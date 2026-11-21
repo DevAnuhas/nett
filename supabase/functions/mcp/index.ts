@@ -18,7 +18,7 @@ const issuer = `${publicUrl}/auth/v1`;
 
 Deno.serve(
   createNettMcpHandler({
-    sql: createDb(env.SUPABASE_DB_URL, { max: 2 }),
+    sql: createDb(env.NETT_DB_URL, { max: 2 }),
     resourceUrl: env.NETT_MCP_URL ?? `${publicUrl}/functions/v1/mcp`,
     authorizationServer: issuer,
     oauth: supabaseOAuth(issuer, `${env.SUPABASE_URL.replace(/\/+$/u, '')}/auth/v1/.well-known/jwks.json`),
