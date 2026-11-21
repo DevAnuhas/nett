@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { array, assert, integer, property } from 'fast-check';
+import {
+  allocate,
+  convertMinor,
+  formatMoney,
+  formatPlain,
+  impliedRatePpm,
+  MINUS,
+  MoneyError,
+  parseAmount,
+} from '../src/money.ts';
+
+describe('parseAmount', () => {
+  it.each([
+    ['1,250.00', 125_000],
+    ['-50.00', -5000],
+    [' 150.00', 15_000],
+    ['5,030.00', 503_000],
+    ['100,000.00', 10_000_000],
+    ['0.00', 0],
+    ['-0.00', 0],
+    ['+300', 30_000],
+    ['(1,000.00)', -100_000],
+    ['Rs. 5,000.00', 500_000],
+    ['LKR 850.00', 85_000],
+    ['12.5', 1250],
+    ['12.500', 1250],
+  ])('%s -> %d', (text, minor) => {
+    expect(parseAmount(text)).toBe(minor);
+  });
+
+  it('parses USD', () => {
+    expect(parseAmount('3.50', 'USD')).toBe(350);
+  });
+
+  it.each(['', 'abc', '1,25.00', '1.2.3', '12.345', '1,2345.00', '--5'])('rejects %j', (text) => {
+    expect(() => parseAmount(text)).toThrow(MoneyError);
+  });
+});
+
+describe('formatMoney', () => {
+  it('formats LKR as Rs 12,450.00', () => {
+    expect(formatMoney({ minor: 1_245_000, currency: 'LKR' })).toBe('Rs 12,450.00');
+  });
+  it('uses a true minus for negatives', () => {
+    expect(formatMoney({ minor: -125_000, currency: 'LKR' })).toBe(`${MINUS}Rs 1,250.00`);
+  });
+  it('can force a plus sign', () => {
+    expect(formatMoney({ minor: 500_000, currency: 'LKR' }, { sign: 'always' })).toBe('+Rs 5,000.00');
+  });
+  it('formats zero without sign', () => {
+    expect(formatMoney({ minor: 0, currency: 'LKR' }, { sign: 'always' })).toBe('Rs 0.00');
+  });
+  it('formats USD and codes', () => {
+    expect(formatMoney({ minor: 350, currency: 'USD' })).toBe('$3.50');
+    expect(formatMoney({ minor: 350, currency: 'USD' }, { code: true })).toBe('USD 3.50');
+  });
+  it('handles zero-decimal currencies', () => {
+    expect(formatPlain(1_234_567, 'JPY')).toBe('1,234,567');
+  });
+  it('round-trips parse(format(x)) for any safe amount (absolute value)', () => {
+    assert(
+      property(integer({ min: -9e14, max: 9e14 }), (minor) => {
+        expect(parseAmount(formatPlain(minor, 'LKR'))).toBe(Math.abs(minor));
+      }),
+    );
+  });
+  it('round-trips signed amounts through formatMoney', () => {
+    assert(
+      property(integer({ min: -9e14, max: 9e14 }), (minor) => {
+        const text = formatMoney({ minor, currency: 'LKR' }, { code: true });
+        expect(parseAmount(text.replace('LKR ', ''))).toBe(minor);
+      }),
+    );
+  });
+});
+
+describe('convertMinor / impliedRatePpm', () => {
+  it('converts USD 3.50 at 346 LKR/USD to Rs 1,211.00', () => {
+    expect(convertMinor(350, 346_000_000, 'USD', 'LKR')).toBe(121_100);
+  });
+  it('rounds half-even', () => {
+    // 0.01 USD * 0.5 = 0.005 -> 0 (even), 0.03 * 0.5 = 0.015 -> 0.02
+    expect(convertMinor(1, 500_000, 'USD', 'USD')).toBe(0);
+    expect(convertMinor(3, 500_000, 'USD', 'USD')).toBe(2);
+  });
+  it('derives the effective rate from a posted amount', () => {
+    expect(impliedRatePpm(350, 121_100, 'USD', 'LKR')).toBe(346_000_000);
+    expect(impliedRatePpm(350, 121_540, 'USD', 'LKR')).toBe(347_257_143);
+  });
+  it('handles exponent differences', () => {
+    expect(convertMinor(1000, 2_500_000, 'JPY', 'LKR')).toBe(250_000);
+  });
+});
+
+describe('allocate', () => {
+  it('splits 4,000.00 four ways evenly', () => {
+    expect(allocate(400_000, [1, 1, 1, 1])).toStrictEqual([100_000, 100_000, 100_000, 100_000]);
+  });
+  it('gives leftover cents to the earliest parts', () => {
+    expect(allocate(100, [1, 1, 1])).toStrictEqual([34, 33, 33]);
+  });
+  it('splits negative totals', () => {
+    expect(allocate(-100, [1, 1, 1])).toStrictEqual([-34, -33, -33]);
+  });
+  it('never gives a zero-weight part anything', () => {
+    expect(allocate(101, [0, 1, 1])).toStrictEqual([0, 51, 50]);
+  });
+  it('always sums exactly (property)', () => {
+    const weightsArb = array(integer({ min: 0, max: 1000 }), { minLength: 1, maxLength: 12 }).filter(
+      (w: number[]) => w.some((x) => x > 0),
+    );
+    assert(
+      property(integer({ min: -1e12, max: 1e12 }), weightsArb, (total: number, weights: number[]) => {
+        const parts = allocate(total, weights);
+        expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
+        const zeroWeightParts = parts.filter((_, i) => weights[i] === 0);
+        expect(zeroWeightParts.every((p) => p === 0)).toBe(true);
+        const sumW = weights.reduce((a, b) => a + b, 0);
+        const maxError = Math.max(...parts.map((p, i) => Math.abs(p - (total * weights[i]!) / sumW)));
+        expect(maxError).toBeLessThan(1);
+      }),
+    );
+  });
+  it('rejects bad weights', () => {
+    expect(() => allocate(100, [])).toThrow(MoneyError);
+    expect(() => allocate(100, [0, 0])).toThrow(MoneyError);
+    expect(() => allocate(100, [1.5])).toThrow(MoneyError);
+  });
+});
