@@ -4,12 +4,12 @@ import { impliedRatePpm } from '../money.ts';
 import { amountMismatchQuestion } from '../questions/drafts.ts';
 import type { Minor, RowClass, StatementRow } from '../types.ts';
 import type { ImportCounts, ImportPlanInput, PlannedMatch } from './import-types.ts';
+import { classifyByRow } from './match-classify.ts';
 import { originalFromLine } from './import-post.ts';
 import { matchEstimates } from './matching.ts';
 import type { Match } from './matching.ts';
 import { cleanDescription, rowMerchant } from './row-context.ts';
 import type { LearnedRate, PendingLine, PlannedQuestion } from './types.ts';
-import type { Original } from './refunds.ts';
 
 function planMatch(
   input: ImportPlanInput,
@@ -63,6 +63,7 @@ function planMatch(
       fxRatePpm: rate?.ratePpm ?? null,
       question,
       postedDate: row.txnDate,
+      classification: classifyByRow(input, line, row),
     },
     rate,
   };
@@ -74,7 +75,7 @@ export function planMatches(
   newRows: readonly StatementRow[],
   candidates: readonly PendingLine[],
   counts: ImportCounts,
-): { matches: PlannedMatch[]; rates: LearnedRate[]; originals: Original[] } {
+): { matches: PlannedMatch[]; rates: LearnedRate[]; originals: ReturnType<typeof originalFromLine>[] } {
   const classOf = (row: StatementRow): RowClass | undefined => input.rowClasses[row.seq];
   const found = matchEstimates(
     newRows.map((row) => ({
@@ -91,7 +92,7 @@ export function planMatches(
   const bySeq = new Map(newRows.map((r) => [r.seq, r]));
   const matches: PlannedMatch[] = [];
   const rates: LearnedRate[] = [];
-  const originals: Original[] = [];
+  const originals: ReturnType<typeof originalFromLine>[] = [];
   for (const m of found) {
     const row = bySeq.get(m.rowSeq);
     if (!row) throw new Error(`matched row ${m.rowSeq} is not a new row`);

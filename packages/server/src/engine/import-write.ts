@@ -3,6 +3,7 @@ import type { ImportCounts, PlannedQuestion, ReconciledPlan, TxnRef } from '@net
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { persistQuestion, closeQuestions } from './questions.ts';
+import { loadSnapshots, reclassify } from './reclassify.ts';
 import { loadPlaces } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence, insertLinks } from './write.ts';
@@ -148,6 +149,48 @@ async function writePairings(ctx: Ctx, args: ImportWriteArgs, refs: RowRefs): Pr
   await closeQuestions(ctx, { ids: pairings.flatMap((p) => p.resolveQuestionIds) }, 'auto_resolved');
 }
 
+/** Estimates the row's description lets the user's rules / templates / history file: file them, resolve their questions. */
+async function writeMatchClassifications(
+  ctx: Ctx,
+  places: Places,
+  matches: ReconciledPlan['matches'],
+): Promise<string[]> {
+  const todo = matches.flatMap((m) =>
+    m.classification ? [{ id: m.transactionId, c: m.classification }] : [],
+  );
+  if (todo.length === 0) return [];
+  const snapshots = await loadSnapshots(
+    ctx,
+    places,
+    todo.map((t) => t.id),
+  );
+  for (const { id, c } of todo) {
+    const txn = snapshots.get(id);
+    if (!txn) continue;
+    // oxlint-disable-next-line no-await-in-loop -- each reclassification rewrites its own lines
+    await reclassify(ctx, places, txn, { action: c.action, ruleId: c.ruleId, confidence: c.confidence });
+    if (c.projectId !== null) {
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      await ctx.tx`update nett.transactions set project_id = ${c.projectId} where id = ${id}`;
+    }
+  }
+  const ids = todo.map((t) => t.id);
+  await closeQuestions(
+    ctx,
+    { transactionIds: ids, kinds: ['categorize', 'transfer_or_spend'] },
+    'auto_resolved',
+  );
+  await bumpRuleHits(
+    ctx,
+    todo.flatMap((t) => t.c.appliedRuleIds),
+  );
+  await bumpTemplateHits(
+    ctx,
+    todo.flatMap((t) => (t.c.templateId === null ? [] : [t.c.templateId])),
+  );
+  return ids;
+}
+
 async function writeOpening(ctx: Ctx, args: ImportWriteArgs, openingTxnId: string | null): Promise<string[]> {
   const { opening } = args.plan;
   if (!opening) return [];
@@ -220,6 +263,7 @@ export async function writeImportPlan(ctx: Ctx, args: ImportWriteArgs): Promise<
     return id;
   };
   await writeMatches(ctx, args, refs);
+  const filedByRow = await writeMatchClassifications(ctx, places, plan.matches);
   await writePairings(ctx, args, refs);
   await insertDrafts(
     ctx,
@@ -291,6 +335,7 @@ export async function writeImportPlan(ctx: Ctx, args: ImportWriteArgs): Promise<
   return {
     touched: [
       ...touched,
+      ...filedByRow,
       ...createdIds,
       ...(openingTxnId === null ? [] : [openingTxnId]),
       ...mismatched,

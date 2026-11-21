@@ -70,6 +70,7 @@ interface PendingDbRow extends LineDbRow {
   source: TxnSource;
   original_amount_minor: unknown;
   original_currency: string | null;
+  unclassified: boolean;
 }
 
 /** Pending lines of live estimates on `placeIds`, plus every line on Unassigned payment. */
@@ -83,7 +84,9 @@ export async function loadPendingLines(
   const rows = await ctx.tx<PendingDbRow[]>`
     select l.id as line_id, l.transaction_id, l.account_id, l.amount_minor, l.currency, l.clear_state,
            t.purchase_date, t.created_at, t.merchant, t.description, t.kind, t.state, t.source,
-           t.original_amount_minor, t.original_currency
+           t.original_amount_minor, t.original_currency,
+           exists (select 1 from nett.ledger_lines o join nett.accounts oa on oa.id = o.account_id
+                   where o.transaction_id = t.id and oa.system_role in ('uncategorised', 'unidentified')) as unclassified
     from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
     where t.state <> 'void'
       and ((l.account_id = any(${[...opts.placeIds]}::uuid[]) and l.clear_state = 'pending') or l.account_id = ${unassigned})
@@ -116,6 +119,7 @@ export async function loadPendingLines(
           ? null
           : { minor: originalMinor, currency: r.original_currency.trim() },
       lines: lines.get(r.transaction_id) ?? [],
+      unclassified: r.unclassified,
     };
   });
 }
