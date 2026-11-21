@@ -129,7 +129,7 @@ export interface ExplainContext {
 export function explainSafeToSpend(r: SafeToSpendResult, ctx: ExplainContext): string {
   const fmt = (minor: Minor) => formatMoney({ minor, currency: ctx.currency });
   if (r.provisional || r.remainingMinor === null || r.daysLeft === null || ctx.endsOn === null) {
-    return `No payday seen yet, so this is your spendable ${fmt(Math.max(0, ctx.spendableMinor))} spread over ${PROVISIONAL_DAYS} days.`;
+    return `No recent payday seen, so this is your spendable ${fmt(Math.max(0, ctx.spendableMinor))} spread over ${PROVISIONAL_DAYS} days.`;
   }
   if (r.remainingMinor < 0 && r.dailyBudgetMinor <= 0) {
     return `This cycle’s money is used up: you are ${fmt(-r.remainingMinor)} past it until the next payday.`;
