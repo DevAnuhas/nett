@@ -1,0 +1,224 @@
+/**
+ * The hourly tick (ARCHITECTURE.md §8.5): for each owner, in their own time zone, decide which
+ * jobs are due and run each in its own RLS-scoped transaction as a system actor. Jobs are
+ * idempotent (dedupe keys, "once per week" use-cases), and those keyed to a day run at or after
+ * their hour so a missed tick catches up later that day. One failing owner or job never stops
+ * the rest.
+ */
+import { audit, one, withUser } from '../db.ts';
+import type { Actor, Ctx, Sql } from '../db.ts';
+import { enqueueNotification } from '../notify.ts';
+import { raiseCashCheck, runReviewSweep } from '../review.ts';
+import { listOwnersForJobs } from '../system.ts';
+import { digestNotification, fdMaturityNotification } from './notifications.ts';
+
+export type JobName = 'digest' | 'cash_check' | 'review_sweep' | 'fd_reminders' | 'demo_reset';
+export const JOB_NAMES: readonly JobName[] = ['digest', 'cash_check', 'review_sweep', 'fd_reminders', 'demo_reset'];
+
+/** Local hours of the fixed daily jobs. */
+export const JOB_HOURS = { demoReset: 3, reviewSweep: 5, fdReminders: 9 } as const;
+
+export interface OwnerSchedule {
+  userId: string;
+  timeZone: string;
+  digestHour: number;
+  cashCheckWeekday: number;
+  isDemo: boolean;
+}
+
+export interface LocalTime {
+  /** YYYY-MM-DD in the owner's zone. */
+  date: string;
+  hour: number;
+  /** 0 = Sunday. */
+  weekday: number;
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function zoneFormat(timeZone: string): Intl.DateTimeFormat | null {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+      weekday: 'short',
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Wall-clock date, hour and weekday of `now` in `timeZone` (an unknown zone falls back to Asia/Colombo). */
+export function localTime(now: Date, timeZone: string): LocalTime {
+  const format = zoneFormat(timeZone) ?? zoneFormat('Asia/Colombo');
+  if (format === null) throw new RangeError('no time zone support');
+  const parts = Object.fromEntries(format.formatToParts(now).map((p) => [p.type, p.value]));
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    hour: Number(parts.hour),
+    weekday: WEEKDAYS.indexOf(parts.weekday ?? 'Sun'),
+  };
+}
+
+const DAY_MS = 86_400_000;
+
+/** ISO 8601 week of a date ('2026-W53'), for "once a week" dedupe keys. */
+export function weekKey(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  const mondayBased = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - mondayBased + 3); // the Thursday of this week decides its year
+  const year = d.getUTCFullYear();
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const firstThursday = Date.UTC(year, 0, 4 - ((jan4.getUTCDay() + 6) % 7) + 3);
+  const week = 1 + Math.round((d.getTime() - firstThursday) / (7 * DAY_MS));
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+/** Which jobs are due for this owner at `now`. Pure. */
+export function jobsDue(owner: OwnerSchedule, now: Date): JobName[] {
+  const local = localTime(now, owner.timeZone);
+  const due: JobName[] = [];
+  if (local.hour >= owner.digestHour) due.push('digest');
+  if (local.weekday === owner.cashCheckWeekday && local.hour >= owner.digestHour) due.push('cash_check');
+  if (local.hour === JOB_HOURS.reviewSweep) due.push('review_sweep');
+  if (local.hour >= JOB_HOURS.fdReminders) due.push('fd_reminders');
+  if (owner.isDemo && local.hour === JOB_HOURS.demoReset) due.push('demo_reset');
+  return due;
+}
+
+export interface TickDeps {
+  sql: Sql;
+  /** Injectable for tests; default: the review use-cases. */
+  review?: { raiseCashCheck: typeof raiseCashCheck; runReviewSweep: typeof runReviewSweep };
+  /** Re-seeds a demo workspace (wired by the web app; absent = skipped). */
+  resetDemo?: (userId: string) => Promise<void>;
+}
+
+export interface TickSummary {
+  owners: number;
+  ran: Record<JobName, number>;
+  /** Jobs that changed something (and were audited). */
+  acted: Record<JobName, number>;
+  failed: number;
+}
+
+function jobActor(userId: string, job: JobName): Actor {
+  return { type: 'system', userId, id: `cron.${job}`, label: 'Scheduler' };
+}
+
+async function digestJob(ctx: Ctx, local: LocalTime): Promise<boolean> {
+  const counts = one(
+    await ctx.tx<{ open: number; urgent: number }[]>`
+      select count(*)::integer as open, (count(*) filter (where urgent))::integer as urgent
+      from nett.questions where status = 'open'`,
+  );
+  const notification = digestNotification({ localDate: local.date, open: counts.open, urgent: counts.urgent });
+  if (notification === null) return false;
+  const inserted = await ctx.tx`
+    select 1 from nett.notifications where dedupe_key = ${notification.dedupeKey ?? ''}`;
+  if (inserted.length > 0) return false;
+  await enqueueNotification(ctx, notification);
+  await ctx.tx`update nett.questions set digested_at = ${ctx.now} where status = 'open' and digested_at is null`;
+  return true;
+}
+
+async function fdJob(ctx: Ctx, local: LocalTime): Promise<boolean> {
+  const rows = await ctx.tx<
+    { id: string; name: string; maturity: string; principal_minor: number; currency: string; days_left: number }[]
+  >`
+    select id, name, maturity_date::text as maturity, principal_minor, currency::text,
+           (maturity_date - ${local.date}::date) as days_left
+    from nett.holdings
+    where kind = 'fixed_deposit' and closed_at is null and maturity_date >= ${local.date}::date
+      and maturity_date - coalesce(reminder_days, 7) <= ${local.date}::date`;
+  const before = await ctx.tx<{ n: number }[]>`select count(*)::integer as n from nett.notifications where kind = 'fd_maturity'`;
+  for (const row of rows) {
+    // oxlint-disable-next-line no-await-in-loop -- one transaction, a handful of rows
+    await enqueueNotification(
+      ctx,
+      fdMaturityNotification({
+        holdingId: row.id,
+        name: row.name,
+        maturityDate: row.maturity,
+        principal: { minor: row.principal_minor, currency: row.currency },
+        daysLeft: row.days_left,
+      }),
+    );
+  }
+  const after = await ctx.tx<{ n: number }[]>`select count(*)::integer as n from nett.notifications where kind = 'fd_maturity'`;
+  return one(after).n > one(before).n;
+}
+
+async function runJob(deps: TickDeps, owner: OwnerSchedule, job: JobName, now: Date): Promise<boolean> {
+  const review = deps.review ?? { raiseCashCheck, runReviewSweep };
+  const local = localTime(now, owner.timeZone);
+  if (job === 'demo_reset') {
+    if (deps.resetDemo === undefined) return false;
+    await deps.resetDemo(owner.userId);
+    return true;
+  }
+  return withUser(
+    deps.sql,
+    jobActor(owner.userId, job),
+    async (ctx) => {
+      switch (job) {
+        case 'digest': {
+          return digestJob(ctx, local);
+        }
+        case 'cash_check': {
+          return (await review.raiseCashCheck(ctx)) !== null;
+        }
+        case 'review_sweep': {
+          return (await review.runReviewSweep(ctx)).flagged > 0;
+        }
+        case 'fd_reminders': {
+          return fdJob(ctx, local);
+        }
+        case 'demo_reset': {
+          return false;
+        }
+      }
+    },
+    { now },
+  );
+}
+
+function emptyCounts(): Record<JobName, number> {
+  return { digest: 0, cash_check: 0, review_sweep: 0, fd_reminders: 0, demo_reset: 0 };
+}
+
+/** Runs every due job for every owner. Returns counts only (no user data). */
+export async function runTick(deps: TickDeps, now: Date = new Date()): Promise<TickSummary> {
+  const owners = await listOwnersForJobs(deps.sql);
+  const summary: TickSummary = { owners: owners.length, ran: emptyCounts(), acted: emptyCounts(), failed: 0 };
+  await Promise.all(
+    owners.map(async (owner) => {
+      for (const job of jobsDue(owner, now)) {
+        summary.ran[job] += 1;
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- an owner's jobs run in order
+          const acted = await runJob(deps, owner, job, now);
+          if (acted) {
+            summary.acted[job] += 1;
+            // oxlint-disable-next-line no-await-in-loop -- see above
+            await audit(deps.sql, jobActor(owner.userId, job), { action: `cron.${job}`, outcome: 'ok' });
+          }
+        } catch (error) {
+          summary.failed += 1;
+          const code = error instanceof Error ? error.name : 'error';
+          // oxlint-disable-next-line no-await-in-loop -- see above
+          await audit(deps.sql, jobActor(owner.userId, job), {
+            action: `cron.${job}`,
+            outcome: 'error',
+            detail: { error: Reflect.get(Object(error), 'code') ?? code },
+          }).catch(() => null);
+        }
+      }
+    }),
+  );
+  return summary;
+}
