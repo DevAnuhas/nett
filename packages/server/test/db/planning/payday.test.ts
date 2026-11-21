@@ -404,6 +404,18 @@ describe('payday', () => {
       expect(found).toStrictEqual([]);
     });
 
+    it('the database refuses a second cycle for the same income transaction', async () => {
+      const { ws, cycleId } = await proposedCycle(users, 'unique');
+      await expect(
+        asUser(ws.user, async (ctx) => {
+          await ctx.tx`
+            insert into nett.pay_cycles (starts_on, ends_on, income_transaction_id, income_minor, currency)
+            select starts_on + 30, ends_on + 30, income_transaction_id, income_minor, currency
+            from nett.pay_cycles where id = ${cycleId}`;
+        }),
+      ).rejects.toMatchObject({ code: '23505' });
+    });
+
     it('rejects ids that are not ids', async () => {
       const ws = await workspace(users, 'badid');
       await expect(asUser(ws.user, async (ctx) => onTransactionsPosted(ctx, ['nope']))).rejects.toMatchObject(
