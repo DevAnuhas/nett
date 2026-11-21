@@ -97,11 +97,12 @@ export async function withUser<T>(
   const result = await sql.begin(async (tx) => {
     if (readOnly) await tx.unsafe('set transaction read only');
     await tx.unsafe('set local role authenticated');
-    await tx`select set_config('request.jwt.claims', ${JSON.stringify({
-      sub: actor.userId,
-      role: 'authenticated',
-      nett_actor: actor.type,
-    })}, true)`;
+    const claims = JSON.stringify({ sub: actor.userId, role: 'authenticated', nett_actor: actor.type });
+    // Both forms: current auth.uid() reads request.jwt.claims; older definitions (bare Supabase
+    // Postgres image, used in CI) read request.jwt.claim.sub.
+    await tx`select set_config('request.jwt.claims', ${claims}, true),
+                    set_config('request.jwt.claim.sub', ${actor.userId}, true),
+                    set_config('request.jwt.claim.role', 'authenticated', true)`;
     return fn({ tx, actor, userId: actor.userId, now: opts.now ?? new Date(), blobs: blobs() });
   });
   return result;
@@ -188,4 +189,17 @@ export function isPermissionError(error: unknown): boolean {
 function errorCode(error: unknown): string {
   if (error instanceof NettError) return error.code;
   return stringProp(error, 'code') ?? (error instanceof Error ? error.name : 'error');
+}
+
+/** The single row a query must return (INSERT … RETURNING, lookups that must exist). */
+export function one<T>(rows: readonly T[], what = 'row'): T {
+  const [first] = rows;
+  if (first === undefined) throw new NettError('not_found', `${what} not found`);
+  return first;
+}
+
+/** The first row, or null. */
+export function maybeOne<T>(rows: readonly T[]): T | null {
+  const [first] = rows;
+  return first ?? null;
 }
