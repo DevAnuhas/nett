@@ -181,10 +181,13 @@ async function dispatchOwner(
 export async function dispatchNotifications(
   sql: Sql,
   sender: PushSender,
-  opts: { now?: Date } = {},
+  opts: { now?: Date; ownerIds?: readonly string[] } = {},
 ): Promise<DispatchSummary & { errors: number }> {
   const now = opts.now ?? new Date();
-  const owners = await listOwnersWithUnsentNotifications(sql, DISPATCH_LIMITS.maxOwners);
+  const owners =
+    opts.ownerIds === undefined
+      ? await listOwnersWithUnsentNotifications(sql, DISPATCH_LIMITS.maxOwners)
+      : [...new Set(opts.ownerIds)];
   const summary = {
     owners: owners.length,
     notifications: 0,
