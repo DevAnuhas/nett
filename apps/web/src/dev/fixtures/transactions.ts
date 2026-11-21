@@ -25,7 +25,7 @@ function txn(
 
 export const transactions: TransactionListItem[] = [
   txn({
-    id: 't-001',
+    id: '0b3f1c2e-0006-4000-8000-000000000001',
     description: 'SAMPLE MARKET NUGEGODA',
     merchant: 'SAMPLE MARKET',
     amount: lkr('-2,450.00'),
@@ -39,7 +39,7 @@ export const transactions: TransactionListItem[] = [
     confidence: 0,
   }),
   txn({
-    id: 't-002',
+    id: '0b3f1c2e-0006-4000-8000-000000000002',
     description: 'SAMPLE CAFE',
     merchant: 'SAMPLE CAFE',
     amount: lkr('-850.00'),
@@ -52,7 +52,7 @@ export const transactions: TransactionListItem[] = [
     confidence: 80,
   }),
   txn({
-    id: 't-003',
+    id: '0b3f1c2e-0006-4000-8000-000000000003',
     description: 'EXAMPLEHOST.COM',
     merchant: 'EXAMPLEHOST.COM',
     amount: lkr('-1,211.00'),
@@ -66,7 +66,7 @@ export const transactions: TransactionListItem[] = [
     account: CARD,
   }),
   txn({
-    id: 't-004',
+    id: '0b3f1c2e-0006-4000-8000-000000000004',
     description: 'Lunch with Ama and Kamal',
     amount: lkr('-3,600.00'),
     purchaseDate: '2026-12-01',
@@ -77,7 +77,7 @@ export const transactions: TransactionListItem[] = [
     account: CASH,
   }),
   txn({
-    id: 't-005',
+    id: '0b3f1c2e-0006-4000-8000-000000000005',
     description: 'K PERERA',
     amount: lkr('-15,000.00'),
     purchaseDate: '2026-11-28',
@@ -88,7 +88,7 @@ export const transactions: TransactionListItem[] = [
     kind: 'transfer',
   }),
   txn({
-    id: 't-006',
+    id: '0b3f1c2e-0006-4000-8000-000000000006',
     description: 'SAMPLE FOOD DELIVERY',
     merchant: 'SAMPLE FOOD DELIVERY',
     amount: lkr('-1,250.00'),
@@ -100,7 +100,7 @@ export const transactions: TransactionListItem[] = [
     hasOpenQuestion: true,
   }),
   txn({
-    id: 't-007',
+    id: '0b3f1c2e-0006-4000-8000-000000000007',
     description: 'SALARY NOVEMBER',
     amount: lkr('250,000.00'),
     purchaseDate: '2026-11-25',
@@ -108,7 +108,7 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'Salary',
   }),
   txn({
-    id: 't-008',
+    id: '0b3f1c2e-0006-4000-8000-000000000008',
     description: 'Savings for November',
     amount: lkr('-50,000.00'),
     purchaseDate: '2026-11-25',
@@ -116,7 +116,7 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'To Sampath Savings',
   }),
   txn({
-    id: 't-009',
+    id: '0b3f1c2e-0006-4000-8000-000000000009',
     description: 'Savings for November',
     amount: lkr('50,000.00'),
     purchaseDate: '2026-11-25',
@@ -125,7 +125,7 @@ export const transactions: TransactionListItem[] = [
     account: SAMPATH,
   }),
   txn({
-    id: 't-010',
+    id: '0b3f1c2e-0006-4000-8000-000000000010',
     description: 'IB CEFT CHGS SAMPLE LANDLORD',
     amount: lkr('-25.00'),
     purchaseDate: '2026-11-26',
@@ -133,7 +133,7 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'Bank fees',
   }),
   txn({
-    id: 't-011',
+    id: '0b3f1c2e-0006-4000-8000-000000000011',
     description: 'ATM CITY OFFICE-1',
     amount: lkr('-5,030.00'),
     purchaseDate: '2026-11-26',
@@ -143,7 +143,7 @@ export const transactions: TransactionListItem[] = [
     hasOpenQuestion: true,
   }),
   txn({
-    id: 't-012',
+    id: '0b3f1c2e-0006-4000-8000-000000000012',
     description: 'SAMPLE SUPERMARKET',
     merchant: 'SAMPLE SUPERMARKET',
     amount: lkr('-6,780.25'),
@@ -152,7 +152,7 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'Groceries',
   }),
   txn({
-    id: 't-013',
+    id: '0b3f1c2e-0006-4000-8000-000000000013',
     description: 'SAMPLE TELCO PLC',
     merchant: 'SAMPLE TELCO',
     amount: lkr('-4,000.00'),
@@ -161,7 +161,7 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'Phone & internet, 3 people owe you',
   }),
   txn({
-    id: 't-014',
+    id: '0b3f1c2e-0006-4000-8000-000000000014',
     description: 'PUR REV SAMPLE SHOES',
     merchant: 'SAMPLE SHOES',
     amount: lkr('2,400.00'),
@@ -170,7 +170,7 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'Shopping refund',
   }),
   txn({
-    id: 't-015',
+    id: '0b3f1c2e-0006-4000-8000-000000000015',
     description: 'SAMPLE FOOD DELIVERY',
     merchant: 'SAMPLE FOOD DELIVERY',
     amount: lkr('-1,250.00'),
@@ -181,7 +181,7 @@ export const transactions: TransactionListItem[] = [
     account: CARD,
   }),
   txn({
-    id: 't-016',
+    id: '0b3f1c2e-0006-4000-8000-000000000016',
     description: 'SAMPLE PHARMACY',
     merchant: 'SAMPLE PHARMACY',
     amount: lkr('-2,150.00'),
@@ -192,7 +192,7 @@ export const transactions: TransactionListItem[] = [
     source: 'sms',
   }),
   txn({
-    id: 't-017',
+    id: '0b3f1c2e-0006-4000-8000-000000000017',
     description: 'INTEREST',
     amount: lkr('312.40'),
     purchaseDate: '2026-11-30',
@@ -210,11 +210,11 @@ export function fixtureTransaction(id: string): TransactionListItem {
 }
 
 export const transactionDetails: Record<string, TransactionDetail> = {
-  't-001': {
-    ...fixtureTransaction('t-001'),
+  '0b3f1c2e-0006-4000-8000-000000000001': {
+    ...fixtureTransaction('0b3f1c2e-0006-4000-8000-000000000001'),
     lines: [
       {
-        id: 'l-001a',
+        id: '0b3f1c2e-0008-4000-8000-000000000011',
         accountId: ACCOUNT_IDS.combank,
         accountName: 'ComBank Everyday',
         accountKind: 'bank',
@@ -224,7 +224,7 @@ export const transactionDetails: Record<string, TransactionDetail> = {
         clearedOn: null,
       },
       {
-        id: 'l-001b',
+        id: '0b3f1c2e-0008-4000-8000-000000000012',
         accountId: CATEGORY_IDS.uncategorised,
         accountName: 'Uncategorised',
         accountKind: 'expense',
@@ -236,7 +236,7 @@ export const transactionDetails: Record<string, TransactionDetail> = {
     ],
     evidence: [
       {
-        id: 'e-001',
+        id: '0b3f1c2e-0009-4000-8000-000000000010',
         role: 'sms',
         sms: {
           sender: 'COMBANK',
@@ -253,13 +253,13 @@ export const transactionDetails: Record<string, TransactionDetail> = {
     voidReason: null,
     note: null,
     fxRatePpm: null,
-    questionId: 'q-001',
+    questionId: '0b3f1c2e-0005-4000-8000-000000000001',
   },
-  't-012': {
-    ...fixtureTransaction('t-012'),
+  '0b3f1c2e-0006-4000-8000-000000000012': {
+    ...fixtureTransaction('0b3f1c2e-0006-4000-8000-000000000012'),
     lines: [
       {
-        id: 'l-012a',
+        id: '0b3f1c2e-0008-4000-8000-000000000121',
         accountId: ACCOUNT_IDS.combank,
         accountName: 'ComBank Everyday',
         accountKind: 'bank',
@@ -269,7 +269,7 @@ export const transactionDetails: Record<string, TransactionDetail> = {
         clearedOn: '2026-11-30',
       },
       {
-        id: 'l-012b',
+        id: '0b3f1c2e-0008-4000-8000-000000000122',
         accountId: CATEGORY_IDS.groceries,
         accountName: 'Groceries',
         accountKind: 'expense',
@@ -281,7 +281,7 @@ export const transactionDetails: Record<string, TransactionDetail> = {
     ],
     evidence: [
       {
-        id: 'e-012a',
+        id: '0b3f1c2e-0009-4000-8000-000000000121',
         role: 'sms',
         sms: {
           sender: 'COMBANK',
@@ -291,10 +291,10 @@ export const transactionDetails: Record<string, TransactionDetail> = {
         createdAt: '2026-11-29T19:49:11+05:30',
       },
       {
-        id: 'e-012b',
+        id: '0b3f1c2e-0009-4000-8000-000000000122',
         role: 'statement_row',
         statementRow: {
-          importId: 'imp-reconciled',
+          importId: '0b3f1c2e-0007-4000-8000-000000000001',
           fileName: 'combank-2026-11.csv',
           seq: 41,
           txnDate: '2026-11-30',
@@ -306,7 +306,7 @@ export const transactionDetails: Record<string, TransactionDetail> = {
         createdAt: '2026-12-02T09:02:00+05:30',
       },
       {
-        id: 'e-012c',
+        id: '0b3f1c2e-0009-4000-8000-000000000123',
         role: 'receipt',
         photo: { url: '/dev/receipt.svg', mimeType: 'image/svg+xml' },
         note: 'Receipt read by your agent: 14 items.',
@@ -315,7 +315,10 @@ export const transactionDetails: Record<string, TransactionDetail> = {
     ],
     links: [],
     events: [],
-    rule: { id: 'r-001', summary: 'Merchant is SAMPLE SUPERMARKET → Groceries' },
+    rule: {
+      id: '0b3f1c2e-000a-4000-8000-000000000001',
+      summary: 'Merchant is SAMPLE SUPERMARKET → Groceries',
+    },
     reviewReason: null,
     voidReason: null,
     note: null,

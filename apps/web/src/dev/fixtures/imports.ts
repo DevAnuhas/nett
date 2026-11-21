@@ -1,6 +1,6 @@
 /** Statement import results: reconciled, held (every reason), failed, duplicate. Synthetic only. */
-import type { ImportResult, ImportSummary } from '@nett/server/contracts.ts';
-import { COMBANK, SAMPATH, lkr } from './common';
+import type { ImportResult, ImportStatusView, ImportSummary } from '@nett/server/contracts.ts';
+import { CARD, COMBANK, SAMPATH, lkr } from './common';
 
 const emptySummary: ImportSummary = {
   rows: 0,
@@ -40,7 +40,7 @@ function importResult(
 }
 
 export const importReconciled = importResult({
-  importId: 'imp-reconciled',
+  importId: '0b3f1c2e-0007-4000-8000-000000000001',
   status: 'reconciled',
   ledgerClosing: lkr('44,530.50'),
   difference: lkr('0.00'),
@@ -62,7 +62,7 @@ export const importReconciled = importResult({
 });
 
 export const importHeldRow = importResult({
-  importId: 'imp-held',
+  importId: '0b3f1c2e-0007-4000-8000-000000000002',
   status: 'held',
   account: SAMPATH,
   bankCode: 'sampath',
@@ -92,7 +92,7 @@ export const importHeldRow = importResult({
 });
 
 export const importHeldGap = importResult({
-  importId: 'imp-held-gap',
+  importId: '0b3f1c2e-0007-4000-8000-000000000003',
   status: 'held',
   periodStart: '2026-11-01',
   periodEnd: '2026-11-30',
@@ -109,7 +109,7 @@ export const importHeldGap = importResult({
 });
 
 export const importHeldUnknown = importResult({
-  importId: 'imp-held-unknown',
+  importId: '0b3f1c2e-0007-4000-8000-000000000004',
   status: 'held',
   account: null,
   heldReason: {
@@ -120,7 +120,7 @@ export const importHeldUnknown = importResult({
 });
 
 export const importFailed = importResult({
-  importId: 'imp-failed',
+  importId: '0b3f1c2e-0007-4000-8000-000000000005',
   status: 'failed',
   account: null,
   bankCode: null,
@@ -134,14 +134,31 @@ export const importFailed = importResult({
 export const importDuplicate = importResult({
   importId: null,
   status: 'duplicate_file',
-  previousImportId: 'imp-reconciled',
+  previousImportId: '0b3f1c2e-0007-4000-8000-000000000001',
   verifiedAsOf: '2026-11-30',
 });
 
 export const imports: Record<string, ImportResult> = {
-  'imp-reconciled': importReconciled,
-  'imp-held': importHeldRow,
-  'imp-held-gap': importHeldGap,
-  'imp-held-unknown': importHeldUnknown,
-  'imp-failed': importFailed,
+  '0b3f1c2e-0007-4000-8000-000000000001': importReconciled,
+  '0b3f1c2e-0007-4000-8000-000000000002': importHeldRow,
+  '0b3f1c2e-0007-4000-8000-000000000003': importHeldGap,
+  '0b3f1c2e-0007-4000-8000-000000000004': importHeldUnknown,
+  '0b3f1c2e-0007-4000-8000-000000000005': importFailed,
 };
+
+export const importStatus: ImportStatusView = {
+  imports: [importReconciled, importHeldRow, importHeldGap],
+  accounts: [
+    {
+      id: COMBANK.id,
+      name: COMBANK.name,
+      verifiedAsOf: '2026-11-30',
+      estimatedSince: '2026-12-01',
+      pendingCount: 3,
+    },
+    { id: SAMPATH.id, name: SAMPATH.name, verifiedAsOf: '2026-11-30', estimatedSince: null, pendingCount: 0 },
+    { id: CARD.id, name: CARD.name, verifiedAsOf: null, estimatedSince: '2026-11-24', pendingCount: 2 },
+  ],
+};
+
+export const importStatusEmpty: ImportStatusView = { imports: [], accounts: [] };
