@@ -88,6 +88,14 @@ No free API publishes Sri Lankan unit-trust prices. Prices come from the user (P
 
 No run history exists to audit yet, so budgets are designed in from day one and measured on the first real runs. Jobs run in parallel: format+lint, typecheck, unit tests, DB tests (Postgres-only service container), build. Selection (`--affected`) is deferred while the full suite fits the 2-minute budget; full suite on every PR. Items needing the owner's accounts or plan (Blacksmith runners, merge queue/rulesets) are listed for the owner with costs instead of being assumed.
 
-## D-020 Edge Functions ship as single-file bundles (supersedes the import part of D-009)
+## D-020 Production domain `nett-ledger.vercel.app`
+
+`nett.vercel.app` belongs to another Vercel team. The passkey RP ID is bound to the production host and cannot change after users enrol, so the domain is fixed before launch. A custom domain can be added later only together with a passkey re-enrolment plan.
+
+## D-021 Runtime DB role `nett_app`, not `postgres`
+
+The web app and edge functions connect as a dedicated login role whose only powers are `SET ROLE authenticated` (membership) and EXECUTE on the security-definer token/job functions. It owns nothing and has no table privileges of its own, so a leaked runtime DB URL still cannot read past RLS. Migrations are pushed by the Supabase CLI's temporary login role (no long-lived `postgres` password is stored anywhere). The role is created by a migration without a password; LOGIN + password are set once through the Management API and stored only in Vercel env / Supabase secrets.
+
+## D-022 Edge Functions ship as single-file bundles (supersedes the import part of D-009)
 
 `supabase functions serve` mounts only `supabase/functions/` into the edge runtime, so the adapters' imports of `../../packages/*` fail to load ("Module not found", verified on CLI 3.5.0 / edge-runtime 1.80.0), and `--use-api` deploys were never verified to bundle them. `scripts/bundle-functions.sh` (`bun run bundle:functions`) bundles each function with `bun build` into `supabase/functions/<name>/bundle.js` (gitignored): Nett's own TypeScript is inlined through the `@nett/*` paths in `supabase/functions/tsconfig.json`; npm and URL dependencies stay bare and the runtime resolves them with `supabase/functions/deno.json`, so versions are pinned in one place. `config.jsonc` points each function's `entrypoint` at its bundle. Run the script before `supabase functions serve` and before `supabase functions deploy ingest mcp`. `deno check` still checks the TypeScript sources. Cost: one build step before serve/deploy; a stale bundle runs old code, so CI/deploy must always rebuild.

@@ -1,6 +1,7 @@
 /**
  * The hourly tick (ARCHITECTURE.md §8.5): for each owner, in their own time zone, decide which
- * jobs are due and run each in its own RLS-scoped transaction as a system actor. Jobs are
+ * jobs are due and run each in its own RLS-scoped transaction as a system actor. FD maturity
+ * reminders and stale MMF prices are part of review.runReviewSweep (engine). Jobs are
  * idempotent (dedupe keys, "once per week" use-cases), and those keyed to a day run at or after
  * their hour so a missed tick catches up later that day. One failing owner or job never stops
  * the rest.
@@ -10,13 +11,13 @@ import type { Actor, Ctx, Sql } from '../db.ts';
 import { enqueueNotification } from '../notify.ts';
 import { raiseCashCheck, runReviewSweep } from '../review.ts';
 import { listOwnersForJobs } from '../system.ts';
-import { digestNotification, fdMaturityNotification } from './notifications.ts';
+import { digestNotification } from './notifications.ts';
 
-export type JobName = 'digest' | 'cash_check' | 'review_sweep' | 'fd_reminders' | 'demo_reset';
-export const JOB_NAMES: readonly JobName[] = ['digest', 'cash_check', 'review_sweep', 'fd_reminders', 'demo_reset'];
+export type JobName = 'digest' | 'cash_check' | 'review_sweep' | 'demo_reset';
+export const JOB_NAMES: readonly JobName[] = ['digest', 'cash_check', 'review_sweep', 'demo_reset'];
 
 /** Local hours of the fixed daily jobs. */
-export const JOB_HOURS = { demoReset: 3, reviewSweep: 5, fdReminders: 9 } as const;
+export const JOB_HOURS = { demoReset: 3, reviewSweep: 5 } as const;
 
 export interface OwnerSchedule {
   userId: string;
@@ -85,7 +86,6 @@ export function jobsDue(owner: OwnerSchedule, now: Date): JobName[] {
   if (local.hour >= owner.digestHour) due.push('digest');
   if (local.weekday === owner.cashCheckWeekday && local.hour >= owner.digestHour) due.push('cash_check');
   if (local.hour === JOB_HOURS.reviewSweep) due.push('review_sweep');
-  if (local.hour >= JOB_HOURS.fdReminders) due.push('fd_reminders');
   if (owner.isDemo && local.hour === JOB_HOURS.demoReset) due.push('demo_reset');
   return due;
 }
@@ -116,7 +116,11 @@ async function digestJob(ctx: Ctx, local: LocalTime): Promise<boolean> {
       select count(*)::integer as open, (count(*) filter (where urgent))::integer as urgent
       from nett.questions where status = 'open'`,
   );
-  const notification = digestNotification({ localDate: local.date, open: counts.open, urgent: counts.urgent });
+  const notification = digestNotification({
+    localDate: local.date,
+    open: counts.open,
+    urgent: counts.urgent,
+  });
   if (notification === null) return false;
   const inserted = await ctx.tx`
     select 1 from nett.notifications where dedupe_key = ${notification.dedupeKey ?? ''}`;
@@ -126,41 +130,11 @@ async function digestJob(ctx: Ctx, local: LocalTime): Promise<boolean> {
   return true;
 }
 
-async function fdJob(ctx: Ctx, local: LocalTime): Promise<boolean> {
-  const rows = await ctx.tx<
-    { id: string; name: string; maturity: string; principal_minor: number; currency: string; days_left: number }[]
-  >`
-    select id, name, maturity_date::text as maturity, principal_minor, currency::text,
-           (maturity_date - ${local.date}::date) as days_left
-    from nett.holdings
-    where kind = 'fixed_deposit' and closed_at is null and maturity_date >= ${local.date}::date
-      and maturity_date - coalesce(reminder_days, 7) <= ${local.date}::date`;
-  const before = await ctx.tx<{ n: number }[]>`select count(*)::integer as n from nett.notifications where kind = 'fd_maturity'`;
-  for (const row of rows) {
-    // oxlint-disable-next-line no-await-in-loop -- one transaction, a handful of rows
-    await enqueueNotification(
-      ctx,
-      fdMaturityNotification({
-        holdingId: row.id,
-        name: row.name,
-        maturityDate: row.maturity,
-        principal: { minor: row.principal_minor, currency: row.currency },
-        daysLeft: row.days_left,
-      }),
-    );
-  }
-  const after = await ctx.tx<{ n: number }[]>`select count(*)::integer as n from nett.notifications where kind = 'fd_maturity'`;
-  return one(after).n > one(before).n;
-}
+type DbJob = Exclude<JobName, 'demo_reset'>;
 
-async function runJob(deps: TickDeps, owner: OwnerSchedule, job: JobName, now: Date): Promise<boolean> {
+async function runDbJob(deps: TickDeps, owner: OwnerSchedule, job: DbJob, now: Date): Promise<boolean> {
   const review = deps.review ?? { raiseCashCheck, runReviewSweep };
   const local = localTime(now, owner.timeZone);
-  if (job === 'demo_reset') {
-    if (deps.resetDemo === undefined) return false;
-    await deps.resetDemo(owner.userId);
-    return true;
-  }
   return withUser(
     deps.sql,
     jobActor(owner.userId, job),
@@ -175,20 +149,22 @@ async function runJob(deps: TickDeps, owner: OwnerSchedule, job: JobName, now: D
         case 'review_sweep': {
           return (await review.runReviewSweep(ctx)).flagged > 0;
         }
-        case 'fd_reminders': {
-          return fdJob(ctx, local);
-        }
-        case 'demo_reset': {
-          return false;
-        }
       }
     },
     { now },
   );
 }
 
+/** Runs one job; true when it changed something. */
+async function runJob(deps: TickDeps, owner: OwnerSchedule, job: JobName, now: Date): Promise<boolean> {
+  if (job !== 'demo_reset') return runDbJob(deps, owner, job, now);
+  if (deps.resetDemo === undefined) return false;
+  await deps.resetDemo(owner.userId);
+  return true;
+}
+
 function emptyCounts(): Record<JobName, number> {
-  return { digest: 0, cash_check: 0, review_sweep: 0, fd_reminders: 0, demo_reset: 0 };
+  return { digest: 0, cash_check: 0, review_sweep: 0, demo_reset: 0 };
 }
 
 /** Runs every due job for every owner. Returns counts only (no user data). */
