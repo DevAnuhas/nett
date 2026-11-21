@@ -554,6 +554,82 @@ describe('goals and holdings', () => {
       });
     });
 
+    it('uses the planned percentage of the latest payday before there is history', async () => {
+      const ws = await newWorkspace(users, 'percent');
+      const goal = await asUser(
+        ws.user,
+        async (ctx) => {
+          await setPlan(ctx, {
+            section: 'income',
+            name: 'Sample salary',
+            isSalary: true,
+            expectedMinor: 99_000_000,
+          });
+          const salary = await placeByName(ctx, 'Sample salary');
+          const pay = await postTxn(ctx, {
+            kind: 'income',
+            date: '2026-11-25',
+            lines: [
+              [ws.bank, 30_000_000],
+              [salary, -30_000_000],
+            ],
+          });
+          await setPlan(ctx, {
+            section: 'savings',
+            mode: 'percent',
+            value: 1000,
+            fromAccountId: ws.bank,
+            toAccountId: ws.savings,
+          });
+          await onTransactionsPosted(ctx, [pay]);
+          await setPlan(ctx, {
+            section: 'goal',
+            goal: {
+              name: 'Laptop',
+              targetMode: 'fixed',
+              targetMinor: 6_000_000,
+              fundingAccountIds: [ws.savings],
+            },
+          });
+          return goalByName(ctx, 'Laptop');
+        },
+        DEC2,
+      );
+      // 10 % of the Rs 300,000 payday (not of the expected Rs 990,000) = Rs 30,000 a month → 2 months
+      expect(goal).toMatchObject({ monthlySavingRate: { minor: 3_000_000 }, projectedDate: '2027-02-02' });
+    });
+
+    it('stops counting a funding holding once it is closed', async () => {
+      const ws = await newWorkspace(users, 'closedfund');
+      const r = await asUser(
+        ws.user,
+        async (ctx) => {
+          await setPlan(ctx, {
+            section: 'holding',
+            holding: { kind: 'manual_asset', name: 'Sample gold', manualValueMinor: 2_000_000 },
+          });
+          const gold = await holdingByName(ctx, 'Sample gold');
+          await setPlan(ctx, {
+            section: 'goal',
+            goal: {
+              name: 'House',
+              targetMode: 'fixed',
+              targetMinor: 100_000_000,
+              fundingHoldingIds: [gold.id],
+            },
+          });
+          const open = await goalByName(ctx, 'House');
+          await setPlan(ctx, {
+            section: 'holding',
+            holding: { id: gold.id, kind: 'manual_asset', name: 'Sample gold', closed: true },
+          });
+          return { open, closed: await goalByName(ctx, 'House') };
+        },
+        DEC2,
+      );
+      expect([r.open.saved.minor, r.closed.saved.minor]).toStrictEqual([2_000_000, 0]);
+    });
+
     it('says a reached goal is reached and on track', async () => {
       const ws = await newWorkspace(users, 'reached');
       const goal = await asUser(

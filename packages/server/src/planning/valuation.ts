@@ -34,7 +34,7 @@ interface HoldingRow {
   cost_basis: string;
 }
 
-/** Open holdings (or the given ones, open or closed) with their latest price and cost basis. */
+/** Open holdings (all, or only the given ids) with their latest price and cost basis. Closed ones are gone. */
 async function holdingRows(ctx: Ctx, ids: readonly string[] | null): Promise<HoldingRow[]> {
   const only = ids === null ? null : [...ids];
   return ctx.tx<HoldingRow[]>`
@@ -49,7 +49,7 @@ async function holdingRows(ctx: Ctx, ids: readonly string[] | null): Promise<Hol
     left join lateral (
       select price_micro, as_of from nett.holding_prices where holding_id = h.id order by as_of desc limit 1
     ) p on true
-    where (${only}::uuid[] is null and h.closed_at is null) or h.id = any(${only}::uuid[])
+    where h.closed_at is null and (${only}::uuid[] is null or h.id = any(${only}::uuid[]))
     order by h.created_at, h.id`;
 }
 
