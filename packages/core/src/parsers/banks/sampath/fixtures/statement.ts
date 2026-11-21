@@ -44,6 +44,13 @@ export interface SampathXlsxOutput {
 }
 
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
+/**
+ * Built-in Excel formats only (ids 14 and 4). SheetJS keeps custom formats in a process-wide
+ * table, so one custom format would change the bytes of every later file written in the same
+ * process (and break byte-for-byte fixture checks under vitest isolate: false).
+ */
+const BUILTIN_DATE_FORMAT = 'm/d/yy';
+const BUILTIN_AMOUNT_FORMAT = '#,##0.00';
 const MS_PER_DAY = 86_400_000;
 
 /** '2026-11-02' -> '02-11-2026' */
@@ -69,7 +76,7 @@ function dateCell(iso: string, numeric: boolean): CellObject {
   if (!numeric) return { t: 's', v: sampathDate(iso) };
   const [y, m, d] = iso.split('-').map(Number);
   const serial = (Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) - EXCEL_EPOCH) / MS_PER_DAY;
-  return { t: 'n', v: serial, z: 'dd-mm-yyyy' };
+  return { t: 'n', v: serial, z: BUILTIN_DATE_FORMAT };
 }
 
 function meta(label: string, value: string, layout: 'label-value' | 'single-cell'): string[] {
@@ -105,10 +112,10 @@ export function writeSampathXlsx(spec: SampathXlsxSpec): SampathXlsxOutput {
       { t: 's', v: row.description },
       { t: 's', v: row.amount < 0 ? 'D' : 'C' },
       numeric
-        ? { t: 'n', v: sheetNumber(row.amount, currency), z: '#,##0.00' }
+        ? { t: 'n', v: sheetNumber(row.amount, currency), z: BUILTIN_AMOUNT_FORMAT }
         : { t: 's', v: signed(row.amount, currency) },
       numeric
-        ? { t: 'n', v: sheetNumber(printed, currency), z: '#,##0.00' }
+        ? { t: 'n', v: sheetNumber(printed, currency), z: BUILTIN_AMOUNT_FORMAT }
         : { t: 's', v: ` ${signed(printed, currency)}` },
     ];
   });

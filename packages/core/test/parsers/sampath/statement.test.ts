@@ -397,4 +397,10 @@ describe('sampath statement: writer round-trip', () => {
   it('writes identical bytes for the same input', () => {
     expect(writeSampathXlsx(docSpec()).bytes).toStrictEqual(writeSampathXlsx(docSpec()).bytes);
   });
+
+  it('is not affected by earlier writes in the same process (SheetJS keeps global format state)', () => {
+    const before = writeSampathXlsx(docSpec()).bytes;
+    writeSampathXlsx(docSpec({ numericCells: true, layout: 'single-cell' }));
+    expect(writeSampathXlsx(docSpec()).bytes).toStrictEqual(before);
+  });
 });
