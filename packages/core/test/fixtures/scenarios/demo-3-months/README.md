@@ -33,4 +33,4 @@ Three months of everyday life for the demo workspace: groceries, eating out, rid
 
 ## Notes
 
-- The demo seed should replay these files, then apply every `answer` in `questions` (saving rules) so the workspace opens with a filed history and a few fresh questions.
+- The demo seed can replay these files and apply the `answer` of each question it wants filed (saving rules); questions it leaves unanswered stay in the review queue.

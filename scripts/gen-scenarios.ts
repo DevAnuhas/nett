@@ -4,13 +4,19 @@
  * Every statement is parsed back with the real plug-ins and self-checked before anything is
  * written; generation fails loudly if the fixtures and the parsers disagree.
  */
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { SCENARIOS_DIR, generateScenarios } from './lib/scenarios/build.ts';
 
-const run = promisify(execFile);
+/** Runs the repository formatter on the generated files (it owns JSON/Markdown layout). */
+async function format(dir: string, cwd: string): Promise<void> {
+  const child = spawn('bunx', ['oxfmt', dir], { cwd, stdio: 'inherit' });
+  const exited: unknown = await once(child, 'exit');
+  const code: unknown = Array.isArray(exited) ? exited.at(0) : exited;
+  if (code !== 0) throw new Error(`oxfmt exited with ${String(code)}`);
+}
 
 async function main(): Promise<void> {
   const root = path.resolve(import.meta.dirname, '..');
@@ -25,8 +31,7 @@ async function main(): Promise<void> {
       await writeFile(target, file.content);
     }),
   );
-  // The repository formatter owns JSON/Markdown layout; format what we wrote so fmt:check stays green.
-  await run('bunx', ['oxfmt', outDir], { cwd: root });
+  await format(outDir, root);
 
   const summary = scenarios.map(({ sliced, expected }) => {
     const rows = expected.statements.map((s) => `${s.file} ${s.rowCount} rows`).join(', ');
@@ -36,7 +41,5 @@ async function main(): Promise<void> {
   process.stdout.write(`${[...summary, `wrote ${files.length} files to ${SCENARIOS_DIR}`].join('\n')}\n`);
 }
 
-main().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
-  process.exitCode = 1;
-});
+// oxlint-disable-next-line node/no-top-level-await -- a standalone Bun entry point, never require()d; unicorn/prefer-top-level-await asks for exactly this
+await main();
