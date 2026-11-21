@@ -1,8 +1,5 @@
-'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { isActivePath } from '@/lib/nav';
 import type { NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { NavIcon } from './nav-icon';
@@ -10,12 +7,12 @@ import { NavIcon } from './nav-icon';
 interface NavLinkProps {
   item: NavItem;
   variant: 'tab' | 'side';
+  active: boolean;
   /** Count badge (streams in). */
   children?: ReactNode;
 }
 
-export function NavLink({ item, variant, children }: NavLinkProps) {
-  const active = isActivePath(usePathname(), item.href);
+export function NavLink({ item, variant, active, children }: NavLinkProps) {
   if (variant === 'tab') {
     return (
       <Link
