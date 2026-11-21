@@ -1,6 +1,7 @@
 /** Transfer-like rows: own-transfer pairing, own places, people, income (§5.2 step 10, §5.5). */
 import { personOverpaidQuestion, transferOrSpendQuestion } from '../questions/drafts.ts';
 import { CONFIDENCE } from '../rules/classify.ts';
+import { normalizePattern } from '../rules/text.ts';
 import type { RowClass, StatementRow, TxnDraft } from '../types.ts';
 import { byId, incomeFor, ownPlaceNamedIn, personNamedIn } from './actions.ts';
 import { windowDistance } from './matching.ts';
@@ -140,7 +141,7 @@ export function createTransferLike(
   const question = transferOrSpendQuestion({
     env: ctx.env,
     subject: { kind: 'new' },
-    facts: facts(state, row, null),
+    facts: facts(state, row, null, cls.kind === 'transfer' ? normalizePattern(cls.counterparty) : null),
     pool: ctx.pool,
     placeId: input.place.id,
   });

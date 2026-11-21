@@ -60,8 +60,14 @@ export function leg(state: RowState, row: StatementRow): MoneyLeg {
   return { place: byId(state.input.place.id), statementRowSeq: row.seq };
 }
 
-export function facts(state: RowState, row: StatementRow, merchant: string | null): MovementFacts {
-  const name = merchant ?? (stripVolatile(row.description) || normalizePattern(row.description));
+export function facts(
+  state: RowState,
+  row: StatementRow,
+  merchant: string | null,
+  counterparty: string | null = null,
+): MovementFacts {
+  const name =
+    merchant ?? counterparty ?? (stripVolatile(row.description) || normalizePattern(row.description));
   return {
     amount: { minor: Math.abs(row.amount), currency: state.input.place.currency },
     direction: row.amount < 0 ? 'out' : 'in',
