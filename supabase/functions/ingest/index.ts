@@ -7,6 +7,6 @@ import { createIngestHandler } from '@nett/server/platform/ingest-http.ts';
 import { functionEnv } from '../_shared/env.ts';
 
 const env = functionEnv();
-const sql = createDb(env.SUPABASE_DB_URL, { max: 2 });
+const sql = createDb(env.NETT_DB_URL, { max: 2 });
 
 Deno.serve(createIngestHandler({ sql }));
