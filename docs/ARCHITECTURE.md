@@ -1,0 +1,406 @@
+# Nett architecture (the contract)
+
+This document pins the shared contracts every part of Nett builds against. Code that disagrees with it is a bug in one or the other: fix the code, or change this file **and** the code in the same commit with a `docs/DECISIONS.md` entry.
+
+Pinned artefacts referenced below:
+
+| Contract                                                    | File                                          |
+| ----------------------------------------------------------- | --------------------------------------------- |
+| Database schema, RLS, invariants                            | `supabase/migrations/20261202000001_init.sql` |
+| Domain types, enums, parser interface, question/rule shapes | `packages/core/src/types.ts`                  |
+| Money arithmetic                                            | `packages/core/src/money.ts`                  |
+| Parser registry                                             | `packages/core/src/parsers/index.ts`          |
+| Server API (read models, inputs)                            | `packages/server/src/contracts.ts`            |
+| Server use-case signatures                                  | `packages/server/src/*.ts` stubs              |
+| Request context, RLS-scoped transactions, audit             | `packages/server/src/db.ts`                   |
+| MCP tool names, scopes, input schemas                       | `packages/mcp/src/schemas.ts`                 |
+
+---
+
+## 1. Principles
+
+1. **Exact to the cent.** Amounts are integer minor units (`bigint` in Postgres, safe integers in TS) plus an ISO currency. No floats anywhere near money. FX uses integer parts-per-million rates and banker's rounding (`money.ts`).
+2. **Deterministic core, no LLM.** Parsing, matching, reconciliation, balances, rules and planning maths are pure, tested TypeScript. Judgement (categorising unknown merchants, reading photos, advice) belongs to the user's own agent via MCP.
+3. **Double entry.** Every transaction is ≥ 2 ledger lines that sum to zero per currency. A balance is the sum of a place's lines. Both are enforced by the database.
+4. **The bank statement is the truth.** SMS and manual entries are _estimates_ until a statement row clears them. An import that does not reconcile to the cent is _held_, never partially applied.
+5. **Isolation by the database.** Every row has `owner_id`; RLS restricts rows to `auth.uid()`. Server code never bypasses it (§7.1).
+6. **Ask, then remember.** When unsure, create a question with a best guess and 2–4 one-tap options; answers become rules so the same question never returns.
+7. **Runtime-agnostic packages.** `packages/*` run in Node (Next.js on Vercel) and Deno (Supabase Edge Functions). No `node:*` imports in `src/`, relative imports carry `.ts`, env access only in adapters.
+
+## 2. Repository layout and ownership
+
+```
+apps/web/                     Next.js 16 App Router PWA (UI, server actions, route handlers)
+packages/core/                Pure domain logic. No IO.
+  src/types.ts  money.ts      [orchestrator]  pinned contracts
+  src/parsers/**              [parsers]       bank plug-ins + fixtures + merchant normaliser
+  src/ledger/** reconcile/** rules/** questions/**  [engine]
+  src/planning/**             [planning]
+packages/server/              Use-cases over Postgres (postgres.js). Node + Deno.
+  src/db.ts errors.ts contracts.ts   [orchestrator]
+  src/ingest.ts imports.ts review.ts entries.ts transactions.ts   [engine]
+  src/accounts.ts planning.ts goals.ts                            [planning]
+  src/access.ts notify.ts system.ts                               [platform]
+packages/mcp/                 MCP tool definitions + handlers (runtime-agnostic)   [platform]
+supabase/migrations/          SQL. 0001 is [orchestrator]; later migrations: whoever needs them, numbered by timestamp, one concern each.
+supabase/functions/ingest     SMS ingest endpoint (Deno)   [platform]
+supabase/functions/mcp        Remote MCP server (Deno)     [platform]
+apps/web/src/app/api/**       cron + push route handlers   [platform]
+apps/web/** (rest)            UI                           [ui]
+scripts/seed-demo.ts          demo workspace               [platform]
+e2e/                          Playwright journeys          [orchestrator]
+```
+
+Builders only edit files they own. Need a change in someone else's file? Ask the orchestrator (contract change) or leave a `TODO(owner):` note and work against the pinned signature.
+
+## 3. Data model
+
+All tables live in schema `nett`, which is **not** exposed through the Supabase Data API. See the migration for columns; this section states semantics.
+
+### 3.1 Places (`nett.accounts`)
+
+A _place_ is anywhere money sits or goes. `kind`:
+
+| kind          | meaning                                       | sign of balance               |
+| ------------- | --------------------------------------------- | ----------------------------- |
+| `bank`        | statement-backed bank account                 | + money you have              |
+| `credit_card` | statement-backed card                         | − you owe the bank            |
+| `cash`        | cash wallet                                   | +                             |
+| `wallet`      | payment wallet / pass-through (PayPal)        | + (usually 0)                 |
+| `investment`  | money moved into an MMF/FD/asset (cost basis) | +                             |
+| `person`      | who owes whom                                 | + they owe me, − I owe them   |
+| `income`      | income source                                 | − total earned                |
+| `expense`     | spending category                             | + total spent                 |
+| `equity`      | opening balances, asset sales                 | −                             |
+| `clearing`    | in transit, unassigned, unidentified, FX      | 0 when everything is resolved |
+
+Lines on `bank/credit_card/cash/wallet/investment` must be in the place's currency (trigger). Other places can carry several currencies; balances are reported per currency.
+
+### 3.2 System places (created for every user by `nett.bootstrap_owner`)
+
+| `system_role`        | kind     | used for                                                                                       |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `cash_wallet`        | cash     | ATM withdrawals, manual cash spends, cash counts                                               |
+| `opening_balances`   | equity   | opening balance of a place (first statement, or a user's starting balance)                     |
+| `asset_sales`        | equity   | one-off asset sales (never income)                                                             |
+| `in_transit`         | clearing | own-account transfer whose other side has not arrived yet                                      |
+| `unassigned_payment` | clearing | manual/receipt entries whose paying account is unknown; joined later by the SMS/statement line |
+| `unidentified`       | clearing | money in/out we cannot classify yet (a question is open)                                       |
+| `fx_clearing`        | clearing | cross-currency transactions (one line per currency, each currency balances)                    |
+| `uncategorised`      | expense  | spending whose category is unknown (a question is open)                                        |
+| `bank_fees`          | expense  | every fee: separate fee rows and folded fees                                                   |
+| `tax`                | expense  | withholding tax; tax credits post negative here                                                |
+| `cash_untracked`     | expense  | gap found by a cash count                                                                      |
+| `interest`           | income   | interest earned                                                                                |
+| `other_income`       | income   | income with no better source                                                                   |
+
+Plus 15 default spending categories (Groceries, Eating out, …). Users add categories, people, income sources and money places.
+
+### 3.3 Sign convention
+
+Line `amount_minor` is **+ into the place (debit), − out of the place (credit)**.
+
+| Event                                  | Lines                                                                                                                                                            |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card purchase Rs 850                   | bank −85000, Eating out +85000                                                                                                                                   |
+| Own transfer 50,000 + 25 fee           | ComBank −5000000, Sampath +5000000 (one txn, kind transfer); fee is its own txn if it is its own statement row: ComBank −2500, Bank fees +2500 (linked `fee_of`) |
+| ATM 5,030 incl. fee (Sampath)          | Sampath −503000, Cash +500000, Bank fees +3000                                                                                                                   |
+| Shared bill 4,000, me + 3 people equal | bank −400000, Phone & internet +100000, Ama +100000, Kamal +100000, Nimal +100000                                                                                |
+| Kamal repays 1,000                     | bank +100000, Kamal −100000 (kind settlement)                                                                                                                    |
+| Refund 300 of a PayPal purchase        | bank +30000, (original category) −30000, linked `refund_of`                                                                                                      |
+| USD 3.50 card purchase (estimate)      | bank −121100, Subscriptions +121100, `original` = USD 350, `fx_rate_ppm` = 346000000                                                                             |
+| Salary 250,000                         | bank +25000000, Salary −25000000                                                                                                                                 |
+| Asset sale 300,000 (car)               | bank +30000000, Asset sales −30000000 (kind asset_sale; never income)                                                                                            |
+| Opening balance 12,000                 | bank +1200000, Opening balances −1200000                                                                                                                         |
+
+### 3.4 Transaction state and line clear state
+
+`transactions.state`:
+
+- `estimated`: amount from an SMS, manual entry or receipt; not yet seen on a statement.
+- `confirmed`: every statement-backed line of the transaction is cleared by a statement row (or the transaction has no statement-backed line and the user confirmed it, e.g. a cash spend they typed).
+- `needs_review`: something does not add up: `review_reason` says what (`types.ts REVIEW_REASONS`). A question is open.
+- `void`: never happened (cancelled authorisation, never-posted estimate the user dismissed, duplicate). Lines are kept for history and excluded from balances. Statement-backed transactions can never be voided (trigger).
+
+`ledger_lines.clear_state` (only on `bank`/`credit_card` lines):
+
+- `pending`: not seen on a statement yet.
+- `cleared`: matched to `statement_row_id`; `cleared_on` = statement transaction date. Immutable (trigger).
+- `opening`: folded into the opening balance of the account's first imported statement; `cleared_on` = period start − 1 day.
+
+Balances:
+
+- **current balance** = Σ non-void lines (view `nett.account_balances.balance_minor`).
+- **cleared total** = Σ non-void lines with clear_state `cleared` or `opening` (`cleared_minor`). After every successful import it equals the statement closing balance exactly.
+- **verified** = latest checkpoint (`nett.latest_checkpoints`): "Verified to the cent up to `as_of`". Anything after it, or still pending, is "estimated since <earliest pending purchase date after the checkpoint>".
+
+### 3.5 Invariants enforced by the database
+
+- Lines of a transaction sum to 0 per currency; ≥ 2 lines (deferred constraint trigger, checked at commit).
+- Composite `(owner_id, id)` foreign keys everywhere: a row can only reference the same owner's rows (FK checks bypass RLS, so a plain FK would leak).
+- Statement-backed lines: amount, place, currency, row, date and clear state are immutable; never deleted. Statement-backed transactions cannot be voided or deleted.
+- `originals` are append-only except `status`/`parse`; never deleted. `checkpoints`, `statement_rows`, `statement_imports`, `audit_log` are insert-only for app code.
+- These guards bind the `authenticated` role (all app code). Admin maintenance as `postgres` and account-deletion cascades pass.
+
+## 4. Bank parser plug-ins
+
+Interface: `BankParser` in `types.ts`. Registry: `parsers/index.ts`. Each bank lives in `packages/core/src/parsers/banks/<code>/` with `index.ts` (the plug-in), `sms.ts`, `statement.ts`, `classify.ts`, `fixtures/` (synthetic only) and tests in `packages/core/test/parsers/<code>/`.
+
+Rules:
+
+- Parsers are pure and total: never throw on unknown input; return `{ type: 'unrecognised' }` / `{ ok: false, error }`.
+- OTPs are detected **before** bank parsing (`isOtp`) and never stored anywhere, including logs and test snapshots of server responses.
+- Times: SMS local times are interpreted in the owner's time zone (`SmsInput.timeZone`, default `Asia/Colombo`) and emitted as ISO 8601 with offset. SMS without a date (ComBank credit) use the receive date.
+- `normalizeMerchant` is shared by all banks: upper-case, collapse spaces, drop trailing country code (2 letters), city tokens glued or not (`STRCOLOMBO 01 LK` → `STR`, `NUGEGODA COLK` → drop), terminal ids (8 digits), card-scheme refs (`* AB12CD`, `+100****0000`), `PAYPAL *X` → `X` with wallet noted by the classifier. It must be idempotent: `n(n(x)) = n(x)`.
+- Statement parsers return rows in file order with signed amounts, and derive opening (first balance − first amount) / closing (last balance) when the file lacks them (`openingDerived`/`closingDerived`).
+- Adding a bank = a new folder + one line in `PARSERS` + fixtures + tests. Nothing else in Nett changes.
+
+## 5. Flows
+
+### 5.1 SMS capture (`ingest.ingestSms`)
+
+1. Edge function authenticates the device token (§8.2), rejects OTPs (`isOtp`) **before** touching the DB, enforces limits.
+2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second). Insert into `originals` (`kind sms`, `via shortcut`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens.
+3. Sender must belong to a bank the user has a place for (`parserForSender` + `accounts.bank_code`), else stored as `ignored` (`sender_not_allowed`) and nothing else.
+4. Parse. Route `AccountRef` → place via `account_aliases` (`card_last4`, `account_suffix`, `account_number`). Unknown ref → `unrouted` + `route_account` question.
+5. By type:
+   - `card_purchase`: estimated purchase on the place. Foreign currency → convert with the latest `fx_rates` (statement-learned, else a default per bank of 346 LKR/USD) and keep `original_*` + `fx_rate_ppm`. Classify (§6.3): rule → shared-bill template → merchant history → `uncategorised` + `categorize` question.
+     **Join before create:** if a pending manual/receipt transaction on `unassigned_payment` or on this place has the same amount (or within FX tolerance) and date within [P−1, P+2] and compatible merchant, the SMS joins it (evidence added, unassigned line moved to this place) instead of creating a new one.
+   - `atm_withdrawal`: place → cash wallet. If `feeFolded`, split by fee pattern (§5.2 d) into cash + bank fees.
+   - `account_credit`: estimated money in. Classify: pending own-transfer pair (§5.2 e) → income profile (amount/payer) → person who owes exactly this amount → `unidentified` + `transfer_or_spend` question.
+   - `transfer_out`: estimated money out to `unidentified` + question, unless it pairs with a pending credit on another own place within 3 days (then one transfer).
+   - `declined`: `sms_events` row. If within 15 minutes the same merchant + amount succeeds on another place, link it (`linked_transaction_id`).
+   - `cancelled`: void the most recent open (estimated, pending, not voided) purchase on that card whose merchant starts with `merchantPrefix`, within 7 days. None or more than one → `cancel_ambiguous` question with the candidates.
+6. Planning hook `planning.onTransactionsPosted` runs in the same DB transaction.
+7. Urgent questions (amount ≥ threshold, or anything that does not add up) enqueue an instant notification.
+
+Budget: an SMS becomes an estimated transaction within one request (< 1 s server time), so "within a minute" is met by construction.
+
+### 5.2 Statement import and reconciliation (`imports.importStatement`)
+
+The pure planner (`core/reconcile`) computes everything; the use-case loads inputs, calls it, writes the plan in **one** DB transaction, then re-checks the balance in SQL before commit.
+
+0. **Store the original.** sha256 of the bytes = file fingerprint. Same bytes imported before → `duplicate_file` (return the previous result). Upload to Storage `originals/<owner_id>/statements/<yyyy>/<uuid>.<ext>`.
+1. **Detect + parse** with the plug-in (`detectStatementParser`). Unknown format → `failed` (`unsupported`).
+2. **Route** `ParsedStatement.account` → place via aliases (or `input.accountId`). Unknown → held `unknown_account` (the UI offers "Add this account" then re-run).
+3. **(a) Self-consistency.** `running = opening`; for each row `running += amount`; when the row prints a balance it must equal `running`; finally `running` must equal `closing`. First failure → held `self_check_failed` with the row, expected, printed and difference.
+4. **Overlap.** Row fingerprint = sha256(`accountId` ‖ `txnDate` ‖ `amount` ‖ `balance ?? ''` ‖ normalised description ‖ occurrence index of this exact tuple within the file). Rows already in `statement_rows` for the place are _skipped duplicates_. Duplicates must form a prefix of the file (overlapping exports). A duplicate after a new row → held `self_check_failed` ("overlap is not contiguous"). All rows duplicates → `reconciled` with nothing new.
+5. **Chronology.** If the place has a checkpoint with `as_of` ≥ the last _new_ row date, the file is older than verified history → held `older_than_verified`.
+6. **(g, first half) Opening continuity.** `effectiveOpening` = printed balance of the last skipped duplicate, else `opening`. `clearedTotal` = Σ cleared + opening lines on the place.
+   - Place never reconciled (no cleared/opening lines): **first import**. Pending estimates on the place dated before `periodStart` that do not match a row in step 7 become `opening` lines; an opening-balance transaction (place vs `opening_balances`, `confirmed`, clear_state `opening`, `cleared_on` = periodStart − 1) is created for `effectiveOpening − Σ(those folded estimates)`. Any estimated starting balance the user typed for the place is voided.
+   - Otherwise `clearedTotal` must equal `effectiveOpening`, else held `opening_mismatch` with both amounts, the latest checkpoint date and the difference (the classic cause: a missing statement in between).
+7. **(b) Match estimates.** For each new row (file order) find pending lines on the place (and on `unassigned_payment`) with the same signed amount whose purchase date P satisfies `txnDate ∈ [P−1, P+6]` (or `valueDate` in that window). Score: closer date, then merchant similarity, then older first; one-to-one, greedy by best score. FX estimates (`original_currency ≠ place currency`) match within ±5 % with merchant similarity ≥ 0.6; the line amount is replaced by the statement amount (the other side follows), a new `fx_rates` row is learned. Matched → line `cleared` (row id, `cleared_on` = txnDate), transaction `confirmed` when all its statement-backed lines are cleared, `posted_date` = txnDate, evidence `statement_row`.
+8. **(c) Create the rest** as `confirmed` transactions, classified by `classifyRow` + rules (§6.3):
+   - `fee` → Bank fees (kind fee); if it names a payee and an outgoing transfer to that payee is within 3 days, link `fee_of`.
+   - `interest` → Interest income. `tax` → Tax (credit = negative tax).
+   - `atm_withdrawal` → Cash (fee split per (d)). `cash_deposit` → from Cash.
+   - `reversal` → refund linked `refund_of` to the original (same place, merchant match, amount ≤ original, within 60 days), posted against the original's category; no original → `uncategorised` + question.
+   - `wallet` → pass-through: place → Wallet → category (four lines; the wallet nets to 0).
+   - `transfer` → step (e).
+   - `card_purchase` / `unknown` → rule / template / merchant history / `uncategorised` + `categorize` question.
+9. **(d) Folded fees.** For `atm_folded` plug-in patterns: `remainder = |amount| mod dispenseUnit`. Remainder in the bank's known list or a learned `split_fee` pattern → cash + fee lines. Learned `no_fee` → all cash. Unknown remainder → all cash now + `fee_pattern` question (asked once per bank + remainder; the answer is stored in `fee_patterns` and re-applied to every matching transaction).
+10. **(e) Own transfers.** A new row whose counterpart can be found among pending lines on `in_transit`/`unidentified` from _another own place_ (opposite sign, same amount, dates within ±3 days) is **paired**: the clearing line is replaced by this place's line cleared by this row; any open question on it is `auto_resolved`. Unpaired transfer-like debits that name another own place (alias/number) go to `in_transit` (high confidence); bare names/references go to `unidentified` + `transfer_or_spend` question. Unpaired credits likewise (person aliases settle a person's balance first, §5.5).
+11. **(f) Never posted.** Pending estimates on the place with purchase date in [periodStart − 1, periodEnd − 7] that matched nothing → `needs_review` (`never_posted`) + question (options: it was cancelled → void; it's still pending → keep; it's this other row → re-match).
+12. **(g, second half) Closing check.** Inside the DB transaction, after all writes: `SELECT cleared_minor FROM nett.account_balances` for the place must equal `closing`. Otherwise roll back, store the import as held `closing_mismatch` with the difference and the suspect rows (this indicates a bug; it must never happen in tests).
+13. **Checkpoint.** Insert `checkpoints(as_of = periodEnd, balance = closing)`. The place now shows "Verified to the cent up to <periodEnd>".
+
+The `ImportResult` (contracts) is what the UI's result screen and MCP return: "Reconciled to the cent", or "Held: <difference> doesn't add up, here's why".
+
+### 5.3 Manual entry and bill photos (`entries.addTransaction`, `entries.attachReceipt`)
+
+Fast add: amount + description (+ optional place/category/person/split/project). Default place for money out is the cash wallet. Entries are `estimated` (source `manual`/`agent`). Cash entries have no statement and are effectively final; bank entries wait for their statement row like an SMS estimate.
+
+Photos: stored as an `original` (`kind photo`) in Storage, attached as evidence. Nett never reads images; the user's agent extracts fields and calls `attach_receipt` with `extracted`. With no known paying account the money side is `unassigned_payment`; the SMS (§5.1 join) or statement row (§5.2 step 7) later joins it instead of duplicating.
+
+### 5.4 Cash wallet (`entries.recordCashCount`)
+
+ATM withdrawals fill it; manual cash spends empty it. Weekly (`profiles.cash_check_weekday`, evening) a `cash_count` question asks "How much cash do you have?". `gap = expected − counted`. Positive gap → one transaction: Cash −gap → `cash_untracked` +gap (user can split it later via `editTransaction`). Negative gap → Cash +|gap| from `other_income` labelled "Cash found". Zero → no transaction. Every count is stored in `cash_counts`.
+
+### 5.5 People and shared bills
+
+A person is a `person` place; its balance is who owes whom. `settlePerson` records repayments either way. Incoming money from a known person (`payee_pattern` alias on the person, matched on statement descriptions) settles their balance first: amount ≤ owed → settlement; amount > owed → settle what is owed and ask (`person_overpaid`) about the rest.
+
+Shared-bill templates (`shared_bill_templates`): when a new purchase/statement row matches the template pattern (and place, if set), the money side is split by weights with `allocate` (largest remainder; the owner's share gets leftover cents first because the owner is weight index 0): my share → category, each person → their place (+ they owe me).
+
+### 5.6 Refunds, FX, declines, cancellations
+
+Covered in §5.1 and §5.2. A refund is always its own transaction linked `refund_of`; the original is never edited.
+
+### 5.7 Projects
+
+`transactions.project_id`. Project-tagged spending is excluded from personal Safe to spend and personal spending views; projects show a running total (Σ expense lines of tagged transactions) against an optional budget. A rule action `tag` adds a project to whatever else classifies the transaction.
+
+### 5.8 Payday, cycles and Safe to spend (`planning`)
+
+- **Income landing**: `onTransactionsPosted` sees a transaction with an income line from an `income_profiles.is_salary` source (or matching `payer_pattern`/expected amount ±15 %). If no cycle started in the last 10 days for it: open `pay_cycles(starts_on = txn date, ends_on = next expected payday − 1, or + default_cycle_days − 1)`, compute `savings_proposed` (fixed, or percent in basis points of the income, rounded down to the rupee), status `proposed`, raise a `savings_transfer` question (+ payday notification).
+- **Confirm** (answer or `set_plan savings_decision`): create an _estimated_ transfer from → to for the amount (both lines pending; the statements clear them later), status `confirmed`. Skip → `skipped`.
+- **Safe to spend today** for the current cycle:
+  ```
+  pool        = cycle.income − savings(confirmed or proposed) − plan.reserved
+  spent       = Σ personal spending lines (expense places, excluding project-tagged, excluding
+                transfers/asset moves) with purchase date in [cycle.starts_on, yesterday]
+  daysLeft    = cycle.ends_on − today + 1   (≥ 1)
+  dailyBudget = floor((pool − spent) / daysLeft)
+  today       = max(0, min(dailyBudget − spentToday, spendableBalance))
+  overBy      = dailyBudget − spentToday < 0 ? its absolute value : null
+  ```
+  `spendableBalance` = Σ current balances of places with `is_spendable` (bank/cash/wallet) minus amounts owed on credit cards. No cycle yet → `provisional`: `floor(spendableBalance / 30)` with an explanation. All arithmetic in integer minor units, flooring toward zero.
+- **Caps** only on categories the user chooses (`category_caps`), per cycle.
+- **Asset sales** (`kind asset_sale`, against `asset_sales`) are never income and never start a cycle.
+
+### 5.9 Goals and holdings (`goals`, `planning.setPlan`)
+
+- MMF value = `units_micro × price_micro / 1e10` minor units (half-even), price from the latest `holding_prices` (manual, or set by the user's agent via `set_plan holding_price`). Stale after 7 days.
+- Fixed deposit accrued value = principal + simple interest `principal × rate_bps × days / (10000 × 365)` (half-even) until maturity; reminder `reminder_days` before maturity.
+- Manual asset value = last `manual_value_minor`.
+- Goal target: `fixed` → `target_minor`; `per_unit` → `unit_price_minor × quantity_milli / 1000` (the moving target). With `deposit_bps`, the saving target is that share. Saved = Σ funding places' balances + funding holdings' values. Monthly saving rate = average net inflow to the funding places over the last 3 complete cycles (or the plan's savings amount if there is no history). Projected date = today + ceil((target − saved) / rate) months; null when rate ≤ 0. Updating the unit price, the savings plan or income moves the date.
+
+## 6. Questions and rules
+
+### 6.1 Question shape
+
+`QuestionDraft` (types.ts): one-line `prompt` in plain words with the amount and date ("Rs 15,000.00 to K PERERA on 3 Nov. What was it?"), options best guess first (2–4) plus `{ id: 'other', action: something_else }`. Each option carries a deterministic `OptionAction`. `dedupeKey` guarantees one open question per subject (e.g. `txn:<id>:categorize`).
+
+Kinds: `types.ts QUESTION_KINDS`. Urgent (instant push): |amount| ≥ `profiles.push_threshold_major` in the transaction's currency, or kinds `cancel_ambiguous`, `never_posted`, `amount_mismatch`, `route_account`. Everything else waits for the evening digest.
+
+### 6.2 Answering (`review.answerQuestion`)
+
+Applies the action in one DB transaction: re-classifies the transaction's non-money side, voids, routes, splits fees, records a cash count, confirms savings… Marks the question `answered` (`answered_via` = actor type). If the chosen option is `rulable` and `saveAsRule !== false`, creates a rule from the subject (§6.3) and applies it to other open questions that match (those become `auto_resolved`). The result tells the UI "Saved as a rule" with the rule id for Undo.
+
+Answering an already-answered question → `conflict` error (idempotent clients show the existing answer).
+
+### 6.3 Classification and rules
+
+Order for a new money-out/in line: **(1)** active rules, most specific first (place-scoped before global, `equals` before `starts_with` before `contains`, longer pattern first, newest first); **(2)** shared-bill templates; **(3)** merchant history: the user's last 3 classified transactions with the same normalised merchant agree → reuse (confidence 80); **(4)** bank `classifyRow` built-ins (fees, interest, tax, ATM); **(5)** question.
+
+Rule created from an answer: `match_field = merchant` when the subject has a merchant, else `description`; pattern = normalised merchant (equals) or the description with digits/dates/references stripped (contains); `account_id` = the subject's place for transfers and bare-name descriptions, null otherwise; `direction` from the amount sign. Each application increments `hit_count`, sets `last_hit_at` and stamps `transactions.rule_id`.
+
+**Undo** (`review.undoRule`): rule `active = false`, `undone_at = now`; every transaction it filed (except the one whose answer created it) goes back to `uncategorised`/`unidentified` with `rule_id = null`, and gets a fresh question. Idempotent.
+
+## 7. Server layer
+
+### 7.1 Request context
+
+`withUser(sql, actor, fn)` (db.ts) is the only door to user data: it opens a transaction, `set local role authenticated`, sets `request.jwt.claims.sub`, and for read-scoped agents `set transaction read only`. Use-cases receive `Ctx { tx, actor, userId, now, blobs }` and never see the raw pool. `audited(sql, actor, call, fn)` wraps every MCP tool call, ingest call and web mutation with an audit row (outcome ok/denied/error) written in its own transaction.
+
+`system.ts` is the only module using the raw connection: token resolution (`nett.resolve_*_token`, security definer) and job enumeration.
+
+Connections: Next.js on Vercel → Supavisor **transaction pooler** (`DATABASE_URL`, port 6543, `prepare: false`). Edge Functions → `SUPABASE_DB_URL`.
+
+### 7.2 Errors
+
+Use-cases throw `NettError(code)` (`errors.ts`): `not_found`, `invalid_input`, `permission_denied`, `conflict`, `unsupported`, `rate_limited`. Adapters map them: web → inline error states; MCP → tool error result with a plain message; ingest → HTTP status.
+
+### 7.3 Writing rules for use-cases
+
+- Validate inputs at the boundary (zod in MCP/web adapters; use-cases re-check invariants they rely on).
+- Build `TxnDraft`s in core, `assertBalanced` before writing; the DB checks again at commit.
+- Never trust ids from input without reading them through RLS (a missing row is `not_found`, never a leak).
+- Keep every use-case in one transaction. External effects (push, storage upload) happen before (upload, idempotent path) or after commit (notifications go through the outbox).
+
+## 8. Platform
+
+### 8.1 Web auth
+
+Supabase Auth via `@supabase/ssr` cookies. Sign-in: email magic link (OTP link) and **passkeys** (Supabase native, experimental: `auth.experimental.passkey`, register after first sign-in in Settings, sign in with `signInWithPasskey`). Server components/actions resolve the user with `supabase.auth.getClaims()` (verifies the JWT against JWKS), then call use-cases with `withUser`. Demo workspace: a seeded user (`profiles.is_demo`); "Explore the demo" signs in server-side; device/token creation is refused in the demo; the demo is re-seeded nightly.
+
+### 8.2 Ingest endpoint (`supabase/functions/ingest`)
+
+```
+POST https://<ref>.supabase.co/functions/v1/ingest
+Authorization: Bearer nett_dev_<32 base62>
+Content-Type: application/json
+{ "text": "<sms text>", "sender": "COMBANK", "received_at": "2026-11-17T14:36:02+05:30" }
+```
+
+- Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail).
+- Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, `sender` ≤ 32 chars, ≤ 30 requests/minute/device (429), `received_at` within 7 days.
+- OTP → `202 {"status":"dropped"}` and nothing is stored or logged.
+- Success → `202 {"status":"accepted"}` or `200 {"status":"duplicate"}`. **The response never contains ledger data.**
+- Audit row per call (`ingest.sms`), with outcome but never the SMS text.
+
+### 8.3 MCP server (`supabase/functions/mcp`)
+
+Remote MCP, streamable HTTP, stateless (`@modelcontextprotocol/server` v2 `createMcpHandler`). URL: `https://<ref>.supabase.co/functions/v1/mcp`. Two bearer types:
+
+1. **Personal access tokens** `nett_pat_…` (Settings → Agents): scope `read` or `read_write`, revocable, `last_used_at`, optional expiry; sha256 lookup via `nett.resolve_agent_token`.
+2. **OAuth 2.1** via Supabase Auth's OAuth server (dynamic client registration, PKCE). The function serves RFC 9728 protected-resource metadata and a `WWW-Authenticate` challenge; access tokens are Supabase JWTs verified against the project JWKS (issuer, audience `authenticated`, expiry), carrying `client_id`. Nett's consent page `/oauth/consent` lets the user pick `read` or `read_write` and records it in `oauth_grants`; a client without an active grant is denied.
+
+Every tool call → `audited(..., { action: 'mcp.<tool>' })`. Write tools with a read scope → `permission_denied` before running (and the read-only transaction would refuse anyway).
+
+### 8.4 Notifications and push
+
+Use-cases call `notify.enqueueNotification` (outbox row, same transaction). Dispatcher (`/api/push/dispatch`, Node, `web-push` + VAPID) sends unsent rows to every subscription of the owner, records `sent_at`/errors, drops dead subscriptions (404/410). Triggered by pg_net on insert of an urgent row and by a 5-minute pg_cron sweep. iOS: web push only for installed PWAs (iOS 16.4+); otherwise the in-app queue and digest are the fallback. Notification bodies never contain SMS text or full account numbers.
+
+### 8.5 Scheduled jobs
+
+pg_cron (hosted) → `POST /api/cron/tick` (hourly, `CRON_SECRET`): per owner in their time zone: evening digest at `digest_hour`, weekly cash check, `review.runReviewSweep` (never-posted estimates, stale MMF prices, FD maturity reminders), demo reset at 03:00.
+
+### 8.6 Storage
+
+Private bucket `originals`, no storage policies: only server code (service key) reads/writes. Paths are `<owner_id>/…`, chosen by server code. The UI gets short-lived signed URLs after an RLS-checked lookup of the `originals` row.
+
+### 8.7 Environment
+
+| Var                                                                | Where                   | Notes                                         |
+| ------------------------------------------------------------------ | ----------------------- | --------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web                     | public                                        |
+| `DATABASE_URL`                                                     | web (server)            | Supavisor transaction pooler                  |
+| `SUPABASE_SECRET_KEY`                                              | web (server), functions | storage + admin; never shipped to the browser |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`           | web                     | push                                          |
+| `CRON_SECRET`                                                      | web + DB vault          | cron/dispatch auth                            |
+| `DEMO_USER_EMAIL`, `DEMO_USER_PASSWORD`                            | web (server)            | demo sign-in                                  |
+| `SUPABASE_DB_URL`, `SUPABASE_URL`                                  | functions (auto)        |                                               |
+| `NETT_APP_URL`                                                     | functions               | links in tool results                         |
+
+Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/functions/_shared/env.ts`) and validated at startup.
+
+## 9. MCP tools
+
+Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are integer minor units with a currency (`{ "minor": 125000, "currency": "LKR" }` = Rs 1,250.00); outputs also include a formatted string.
+
+| Tool                  | Scope      | Server call                             |
+| --------------------- | ---------- | --------------------------------------- |
+| `get_balances`        | read       | `accounts.getBalances`                  |
+| `list_transactions`   | read       | `transactions.listTransactions`         |
+| `get_spending`        | read       | `planning.getSpending`                  |
+| `get_review_queue`    | read       | `review.getReviewQueue`                 |
+| `get_people_balances` | read       | `accounts.getPeopleBalances`            |
+| `get_safe_to_spend`   | read       | `planning.getSafeToSpend`               |
+| `get_goals`           | read       | `goals.getGoals`                        |
+| `get_holdings`        | read       | `goals.getHoldings`                     |
+| `get_import_status`   | read       | `imports.getImportStatus` / `getImport` |
+| `add_transaction`     | read_write | `entries.addTransaction` (source agent) |
+| `resolve_question`    | read_write | `review.answerQuestion`                 |
+| `add_rule`            | read_write | `review.addRule`                        |
+| `undo_rule`           | read_write | `review.undoRule`                       |
+| `import_statement`    | read_write | `imports.importStatement` (base64 file) |
+| `record_cash_count`   | read_write | `entries.recordCashCount`               |
+| `attach_receipt`      | read_write | `entries.attachReceipt`                 |
+| `settle_person`       | read_write | `entries.settlePerson`                  |
+| `set_plan`            | read_write | `planning.setPlan`                      |
+
+Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints.
+
+## 10. Web app
+
+Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import` (+ `/import/<id>` result) · `/spending` · `/people` · `/plan` (payday, caps, goals, holdings, projects, shared bills) · `/rules` · `/settings` (profile, devices, agents & tokens, Shortcut setup, notifications, passkeys, audit log) · `/onboarding` · `/sign-in` · `/auth/callback` · `/oauth/consent`. Mobile-first (390 px), first-class at 1440 px, light + dark. Design system tokens in `apps/web/src/styles/tokens.css`; ink `#0E1A14`, mint `#86E3A8`. Tabular numerals for every amount (`formatMoney`).
+
+## 11. Testing
+
+| Layer                                                                                                 | Where                           | Runs                                    |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------- |
+| Parsers (fixtures)                                                                                    | `packages/core/test/parsers/**` | `bun run test`                          |
+| Money, ledger invariants (property-based), reconciliation scenarios, rules, questions, planning maths | `packages/core/test/**`         | `bun run test`                          |
+| Use-cases against Postgres, RLS isolation (two users)                                                 | `packages/server/test/db/**`    | `bun run test:db`                       |
+| MCP tool contracts (schemas, scopes, outputs), auth                                                   | `packages/mcp/test/**`          | `bun run test` / `test:db`              |
+| UI units                                                                                              | `apps/web/src/**/*.test.tsx`    | `bun run test`                          |
+| Acceptance journeys 1–10, mobile + desktop                                                            | `e2e/**`                        | `bun run e2e` (local or `E2E_BASE_URL`) |
+
+Test hygiene for `isolate: false` is in `AGENTS.md`.
+
+## 12. Deploy
+
+- Supabase project `qvyiwmqswyertmqhqugc` (Mumbai, ap-south-1): `supabase db push`, `supabase functions deploy ingest mcp --use-api`, `supabase config push` (auth, OAuth server, passkeys), secrets via `supabase secrets set`.
+- Vercel (personal scope `anuhas-projects`), project `nett`, functions region `bom1`; env vars per §8.7.
+- Demo workspace seeded with `bun run seed:demo` against production; no other data.

@@ -1,0 +1,19 @@
+name: Setup bun + node_modules
+description: Installs bun and restores node_modules (seeded from main). Installs only on a cache miss.
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version-file: package.json
+    - id: nm
+      uses: actions/cache@v4
+      with:
+        path: |
+          node_modules
+          apps/*/node_modules
+          packages/*/node_modules
+        key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+    - if: steps.nm.outputs.cache-hit != 'true'
+      shell: bash
+      run: bun install --frozen-lockfile

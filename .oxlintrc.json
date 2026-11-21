@@ -1,0 +1,162 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "react",
+    "react-perf",
+    "jsx-a11y",
+    "nextjs",
+    "vitest",
+    "promise",
+    "node"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error",
+    "pedantic": "error",
+    "style": "error",
+    "restriction": "error"
+  },
+  "rules": {
+    "import/no-named-export": "off",
+    "import/no-default-export": "off",
+    "import/prefer-default-export": "off",
+    "import/group-exports": "off",
+    "import/exports-last": "off",
+    "import/no-relative-parent-imports": "off",
+    "import/unambiguous": "off",
+    "import/no-unassigned-import": "off",
+    "oxc/no-barrel-file": "off",
+    "oxc/no-async-await": "off",
+    "oxc/no-optional-chaining": "off",
+    "oxc/no-rest-spread-properties": "off",
+    "eslint/no-magic-numbers": "off",
+    "eslint/no-inline-comments": "off",
+    "eslint/capitalized-comments": "off",
+    "eslint/func-style": "off",
+    "eslint/id-length": "off",
+    "eslint/sort-keys": "off",
+    "eslint/sort-imports": "off",
+    "eslint/one-var": "off",
+    "eslint/no-ternary": "off",
+    "eslint/no-undefined": "off",
+    "eslint/no-continue": "off",
+    "eslint/max-statements": "off",
+    "eslint/curly": ["error", "multi-line"],
+    "eslint/max-params": [
+      "error",
+      {
+        "max": 4
+      }
+    ],
+    "eslint/max-lines": [
+      "error",
+      {
+        "max": 600,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-lines-per-function": [
+      "error",
+      {
+        "max": 150,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/no-use-before-define": [
+      "error",
+      {
+        "functions": false,
+        "classes": true,
+        "variables": true
+      }
+    ],
+    "unicorn/no-null": "off",
+    "unicorn/max-nested-calls": "off",
+    "typescript/prefer-readonly-parameter-types": "off",
+    "typescript/explicit-member-accessibility": "off",
+    "typescript/explicit-function-return-type": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/jsx-no-literals": "off",
+    "react/jsx-max-depth": "off",
+    "react/forbid-component-props": "off",
+    "react/only-export-components": "off",
+    "react/jsx-filename-extension": [
+      "error",
+      {
+        "extensions": [".tsx"]
+      }
+    ],
+    "vitest/prefer-expect-assertions": "off",
+    "vitest/require-test-timeout": "off",
+    "vitest/padding-around-all": "off",
+    "vitest/padding-around-test-blocks": "off",
+    "vitest/padding-around-expect-groups": "off",
+    "vitest/padding-around-describe-blocks": "off",
+    "vitest/padding-around-before-each-blocks": "off",
+    "vitest/padding-around-after-each-blocks": "off",
+    "vitest/padding-around-before-all-blocks": "off",
+    "vitest/padding-around-after-all-blocks": "off",
+    "vitest/prefer-describe-function-title": "off",
+    "vitest/require-hook": "off",
+    "vitest/no-importing-vitest-globals": "off",
+    "eslint/require-await": "off",
+    "eslint/new-cap": [
+      "error",
+      {
+        "capIsNew": false
+      }
+    ],
+    "vitest/prefer-to-be-truthy": "off",
+    "vitest/prefer-to-be-falsy": "off",
+    "typescript/require-await": "off",
+    "vitest/no-hooks": "off",
+    "eslint/no-duplicate-imports": [
+      "error",
+      {
+        "allowSeparateTypeImports": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["apps/web/**"],
+      "rules": {
+        "typescript/explicit-module-boundary-types": "off"
+      }
+    },
+    {
+      "files": ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "e2e/**"],
+      "rules": {
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-lines": "off",
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": ["**/test/**", "scripts/**", "e2e/**", "*.config.ts", "apps/web/src/env.ts"],
+      "rules": {
+        "node/no-process-env": "off"
+      }
+    },
+    {
+      "files": ["**/test/**/setup.ts"],
+      "rules": {
+        "vitest/require-top-level-describe": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "apps/web/next-env.d.ts",
+    "playwright-report/**",
+    "test-results/**"
+  ]
+}
