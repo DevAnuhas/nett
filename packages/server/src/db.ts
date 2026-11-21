@@ -59,15 +59,29 @@ export interface DbOptions {
   max?: number;
 }
 
+/**
+ * bigint (int8: every money column, audit ids, sums) as a JS number. All money stays within
+ * Number.MAX_SAFE_INTEGER (core/money.ts assertSafe); a value beyond it fails loudly here instead
+ * of being rounded. (postgres.BigInt would return JS BigInt, which money.ts and JSON reject.)
+ */
+const SAFE_BIGINT = {
+  to: 20,
+  from: [20],
+  parse: (raw: string): number => {
+    const n = Number(raw);
+    if (!Number.isSafeInteger(n)) throw new RangeError(`bigint ${raw} exceeds Number.MAX_SAFE_INTEGER`);
+    return n;
+  },
+  serialize: (value: number | bigint): string => value.toString(),
+};
+
 export function createDb(url: string, opts: DbOptions = {}): Sql {
   return postgres(url, {
     prepare: false, // required by the Supavisor transaction pooler
     max: opts.max ?? 3,
     idle_timeout: 20,
     connect_timeout: 10,
-    // bigint columns come back as JS numbers. Safe: all money is checked to stay within
-    // Number.MAX_SAFE_INTEGER (see core/money.ts assertSafe).
-    types: { bigint: postgres.BigInt },
+    types: { bigint: SAFE_BIGINT },
     transform: { undefined: null },
   });
 }
