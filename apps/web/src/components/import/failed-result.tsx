@@ -6,7 +6,7 @@ import { ImportHeading } from './import-heading';
 export function FailedResult() {
   return (
     <div className="flex flex-col gap-8">
-      <ImportHeading glyph="unverified" title="nett couldn’t read this file" attention>
+      <ImportHeading glyph="mismatch" title="nett couldn’t read this file" attention>
         <p>It was kept, but no bank format matched it, so nothing in your ledger changed.</p>
       </ImportHeading>
       <section aria-labelledby="formats" className="flex flex-col gap-2">

@@ -15,7 +15,7 @@ export function HeldResult({ result, today }: { result: ImportResult; today: str
       : formatPeriod(result.periodStart, result.periodEnd, today);
   return (
     <div className="flex flex-col gap-8">
-      <ImportHeading glyph="unverified" title={e.title} attention>
+      <ImportHeading glyph="mismatch" title={e.title} attention>
         <p>Here’s why. Nothing in your ledger was changed.</p>
         {result.account === null && period === null ? null : (
           <p className="text-sm text-subtle">
@@ -68,7 +68,7 @@ export function HeldResult({ result, today }: { result: ImportResult; today: str
       </section>
       <div className="flex flex-wrap gap-2">
         <Button asChild>
-          <Link href="/import">Import a fresh file</Link>
+          <Link href="/import">{e.action}</Link>
         </Button>
         <Button asChild variant="ghost">
           <Link href="/">Back to Home</Link>

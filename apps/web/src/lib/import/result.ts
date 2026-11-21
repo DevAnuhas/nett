@@ -96,6 +96,8 @@ export interface HeldExplanation {
   why: string;
   facts: HeldFact[];
   nextStep: string;
+  /** Label for the one button that does the next step. */
+  action: string;
 }
 
 function m(value: Money): string {
@@ -128,6 +130,7 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
       ],
       nextStep:
         'Download the statement again and import the fresh file. If the same row is wrong, the bank’s export is at fault: keep this file and ask the bank.',
+      action: 'Import a fresh file',
     };
   }
   if (failure?.kind === 'closing') {
@@ -141,13 +144,14 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
         { label: 'Difference', value: failure.difference, emphasis: true },
       ],
       nextStep: 'Download the statement again and import the fresh file.',
+      action: 'Import a fresh file',
     };
   }
   if (reason?.kind === 'opening_mismatch') {
     return {
       amount: reason.difference,
       title: titleFor(reason.difference, 'Held: the opening balance does not match'),
-      why: `This statement starts where nett did not leave ${account}. Usually a statement in between is missing.`,
+      why: `This statement does not start where the verified history of ${account} ends. Usually a statement in between is missing.`,
       facts: [
         { label: 'This statement opens at', value: reason.statementOpening },
         {
@@ -157,6 +161,7 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
         { label: 'Difference', value: reason.difference, emphasis: true },
       ],
       nextStep: `Import the statement that covers the days after ${formatShortDate(reason.ledgerVerifiedAsOf, today)} first, then this one again.`,
+      action: 'Import the missing statement',
     };
   }
   if (reason?.kind === 'closing_mismatch') {
@@ -171,6 +176,7 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
         ...reason.suspects.slice(0, 3).map((s, i) => ({ label: i === 0 ? 'Rows to look at' : '', value: s })),
       ],
       nextStep: 'Nothing was changed. Try again later, or ask your agent to look at the rows above.',
+      action: 'Import another file',
     };
   }
   if (reason?.kind === 'older_than_verified') {
@@ -180,6 +186,7 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
       why: `${account} is verified to ${formatShortDate(reason.verifiedAsOf, today)}, and this statement ends on ${formatShortDate(reason.lastRowDate, today)}. It has nothing new.`,
       facts: [],
       nextStep: 'Import a statement that ends after the verified date.',
+      action: 'Import a newer statement',
     };
   }
   if (reason?.kind === 'unknown_account') {
@@ -189,6 +196,7 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
       why: `This statement is for account ${reason.accountRef}, which nett does not know yet.`,
       facts: [],
       nextStep: 'Add it as an account, then import this file again.',
+      action: 'Import another file',
     };
   }
   if (reason?.kind === 'currency_mismatch') {
@@ -198,6 +206,7 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
       why: 'The statement is in a different currency from the account it names.',
       facts: [],
       nextStep: 'Check you picked the right statement for this account.',
+      action: 'Import another file',
     };
   }
   // self_check_failed without row detail, or no reason given.
@@ -207,5 +216,6 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
     why: reason?.message ?? 'The statement does not add up with itself.',
     facts: [],
     nextStep: 'Download the statement again and import the fresh file.',
+    action: 'Import a fresh file',
   };
 }
