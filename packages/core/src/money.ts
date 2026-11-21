@@ -152,6 +152,11 @@ export interface FormatOptions {
   code?: boolean;
 }
 
+/** Display prefix for a currency: 'Rs ', '$', or the code plus a space ('JPY '). */
+export function currencyPrefix(currency: Currency): string {
+  return SYMBOLS[currency] ?? `${currency} `;
+}
+
 /** 'Rs 12,450.00', '−Rs 1,250.00', '+Rs 5,000.00', '$3.50', 'USD 3.50'. */
 export function formatMoney(m: Money, opts: FormatOptions = {}): string {
   const sign = opts.sign ?? 'auto';
@@ -162,7 +167,8 @@ export function formatMoney(m: Money, opts: FormatOptions = {}): string {
   return sign === 'always' ? `+${body}` : body;
 }
 
-function roundHalfEven(numerator: bigint, denominator: bigint): bigint {
+/** numerator / denominator rounded half to even (banker's rounding). Denominator must be positive. */
+export function roundHalfEven(numerator: bigint, denominator: bigint): bigint {
   if (denominator <= 0n) throw new MoneyError('denominator must be positive');
   const negative = numerator < 0n;
   const n = negative ? -numerator : numerator;
