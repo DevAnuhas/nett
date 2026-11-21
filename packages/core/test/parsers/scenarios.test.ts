@@ -1,15 +1,18 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { detectStatementParser, parseSms } from '../../src/parsers/index.ts';
-import type { ParsedStatement } from '../../src/types.ts';
-import { SCENARIOS_DIR, generateScenarios } from '../../../../scripts/lib/scenarios/build.ts';
-import type { ExpectedJson } from '../../../../scripts/lib/scenarios/model.ts';
+import type { ParsedSms, ParsedStatement } from '../../src/types.ts';
+import { generateScenarios } from '../../../../scripts/lib/scenarios/build.ts';
+import {
+  listScenarios,
+  loadBytes,
+  loadExpected,
+  loadSms,
+  staleFiles,
+} from '../../../../scripts/lib/scenarios/load.ts';
+import type { ExpectedStatement } from '../../../../scripts/lib/scenarios/model.ts';
 import { selfCheck } from '../fixtures/self-check.ts';
+import type { SelfCheck } from '../fixtures/self-check.ts';
 
-const ROOT = resolve(import.meta.dirname, '../../../..');
-const DIR = join(ROOT, SCENARIOS_DIR);
 const NAMES = [
   'two-bank-nov-2026',
   'two-bank-dec-2026',
@@ -17,160 +20,154 @@ const NAMES = [
   'gap-jan-2027',
   'demo-3-months',
 ];
+const WITH_SMS = ['two-bank-nov-2026', 'two-bank-dec-2026', 'demo-3-months'];
 
-function expectedOf(name: string): ExpectedJson {
-  const parsed: unknown = JSON.parse(readFileSync(join(DIR, name, 'expected.json'), 'utf8'));
-  return parsed as ExpectedJson;
-}
-
-function statementOf(name: string, file: string): ParsedStatement {
-  const bytes = new Uint8Array(readFileSync(join(DIR, name, file)));
-  const parser = detectStatementParser(file, bytes);
-  const result = parser?.parseStatement(file, bytes);
-  if (!result?.ok)
-    throw new Error(`${name}/${file} does not parse: ${result?.error ?? 'no plug-in recognised it'}`);
+async function statementOf(scenario: string, file: string): Promise<ParsedStatement> {
+  const bytes = await loadBytes(scenario, file);
+  const result = detectStatementParser(file, bytes)?.parseStatement(file, bytes);
+  if (result?.ok !== true) throw new Error(`${scenario}/${file} does not parse`);
   return result.statement;
 }
 
-function smsOf(name: string): { sender: string; text: string; received_at: string }[] {
-  const parsed: unknown = JSON.parse(readFileSync(join(DIR, name, 'sms.json'), 'utf8'));
-  return parsed as { sender: string; text: string; received_at: string }[];
+function summary(st: ParsedStatement): Omit<ExpectedStatement, 'file' | 'selfCheck'> {
+  return {
+    bank: st.bankCode === 'combank' ? 'combank' : 'sampath',
+    format: st.format,
+    account: { kind: 'account_number', value: st.account.value },
+    periodStart: st.periodStart,
+    periodEnd: st.periodEnd,
+    openingMinor: st.opening,
+    closingMinor: st.closing,
+    openingDerived: st.openingDerived,
+    rowCount: st.rows.length,
+  };
 }
 
-function squash(text: string): string {
-  return text.replaceAll(/\s+/gu, ' ').trim();
+function expectedCheck(s: ExpectedStatement): SelfCheck {
+  if (s.selfCheck.ok) return { ok: true };
+  const c = s.selfCheck;
+  return {
+    ok: false,
+    kind: 'row_balance',
+    seq: c.seq,
+    expected: c.expectedMinor,
+    printed: c.printedMinor,
+    difference: c.differenceMinor,
+  };
 }
 
-/**
- * JSON by value and Markdown modulo whitespace (the formatter owns their layout); statement files
- * byte for byte (as bytes: SheetJS's ArrayBuffer may come from another realm under vitest).
- */
-function sameContent(path: string, disk: Buffer, generated: string | Uint8Array): boolean {
-  if (path.endsWith('.json'))
-    return isDeepStrictEqual(JSON.parse(disk.toString('utf8')), JSON.parse(String(generated)));
-  if (path.endsWith('.md')) return squash(disk.toString('utf8')) === squash(String(generated));
-  return Buffer.compare(disk, Buffer.from(generated)) === 0;
+async function closingOf(scenario: string, bank: 'combank' | 'sampath'): Promise<number> {
+  const expected = await loadExpected(scenario);
+  const found = expected.statements.find((s) => s.bank === bank);
+  if (!found) throw new Error(`${scenario} has no ${bank} statement`);
+  return found.closingMinor;
+}
+
+async function openingOf(scenario: string, bank: 'combank' | 'sampath'): Promise<number> {
+  const expected = await loadExpected(scenario);
+  const found = expected.statements.find((s) => s.bank === bank);
+  if (!found) throw new Error(`${scenario} has no ${bank} statement`);
+  return found.openingMinor;
+}
+
+async function smsTypes(
+  scenario: string,
+): Promise<{ count: number; byType: Partial<Record<ParsedSms['type'], number>>; sorted: boolean }> {
+  const messages = await loadSms(scenario);
+  const byType: Partial<Record<ParsedSms['type'], number>> = {};
+  for (const m of messages) {
+    const { parsed } = parseSms({
+      text: m.text,
+      sender: m.sender,
+      receivedAt: m.received_at,
+      timeZone: 'Asia/Colombo',
+    });
+    byType[parsed.type] = (byType[parsed.type] ?? 0) + 1;
+  }
+  const times = messages.map((m) => m.received_at);
+  return { count: messages.length, byType, sorted: times.join('|') === times.toSorted().join('|') };
+}
+
+/** Rows whose printed balance differs between two statements: [seq, printed difference]. */
+function balanceDiff(good: ParsedStatement, bad: ParsedStatement): [number, number][] {
+  return good.rows.flatMap((r, i): [number, number][] => {
+    const other = bad.rows[i]?.balance ?? null;
+    return other === r.balance ? [] : [[i, (other ?? 0) - (r.balance ?? 0)]];
+  });
 }
 
 describe('generated scenarios', () => {
-  it('has exactly the documented scenarios on disk', () => {
-    const dirs = readdirSync(DIR, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
-    expect(dirs.toSorted()).toStrictEqual(NAMES.toSorted());
+  it('has exactly the documented scenarios on disk', async () => {
+    const names = await listScenarios();
+    expect(names.toSorted()).toStrictEqual(NAMES.toSorted());
   });
 
-  it.each(NAMES)('%s: every statement parses, is sniffed by content and matches expected.json', (name) => {
-    const expected = expectedOf(name);
-    for (const s of expected.statements) {
-      const st = statementOf(name, s.file);
-      expect(st.bankCode).toBe(s.bank);
-      expect({
-        format: st.format,
-        account: st.account,
-        periodStart: st.periodStart,
-        periodEnd: st.periodEnd,
-        openingMinor: st.opening,
-        closingMinor: st.closing,
-        openingDerived: st.openingDerived,
-        rowCount: st.rows.length,
-      }).toStrictEqual({
-        format: s.format,
-        account: s.account,
-        periodStart: s.periodStart,
-        periodEnd: s.periodEnd,
-        openingMinor: s.openingMinor,
-        closingMinor: s.closingMinor,
-        openingDerived: s.openingDerived,
-        rowCount: s.rowCount,
-      });
-    }
-  });
-
-  it.each(NAMES)('%s: statements are self-consistent unless deliberately broken', (name) => {
-    for (const s of expectedOf(name).statements) {
-      const check = selfCheck(statementOf(name, s.file));
-      const want = s.selfCheck.ok
-        ? { ok: true }
-        : {
-            ok: false,
-            kind: 'row_balance',
-            seq: s.selfCheck.seq,
-            expected: s.selfCheck.expectedMinor,
-            printed: s.selfCheck.printedMinor,
-            difference: s.selfCheck.differenceMinor,
-          };
-      expect(check).toStrictEqual(want);
-    }
-  });
-
-  it.each(['two-bank-nov-2026', 'two-bank-dec-2026', 'demo-3-months'])(
-    '%s: sms.json parses as expected.json says',
-    (name) => {
-      const expected = expectedOf(name);
-      const messages = smsOf(name);
-      const byType: Record<string, number> = {};
-      for (const m of messages) {
-        const { parsed } = parseSms({
-          text: m.text,
-          sender: m.sender,
-          receivedAt: m.received_at,
-          timeZone: 'Asia/Colombo',
-        });
-        byType[parsed.type] = (byType[parsed.type] ?? 0) + 1;
-      }
-      expect(messages).toHaveLength(expected.sms?.count ?? -1);
-      expect(byType).toStrictEqual(expected.sms?.byType);
-      expect(byType.unrecognised).toBeUndefined();
-      expect(messages.map((m) => m.received_at)).toStrictEqual(messages.map((m) => m.received_at).toSorted());
+  it.each(NAMES)(
+    '%s: every statement is sniffed by content, parses and matches expected.json',
+    async (name) => {
+      const expected = await loadExpected(name);
+      const actual = await Promise.all(
+        expected.statements.map(async (s) => summary(await statementOf(name, s.file))),
+      );
+      expect(actual).toStrictEqual(
+        expected.statements.map(({ file: _file, selfCheck: _check, ...rest }) => rest),
+      );
     },
   );
 
-  it('continues December from November and January from December, to the cent', () => {
-    const nov = expectedOf('two-bank-nov-2026').statements;
-    const dec = expectedOf('two-bank-dec-2026').statements;
-    const jan = expectedOf('gap-jan-2027').statements;
-    for (const bank of ['combank', 'sampath'] as const) {
-      expect(dec.find((s) => s.bank === bank)?.openingMinor).toBe(
-        nov.find((s) => s.bank === bank)?.closingMinor,
-      );
-    }
-    expect(jan[0]?.openingMinor).toBe(dec.find((s) => s.bank === 'combank')?.closingMinor);
+  it.each(NAMES)('%s: statements are self-consistent unless deliberately broken', async (name) => {
+    const expected = await loadExpected(name);
+    const checks = await Promise.all(
+      expected.statements.map(async (s) => selfCheck(await statementOf(name, s.file))),
+    );
+    expect(checks).toStrictEqual(expected.statements.map((s) => expectedCheck(s)));
   });
 
-  it('holds the January statement after November with the December movement as the difference', () => {
-    const [held] = expectedOf('gap-jan-2027').heldImports;
-    const novClosing = expectedOf('two-bank-nov-2026').statements.find(
-      (s) => s.bank === 'combank',
-    )?.closingMinor;
-    const decClosing = expectedOf('two-bank-dec-2026').statements.find(
-      (s) => s.bank === 'combank',
-    )?.closingMinor;
+  it.each(WITH_SMS)('%s: sms.json is in receive order and parses as expected.json says', async (name) => {
+    const expected = await loadExpected(name);
+    const actual = await smsTypes(name);
+    expect(actual).toStrictEqual({ count: expected.sms?.count, byType: expected.sms?.byType, sorted: true });
+    expect(actual.byType.unrecognised).toBeUndefined();
+  });
+
+  it('continues December from November and January from December, to the cent', async () => {
+    const pairs = await Promise.all([
+      Promise.all([openingOf('two-bank-dec-2026', 'combank'), closingOf('two-bank-nov-2026', 'combank')]),
+      Promise.all([openingOf('two-bank-dec-2026', 'sampath'), closingOf('two-bank-nov-2026', 'sampath')]),
+      Promise.all([openingOf('gap-jan-2027', 'combank'), closingOf('two-bank-dec-2026', 'combank')]),
+    ]);
+    expect(pairs.map(([opening, closing]) => opening - closing)).toStrictEqual([0, 0, 0]);
+  });
+
+  it('holds the January statement after November, with the December movement as the difference', async () => {
+    const gap = await loadExpected('gap-jan-2027');
+    const [held] = gap.heldImports;
+    const nov = await closingOf('two-bank-nov-2026', 'combank');
+    const dec = await closingOf('two-bank-dec-2026', 'combank');
     expect(held).toMatchObject({
       reason: 'opening_mismatch',
-      statementOpeningMinor: decClosing,
-      ledgerVerifiedMinor: novClosing,
-      differenceMinor: (decClosing ?? 0) - (novClosing ?? 0),
+      statementOpeningMinor: dec,
+      ledgerVerifiedMinor: nov,
+      differenceMinor: dec - nov,
     });
   });
 
-  it('breaks exactly one running balance by Rs 50.00 in the broken-row scenario', () => {
-    const good = statementOf('two-bank-nov-2026', 'combank.csv');
-    const bad = statementOf('broken-row-nov-2026', 'combank.csv');
-    const differing = good.rows.flatMap((r, i) =>
-      r.balance === bad.rows[i]?.balance
-        ? []
-        : [{ seq: i, delta: (bad.rows[i]?.balance ?? 0) - (r.balance ?? 0) }],
-    );
-    expect(differing).toStrictEqual([{ seq: 6, delta: 5000 }]);
-    expect(bad.rows.map((r) => [r.txnDate, r.description, r.amount])).toStrictEqual(
-      good.rows.map((r) => [r.txnDate, r.description, r.amount]),
-    );
-    expect([bad.opening, bad.closing]).toStrictEqual([good.opening, good.closing]);
+  it('breaks exactly one running balance, by Rs 50.00, in the broken-row scenario', async () => {
+    const good = await statementOf('two-bank-nov-2026', 'combank.csv');
+    const bad = await statementOf('broken-row-nov-2026', 'combank.csv');
+    expect({
+      diff: balanceDiff(good, bad),
+      rows: bad.rows.map((r) => [r.txnDate, r.description, r.amount]),
+      ends: [bad.opening, bad.closing],
+    }).toStrictEqual({
+      diff: [[6, 5000]],
+      rows: good.rows.map((r) => [r.txnDate, r.description, r.amount]),
+      ends: [good.opening, good.closing],
+    });
   });
 
-  it('covers the cases the engine acceptance tests rely on (November)', () => {
-    const e = expectedOf('two-bank-nov-2026');
+  it('covers the cases the engine acceptance tests rely on (November)', async () => {
+    const e = await loadExpected('two-bank-nov-2026');
     expect({
       ownTransferFee: e.ownTransfers.map((o) => o.fee?.description),
       fx: e.fx.map((f) => [f.original, f.estimateMinorAt346, f.postedMinor]),
@@ -196,10 +193,7 @@ describe('generated scenarios', () => {
     });
   });
 
-  it('is exactly what the generator produces (regenerate with bun scripts/gen-scenarios.ts)', () => {
-    const mismatches = generateScenarios().files.flatMap((file) =>
-      sameContent(file.path, readFileSync(join(DIR, file.path)), file.content) ? [] : [file.path],
-    );
-    expect(mismatches).toStrictEqual([]);
+  it('is exactly what the generator produces (regenerate with bun scripts/gen-scenarios.ts)', async () => {
+    await expect(staleFiles(generateScenarios().files)).resolves.toStrictEqual([]);
   });
 });
