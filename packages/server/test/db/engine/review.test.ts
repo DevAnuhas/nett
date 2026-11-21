@@ -14,7 +14,7 @@ import {
   runReviewSweep,
   undoRule,
 } from '../../../src/review.ts';
-import { useParsersForTests } from '../../../src/engine/parsers.ts';
+import { swapParsersForTests } from '../../../src/engine/parsers.ts';
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { createBank, linesOf, NOW, placeId, questionsOf, transactionsOf } from './helpers.ts';
@@ -59,7 +59,7 @@ describe('review', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {
-    restore = useParsersForTests([testBank]);
+    restore = swapParsersForTests([testBank]);
   });
   afterAll(async () => {
     restore();

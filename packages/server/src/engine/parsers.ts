@@ -1,6 +1,6 @@
 /**
  * Bank parser lookup for the engine. Defaults to the core registry (PARSERS); tests may swap in
- * their own plug-ins with `useParsersForTests` and must call the returned restore function.
+ * their own plug-ins with `swapParsersForTests` and must call the returned restore function.
  */
 import { PARSERS } from '@nett/core/parsers/index.ts';
 import type { BankParser } from '@nett/core/types.ts';
@@ -12,7 +12,7 @@ export function registeredParsers(): readonly BankParser[] {
 }
 
 /** Test seam: replaces the registry until the returned function is called. */
-export function useParsersForTests(list: readonly BankParser[]): () => void {
+export function swapParsersForTests(list: readonly BankParser[]): () => void {
   const previous = override;
   override = list;
   return () => {
