@@ -191,3 +191,28 @@ export function excelSerialToIsoDate(serial: number, date1904: boolean): string 
   const day = d.getUTCDate();
   return isValidDate(year, month, day) ? isoDate(year, month, day) : null;
 }
+
+const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const DAY_MON_YEAR = /^(?<d>\d{1,2})[\s-](?<mon>[a-z]{3})[a-z]*[\s-](?<y>\d{4})$/iu;
+const DAY_MONTH_YEAR = /^(?<d>\d{1,2})[/.-](?<m>\d{1,2})[/.-](?<y>\d{4})$/u;
+const YEAR_MONTH_DAY = /^(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})$/u;
+
+/**
+ * Statement date cell -> 'YYYY-MM-DD', or null. Accepts '03 Aug 2026', '1-Nov-2026',
+ * '03 August 2026', '02-11-2026' / '02/11/2026' / '02.11.2026' (day first, as Sri Lankan banks
+ * print) and ISO '2026-11-02'.
+ */
+export function parseStatementDate(text: string): string | null {
+  const t = text.trim();
+  const named = DAY_MON_YEAR.exec(t)?.groups;
+  const numeric = DAY_MONTH_YEAR.exec(t)?.groups ?? YEAR_MONTH_DAY.exec(t)?.groups;
+  let parts: { year: number; month: number; day: number } | null = null;
+  if (named) {
+    const month = MONTH_NAMES.indexOf((named.mon ?? '').toUpperCase()) + 1;
+    parts = { year: Number(named.y), month, day: Number(named.d) };
+  } else if (numeric) {
+    parts = { year: Number(numeric.y), month: Number(numeric.m), day: Number(numeric.d) };
+  }
+  if (!parts || !isValidDate(parts.year, parts.month, parts.day)) return null;
+  return isoDate(parts.year, parts.month, parts.day);
+}
