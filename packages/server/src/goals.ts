@@ -67,23 +67,24 @@ async function inflowsPerCycle(
   return rows.map((r) => toMinor(r.total));
 }
 
+/** Income the percentage plan applies to: the latest payday, else the largest expected salary. */
+async function planIncome(ctx: Ctx, currency: Currency): Promise<Minor> {
+  const latest = await ctx.tx<{ income: string }[]>`
+    select income_minor::text as income from nett.pay_cycles where currency = ${currency}
+    order by starts_on desc, created_at desc limit 1`;
+  if (latest[0]) return toMinor(latest[0].income);
+  const expected = await ctx.tx<{ expected: string | null }[]>`
+    select max(expected_minor)::text as expected from nett.income_profiles where is_salary`;
+  return toMinorOrNull(expected[0]?.expected) ?? 0;
+}
+
 /** The plan's savings per cycle in this currency (used until there is history). */
-async function planRate(
-  ctx: Ctx,
-  plan: PlanSettings,
-  currency: Currency,
-  latest: Cycle | undefined,
-): Promise<Minor> {
+async function planRate(ctx: Ctx, plan: PlanSettings, currency: Currency): Promise<Minor> {
   if (plan.savingsMode === 'none' || plan.savingsToAccountId === null) return 0;
   const places = await loadPlaces(ctx, [plan.savingsToAccountId]);
   if (places.get(plan.savingsToAccountId)?.currency !== currency) return 0;
   if (plan.savingsMode === 'fixed') return plan.savingsValue;
-  let income = latest?.income.currency === currency ? latest.income.minor : null;
-  if (income === null) {
-    const expected = await ctx.tx<{ expected: bigint | null }[]>`
-      select max(expected_minor) as expected from nett.income_profiles where is_salary`;
-    income = toMinorOrNull(expected[0]?.expected) ?? 0;
-  }
+  const income = await planIncome(ctx, currency);
   return proposeSavings({ mode: 'percent', value: plan.savingsValue, income: { minor: income, currency } });
 }
 
@@ -136,7 +137,7 @@ async function goalView(
   const savedMinor = (await balancesOf(ctx, g.funding_account_ids, currency)) + fromHoldings;
   const places = [...g.funding_account_ids, ...funding.map((h) => h.accountId)];
   const history = averageSavingRate(await inflowsPerCycle(ctx, places, currency, cycles));
-  const rateMinor = history ?? (await planRate(ctx, plan, currency, cycles[0]));
+  const rateMinor = history ?? (await planRate(ctx, plan, currency));
   const projected = projectedDate({ today, targetMinor, savedMinor, monthlyRateMinor: rateMinor });
   const reached = savedMinor >= targetMinor;
   return {
