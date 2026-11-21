@@ -8,6 +8,8 @@ interface ListRowProps {
   /** Makes the whole row a link. */
   href?: string;
   prefetch?: boolean;
+  /** false keeps the scroll position (opening a sheet over the list). */
+  scroll?: boolean;
   /** 'compact' for dense lists like the timeline. */
   density?: 'regular' | 'compact';
   className?: string;
@@ -19,6 +21,7 @@ export function ListRow({
   children,
   href,
   prefetch,
+  scroll,
   density = 'regular',
   className,
   'aria-current': ariaCurrent,
@@ -35,7 +38,7 @@ export function ListRow({
         <Item className={classes}>{children}</Item>
       ) : (
         <Item asChild className={classes}>
-          <Link href={href} prefetch={prefetch} aria-current={ariaCurrent}>
+          <Link href={href} prefetch={prefetch} scroll={scroll} aria-current={ariaCurrent}>
             {children}
           </Link>
         </Item>
