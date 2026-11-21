@@ -96,6 +96,8 @@ export interface TickDeps {
   review?: { raiseCashCheck: typeof raiseCashCheck; runReviewSweep: typeof runReviewSweep };
   /** Re-seeds a demo workspace (wired by the web app; absent = skipped). */
   resetDemo?: (userId: string) => Promise<void>;
+  /** Only these owners (a manual re-run; tests). Default: every owner. */
+  ownerIds?: readonly string[];
 }
 
 export interface TickSummary {
@@ -139,17 +141,10 @@ async function runDbJob(deps: TickDeps, owner: OwnerSchedule, job: DbJob, now: D
     deps.sql,
     jobActor(owner.userId, job),
     async (ctx) => {
-      switch (job) {
-        case 'digest': {
-          return digestJob(ctx, local);
-        }
-        case 'cash_check': {
-          return (await review.raiseCashCheck(ctx)) !== null;
-        }
-        case 'review_sweep': {
-          return (await review.runReviewSweep(ctx)).flagged > 0;
-        }
-      }
+      if (job === 'digest') return digestJob(ctx, local);
+      if (job === 'cash_check') return (await review.raiseCashCheck(ctx)) !== null;
+      const sweep = await review.runReviewSweep(ctx);
+      return sweep.flagged > 0;
     },
     { now },
   );
@@ -163,13 +158,23 @@ async function runJob(deps: TickDeps, owner: OwnerSchedule, job: JobName, now: D
   return true;
 }
 
+/** A short machine code for the audit log: NettError/Postgres `code`, else the error name. */
+function errorCode(error: unknown): string {
+  if (typeof error !== 'object' || error === null) return 'error';
+  const code: unknown = Reflect.get(error, 'code');
+  if (typeof code === 'string') return code;
+  return error instanceof Error ? error.name : 'error';
+}
+
 function emptyCounts(): Record<JobName, number> {
   return { digest: 0, cash_check: 0, review_sweep: 0, demo_reset: 0 };
 }
 
 /** Runs every due job for every owner. Returns counts only (no user data). */
 export async function runTick(deps: TickDeps, now: Date = new Date()): Promise<TickSummary> {
-  const owners = await listOwnersForJobs(deps.sql);
+  const all = await listOwnersForJobs(deps.sql);
+  const only = deps.ownerIds === undefined ? null : new Set(deps.ownerIds);
+  const owners = only === null ? all : all.filter((o) => only.has(o.userId));
   const summary: TickSummary = { owners: owners.length, ran: emptyCounts(), acted: emptyCounts(), failed: 0 };
   await Promise.all(
     owners.map(async (owner) => {
@@ -185,12 +190,11 @@ export async function runTick(deps: TickDeps, now: Date = new Date()): Promise<T
           }
         } catch (error) {
           summary.failed += 1;
-          const code = error instanceof Error ? error.name : 'error';
           // oxlint-disable-next-line no-await-in-loop -- see above
           await audit(deps.sql, jobActor(owner.userId, job), {
             action: `cron.${job}`,
             outcome: 'error',
-            detail: { error: Reflect.get(Object(error), 'code') ?? code },
+            detail: { error: errorCode(error) },
           }).catch(() => null);
         }
       }
