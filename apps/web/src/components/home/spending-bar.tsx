@@ -6,9 +6,10 @@ interface SpendingBarProps {
   tone: 'neutral' | 'within-cap' | 'over-cap';
 }
 
+/** Ink for a capped category, ochre once over; green stays reserved for verified money. */
 const FILL = {
   neutral: 'text-border-strong',
-  'within-cap': 'text-positive',
+  'within-cap': 'text-foreground',
   'over-cap': 'text-attention',
 } as const;
 
