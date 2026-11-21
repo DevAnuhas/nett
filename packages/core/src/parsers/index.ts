@@ -4,10 +4,11 @@
  */
 import type { BankParser, ParsedSms, SmsInput } from '../types.ts';
 import { combank } from './banks/combank/index.ts';
+import { sampath } from './banks/sampath/index.ts';
 import { isOtp } from './otp.ts';
 
 /** Registered plug-ins. Order matters only for statement sniffing (first match wins). */
-export const PARSERS: readonly BankParser[] = [combank];
+export const PARSERS: readonly BankParser[] = [combank, sampath];
 
 export function getParser(bankCode: string): BankParser | null {
   return PARSERS.find((p) => p.bankCode === bankCode) ?? null;
