@@ -1,0 +1,276 @@
+/**
+ * Stand-in use-cases for MCP contract tests: every function rejects not_implemented unless a test
+ * overrides it, and `sampleUseCases` returns contract-shaped values for every read and write tool.
+ * Synthetic data only.
+ */
+import { NettError } from '@nett/server';
+import type { Ctx } from '@nett/server';
+import type {
+  AccountSummary,
+  ImportResult,
+  QuestionCard,
+  TransactionDetail,
+  TransactionListItem,
+} from '@nett/server/contracts.ts';
+import type { UseCases } from '../../src/tools.ts';
+
+type Overrides = { [M in keyof UseCases]?: Partial<UseCases[M]> };
+
+async function notImplemented(): Promise<never> {
+  throw new NettError('not_implemented', 'not implemented in this test');
+}
+
+export function fakeUseCases(over: Overrides = {}): UseCases {
+  return {
+    accounts: {
+      getBalances: notImplemented,
+      getPeopleBalances: notImplemented,
+      listAccounts: notImplemented,
+      ...over.accounts,
+    },
+    transactions: { listTransactions: notImplemented, ...over.transactions },
+    planning: {
+      getSpending: notImplemented,
+      getSafeToSpend: notImplemented,
+      setPlan: notImplemented,
+      ...over.planning,
+    },
+    review: {
+      getReviewQueue: notImplemented,
+      answerQuestion: notImplemented,
+      addRule: notImplemented,
+      undoRule: notImplemented,
+      ...over.review,
+    },
+    goals: { getGoals: notImplemented, getHoldings: notImplemented, ...over.goals },
+    imports: {
+      getImportStatus: notImplemented,
+      getImport: notImplemented,
+      importStatement: notImplemented,
+      ...over.imports,
+    },
+    entries: {
+      addTransaction: notImplemented,
+      recordCashCount: notImplemented,
+      attachReceipt: notImplemented,
+      settlePerson: notImplemented,
+      ...over.entries,
+    },
+  };
+}
+
+export const IDS = {
+  bank: '11111111-1111-4111-8111-111111111111',
+  category: '22222222-2222-4222-8222-222222222222',
+  person: '33333333-3333-4333-8333-333333333333',
+  txn: '44444444-4444-4444-8444-444444444444',
+  question: '55555555-5555-4555-8555-555555555555',
+  rule: '66666666-6666-4666-8666-666666666666',
+  import: '77777777-7777-4777-8777-777777777777',
+  holding: '88888888-8888-4888-8888-888888888888',
+} as const;
+
+const LKR = (minor: number) => ({ minor, currency: 'LKR' });
+
+export const SAMPLE_ACCOUNT: AccountSummary = {
+  id: IDS.bank,
+  kind: 'bank',
+  name: 'Sample Bank savings',
+  currency: 'LKR',
+  bankCode: 'combank',
+  numberMasked: '•••• 0001',
+  systemRole: null,
+  isSpendable: true,
+  icon: null,
+  archived: false,
+  balances: [LKR(4_200_000)],
+  verification: {
+    verifiedAsOf: '2026-11-30',
+    verifiedBalance: LKR(4_200_000),
+    pendingCount: 0,
+    estimatedSince: null,
+  },
+};
+
+export const SAMPLE_ITEM: TransactionListItem = {
+  id: IDS.txn,
+  kind: 'purchase',
+  state: 'estimated',
+  source: 'sms',
+  purchaseDate: '2026-11-17',
+  postedDate: null,
+  occurredAt: '2026-11-17T14:34:00+05:30',
+  description: 'SAMPLE CAFE',
+  merchant: 'SAMPLE CAFE',
+  account: { id: IDS.bank, name: 'Sample Bank savings' },
+  amount: LKR(-85_000),
+  counterpartLabel: 'Eating out',
+  projectId: null,
+  confidence: 80,
+  hasOpenQuestion: false,
+  original: null,
+};
+
+export const SAMPLE_DETAIL: TransactionDetail = {
+  ...SAMPLE_ITEM,
+  lines: [],
+  evidence: [],
+  links: [],
+  events: [],
+  rule: null,
+  reviewReason: null,
+  voidReason: null,
+  note: null,
+  fxRatePpm: null,
+  questionId: null,
+};
+
+export const SAMPLE_QUESTION: QuestionCard = {
+  id: IDS.question,
+  kind: 'categorize',
+  prompt: 'Rs 850.00 at SAMPLE CAFE on 17 Nov. What was it?',
+  detail: null,
+  options: [
+    { id: 'a', label: 'Eating out', action: { type: 'categorize', categoryId: IDS.category }, rulable: true },
+    { id: 'other', label: 'Something else', action: { type: 'something_else' }, rulable: false },
+  ],
+  bestOptionId: 'a',
+  amount: LKR(85_000),
+  urgent: false,
+  transaction: SAMPLE_ITEM,
+  createdAt: '2026-11-17T09:10:00.000Z',
+};
+
+export const SAMPLE_IMPORT: ImportResult = {
+  importId: IDS.import,
+  status: 'reconciled',
+  account: { id: IDS.bank, name: 'Sample Bank savings' },
+  bankCode: 'combank',
+  format: 'combank-csv-v1',
+  periodStart: '2026-11-01',
+  periodEnd: '2026-11-30',
+  opening: LKR(1_200_000),
+  closing: LKR(4_200_000),
+  ledgerClosing: LKR(4_200_000),
+  difference: LKR(0),
+  selfCheck: { ok: true, rowsChecked: 2 },
+  heldReason: null,
+  summary: null,
+  verifiedAsOf: '2026-11-30',
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+
+/** Contract-shaped answers for every tool (Ctx unused: no DB work beyond the audit). */
+export function sampleUseCases(): UseCases {
+  return fakeUseCases({
+    accounts: {
+      getBalances: async () => [SAMPLE_ACCOUNT],
+      getPeopleBalances: async () => [
+        { personId: IDS.person, name: 'Sample Friend', balances: [LKR(100_000)], lastActivity: '2026-11-20' },
+      ],
+      listAccounts: async () => [
+        {
+          ...SAMPLE_ACCOUNT,
+          id: IDS.category,
+          kind: 'expense',
+          name: 'Eating out',
+          currency: null,
+          verification: null,
+        },
+        {
+          ...SAMPLE_ACCOUNT,
+          id: IDS.person,
+          kind: 'person',
+          name: 'Sample Friend',
+          currency: null,
+          verification: null,
+        },
+      ],
+    },
+    transactions: { listTransactions: async () => ({ items: [SAMPLE_ITEM], nextCursor: null }) },
+    planning: {
+      getSpending: async () => ({
+        from: '2026-11-01',
+        to: '2026-11-30',
+        currency: 'LKR',
+        total: LKR(85_000),
+        groups: [
+          {
+            key: IDS.category,
+            label: 'Eating out',
+            total: LKR(85_000),
+            count: 1,
+            cap: null,
+            capUsedBps: null,
+          },
+        ],
+      }),
+      getSafeToSpend: async () => ({
+        today: LKR(250_000),
+        overBy: null,
+        cycle: null,
+        provisional: true,
+        spendableBalance: LKR(7_500_000),
+        explanation: 'No payday yet: Rs 7,500,000.00 spread over 30 days.',
+      }),
+      setPlan: async () => ({
+        savings: { mode: 'none', value: 0, fromAccountId: null, toAccountId: null },
+        reserved: LKR(0),
+        defaultCycleDays: 30,
+        incomeProfiles: [],
+        caps: [],
+        sharedBills: [],
+        projects: [],
+      }),
+    },
+    review: {
+      getReviewQueue: async () => [SAMPLE_QUESTION],
+      answerQuestion: async (_ctx: Ctx, input) => ({
+        questionId: input.questionId,
+        transactionId: IDS.txn,
+        rule: { id: IDS.rule, summary: 'Merchant is "SAMPLE CAFE" -> Eating out' },
+        autoResolvedQuestionIds: [],
+      }),
+      addRule: async () => ({
+        id: IDS.rule,
+        summary: 'Merchant is "SAMPLE CAFE" -> Eating out',
+        accountId: null,
+        matchField: 'merchant',
+        matchOp: 'equals',
+        pattern: 'SAMPLE CAFE',
+        direction: 'any',
+        action: { type: 'categorize', categoryId: IDS.category },
+        hitCount: 0,
+        lastHitAt: null,
+        active: true,
+        createdVia: 'agent',
+        createdAt: '2026-12-01T10:00:00.000Z',
+        undoneAt: null,
+      }),
+      undoRule: async (_ctx: Ctx, ruleId) => ({ ruleId, revertedTransactionIds: [IDS.txn] }),
+    },
+    goals: { getGoals: async () => [], getHoldings: async () => [] },
+    imports: {
+      getImportStatus: async () => ({ imports: [SAMPLE_IMPORT], accounts: [] }),
+      getImport: async () => SAMPLE_IMPORT,
+      importStatement: async () => SAMPLE_IMPORT,
+    },
+    entries: {
+      addTransaction: async () => SAMPLE_DETAIL,
+      recordCashCount: async () => ({
+        countId: IDS.txn,
+        expected: LKR(1_500_000),
+        counted: LKR(1_250_000),
+        gap: LKR(250_000),
+        transactionId: IDS.txn,
+      }),
+      attachReceipt: async () => ({
+        originalId: IDS.import,
+        transactionId: IDS.txn,
+        created: true,
+        joined: false,
+      }),
+      settlePerson: async () => ({ ...SAMPLE_DETAIL, kind: 'settlement' }),
+    },
+  });
+}
