@@ -1,0 +1,24 @@
+import type { ReactNode } from 'react';
+import { ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
+import { cn } from '@/lib/utils';
+
+interface ListRowTextProps {
+  title: string;
+  detail?: string;
+  /** Extra line under the title (chips, badges). */
+  children?: ReactNode;
+  className?: string;
+}
+
+/** The left, flexible part of a row: a title, a quiet detail and optional chips. */
+export function ListRowText({ title, detail, children, className }: ListRowTextProps) {
+  return (
+    <ItemContent className={cn('min-w-0 gap-0.5', className)}>
+      <ItemTitle className="w-full truncate text-base font-medium">{title}</ItemTitle>
+      {detail === undefined ? null : (
+        <ItemDescription className="line-clamp-1 text-sm text-subtle">{detail}</ItemDescription>
+      )}
+      {children === undefined ? null : <span className="mt-1 flex flex-wrap gap-1.5">{children}</span>}
+    </ItemContent>
+  );
+}
