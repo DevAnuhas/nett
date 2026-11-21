@@ -30,7 +30,11 @@ export function questionNotification(q: { id: string; prompt: string }): Notific
 }
 
 /** Evening digest. Null when nothing is waiting (no notification at all). */
-export function digestNotification(args: { localDate: string; open: number; urgent: number }): NotificationInput | null {
+export function digestNotification(args: {
+  localDate: string;
+  open: number;
+  urgent: number;
+}): NotificationInput | null {
   if (args.open <= 0) return null;
   const questions = args.open === 1 ? '1 question is' : `${args.open} questions are`;
   const urgent = args.urgent > 0 ? ` ${args.urgent} need${args.urgent === 1 ? 's' : ''} you soon.` : '';
@@ -72,23 +76,6 @@ export function paydayNotification(args: {
   };
 }
 
-export function fdMaturityNotification(args: {
-  holdingId: string;
-  name: string;
-  maturityDate: string;
-  principal: Money;
-  daysLeft: number;
-}): NotificationInput {
-  const when = args.daysLeft <= 0 ? 'today' : args.daysLeft === 1 ? 'tomorrow' : `in ${args.daysLeft} days`;
-  return {
-    kind: 'fd_maturity',
-    title: 'Fixed deposit maturing',
-    body: `${args.name} (${formatMoney(args.principal)}) matures ${when}, on ${shortDate(args.maturityDate)}. Decide where it goes next.`,
-    url: '/plan',
-    dedupeKey: `fd:${args.holdingId}:${args.maturityDate}`,
-  };
-}
-
 export function importNotification(result: ImportResult): NotificationInput | null {
   if (result.importId === null || result.status === 'duplicate_file') return null;
   const account = result.account?.name ?? 'Statement';
@@ -123,7 +110,13 @@ export interface PushPayload {
  * The JSON a service worker receives. `tag` lets the OS replace a digest with the next one instead
  * of stacking them. Over-long bodies are cut so the encrypted payload stays within push limits.
  */
-export function toPushPayload(row: { id: string; kind: string; title: string; body: string; url: string }): string {
+export function toPushPayload(row: {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  url: string;
+}): string {
   const payload: PushPayload = {
     title: maskAccountNumbers(row.title),
     body: maskAccountNumbers(row.body),

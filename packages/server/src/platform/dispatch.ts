@@ -37,7 +37,12 @@ export interface DispatchSummary {
   pruned: number;
 }
 
-export const DISPATCH_LIMITS = { maxOwners: 200, maxPerOwner: 20, maxAgeMs: 86_400_000, ttlSeconds: 86_400 } as const;
+export const DISPATCH_LIMITS = {
+  maxOwners: 200,
+  maxPerOwner: 20,
+  maxAgeMs: 86_400_000,
+  ttlSeconds: 86_400,
+} as const;
 
 interface NotificationRow {
   id: string;
@@ -83,7 +88,11 @@ async function sendOne(
       try {
         return await sender.send(sub, payload, opts);
       } catch (error) {
-        return { ok: false, statusCode: null, message: error instanceof Error ? error.message : 'send failed' };
+        return {
+          ok: false,
+          statusCode: null,
+          message: error instanceof Error ? error.message : 'send failed',
+        };
       }
     }),
   );
@@ -130,7 +139,9 @@ async function dispatchOwner(
         where sent_at is null order by created_at, id limit ${DISPATCH_LIMITS.maxPerOwner}
         for update skip locked`;
       let subs = [
-        ...(await tx<SubscriptionRow[]>`select id, endpoint, p256dh, auth from nett.push_subscriptions order by id`),
+        ...(await tx<
+          SubscriptionRow[]
+        >`select id, endpoint, p256dh, auth from nett.push_subscriptions order by id`),
       ];
       for (const row of rows) {
         totals.notifications += 1;
@@ -174,8 +185,18 @@ export async function dispatchNotifications(
 ): Promise<DispatchSummary & { errors: number }> {
   const now = opts.now ?? new Date();
   const owners = await listOwnersWithUnsentNotifications(sql, DISPATCH_LIMITS.maxOwners);
-  const summary = { owners: owners.length, notifications: 0, sent: 0, failed: 0, expired: 0, pruned: 0, errors: 0 };
-  const outcomes = await Promise.allSettled(owners.map(async (userId) => dispatchOwner(sql, sender, userId, now)));
+  const summary = {
+    owners: owners.length,
+    notifications: 0,
+    sent: 0,
+    failed: 0,
+    expired: 0,
+    pruned: 0,
+    errors: 0,
+  };
+  const outcomes = await Promise.allSettled(
+    owners.map(async (userId) => dispatchOwner(sql, sender, userId, now)),
+  );
   for (const outcome of outcomes) {
     if (outcome.status === 'rejected') {
       summary.errors += 1;
