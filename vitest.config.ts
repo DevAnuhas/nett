@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -25,7 +24,7 @@ export default defineConfig({
       { test: { ...db, name: 'mcp-db', include: ['packages/mcp/test/db/**/*.test.ts'] } },
       {
         // The web app imports through its tsconfig alias '@/…' (apps/web/tsconfig.json paths).
-        resolve: { alias: { '@/': fileURLToPath(new URL('apps/web/src/', import.meta.url)) } },
+        resolve: { alias: { '@/': decodeURIComponent(new URL('apps/web/src/', import.meta.url).pathname) } },
         test: { ...shared, name: 'web', include: ['apps/web/src/**/*.test.{ts,tsx}'] },
       },
     ],
