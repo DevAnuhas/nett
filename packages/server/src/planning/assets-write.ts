@@ -247,6 +247,8 @@ async function storedHolding(ctx: Ctx, h: ValidHolding): Promise<HoldingRow | nu
 export async function setHolding(ctx: Ctx, owner: Owner, h: ValidHolding): Promise<void> {
   assertFieldsFit(h);
   const stored = await storedHolding(ctx, h);
+  const v = mergeHolding(h, stored, owner.today);
+  assertComplete(h.kind, v);
   const account = await holdingAccount(ctx, owner, h, stored);
   if (h.currency !== undefined && h.currency !== account.currency) {
     throw new NettError(
@@ -254,8 +256,6 @@ export async function setHolding(ctx: Ctx, owner: Owner, h: ValidHolding): Promi
       `The investment account is in ${account.currency}, not ${h.currency}.`,
     );
   }
-  const v = mergeHolding(h, stored, owner.today);
-  assertComplete(h.kind, v);
   if (h.id === undefined) {
     await ctx.tx`
       insert into nett.holdings (account_id, kind, name, currency, units_micro, principal_minor, rate_bps, start_date,
