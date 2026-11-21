@@ -127,8 +127,19 @@ interface MovementQuestionInput {
   context?: Record<string, unknown>;
 }
 
+/** The same choice, never offered as a rule. */
+function withoutRule(choice: Choice): Choice {
+  return { ...choice, rulable: false };
+}
+
+/**
+ * A movement with no named counterparty (an SMS credit says only "DIGITAL BANKING DIVISION") gives a
+ * rule nothing to match on: its answers file this transaction only, never a rule.
+ */
 function movementDraft(kind: QuestionKind, input: MovementQuestionInput, choices: Choice[]): QuestionDraft {
-  const { options, bestOptionId } = buildOptions(input.guess ? [input.guess, ...choices] : choices);
+  const all = input.guess ? [input.guess, ...choices] : choices;
+  const named = input.facts.counterparty !== null;
+  const { options, bestOptionId } = buildOptions(named ? all : all.map((c) => withoutRule(c)));
   return {
     kind,
     prompt: `${movementLine(input.facts)}. What was it?`,

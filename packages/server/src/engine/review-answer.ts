@@ -11,8 +11,11 @@ import { ruleFromAnswer } from './rule-from-answer.ts';
 import { jsonValue } from './rows.ts';
 
 /** The chosen action and whether "Save as a rule" applies to it. */
+/** Questions whose classifying answers may become a rule (the rule's subject decides if one can). */
+const RULE_KINDS: ReadonlySet<string> = new Set(['categorize', 'transfer_or_spend']);
+
 function chosen(
-  row: { options: { id: string; action: OptionAction; rulable: boolean }[] },
+  row: { kind: string; options: { id: string; action: OptionAction; rulable: boolean }[] },
   answer: AnswerQuestionInput['answer'],
 ): { action: OptionAction; rulable: boolean; saveAsRule: boolean; cashCountedMinor?: number } {
   if ('optionId' in answer) {
@@ -22,15 +25,16 @@ function chosen(
       throw new NettError('invalid_input', 'give a custom answer for "something else"');
     }
     return {
+      // A question raised before the statement named the payee may offer no rule; the answer still can.
       action: option.action,
-      rulable: option.rulable,
+      rulable: option.rulable || (isClassifying(option.action) && RULE_KINDS.has(row.kind)),
       saveAsRule: answer.saveAsRule !== false,
       ...(answer.cashCountedMinor === undefined ? {} : { cashCountedMinor: answer.cashCountedMinor }),
     };
   }
   return {
     action: answer.custom,
-    rulable: isClassifying(answer.custom),
+    rulable: isClassifying(answer.custom) && RULE_KINDS.has(row.kind),
     saveAsRule: answer.saveAsRule !== false,
   };
 }
