@@ -5,22 +5,101 @@
  */
 import type { Sql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
-import { notImplementedAsync } from './errors.ts';
+import { isTokenShape, sha256Hex } from './platform/tokens.ts';
+import { isUuid } from './platform/validate.ts';
 
+/**
+ * Hash of a value that is never a real token's hash. Malformed tokens still run one hash and one
+ * lookup, so unknown, malformed and revoked tokens all cost the same and answer the same (null).
+ */
+const NO_TOKEN = 'nett:no-such-token';
+
+async function lookupHash(kind: 'device' | 'agent', token: string): Promise<string> {
+  return sha256Hex(isTokenShape(kind, token) ? token : NO_TOKEN);
+}
+
+/**
+ * Device token -> owner. Updates last_used_at. `recentCount` = originals this device stored in the
+ * last minute (informational; the ingest rate limit counts every audited call, see platform/ingest-http.ts).
+ * Unknown, malformed and revoked tokens all return null.
+ */
 export async function resolveDeviceToken(
-  _sql: Sql,
-  _token: string,
+  sql: Sql,
+  token: string,
 ): Promise<{ userId: string; deviceId: string; deviceName: string; recentCount: number } | null> {
-  return notImplementedAsync('resolveDeviceToken');
+  const hash = await lookupHash('device', token);
+  const rows = await sql<
+    { owner_id: string; device_id: string; device_name: string; recent_count: number }[]
+  >`
+    select owner_id, device_id, device_name, recent_count from nett.resolve_device_token(${hash})`;
+  const [row] = rows;
+  if (row === undefined || !isTokenShape('device', token)) return null;
+  return {
+    userId: row.owner_id,
+    deviceId: row.device_id,
+    deviceName: row.device_name,
+    recentCount: row.recent_count,
+  };
 }
+
+/** Personal access token -> owner + scope. Updates last_used_at. Unknown, revoked, expired: null. */
 export async function resolveAgentToken(
-  _sql: Sql,
-  _token: string,
+  sql: Sql,
+  token: string,
 ): Promise<{ userId: string; tokenId: string; tokenName: string; scope: TokenScope } | null> {
-  return notImplementedAsync('resolveAgentToken');
+  const hash = await lookupHash('agent', token);
+  const rows = await sql<{ owner_id: string; token_id: string; token_name: string; scope: TokenScope }[]>`
+    select owner_id, token_id, token_name, scope::text from nett.resolve_agent_token(${hash})`;
+  const [row] = rows;
+  if (row === undefined || !isTokenShape('agent', token)) return null;
+  return { userId: row.owner_id, tokenId: row.token_id, tokenName: row.token_name, scope: row.scope };
 }
+
+/**
+ * The user's active Nett grant for an OAuth client, after the client's access token was verified.
+ * Updates last_used_at. No grant, or a revoked one: null.
+ */
+export async function resolveOAuthGrant(
+  sql: Sql,
+  userId: string,
+  clientId: string,
+): Promise<{ grantId: string; clientName: string | null; scope: TokenScope } | null> {
+  if (!isUuid(userId) || clientId.length === 0 || clientId.length > 200) return null;
+  const rows = await sql<{ grant_id: string; client_name: string | null; scope: TokenScope }[]>`
+    select grant_id, client_name, scope::text from nett.resolve_oauth_grant(${userId}, ${clientId})`;
+  const [row] = rows;
+  if (row === undefined) return null;
+  return { grantId: row.grant_id, clientName: row.client_name, scope: row.scope };
+}
+
+/** Every owner with their scheduling preferences, for the hourly tick. */
 export async function listOwnersForJobs(
-  _sql: Sql,
-): Promise<{ userId: string; timeZone: string; digestHour: number; cashCheckWeekday: number }[]> {
-  return notImplementedAsync('listOwnersForJobs');
+  sql: Sql,
+): Promise<
+  { userId: string; timeZone: string; digestHour: number; cashCheckWeekday: number; isDemo: boolean }[]
+> {
+  const rows = await sql<
+    {
+      owner_id: string;
+      timezone: string;
+      digest_hour: number;
+      cash_check_weekday: number;
+      is_demo: boolean;
+    }[]
+  >`select owner_id, timezone, digest_hour, cash_check_weekday, is_demo from nett.profiles order by owner_id`;
+  return rows.map((r) => ({
+    userId: r.owner_id,
+    timeZone: r.timezone,
+    digestHour: r.digest_hour,
+    cashCheckWeekday: r.cash_check_weekday,
+    isDemo: r.is_demo,
+  }));
+}
+
+/** Owners with notifications still to send (ids only; the dispatcher reads rows through RLS). */
+export async function listOwnersWithUnsentNotifications(sql: Sql, limit = 500): Promise<string[]> {
+  const rows = await sql<{ owner_id: string }[]>`
+    select owner_id from nett.notifications where sent_at is null
+    group by owner_id order by min(created_at) limit ${limit}`;
+  return rows.map((r) => r.owner_id);
 }
