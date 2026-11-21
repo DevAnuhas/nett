@@ -25,7 +25,7 @@
     "typecheck:tsc": "bun run typegen && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "typegen": "bun --filter web typegen",
     "deno:types": "mkdir -p supabase/functions/_types && deno types > supabase/functions/_types/deno.d.ts",
-    "check:functions": "cd supabase/functions && deno check ingest/index.ts mcp/index.ts",
+    "check:functions": "cd supabase/functions && deno check --allow-import=cdn.sheetjs.com ingest/index.ts mcp/index.ts",
     "bundle:functions": "scripts/bundle-functions.sh",
     "gen:vapid": "bun scripts/gen-vapid.ts",
     "gen:demo-scenario": "bun scripts/gen-demo-scenario.ts"

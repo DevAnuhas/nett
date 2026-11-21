@@ -1,0 +1,55 @@
+# Edge Functions: `ingest` and `mcp`
+
+Both are thin adapters. The logic lives in `packages/server/src/platform/ingest-http.ts` and `packages/mcp/src/server.ts`, tested in Node with real `Request`s (`bun run test:db`).
+
+## Bundles (DECISIONS.md D-025)
+
+The edge runtime only sees `supabase/functions/`, so each function ships as one file built from its `index.ts`:
+
+```sh
+bun run bundle:functions          # writes supabase/functions/{ingest,mcp}/bundle.js (gitignored)
+```
+
+`config.jsonc` points each function's `entrypoint` at its bundle. Always rebuild before `serve` and `deploy`; a stale bundle runs old code. npm and URL dependencies stay external and resolve through `deno.json`.
+
+## Environment
+
+| Var                                        | Notes                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NETT_DB_URL`                              | **Required.** The runtime role `nett_app` through the pooler (D-021), e.g. `postgresql://nett_app.<ref>:<pw>@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`. Never the injected `SUPABASE_DB_URL` (postgres bypasses RLS); the function refuses a URL whose user is not `nett_app`. |
+| `SUPABASE_SECRET_KEY`                      | Storage uploads (statements, receipts via MCP). Falls back to the injected `SUPABASE_SERVICE_ROLE_KEY`.                                                                                                                                                                                  |
+| `NETT_APP_URL`                             | Web app URL for links in tool results.                                                                                                                                                                                                                                                   |
+| `NETT_PUBLIC_SUPABASE_URL`, `NETT_MCP_URL` | Only when the runtime's `SUPABASE_URL` is not the public one (local stack: `http://127.0.0.1:54321`).                                                                                                                                                                                    |
+
+Production: `supabase secrets set NETT_DB_URL=… SUPABASE_SECRET_KEY=… NETT_APP_URL=https://nett-ledger.vercel.app`.
+
+## Local
+
+```sh
+bun run bundle:functions
+supabase functions serve --env-file <file outside the repo>
+# env file: NETT_DB_URL=postgresql://nett_app:<pw>@db:5432/postgres (host `db` inside the stack network)
+#           NETT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+#           NETT_MCP_URL=http://127.0.0.1:54321/functions/v1/mcp
+```
+
+- Ingest: `POST http://127.0.0.1:54321/functions/v1/ingest` with `Authorization: Bearer nett_dev_…` and `{ "text", "sender", "received_at" }`.
+- MCP: `http://127.0.0.1:54321/functions/v1/mcp` (Bearer `nett_pat_…` or an OAuth access token); metadata at `…/mcp/.well-known/oauth-protected-resource`.
+
+## Deploy
+
+```sh
+bun run bundle:functions && supabase functions deploy ingest mcp
+```
+
+## Scheduled jobs and instant push (migration 20261202300003)
+
+Once per environment, as `postgres`: enable `pg_cron` and `pg_net`, then
+
+```sql
+select vault.create_secret('https://nett-ledger.vercel.app', 'nett_app_url');
+select vault.create_secret('<CRON_SECRET>', 'nett_cron_secret');
+select nett.schedule_jobs();  -- idempotent: hourly tick at :07, push sweep every 5 minutes
+```
+
+New notifications ask `/api/push/dispatch` to run immediately; without pg_net or the secrets nothing is called and nothing fails.
