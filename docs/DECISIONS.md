@@ -120,3 +120,7 @@ No default shadcn look: its CSS variables (`--background`, `--primary`, `--destr
 ## D-024 ComBank statement period = first to last transaction date
 
 ComBank CSV exports carry opening/closing balances but no period. The period is taken from the first and last transaction dates, so "Verified to the cent up to <date>" names the last posted day in the file, and the never-posted window (§5.2 step 11) runs to that date. Sampath XLSX files print their period and use it.
+
+## D-025 Only a payee alias settles a person's balance automatically
+
+The first spec let an incoming SMS credit settle "the person who owes exactly this amount". With two people owing the same amount (Ama and Nimal, Rs 1,000.00 each in the December scenario), that silently books the money to the wrong person, and nothing downstream would catch it. Now: a statement credit whose description matches a person's `payee_pattern` alias settles that person; every other credit asks, with the exact-amount person offered as the best guess. One tap instead of a silent error.
