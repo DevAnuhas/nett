@@ -9,6 +9,7 @@ import { currencyOf, loadPlaces, loadProfile } from './places.ts';
 import type { PlaceRow, Places, Profile } from './places.ts';
 import { loadQuestionRow, QUESTION_COLUMNS, questionCards } from './question-rows.ts';
 import { persistQuestion } from './questions.ts';
+import { isUuid } from './rows.ts';
 import { flagNeverPosted, holdingReminders } from './sweep.ts';
 
 async function setup(ctx: Ctx): Promise<{ places: Places; profile: Profile }> {
@@ -56,7 +57,15 @@ async function cashExpected(ctx: Ctx, cash: PlaceRow): Promise<Money> {
   return { minor: await cashBalance(ctx, cash.id, currency), currency };
 }
 
+/** Persists a question; a transaction id from the caller is read through RLS first (not_found, never an FK error). */
 async function raise(ctx: Ctx, draft: QuestionDraft, transactionId: string | null = null): Promise<string> {
+  const subject = transactionId ?? (draft.subject?.kind === 'existing' ? draft.subject.transactionId : null);
+  if (subject !== null) {
+    const found = isUuid(subject)
+      ? await ctx.tx<{ id: string }[]>`select id from nett.transactions where id = ${subject}`
+      : [];
+    if (found.length === 0) throw new NettError('not_found', 'transaction not found');
+  }
   return persistQuestion(ctx, draft, { transactionId });
 }
 
