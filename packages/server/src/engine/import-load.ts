@@ -1,0 +1,310 @@
+/** Loading everything the import planner needs for one place (RLS-scoped reads only). */
+import { addDays } from '@nett/core/ledger/dates.ts';
+import type {
+  ClearingLine,
+  ExistingLine,
+  ImportPlanInput,
+  PendingLine,
+  RecentTxn,
+} from '@nett/core/reconcile/index.ts';
+import { textKey } from '@nett/core/rules/index.ts';
+import type {
+  BankParser,
+  ParsedStatement,
+  RowClass,
+  TxnKind,
+  TxnSource,
+  TxnState,
+} from '@nett/core/types.ts';
+import type { Ctx } from '../db.ts';
+import { loadPlanContext } from './context.ts';
+import { isMoneyLine } from './lines.ts';
+import { currencyOf } from './places.ts';
+import type { PlaceRow, Places, Profile } from './places.ts';
+import { toDate, toInstant, toMinor, toMinorOrNull } from './rows.ts';
+
+interface LineDbRow {
+  line_id: string;
+  transaction_id: string;
+  account_id: string;
+  amount_minor: unknown;
+  currency: string;
+  clear_state: 'pending' | 'cleared' | 'opening' | null;
+}
+
+/** Every line of the given transactions, keyed by transaction. */
+export async function loadTxnLines(
+  ctx: Ctx,
+  places: Places,
+  txnIds: readonly string[],
+): Promise<Map<string, ExistingLine[]>> {
+  const out = new Map<string, ExistingLine[]>();
+  if (txnIds.length === 0) return out;
+  const rows = await ctx.tx<LineDbRow[]>`
+    select id as line_id, transaction_id, account_id, amount_minor, currency, clear_state
+    from nett.ledger_lines where transaction_id = any(${[...new Set(txnIds)]}::uuid[])
+    order by transaction_id, position, id`;
+  for (const r of rows) {
+    const place = places.get(r.account_id);
+    const list = out.get(r.transaction_id) ?? [];
+    list.push({
+      lineId: r.line_id,
+      accountId: r.account_id,
+      accountKind: place.kind,
+      amount: toMinor(r.amount_minor),
+      currency: r.currency.trim(),
+      clearState: r.clear_state,
+    });
+    out.set(r.transaction_id, list);
+  }
+  return out;
+}
+
+interface PendingDbRow extends LineDbRow {
+  purchase_date: Date;
+  created_at: Date;
+  merchant: string | null;
+  description: string;
+  kind: TxnKind;
+  state: TxnState;
+  source: TxnSource;
+  original_amount_minor: unknown;
+  original_currency: string | null;
+}
+
+/** Pending lines of live estimates on `placeIds`, plus every line on Unassigned payment. */
+export async function loadPendingLines(
+  ctx: Ctx,
+  places: Places,
+  opts: { placeIds: readonly string[]; sources?: readonly TxnSource[]; from?: string; to?: string },
+): Promise<PendingLine[]> {
+  const unassigned = places.role('unassigned_payment').id;
+  const sources = opts.sources ?? null;
+  const rows = await ctx.tx<PendingDbRow[]>`
+    select l.id as line_id, l.transaction_id, l.account_id, l.amount_minor, l.currency, l.clear_state,
+           t.purchase_date, t.created_at, t.merchant, t.description, t.kind, t.state, t.source,
+           t.original_amount_minor, t.original_currency
+    from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
+    where t.state <> 'void'
+      and ((l.account_id = any(${[...opts.placeIds]}::uuid[]) and l.clear_state = 'pending') or l.account_id = ${unassigned})
+      and (${sources === null} or t.source = any(${sources ?? []}::nett.txn_source[]))
+      and (${opts.from ?? null}::date is null or t.purchase_date >= ${opts.from ?? null}::date)
+      and (${opts.to ?? null}::date is null or t.purchase_date <= ${opts.to ?? null}::date)`;
+  const lines = await loadTxnLines(
+    ctx,
+    places,
+    rows.map((r) => r.transaction_id),
+  );
+  return rows.map((r) => {
+    const originalMinor = toMinorOrNull(r.original_amount_minor);
+    return {
+      lineId: r.line_id,
+      transactionId: r.transaction_id,
+      accountId: r.account_id,
+      onUnassigned: r.account_id === unassigned,
+      amount: toMinor(r.amount_minor),
+      currency: r.currency.trim(),
+      purchaseDate: toDate(r.purchase_date),
+      createdAt: toInstant(r.created_at),
+      merchant: r.merchant,
+      description: r.description,
+      kind: r.kind,
+      state: r.state,
+      source: r.source,
+      original:
+        originalMinor === null || r.original_currency === null
+          ? null
+          : { minor: originalMinor, currency: r.original_currency.trim() },
+      lines: lines.get(r.transaction_id) ?? [],
+    };
+  });
+}
+
+/** Clearing lines (In transit / Unidentified) of two-line transactions whose other side is another own money place. */
+export async function loadClearing(ctx: Ctx, placeId: string): Promise<ClearingLine[]> {
+  const rows = await ctx.tx<
+    {
+      line_id: string;
+      transaction_id: string;
+      amount_minor: unknown;
+      currency: string;
+      purchase_date: Date;
+      other: string;
+      open_q: string[];
+    }[]
+  >`
+    select c.id as line_id, c.transaction_id, c.amount_minor, c.currency, t.purchase_date, o.account_id as other,
+           coalesce((select array_agg(q.id) from nett.questions q where q.transaction_id = t.id and q.status = 'open'), '{}') as open_q
+    from nett.ledger_lines c
+    join nett.accounts ca on ca.id = c.account_id and ca.system_role in ('in_transit', 'unidentified')
+    join nett.transactions t on t.id = c.transaction_id and t.state <> 'void'
+    join nett.ledger_lines o on o.transaction_id = t.id and o.id <> c.id
+    join nett.accounts oa on oa.id = o.account_id and oa.kind in ('bank', 'credit_card', 'cash', 'wallet')
+    where o.account_id <> ${placeId}
+      and (select count(*) from nett.ledger_lines x where x.transaction_id = t.id) = 2`;
+  return rows.map((r) => ({
+    lineId: r.line_id,
+    transactionId: r.transaction_id,
+    amount: toMinor(r.amount_minor),
+    currency: r.currency.trim(),
+    date: toDate(r.purchase_date),
+    otherPlaceId: r.other,
+    openQuestionIds: r.open_q,
+  }));
+}
+
+/** Transactions on the place in [from, to] (refund originals, fee_of targets). */
+async function loadRecent(
+  ctx: Ctx,
+  places: Places,
+  placeId: string,
+  range: { from: string; to: string },
+): Promise<RecentTxn[]> {
+  const rows = await ctx.tx<
+    {
+      transaction_id: string;
+      purchase_date: Date;
+      amount_minor: unknown;
+      merchant: string | null;
+      description: string;
+      kind: TxnKind;
+      refunded: unknown;
+    }[]
+  >`
+    select t.id as transaction_id, t.purchase_date, l.amount_minor, t.merchant, t.description, t.kind,
+           coalesce((select sum(rl.amount_minor) from nett.transaction_links k
+                     join nett.ledger_lines rl on rl.transaction_id = k.from_transaction_id
+                     join nett.accounts ra on ra.id = rl.account_id and ra.kind in ('bank', 'credit_card')
+                     where k.to_transaction_id = t.id and k.kind = 'refund_of'), 0)::bigint as refunded
+    from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
+    where l.account_id = ${placeId} and t.state <> 'void'
+      and t.purchase_date between ${range.from}::date and ${range.to}::date`;
+  const lines = await loadTxnLines(
+    ctx,
+    places,
+    rows.map((r) => r.transaction_id),
+  );
+  return rows.map((r) => ({
+    transactionId: r.transaction_id,
+    date: toDate(r.purchase_date),
+    amount: toMinor(r.amount_minor),
+    merchant: r.merchant,
+    description: r.description,
+    kind: r.kind,
+    counter: (lines.get(r.transaction_id) ?? [])
+      .filter(
+        (l) =>
+          !isMoneyLine({ kind: l.accountKind, systemRole: places.byId.get(l.accountId)?.systemRole ?? null }),
+      )
+      .map((l) => ({ accountId: l.accountId, amount: l.amount })),
+    refundedMinor: toMinor(r.refunded),
+  }));
+}
+
+/** Wallet places for every wallet the rows name; missing ones get an id now and are created on write. */
+async function resolveWallets(
+  ctx: Ctx,
+  place: PlaceRow,
+  classes: readonly RowClass[],
+): Promise<{ wallets: Map<string, string>; create: { id: string; name: string; currency: string }[] }> {
+  const names = [...new Set(classes.flatMap((c) => (c.kind === 'wallet' ? [c.wallet] : [])))];
+  const wallets = new Map<string, string>();
+  const create: { id: string; name: string; currency: string }[] = [];
+  if (names.length === 0) return { wallets, create };
+  const currency = currencyOf(place);
+  const existing = await ctx.tx<{ id: string; name: string }[]>`
+    select id, name from nett.accounts where kind = 'wallet' and currency = ${currency} and archived_at is null`;
+  for (const name of names) {
+    const key = textKey(name);
+    const found = existing.find((w) => textKey(w.name) === key);
+    if (found) {
+      wallets.set(key, found.id);
+    } else {
+      const id = crypto.randomUUID();
+      wallets.set(key, id);
+      create.push({ id, name: name.trim().slice(0, 80), currency });
+    }
+  }
+  return { wallets, create };
+}
+
+export interface LoadedImport {
+  input: ImportPlanInput;
+  newWallets: { id: string; name: string; currency: string }[];
+}
+
+export async function loadImportInput(
+  ctx: Ctx,
+  args: {
+    places: Places;
+    profile: Profile;
+    place: PlaceRow;
+    parser: BankParser;
+    statement: ParsedStatement;
+    fingerprints: string[];
+  },
+): Promise<LoadedImport> {
+  const { places, place, statement, parser } = args;
+  const currency = currencyOf(place);
+  const rowClasses = statement.rows.map((r) => parser.classifyRow(r));
+  const [existing, ledger, checkpoint, pending, starting, clearing, recent, answered, wallets] =
+    await Promise.all([
+      ctx.tx<{ fingerprint: string }[]>`
+      select fingerprint from nett.statement_rows where account_id = ${place.id} and fingerprint = any(${args.fingerprints})`,
+      ctx.tx<{ cleared: unknown; reconciled: boolean }[]>`
+      select coalesce((select sum(cleared_minor) from nett.account_balances where account_id = ${place.id} and currency = ${currency}), 0)::bigint as cleared,
+             exists (select 1 from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
+                     where l.account_id = ${place.id} and l.clear_state in ('cleared', 'opening') and t.state <> 'void') as reconciled`,
+      ctx.tx<{ as_of: Date; balance_minor: unknown }[]>`
+      select as_of, balance_minor from nett.latest_checkpoints where account_id = ${place.id}`,
+      loadPendingLines(ctx, places, { placeIds: [place.id] }),
+      ctx.tx<{ id: string }[]>`
+      select distinct t.id from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id
+      where t.kind = 'opening_balance' and t.state = 'estimated' and l.account_id = ${place.id} and l.clear_state = 'pending'`,
+      loadClearing(ctx, place.id),
+      loadRecent(ctx, places, place.id, {
+        from: addDays(statement.periodStart, -60),
+        to: statement.periodEnd,
+      }),
+      ctx.tx<{ transaction_id: string }[]>`
+      select distinct transaction_id from nett.questions
+      where kind = 'never_posted' and status in ('answered', 'dismissed') and transaction_id is not null`,
+      resolveWallets(ctx, place, rowClasses),
+    ]);
+  const merchants = [
+    ...rowClasses.flatMap((c) =>
+      c.kind === 'card_purchase' || c.kind === 'wallet' || c.kind === 'reversal' ? [c.merchant] : [],
+    ),
+    ...pending.flatMap((p) => (p.merchant === null ? [] : [p.merchant])),
+  ];
+  const context = await loadPlanContext(ctx, {
+    places,
+    profile: args.profile,
+    bankCode: parser.bankCode,
+    merchants,
+  });
+  const [ledgerRow] = ledger;
+  const [cp] = checkpoint;
+  return {
+    newWallets: wallets.create,
+    input: {
+      place: { id: place.id, name: place.name, kind: place.kind, currency, bankCode: place.bankCode },
+      statement,
+      rowClasses,
+      fingerprints: args.fingerprints,
+      existingFingerprints: new Set(existing.map((e) => e.fingerprint)),
+      ledger: {
+        hasReconciled: ledgerRow?.reconciled ?? false,
+        clearedTotal: toMinor(ledgerRow?.cleared ?? 0),
+        latestCheckpoint: cp ? { asOf: toDate(cp.as_of), balance: toMinor(cp.balance_minor) } : null,
+      },
+      pending,
+      startingBalanceTxnIds: starting.map((s) => s.id),
+      clearing,
+      recent,
+      wallets: wallets.wallets,
+      neverPostedAnswered: new Set(answered.map((a) => a.transaction_id)),
+      context,
+    },
+  };
+}
