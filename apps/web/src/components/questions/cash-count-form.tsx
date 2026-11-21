@@ -18,7 +18,7 @@ export function CashCountForm({ optionId, disabled, onCount }: CashCountFormProp
   return (
     <form action={handleSave} className="flex flex-col gap-3">
       <AmountField
-        label="Cash you have now"
+        label="Cash you have"
         onValueChange={setMinor}
         hint="Count notes and coins in your wallet."
       />
