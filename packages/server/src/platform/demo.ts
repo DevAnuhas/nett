@@ -214,19 +214,57 @@ export function toQuestionAnswer(
 }
 
 const DAY_MS = 86_400_000;
+/** FX estimates are replaced by the posted amount; the engine matches them within 5 %. */
+const FX_TOLERANCE_BPS = 500;
 
-/** The scenario answer for a question: same amount and name, on the same date (or within 3 days). */
-export function answerFor(question: QuestionCard, answers: readonly DemoAnswer[]): DemoAnswer | null {
+export interface AnswerMatch {
+  plan: DemoAnswer;
+  /**
+   * False when only amount and date matched (the description is generic, e.g. an SMS credit "at
+   * DIGITAL BANKING DIVISION"): a rule on that description would misfile other payments.
+   */
+  saveAsRule: boolean;
+}
+
+function withinDays(a: string, b: string, days: number): boolean {
+  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) <= days * DAY_MS;
+}
+
+function amountMatches(plan: DemoAnswer, minor: number, isFx: boolean): boolean {
+  if (plan.amountMinor === minor) return true;
+  if (!isFx || Math.sign(plan.amountMinor) !== Math.sign(minor)) return false;
+  return Math.abs(plan.amountMinor - minor) * 10_000 <= Math.abs(plan.amountMinor) * FX_TOLERANCE_BPS;
+}
+
+/** Either name contains the other (bank descriptions add or drop suffixes like "/UNITS"). */
+function nameMatches(plan: DemoAnswer, merchant: string | null, description: string): boolean {
+  const name = plan.name.toUpperCase();
+  const text = `${merchant ?? ''} ${description}`.toUpperCase();
+  const core = (merchant ?? description).trim().toUpperCase();
+  return text.includes(name) || (core.length >= 4 && name.includes(core));
+}
+
+/**
+ * The scenario answer for a question: same name and amount (FX within 5 %), on the same date or
+ * within 3 days; failing that, the one answer with the same amount within 3 days, if exactly one.
+ */
+export function matchAnswer(question: QuestionCard, answers: readonly DemoAnswer[]): AnswerMatch | null {
   const txn = question.transaction;
   if (txn === null) return null;
-  const text = `${txn.merchant ?? ''} ${txn.description}`.toUpperCase();
-  const candidates = answers.filter(
-    (a) => a.amountMinor === txn.amount.minor && text.includes(a.name.toUpperCase()),
+  const isFx = txn.original !== null;
+  const near = answers.filter(
+    (a) => amountMatches(a, txn.amount.minor, isFx) && withinDays(a.date, txn.purchaseDate, 3),
   );
-  const exact = candidates.find((a) => a.date === txn.purchaseDate);
-  if (exact !== undefined) return exact;
-  const day = Date.parse(`${txn.purchaseDate}T00:00:00Z`);
-  return candidates.find((a) => Math.abs(Date.parse(`${a.date}T00:00:00Z`) - day) <= 3 * DAY_MS) ?? null;
+  const named = near.filter((a) => nameMatches(a, txn.merchant, txn.description));
+  const best = named.find((a) => a.date === txn.purchaseDate) ?? named[0];
+  if (best !== undefined) return { plan: best, saveAsRule: true };
+  const [only, ...more] = near;
+  return only !== undefined && more.length === 0 ? { plan: only, saveAsRule: false } : null;
+}
+
+/** The scenario answer for a question (see matchAnswer). */
+export function answerFor(question: QuestionCard, answers: readonly DemoAnswer[]): DemoAnswer | null {
+  return matchAnswer(question, answers)?.plan ?? null;
 }
 
 /** What every seed step needs: where, as whom, when, and with which use-cases. */
@@ -313,12 +351,13 @@ async function applyAnswers(
   for (let round = 0; round < MAX_ANSWER_ROUNDS; round += 1) {
     // oxlint-disable-next-line no-await-in-loop -- each round depends on the answers before it
     const queue = await step(seeder, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
-    const next = queue.find((q) => !tried.has(q.id) && answerFor(q, scenario.answers) !== null);
+    const next = queue.find((q) => !tried.has(q.id) && matchAnswer(q, scenario.answers) !== null);
     if (next === undefined) return [answered, queue.length];
     tried.add(next.id);
-    const plan = answerFor(next, scenario.answers);
-    const answer = plan === null ? null : toQuestionAnswer(plan.answer, places);
-    if (answer === null) continue;
+    const match = matchAnswer(next, scenario.answers);
+    const mapped = match === null ? null : toQuestionAnswer(match.plan.answer, places);
+    if (match === null || mapped === null) continue;
+    const answer: QuestionAnswer = { ...mapped, saveAsRule: match.saveAsRule };
     try {
       // oxlint-disable-next-line no-await-in-loop -- see above
       await step(seeder, async (ctx, uc) => uc.answerQuestion(ctx, { questionId: next.id, answer }));

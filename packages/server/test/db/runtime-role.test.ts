@@ -4,6 +4,7 @@ import { createAgentToken, createDevice, upsertOAuthGrant } from '../../src/acce
 import { createDb } from '../../src/db.ts';
 import type { Sql } from '../../src/db.ts';
 import { runTick } from '../../src/platform/cron.ts';
+import { seedEverything } from './rls/fixture.ts';
 import { dispatchNotifications } from '../../src/platform/dispatch.ts';
 import { createIngestHandler } from '../../src/platform/ingest-http.ts';
 import {
@@ -12,6 +13,7 @@ import {
   resolveAgentToken,
   resolveDeviceToken,
   resolveOAuthGrant,
+  wipeDemoOwner,
 } from '../../src/system.ts';
 import { TEST_DATABASE_URL, asUser, createTestUser, deleteTestUsers, testSql } from './helpers.ts';
 import type { TestUser } from './helpers.ts';
@@ -113,5 +115,19 @@ describe('nett_app runtime role', () => {
       new Date('2026-12-06T15:00:00Z'),
     );
     expect([res.status, dispatched.errors, tick.failed]).toStrictEqual([202, 0, 0]);
+  });
+
+  it('wipes a demo workspace with ledger data, deferred checks included', async () => {
+    const demo = await createTestUser('runtime-demo');
+    try {
+      await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+      await asUser(demo, async (ctx) => seedEverything(ctx));
+      await expect(wipeDemoOwner(app, demo.userId)).resolves.toBeGreaterThan(10);
+      const [left] = await testSql()<{ n: number }[]>`
+        select count(*)::integer as n from nett.transactions where owner_id = ${demo.userId}`;
+      expect(left?.n).toBe(0);
+    } finally {
+      await deleteTestUsers(demo);
+    }
   });
 });

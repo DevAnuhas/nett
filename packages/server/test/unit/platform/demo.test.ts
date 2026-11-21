@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountSummary, QuestionCard } from '../../../src/contracts.ts';
-import { answerFor, toQuestionAnswer } from '../../../src/platform/demo.ts';
+import { answerFor, matchAnswer, toQuestionAnswer } from '../../../src/platform/demo.ts';
 import type { DemoAnswer } from '../../../src/platform/demo.ts';
 import { demoScenario } from '../../../src/platform/demo-scenario.ts';
 import { loadScenario } from '../../../../../scripts/lib/demo/scenario.ts';
@@ -34,7 +34,7 @@ const PLACES = [
   place('v-mmf', 'investment', 'Sample Capital MMF'),
 ];
 
-function card(merchant: string, date: string, minor: number): QuestionCard {
+function card(merchant: string, date: string, minor: number, fx = false): QuestionCard {
   return {
     id: 'q',
     kind: 'categorize',
@@ -61,7 +61,7 @@ function card(merchant: string, date: string, minor: number): QuestionCard {
       projectId: null,
       confidence: 0,
       hasOpenQuestion: true,
-      original: null,
+      original: fx ? { minor: 599, currency: 'USD' } : null,
     },
   };
 }
@@ -104,30 +104,76 @@ describe('toQuestionAnswer', () => {
   });
 });
 
-describe('answerFor', () => {
-  const answers: DemoAnswer[] = [
-    {
-      date: '2026-09-03',
-      amountMinor: -60_740,
-      name: 'SAMPLE RIDES',
-      answer: { type: 'categorize', category: 'Groceries' },
-    },
-    {
-      date: '2026-09-10',
-      amountMinor: -60_740,
-      name: 'SAMPLE RIDES',
-      answer: { type: 'categorize', category: 'Groceries' },
-    },
-  ];
+function rides(date: string): DemoAnswer {
+  return {
+    date,
+    amountMinor: -60_740,
+    name: 'SAMPLE RIDES',
+    answer: { type: 'categorize', category: 'Groceries' },
+  };
+}
 
-  it('matches by amount and name, preferring the same date, else within 3 days', () => {
+describe('matchAnswer', () => {
+  it('matches by name and amount, preferring the same date, else within 3 days', () => {
+    const answers = [rides('2026-09-03'), rides('2026-09-10')];
     expect([
       answerFor(card('SAMPLE RIDES', '2026-09-10', -60_740), answers)?.date,
       answerFor(card('SAMPLE RIDES', '2026-09-05', -60_740), answers)?.date,
       answerFor(card('SAMPLE RIDES', '2026-09-20', -60_740), answers),
       answerFor(card('SAMPLE RIDES', '2026-09-03', -60_741), answers),
-      answerFor(card('OTHER SHOP', '2026-09-03', -60_740), answers),
-    ]).toStrictEqual(['2026-09-10', '2026-09-03', null, null, null]);
+    ]).toStrictEqual(['2026-09-10', '2026-09-03', null, null]);
+  });
+
+  it('accepts either name inside the other', () => {
+    const mmf: DemoAnswer = {
+      date: '2026-09-28',
+      amountMinor: -5_000_000,
+      name: 'SAMPLE CAPITAL MMF/UNITS',
+      answer: { type: 'investment', place: 'Sample Capital MMF' },
+    };
+    const decoy: DemoAnswer = { ...mmf, name: 'SOMETHING ELSE' };
+    const transfer = card('SAMPLE CAPITAL MMF', '2026-09-28', -5_000_000);
+    const question = {
+      ...transfer,
+      transaction: { ...transfer.transaction!, description: 'SAMPLE CAPITAL MMF' },
+    };
+    expect(matchAnswer(question, [mmf, decoy])).toStrictEqual({
+      plan: mmf,
+      saveAsRule: true,
+    });
+  });
+
+  it('allows 5 % on foreign-currency purchases only', () => {
+    const music: DemoAnswer = {
+      date: '2026-09-04',
+      amountMinor: -207_254,
+      name: 'SAMPLEMUSIC.COM',
+      answer: { type: 'categorize', category: 'Groceries' },
+    };
+    expect([
+      answerFor(card('SAMPLEMUSIC.COM', '2026-09-04', -207_374, true), [music])?.name,
+      answerFor(card('SAMPLEMUSIC.COM', '2026-09-04', -207_374, false), [music]),
+      answerFor(card('SAMPLEMUSIC.COM', '2026-09-04', -230_000, true), [music]),
+    ]).toStrictEqual(['SAMPLEMUSIC.COM', null, null]);
+  });
+
+  it('falls back to a unique amount and date, without saving a rule; ambiguity answers nothing', () => {
+    const kamal: DemoAnswer = {
+      date: '2026-09-20',
+      amountMinor: 100_000,
+      name: 'KAMAL SILVA',
+      answer: { type: 'person', person: 'Kamal Silva' },
+    };
+    const ama: DemoAnswer = {
+      ...kamal,
+      name: 'AMA PERERA',
+      answer: { type: 'person', person: 'Ama Perera' },
+    };
+    const credit = card('DIGITAL BANKING DIVISION', '2026-09-20', 100_000);
+    expect([matchAnswer(credit, [kamal]), matchAnswer(credit, [kamal, ama])]).toStrictEqual([
+      { plan: kamal, saveAsRule: false },
+      null,
+    ]);
   });
 });
 
