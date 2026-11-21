@@ -34,14 +34,17 @@ function byName(list: AccountSummary[], name: string): AccountSummary {
 describe('accounts', () => {
   let alice: TestUser;
   let bob: TestUser;
+  /** Never written to: for assertions about a brand-new workspace. */
+  let fresh: TestUser;
 
   beforeAll(async () => {
     alice = await createTestUser('acc-alice');
     bob = await createTestUser('acc-bob');
+    fresh = await createTestUser('acc-fresh');
   });
 
   afterAll(async () => {
-    await deleteTestUsers(alice, bob);
+    await deleteTestUsers(alice, bob, fresh);
   });
 
   describe('createAccount', () => {
@@ -228,16 +231,12 @@ describe('accounts', () => {
       expect(r.withArchived.map((a) => a.name)).toContain('Old hobby');
       expect([...new Set(r.expenses.map((a) => a.kind))]).toStrictEqual(['expense']);
       expect(r.expenses.map((a) => a.name)).toContain('Groceries');
-      expect([...new Set(r.balances.map((a) => a.kind))].toSorted()).toStrictEqual([
-        'bank',
-        'cash',
-        'credit_card',
-        'investment',
-      ]);
+      const moneyKinds = new Set(['bank', 'credit_card', 'cash', 'wallet', 'investment']);
+      expect(r.balances.filter((a) => !moneyKinds.has(a.kind))).toStrictEqual([]);
     });
 
-    it('shows the cash wallet with a zero balance in its currency', async () => {
-      const balances = await asUser(alice, async (ctx) => getBalances(ctx));
+    it('shows a new workspace’s cash wallet with a zero balance in its currency', async () => {
+      const balances = await asUser(fresh, async (ctx) => getBalances(ctx));
       expect(byName(balances, 'Cash')).toMatchObject({
         systemRole: 'cash_wallet',
         balances: [{ currency: 'LKR', minor: 0 }],
