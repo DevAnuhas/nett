@@ -50,15 +50,9 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'import-held-row', path: '/import/0b3f1c2e-0007-4000-8000-000000000002' },
     { name: 'import-held-gap', path: '/import/0b3f1c2e-0007-4000-8000-000000000003' },
   ],
-  probe: [
-    { name: 'home', path: '/' },
-    { name: 'questions', path: '/questions' },
-  ],
   final: [
-    { name: 'home', path: '/' },
-    { name: 'questions', path: '/questions' },
-    { name: 'import-reconciled', path: '/import/0b3f1c2e-0007-4000-8000-000000000001' },
     { name: 'timeline', path: '/timeline' },
+    { name: 'timeline-no-match', path: '/timeline?q=zzzz' },
     { name: 'timeline-detail', path: '/timeline?t=0b3f1c2e-0006-4000-8000-000000000012', viewportOnly: true },
     { name: 'sign-in', path: '/sign-in' },
     { name: 'offline', path: '/offline' },
