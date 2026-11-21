@@ -96,3 +96,13 @@ export const pickerData: PickerData = {
     { id: ACCOUNT_IDS.cash, name: 'Cash' },
   ],
 };
+
+/** A statement-backed bank account to copy in fixture mutations. */
+export const sampleBankAccount: AccountSummary = account({
+  id: ACCOUNT_IDS.combank,
+  kind: 'bank',
+  name: 'ComBank Everyday',
+  bankCode: 'combank',
+  numberMasked: '••4417',
+  balances: [lkr('0.00')],
+});
