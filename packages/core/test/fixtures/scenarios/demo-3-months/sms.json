@@ -1,0 +1,612 @@
+[
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 4,332.63 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n01/09/2026 20:48:30\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-01T20:51:11+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 607.40 on 03/09/26 08:15 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-03T08:17:07+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,427.17 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n03/09/2026 15:44:18\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-03T15:48:11+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PHARMACY DEHIWALA LK for LKR 2,190.55 on 03/09/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-03T18:21:48+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 10,617.85 on 03/09/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-03T18:24:35+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLEMUSIC.COM 8881234567 US for USD 5.99 on 04/09/26 06:05 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-04T06:05:50+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 685.00 on 04/09/26 08:15 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-04T08:15:59+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,094.45 on 06/09/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-06T19:37:16+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PIZZA RAJAGIRIYA LK for LKR 4,027.25 on 06/09/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-06T20:52:30+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,121.50 on 07/09/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-07T07:43:28+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 4,020.41 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n08/09/2026 15:44:18\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-08T15:44:38+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 527.95 on 09/09/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-09T07:44:22+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Withdrawal at OTHERBANK OLD ROAD R LK for LKR 10,000.00 on 09/09/26 06:22 PM from card ending #1234.",
+    "received_at": "2026-09-09T18:22:30+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 6,406.05 debited from AC **0001 via POS at SAMPLE BOOKSHOP 40000013\n11/09/2026 07:42:10\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-11T07:43:10+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 5,234.97 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n11/09/2026 08:15:33\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-11T08:19:05+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 3,466.00 on 11/09/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-11T19:38:55+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 1,150.00 debited from AC **0001 for eCom SAMPLE WATER BOARD 30000001\n12/09/2026 07:30:15\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-12T07:30:37+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 974.55 on 14/09/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-14T07:44:26+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 13,598.25 on 14/09/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-14T18:24:36+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 724.15 on 15/09/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-15T19:36:22+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, please verify the merchant name and transaction amount before entering the One Time Password (OTP). Keep your OTP confidential and do not share it with anyone. Your OTP at Merchant 'SAMPLE TELCO PLC' for LKR 4,000.00 is 000000",
+    "received_at": "2026-09-15T20:00:05+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at EXAMPLEHOST.COM* AB12CD +100****0000 US for USD 3.50 on 16/09/26 06:12 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-16T06:12:40+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,059.05 on 16/09/26 01:12 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-16T13:13:25+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Credit for Rs. 1,000.00 to 8000000001 at 19:42 at DIGITAL BANKING DIVISION",
+    "received_at": "2026-09-20T19:42:25+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 2,482.65 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n22/09/2026 19:35:09\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-22T19:35:42+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 1,663.98 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n23/09/2026 07:42:10\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-23T07:45:28+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,833.15 on 24/09/26 08:15 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-24T08:19:11+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Credit for Rs. 265,000.00 to 8000000001 at 09:01 at DIGITAL BANKING DIVISION",
+    "received_at": "2026-09-25T09:01:35+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 50,000.00 debited from AC **0001 for Funds Transfer SAMPLE CAPITAL MMF\n28/09/2026 10:15:40\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-09-28T10:15:55+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,094.20 on 28/09/26 01:12 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-28T13:13:26+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 545.40 on 29/09/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-29T20:50:12+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 5,646.95 on 29/09/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-29T20:50:44+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,117.95 on 29/09/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-09-29T20:51:17+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 818.30 on 01/10/26 09:55 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-01T21:57:43+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PIZZA RAJAGIRIYA LK for LKR 2,201.65 on 02/10/26 08:15 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-02T08:16:10+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,581.85 on 03/10/26 10:05 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-03T10:07:35+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLEMUSIC.COM 8881234567 US for USD 5.99 on 04/10/26 06:05 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-04T06:05:50+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 619.55 on 05/10/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-05T07:45:00+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 4,390.80 on 05/10/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-05T20:50:05+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,034.05 on 05/10/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-05T20:51:16+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 4,689.15 on 06/10/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-06T07:43:55+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,123.68 debited from AC **0001 via POS at SAMPLE BOOKSHOP 40000013\n06/10/2026 15:44:18\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-06T15:46:10+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 576.85 on 06/10/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-06T20:51:55+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,910.60 on 08/10/26 08:15 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-08T08:17:02+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 667.95 on 08/10/26 10:05 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-08T10:09:10+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,221.21 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n08/10/2026 18:20:52\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-08T18:21:07+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE HARDWARE MAHARAGAMA LK for LKR 48,750.00 on 10/10/26 11:20 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-10T11:21:10+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 1,295.72 debited from AC **0001 via POS at SAMPLE KOTTU HUT 40000012\n10/10/2026 15:44:18\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-10T15:44:59+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 620.70 on 10/10/26 09:55 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-10T21:55:46+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PIZZA RAJAGIRIYA LK for LKR 5,073.55 on 10/10/26 09:55 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-10T21:57:01+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 1,236.50 debited from AC **0001 for eCom SAMPLE WATER BOARD 30000001\n12/10/2026 07:30:15\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-12T07:30:37+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 5,030.00 debited from AC **0001 via ATM at SAMPLE BANK ATM MAHARAGAMA\n12/10/2026 17:40:21\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-12T17:40:51+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,616.30 on 12/10/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-12T18:23:46+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, please verify the merchant name and transaction amount before entering the One Time Password (OTP). Keep your OTP confidential and do not share it with anyone. Your OTP at Merchant 'SAMPLE TELCO PLC' for LKR 4,000.00 is 000000",
+    "received_at": "2026-10-15T20:00:05+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,334.30 on 15/10/26 09:55 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-15T21:56:42+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at EXAMPLEHOST.COM* AB12CD +100****0000 US for USD 3.50 on 16/10/26 06:12 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-16T06:12:40+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE TILES CENTRE BORALESGAMUWA LK for LKR 86,400.00 on 18/10/26 03:05 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-18T15:05:55+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,433.15 on 19/10/26 12:31 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-19T12:33:08+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,225.05 on 19/10/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-19T19:36:39+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,342.95 on 20/10/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-20T07:44:48+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,781.97 debited from AC **0001 via POS at SAMPLE BOOKSHOP 40000013\n20/10/2026 08:15:33\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-20T08:16:11+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Credit for Rs. 1,000.00 to 8000000001 at 19:42 at DIGITAL BANKING DIVISION",
+    "received_at": "2026-10-20T19:42:25+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 5,580.21 debited from AC **0001 via POS at SAMPLE BOOKSHOP 40000013\n21/10/2026 07:42:10\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-21T07:42:43+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Credit for Rs. 2,000.00 to 8000000001 at 18:05 at DIGITAL BANKING DIVISION",
+    "received_at": "2026-10-21T18:05:40+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 5,667.57 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n21/10/2026 21:55:12\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-21T21:58:26+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PIZZA RAJAGIRIYA LK for LKR 2,182.30 on 23/10/26 03:44 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-23T15:45:25+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,234.79 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n23/10/2026 19:35:09\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-23T19:36:24+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Credit for Rs. 265,000.00 to 8000000001 at 09:01 at DIGITAL BANKING DIVISION",
+    "received_at": "2026-10-25T09:01:35+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 654.85 on 25/10/26 01:12 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-25T13:13:26+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,596.00 on 25/10/26 03:44 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-25T15:47:29+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 5,379.17 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n25/10/2026 19:35:09\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-25T19:35:51+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,864.45 on 26/10/26 03:44 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-26T15:45:50+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 50,000.00 debited from AC **0001 for Funds Transfer SAMPLE CAPITAL MMF\n28/10/2026 10:15:40\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-28T10:15:55+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,440.20 on 28/10/26 01:12 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-28T13:12:49+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 992.56 debited from AC **0001 via POS at SAMPLE KOTTU HUT 40000012\n28/10/2026 18:20:52\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-10-28T18:21:16+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 13,133.50 on 31/10/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-31T07:44:28+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,073.00 on 31/10/26 12:31 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-10-31T12:32:33+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,801.81 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n01/11/2026 10:05:21\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-01T10:08:07+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Withdrawal at CITY OFFICE-1 BR COLOMBO COLK for LKR 5,000.00 on 02/11/26 04:44 PM from card ending #1234. Click link to view the Digital Receipt for Withdrawal performed at ComBank ATMs https://vas.combank.net/rec/XXXXXXXXXXXXXXXX",
+    "received_at": "2026-11-02T16:44:30+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PHARMACY DEHIWALA LK for LKR 2,986.15 on 03/11/26 10:05 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-03T10:06:24+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,853.95 on 03/11/26 12:31 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-03T12:33:21+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,293.15 on 03/11/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-03T19:35:30+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLEMUSIC.COM 8881234567 US for USD 5.99 on 04/11/26 06:05 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-04T06:05:50+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,042.15 on 04/11/26 12:31 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-04T12:32:08+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 690.65 on 04/11/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-04T19:36:08+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 2,862.41 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n04/11/2026 21:55:12\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-04T21:57:07+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PAINTS KOTTAWA LK for LKR 23,560.50 on 07/11/26 10:40 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-07T10:40:45+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,245.05 on 07/11/26 03:44 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-07T15:45:02+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,347.75 on 07/11/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-07T20:49:21+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,476.75 on 09/11/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-09T19:38:34+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,379.35 on 10/11/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-10T18:23:50+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 1,098.75 debited from AC **0001 for eCom SAMPLE WATER BOARD 30000001\n12/11/2026 07:30:15\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-12T07:30:37+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 13,757.20 on 13/11/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-13T07:42:31+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,065.25 on 13/11/26 09:55 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-13T21:59:07+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE HARDWARE MAHARAGAMA LK for LKR 12,300.00 on 14/11/26 09:55 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-14T09:56:05+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PHARMACY DEHIWALA LK for LKR 2,749.20 on 14/11/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-14T18:23:49+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 5,307.70 on 15/11/26 10:05 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-15T10:08:29+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PHARMACY DEHIWALA LK for LKR 2,416.45 on 15/11/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-15T19:36:54+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, please verify the merchant name and transaction amount before entering the One Time Password (OTP). Keep your OTP confidential and do not share it with anyone. Your OTP at Merchant 'SAMPLE TELCO PLC' for LKR 4,000.00 is 000000",
+    "received_at": "2026-11-15T20:00:05+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,322.07 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n15/11/2026 21:55:12\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-15T21:57:17+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at EXAMPLEHOST.COM* AB12CD +100****0000 US for USD 3.50 on 16/11/26 06:12 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-16T06:12:40+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,867.00 on 16/11/26 08:15 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-16T08:17:22+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PHARMACY DEHIWALA LK for LKR 2,399.85 on 16/11/26 03:44 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-16T15:47:18+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 2,742.17 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n16/11/2026 20:48:30\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-16T20:50:46+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 621.25 on 18/11/26 01:12 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-18T13:14:37+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PIZZA RAJAGIRIYA LK for LKR 4,769.25 on 19/11/26 08:15 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-19T08:19:01+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 3,968.90 on 20/11/26 07:35 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-20T19:38:11+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Credit for Rs. 1,000.00 to 8000000001 at 19:42 at DIGITAL BANKING DIVISION",
+    "received_at": "2026-11-20T19:42:25+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 523.30 on 21/11/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-21T18:24:10+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 11,608.70 on 22/11/26 01:12 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-22T13:13:01+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 10,030.00 debited from AC **0001 via ATM at SAMPLE BANK ATM MAHARAGAMA\n23/11/2026 11:02:37\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-23T11:03:07+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 3,967.59 debited from AC **0001 via POS at SAMPLE BOOKSHOP 40000013\n24/11/2026 18:20:52\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-24T18:23:27+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Credit for Rs. 265,000.00 to 8000000001 at 09:01 at DIGITAL BANKING DIVISION",
+    "received_at": "2026-11-25T09:01:35+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 5,980.22 debited from AC **0001 via POS at SAMPLE MARKET 40000011\n26/11/2026 10:05:21\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-26T10:08:11+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 1,852.24 debited from AC **0001 via POS at SAMPLE KOTTU HUT 40000012\n26/11/2026 13:12:05\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-26T13:13:18+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 1,921.20 on 26/11/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-26T18:23:44+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE RIDES COLOMBO 07 LK for LKR 1,495.75 on 26/11/26 08:48 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-26T20:49:20+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PIZZA RAJAGIRIYA LK for LKR 2,060.95 on 27/11/26 07:42 AM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-27T07:42:57+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 13,501.15 on 27/11/26 09:55 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-27T21:55:51+05:30"
+  },
+  {
+    "sender": "SAMPATHTXN",
+    "text": "LKR 50,000.00 debited from AC **0001 for Funds Transfer SAMPLE CAPITAL MMF\n28/11/2026 10:15:40\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+    "received_at": "2026-11-28T10:15:55+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PIZZA RAJAGIRIYA LK for LKR 4,806.40 on 28/11/26 03:44 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-28T15:48:10+05:30"
+  },
+  {
+    "sender": "COMBANK",
+    "text": "Dear Cardholder, Purchase at SAMPLE PHARMACY DEHIWALA LK for LKR 3,348.60 on 28/11/26 06:20 PM has been authorised on your debit card ending #1234.",
+    "received_at": "2026-11-28T18:24:32+05:30"
+  }
+]
