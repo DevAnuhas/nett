@@ -27,7 +27,8 @@
     "deno:types": "mkdir -p supabase/functions/_types && deno types > supabase/functions/_types/deno.d.ts",
     "check:functions": "cd supabase/functions && deno check ingest/index.ts mcp/index.ts",
     "bundle:functions": "scripts/bundle-functions.sh",
-    "gen:vapid": "bun scripts/gen-vapid.ts"
+    "gen:vapid": "bun scripts/gen-vapid.ts",
+    "gen:demo-scenario": "bun scripts/gen-demo-scenario.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
