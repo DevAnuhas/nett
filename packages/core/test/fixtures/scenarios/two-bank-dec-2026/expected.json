@@ -1,0 +1,804 @@
+{
+  "schemaVersion": 1,
+  "scenario": "two-bank-dec-2026",
+  "description": "Continues two-bank-nov-2026 on the same ledger (openings equal the November closings): salary, K PERERA again (a November rule must file it), the shared phone bill again (template), a merchant reversal (PUR REV), a cash deposit, an own-bank ATM withdrawal with the digital receipt link, and everyday purchases with SMS.",
+  "generatedBy": "scripts/gen-scenarios.ts",
+  "timeZone": "Asia/Colombo",
+  "currency": "LKR",
+  "accounts": {
+    "combank": {
+      "bankCode": "combank",
+      "name": "ComBank savings",
+      "accountNumber": "8000000001",
+      "cardLast4": "1234",
+      "currency": "LKR",
+      "smsSender": "COMBANK"
+    },
+    "sampath": {
+      "bankCode": "sampath",
+      "name": "Sampath savings",
+      "accountNumber": "100000000001",
+      "accountSuffix": "0001",
+      "currency": "LKR",
+      "smsSender": "SAMPATHTXN"
+    }
+  },
+  "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"],
+  "continuesFrom": ["two-bank-nov-2026"],
+  "replay": [
+    {
+      "sms": "sms.json"
+    },
+    {
+      "statement": "combank.csv"
+    },
+    {
+      "statement": "sampath.xlsx"
+    }
+  ],
+  "statements": [
+    {
+      "file": "combank.csv",
+      "bank": "combank",
+      "format": "combank-csv-v1",
+      "account": {
+        "kind": "account_number",
+        "value": "8000000001"
+      },
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31",
+      "openingMinor": 24138768,
+      "closingMinor": 44744870,
+      "openingDerived": false,
+      "rowCount": 17,
+      "selfCheck": {
+        "ok": true
+      }
+    },
+    {
+      "file": "sampath.xlsx",
+      "bank": "sampath",
+      "format": "sampath-xlsx-v1",
+      "account": {
+        "kind": "account_number",
+        "value": "100000000001"
+      },
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31",
+      "openingMinor": 5665680,
+      "closingMinor": 4526850,
+      "openingDerived": true,
+      "rowCount": 8,
+      "selfCheck": {
+        "ok": true
+      }
+    }
+  ],
+  "sms": {
+    "file": "sms.json",
+    "count": 16,
+    "otpCount": 1,
+    "byType": {
+      "atm_withdrawal": 2,
+      "card_purchase": 11,
+      "otp": 1,
+      "account_credit": 2
+    }
+  },
+  "smsMatches": [
+    {
+      "sms": {
+        "scenario": "two-bank-nov-2026",
+        "index": 23,
+        "sender": "COMBANK",
+        "receivedAt": "2026-11-29T21:59:05+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 0,
+        "txnDate": "2026-12-01",
+        "description": "PURCHASE   SAMPLE CAFE",
+        "amountMinor": -99000
+      }
+    },
+    {
+      "sms": {
+        "index": 0,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-02T16:44:30+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 1,
+        "txnDate": "2026-12-02",
+        "description": "WITHDRAWAL CITY OFFICE-1 BR COLOMBO",
+        "amountMinor": -500000
+      }
+    },
+    {
+      "sms": {
+        "index": 1,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-03T10:16:20+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 2,
+        "txnDate": "2026-12-04",
+        "description": "PURCHASE   SAMPLE SUPERMARKET",
+        "amountMinor": -724530
+      }
+    },
+    {
+      "sms": {
+        "index": 3,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-06T16:20:55+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 4,
+        "txnDate": "2026-12-07",
+        "description": "PURCHASE   SAMPLE ELECTRONICS",
+        "amountMinor": -1250000
+      }
+    },
+    {
+      "sms": {
+        "index": 4,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-09T06:12:35+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 7,
+        "txnDate": "2026-12-11",
+        "description": "PURCHASE   EXAMPLEHOST.COM* CD34EF",
+        "amountMinor": -121275
+      }
+    },
+    {
+      "sms": {
+        "index": 6,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-12T11:41:30+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 8,
+        "txnDate": "2026-12-13",
+        "description": "PURCHASE   SAMPLE PHARMACY",
+        "amountMinor": -218000
+      }
+    },
+    {
+      "sms": {
+        "index": 9,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-18T13:00:10+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 10,
+        "txnDate": "2026-12-19",
+        "description": "PURCHASE   SAMPLE CAFE",
+        "amountMinor": -134000
+      }
+    },
+    {
+      "sms": {
+        "index": 11,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-20T18:15:30+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 11,
+        "txnDate": "2026-12-20",
+        "description": "AMA PERERA",
+        "amountMinor": 100000
+      }
+    },
+    {
+      "sms": {
+        "index": 12,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-22T15:11:00+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 12,
+        "txnDate": "2026-12-23",
+        "description": "PURCHASE   SAMPLE GIFTS",
+        "amountMinor": -675000
+      }
+    },
+    {
+      "sms": {
+        "index": 14,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-24T08:55:40+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 13,
+        "txnDate": "2026-12-24",
+        "description": "ACME HOLDINGS PVT LTD",
+        "amountMinor": 25000000
+      }
+    },
+    {
+      "sms": {
+        "index": 15,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-27T17:26:25+05:30"
+      },
+      "row": {
+        "file": "combank.csv",
+        "seq": 14,
+        "txnDate": "2026-12-28",
+        "description": "PURCHASE   SAMPLE SUPERMARKET",
+        "amountMinor": -1142060
+      }
+    },
+    {
+      "sms": {
+        "index": 2,
+        "sender": "SAMPATHTXN",
+        "receivedAt": "2026-12-05T08:02:49+05:30"
+      },
+      "row": {
+        "file": "sampath.xlsx",
+        "seq": 2,
+        "txnDate": "2026-12-05",
+        "description": "POS SAMPLE BAKERY              40000004",
+        "amountMinor": -82000
+      }
+    },
+    {
+      "sms": {
+        "index": 5,
+        "sender": "SAMPATHTXN",
+        "receivedAt": "2026-12-11T06:00:25+05:30"
+      },
+      "row": {
+        "file": "sampath.xlsx",
+        "seq": 3,
+        "txnDate": "2026-12-11",
+        "description": "eCom SAMPLE STREAMING          99999999",
+        "amountMinor": -149000
+      }
+    },
+    {
+      "sms": {
+        "index": 8,
+        "sender": "SAMPATHTXN",
+        "receivedAt": "2026-12-15T17:05:28+05:30"
+      },
+      "row": {
+        "file": "sampath.xlsx",
+        "seq": 4,
+        "txnDate": "2026-12-15",
+        "description": "POS SAMPLE STORE - NUGEGOD     40000003",
+        "amountMinor": -411025
+      }
+    },
+    {
+      "sms": {
+        "index": 10,
+        "sender": "SAMPATHTXN",
+        "receivedAt": "2026-12-19T10:32:10+05:30"
+      },
+      "row": {
+        "file": "sampath.xlsx",
+        "seq": 5,
+        "txnDate": "2026-12-19",
+        "description": "ATM SAMPLE BANK ATM MAHARAGAMA",
+        "amountMinor": -303000
+      }
+    },
+    {
+      "sms": {
+        "index": 13,
+        "sender": "SAMPATHTXN",
+        "receivedAt": "2026-12-23T13:20:58+05:30"
+      },
+      "row": {
+        "file": "sampath.xlsx",
+        "seq": 6,
+        "txnDate": "2026-12-23",
+        "description": "POS SAMPLE FOOD DELIVERY       40000002",
+        "amountMinor": -186000
+      }
+    }
+  ],
+  "missedSms": [
+    {
+      "file": "combank.csv",
+      "seq": 9,
+      "txnDate": "2026-12-16",
+      "description": "PURCHASE   SAMPLE TELCO PLC",
+      "amountMinor": -400000
+    }
+  ],
+  "fees": {
+    "rows": [
+      {
+        "file": "sampath.xlsx",
+        "seq": 0,
+        "txnDate": "2026-12-02",
+        "description": "Fee:Service Charge01-11-2026 TO 30-11-2026",
+        "amountMinor": -5000
+      },
+      {
+        "file": "sampath.xlsx",
+        "seq": 1,
+        "txnDate": "2026-12-03",
+        "description": "Fee: SMS_Alerts_202611_0770000000",
+        "amountMinor": -4000
+      }
+    ],
+    "totals": {
+      "combank.csv": {
+        "count": 0,
+        "totalMinor": 0
+      },
+      "sampath.xlsx": {
+        "count": 2,
+        "totalMinor": 9000
+      }
+    },
+    "folded": [
+      {
+        "row": {
+          "file": "sampath.xlsx",
+          "seq": 5,
+          "txnDate": "2026-12-19",
+          "description": "ATM SAMPLE BANK ATM MAHARAGAMA",
+          "amountMinor": -303000
+        },
+        "sms": {
+          "index": 10,
+          "sender": "SAMPATHTXN",
+          "receivedAt": "2026-12-19T10:32:10+05:30"
+        },
+        "cashMinor": 300000,
+        "feeMinor": 3000
+      }
+    ]
+  },
+  "atmWithdrawals": [
+    {
+      "row": {
+        "file": "combank.csv",
+        "seq": 1,
+        "txnDate": "2026-12-02",
+        "description": "WITHDRAWAL CITY OFFICE-1 BR COLOMBO",
+        "amountMinor": -500000
+      },
+      "sms": {
+        "index": 0,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-02T16:44:30+05:30"
+      },
+      "cashMinor": 500000,
+      "feeMinor": 0,
+      "feeRow": null
+    },
+    {
+      "row": {
+        "file": "sampath.xlsx",
+        "seq": 5,
+        "txnDate": "2026-12-19",
+        "description": "ATM SAMPLE BANK ATM MAHARAGAMA",
+        "amountMinor": -303000
+      },
+      "sms": {
+        "index": 10,
+        "sender": "SAMPATHTXN",
+        "receivedAt": "2026-12-19T10:32:10+05:30"
+      },
+      "cashMinor": 300000,
+      "feeMinor": 3000,
+      "feeRow": null
+    }
+  ],
+  "ownTransfers": [],
+  "fx": [
+    {
+      "sms": {
+        "index": 4,
+        "sender": "COMBANK",
+        "receivedAt": "2026-12-09T06:12:35+05:30"
+      },
+      "original": {
+        "minor": 350,
+        "currency": "USD"
+      },
+      "estimateMinorAt346": 121100,
+      "row": {
+        "file": "combank.csv",
+        "seq": 7,
+        "txnDate": "2026-12-11",
+        "description": "PURCHASE   EXAMPLEHOST.COM* CD34EF",
+        "amountMinor": -121275
+      },
+      "postedMinor": 121275
+    }
+  ],
+  "refunds": [
+    {
+      "original": {
+        "file": "combank.csv",
+        "seq": 4,
+        "txnDate": "2026-12-07",
+        "description": "PURCHASE   SAMPLE ELECTRONICS",
+        "amountMinor": -1250000
+      },
+      "refund": {
+        "file": "combank.csv",
+        "seq": 6,
+        "txnDate": "2026-12-10",
+        "description": "PUR REV SAMPLE ELECTRONICS",
+        "amountMinor": 1250000
+      },
+      "amountMinor": 1250000
+    }
+  ],
+  "neverPosted": [],
+  "pendingAtEnd": [],
+  "cancelled": [],
+  "declinedThenRetried": [],
+  "heldImports": [],
+  "questions": [
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 1,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-03T10:16:20+05:30"
+        },
+        "merchant": "SAMPLE SUPERMARKET",
+        "date": "2026-12-03",
+        "amountMinor": -724530
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Groceries"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 2,
+          "sender": "SAMPATHTXN",
+          "receivedAt": "2026-12-05T08:02:49+05:30"
+        },
+        "merchant": "SAMPLE BAKERY",
+        "date": "2026-12-05",
+        "amountMinor": -82000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Groceries"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 3,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-06T16:20:55+05:30"
+        },
+        "merchant": "SAMPLE ELECTRONICS",
+        "date": "2026-12-06",
+        "amountMinor": -1250000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 4,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-09T06:12:35+05:30"
+        },
+        "merchant": "EXAMPLEHOST.COM",
+        "date": "2026-12-09",
+        "amountMinor": -121100
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified; estimate converted at the default 346 LKR/USD",
+      "answer": {
+        "type": "categorize",
+        "category": "Subscriptions"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 5,
+          "sender": "SAMPATHTXN",
+          "receivedAt": "2026-12-11T06:00:25+05:30"
+        },
+        "merchant": "SAMPLE STREAMING",
+        "date": "2026-12-11",
+        "amountMinor": -149000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Subscriptions"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 6,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-12T11:41:30+05:30"
+        },
+        "merchant": "SAMPLE PHARMACY",
+        "date": "2026-12-12",
+        "amountMinor": -218000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Health"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 8,
+          "sender": "SAMPATHTXN",
+          "receivedAt": "2026-12-15T17:05:28+05:30"
+        },
+        "merchant": "SAMPLE STORE",
+        "date": "2026-12-15",
+        "amountMinor": -411025
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Groceries"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 9,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-18T13:00:10+05:30"
+        },
+        "merchant": "SAMPLE CAFE",
+        "date": "2026-12-18",
+        "amountMinor": -134000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "transfer_or_spend",
+      "subject": {
+        "sms": {
+          "index": 11,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-20T18:15:30+05:30"
+        },
+        "counterparty": "AMA PERERA",
+        "date": "2026-12-20",
+        "amountMinor": 100000
+      },
+      "endState": "open",
+      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "answer": {
+        "type": "person",
+        "person": "Ama Perera",
+        "meaning": "repaid_me"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 12,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-22T15:11:00+05:30"
+        },
+        "merchant": "SAMPLE GIFTS",
+        "date": "2026-12-22",
+        "amountMinor": -675000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Gifts & giving"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 13,
+          "sender": "SAMPATHTXN",
+          "receivedAt": "2026-12-23T13:20:58+05:30"
+        },
+        "merchant": "SAMPLE FOOD DELIVERY",
+        "date": "2026-12-23",
+        "amountMinor": -186000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "transfer_or_spend",
+      "subject": {
+        "sms": {
+          "index": 14,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-24T08:55:40+05:30"
+        },
+        "counterparty": "ACME HOLDINGS PVT LTD",
+        "date": "2026-12-24",
+        "amountMinor": 25000000
+      },
+      "endState": "open",
+      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "answer": {
+        "type": "income",
+        "source": "Salary"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 15,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-27T17:26:25+05:30"
+        },
+        "merchant": "SAMPLE SUPERMARKET",
+        "date": "2026-12-27",
+        "amountMinor": -1142060
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Groceries"
+      }
+    },
+    {
+      "kind": "transfer_or_spend",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 3,
+          "txnDate": "2026-12-05",
+          "description": "K PERERA",
+          "amountMinor": -1500000
+        },
+        "counterparty": "K PERERA",
+        "date": "2026-12-05",
+        "amountMinor": -1500000
+      },
+      "endState": "open",
+      "why": "money out to a bare payee or reference that is not an own account",
+      "answer": {
+        "type": "category_transfer",
+        "category": "Rent"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 9,
+          "txnDate": "2026-12-16",
+          "description": "PURCHASE   SAMPLE TELCO PLC",
+          "amountMinor": -400000
+        },
+        "merchant": "SAMPLE TELCO PLC",
+        "date": "2026-12-14",
+        "amountMinor": -400000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified; shared bill (no template yet)",
+      "answer": {
+        "type": "split",
+        "category": "Phone & internet",
+        "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"],
+        "equal": true
+      }
+    }
+  ],
+  "questionsWithEarlierAnswers": [
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 3,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-06T16:20:55+05:30"
+        },
+        "merchant": "SAMPLE ELECTRONICS",
+        "date": "2026-12-06",
+        "amountMinor": -1250000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "sms": {
+          "index": 12,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-22T15:11:00+05:30"
+        },
+        "merchant": "SAMPLE GIFTS",
+        "date": "2026-12-22",
+        "amountMinor": -675000
+      },
+      "endState": "open",
+      "why": "card purchase SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Gifts & giving"
+      }
+    }
+  ],
+  "peopleBalances": {
+    "afterAnswers": {
+      "Ama Perera": 100000,
+      "Kamal Silva": 100000,
+      "Nimal Fernando": 200000
+    },
+    "explanation": [
+      "[two-bank-nov-2026] 2026-11-15 SAMPLE TELCO PLC Rs 4,000.00 split 4 ways: Ama Perera owes Rs 1,000.00",
+      "[two-bank-nov-2026] 2026-11-15 SAMPLE TELCO PLC Rs 4,000.00 split 4 ways: Kamal Silva owes Rs 1,000.00",
+      "[two-bank-nov-2026] 2026-11-15 SAMPLE TELCO PLC Rs 4,000.00 split 4 ways: Nimal Fernando owes Rs 1,000.00",
+      "[two-bank-nov-2026] KAMAL SILVA repaid Rs 1,000.00",
+      "[two-bank-dec-2026] 2026-12-14 SAMPLE TELCO PLC Rs 4,000.00 split 4 ways: Ama Perera owes Rs 1,000.00",
+      "[two-bank-dec-2026] 2026-12-14 SAMPLE TELCO PLC Rs 4,000.00 split 4 ways: Kamal Silva owes Rs 1,000.00",
+      "[two-bank-dec-2026] 2026-12-14 SAMPLE TELCO PLC Rs 4,000.00 split 4 ways: Nimal Fernando owes Rs 1,000.00",
+      "[two-bank-dec-2026] AMA PERERA repaid Rs 1,000.00"
+    ]
+  }
+}
