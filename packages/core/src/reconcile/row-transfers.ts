@@ -7,6 +7,7 @@ import { byId, incomeFor, ownPlaceNamedIn, personNamedIn } from './actions.ts';
 import { windowDistance } from './matching.ts';
 import {
   facts,
+  owedNow,
   PAIR_WINDOW_DAYS,
   plain,
   push,
@@ -112,7 +113,7 @@ export function createTransferLike(
         ),
       );
     }
-    const exact = ctx.people.filter((p) => p.owedMinor - (state.settled.get(p.id) ?? 0) === row.amount);
+    const exact = ctx.people.filter((p) => owedNow(state, p.id) === row.amount);
     if (exact.length === 1 && exact[0]) return createPersonCredit(state, row, exact[0].id);
     if (own) {
       return push(
@@ -153,10 +154,9 @@ function createPersonCredit(state: RowState, row: StatementRow, personId: string
   const ctx = state.input.context;
   const person = ctx.people.find((p) => p.id === personId);
   if (!person) throw new Error('person not in context');
-  const owed = Math.max(0, person.owedMinor - (state.settled.get(personId) ?? 0));
+  const owed = Math.max(0, owedNow(state, personId));
   const meta = rowMeta(row, null, CONFIDENCE.person);
   if (owed >= row.amount) {
-    state.settled.set(personId, (state.settled.get(personId) ?? 0) + row.amount);
     return push(
       state,
       plain(
@@ -170,7 +170,6 @@ function createPersonCredit(state: RowState, row: StatementRow, personId: string
       ),
     );
   }
-  state.settled.set(personId, (state.settled.get(personId) ?? 0) + owed);
   const { currency } = state.input.place;
   const lines = [
     { place: byId(state.input.place.id), amount: row.amount, currency, statementRowSeq: row.seq },

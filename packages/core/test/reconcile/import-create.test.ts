@@ -336,6 +336,51 @@ describe('people, income, refunds, wallets, templates', () => {
     expect(plan.created[1]?.questions[0]?.draft.kind).toBe('person_overpaid');
   });
 
+  it('settles a debt created earlier in the same file (shared bill, then the repayment)', () => {
+    const plan = run(
+      [
+        {
+          date: '2026-11-05',
+          desc: 'PURCHASE SAMPLE TELCO',
+          amount: -200_000,
+          cls: { kind: 'card_purchase', merchant: 'SAMPLE TELCO', channel: 'pos' },
+        },
+        {
+          date: '2026-11-12',
+          desc: 'TRANSFER KAMAL S',
+          amount: 100_000,
+          cls: { kind: 'transfer', counterparty: 'KAMAL S' },
+        },
+      ],
+      {
+        context: context({
+          people: [{ id: 'p-kamal', name: 'Kamal', payeePatterns: ['KAMAL'], owedMinor: 0 }],
+          classify: {
+            rules: [],
+            history: new Map(),
+            templates: [
+              {
+                id: 'tpl',
+                name: 'Phone',
+                matchPattern: 'SAMPLE TELCO',
+                accountId: null,
+                myCategoryId: 'cat-phone',
+                myWeight: 1,
+                shares: [{ personId: 'p-kamal', weight: 1 }],
+                active: true,
+              },
+            ],
+          },
+        }),
+      },
+    );
+    expect(lines(plan.created[1]?.draft)).toStrictEqual([
+      [BANK, 100_000],
+      ['p-kamal', -100_000],
+    ]);
+    expect(plan.created[1]?.questions).toStrictEqual([]);
+  });
+
   it('settles a credit of exactly what one person owes even without an alias', () => {
     const plan = run(
       [
