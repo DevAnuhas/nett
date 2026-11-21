@@ -1,0 +1,149 @@
+/**
+ * Matching statement rows to pending estimates (ARCHITECTURE.md §5.2 step 7, D-008).
+ * Same signed amount, purchase date P with txnDate in [P-1, P+6] (or the value date in that
+ * window). FX estimates match within ±5 % when the merchant similarity is >= 0.6. Scored by closer
+ * date, then merchant similarity, then older first; one-to-one, greedy by best score.
+ */
+import { daysBetween } from '../ledger/dates.ts';
+import { merchantSimilarity } from '../rules/text.ts';
+import type { Currency, Minor } from '../types.ts';
+import type { PendingLine } from './types.ts';
+
+export const MATCH_WINDOW = { from: -1, to: 6 } as const;
+export const FX_TOLERANCE_PERCENT = 5;
+export const FX_MIN_SIMILARITY = 0.6;
+/** Non-FX estimate whose amount differs: matched only with a near-identical merchant, within 10 %. */
+export const MISMATCH_TOLERANCE_PERCENT = 10;
+export const MISMATCH_MIN_SIMILARITY = 0.8;
+
+export interface MatchableRow {
+  seq: number;
+  txnDate: string;
+  valueDate: string | null;
+  amount: Minor;
+  description: string;
+  /** Merchant from the row class, when the bank names one. */
+  merchant: string | null;
+}
+
+export type MatchMode = 'exact' | 'fx' | 'mismatch';
+
+export interface Match {
+  rowSeq: number;
+  line: PendingLine;
+  mode: MatchMode;
+  similarity: number;
+  dateDistance: number;
+}
+
+/** |days| from the purchase date to the closest of txnDate / valueDate inside the window, or null. */
+export function windowDistance(
+  purchaseDate: string,
+  row: Pick<MatchableRow, 'txnDate' | 'valueDate'>,
+  window: { from: number; to: number } = MATCH_WINDOW,
+): number | null {
+  const dates = row.valueDate === null ? [row.txnDate] : [row.txnDate, row.valueDate];
+  let best: number | null = null;
+  for (const date of dates) {
+    const d = daysBetween(purchaseDate, date);
+    if (d >= window.from && d <= window.to && (best === null || Math.abs(d) < best)) best = Math.abs(d);
+  }
+  return best;
+}
+
+/** Similarity of an estimate's merchant/description to a row's merchant/description. */
+export function rowSimilarity(
+  line: Pick<PendingLine, 'merchant' | 'description'>,
+  row: MatchableRow,
+): number {
+  const name = line.merchant ?? line.description;
+  return Math.max(
+    row.merchant === null ? 0 : merchantSimilarity(name, row.merchant),
+    merchantSimilarity(name, row.description),
+  );
+}
+
+function withinPercent(a: Minor, b: Minor, percent: number): boolean {
+  return Math.abs(a - b) * 100 <= percent * Math.abs(b);
+}
+
+function isFx(line: PendingLine, currency: Currency): boolean {
+  return line.original !== null && line.original.currency !== currency;
+}
+
+function candidateMode(
+  row: MatchableRow,
+  line: PendingLine,
+  currency: Currency,
+  similarity: number,
+): MatchMode | null {
+  if (line.currency !== currency || Math.sign(line.amount) !== Math.sign(row.amount)) return null;
+  if (row.amount === line.amount) return 'exact';
+  if (isFx(line, currency)) {
+    return withinPercent(row.amount, line.amount, FX_TOLERANCE_PERCENT) && similarity >= FX_MIN_SIMILARITY
+      ? 'fx'
+      : null;
+  }
+  return null;
+}
+
+const MODE_RANK: Record<MatchMode, number> = { exact: 0, fx: 1, mismatch: 2 };
+
+function compareMatches(a: Match, b: Match): number {
+  return (
+    MODE_RANK[a.mode] - MODE_RANK[b.mode] ||
+    a.dateDistance - b.dateDistance ||
+    b.similarity - a.similarity ||
+    (a.line.purchaseDate < b.line.purchaseDate ? -1 : Number(a.line.purchaseDate > b.line.purchaseDate)) ||
+    (a.line.createdAt < b.line.createdAt ? -1 : Number(a.line.createdAt > b.line.createdAt)) ||
+    (a.line.lineId < b.line.lineId ? -1 : Number(a.line.lineId > b.line.lineId)) ||
+    a.rowSeq - b.rowSeq
+  );
+}
+
+function greedy(candidates: Match[], usedRows: Set<number>, usedLines: Set<string>): Match[] {
+  const out: Match[] = [];
+  for (const c of candidates.toSorted(compareMatches)) {
+    if (usedRows.has(c.rowSeq) || usedLines.has(c.line.lineId)) continue;
+    usedRows.add(c.rowSeq);
+    usedLines.add(c.line.lineId);
+    out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Assigns rows to pending lines one-to-one. Exact and FX matches first; then, among what is left,
+ * non-FX estimates with a near-identical merchant whose amount differs by at most 10 % (the
+ * statement amount wins and the transaction goes to review as amount_mismatch).
+ */
+export function matchEstimates(
+  rows: readonly MatchableRow[],
+  lines: readonly PendingLine[],
+  currency: Currency,
+): Match[] {
+  const first: Match[] = [];
+  const second: Match[] = [];
+  for (const row of rows) {
+    for (const line of lines) {
+      const dateDistance = windowDistance(line.purchaseDate, row);
+      if (dateDistance === null) continue;
+      const similarity = rowSimilarity(line, row);
+      const mode = candidateMode(row, line, currency, similarity);
+      if (mode !== null) {
+        first.push({ rowSeq: row.seq, line, mode, similarity, dateDistance });
+      } else if (
+        line.currency === currency &&
+        !isFx(line, currency) &&
+        Math.sign(line.amount) === Math.sign(row.amount) &&
+        similarity >= MISMATCH_MIN_SIMILARITY &&
+        withinPercent(row.amount, line.amount, MISMATCH_TOLERANCE_PERCENT)
+      ) {
+        second.push({ rowSeq: row.seq, line, mode: 'mismatch', similarity, dateDistance });
+      }
+    }
+  }
+  const usedRows = new Set<number>();
+  const usedLines = new Set<string>();
+  return [...greedy(first, usedRows, usedLines), ...greedy(second, usedRows, usedLines)];
+}
