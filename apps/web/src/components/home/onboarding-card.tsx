@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { loadProfile } from '@/lib/data/settings';
 import { offerOnboarding, onboardingProgress } from '@/lib/onboarding/steps';
 
-/** Offered on Home until every setup step is done or the owner chose "Set up later". */
+/** Offered on Home until every setup step is done or the owner chose "Finish setup later". */
 export async function OnboardingCard() {
   const profile = await loadProfile();
   if (!profile.ok || !offerOnboarding(profile.data.onboarding)) return null;

@@ -27,6 +27,17 @@ const HOLDING_IDS = {
   car: '0b3f1c2e-000c-4000-8000-000000000003',
 } as const;
 
+/** A new owner (the 'empty' scenario): nothing planned yet (P16). */
+export const planEmpty: PlanView = {
+  savings: { mode: 'none', value: 0, fromAccountId: null, toAccountId: null },
+  reserved: lkr('0.00'),
+  defaultCycleDays: 30,
+  incomeProfiles: [],
+  caps: [],
+  sharedBills: [],
+  projects: [],
+};
+
 export const plan: PlanView = {
   savings: {
     mode: 'percent',
