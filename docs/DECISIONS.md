@@ -156,3 +156,31 @@ Vercel Hobby blocked two CLI production deploys with "the commit author doesn't 
 ## D-033 Deferred ledger checks run as their owner
 
 Found by the acceptance journeys' cleanup: deleting an account that had ledger data returned 500 from the Auth Admin API. Cascades from `auth.users` run as the table owner, but the deferred balance check fires at COMMIT as the committing role (`supabase_auth_admin`), which has no access to schema `nett`. The two trigger wrappers are now `SECURITY DEFINER` with an empty `search_path`; the helper they call has no grants, so it cannot be used to probe other users' transaction ids. A DB test deletes a user as `supabase_auth_admin` itself.
+
+## D-034 Setup progress counts what exists
+
+Found while capturing the production demo: Home said "Finish setting up, 0 of 4 done" on a workspace with accounts and four reconciled statements. Steps were marked done only by tapping Continue in `/onboarding`, so an owner who added accounts or imported from the normal screens never saw progress. `getProfile` now treats each step as done when its flag is set or the thing exists:
+
+- **Accounts:** a live bank or card account.
+- **SMS:** a live device token.
+- **Statement:** a reconciled or held import.
+- **Agent:** a live, unexpired agent token, or an OAuth connection.
+
+The demo workspace never offers setup, because it refuses devices and agent tokens, so two steps could never be finished there.
+
+## D-035 No transaction outlives its request
+
+Found by the production acceptance run: after a dozen journeys, every signed-in page timed out. Production had app sessions "idle in transaction" for minutes, stopped between two back-to-back statements of `withUser`, with `idle_in_transaction_session_timeout` at 0. Vercel suspends an instance once no response is in flight. Work still running at that moment froze mid-transaction:
+
+- a section render that was abandoned
+- a request the browser cancelled
+- a loader nobody awaited
+
+Each frozen transaction pinned a Supavisor connection until the pool starved. Five ordinary page loads reproduced it; blocking link prefetches did not stop it.
+
+Two layers:
+
+1. **Web app:** every promise that opens a transaction goes through `keepAlive`, which registers it with Next's `after()` (the platform's `waitUntil`), so the instance stays up until it commits or rolls back. That covers readers, Server Actions, the demo sign-in and the three route handlers.
+2. **Database:** `nett_app` gets `idle_in_transaction_session_timeout = 30s`, so anything that still freezes (an edge function at its wall clock) is ended within 30 s. That is far above any real pause inside our transactions; the longest is a same-region Storage upload.
+
+The stuck sessions were terminated by hand once, which only rolled back work that could not finish.

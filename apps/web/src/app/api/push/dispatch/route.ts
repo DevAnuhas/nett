@@ -4,14 +4,17 @@
  */
 import { createDispatchHandler } from '@nett/server/platform/routes.ts';
 import { serverEnv } from '@/env';
-import { getSql } from '@/lib/server/db';
+import { getSql, keepAlive } from '@/lib/server/db';
 import { webPushSender } from '../../_lib/push-sender';
 
 export const maxDuration = 60;
 
 export async function POST(request: Request): Promise<Response> {
   const env = serverEnv();
-  return createDispatchHandler({ sql: getSql(), cronSecret: env.CRON_SECRET, sender: webPushSender(env) })(
-    request,
-  );
+  const dispatch = createDispatchHandler({
+    sql: getSql(),
+    cronSecret: env.CRON_SECRET,
+    sender: webPushSender(env),
+  });
+  return keepAlive(dispatch(request));
 }
