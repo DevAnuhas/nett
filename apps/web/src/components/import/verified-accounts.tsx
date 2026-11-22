@@ -26,6 +26,8 @@ export function VerifiedAccounts({ accounts, today }: VerifiedAccountsProps) {
                   verifiedBalance: null,
                   pendingCount: a.pendingCount,
                   estimatedSince: a.estimatedSince,
+                  // This list shows chips only; a place with a checkpoint is anchored.
+                  balanceKnown: a.verifiedAsOf !== null,
                 },
                 today,
               ).map((chip) => (

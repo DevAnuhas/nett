@@ -89,6 +89,7 @@ export const SAMPLE_ACCOUNT: AccountSummary = {
     verifiedBalance: LKR(4_200_000),
     pendingCount: 0,
     estimatedSince: null,
+    balanceKnown: true,
   },
 };
 

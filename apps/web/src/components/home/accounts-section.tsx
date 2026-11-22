@@ -4,7 +4,7 @@ import { EmptyState } from '@/components/nett/empty-state';
 import { ErrorState } from '@/components/nett/error-state';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
-import { loadBalances } from '@/lib/data/home';
+import { hiddenByHomeNotice, loadBalances } from '@/lib/data/home';
 import { getViewer } from '@/lib/data/viewer';
 import { AccountList } from './account-list';
 
@@ -19,6 +19,7 @@ const IMPORT_ACTION = (
 
 export async function AccountsSection() {
   const [result, viewer] = await Promise.all([loadBalances(), getViewer()]);
+  if (await hiddenByHomeNotice(result)) return null;
   return (
     <section aria-labelledby="accounts">
       <SectionHeader id="accounts" title="Accounts" />
