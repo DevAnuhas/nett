@@ -7,7 +7,7 @@
 import 'server-only';
 import { NettError, withUser } from '@nett/server';
 import type { Ctx } from '@nett/server';
-import { getSql } from '@/lib/server/db';
+import { getSql, keepAlive } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
 import { toUiError, uiError } from '@/lib/ui-error';
 import type { UiError } from '@/lib/ui-error';
@@ -36,10 +36,12 @@ export async function load<T>(source: Source<T>): Promise<Loaded<T>> {
     }
   }
   try {
-    const data = await withUser(getSql(), viewer.actor, async (ctx) => source.real(ctx, viewer), {
-      readOnly: true,
-      now: viewer.now,
-    });
+    const data = await keepAlive(
+      withUser(getSql(), viewer.actor, async (ctx) => source.real(ctx, viewer), {
+        readOnly: true,
+        now: viewer.now,
+      }),
+    );
     return { ok: true, data };
   } catch (error) {
     if (!(error instanceof NettError && error.code === 'not_implemented')) logServerError(source.name, error);
