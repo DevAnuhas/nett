@@ -12,11 +12,13 @@ export interface BankAccountInput {
   cardEnding?: string;
 }
 
+const BANK_LABELS = { ComBank: 'Commercial Bank of Ceylon', Sampath: 'Sampath Bank' } as const;
+
 export async function addBankAccount(page: Page, account: BankAccountInput): Promise<void> {
   await page.goto('/onboarding');
   await page.getByRole('button', { name: 'Add account' }).first().click();
-  await page.getByRole('combobox', { name: 'Bank' }).click();
-  await page.getByRole('option', { name: account.bank }).click();
+  // Native <select>: options are the parser plug-ins' display names.
+  await page.getByRole('combobox', { name: 'Bank' }).selectOption({ label: BANK_LABELS[account.bank] });
   await page.getByRole('textbox', { name: 'Account name' }).fill(account.name);
   await page.getByRole('textbox', { name: 'Account number' }).fill(account.accountNumber);
   if (account.cardEnding !== undefined) {
