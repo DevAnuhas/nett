@@ -6,8 +6,10 @@ import type { RowClass, StatementRow, TxnDraft } from '../types.ts';
 import { byId, incomeFor, ownPlaceNamedIn, personNamedIn } from './actions.ts';
 import { windowDistance } from './matching.ts';
 import {
+  addPersonDelta,
   facts,
   owedNow,
+  poolNow,
   PAIR_WINDOW_DAYS,
   plain,
   push,
@@ -18,6 +20,7 @@ import {
 } from './row-context.ts';
 import type { RowState } from './row-context.ts';
 import { createUncategorised } from './row-purchases.ts';
+import type { MatchClassification, PlannedMatch } from './import-types.ts';
 import type { TxnRef } from './types.ts';
 
 /** Step (e): a clearing line from another own place, same amount, within ±3 days. */
@@ -113,8 +116,6 @@ export function createTransferLike(
         ),
       );
     }
-    const exact = ctx.people.filter((p) => owedNow(state, p.id) === row.amount);
-    if (exact.length === 1 && exact[0]) return createPersonCredit(state, row, exact[0].id);
     if (own) {
       return push(
         state,
@@ -143,7 +144,7 @@ export function createTransferLike(
     env: ctx.env,
     subject: { kind: 'new' },
     facts: facts(state, row, null, cls.kind === 'transfer' ? normalizePattern(cls.counterparty) : null),
-    pool: ctx.pool,
+    pool: poolNow(state),
     placeId: input.place.id,
   });
   return push(state, plain(draft, row, { questions: [{ draft: question }] }));
@@ -192,4 +193,54 @@ function createPersonCredit(state: RowState, row: StatementRow, personId: string
     pool: ctx.pool,
   });
   return push(state, plain(draft, row, { questions: [{ draft: question }] }));
+}
+
+/**
+ * A row that confirms a still-unclassified estimate and names a person by payee alias (§5.5, D-025):
+ * money out goes to the person; money in settles what they owe now, and anything beyond that stays
+ * on Unidentified with a person_overpaid question. Rows are walked in file order, so "now" includes
+ * this file's earlier rows.
+ */
+export function settleMatchedByAlias(state: RowState, row: StatementRow, match: PlannedMatch): void {
+  if (!match.unclassified || match.classification !== null) return;
+  const ctx = state.input.context;
+  const person = personNamedIn(row.description, ctx.people);
+  if (!person) return;
+  const asPerson: MatchClassification = {
+    action: { type: 'person', personId: person.id },
+    ruleId: null,
+    appliedRuleIds: [],
+    templateId: null,
+    projectId: null,
+    confidence: CONFIDENCE.person,
+  };
+  if (row.amount < 0) {
+    match.classification = asPerson;
+    addPersonDelta(state, person.id, -row.amount);
+    return;
+  }
+  const owed = Math.max(0, owedNow(state, person.id));
+  if (owed >= row.amount) {
+    match.classification = asPerson;
+    addPersonDelta(state, person.id, -row.amount);
+    return;
+  }
+  const { currency } = state.input.place;
+  match.personCredit = {
+    personId: person.id,
+    settledMinor: owed,
+    question: {
+      draft: personOverpaidQuestion({
+        env: ctx.env,
+        subject: { kind: 'existing', transactionId: match.transactionId },
+        person: { id: person.id, name: person.name },
+        paid: { minor: row.amount, currency },
+        owed: { minor: owed, currency },
+        date: rowPurchaseDate(row),
+        pool: ctx.pool,
+      }),
+    },
+  };
+  addPersonDelta(state, person.id, -owed);
+  state.counts.questionsRaised += 1;
 }
