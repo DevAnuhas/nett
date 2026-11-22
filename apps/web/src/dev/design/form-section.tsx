@@ -41,7 +41,7 @@ export function FormSection() {
           <Input id="dd-disabled" defaultValue="ComBank Everyday" disabled />
         </Field>
         <Specimen label="Segmented control (Appearance)">
-          <ThemeSwitcher className="w-full max-w-sm rounded-md bg-muted p-0.5" />
+          <ThemeSwitcher className="max-w-sm" />
         </Specimen>
       </div>
     </DesignSection>
