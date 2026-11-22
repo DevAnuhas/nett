@@ -166,7 +166,7 @@ Found while capturing the production demo: Home said "Finish setting up, 0 of 4 
 - **Statement:** a reconciled or held import.
 - **Agent:** a live, unexpired agent token, or an OAuth connection.
 
-The demo workspace never offers setup, because it refuses devices and agent tokens, so two steps could never be finished there.
+The demo workspace never offers setup, because it refuses devices and agent tokens, so two steps could never be finished there. Where `/onboarding` resumes still follows Continue alone (`onboarding.continued`): resuming from what exists sent an owner to step 2 the moment their first account saved, before they could add a second (caught by the production acceptance run).
 
 ## D-035 No transaction outlives its request
 
