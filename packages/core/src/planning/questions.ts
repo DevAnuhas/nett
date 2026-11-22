@@ -3,6 +3,7 @@ import { formatMoney } from '../money.ts';
 import type { Money, QuestionDraft } from '../types.ts';
 import { daysBetween } from './dates.ts';
 import { formatDayMonth } from './format.ts';
+import { questionUrl } from '../links.ts';
 
 export interface SavingsQuestionInput {
   cycleId: string;
@@ -66,7 +67,7 @@ export function paydayNotification(
     kind: 'payday',
     title: 'Payday',
     body: `${formatMoney(input.income)} landed. Move ${formatMoney(input.savings)} to savings first?`,
-    url: input.questionId === null ? '/plan' : `/questions/${input.questionId}`,
+    url: input.questionId === null ? '/plan' : questionUrl(input.questionId),
     dedupeKey: `payday:${input.cycleId}`,
   };
 }

@@ -6,7 +6,7 @@ export interface NotificationInput {
   kind: 'question' | 'digest' | 'cash_check' | 'payday' | 'fd_maturity' | 'import' | 'alert';
   title: string;
   body: string; // no SMS bodies, no full account numbers
-  url: string; // in-app path, e.g. '/questions/<id>'
+  url: string; // in-app path, e.g. questionUrl(id) from @nett/core
   dedupeKey?: string;
 }
 
