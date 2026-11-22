@@ -28,11 +28,6 @@ export default function HomePage() {
           <SafeToSpendHero />
         </Suspense>
       </div>
-      <div className="empty:hidden lg:col-start-1">
-        <Suspense fallback={null}>
-          <OnboardingCard />
-        </Suspense>
-      </div>
       {/* One stack only: second on phones, a sticky column beside everything on desktop. */}
       <aside aria-label="Questions" className="lg:col-start-2 lg:row-span-5 lg:row-start-1">
         <div className="lg:sticky lg:top-10">
@@ -41,6 +36,12 @@ export default function HomePage() {
           </Suspense>
         </div>
       </aside>
+      {/* After the questions on phones (daily work first); beside them, under the hero, on desktop. */}
+      <div className="empty:hidden lg:col-start-1">
+        <Suspense fallback={null}>
+          <OnboardingCard />
+        </Suspense>
+      </div>
       <div className="lg:col-start-1">
         <Suspense fallback={ACCOUNTS_FALLBACK}>
           <AccountsSection />
