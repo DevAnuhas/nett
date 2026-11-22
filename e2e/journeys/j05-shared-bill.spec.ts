@@ -1,7 +1,7 @@
 /** J5: a shared recurring charge creates "owes me" entries for three people; one person's
  *  transfer clears theirs. */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
-import { addPerson, addScenarioBanks, gotoApp, importStatement } from '../support/app.ts';
+import { addPerson, addScenarioBanks, expectToast, gotoApp, importStatement } from '../support/app.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { signIn } from '../support/session.ts';
 
@@ -23,6 +23,7 @@ test('J5 shared bill splits three ways; a repayment clears one person', async ({
     await page.getByRole('spinbutton', { name: `${name} share` }).fill('1');
   }
   await page.getByRole('button', { name: 'Save shared bill' }).click();
+  await expectToast(page, 'Saved Home internet');
 
   expect(await importStatement(page, scenarioPath('two-bank-nov-2026', 'combank.csv'))).toBe(
     'Reconciled to the cent',
