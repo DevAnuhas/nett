@@ -23,6 +23,11 @@ import {
   sampathSmsAlertFee,
 } from '../events.ts';
 import { Timeline, minor } from '../timeline.ts';
+import { FIXED_CALENDAR } from '../calendar.ts';
+import type { StoryCalendar } from '../calendar.ts';
+
+/** The story's own first and last day; a StoryCalendar moves both. */
+export const DEMO_STORY_DAYS = { first: '2026-09-01', last: '2026-11-30' } as const;
 
 /** Park-Miller minimal standard generator: products stay below 2^47, exact in doubles. */
 class Random {
@@ -57,9 +62,9 @@ class Random {
 const cat = (category: string): QuestionAnswer => ({ type: 'categorize', category });
 const at = (date: string, time: string): LocalStamp => ({ date, time });
 const MONTHS = [
-  { start: '2026-09-01', end: '2026-09-30', prev: ['2026-08-01', '2026-08-31'], ym: '202608', tag: 'SEP' },
-  { start: '2026-10-01', end: '2026-10-31', prev: ['2026-09-01', '2026-09-30'], ym: '202609', tag: 'OCT' },
-  { start: '2026-11-01', end: '2026-11-30', prev: ['2026-10-01', '2026-10-31'], ym: '202610', tag: 'NOV' },
+  { start: '2026-09-01', end: '2026-09-30', prev: ['2026-08-01', '2026-08-31'] },
+  { start: '2026-10-01', end: '2026-10-31', prev: ['2026-09-01', '2026-09-30'] },
+  { start: '2026-11-01', end: '2026-11-30', prev: ['2026-10-01', '2026-10-31'] },
 ] as const;
 const RENOVATION = 'Home renovation';
 const SHARED = ['Ama Perera', 'Kamal Silva', 'Nimal Fernando'] as const;
@@ -154,8 +159,13 @@ const TIMES = [
   '21:55:12',
 ];
 
-function everyday(t: Timeline, rnd: Random): void {
-  for (let date = '2026-09-01'; date <= '2026-11-30'; date = addDays(date, 1)) {
+function everyday(t: Timeline, rnd: Random, c: StoryCalendar): void {
+  for (
+    let storyDate: string = DEMO_STORY_DAYS.first;
+    storyDate <= DEMO_STORY_DAYS.last;
+    storyDate = addDays(storyDate, 1)
+  ) {
+    const date = c.d(storyDate);
     for (const e of EVERYDAY) {
       if (rnd.next() >= e.perWeek / 7) continue;
       const amount = rnd.amount(e.range[0], e.range[1], e.bank === 'combank' ? 5 : 1);
@@ -177,10 +187,10 @@ function everyday(t: Timeline, rnd: Random): void {
   }
 }
 
-function monthly(t: Timeline, m: (typeof MONTHS)[number], i: number): void {
-  const d = (day: number): string => `${m.start.slice(0, 8)}${String(day).padStart(2, '0')}`;
-  sampathServiceCharge(t, d(2), m.prev[0], m.prev[1]);
-  sampathSmsAlertFee(t, d(3), m.ym);
+function monthly(t: Timeline, m: (typeof MONTHS)[number], i: number, c: StoryCalendar): void {
+  const d = (day: number): string => c.d(`${m.start.slice(0, 8)}${String(day).padStart(2, '0')}`);
+  sampathServiceCharge(t, d(2), c.d(m.prev[0]), c.d(m.prev[1]));
+  sampathSmsAlertFee(t, d(3), c.yyyymm(m.prev[0]));
   purchase(t, {
     bank: 'combank',
     at: at(d(4), '06:05:00'),
@@ -258,7 +268,12 @@ function monthly(t: Timeline, m: (typeof MONTHS)[number], i: number): void {
     answer: { type: 'income', source: 'Salary' },
     sms: { time: '09:01:00', delay: 35 },
   });
-  ownTransferToSampath(t, { date: d(26), arrives: d(27), amount: '80,000.00', note: `OWN TFR ${m.tag}` });
+  ownTransferToSampath(t, {
+    date: d(26),
+    arrives: d(27),
+    amount: '80,000.00',
+    note: `OWN TFR ${c.monthTag(m.start)}`,
+  });
   moneyOut(t, {
     bank: 'sampath',
     date: d(28),
@@ -268,26 +283,36 @@ function monthly(t: Timeline, m: (typeof MONTHS)[number], i: number): void {
     answer: { type: 'investment', place: 'SAMPLE CAPITAL MMF' },
     sms: { time: '10:15:40', delay: 15, note: 'SAMPLE CAPITAL MMF' },
   });
-  combankInterestAndTax(t, m.end, ['188.42', '1,904.77', '2,310.06'][i] ?? '100.00');
+  combankInterestAndTax(t, c.d(m.end), ['188.42', '1,904.77', '2,310.06'][i] ?? '100.00');
   sampathInterest(t, {
-    date: m.end,
-    from: m.start,
-    to: m.end,
+    date: c.d(m.end),
+    from: c.d(m.start),
+    to: c.d(m.end),
     amount: ['21.30', '18.95', '17.40'][i] ?? '10.00',
   });
 }
 
-function oneOffs(t: Timeline): void {
+/** Sampath's annual card fee and quarterly charge (their descriptions print the year / month). */
+function sampathYearlyAndQuarterlyFees(t: Timeline, c: StoryCalendar): void {
   feeRow(t, {
     bank: 'sampath',
-    date: '2026-09-15',
-    description: `FEE:VISHWA_ANNUAL_FEE_2026_100000000001`,
+    date: c.d('2026-09-15'),
+    description: `FEE:VISHWA_ANNUAL_FEE_${c.d('2026-09-15').slice(0, 4)}_100000000001`,
     amount: '500.00',
   });
-  feeRow(t, { bank: 'sampath', date: '2026-10-01', description: 'SET_QUA_CHRG_202609_1', amount: '100.00' });
+  feeRow(t, {
+    bank: 'sampath',
+    date: c.d('2026-10-01'),
+    description: `SET_QUA_CHRG_${c.yyyymm('2026-09-01')}_1`,
+    amount: '100.00',
+  });
+}
+
+function oneOffs(t: Timeline, c: StoryCalendar): void {
+  sampathYearlyAndQuarterlyFees(t, c);
   moneyOut(t, {
     bank: 'combank',
-    date: '2026-09-07',
+    date: c.d('2026-09-07'),
     description: 'NIMAL FERNANDO',
     counterparty: 'NIMAL FERNANDO',
     amount: '10,000.00',
@@ -295,16 +320,16 @@ function oneOffs(t: Timeline): void {
   });
   atm(t, {
     bank: 'combank',
-    at: at('2026-09-09', '18:22:00'),
+    at: c.at('2026-09-09', '18:22:00'),
     location: 'OTHERBANK OLD ROAD R LK',
     statementLocation: 'OTHERBANK OLD ROAD R',
     cash: '10,000.00',
     fee: '30.00',
-    postsOn: '2026-09-10',
+    postsOn: c.d('2026-09-10'),
   });
   moneyIn(t, {
     bank: 'combank',
-    date: '2026-10-03',
+    date: c.d('2026-10-03'),
     description: 'SAMPLE AUTO TRADERS',
     counterparty: 'SAMPLE AUTO TRADERS',
     amount: '1,850,000.00',
@@ -312,7 +337,7 @@ function oneOffs(t: Timeline): void {
   });
   moneyOut(t, {
     bank: 'combank',
-    date: '2026-10-06',
+    date: c.d('2026-10-06'),
     description: 'FD PLACEMENT 7000000123',
     counterparty: 'FD PLACEMENT 7000000123',
     amount: '1,000,000.00',
@@ -320,27 +345,27 @@ function oneOffs(t: Timeline): void {
   });
   purchase(t, {
     bank: 'combank',
-    at: at('2026-10-10', '11:20:00'),
+    at: c.at('2026-10-10', '11:20:00'),
     name: 'SAMPLE HARDWARE',
     descriptor: 'SAMPLE HARDWARE MAHARAGAMA LK',
     amount: '48,750.00',
     smsDelay: 70,
-    posts: { date: '2026-10-12', valueDate: '2026-10-10' },
+    posts: { date: c.d('2026-10-12'), valueDate: c.d('2026-10-10') },
     answer: cat('Household'),
     project: RENOVATION,
   });
   atm(t, {
     bank: 'sampath',
-    at: at('2026-10-12', '17:40:21'),
+    at: c.at('2026-10-12', '17:40:21'),
     location: 'SAMPLE BANK ATM MAHARAGAMA',
     statementLocation: 'SAMPLE BANK ATM MAHARAGAMA',
     cash: '5,000.00',
     fee: '30.00',
-    postsOn: '2026-10-12',
+    postsOn: c.d('2026-10-12'),
   });
   moneyIn(t, {
     bank: 'sampath',
-    date: '2026-10-15',
+    date: c.d('2026-10-15'),
     description: 'CEFT/NIMAL FERNANDO/LOAN',
     counterparty: 'NIMAL FERNANDO/LOAN',
     amount: '5,000.00',
@@ -348,18 +373,18 @@ function oneOffs(t: Timeline): void {
   });
   purchase(t, {
     bank: 'combank',
-    at: at('2026-10-18', '15:05:00'),
+    at: c.at('2026-10-18', '15:05:00'),
     name: 'SAMPLE TILES CENTRE',
     descriptor: 'SAMPLE TILES CENTRE BORALESGAMUWA LK',
     amount: '86,400.00',
     smsDelay: 55,
-    posts: { date: '2026-10-19', valueDate: '2026-10-18' },
+    posts: { date: c.d('2026-10-19'), valueDate: c.d('2026-10-18') },
     answer: cat('Household'),
     project: RENOVATION,
   });
   moneyIn(t, {
     bank: 'combank',
-    date: '2026-10-21',
+    date: c.d('2026-10-21'),
     description: 'AMA PERERA',
     counterparty: 'AMA PERERA',
     amount: '2,000.00',
@@ -368,39 +393,39 @@ function oneOffs(t: Timeline): void {
   });
   atm(t, {
     bank: 'combank',
-    at: at('2026-11-02', '16:44:00'),
+    at: c.at('2026-11-02', '16:44:00'),
     location: 'CITY OFFICE-1 BR COLOMBO COLK',
     statementLocation: 'CITY OFFICE-1 BR COLOMBO',
     cash: '5,000.00',
     fee: '0.00',
-    postsOn: '2026-11-02',
+    postsOn: c.d('2026-11-02'),
     receiptUrl: 'https://vas.combank.net/rec/XXXXXXXXXXXXXXXX',
   });
   purchase(t, {
     bank: 'combank',
-    at: at('2026-11-07', '10:40:00'),
+    at: c.at('2026-11-07', '10:40:00'),
     name: 'SAMPLE PAINTS',
     descriptor: 'SAMPLE PAINTS KOTTAWA LK',
     amount: '23,560.50',
     smsDelay: 45,
-    posts: { date: '2026-11-08', valueDate: '2026-11-07' },
+    posts: { date: c.d('2026-11-08'), valueDate: c.d('2026-11-07') },
     answer: cat('Household'),
     project: RENOVATION,
   });
   purchase(t, {
     bank: 'combank',
-    at: at('2026-11-14', '09:55:00'),
+    at: c.at('2026-11-14', '09:55:00'),
     name: 'SAMPLE HARDWARE',
     descriptor: 'SAMPLE HARDWARE MAHARAGAMA LK',
     amount: '12,300.00',
     smsDelay: 65,
-    posts: { date: '2026-11-16', valueDate: '2026-11-14' },
+    posts: { date: c.d('2026-11-16'), valueDate: c.d('2026-11-14') },
     answer: cat('Household'),
     project: RENOVATION,
   });
   moneyIn(t, {
     bank: 'sampath',
-    date: '2026-11-15',
+    date: c.d('2026-11-15'),
     description: 'CEFT/NIMAL FERNANDO/LOAN',
     counterparty: 'NIMAL FERNANDO/LOAN',
     amount: '5,000.00',
@@ -408,7 +433,7 @@ function oneOffs(t: Timeline): void {
   });
   moneyOut(t, {
     bank: 'combank',
-    date: '2026-11-21',
+    date: c.d('2026-11-21'),
     description: 'R SILVA MASON',
     counterparty: 'R SILVA MASON',
     amount: '35,000.00',
@@ -416,19 +441,20 @@ function oneOffs(t: Timeline): void {
   });
   atm(t, {
     bank: 'sampath',
-    at: at('2026-11-23', '11:02:37'),
+    at: c.at('2026-11-23', '11:02:37'),
     location: 'SAMPLE BANK ATM MAHARAGAMA',
     statementLocation: 'SAMPLE BANK ATM MAHARAGAMA',
     cash: '10,000.00',
     fee: '30.00',
-    postsOn: '2026-11-23',
+    postsOn: c.d('2026-11-23'),
   });
 }
 
-export function demoStory(): Timeline {
+/** The demo story on a calendar (default: its fixed dates, 1 Sep - 30 Nov 2026). */
+export function demoStory(c: StoryCalendar = FIXED_CALENDAR): Timeline {
   const t = new Timeline('demo', { combank: minor('185,400.00'), sampath: minor('42,800.00') });
-  for (const [i, m] of MONTHS.entries()) monthly(t, m, i);
-  oneOffs(t);
-  everyday(t, new Random(20_260_901));
+  for (const [i, m] of MONTHS.entries()) monthly(t, m, i, c);
+  oneOffs(t, c);
+  everyday(t, new Random(20_260_901), c);
   return t;
 }

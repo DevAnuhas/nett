@@ -1,6 +1,8 @@
 /**
  * Generates the synthetic scenarios into packages/core/test/fixtures/scenarios/ (deterministic).
  * Run: bun scripts/gen-scenarios.ts
+ *      bun scripts/gen-scenarios.ts --anchor 2027-03-14 --out /tmp/demo   (demo-3-months moved to end
+ *      on that day, written to <out>; the committed fixtures are not touched)
  * Every statement is parsed back with the real plug-ins and self-checked before anything is
  * written; generation fails loudly if the fixtures and the parsers disagree.
  */
@@ -8,7 +10,14 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { SCENARIOS_DIR, generateScenarios } from './lib/scenarios/build.ts';
+import { parseArgs } from 'node:util';
+import {
+  SCENARIOS_DIR,
+  anchoredDemoFiles,
+  generateAnchoredDemo,
+  generateScenarios,
+} from './lib/scenarios/build.ts';
+import type { GeneratedFile } from './lib/scenarios/build.ts';
 
 /** Runs the repository formatter on the generated files (it owns JSON/Markdown layout). */
 async function format(dir: string, cwd: string): Promise<void> {
@@ -18,12 +27,7 @@ async function format(dir: string, cwd: string): Promise<void> {
   if (code !== 0) throw new Error(`oxfmt exited with ${String(code)}`);
 }
 
-async function main(): Promise<void> {
-  const root = path.resolve(import.meta.dirname, '..');
-  const outDir = path.join(root, SCENARIOS_DIR);
-  const { scenarios, files } = generateScenarios();
-
-  await rm(outDir, { recursive: true, force: true });
+async function writeFiles(outDir: string, files: readonly GeneratedFile[]): Promise<void> {
   await Promise.all(
     files.map(async (file) => {
       const target = path.join(outDir, file.path);
@@ -31,6 +35,33 @@ async function main(): Promise<void> {
       await writeFile(target, file.content);
     }),
   );
+}
+
+/** --anchor <YYYY-MM-DD> --out <dir>: the demo scenario ending on that day, for inspection. */
+async function anchored(anchor: string, out: string): Promise<void> {
+  const demo = generateAnchoredDemo(anchor);
+  const outDir = path.resolve(out);
+  await writeFiles(outDir, anchoredDemoFiles(demo));
+  process.stdout.write(
+    `demo-3-months ${demo.firstDay} to ${demo.lastDay} (moved ${demo.offsetDays} days) -> ${outDir}\n`,
+  );
+}
+
+async function main(): Promise<void> {
+  const { values } = parseArgs({ options: { anchor: { type: 'string' }, out: { type: 'string' } } });
+  if (values.anchor !== undefined || values.out !== undefined) {
+    if (values.anchor === undefined || values.out === undefined) {
+      throw new Error('--anchor and --out go together');
+    }
+    await anchored(values.anchor, values.out);
+    return;
+  }
+  const root = path.resolve(import.meta.dirname, '..');
+  const outDir = path.join(root, SCENARIOS_DIR);
+  const { scenarios, files } = generateScenarios();
+
+  await rm(outDir, { recursive: true, force: true });
+  await writeFiles(outDir, files);
   await format(outDir, root);
 
   const summary = scenarios.map(({ sliced, expected }) => {

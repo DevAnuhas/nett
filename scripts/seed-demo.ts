@@ -8,12 +8,15 @@
  *   SUPABASE_SECRET_KEY                          Admin API + Storage (server side only)
  *   DATABASE_URL                                 nett_app (D-021) or a local postgres URL
  *   DEMO_USER_EMAIL, DEMO_USER_PASSWORD          password: 16+ chars, upper, lower and digits
- *   DEMO_SCENARIO_DIR                            default packages/core/test/fixtures/scenarios/demo-3-months
+ *   DEMO_LAST_DAY                                optional YYYY-MM-DD; default yesterday in Asia/Colombo
+ *
+ * The scenario is generated in memory to end on DEMO_LAST_DAY (scripts/lib/demo/anchored.ts), so
+ * the demo always looks current; `bun scripts/gen-scenarios.ts --anchor <day> --out <dir>` writes
+ * the same files to disk for inspection.
  *
  * Safety: an existing user that is not already the demo workspace is never touched.
  * Usage: bun run seed:demo
  */
-import path from 'node:path';
 import {
   createDb,
   createSupabaseBlobStore,
@@ -22,10 +25,10 @@ import {
   withUser,
 } from '../packages/server/src/index.ts';
 import type { Sql } from '../packages/server/src/index.ts';
-import { resetDemoWorkspace } from '../packages/server/src/platform/demo.ts';
+import { demoLastDay, resetDemoWorkspace } from '../packages/server/src/platform/demo.ts';
 import { removeOwnerObjects } from '../packages/server/src/platform/demo-storage.ts';
 import { upsertUser } from './lib/demo/admin.ts';
-import { loadScenario } from './lib/demo/scenario.ts';
+import { anchoredDemoScenario } from './lib/demo/anchored.ts';
 
 interface SeedEnv {
   apiUrl: string;
@@ -33,7 +36,7 @@ interface SeedEnv {
   databaseUrl: string;
   email: string;
   password: string;
-  scenarioDir: string;
+  lastDay: string;
 }
 
 function required(name: string, value: string | undefined): string {
@@ -60,9 +63,7 @@ function readEnv(): SeedEnv {
     databaseUrl: required('DATABASE_URL', env.DATABASE_URL),
     email,
     password,
-    scenarioDir:
-      env.DEMO_SCENARIO_DIR ??
-      path.join(import.meta.dirname, '..', 'packages/core/test/fixtures/scenarios/demo-3-months'),
+    lastDay: env.DEMO_LAST_DAY ?? demoLastDay(new Date(), 'Asia/Colombo'),
   };
 }
 
@@ -80,7 +81,7 @@ async function claimDemo(sql: Sql, userId: string, created: boolean): Promise<vo
 
 async function main(): Promise<void> {
   const env = readEnv();
-  const scenario = await loadScenario(env.scenarioDir);
+  const scenario = anchoredDemoScenario(env.lastDay);
   const { user, created } = await upsertUser(
     { url: env.apiUrl, secretKey: env.secretKey },
     env.email,
