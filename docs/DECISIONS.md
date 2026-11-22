@@ -111,3 +111,7 @@ The first spec let an incoming SMS credit settle "the person who owes exactly th
 ## D-026 Lint override for Playwright journeys
 
 `e2e/**` are Playwright tests, not vitest: `vitest/consistent-test-filename` and `react-hooks/rules-of-hooks` (Playwright fixtures call `use`) misfire, Playwright's fixture signature needs an empty `{}` pattern, and journeys are sequential user steps by design (`no-await-in-loop`, `no-await-expression-member`). Those five rules are off for `e2e/**` only.
+
+## D-028 Integration branches get CI on push
+
+Builder branches that land together are merged and conflict-resolved on an `integrate/**` branch, then go to main through one PR. CI also runs on pushes to `integrate/**`, so the exact commit the PR merges always has a full-suite run, even when GitHub delivers `pull_request` events late (as during the 2 Dec Actions outage).
