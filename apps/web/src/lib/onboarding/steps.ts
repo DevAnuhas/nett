@@ -4,12 +4,13 @@ import type { ProfileView } from '@nett/server/contracts.ts';
 type Flags = ProfileView['onboarding'];
 type StepFlag = Exclude<keyof Flags, 'dismissed'>;
 
+/** `short` labels the stepper on phones, where four titles side by side would truncate. */
 export const ONBOARDING_STEPS = [
-  { key: 'accounts', title: 'Add your accounts', flag: 'accountsDone' },
-  { key: 'shortcut', title: 'Forward bank SMS', flag: 'shortcutDone' },
-  { key: 'import', title: 'Import a statement', flag: 'firstImportDone' },
-  { key: 'agent', title: 'Connect your agent', flag: 'agentDone' },
-] as const satisfies readonly { key: string; title: string; flag: StepFlag }[];
+  { key: 'accounts', title: 'Add your accounts', short: 'Accounts', flag: 'accountsDone' },
+  { key: 'shortcut', title: 'Forward bank SMS', short: 'SMS', flag: 'shortcutDone' },
+  { key: 'import', title: 'Import a statement', short: 'Statement', flag: 'firstImportDone' },
+  { key: 'agent', title: 'Connect your agent', short: 'Agent', flag: 'agentDone' },
+] as const satisfies readonly { key: string; title: string; short: string; flag: StepFlag }[];
 
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]['key'];
 

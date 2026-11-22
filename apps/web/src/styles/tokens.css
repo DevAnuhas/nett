@@ -41,6 +41,7 @@
   --nett-attention: #8a5300; /* 6.3:1 */
   --nett-attention-tint: #fbefd9;
   --nett-focus: #16703f;
+  --nett-inverse-accent: #86e3a8; /* action text on the inverted (ink) toast: 11.5:1 */
   --nett-shadow-color: 150deg 20% 10%;
 }
 
@@ -66,6 +67,7 @@
   --nett-attention: #e9b860;
   --nett-attention-tint: #2e2410;
   --nett-focus: #86e3a8;
+  --nett-inverse-accent: #16703f; /* action text on the inverted (light) toast: 5.2:1 */
   --nett-shadow-color: 150deg 40% 2%;
 }
 
@@ -101,6 +103,7 @@
   --positive: var(--nett-positive);
   --attention: var(--nett-attention);
   --attention-tint: var(--nett-attention-tint);
+  --inverse-accent: var(--nett-inverse-accent);
 
   /* Motion: quick and quiet. Durations collapse under prefers-reduced-motion (globals.css). */
   --nett-dur-fast: 120ms;
@@ -152,6 +155,7 @@
   --color-positive: var(--positive);
   --color-attention: var(--attention);
   --color-attention-tint: var(--attention-tint);
+  --color-inverse-accent: var(--inverse-accent);
   --color-black: #000;
   --color-white: #fff;
   --color-transparent: transparent;
@@ -185,6 +189,11 @@
   --text-base: 0.9375rem;
   --text-base--line-height: 1.375rem;
   --text-base--letter-spacing: -0.006em;
+  /* Text fields on touch screens (pointer-coarse:text-field): 16 px is the smallest size iOS
+     Safari does not zoom into when a field takes focus. */
+  --text-field: 1rem;
+  --text-field--line-height: 1.375rem;
+  --text-field--letter-spacing: -0.006em;
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.125rem;
   --text-xs: 0.75rem;

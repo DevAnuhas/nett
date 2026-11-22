@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useTransition } from 'react';
 import { DateRangeFilter } from '@/components/timeline/date-range-filter';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented, SegmentedItem } from '@/components/nett/segmented';
 import { spendingHref } from '@/lib/spending/query';
 import type { GroupBy, Period, SpendingView } from '@/lib/spending/query';
 
@@ -52,34 +52,20 @@ export function SpendingControls({ view }: { view: ViewState }) {
   );
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-      <ToggleGroup
-        type="single"
-        value={view.period}
-        onValueChange={handlePeriod}
-        aria-label="Period"
-        spacing={0}
-        className="rounded-md bg-muted p-0.5"
-      >
+      <Segmented label="Period" value={view.period} onValueChange={handlePeriod} className="sm:w-fit">
         {PERIODS.map((p) => (
-          <ToggleGroupItem key={p.value} value={p.value} className="flex-1 px-4">
+          <SegmentedItem key={p.value} value={p.value} className="sm:px-4">
             {p.label}
-          </ToggleGroupItem>
+          </SegmentedItem>
         ))}
-      </ToggleGroup>
-      <ToggleGroup
-        type="single"
-        value={view.by}
-        onValueChange={handleBy}
-        aria-label="Group by"
-        spacing={0}
-        className="rounded-md bg-muted p-0.5"
-      >
+      </Segmented>
+      <Segmented label="Group by" value={view.by} onValueChange={handleBy} className="sm:w-fit">
         {GROUPS.map((g) => (
-          <ToggleGroupItem key={g.value} value={g.value} className="flex-1 px-4">
+          <SegmentedItem key={g.value} value={g.value} className="sm:px-4">
             {g.label}
-          </ToggleGroupItem>
+          </SegmentedItem>
         ))}
-      </ToggleGroup>
+      </Segmented>
       {view.period === 'custom' ? (
         <DateRangeFilter from={view.from} to={view.to} onChange={handleRange} />
       ) : null}

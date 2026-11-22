@@ -1,6 +1,6 @@
 'use client';
 import { useCallback } from 'react';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented, SegmentedItem } from '@/components/nett/segmented';
 
 interface ChoiceToggleProps<T extends string> {
   label: string;
@@ -9,7 +9,7 @@ interface ChoiceToggleProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-/** Segmented single choice. Ignores Radix's empty value when the active item is pressed again. */
+/** Segmented single choice over typed values: maps the picked string back to its option. */
 export function ChoiceToggle<T extends string>({ label, options, value, onChange }: ChoiceToggleProps<T>) {
   const handleChange = useCallback(
     (next: string) => {
@@ -19,19 +19,12 @@ export function ChoiceToggle<T extends string>({ label, options, value, onChange
     [onChange, options],
   );
   return (
-    <ToggleGroup
-      type="single"
-      value={value}
-      onValueChange={handleChange}
-      aria-label={label}
-      spacing={0}
-      className="w-full rounded-md bg-muted p-0.5"
-    >
+    <Segmented label={label} value={value} onValueChange={handleChange}>
       {options.map((o) => (
-        <ToggleGroupItem key={o.value} value={o.value} className="flex-1">
+        <SegmentedItem key={o.value} value={o.value}>
           {o.label}
-        </ToggleGroupItem>
+        </SegmentedItem>
       ))}
-    </ToggleGroup>
+    </Segmented>
   );
 }

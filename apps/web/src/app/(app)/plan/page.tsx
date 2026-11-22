@@ -26,13 +26,13 @@ export default function PlanPage() {
         </p>
         <nav
           aria-label="Plan sections"
-          className="-mx-[var(--nett-gutter)] flex gap-2 overflow-x-auto px-[var(--nett-gutter)] pb-1"
+          className="-mx-[var(--nett-gutter)] -mt-1 flex gap-2 overflow-x-auto px-[var(--nett-gutter)] py-1"
         >
           {SECTIONS.map((s) => (
             <Link
               key={s.id}
               href={`#${s.id}`}
-              className="inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="relative inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 text-sm text-muted-foreground before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:bg-muted hover:text-foreground"
             >
               {s.label}
             </Link>
