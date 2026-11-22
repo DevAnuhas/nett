@@ -34,7 +34,11 @@ export function onboardingProgress(flags: Flags): { done: number; total: number 
   return { done: ONBOARDING_STEPS.filter((s) => flags[s.flag]).length, total: ONBOARDING_STEPS.length };
 }
 
-/** Home offers setup until every step is done, or the owner said "not now". */
-export function offerOnboarding(flags: Flags): boolean {
-  return !flags.dismissed && ONBOARDING_STEPS.some((s) => !flags[s.flag]);
+/**
+ * Home offers setup until every step is done, or the owner said "not now". Never in the demo
+ * workspace: it refuses devices and agent tokens, so two of the steps could never be finished.
+ */
+export function offerOnboarding(profile: Pick<ProfileView, 'onboarding' | 'isDemo'>): boolean {
+  const flags = profile.onboarding;
+  return !profile.isDemo && !flags.dismissed && ONBOARDING_STEPS.some((s) => !flags[s.flag]);
 }

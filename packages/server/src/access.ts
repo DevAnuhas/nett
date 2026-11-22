@@ -52,7 +52,15 @@ const ONBOARDING_KEYS = {
   dismissed: 'dismissed',
 } as const satisfies Record<keyof ProfileView['onboarding'], string>;
 
-function toProfile(row: ProfileRow): ProfileView {
+/** What exists for each setup step, whichever screen it was made on. */
+interface SetupFacts {
+  has_accounts: boolean;
+  has_device: boolean;
+  has_import: boolean;
+  has_agent: boolean;
+}
+
+function toProfile(row: ProfileRow & SetupFacts): ProfileView {
   const flag = (key: keyof typeof ONBOARDING_KEYS): boolean => row.onboarding[ONBOARDING_KEYS[key]] === true;
   return {
     userId: row.owner_id,
@@ -63,21 +71,35 @@ function toProfile(row: ProfileRow): ProfileView {
     pushThresholdMajor: row.push_threshold_major,
     digestHour: row.digest_hour,
     cashCheckWeekday: row.cash_check_weekday,
+    // A step is done when the owner tapped through it or when the thing it sets up exists.
     onboarding: {
-      accountsDone: flag('accountsDone'),
-      shortcutDone: flag('shortcutDone'),
-      firstImportDone: flag('firstImportDone'),
-      agentDone: flag('agentDone'),
+      accountsDone: flag('accountsDone') || row.has_accounts,
+      shortcutDone: flag('shortcutDone') || row.has_device,
+      firstImportDone: flag('firstImportDone') || row.has_import,
+      agentDone: flag('agentDone') || row.has_agent,
       dismissed: flag('dismissed'),
     },
     isDemo: row.is_demo,
   };
 }
 
+/**
+ * The profile, with setup steps derived from what exists (D-034): a live bank or card account, a
+ * live device token, a statement that was read (reconciled or held), a live agent token or OAuth
+ * connection. RLS limits every subquery to the owner.
+ */
 export async function getProfile(ctx: Ctx): Promise<ProfileView> {
-  const rows = await ctx.tx<ProfileRow[]>`
+  const rows = await ctx.tx<(ProfileRow & SetupFacts)[]>`
     select owner_id, nett.my_email() as email, display_name, base_currency::text, timezone,
-           push_threshold_major, digest_hour, cash_check_weekday, onboarding, is_demo
+           push_threshold_major, digest_hour, cash_check_weekday, onboarding, is_demo,
+           exists (select 1 from nett.accounts
+                   where kind in ('bank', 'credit_card') and archived_at is null) as has_accounts,
+           exists (select 1 from nett.devices where revoked_at is null) as has_device,
+           exists (select 1 from nett.statement_imports
+                   where status in ('reconciled', 'held')) as has_import,
+           (exists (select 1 from nett.agent_tokens
+                    where revoked_at is null and (expires_at is null or expires_at > ${ctx.now}))
+            or exists (select 1 from nett.oauth_grants where revoked_at is null)) as has_agent
     from nett.profiles where owner_id = ${ctx.userId}`;
   return toProfile(one(rows, 'profile'));
 }
