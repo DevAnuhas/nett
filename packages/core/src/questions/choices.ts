@@ -25,6 +25,8 @@ export interface OptionPool {
   ownPlaces: readonly (Named & { kind: AccountKind })[];
   /** Income sources, salary first. */
   incomeSources: readonly IncomeSource[];
+  /** The spending category used most over the last 90 days (a weak best guess), when any. */
+  mostUsedCategoryId?: string | null;
   /**
    * The largest salary seen or expected (salary income profiles, base currency); null or absent
    * when no salary is known. Money in far above it is more likely a sale than income.
@@ -78,23 +80,52 @@ export function personChoice(person: Named, direction: MovementFacts['direction'
   };
 }
 
+/** Money out to a person I owe: paying them back (the same person action, read the other way). */
+export function repayChoice(person: Named): Choice {
+  return { label: `Paid ${person.name} back`, action: { type: 'person', personId: person.id } };
+}
+
 export function incomeChoice(source: Named): Choice {
   return { label: source.name, action: { type: 'income', incomeAccountId: source.id } };
 }
 
-/** A name sharing a word of three or more letters with the counterparty ('Kamal Perera' ~ 'K PERERA'). */
-export function nameMatches(name: string, counterparty: string | null): boolean {
-  if (counterparty === null) return false;
-  const tokens = new Set(
-    counterparty
-      .toUpperCase()
-      .split(/[^\p{L}]+/u)
-      .filter((t) => t.length >= 3),
-  );
-  return name
+function nameTokens(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replaceAll(/\p{M}/gu, '')
     .toUpperCase()
     .split(/[^\p{L}]+/u)
-    .some((t) => t.length >= 3 && tokens.has(t));
+    .filter((t) => t.length > 0);
+}
+
+/**
+ * Whether the text names this person in full: the surname (last token) appears as a word, and every
+ * given name appears as a word or as its initial, each word of the text used once. 'K SILVA' and
+ * 'KAMAL SILVA' name Kamal Silva; 'R SILVA', 'SILVA MASON' and 'KAMALA SILVA' do not (D-025: a
+ * wrong person corrupts two balances, so a shared surname is never enough).
+ */
+export function fullNameMatches(name: string, text: string | null): boolean {
+  if (text === null) return false;
+  const person = nameTokens(name);
+  const surname = person.at(-1);
+  if (surname === undefined) return false;
+  const words = nameTokens(text);
+  const take = (word: string): boolean => {
+    const at = words.indexOf(word);
+    if (at === -1) return false;
+    words.splice(at, 1);
+    return true;
+  };
+  if (!take(surname)) return false;
+  // Given names spelled out first, so an initial never takes a word another given name spells out.
+  const initials: string[] = [];
+  for (const given of person.slice(0, -1)) {
+    if (!take(given)) initials.push(given.slice(0, 1));
+  }
+  for (const initial of initials) {
+    if (!take(initial)) return false;
+  }
+  return true;
 }
 
 /** Each id once, first occurrence wins (ranked lists merged best first). */

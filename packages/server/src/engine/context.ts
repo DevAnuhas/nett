@@ -1,4 +1,5 @@
 /** Loads the classification + question context the planners need (rules, templates, history, people...). */
+import { addDays, dateInZone } from '@nett/core/ledger/dates.ts';
 import type { OptionPool } from '@nett/core/questions/index.ts';
 import type { PlanContext } from '@nett/core/reconcile/index.ts';
 import type { SharedBillTemplate } from '@nett/core/rules/index.ts';
@@ -155,18 +156,37 @@ async function largestSalary(
   return largest > 0 ? { minor: largest, currency: baseCurrency } : null;
 }
 
+/** Days (today included) behind "your most used category", a spending question's weak guess. */
+export const MOST_USED_DAYS = 90;
+
+/** The spending category with the most transactions over the last 90 days (ties: by name). */
+async function mostUsedCategory(ctx: Ctx, profile: Profile): Promise<string | null> {
+  const today = dateInZone(ctx.now, profile.timeZone);
+  const [row] = await ctx.tx<{ account_id: string }[]>`
+    select l.account_id
+    from nett.ledger_lines l
+    join nett.accounts a on a.id = l.account_id and a.kind = 'expense' and a.system_role is null and a.archived_at is null
+    join nett.transactions t on t.id = l.transaction_id and t.state <> 'void'
+    where t.purchase_date between ${addDays(today, 1 - MOST_USED_DAYS)}::date and ${today}::date
+    group by l.account_id, a.name
+    order by count(distinct l.transaction_id) desc, a.name
+    limit 1`;
+  return row?.account_id ?? null;
+}
+
 /** Options for questions: categories by use, people, own money places, income sources (salary first). */
 async function loadPool(
   ctx: Ctx,
   places: Places,
   profiles: readonly IncomeProfileRow[],
-  baseCurrency: string,
+  profile: Profile,
 ): Promise<{ pool: OptionPool; owed: Map<string, number> }> {
-  const [balances, salary] = await Promise.all([
+  const [balances, salary, favourite] = await Promise.all([
     ctx.tx<{ account_id: string; balance_minor: unknown }[]>`
       select b.account_id, b.balance_minor from nett.account_balances b
       join nett.accounts a on a.id = b.account_id where a.kind = 'person'`,
-    largestSalary(ctx, profiles, baseCurrency),
+    largestSalary(ctx, profiles, profile.baseCurrency),
+    mostUsedCategory(ctx, profile),
   ]);
   const owed = new Map(balances.map((b) => [b.account_id, toMinor(b.balance_minor)]));
   const salaryIds = new Set(profiles.filter((p) => p.is_salary).map((p) => p.account_id));
@@ -187,6 +207,7 @@ async function loadPool(
         .toSorted((a, b) => Number(salaryIds.has(b.id)) - Number(salaryIds.has(a.id)))
         .map((p) => ({ id: p.id, name: p.name, role: p.systemRole })),
       largestSalary: salary,
+      mostUsedCategoryId: favourite,
     },
   };
 }
@@ -202,7 +223,7 @@ export async function loadPlanContext(
     loadActiveRules(ctx),
     loadTemplates(ctx),
     loadHistory(ctx, places, opts.merchants),
-    loadPool(ctx, places, profiles, opts.profile.baseCurrency),
+    loadPool(ctx, places, profiles, opts.profile),
     ctx.tx<
       {
         account_id: string;

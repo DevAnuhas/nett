@@ -3,10 +3,10 @@ import { atmWithdrawal, movement, walletPassThrough } from '../ledger/drafts.ts'
 import type { Counter, DraftMeta } from '../ledger/drafts.ts';
 import { categorizeQuestion, feePatternQuestion } from '../questions/drafts.ts';
 import { CONFIDENCE } from '../rules/classify.ts';
-import type { Classification, ClassifyingAction } from '../rules/classify.ts';
+import type { Classification } from '../rules/classify.ts';
 import { stripVolatile } from '../rules/text.ts';
 import type { RowClass, StatementRow, TxnKind } from '../types.ts';
-import { choiceFor, counterFor } from './actions.ts';
+import { categoryGuess, counterFor } from './actions.ts';
 import { foldedFee } from './fees.ts';
 import { findRefundOriginal } from './refunds.ts';
 import {
@@ -116,9 +116,12 @@ export function createUncategorised(
         });
   const finalDraft = { ...draft, projectId };
   const direction = row.amount < 0 ? 'debit' : 'credit';
-  const recent = merchant === null ? undefined : state.input.context.classify.history.get(merchant);
-  const guessAction = recent?.find((a): a is ClassifyingAction => a.type !== 'tag');
-  const guess = guessAction ? choiceFor(guessAction, state.input.context.pool, direction) : null;
+  const guess = categoryGuess({
+    merchant,
+    history: merchant === null ? undefined : state.input.context.classify.history.get(merchant),
+    pool: state.input.context.pool,
+    direction,
+  });
   const question = categorizeQuestion({
     env: state.input.context.env,
     subject: { kind: 'new' },
