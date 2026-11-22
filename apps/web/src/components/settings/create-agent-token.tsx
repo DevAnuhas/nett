@@ -3,12 +3,12 @@ import { Bot } from 'lucide-react';
 import { useCallback, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { AgentTokenView, CreatedSecret } from '@nett/server/contracts.ts';
+import { TextField } from '@/components/nett/text-field';
 import { Button } from '@/components/ui/button';
-import { Field, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { createAgentTokenAction } from '@/lib/actions/settings';
 import { CopyField } from './copy-field';
 import { ScopeChoice } from './scope-choice';
+import { useFormSubmit } from '@/lib/use-form-submit';
 
 /** A personal access token for your own AI agent, read only or read and write. Shown once. */
 export function CreateAgentToken({ mcpUrl }: { mcpUrl: string }) {
@@ -36,6 +36,7 @@ export function CreateAgentToken({ mcpUrl }: { mcpUrl: string }) {
     [scope],
   );
 
+  const submit = useFormSubmit(handleCreate);
   if (!open) {
     return (
       <Button onClick={handleOpen} variant="outline" className="self-start">
@@ -65,11 +66,8 @@ export function CreateAgentToken({ mcpUrl }: { mcpUrl: string }) {
     );
   }
   return (
-    <form action={handleCreate} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
-      <Field>
-        <FieldLabel htmlFor="token-name">Token name</FieldLabel>
-        <Input id="token-name" name="tokenName" placeholder="Claude Code" required autoComplete="off" />
-      </Field>
+    <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+      <TextField id="token-name" name="tokenName" label="Token name" placeholder="Claude Code" required />
       <ScopeChoice value={scope} onChange={setScope} />
       <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
         Create token
