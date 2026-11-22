@@ -6,7 +6,15 @@
 import { formatShortDate } from '../ledger/dates.ts';
 import { formatMoney } from '../money.ts';
 import type { AccountRef, Money, QuestionDraft, QuestionKind } from '../types.ts';
-import { categoryChoices, incomeChoice, nameMatches, ownPlaceChoices, personChoice } from './choices.ts';
+import {
+  categoryChoices,
+  fullNameMatches,
+  incomeChoice,
+  ownPlaceChoices,
+  personChoice,
+  repayChoice,
+  uniqueById,
+} from './choices.ts';
 import type { MovementFacts, Named, OptionPool } from './choices.ts';
 import { moneyInChoices, neutralChoices } from './money-in.ts';
 import type { MoneyInSignals } from './money-in.ts';
@@ -51,7 +59,10 @@ interface MovementQuestionInput {
   subject: QuestionSubject;
   facts: MovementFacts;
   pool: OptionPool;
-  /** Best guess, shown first (e.g. a weak history signal). */
+  /**
+   * The caller's best guess (categoryGuess: history, keywords, most used): first for categorize,
+   * after evidenced people for transfer_or_spend.
+   */
   guess?: Choice | null;
   /** The subject's own place (never offered as a transfer target). */
   placeId?: string | null;
@@ -105,11 +116,19 @@ export function categorizeQuestion(input: MovementQuestionInput): QuestionDraft 
 /** An unclear transfer: a person, a category, an own place or income. */
 export function transferOrSpendQuestion(input: MovementQuestionInput): QuestionDraft {
   const { facts, pool } = input;
-  const named = pool.people.filter((p) => nameMatches(p.name, facts.counterparty));
   const placeId = input.placeId ?? null;
   if (facts.direction === 'out') {
-    return movementDraft('transfer_or_spend', input, [
-      ...named.slice(0, 1).map((p) => personChoice(p, 'out')),
+    // A person only on evidence (D-025): I owe them exactly this amount, or the payee is their full
+    // name. Then the caller's category guess (keywords, most used), then categories and own places.
+    const owedExactly = pool.people.filter((p) => p.owesMeMinor === -facts.amount.minor);
+    const named = pool.people.filter((p) => fullNameMatches(p.name, facts.counterparty));
+    const owedIds = new Set(owedExactly.map((p) => p.id));
+    const people = uniqueById([...owedExactly, ...named]).map((p) =>
+      owedIds.has(p.id) ? repayChoice(p) : personChoice(p, 'out'),
+    );
+    return movementDraft('transfer_or_spend', { ...input, guess: null }, [
+      ...people.slice(0, 2),
+      ...(input.guess ? [input.guess] : []),
       ...categoryChoices(pool, 2),
       ...ownPlaceChoices(pool, facts, placeId, 1),
     ]);
