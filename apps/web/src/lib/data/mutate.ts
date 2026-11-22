@@ -1,0 +1,49 @@
+/**
+ * The write path for every Server Action: re-authorises the session, runs the use-case through
+ * `audited` (one audit row, action 'web.<name>'), and returns a serialisable result instead of
+ * throwing, so the client can roll back optimistic UI with a precise message.
+ */
+import 'server-only';
+import { audited, NettError } from '@nett/server';
+import type { Ctx } from '@nett/server';
+import { getSql } from '@/lib/server/db';
+import { logServerError } from '@/lib/server/log';
+import { sleep } from '@/lib/sleep';
+import { toUiError } from '@/lib/ui-error';
+import type { UiErrorOverrides } from '@/lib/ui-error';
+import type { ActionResult } from './result';
+import { getViewer } from './viewer';
+
+export interface Mutation<T> {
+  /** Audit action without the prefix: 'answer_question' -> 'web.answer_question'. */
+  action: string;
+  real: (ctx: Ctx) => Promise<T>;
+  /** Dev fixture mode: what the server would have returned. Import fixtures dynamically inside. */
+  fixture: () => T | Promise<T>;
+  target?: (result: T) => { type: string; id: string } | undefined;
+  /** Audit detail. Never secrets, file contents or SMS text. */
+  detail?: Record<string, unknown>;
+  overrides?: UiErrorOverrides;
+}
+
+const FIXTURE_LATENCY_MS = 350;
+
+export async function mutate<T>(mutation: Mutation<T>): Promise<ActionResult<T>> {
+  const viewer = await getViewer();
+  if (viewer.kind === 'fixture') {
+    await sleep(FIXTURE_LATENCY_MS);
+    return { ok: true, data: await mutation.fixture() };
+  }
+  try {
+    const data = await audited(
+      getSql(),
+      viewer.actor,
+      { action: `web.${mutation.action}`, target: mutation.target, detail: mutation.detail, now: viewer.now },
+      mutation.real,
+    );
+    return { ok: true, data };
+  } catch (error) {
+    if (!(error instanceof NettError)) logServerError(`web.${mutation.action}`, error);
+    return { ok: false, error: toUiError(error, mutation.overrides) };
+  }
+}

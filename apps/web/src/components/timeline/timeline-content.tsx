@@ -1,0 +1,39 @@
+import { Suspense } from 'react';
+import { ErrorState } from '@/components/nett/error-state';
+import { loadPickerData } from '@/lib/data/questions';
+import { loadTransactions } from '@/lib/data/timeline';
+import { getViewer } from '@/lib/data/viewer';
+import { isFiltered, parseTimelineQuery, toFilter } from '@/lib/timeline/query';
+import type { RawParams } from '@/lib/timeline/query';
+import { TimelineControls } from './timeline-controls';
+import { TimelineDetail } from './timeline-detail';
+import { TimelineResults } from './timeline-results';
+
+export async function TimelineContent({ searchParams }: { searchParams: Promise<RawParams> }) {
+  const query = parseTimelineQuery(await searchParams);
+  const [page, picker, viewer] = await Promise.all([
+    loadTransactions(toFilter(query)),
+    loadPickerData(),
+    getViewer(),
+  ]);
+  return (
+    <div className="flex flex-col gap-6">
+      <TimelineControls query={query} picker={picker.ok ? picker.data : null} />
+      {page.ok ? (
+        <TimelineResults page={page.data} query={query} filtered={isFiltered(query)} today={viewer.today} />
+      ) : (
+        <ErrorState error={page.error} />
+      )}
+      {query.open === null ? null : (
+        <Suspense fallback={null}>
+          <TimelineDetail
+            transactionId={query.open}
+            query={query}
+            today={viewer.today}
+            timeZone={viewer.timeZone}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}

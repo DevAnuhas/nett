@@ -1,0 +1,103 @@
+'use client';
+import { useCallback } from 'react';
+import type { MouseEvent } from 'react';
+import type { QuestionCard as QuestionCardData } from '@nett/server/contracts.ts';
+import { Chip } from '@/components/nett/chip';
+import { OptionButton } from '@/components/nett/option-button';
+import { MAX_NUMBERED_OPTIONS } from '@/lib/questions/keys';
+import { questionFlag } from '@/lib/questions/card';
+import { splitOptions } from '@/lib/questions/options';
+import { cn } from '@/lib/utils';
+import { CashCountForm } from './cash-count-form';
+
+interface QuestionCardProps {
+  question: QuestionCardData;
+  /** Keyboard selection; choices.length means "Something else". */
+  selectedIndex: number;
+  armedOptionId: string | null;
+  showShortcuts: boolean;
+  disabled: boolean;
+  onChoose: (optionId: string) => void;
+  onSomethingElse: () => void;
+  onCashCount: (optionId: string, countedMinor: number) => void;
+  className?: string;
+}
+
+/** One question: a plain-words prompt and 2-4 one-tap answers, best guess first and selected. */
+export function QuestionCard({
+  question,
+  selectedIndex,
+  armedOptionId,
+  showShortcuts,
+  disabled,
+  onChoose,
+  onSomethingElse,
+  onCashCount,
+  className,
+}: QuestionCardProps) {
+  const { choices, other } = splitOptions(question.options);
+  const flag = questionFlag(question);
+  const cashOption = choices.find((c) => c.action.type === 'cash_count');
+  const headingId = `question-${question.id}`;
+
+  const handleChoose = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      const id = event.currentTarget.dataset.optionId;
+      if (id !== undefined) onChoose(id);
+    },
+    [onChoose],
+  );
+
+  return (
+    <article
+      aria-labelledby={headingId}
+      className={cn('flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-5', className)}
+    >
+      <header className="flex flex-col gap-1.5">
+        {flag === null ? null : (
+          <Chip kind="attention" className="self-start">
+            {flag}
+          </Chip>
+        )}
+        <h3
+          id={headingId}
+          tabIndex={-1}
+          className="text-lg font-semibold tracking-tight text-pretty outline-none"
+        >
+          {question.prompt}
+        </h3>
+        {question.detail === null ? null : <p className="text-sm text-muted-foreground">{question.detail}</p>}
+      </header>
+      {cashOption === undefined ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="sr-only">Answers</legend>
+          {choices.map((option, index) => (
+            <OptionButton
+              key={option.id}
+              optionId={option.id}
+              label={option.label}
+              hint={option.hint}
+              bestGuess={option.id === question.bestOptionId}
+              selected={index === selectedIndex}
+              armed={armedOptionId === option.id}
+              shortcut={showShortcuts && index < MAX_NUMBERED_OPTIONS ? index + 1 : undefined}
+              disabled={disabled}
+              onClick={handleChoose}
+            />
+          ))}
+          {other === null ? null : (
+            <OptionButton
+              label={other.label}
+              variant="other"
+              selected={selectedIndex === choices.length}
+              disabled={disabled}
+              onClick={onSomethingElse}
+            />
+          )}
+        </fieldset>
+      ) : (
+        <CashCountForm optionId={cashOption.id} disabled={disabled} onCount={onCashCount} />
+      )}
+    </article>
+  );
+}
