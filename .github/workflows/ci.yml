@@ -34,6 +34,8 @@ jobs:
         run: bun run deno:types
       - name: Format (oxfmt)
         run: bunx oxfmt --check
+      - name: Next route types (type-aware lint reads PageProps/LayoutProps)
+        run: bun run typegen
       - name: Lint (oxlint, all categories, type-aware)
         run: bunx oxlint --type-aware --deny-warnings .
       - name: Budget (90 s)
