@@ -148,3 +148,7 @@ The independent review found that ingest inserted the original before checking t
 ## D-031 Routing aliases are unique per bank
 
 Found by the acceptance journeys: two accounts at different banks can end in the same four digits (the scenario's ComBank 8000000001 and Sampath 100000000001 both end in 0001), and the owner-wide unique constraint on `account_aliases` refused the second account. Routing was already bank-scoped (the SMS sender decides the bank), so card endings, suffixes and account numbers are now unique per (owner, kind, value, bank), kept in step with the place by trigger; payee patterns stay unique per owner.
+
+## D-032 Web deploys from a clean export
+
+Vercel Hobby blocked two CLI production deploys with "the commit author doesn't have permission to create deployments", while other deploys of commits with the identical author went through. `scripts/deploy-web.sh` deploys from a `git archive` of HEAD (no `.git`), so no commit metadata is sent and the deploy is attributed to the token owner. `.vercelignore` keeps screenshots, tests and generated files out of the upload.
