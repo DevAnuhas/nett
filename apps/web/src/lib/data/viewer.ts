@@ -1,7 +1,6 @@
 /** Who is looking, and what "today" is for them. Resolved once per request. */
 import 'server-only';
 import { cookies } from 'next/headers';
-import { connection } from 'next/server';
 import { cache } from 'react';
 import { access, NettError, withUser } from '@nett/server';
 import type { Actor } from '@nett/server';
@@ -36,9 +35,6 @@ async function profileTimeZone(actor: Actor, now: Date): Promise<string> {
 }
 
 export const getViewer = cache(async (): Promise<Viewer> => {
-  // Request-time from here on. This must come before any env read: during prerendering it
-  // postpones the render, whereas createSupabaseServer() validates env before touching cookies.
-  await connection();
   if (uiFixturesEnabled()) {
     const [jar, fixtures] = await Promise.all([cookies(), import('@/dev/fixtures')]);
     return {
