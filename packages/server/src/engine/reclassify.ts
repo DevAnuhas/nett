@@ -266,3 +266,25 @@ export async function unclassify(
     role === 'unidentified' && !KEEP_KINDS.has(txn.kind) ? 'transfer' : kindAfter(txn.kind, null, total > 0);
   await ctx.tx`update nett.transactions set kind = ${kind}, rule_id = null, confidence = 30 where id = ${txn.id}`;
 }
+
+/**
+ * A person named by payee alias settled part of an unidentified credit (§5.5): `settled` goes to the
+ * person, the rest stays on Unidentified (a person_overpaid question asks about it).
+ */
+export async function settlePart(
+  ctx: Ctx,
+  places: Places,
+  txn: TxnSnapshot,
+  part: { personId: string; settledMinor: number },
+): Promise<void> {
+  const person: PlaceRef = { by: 'id', accountId: places.get(part.personId).id };
+  const unidentified: PlaceRef = { by: 'role', role: 'unidentified' };
+  await replaceCounter(ctx, places, txn, (total) => {
+    const rest = Math.abs(total) - part.settledMinor;
+    const targets: { place: PlaceRef; weight: number }[] = [];
+    if (part.settledMinor > 0) targets.push({ place: person, weight: part.settledMinor });
+    if (rest > 0) targets.push({ place: unidentified, weight: rest });
+    return { kind: 'weighted', places: targets };
+  });
+  await ctx.tx`update nett.transactions set kind = 'settlement', confidence = 85 where id = ${txn.id}`;
+}

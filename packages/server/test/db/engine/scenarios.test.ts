@@ -29,15 +29,15 @@ async function expectedOpen(scenario: string): Promise<Record<string, number>> {
   return countOpen(all.flatMap((e) => e.questions ?? []));
 }
 
-/** Ama's December repayment: see the deliberate difference below. */
+/** Ama's December repayment SMS: the statement row names her by payee alias, which settles it (D-025). */
 const AMA_REPAYMENT = { index: 11, sender: 'COMBANK', receivedAt: '2026-12-20T18:15:30+05:30' };
 
 /**
- * What December leaves open once November was answered: the generator's list, November's
- * never-posted estimate (answered by no rule), and Ama's repayment (the deliberate difference).
+ * What December leaves open once November was answered: the generator's list plus November's
+ * never-posted estimate (no rule answers that one).
  */
 function leftAfterNovemberAnswers(exp: Awaited<ReturnType<typeof loadExpected>>): Record<string, number> {
-  return countOpen(exp.questionsWithEarlierAnswers ?? [], { never_posted: 1, transfer_or_spend: 1 });
+  return countOpen(exp.questionsWithEarlierAnswers ?? [], { never_posted: 1 });
 }
 
 async function openQuestionsAbout(user: TestUser, transactionId: string | null): Promise<string[]> {
@@ -115,9 +115,8 @@ describe('generated bank scenarios', () => {
     await replay(ledger, 'two-bank-dec-2026', result);
     const exp = await loadExpected('two-bank-dec-2026');
     const left = await openKinds(ledger.user);
-    // Deliberate difference from the generator: Ama's Rs 1,000.00 repayment SMS names no payer, she
-    // has no payee alias, and Ama and Nimal both owe exactly Rs 1,000.00 then, so the engine asks
-    // (§5.5 attributes people by payee alias). The generator assumes it knows who paid.
+    // The SMS names no payer (Ama and Nimal both owe exactly Rs 1,000.00 then: a question, D-025);
+    // the December statement row names Ama by alias and settles it, closing that question.
     const amaAsked = await openQuestionsAbout(
       ledger.user,
       smsTransaction(result, 'two-bank-dec-2026', AMA_REPAYMENT),
@@ -127,7 +126,7 @@ describe('generated bank scenarios', () => {
     const leftExpected = leftAfterNovemberAnswers(exp);
     expect({ left, amaAsked, people }).toStrictEqual({
       left: leftExpected,
-      amaAsked: ['transfer_or_spend'],
+      amaAsked: [],
       people: exp.peopleBalances.afterAnswers,
     });
   });
