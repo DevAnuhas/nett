@@ -1,4 +1,5 @@
 /** Profile, devices, agent tokens, OAuth grants and the audit log. Synthetic only. */
+import type { OAuthAuthorizationDetails } from '@supabase/supabase-js';
 import type {
   AgentTokenView,
   AuditEntryView,
@@ -85,6 +86,22 @@ export const sampleGrant: OAuthGrantView = {
   revokedAt: null,
 };
 export const oauthGrants: OAuthGrantView[] = [sampleGrant];
+
+/** A new connection request from the sample assistant, as Supabase Auth's OAuth server describes it. */
+export function oauthAuthorization(authorizationId: string): OAuthAuthorizationDetails {
+  return {
+    authorization_id: authorizationId,
+    redirect_uri: 'https://assistant.example.com/callback',
+    client: {
+      id: sampleGrant.clientId,
+      name: 'Sample Assistant',
+      uri: 'https://assistant.example.com',
+      logo_uri: '',
+    },
+    user: { id: profile.userId, email: 'you@example.com' },
+    scope: 'openid email',
+  };
+}
 
 export const audit: AuditEntryView[] = [
   {

@@ -76,3 +76,12 @@ describe('requestOrigin', () => {
     expect(requestOrigin(undefined, 'a.example', 'javascript')).toBe('https://a.example');
   });
 });
+
+describe('oauth consent round trip', () => {
+  it('needs a session, and sign-in returns to the same consent request', () => {
+    const consent = '/oauth/consent?authorization_id=auth_7Kq2Lm9X';
+    expect(isPublicPath('/oauth/consent')).toBe(false);
+    expect(safeNextPath(consent)).toBe(consent);
+    expect(signInPath(consent)).toContain(encodeURIComponent(consent));
+  });
+});
