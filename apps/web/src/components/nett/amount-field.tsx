@@ -81,7 +81,7 @@ export function AmountField({
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded; set only where entering the amount is the sheet's single purpose
           autoFocus={autoFocus}
           aria-invalid={error !== null}
-          className="nett-amount text-lg font-medium"
+          className="nett-amount text-lg font-medium pointer-coarse:text-lg"
         />
       </InputGroup>
       {hint === undefined ? null : <FieldDescription>{hint}</FieldDescription>}
