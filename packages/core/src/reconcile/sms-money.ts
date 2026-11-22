@@ -253,19 +253,8 @@ export function planTransferish(input: SmsPlanInput, place: PlaceInfo, sms: Cred
         }),
       );
     }
-    const owing = ctx.people.filter((p) => p.owedMinor === local.minor);
-    if (owing.length === 1 && owing[0]) {
-      return plan(
-        movement({
-          meta: { ...meta, confidence: CONFIDENCE.person },
-          kind: 'settlement',
-          leg,
-          signedAmount: signed,
-          currency: place.currency,
-          counter: { kind: 'place', place: byId(owing[0].id) },
-        }),
-      );
-    }
+    // D-025: an SMS credit names no payer. A person who owes exactly this amount is only the best
+    // guess of the question below (transferOrSpendQuestion offers them first), never settled here.
   }
   const draft = movement({
     meta: { ...meta, confidence: CONFIDENCE.unknown },

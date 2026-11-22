@@ -247,7 +247,7 @@ describe('credits and transfers out', () => {
     });
   });
 
-  it('recognises income, then a person who owes exactly this amount', () => {
+  it('recognises income; a person who owes exactly this amount is only the best guess (D-025)', () => {
     const salary = created(
       planSms(
         smsInput(credit, {
@@ -263,17 +263,25 @@ describe('credits and transfers out', () => {
       [BANK, 500_000],
       ['inc-salary', -500_000],
     ]);
-    const settle = created(
+    const base = context();
+    const asked = created(
       planSms(
         smsInput(credit, {
           context: context({
             people: [{ id: 'p-kamal', name: 'Kamal', payeePatterns: [], owedMinor: 500_000 }],
+            pool: { ...base.pool, people: [{ id: 'p-kamal', name: 'Kamal', owesMeMinor: 500_000 }] },
           }),
         }),
       ),
     );
-    expect(settle.txn.draft.kind).toBe('settlement');
-    expect(lines(settle.txn.draft)[1]).toStrictEqual(['p-kamal', -500_000]);
+    expect(lines(asked.txn.draft)).toStrictEqual([
+      [BANK, 500_000],
+      ['role:unidentified', -500_000],
+    ]);
+    const question = asked.txn.questions[0]?.draft;
+    expect(question?.kind).toBe('transfer_or_spend');
+    expect(question?.options[0]?.action).toStrictEqual({ type: 'person', personId: 'p-kamal' });
+    expect(question?.bestOptionId).toBe(question?.options[0]?.id);
   });
 
   it('otherwise parks money in on Unidentified and asks', () => {
