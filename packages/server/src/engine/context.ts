@@ -2,7 +2,7 @@
 import type { OptionPool } from '@nett/core/questions/index.ts';
 import type { PlanContext } from '@nett/core/reconcile/index.ts';
 import type { SharedBillTemplate } from '@nett/core/rules/index.ts';
-import type { Rule, RuleAction } from '@nett/core/types.ts';
+import type { Money, Rule, RuleAction } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { atmFeeConvention, parserByCode } from './parsers.ts';
 import { moneyPlaces } from './places.ts';
@@ -124,16 +124,52 @@ export async function loadHistory(
   return history;
 }
 
+interface IncomeProfileRow {
+  account_id: string;
+  is_salary: boolean;
+  payer_pattern: string | null;
+  expected_minor: unknown;
+  expected_day: number | null;
+}
+
+/**
+ * The largest salary seen (credits to a salary income place, base currency) or expected (salary
+ * profiles); null when neither is known. Money in far above it is more likely a sale (§6.1).
+ */
+async function largestSalary(
+  ctx: Ctx,
+  profiles: readonly IncomeProfileRow[],
+  baseCurrency: string,
+): Promise<Money | null> {
+  const [seen] = await ctx.tx<{ largest: unknown }[]>`
+    select max(-l.amount_minor)::bigint as largest
+    from nett.ledger_lines l
+    join nett.income_profiles ip on ip.account_id = l.account_id and ip.is_salary
+    join nett.transactions t on t.id = l.transaction_id and t.state <> 'void'
+    where l.amount_minor < 0 and l.currency = ${baseCurrency}`;
+  const amounts = [
+    toMinorOrNull(seen?.largest) ?? 0,
+    ...profiles.filter((p) => p.is_salary).map((p) => toMinorOrNull(p.expected_minor) ?? 0),
+  ];
+  const largest = Math.max(...amounts);
+  return largest > 0 ? { minor: largest, currency: baseCurrency } : null;
+}
+
 /** Options for questions: categories by use, people, own money places, income sources (salary first). */
-async function loadPool(ctx: Ctx, places: Places): Promise<{ pool: OptionPool; owed: Map<string, number> }> {
-  const balances = await ctx.tx<{ account_id: string; balance_minor: unknown }[]>`
-    select b.account_id, b.balance_minor from nett.account_balances b
-    join nett.accounts a on a.id = b.account_id where a.kind = 'person'`;
+async function loadPool(
+  ctx: Ctx,
+  places: Places,
+  profiles: readonly IncomeProfileRow[],
+  baseCurrency: string,
+): Promise<{ pool: OptionPool; owed: Map<string, number> }> {
+  const [balances, salary] = await Promise.all([
+    ctx.tx<{ account_id: string; balance_minor: unknown }[]>`
+      select b.account_id, b.balance_minor from nett.account_balances b
+      join nett.accounts a on a.id = b.account_id where a.kind = 'person'`,
+    largestSalary(ctx, profiles, baseCurrency),
+  ]);
   const owed = new Map(balances.map((b) => [b.account_id, toMinor(b.balance_minor)]));
-  const salary = await ctx.tx<
-    { account_id: string }[]
-  >`select account_id from nett.income_profiles where is_salary`;
-  const salaryIds = new Set(salary.map((s) => s.account_id));
+  const salaryIds = new Set(profiles.filter((p) => p.is_salary).map((p) => p.account_id));
   const live = places.list.filter((p) => !p.archived);
   return {
     owed,
@@ -149,7 +185,8 @@ async function loadPool(ctx: Ctx, places: Places): Promise<{ pool: OptionPool; o
       incomeSources: live
         .filter((p) => p.kind === 'income')
         .toSorted((a, b) => Number(salaryIds.has(b.id)) - Number(salaryIds.has(a.id)))
-        .map((p) => ({ id: p.id, name: p.name })),
+        .map((p) => ({ id: p.id, name: p.name, role: p.systemRole })),
+      largestSalary: salary,
     },
   };
 }
@@ -159,11 +196,13 @@ export async function loadPlanContext(
   opts: { places: Places; profile: Profile; bankCode: string | null; merchants: readonly string[] },
 ): Promise<PlanContext> {
   const { places } = opts;
-  const [rules, templates, history, { pool, owed }, aliases, profiles, learned] = await Promise.all([
+  const profiles = await ctx.tx<IncomeProfileRow[]>`
+    select account_id, is_salary, payer_pattern, expected_minor, expected_day from nett.income_profiles`;
+  const [rules, templates, history, { pool, owed }, aliases, learned] = await Promise.all([
     loadActiveRules(ctx),
     loadTemplates(ctx),
     loadHistory(ctx, places, opts.merchants),
-    loadPool(ctx, places),
+    loadPool(ctx, places, profiles, opts.profile.baseCurrency),
     ctx.tx<
       {
         account_id: string;
@@ -172,8 +211,6 @@ export async function loadPlanContext(
       }[]
     >`
       select account_id, kind, value from nett.account_aliases order by created_at, id`,
-    ctx.tx<{ account_id: string; payer_pattern: string | null; expected_minor: unknown }[]>`
-      select account_id, payer_pattern, expected_minor from nett.income_profiles`,
     opts.bankCode === null
       ? Promise.resolve([])
       : ctx.tx<{ remainder_minor: unknown; decision: 'split_fee' | 'no_fee' }[]>`
@@ -201,6 +238,7 @@ export async function loadPlanContext(
       name: places.byId.get(p.account_id)?.name ?? 'Income',
       payerPattern: p.payer_pattern,
       expectedMinor: toMinorOrNull(p.expected_minor),
+      expectedDay: p.expected_day,
     })),
     ownPlaces: moneyPlaces(places).map((p) => ({
       id: p.id,

@@ -159,7 +159,7 @@ Rules:
 
 ### 5.1 SMS capture (`ingest.ingestSms`)
 
-1. Edge function authenticates the device token (§8.2), rejects OTPs (`isOtp`) **before** touching the DB, enforces limits.
+1. Edge function authenticates the device token first (§8.2; unknown → 401), enforces limits (atomic per-device per-minute counter in `nett.ingest_rate`), then drops OTPs (`isOtp`) before anything else touches the DB: the drop is audited against the device, never with the text.
 2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second). Insert into `originals` (`kind sms`, `via shortcut`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens.
 3. Sender must belong to a bank the user has a place for (`parserForSender` + `accounts.bank_code`). Otherwise the text is **not stored at all** (`sender_not_allowed`, audited without the body): personal messages never reach the database, even if a misconfigured Shortcut forwards them (D-030). This check runs before step 2's insert.
 4. Parse. Route `AccountRef` → place via `account_aliases` (`card_last4`, `account_suffix`, `account_number`). Unknown ref → `unrouted` + `route_account` question.
@@ -302,7 +302,7 @@ Use-cases throw `NettError(code)` (`errors.ts`): `not_found`, `invalid_input`, `
 
 ### 8.1 Web auth
 
-Supabase Auth via `@supabase/ssr` cookies. Sign-in: email magic link (OTP link) and **passkeys** (Supabase native, experimental: `auth.experimental.passkey`, register after first sign-in in Settings, sign in with `signInWithPasskey`). Server components/actions resolve the user with `supabase.auth.getClaims()` (verifies the JWT against JWKS), then call use-cases with `withUser`. Demo workspace: a seeded user (`profiles.is_demo`); "Explore the demo" signs in server-side; device/token creation is refused in the demo; the demo is re-seeded nightly.
+Supabase Auth via `@supabase/ssr` cookies. Sign-in: email magic link (OTP link) and **passkeys** (Supabase native, experimental: `auth.experimental.passkey`, register after first sign-in in Settings, sign in with `signInWithPasskey`). Server components/actions resolve the user with `supabase.auth.getClaims()` (verifies the JWT against JWKS), then call use-cases with `withUser`. Demo workspace: a seeded user (`profiles.is_demo`); "Explore the demo" mints the session server-side (Admin `generate_link` → `verifyOtp`, only for an account that is the demo workspace), so no shared password exists; device/token creation and push subscriptions are refused in the demo; the nightly reset re-asserts the demo account and re-anchors its story to end yesterday.
 
 ### 8.2 Ingest endpoint (`supabase/functions/ingest`)
 
@@ -314,8 +314,8 @@ Content-Type: application/json
 ```
 
 - Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail).
-- Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, `sender` ≤ 32 chars, ≤ 30 requests/minute/device (429), `received_at` within 7 days.
-- OTP → `202 {"status":"dropped"}` and nothing is stored or logged.
+- Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, `sender` ≤ 32 chars, ≤ 30 requests/minute/device (429, atomic counter: holds under bursts), `received_at` within 7 days.
+- OTP → `202 {"status":"dropped"}`: nothing is stored or logged except an audit row without the text. A sender the user has no bank place for is likewise never stored (D-030).
 - Success → `202 {"status":"accepted"}` or `200 {"status":"duplicate"}`. **The response never contains ledger data.**
 - Audit row per call (`ingest.sms`), with outcome but never the SMS text.
 
@@ -330,7 +330,7 @@ Every tool call → `audited(..., { action: 'mcp.<tool>' })`. Write tools with a
 
 ### 8.4 Notifications and push
 
-Use-cases call `notify.enqueueNotification` (outbox row, same transaction). Dispatcher (`/api/push/dispatch`, Node, `web-push` + VAPID) sends unsent rows to every subscription of the owner, records `sent_at`/errors, drops dead subscriptions (404/410). Triggered by pg_net on insert of an urgent row and by a 5-minute pg_cron sweep. iOS: web push only for installed PWAs (iOS 16.4+); otherwise the in-app queue and digest are the fallback. Notification bodies never contain SMS text or full account numbers.
+Use-cases call `notify.enqueueNotification` (outbox row, same transaction). Dispatcher (`/api/push/dispatch`, Node, `web-push` + VAPID) claims unsent rows with a 15-minute lease in a short transaction, sends **outside** any transaction (at most 4 at once), settles each row in its own short transaction and drops dead subscriptions (404/410). Subscriptions are accepted only for real push services (FCM, Mozilla autopush, Apple, Windows WNS), at most 10 per user. Triggered by pg_net on insert of an urgent row and by a 5-minute pg_cron sweep. iOS: web push only for installed PWAs (iOS 16.4+); otherwise the in-app queue and digest are the fallback. Notification bodies never contain SMS text or full account numbers.
 
 ### 8.5 Scheduled jobs
 
@@ -349,7 +349,7 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 | `SUPABASE_SECRET_KEY`                                              | web (server), functions | storage + admin; never shipped to the browser |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`           | web                     | push                                          |
 | `CRON_SECRET`                                                      | web + DB vault          | cron/dispatch auth                            |
-| `DEMO_USER_EMAIL`, `DEMO_USER_PASSWORD`                            | web (server)            | demo sign-in                                  |
+| `DEMO_USER_EMAIL`                                                  | web (server)            | turns the demo on; session minted server-side |
 | `SUPABASE_DB_URL`, `SUPABASE_URL`                                  | functions (auto)        |                                               |
 | `NETT_APP_URL`                                                     | functions               | links in tool results                         |
 

@@ -11,6 +11,7 @@ export interface TimelineQuery {
   search: string;
   account: string | null;
   category: string | null;
+  person: string | null;
   state: TxnState | null;
   from: string | null;
   to: string | null;
@@ -48,6 +49,7 @@ export function parseTimelineQuery(params: RawParams): TimelineQuery {
     search: (text(params, 'q') ?? '').slice(0, 100),
     account: id(params, 'account'),
     category: id(params, 'category'),
+    person: id(params, 'person'),
     state: TXN_STATES.find((s) => s === state) ?? null,
     from,
     to,
@@ -61,6 +63,7 @@ export function toFilter(query: TimelineQuery): TransactionFilter {
   if (query.search !== '') filter.search = query.search;
   if (query.account !== null) filter.accountId = query.account;
   if (query.category !== null) filter.categoryId = query.category;
+  if (query.person !== null) filter.personId = query.person;
   if (query.state !== null) filter.state = [query.state];
   if (query.from !== null) filter.from = query.from;
   if (query.to !== null) filter.to = query.to;
@@ -74,6 +77,7 @@ export function isFiltered(query: TimelineQuery): boolean {
     query.search !== '' ||
     query.account !== null ||
     query.category !== null ||
+    query.person !== null ||
     query.state !== null ||
     query.from !== null ||
     query.to !== null
@@ -89,6 +93,7 @@ export function timelineHref(query: TimelineQuery, changes: Partial<TimelineQuer
   if (next.search !== '') params.set('q', next.search);
   if (next.account !== null) params.set('account', next.account);
   if (next.category !== null) params.set('category', next.category);
+  if (next.person !== null) params.set('person', next.person);
   if (next.state !== null) params.set('state', next.state);
   if (next.from !== null) params.set('from', next.from);
   if (next.to !== null) params.set('to', next.to);

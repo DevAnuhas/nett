@@ -9,3 +9,5 @@ export * from './fixtures/planning';
 export * from './fixtures/transactions';
 export * from './fixtures/questions';
 export * from './fixtures/imports';
+export * from './fixtures/plan';
+export * from './fixtures/access';

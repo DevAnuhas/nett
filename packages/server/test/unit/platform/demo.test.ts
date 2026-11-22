@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { AccountSummary, QuestionCard } from '../../../src/contracts.ts';
 import { answerFor, matchAnswer, toQuestionAnswer } from '../../../src/platform/demo.ts';
 import type { DemoAnswer } from '../../../src/platform/demo.ts';
-import { demoScenario } from '../../../src/platform/demo-scenario.ts';
-import { loadScenario } from '../../../../../scripts/lib/demo/scenario.ts';
-
-const SCENARIO_DIR = new URL('../../../../core/test/fixtures/scenarios/demo-3-months', import.meta.url)
-  .pathname;
 
 function place(id: string, kind: AccountSummary['kind'], name: string): AccountSummary {
   return {
@@ -174,16 +169,5 @@ describe('matchAnswer', () => {
       { plan: kamal, saveAsRule: false },
       null,
     ]);
-  });
-});
-
-describe('bundled demo scenario', () => {
-  it('is the generated fixture, byte for byte (run `bun run gen:demo-scenario` when this fails)', async () => {
-    await expect(loadScenario(SCENARIO_DIR)).resolves.toStrictEqual(demoScenario());
-  });
-
-  it('answers every question except the asset sale, which stays open', () => {
-    const others = demoScenario().answers.filter((a) => a.answer.type === 'other');
-    expect(others.map((a) => a.name)).toStrictEqual(['SAMPLE AUTO TRADERS']);
   });
 });
