@@ -10,7 +10,7 @@ import {
 import { firstList } from '../support/data.ts';
 import { e2eEnv } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { postSms } from '../support/ingest.ts';
+import { forwardSms } from '../support/ingest.ts';
 import { callTool } from '../support/mcp.ts';
 import { signIn } from '../support/session.ts';
 
@@ -53,7 +53,8 @@ test('J8 a second user sees none of the first user’s data', async ({ browser, 
   const before = (await searchTimeline(a, 'SAMPLE')).count();
   const bobDevice = await createDeviceToken(b, 'bob iPhone');
   expect(
-    (await postSms(bobDevice, { text: sms.text, sender: sms.sender, received_at: sms.received_at })).status,
+    (await forwardSms(bobDevice, { text: sms.text, sender: sms.sender, received_at: sms.received_at }))
+      .status,
   ).toBe(202);
   await expect(await searchTimeline(a, 'SAMPLE')).toHaveCount(await before);
 

@@ -16,6 +16,7 @@ const BANK_LABELS = { ComBank: 'Commercial Bank of Ceylon', Sampath: 'Sampath Ba
 
 export async function addBankAccount(page: Page, account: BankAccountInput): Promise<void> {
   await page.goto('/onboarding');
+  await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Add account' }).first().click();
   // Native <select>: options are the parser plug-ins' display names.
   await page.getByRole('combobox', { name: 'Bank' }).selectOption({ label: BANK_LABELS[account.bank] });
@@ -53,6 +54,8 @@ export async function addPerson(page: Page, name: string, bankDescription?: stri
 /** Uploads a statement and returns the result heading text. */
 export async function importStatement(page: Page, filePath: string): Promise<string> {
   await page.goto('/import');
+  // Wait for hydration: a file chosen before React attaches the input's handler is lost.
+  await page.waitForLoadState('networkidle');
   await page.getByLabel('Statement file').setInputFiles(filePath);
   const heading = page.getByRole('heading', { name: /^(?:Reconciled to the cent|Held:)/u });
   await expect(heading).toBeVisible({ timeout: 60_000 });
