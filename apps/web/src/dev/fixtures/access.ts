@@ -24,6 +24,7 @@ export const profile: ProfileView = {
     firstImportDone: false,
     agentDone: false,
     dismissed: false,
+    continued: { accountsDone: true, shortcutDone: false, firstImportDone: false, agentDone: false },
   },
   isDemo: false,
 };
@@ -38,6 +39,7 @@ export const newProfile: ProfileView = {
     firstImportDone: false,
     agentDone: false,
     dismissed: false,
+    continued: { accountsDone: false, shortcutDone: false, firstImportDone: false, agentDone: false },
   },
 };
 

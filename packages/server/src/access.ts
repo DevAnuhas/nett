@@ -44,13 +44,16 @@ interface ProfileRow {
   is_demo: boolean;
 }
 
+/** The flags the owner sets; `continued` is derived from them, never written. */
+type OnboardingFlags = Omit<ProfileView['onboarding'], 'continued'>;
+
 const ONBOARDING_KEYS = {
   accountsDone: 'accounts_done',
   shortcutDone: 'shortcut_done',
   firstImportDone: 'first_import_done',
   agentDone: 'agent_done',
   dismissed: 'dismissed',
-} as const satisfies Record<keyof ProfileView['onboarding'], string>;
+} as const satisfies Record<keyof OnboardingFlags, string>;
 
 /** What exists for each setup step, whichever screen it was made on. */
 interface SetupFacts {
@@ -78,6 +81,12 @@ function toProfile(row: ProfileRow & SetupFacts): ProfileView {
       firstImportDone: flag('firstImportDone') || row.has_import,
       agentDone: flag('agentDone') || row.has_agent,
       dismissed: flag('dismissed'),
+      continued: {
+        accountsDone: flag('accountsDone'),
+        shortcutDone: flag('shortcutDone'),
+        firstImportDone: flag('firstImportDone'),
+        agentDone: flag('agentDone'),
+      },
     },
     isDemo: row.is_demo,
   };
@@ -106,7 +115,7 @@ export async function getProfile(ctx: Ctx): Promise<ProfileView> {
 
 export type ProfilePatch = Partial<
   Pick<ProfileView, 'displayName' | 'timeZone' | 'pushThresholdMajor' | 'digestHour' | 'cashCheckWeekday'>
-> & { onboarding?: Partial<ProfileView['onboarding']> };
+> & { onboarding?: Partial<OnboardingFlags> };
 
 function onboardingPatch(patch: ProfilePatch['onboarding']): Record<string, boolean> {
   const out: Record<string, boolean> = {};
