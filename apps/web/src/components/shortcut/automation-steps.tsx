@@ -1,0 +1,135 @@
+import { CopyField } from '@/components/settings/copy-field';
+import { GuideStep } from './guide-step';
+
+interface AutomationStepsProps {
+  senderPattern: string;
+  senders: readonly string[];
+  otpPattern: string;
+  ingestUrl: string;
+  /** The device token, when it was created on this page (shown once). */
+  token: string | null;
+}
+
+const LIST = 'flex list-disc flex-col gap-2 pl-5 marker:text-subtle';
+
+/** Steps 2 to 5: the automation itself, in the words the Shortcuts app uses. */
+export function AutomationSteps({
+  senderPattern,
+  senders,
+  otpPattern,
+  ingestUrl,
+  token,
+}: AutomationStepsProps) {
+  return (
+    <>
+      <GuideStep n={2} id="step-automation" title="Create the automation">
+        <ul className={LIST}>
+          <li>
+            Open <strong>Shortcuts</strong>, tap <strong>Automation</strong>, then{' '}
+            <strong>New Automation</strong>.
+          </li>
+          <li>
+            Choose <strong>Message</strong>. Leave <strong>Sender</strong> and{' '}
+            <strong>Message Contains</strong> empty: iOS cannot pick bank sender IDs there, so the next step
+            does it.
+          </li>
+          <li>
+            Choose <strong>Run Immediately</strong>, turn off <strong>Notify When Run</strong>, tap{' '}
+            <strong>Next</strong>, then <strong>New Blank Automation</strong>.
+          </li>
+        </ul>
+      </GuideStep>
+      <GuideStep n={3} id="step-senders" title="Only bank messages">
+        <ul className={LIST}>
+          <li>
+            Add <strong>Match Text</strong> and paste this pattern. Covers {senders.join(', ')}.
+          </li>
+        </ul>
+        <CopyField
+          id="sender-pattern"
+          label="Sender pattern"
+          value={senderPattern}
+          copyLabel="Copy sender pattern"
+        />
+        <ul className={LIST}>
+          <li>
+            Tap its text, choose <strong>Shortcut Input</strong>, tap that again and pick{' '}
+            <strong>Sender</strong>.
+          </li>
+          <li>
+            Add <strong>If</strong>: <strong>Matches</strong> <strong>does not have any value</strong>. Inside
+            it, add <strong>Stop This Shortcut</strong>.
+          </li>
+        </ul>
+      </GuideStep>
+      <GuideStep n={4} id="step-otp" title="Never one-time passwords">
+        <ul className={LIST}>
+          <li>
+            Add another <strong>Match Text</strong> with this pattern, on <strong>Shortcut Input</strong> ›{' '}
+            <strong>Content</strong>.
+          </li>
+        </ul>
+        <CopyField id="otp-pattern" label="OTP pattern" value={otpPattern} copyLabel="Copy OTP pattern" />
+        <ul className={LIST}>
+          <li>
+            Add <strong>If</strong>: <strong>Matches</strong> <strong>has any value</strong>, with{' '}
+            <strong>Stop This Shortcut</strong> inside.
+          </li>
+        </ul>
+        <p className="text-sm text-muted-foreground">
+          Codes never leave your phone. nett drops them on arrival too, but they should not get that far.
+        </p>
+      </GuideStep>
+      <GuideStep n={5} id="step-send" title="Send it to nett">
+        <ul className={LIST}>
+          <li>
+            Add <strong>Format Date</strong>: <strong>Current Date</strong>, format <strong>ISO 8601</strong>,
+            with <strong>Include ISO 8601 Time</strong> on.
+          </li>
+          <li>
+            Add <strong>Get Contents of URL</strong> with this URL, then tap <strong>Show More</strong>.
+          </li>
+        </ul>
+        <CopyField id="ingest-url" label="URL" value={ingestUrl} copyLabel="Copy URL" />
+        <ul className={LIST}>
+          <li>
+            Method <strong>POST</strong>. Add a header named <strong>Authorization</strong>
+            {token === null ? (
+              <>
+                {' '}
+                whose value is <strong>Bearer</strong>, a space, then this iPhone’s device token.
+              </>
+            ) : (
+              ' with this value:'
+            )}
+          </li>
+        </ul>
+        {token === null ? null : (
+          <CopyField
+            id="auth-header"
+            label="Authorization header"
+            value={`Bearer ${token}`}
+            copyLabel="Copy header"
+            secret
+          />
+        )}
+        <ul className={LIST}>
+          <li>
+            <strong>Request Body</strong>: <strong>JSON</strong>, with three <strong>Text</strong> fields:
+          </li>
+        </ul>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border bg-card p-4 text-sm">
+          <dt className="font-semibold">text</dt>
+          <dd>Shortcut Input › Content</dd>
+          <dt className="font-semibold">sender</dt>
+          <dd>Shortcut Input › Sender</dd>
+          <dt className="font-semibold">received_at</dt>
+          <dd>Formatted Date</dd>
+        </dl>
+        <p className="text-sm text-muted-foreground">
+          Tap <strong>Done</strong>. The token can only send SMS: it can never read your ledger.
+        </p>
+      </GuideStep>
+    </>
+  );
+}

@@ -1,5 +1,6 @@
 /** What the toast says after an answer. Pure, so every outcome is tested. */
-import type { AnswerQuestionResult } from '@nett/server/contracts.ts';
+import { formatMoney } from '@nett/core/money.ts';
+import type { AnswerQuestionResult, QuestionCard } from '@nett/server/contracts.ts';
 
 export interface AnswerFeedback {
   message: string;
@@ -31,4 +32,13 @@ export function answerFeedback(result: AnswerQuestionResult, label: string): Ans
 export function undoFeedback(revertedCount: number): string {
   if (revertedCount === 0) return 'Rule removed';
   return `Rule removed. ${revertedCount} ${revertedCount === 1 ? 'transaction is' : 'transactions are'} back in Questions.`;
+}
+
+/** The toast label for a cash count: the counted amount, in the question's currency. */
+export function cashCountLabel(
+  question: Pick<QuestionCard, 'amount' | 'transaction'>,
+  countedMinor: number,
+): string {
+  const currency = question.amount?.currency ?? question.transaction?.amount.currency ?? 'LKR';
+  return formatMoney({ minor: countedMinor, currency });
 }

@@ -32,6 +32,18 @@ export function initialStack(): StackState {
   return { hidden: [], pending: [], skipped: [], cursor: null };
 }
 
+/** The stack as opened from a `/questions?q=` link: that question in front while it is open. */
+export function openedStack(serverIds: readonly string[], focusId: string | null): StackState {
+  const state = initialStack();
+  if (focusId === null || !serverIds.includes(focusId)) return state;
+  return stackReducer(state, { type: 'focus', id: focusId }, serverIds);
+}
+
+/** A link to a question that is no longer open (answered elsewhere, or resolved by a rule). */
+export function linkMissed(serverIds: readonly string[], focusId: string | null): boolean {
+  return focusId !== null && !serverIds.includes(focusId);
+}
+
 export function visibleIds(serverIds: readonly string[], state: StackState): string[] {
   const hidden = new Set(state.hidden);
   const skipped = new Set(state.skipped);

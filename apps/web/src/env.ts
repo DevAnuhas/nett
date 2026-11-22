@@ -102,3 +102,9 @@ export function uiFixturesEnabled(): boolean {
 export function demoConfigured(): boolean {
   return Boolean(process.env.DEMO_USER_EMAIL);
 }
+
+/** Web push public key, or null when push is not configured. Safe in the browser (public). */
+export function publicVapidKey(): string | null {
+  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  return key === undefined || key === '' ? null : key;
+}
