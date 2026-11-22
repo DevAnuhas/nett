@@ -22,7 +22,7 @@ import {
   storeOriginal,
 } from './engine/import-store.ts';
 import { detectStatement } from './engine/parsers.ts';
-import { currencyOf, loadPlaces, loadProfile } from './engine/places.ts';
+import { currencyOf, loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
 import { accountRefLabel, routeStatement } from './engine/routing.ts';
 
 /** Stores the original, self-checks, matches, creates, pairs, splits fees, checks the closing balance.
@@ -96,7 +96,7 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
   // commits would both plan as the first import and both write an opening plug (double-counting
   // the verified balance), while each passes its own closing check. Held until commit; every
   // statement after it sees the previous import's committed lines (READ COMMITTED).
-  await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${`nett.import:${place.id}`}, 0))`;
+  await lockPlace(ctx, 'import', place.id);
   const fingerprints = await rowFingerprints(place.id, statement.rows);
   const loaded = await loadImportInput(ctx, { places, profile, place, parser, statement, fingerprints });
   const plan = planImport(loaded.input);

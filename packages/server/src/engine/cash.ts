@@ -6,7 +6,7 @@ import { one } from '../db.ts';
 import type { CashCountResult } from '../contracts.ts';
 import { NettError } from '../errors.ts';
 import { afterPosted } from './hooks.ts';
-import { currencyOf, loadPlaces, loadProfile } from './places.ts';
+import { currencyOf, loadPlaces, loadProfile, lockPlace } from './places.ts';
 import type { Places } from './places.ts';
 import { toMinor } from './rows.ts';
 import { insertDrafts } from './write.ts';
@@ -32,6 +32,9 @@ export async function recordCount(
   }
   const place = input.accountId === undefined ? places.role('cash_wallet') : places.get(input.accountId);
   if (place.kind !== 'cash') throw new NettError('invalid_input', `${place.name} is not a cash wallet`);
+  // One count per wallet at a time: two counts reading the same expected balance would both post
+  // the gap. The second one waits here, then sees the first count's gap in its expected balance.
+  await lockPlace(ctx, 'cash_count', place.id);
   const currency = currencyOf(place);
   const expected = await cashBalance(ctx, place.id, currency);
   const gap = expected - input.countedMinor;
