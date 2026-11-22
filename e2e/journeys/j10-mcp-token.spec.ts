@@ -1,0 +1,44 @@
+/** J10: an MCP client connects with a personal access token, reads balances, resolves a question,
+ *  and the audit log shows it; revoking the token stops it. */
+import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
+import { addScenarioBanks, createAgentToken, importStatement, revokeAgentToken } from '../support/app.ts';
+import { field, firstList } from '../support/data.ts';
+import { expect, test } from '../support/fixtures.ts';
+import { callTool, initialize, mcpCall } from '../support/mcp.ts';
+import { signIn } from '../support/session.ts';
+
+test('J10 PAT reads, resolves, is audited, and stops on revoke', async ({ page, makeUser }) => {
+  const user = await makeUser('j10');
+  await signIn(page, user);
+  await addScenarioBanks(page);
+  expect(await importStatement(page, scenarioPath('two-bank-nov-2026', 'combank.csv'))).toBe(
+    'Reconciled to the cent',
+  );
+  const token = await createAgentToken(page, 'j10 agent', 'Read and write');
+
+  expect((await initialize(token)).status).toBe(200);
+  const tools = field((await mcpCall(token, 'tools/list')).result, 'tools');
+  expect(Array.isArray(tools) ? tools.length : 0).toBe(18);
+  expect((await callTool(token, 'get_balances')).isError).toBe(false);
+
+  const queue = firstList((await callTool(token, 'get_review_queue')).data);
+  const [question] = queue;
+  const options = field(question, 'options');
+  const best = field(question, 'bestOptionId');
+  expect(Array.isArray(options)).toBe(true);
+  const resolved = await callTool(token, 'resolve_question', {
+    questionId: field(question, 'id'),
+    optionId: best,
+  });
+  expect(resolved.isError).toBe(false);
+
+  await page.goto('/settings');
+  const log = page.getByRole('region', { name: 'Activity log' });
+  await expect(log).toContainText('mcp.get_balances');
+  await expect(log).toContainText('mcp.resolve_question');
+
+  await revokeAgentToken(page, 'j10 agent');
+  const denied = await mcpCall(token, 'tools/call', { name: 'get_balances', arguments: {} });
+  expect(denied.status).toBe(401);
+  expect(denied.wwwAuthenticate).toContain('resource_metadata');
+});
