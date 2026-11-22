@@ -1,6 +1,6 @@
 /** J7: income lands; the savings transfer is proposed, confirmed, and Safe to spend resets. */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
-import { addScenarioBanks, createAgentToken, gotoApp, importStatement } from '../support/app.ts';
+import { addScenarioBanks, createAgentToken, expectToast, gotoApp, importStatement } from '../support/app.ts';
 import { firstList } from '../support/data.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { callTool } from '../support/mcp.ts';
@@ -50,6 +50,7 @@ test('J7 payday proposes savings first, then Safe to spend resets', async ({ pag
     .first();
   await expect(card).toBeVisible();
   await card.getByRole('button').first().click(); // best guess first: move the proposed savings
+  await expectToast(page, /^(?:Saved as a rule|Answered: )/u);
 
   await gotoApp(page, '/');
   await expect(hero).toBeVisible();

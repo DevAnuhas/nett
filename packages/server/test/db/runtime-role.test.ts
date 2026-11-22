@@ -37,6 +37,14 @@ describe('nett_app runtime role', () => {
     await deleteTestUsers(user);
   });
 
+  it('ends a transaction left idle for 30 s, so a frozen client cannot pin a pooled connection', async () => {
+    // D-035: a serverless instance suspended mid-transaction left sessions "idle in transaction"
+    // forever and starved the pooler. The role default applies to every login, pooled or direct.
+    const [row] = await app<{ timeout: string }[]>`
+      select current_setting('idle_in_transaction_session_timeout') as timeout`;
+    expect(row?.timeout).toBe('30s');
+  });
+
   it('has no table access without set role', async () => {
     await expect(app`select count(*) from nett.accounts`).rejects.toMatchObject({ code: '42501' });
   });
