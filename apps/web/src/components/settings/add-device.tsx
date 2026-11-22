@@ -1,0 +1,75 @@
+'use client';
+import { Smartphone } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useState, useTransition } from 'react';
+import { toast } from 'sonner';
+import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
+import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { createDeviceAction } from '@/lib/actions/settings';
+import { CopyField } from './copy-field';
+
+/** Add a phone: name it, get its write-only token once, then set up the Shortcut with it. */
+export function AddDevice({ onCreated }: { onCreated?: (created: CreatedSecret<DeviceView>) => void }) {
+  const [open, setOpen] = useState(false);
+  const [created, setCreated] = useState<CreatedSecret<DeviceView> | null>(null);
+  const [pending, startTransition] = useTransition();
+  const handleOpen = useCallback(() => {
+    setOpen(true);
+    setCreated(null);
+  }, []);
+  const handleCreate = useCallback(
+    (data: FormData) => {
+      const name = data.get('deviceName');
+      if (typeof name !== 'string' || name.trim() === '') return;
+      startTransition(async () => {
+        const result = await createDeviceAction(name.trim());
+        if (!result.ok) {
+          toast(result.error.title, { description: result.error.message });
+          return;
+        }
+        setCreated(result.data);
+        onCreated?.(result.data);
+      });
+    },
+    [onCreated],
+  );
+
+  if (!open) {
+    return (
+      <Button onClick={handleOpen} variant="outline" className="self-start">
+        <Smartphone aria-hidden="true" />
+        Add device
+      </Button>
+    );
+  }
+  if (created !== null) {
+    return (
+      <div className="flex flex-col gap-3 rounded-lg border border-mint bg-mint-tint/40 p-4">
+        <CopyField
+          id="device-token"
+          label="Device token"
+          value={created.token}
+          copyLabel="Copy token"
+          secret
+          hint={`For ${created.item.name}. Shown once: nett keeps only a fingerprint of it. It can only send SMS, never read anything.`}
+        />
+        <Button asChild variant="outline" className="self-start">
+          <Link href={`/settings/shortcut?device=${created.item.id}`}>Set up the Shortcut</Link>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form action={handleCreate} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <Field>
+        <FieldLabel htmlFor="device-name">Device name</FieldLabel>
+        <Input id="device-name" name="deviceName" placeholder="iPhone 15" required autoComplete="off" />
+      </Field>
+      <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
+        Create device token
+      </Button>
+    </form>
+  );
+}
