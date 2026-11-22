@@ -10,14 +10,43 @@ const publicSchema = z.object({
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().min(10).optional(),
 });
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Why a DATABASE_URL must not be used, or null. Outside a local stack the app connects as the
+ * runtime role (D-021): `nett_app`, or `nett_app.<project-ref>` through the Supavisor pooler.
+ * A superuser or service URL would bypass RLS for every request.
+ */
+function parseUrl(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+export function databaseUrlProblem(value: string): string | null {
+  const url = parseUrl(value);
+  if (url === null) return 'DATABASE_URL is not a URL';
+  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
+    return 'DATABASE_URL is not a postgres URL';
+  }
+  if (LOOPBACK_HOSTS.has(url.hostname)) return null;
+  const user = decodeURIComponent(url.username);
+  if (user === 'nett_app' || /^nett_app\.[a-z0-9]+$/u.test(user)) return null;
+  return 'DATABASE_URL must connect as nett_app (the runtime role) outside localhost';
+}
+
 const serverSchema = publicSchema.extend({
-  DATABASE_URL: z.string().startsWith('postgres'),
+  DATABASE_URL: z.string().superRefine((value, ctx) => {
+    const problem = databaseUrlProblem(value);
+    if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
+  }),
   SUPABASE_SECRET_KEY: z.string().min(10),
   VAPID_PRIVATE_KEY: z.string().min(10).optional(),
   VAPID_SUBJECT: z.string().min(5).optional(),
   CRON_SECRET: z.string().min(24).optional(),
   DEMO_USER_EMAIL: z.email().optional(),
-  DEMO_USER_PASSWORD: z.string().min(12).optional(),
   NETT_APP_URL: z.url().optional(),
 });
 
@@ -33,10 +62,21 @@ export function publicEnv(): PublicEnv {
   });
 }
 
+/** Validates server variables from `source` (exported for tests; the app uses serverEnv()). */
+export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
+  return serverSchema.parse(source);
+}
+
 let cachedServerEnv: ServerEnv | null = null;
 export function serverEnv(): ServerEnv {
-  cachedServerEnv ??= serverSchema.parse({ ...process.env, ...publicEnv() });
+  cachedServerEnv ??= parseServerEnv({ ...process.env, ...publicEnv() });
   return cachedServerEnv;
+}
+
+/** The app's public origin (NETT_APP_URL) for cross-site checks; null = each request's own origin. */
+export function appOrigin(): string | null {
+  const url = serverEnv().NETT_APP_URL;
+  return url === undefined ? null : new URL(url).origin;
 }
 
 // ------------------------------------------------------------------------------------------
@@ -58,7 +98,7 @@ export function uiFixturesEnabled(): boolean {
   return process.env.NETT_UI_FIXTURES === '1';
 }
 
-/** "Explore the demo" is offered only when both demo credentials are configured. */
+/** "Explore the demo" is offered only when the demo account is configured. */
 export function demoConfigured(): boolean {
-  return Boolean(process.env.DEMO_USER_EMAIL) && Boolean(process.env.DEMO_USER_PASSWORD);
+  return Boolean(process.env.DEMO_USER_EMAIL);
 }

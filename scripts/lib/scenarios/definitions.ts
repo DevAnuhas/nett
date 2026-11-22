@@ -1,5 +1,7 @@
 /** The scenarios: which slice of which story, which files, and how the engine should replay them. */
 import type { Minor } from '../../../packages/core/src/types.ts';
+import { FIXED_CALENDAR } from './calendar.ts';
+import type { StoryCalendar } from './calendar.ts';
 import type { Bank, ReplayStep } from './model.ts';
 
 export type StoryName = 'two-bank' | 'demo';
@@ -126,25 +128,33 @@ export const SCENARIOS: readonly ScenarioDef[] = [
     ],
     notes: ['Importing December (two-bank-dec-2026/combank.csv) in between makes January reconcile.'],
   },
-  {
+  demoDefinition(FIXED_CALENDAR),
+];
+
+/**
+ * The demo scenario on a calendar: statement periods, the Sampath generation stamp and the SMS
+ * window move with the story. File names keep the story's labels (they only order the replay).
+ */
+export function demoDefinition(c: StoryCalendar): ScenarioDef {
+  return {
     name: 'demo-3-months',
     title: 'Demo workspace, September - November 2026',
     description:
       'Three months of everyday life for the demo workspace: groceries, eating out, ride-hailing, utilities, the shared phone bill, USD subscriptions, a vehicle sale, a fixed deposit, monthly money-market purchases, a home renovation project, cash from ATMs, a loan to a friend and repayments. ComBank exports one CSV per month; Sampath one XLSX for the quarter.',
     story: 'demo',
     statements: [
-      { file: 'combank-2026-09.csv', bank: 'combank', from: '2026-09-01', to: '2026-09-30' },
-      { file: 'combank-2026-10.csv', bank: 'combank', from: '2026-10-01', to: '2026-10-31' },
-      { file: 'combank-2026-11.csv', bank: 'combank', from: '2026-11-01', to: '2026-11-30' },
+      { file: 'combank-2026-09.csv', bank: 'combank', from: c.d('2026-09-01'), to: c.d('2026-09-30') },
+      { file: 'combank-2026-10.csv', bank: 'combank', from: c.d('2026-10-01'), to: c.d('2026-10-31') },
+      { file: 'combank-2026-11.csv', bank: 'combank', from: c.d('2026-11-01'), to: c.d('2026-11-30') },
       {
         file: 'sampath.xlsx',
         bank: 'sampath',
-        from: '2026-09-01',
-        to: '2026-11-30',
-        generatedAt: '2026-12-01 08:45:10',
+        from: c.d('2026-09-01'),
+        to: c.d('2026-11-30'),
+        generatedAt: `${c.d('2026-12-01')} 08:45:10`,
       },
     ],
-    sms: { from: '2026-09-01', to: '2026-11-30' },
+    sms: { from: c.d('2026-09-01'), to: c.d('2026-11-30') },
     continuesFrom: [],
     replay: [
       { sms: 'sms.json' },
@@ -157,5 +167,5 @@ export const SCENARIOS: readonly ScenarioDef[] = [
     notes: [
       'The demo seed can replay these files and apply the `answer` of each question it wants filed (saving rules); questions it leaves unanswered stay in the review queue.',
     ],
-  },
-];
+  };
+}
