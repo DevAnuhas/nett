@@ -4,6 +4,7 @@ import type { ChangeEvent } from 'react';
 import type { Currency, Minor } from '@nett/core/types.ts';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
+import { formatPlain } from '@nett/core/money.ts';
 import { parseAmountInput } from '@/lib/format/amount-input';
 
 interface AmountFieldProps {
@@ -12,6 +13,8 @@ interface AmountFieldProps {
   /** Form field carrying the exact minor units. */
   name?: string;
   defaultText?: string;
+  /** Prefill from exact minor units (formatted without a symbol). */
+  defaultMinor?: number | null;
   onValueChange?: (minor: Minor | null) => void;
   hint?: string;
   required?: boolean;
@@ -27,6 +30,7 @@ export function AmountField({
   currency = 'LKR',
   name,
   defaultText = '',
+  defaultMinor = null,
   onValueChange,
   hint,
   required,
@@ -34,7 +38,7 @@ export function AmountField({
   className,
 }: AmountFieldProps) {
   const id = useId();
-  const [text, setText] = useState(defaultText);
+  const [text, setText] = useState(defaultMinor === null ? defaultText : formatPlain(defaultMinor, currency));
   const [error, setError] = useState<string | null>(null);
   const parsed = parseAmountInput(text, currency);
 
