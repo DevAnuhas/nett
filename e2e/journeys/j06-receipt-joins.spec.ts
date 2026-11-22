@@ -2,7 +2,7 @@
 import { loadExpected, loadSms } from '../../scripts/lib/scenarios/load.ts';
 import { addScenarioBanks, createAgentToken, createDeviceToken, searchTimeline } from '../support/app.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { postSms } from '../support/ingest.ts';
+import { forwardSms } from '../support/ingest.ts';
 import { callTool } from '../support/mcp.ts';
 import { signIn } from '../support/session.ts';
 
@@ -38,8 +38,13 @@ test('J6 receipt via MCP is joined by the card SMS, no duplicate', async ({ page
 
   const device = await createDeviceToken(page, 'j6 iPhone');
   expect(
-    (await postSms(device, { text: message.text, sender: message.sender, received_at: message.received_at }))
-      .status,
+    (
+      await forwardSms(device, {
+        text: message.text,
+        sender: message.sender,
+        received_at: message.received_at,
+      })
+    ).status,
   ).toBe(202);
   const items = await searchTimeline(page, merchant);
   await expect(items).toHaveCount(1);

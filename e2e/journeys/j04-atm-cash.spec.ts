@@ -3,7 +3,7 @@ import { formatMoney } from '../../packages/core/src/money.ts';
 import { loadExpected, loadSms } from '../../scripts/lib/scenarios/load.ts';
 import { addScenarioBanks, createDeviceToken, searchTimeline } from '../support/app.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { postSms } from '../support/ingest.ts';
+import { forwardSms } from '../support/ingest.ts';
 import { signIn } from '../support/session.ts';
 
 test('J4 ATM fills cash; a cash count posts the gap', async ({ page, makeUser }) => {
@@ -18,8 +18,13 @@ test('J4 ATM fills cash; a cash count posts the gap', async ({ page, makeUser })
   await addScenarioBanks(page);
   const token = await createDeviceToken(page, 'j4 iPhone');
   expect(
-    (await postSms(token, { text: message.text, sender: message.sender, received_at: message.received_at }))
-      .status,
+    (
+      await forwardSms(token, {
+        text: message.text,
+        sender: message.sender,
+        received_at: message.received_at,
+      })
+    ).status,
   ).toBe(202);
 
   const cash = formatMoney({ minor: atm.cashMinor, currency: 'LKR' });
