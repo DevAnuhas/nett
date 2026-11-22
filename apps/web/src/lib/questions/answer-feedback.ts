@@ -1,4 +1,5 @@
-/** What the toast says after an answer. Pure, so every outcome is tested. */
+/** What the toast says after an answer (pure, so every outcome is tested), and showing it. */
+import { toast } from 'sonner';
 import { formatMoney } from '@nett/core/money.ts';
 import type { AnswerQuestionResult, QuestionCard } from '@nett/server/contracts.ts';
 
@@ -41,4 +42,51 @@ export function cashCountLabel(
 ): string {
   const currency = question.amount?.currency ?? question.transaction?.amount.currency ?? 'LKR';
   return formatMoney({ minor: countedMinor, currency });
+}
+
+function toastAction(
+  feedback: AnswerFeedback,
+  onUndo: (ruleId: string) => void,
+  onView: (transactionId: string) => void,
+): { label: string; onClick: () => void } | undefined {
+  const { undoRuleId, viewTransactionId } = feedback;
+  if (undoRuleId !== undefined) {
+    return {
+      label: 'Undo',
+      onClick: () => {
+        onUndo(undoRuleId);
+      },
+    };
+  }
+  if (viewTransactionId !== undefined) {
+    return {
+      label: 'View',
+      onClick: () => {
+        onView(viewTransactionId);
+      },
+    };
+  }
+  return undefined;
+}
+
+/** The toast after an answer, with Undo for a new rule or View for the transaction. */
+export function showAnswerToast(
+  feedback: AnswerFeedback,
+  onUndo: (ruleId: string) => void,
+  onView: (transactionId: string) => void,
+): void {
+  toast(feedback.message, {
+    description: feedback.description,
+    action: toastAction(feedback, onUndo, onView),
+  });
+}
+
+/** A refused answer or undo, in the error's own words. */
+export function showProblemToast(error: { title: string; message: string }): void {
+  toast(error.title, { description: error.message });
+}
+
+/** After a rule was undone. */
+export function showUndoToast(revertedCount: number): void {
+  toast(undoFeedback(revertedCount));
 }
