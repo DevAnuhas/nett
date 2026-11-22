@@ -11,7 +11,9 @@ import { PlanSheet } from './plan-sheet';
 /** 15000 -> '15', 2500 -> '2.5'. Integer maths, no floats. */
 function formatMilli(milli: number): string {
   const whole = Math.trunc(milli / 1000);
-  const frac = String(Math.abs(milli % 1000)).padStart(3, '0').replace(/0+$/u, '');
+  const frac = String(Math.abs(milli % 1000))
+    .padStart(3, '0')
+    .replace(/0+$/u, '');
   return frac === '' ? String(whole) : `${whole}.${frac}`;
 }
 
