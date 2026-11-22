@@ -2,14 +2,14 @@
  * Money-in questions (an unidentified credit, §6.1): the best guess and what else to offer.
  *
  * Best guess, first that applies: an own place the description names → a person (payee alias,
- * then one who owes exactly this amount (D-025), then a name match) → an income source whose
+ * then one who owes exactly this amount (D-025), then a full-name match) → an income source whose
  * profile matches → "Sold something" for a one-off large credit → Other income. Salary is never
  * the guess without an income-profile match, and "Sold something (not income)" is always offered.
  */
 import type { Money } from '../types.ts';
 import {
   incomeChoice,
-  nameMatches,
+  fullNameMatches,
   ownPlaceChoices,
   personChoice,
   transferChoice,
@@ -84,7 +84,7 @@ export function moneyInChoices(input: MoneyInInput): Choice[] {
   const signals = input.signals ?? {};
   const amount = facts.amount.minor;
   const exact = pool.people.filter((p) => p.owesMeMinor === amount);
-  const named = pool.people.filter((p) => nameMatches(p.name, facts.counterparty));
+  const named = pool.people.filter((p) => fullNameMatches(p.name, facts.counterparty));
   const owing = pool.people.filter((p) => (p.owesMeMinor ?? 0) >= amount);
   const signalled: Choice[] = [
     ...(input.guess ? [input.guess] : []),
