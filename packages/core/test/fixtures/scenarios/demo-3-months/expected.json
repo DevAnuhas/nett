@@ -2725,8 +2725,8 @@
         "date": "2026-09-20",
         "amountMinor": 100000
       },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "endState": "closed",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer); the statement row names the person by payee alias, which files it",
       "answer": {
         "type": "person",
         "person": "Kamal Silva",
@@ -2803,7 +2803,7 @@
         "amountMinor": 26500000
       },
       "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer)",
       "answer": {
         "type": "income",
         "source": "Salary"
@@ -3410,8 +3410,8 @@
         "date": "2026-10-20",
         "amountMinor": 100000
       },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "endState": "closed",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer); the statement row names the person by payee alias, which files it",
       "answer": {
         "type": "person",
         "person": "Kamal Silva",
@@ -3449,8 +3449,8 @@
         "date": "2026-10-21",
         "amountMinor": 200000
       },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "endState": "closed",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer); the statement row names the person by payee alias, which files it",
       "answer": {
         "type": "person",
         "person": "Ama Perera",
@@ -3527,7 +3527,7 @@
         "amountMinor": 26500000
       },
       "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer)",
       "answer": {
         "type": "income",
         "source": "Salary"
@@ -4248,8 +4248,8 @@
         "date": "2026-11-20",
         "amountMinor": 100000
       },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "endState": "closed",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer); the statement row names the person by payee alias, which files it",
       "answer": {
         "type": "person",
         "person": "Kamal Silva",
@@ -4326,7 +4326,7 @@
         "amountMinor": 26500000
       },
       "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer)",
       "answer": {
         "type": "income",
         "source": "Salary"
@@ -4504,28 +4504,6 @@
       }
     },
     {
-      "kind": "transfer_or_spend",
-      "subject": {
-        "row": {
-          "file": "combank-2026-09.csv",
-          "seq": 5,
-          "txnDate": "2026-09-07",
-          "description": "NIMAL FERNANDO",
-          "amountMinor": -1000000
-        },
-        "counterparty": "NIMAL FERNANDO",
-        "date": "2026-09-07",
-        "amountMinor": -1000000
-      },
-      "endState": "open",
-      "why": "money out to a bare payee or reference that is not an own account",
-      "answer": {
-        "type": "person",
-        "person": "Nimal Fernando",
-        "meaning": "i_lent"
-      }
-    },
-    {
       "kind": "categorize",
       "subject": {
         "row": {
@@ -4570,6 +4548,28 @@
       }
     },
     {
+      "kind": "person_overpaid",
+      "subject": {
+        "row": {
+          "file": "combank-2026-09.csv",
+          "seq": 20,
+          "txnDate": "2026-09-20",
+          "description": "KAMAL SILVA",
+          "amountMinor": 100000
+        },
+        "counterparty": "KAMAL SILVA",
+        "date": "2026-09-20",
+        "amountMinor": 100000
+      },
+      "endState": "open",
+      "why": "the row names Kamal Silva by payee alias, who owed Rs 0.00 then; the rest is unexplained",
+      "answer": {
+        "type": "person",
+        "person": "Kamal Silva",
+        "meaning": "repaid_me"
+      }
+    },
+    {
       "kind": "categorize",
       "subject": {
         "row": {
@@ -4605,7 +4605,7 @@
         "amountMinor": 185000000
       },
       "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer)",
       "answer": {
         "type": "asset_sale"
       }
@@ -4673,6 +4673,50 @@
         "category": "Phone & internet",
         "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"],
         "equal": true
+      }
+    },
+    {
+      "kind": "person_overpaid",
+      "subject": {
+        "row": {
+          "file": "combank-2026-10.csv",
+          "seq": 25,
+          "txnDate": "2026-10-20",
+          "description": "KAMAL SILVA",
+          "amountMinor": 100000
+        },
+        "counterparty": "KAMAL SILVA",
+        "date": "2026-10-20",
+        "amountMinor": 100000
+      },
+      "endState": "open",
+      "why": "the row names Kamal Silva by payee alias, who owed Rs 0.00 then; the rest is unexplained",
+      "answer": {
+        "type": "person",
+        "person": "Kamal Silva",
+        "meaning": "repaid_me"
+      }
+    },
+    {
+      "kind": "person_overpaid",
+      "subject": {
+        "row": {
+          "file": "combank-2026-10.csv",
+          "seq": 27,
+          "txnDate": "2026-10-21",
+          "description": "AMA PERERA",
+          "amountMinor": 200000
+        },
+        "counterparty": "AMA PERERA",
+        "date": "2026-10-21",
+        "amountMinor": 200000
+      },
+      "endState": "open",
+      "why": "the row names Ama Perera by payee alias, who owed Rs 0.00 then; the rest is unexplained",
+      "answer": {
+        "type": "person",
+        "person": "Ama Perera",
+        "meaning": "repaid_me"
       }
     },
     {
@@ -4825,6 +4869,28 @@
       }
     },
     {
+      "kind": "person_overpaid",
+      "subject": {
+        "row": {
+          "file": "combank-2026-11.csv",
+          "seq": 29,
+          "txnDate": "2026-11-20",
+          "description": "KAMAL SILVA",
+          "amountMinor": 100000
+        },
+        "counterparty": "KAMAL SILVA",
+        "date": "2026-11-20",
+        "amountMinor": 100000
+      },
+      "endState": "open",
+      "why": "the row names Kamal Silva by payee alias, who owed Rs 0.00 then; the rest is unexplained",
+      "answer": {
+        "type": "person",
+        "person": "Kamal Silva",
+        "meaning": "repaid_me"
+      }
+    },
+    {
       "kind": "transfer_or_spend",
       "subject": {
         "row": {
@@ -4864,50 +4930,6 @@
       "answer": {
         "type": "categorize",
         "category": "Groceries"
-      }
-    },
-    {
-      "kind": "transfer_or_spend",
-      "subject": {
-        "row": {
-          "file": "sampath.xlsx",
-          "seq": 22,
-          "txnDate": "2026-10-15",
-          "description": "CEFT/NIMAL FERNANDO/LOAN",
-          "amountMinor": 500000
-        },
-        "counterparty": "NIMAL FERNANDO/LOAN",
-        "date": "2026-10-15",
-        "amountMinor": 500000
-      },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
-      "answer": {
-        "type": "person",
-        "person": "Nimal Fernando",
-        "meaning": "repaid_me"
-      }
-    },
-    {
-      "kind": "transfer_or_spend",
-      "subject": {
-        "row": {
-          "file": "sampath.xlsx",
-          "seq": 37,
-          "txnDate": "2026-11-15",
-          "description": "CEFT/NIMAL FERNANDO/LOAN",
-          "amountMinor": 500000
-        },
-        "counterparty": "NIMAL FERNANDO/LOAN",
-        "date": "2026-11-15",
-        "amountMinor": 500000
-      },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
-      "answer": {
-        "type": "person",
-        "person": "Nimal Fernando",
-        "meaning": "repaid_me"
       }
     }
   ],

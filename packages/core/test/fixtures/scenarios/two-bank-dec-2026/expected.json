@@ -615,8 +615,8 @@
         "date": "2026-12-20",
         "amountMinor": 100000
       },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "endState": "closed",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer); the statement row names the person by payee alias, which files it",
       "answer": {
         "type": "person",
         "person": "Ama Perera",
@@ -674,7 +674,7 @@
         "amountMinor": 25000000
       },
       "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer)",
       "answer": {
         "type": "income",
         "source": "Salary"
@@ -742,6 +742,28 @@
         "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"],
         "equal": true
       }
+    },
+    {
+      "kind": "person_overpaid",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 11,
+          "txnDate": "2026-12-20",
+          "description": "AMA PERERA",
+          "amountMinor": 100000
+        },
+        "counterparty": "AMA PERERA",
+        "date": "2026-12-20",
+        "amountMinor": 100000
+      },
+      "endState": "open",
+      "why": "the row names Ama Perera by payee alias, who owed Rs 0.00 then; the rest is unexplained",
+      "answer": {
+        "type": "person",
+        "person": "Ama Perera",
+        "meaning": "repaid_me"
+      }
     }
   ],
   "questionsWithEarlierAnswers": [
@@ -762,6 +784,26 @@
       "answer": {
         "type": "categorize",
         "category": "Shopping"
+      }
+    },
+    {
+      "kind": "transfer_or_spend",
+      "subject": {
+        "sms": {
+          "index": 11,
+          "sender": "COMBANK",
+          "receivedAt": "2026-12-20T18:15:30+05:30"
+        },
+        "counterparty": "AMA PERERA",
+        "date": "2026-12-20",
+        "amountMinor": 100000
+      },
+      "endState": "closed",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer); the statement row names the person by payee alias, which files it",
+      "answer": {
+        "type": "person",
+        "person": "Ama Perera",
+        "meaning": "repaid_me"
       }
     },
     {

@@ -171,8 +171,9 @@ type Credit = Extract<ActionableSms, { type: 'account_credit' }>;
 type TransferOut = Extract<ActionableSms, { type: 'transfer_out' }>;
 
 /**
- * Money in or a transfer out: own-transfer pair -> rules -> (in) income profile -> person who owes
- * exactly this amount -> Unidentified + transfer_or_spend question.
+ * Money in or a transfer out: own-transfer pair -> rules -> (in) income profile -> Unidentified +
+ * transfer_or_spend question. A person who owes exactly this amount is that question's best guess,
+ * never settled automatically: an SMS names no payer (D-025).
  */
 export function planTransferish(input: SmsPlanInput, place: PlaceInfo, sms: Credit | TransferOut): SmsPlan {
   const local = localAmount(input, place, sms.amount);
@@ -250,19 +251,6 @@ export function planTransferish(input: SmsPlanInput, place: PlaceInfo, sms: Cred
           signedAmount: signed,
           currency: place.currency,
           counter: { kind: 'place', place: byId(income.accountId) },
-        }),
-      );
-    }
-    const owing = ctx.people.filter((p) => p.owedMinor === local.minor);
-    if (owing.length === 1 && owing[0]) {
-      return plan(
-        movement({
-          meta: { ...meta, confidence: CONFIDENCE.person },
-          kind: 'settlement',
-          leg,
-          signedAmount: signed,
-          currency: place.currency,
-          counter: { kind: 'place', place: byId(owing[0].id) },
         }),
       );
     }
