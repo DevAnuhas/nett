@@ -4,6 +4,7 @@ import {
   addScenarioBanks,
   createAgentToken,
   createDeviceToken,
+  gotoApp,
   importStatement,
   searchTimeline,
 } from '../support/app.ts';
@@ -32,7 +33,7 @@ test('J8 a second user sees none of the first user’s data', async ({ browser, 
 
   // UI
   await signIn(b, bob);
-  await b.goto('/');
+  await gotoApp(b, '/');
   await expect(b.getByText('ComBank Savings')).toHaveCount(0);
   await expect(await searchTimeline(b, 'SAMPLE')).toHaveCount(0);
 
