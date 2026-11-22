@@ -7,7 +7,7 @@ import { demoConfigured, serverEnv, uiFixturesEnabled } from '@/env';
 import { magicLinkFailure } from '@/lib/auth/messages';
 import { requestOrigin, safeNextPath } from '@/lib/auth/paths';
 import { createSupabaseServer } from '@/lib/supabase/server';
-import { getSql } from '@/lib/server/db';
+import { getSql, keepAlive } from '@/lib/server/db';
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 import { demoSignIn } from '@nett/server/platform/demo-auth.ts';
 
@@ -57,7 +57,7 @@ export async function sendMagicLinkAction(
 async function mintDemoSession(email: string): Promise<boolean> {
   const env = serverEnv();
   const admin = createAuthAdmin({ url: env.NEXT_PUBLIC_SUPABASE_URL, secretKey: env.SUPABASE_SECRET_KEY });
-  const minted = await demoSignIn(getSql(), admin, email).catch(() => null);
+  const minted = await keepAlive(demoSignIn(getSql(), admin, email)).catch(() => null);
   if (minted === null) return false;
   const supabase = await createSupabaseServer();
   const { error } = await supabase.auth.verifyOtp({ token_hash: minted.tokenHash, type: minted.type });

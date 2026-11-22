@@ -285,7 +285,7 @@ Rule created from an answer: `match_field = merchant` when the subject has a mer
 
 `system.ts` is the only module using the raw connection: token resolution (`nett.resolve_*_token`, security definer) and job enumeration.
 
-Connections: Next.js on Vercel → Supavisor **transaction pooler** (`DATABASE_URL`, port 6543, `prepare: false`). Edge Functions → `SUPABASE_DB_URL`.
+Connections: Next.js on Vercel → Supavisor **transaction pooler** (`DATABASE_URL`, port 6543, `prepare: false`). Edge Functions → `SUPABASE_DB_URL`. In the web app every promise that opens a transaction (`withUser`, `audited`, route handlers) goes through `keepAlive` (`apps/web/src/lib/server/db.ts`), which registers it with Next's `after()`, so Vercel never suspends an instance mid-transaction. Backstop: `nett_app` has `idle_in_transaction_session_timeout = 30s` (D-035).
 
 ### 7.2 Errors
 
