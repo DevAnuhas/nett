@@ -306,12 +306,14 @@ export async function settlePart(
 ): Promise<void> {
   const person: PlaceRef = { by: 'id', accountId: places.get(part.personId).id };
   const unidentified: PlaceRef = { by: 'role', role: 'unidentified' };
-  await replaceCounter(ctx, places, txn, (total) => {
-    const rest = Math.abs(total) - part.settledMinor;
-    const targets: { place: PlaceRef; weight: number }[] = [];
-    if (part.settledMinor > 0) targets.push({ place: person, weight: part.settledMinor });
-    if (rest > 0) targets.push({ place: unidentified, weight: rest });
-    return { kind: 'weighted', places: targets };
+  await replaceCounter(ctx, places, txn, {
+    counter: (total) => {
+      const rest = Math.abs(total) - part.settledMinor;
+      const targets: { place: PlaceRef; weight: number }[] = [];
+      if (part.settledMinor > 0) targets.push({ place: person, weight: part.settledMinor });
+      if (rest > 0) targets.push({ place: unidentified, weight: rest });
+      return { kind: 'weighted', places: targets };
+    },
   });
   await ctx.tx`update nett.transactions set kind = 'settlement', confidence = 85 where id = ${txn.id}`;
 }
