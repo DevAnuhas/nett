@@ -61,3 +61,14 @@ export async function loadAudit(limit = 50): Promise<Loaded<AuditEntryView[]>> {
     },
   });
 }
+
+/** Everything the Settings page shows, loaded together. Each part fails on its own. */
+export async function loadSettings() {
+  const [profile, devices, agents, audit] = await Promise.all([
+    loadProfile(),
+    loadDevices(),
+    loadAgentAccess(),
+    loadAudit(),
+  ]);
+  return { profile, devices, agents, audit };
+}
