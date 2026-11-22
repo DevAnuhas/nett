@@ -124,3 +124,19 @@ ComBank CSV exports carry opening/closing balances but no period. The period is 
 ## D-025 Only a payee alias settles a person's balance automatically
 
 The first spec let an incoming SMS credit settle "the person who owes exactly this amount". With two people owing the same amount (Ama and Nimal, Rs 1,000.00 each in the December scenario), that silently books the money to the wrong person, and nothing downstream would catch it. Now: a statement credit whose description matches a person's `payee_pattern` alias settles that person; every other credit asks, with the exact-amount person offered as the best guess. One tap instead of a silent error.
+
+## D-026 Lint override for Playwright journeys
+
+`e2e/**` are Playwright tests, not vitest: `vitest/consistent-test-filename` and `react-hooks/rules-of-hooks` (Playwright fixtures call `use`) misfire, Playwright's fixture signature needs an empty `{}` pattern, and journeys are sequential user steps by design (`no-await-in-loop`, `no-await-expression-member`). Those five rules are off for `e2e/**` only.
+
+## D-027 Edge Functions ship as single-file bundles (supersedes the import part of D-009)
+
+`supabase functions serve` mounts only `supabase/functions/` into the edge runtime, so the adapters' imports of `../../packages/*` fail to load ("Module not found", verified on CLI 3.5.0 / edge-runtime 1.80.0), and `--use-api` deploys were never verified to bundle them. `scripts/bundle-functions.sh` (`bun run bundle:functions`) bundles each function with `bun build` into `supabase/functions/<name>/bundle.js` (gitignored): Nett's own TypeScript is inlined through the `@nett/*` paths in `supabase/functions/tsconfig.json`; npm and URL dependencies stay bare and the runtime resolves them with `supabase/functions/deno.json`, so versions are pinned in one place. `config.jsonc` points each function's `entrypoint` at its bundle. Run the script before `supabase functions serve` and before `supabase functions deploy ingest mcp`. `deno check` still checks the TypeScript sources. Cost: one build step before serve/deploy; a stale bundle runs old code, so CI/deploy must always rebuild.
+
+## D-028 Integration branches get CI on push
+
+Builder branches that land together are merged and conflict-resolved on an `integrate/**` branch, then go to main through one PR. CI also runs on pushes to `integrate/**`, so the exact commit the PR merges always has a full-suite run, even when GitHub delivers `pull_request` events late (as during the 2 Dec Actions outage).
+
+## D-029 SheetJS is inlined into the edge-function bundles
+
+SheetJS 0.20.x ships only from cdn.sheetjs.com (npm has an outdated 0.18.5 with known prototype-pollution and ReDoS advisories). Supabase's hosted bundler refuses URL imports from that host, so `scripts/bundle-functions.sh` inlines `xlsx` from the tarball pinned in `bun.lock` while every other dependency stays external. Deploy with `bun run deploy:functions`, which also passes the shared import map explicitly (the hosted bundler ignores it otherwise).

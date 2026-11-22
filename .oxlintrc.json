@@ -159,6 +159,16 @@
       }
     },
     {
+      "files": ["e2e/**"],
+      "rules": {
+        "vitest/consistent-test-filename": "off",
+        "react-hooks/rules-of-hooks": "off",
+        "eslint/no-empty-pattern": "off",
+        "eslint/no-await-in-loop": "off",
+        "unicorn/no-await-expression-member": "off"
+      }
+    },
+    {
       "files": ["apps/web/src/components/ui/**"],
       "rules": {
         "react/jsx-props-no-spreading": "off",

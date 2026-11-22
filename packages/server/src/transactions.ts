@@ -1,14 +1,17 @@
 /** Owner: engine builder. Timeline queries. */
 import type { Ctx } from './db.ts';
 import type { Page, TransactionDetail, TransactionFilter, TransactionListItem } from './contracts.ts';
-import { notImplementedAsync } from './errors.ts';
+import { loadDetail } from './engine/detail.ts';
+import { listPage } from './engine/list.ts';
+import { loadPlaces } from './engine/places.ts';
 
 export async function listTransactions(
-  _ctx: Ctx,
-  _filter: TransactionFilter,
+  ctx: Ctx,
+  filter: TransactionFilter,
 ): Promise<Page<TransactionListItem>> {
-  return notImplementedAsync('listTransactions');
+  return listPage(ctx, await loadPlaces(ctx), filter);
 }
-export async function getTransaction(_ctx: Ctx, _transactionId: string): Promise<TransactionDetail> {
-  return notImplementedAsync('getTransaction');
+
+export async function getTransaction(ctx: Ctx, transactionId: string): Promise<TransactionDetail> {
+  return loadDetail(ctx, await loadPlaces(ctx), transactionId);
 }
