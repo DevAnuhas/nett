@@ -7,13 +7,7 @@ import { loadCycleSpending } from '@/lib/data/home';
 import { getViewer } from '@/lib/data/viewer';
 import { formatShortDate } from '@/lib/format/dates';
 import { spendingSummary } from '@/lib/format/spending';
-import type { SpendingRow } from '@/lib/format/spending';
 import { SpendingBar } from './spending-bar';
-
-function barTone(row: SpendingRow): 'neutral' | 'within-cap' | 'over-cap' {
-  if (row.cap === null) return 'neutral';
-  return row.over ? 'over-cap' : 'within-cap';
-}
 
 /** This cycle at a glance: the total and the few categories that matter. No chart wall. */
 export async function SpendingSection() {
@@ -54,12 +48,18 @@ export async function SpendingSection() {
                     <span className="truncate font-medium">{row.label}</span>
                     <Amount value={row.total} />
                   </span>
-                  <SpendingBar fill={row.fill} tone={barTone(row)} />
                   {row.cap === null ? null : (
-                    <span className={row.over ? 'text-sm font-medium text-attention' : 'text-sm text-subtle'}>
-                      {row.over ? 'Over the ' : 'Of a '}
-                      {formatMoney(row.cap)} cap
-                    </span>
+                    <>
+                      <SpendingBar fill={row.cap.fill} over={row.cap.over} />
+                      <span
+                        className={
+                          row.cap.over ? 'text-sm font-medium text-attention' : 'text-sm text-subtle'
+                        }
+                      >
+                        {row.cap.over ? 'Over the ' : 'Of a '}
+                        {formatMoney(row.cap.limit)} cap
+                      </span>
+                    </>
                   )}
                 </Link>
               </li>

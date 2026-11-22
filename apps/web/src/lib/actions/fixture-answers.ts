@@ -22,7 +22,7 @@ export async function fixtureAnswer(
     ({ rulable, label } = option);
   } else {
     const { custom } = answer;
-    rulable = custom.type !== 'void';
+    rulable = custom.type !== 'void' && custom.type !== 'asset_sale';
     const places = [
       ...pickerData.categories,
       ...pickerData.people,
@@ -30,7 +30,10 @@ export async function fixtureAnswer(
       ...pickerData.incomeSources,
     ];
     const id = Object.values(custom).find((v) => typeof v === 'string' && places.some((p) => p.id === v));
-    label = places.find((p) => p.id === id)?.name ?? 'your choice';
+    label =
+      custom.type === 'asset_sale'
+        ? 'Sold something'
+        : (places.find((p) => p.id === id)?.name ?? 'your choice');
   }
   const saved = rulable && answer.saveAsRule !== false;
   return {

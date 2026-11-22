@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { AccountsSection } from '@/components/home/accounts-section';
 import { HeroSkeleton } from '@/components/home/hero-skeleton';
 import { InstallCard } from '@/components/home/install-card';
+import { OnboardingCard } from '@/components/home/onboarding-card';
 import { QuestionsSection } from '@/components/home/questions-section';
 import { SafeToSpendHero } from '@/components/home/safe-to-spend-hero';
 import { SectionSkeleton } from '@/components/home/section-skeleton';
@@ -28,13 +29,19 @@ export default function HomePage() {
         </Suspense>
       </div>
       {/* One stack only: second on phones, a sticky column beside everything on desktop. */}
-      <aside aria-label="Questions" className="lg:col-start-2 lg:row-span-4 lg:row-start-1">
+      <aside aria-label="Questions" className="lg:col-start-2 lg:row-span-5 lg:row-start-1">
         <div className="lg:sticky lg:top-10">
           <Suspense fallback={QUESTIONS_FALLBACK}>
             <QuestionsSection />
           </Suspense>
         </div>
       </aside>
+      {/* After the questions on phones (daily work first); beside them, under the hero, on desktop. */}
+      <div className="empty:hidden lg:col-start-1">
+        <Suspense fallback={null}>
+          <OnboardingCard />
+        </Suspense>
+      </div>
       <div className="lg:col-start-1">
         <Suspense fallback={ACCOUNTS_FALLBACK}>
           <AccountsSection />

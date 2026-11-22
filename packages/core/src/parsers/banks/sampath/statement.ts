@@ -19,7 +19,7 @@
 import { read, utils } from 'xlsx';
 // @deno-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import type { WorkBook } from 'xlsx';
-import { isCurrency } from '../../../money.ts';
+import { exponent, isCurrency } from '../../../money.ts';
 import type { Currency, Minor, ParsedStatement, StatementParseResult, StatementRow } from '../../../types.ts';
 import { tryParseAmount } from '../../shared/amount.ts';
 import { parseCsv } from '../../shared/csv.ts';
@@ -163,7 +163,39 @@ function dateOf(cell: Cell | undefined, date1904: boolean): string | null {
   return parseStatementDate(text(cell));
 }
 
+/** How far a numeric cell may sit from a value with the currency's decimals (binary float noise). */
+const NUMERIC_CELL_TOLERANCE = { numerator: 1n, denominator: 1_000_000n }; // 1e-6
+
+/**
+ * A numeric cell is a binary double, so 12,345.67 can arrive as 12345.670000000002. Its shortest
+ * decimal form is rounded (half up, in BigInt on the digits: no float arithmetic on the amount) to
+ * the currency's decimals and accepted only within 1e-6. Exponent forms (1e21, 1e-7) and anything
+ * farther off fail safe (null: a bad row).
+ */
+function numericCellAmount(value: number, currency: Currency): Minor | null {
+  const printed = String(value);
+  const exact = tryParseAmount(printed, currency);
+  if (exact !== null) return exact;
+  const parts = /^(?<sign>-?)(?<int>\d+)\.(?<frac>\d+)$/u.exec(printed)?.groups;
+  if (!parts || !isCurrency(currency)) return null;
+  const { sign = '', int = '0', frac = '' } = parts;
+  const decimals = exponent(currency);
+  if (frac.length <= decimals) return null;
+  const digits = BigInt(`${int}${frac}`);
+  const scale = 10n ** BigInt(frac.length);
+  const step = 10n ** BigInt(frac.length - decimals);
+  const remainder = digits % step;
+  const up = remainder * 2n >= step;
+  const minor = digits / step + (up ? 1n : 0n);
+  const off = up ? step - remainder : remainder;
+  // off / scale <= 1e-6  <=>  off * denominator <= numerator * scale
+  if (off * NUMERIC_CELL_TOLERANCE.denominator > NUMERIC_CELL_TOLERANCE.numerator * scale) return null;
+  const signed = Number(sign === '-' ? -minor : minor);
+  return Number.isSafeInteger(signed) ? signed : null;
+}
+
 function amountOf(cell: Cell | undefined, currency: Currency): Minor | null {
+  if (typeof cell === 'number') return numericCellAmount(cell, currency);
   const t = text(cell);
   return t === '' ? null : tryParseAmount(t, currency);
 }

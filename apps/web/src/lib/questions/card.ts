@@ -24,7 +24,7 @@ export const PICKER_TAB_LABEL: Record<PickerTab, string> = {
   income: 'Income',
   person: 'Person',
   transfer: 'Transfer',
-  void: 'Not real',
+  void: 'Didn’t happen',
 };
 
 /** What the rule will match on, for the "remember" label. */

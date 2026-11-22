@@ -5,11 +5,13 @@
  * Order of checks, cheapest and least revealing first:
  *   1. method, bearer shape (no DB)              -> 405 / 401
  *   2. content type, body <= 4 KB, field limits  -> 415 / 413 / 400
- *   3. OTP -> 202 dropped. Nothing is stored, logged or even looked up: the OTP never reaches the DB.
- *   4. device token lookup (sha256)              -> 401 (unknown and revoked look identical)
- *   5. rate limit: 30 audited calls/min/device   -> 429 (audited once per window)
- *   6. received_at within [now - 7 days, now + 10 min]  -> 400 (audited)
- *   7. ingest.ingestSms inside audited('ingest.sms'); the response says only accepted/duplicate/dropped.
+ *   3. device token lookup (sha256)              -> 401 (unknown and revoked look identical)
+ *   4. rate limit: an atomic per-device, per-minute counter, bumped before the call
+ *                                                -> 429 (audited once per window)
+ *   5. inside audited('ingest.sms'), so every call is audited against a real device, never with the text:
+ *      a. OTP -> 202 dropped. The text never reaches the use-case or the database.
+ *      b. received_at within [now - 7 days, now + 10 min]  -> 400
+ *      c. ingest.ingestSms; the response says only accepted/duplicate/dropped.
  */
 import { isOtp } from '@nett/core/parsers/index.ts';
 import type { IngestSmsInput, IngestSmsResult } from '../contracts.ts';
@@ -81,26 +83,43 @@ export function receivedAtProblem(receivedAt: string, now: Date): string | null 
   return null;
 }
 
-/**
- * Calls this device made in the last minute (audited calls), and whether it was already told 429.
- * Uses the database clock, the same clock that stamps audit_log.at.
- */
-async function recentCalls(sql: Sql, actor: Actor): Promise<{ calls: number; limited: boolean }> {
-  return withUser(
-    sql,
-    actor,
-    async ({ tx }) => {
-      const rows = await tx<{ calls: number; limited: boolean }[]>`
-        select count(*)::integer as calls,
-               coalesce(bool_or(detail->>'error' = 'rate_limited'), false) as limited
-        from nett.audit_log
-        where owner_id = ${actor.userId} and actor_type = 'device' and actor_id = ${actor.id ?? ''}
-          and action = 'ingest.sms' and at > now() - interval '1 minute'`;
-      return one(rows);
-    },
-    { readOnly: true },
-  );
+const MINUTE_MS = 60_000;
+/** Counter rows older than this are deleted as the device's next call comes in. */
+const RATE_ROWS_KEPT_MS = 10 * MINUTE_MS;
+
+/** The minute bucket a call falls in. */
+export function rateMinute(now: Date): Date {
+  return new Date(Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS);
 }
+
+/**
+ * Counts this call against the device's current minute and returns its position in that minute
+ * (1 for the first call). One `insert … on conflict do update … returning` statement: concurrent
+ * calls serialise on the row, so each gets a distinct number and a burst cannot pass the limit.
+ */
+async function countCall(sql: Sql, actor: Actor, deviceId: string, now: Date): Promise<number> {
+  const minute = rateMinute(now);
+  return withUser(sql, actor, async ({ tx }) => {
+    await tx`
+      delete from nett.ingest_rate
+      where device_id = ${deviceId} and minute < ${new Date(minute.getTime() - RATE_ROWS_KEPT_MS)}`;
+    const row = one(
+      await tx<{ calls: number }[]>`
+        insert into nett.ingest_rate (device_id, minute) values (${deviceId}, ${minute})
+        on conflict (device_id, minute) do update set calls = nett.ingest_rate.calls + 1
+        returning calls`,
+    );
+    return row.calls;
+  });
+}
+
+/** What the audit row records about the result: never ids or ledger data, never the text. */
+function resultAudit(result: IngestSmsResult): Record<string, unknown> {
+  const outcome = result.detail?.outcome;
+  return outcome === undefined ? { result: result.status } : { result: result.status, outcome };
+}
+
+const OTP_DROPPED: IngestSmsResult = { status: 'dropped', detail: { outcome: 'otp' } };
 
 const ERROR_RESPONSES: Record<NettErrorCode, (error: NettError) => Response> = {
   invalid_input: (error) => BAD_REQUEST(error.message),
@@ -147,8 +166,6 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
 
     const body = await readBody(req);
     if (body instanceof Response) return body;
-    // Before any DB work: an OTP is never stored, logged or looked up.
-    if (isOtp(body.text)) return json({ status: 'dropped' }, 202);
 
     const device = await resolveDeviceToken(deps.sql, token);
     if (device === null) return UNAUTHORIZED();
@@ -161,10 +178,10 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
     };
     const detail = { sender: body.sender, via: 'shortcut' };
 
-    const { calls, limited } = await recentCalls(deps.sql, actor);
-    if (calls >= INGEST_LIMITS.perDevicePerMinute) {
+    const calls = await countCall(deps.sql, actor, device.deviceId, now);
+    if (calls > INGEST_LIMITS.perDevicePerMinute) {
       // One audit row per window: repeated 429s must not become an unbounded write path.
-      if (!limited) {
+      if (calls === INGEST_LIMITS.perDevicePerMinute + 1) {
         await audit(deps.sql, actor, {
           action: 'ingest.sms',
           outcome: 'denied',
@@ -184,8 +201,11 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
           detail,
           target: (r: IngestSmsResult) =>
             r.detail?.originalId === undefined ? undefined : { type: 'original', id: r.detail.originalId },
+          resultDetail: resultAudit,
         },
         async (ctx) => {
+          // An OTP is dropped here, audited as such: the text never reaches the use-case or the DB.
+          if (isOtp(body.text)) return OTP_DROPPED;
           const problem = receivedAtProblem(body.receivedAt, now);
           if (problem !== null) throw new NettError('invalid_input', problem);
           return ingest(ctx, {
