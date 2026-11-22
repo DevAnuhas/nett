@@ -1,0 +1,93 @@
+'use client';
+import { useCallback, useEffect, useRef } from 'react';
+import type { QuestionCard as QuestionCardData } from '@nett/server/contracts.ts';
+import { EmptyState } from '@/components/nett/empty-state';
+import type { PickerData } from '@/lib/data/types';
+import { useQuestionKeys } from '@/lib/questions/use-question-keys';
+import { useQuestionStack } from '@/lib/questions/use-question-stack';
+import { StackCard } from './stack-card';
+import { StackFooter } from './stack-footer';
+import { StackHeader } from './stack-header';
+import { SomethingElseSheet } from './something-else-sheet';
+import type { CustomAnswer } from './something-else-sheet';
+
+interface QuestionStackProps {
+  questions: QuestionCardData[];
+  picker: PickerData | null;
+  /** 'home': one card with the next ones peeking. 'page': navigation, swipe and keyboard shortcuts. */
+  variant: 'home' | 'page';
+}
+
+export function QuestionStack({ questions, picker, variant }: QuestionStackProps) {
+  const stack = useQuestionStack(questions);
+  const { current, visible, position, handleCommand, go, skip, cashCount: handleCashCount } = stack;
+  const page = variant === 'page';
+  const container = useRef<HTMLDivElement>(null);
+  const focusNext = useRef(false);
+
+  useQuestionKeys(page && stack.pickerFor === null && current !== null, stack.optionCount, handleCommand);
+
+  useEffect(() => {
+    if (!focusNext.current || current === null) return;
+    focusNext.current = false;
+    document.querySelector<HTMLElement>(`[id="question-${current.id}"]`)?.focus();
+  }, [current]);
+
+  const rememberFocus = useCallback(() => {
+    focusNext.current = container.current?.contains(document.activeElement) === true;
+  }, []);
+  const handleChoose = useCallback(
+    (optionId: string) => {
+      rememberFocus();
+      stack.choose(optionId);
+    },
+    [rememberFocus, stack],
+  );
+  const handleSomethingElse = useCallback(() => {
+    if (current !== null) stack.setPickerFor(current);
+  }, [current, stack]);
+  const handlePickerOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) stack.setPickerFor(null);
+    },
+    [stack],
+  );
+  const handleCustom = useCallback(
+    (custom: CustomAnswer, saveAsRule: boolean, label: string) => {
+      stack.answerCustom({ custom, saveAsRule }, label);
+    },
+    [stack],
+  );
+
+  if (current === null) {
+    return (
+      <EmptyState title="All answered" tone="done">
+        Nothing left to ask. New questions appear here when an SMS or a statement needs you.
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div ref={container} className="flex flex-col gap-4">
+      {page ? <StackHeader position={position} total={visible.length} onGo={go} /> : null}
+      <StackCard
+        question={current}
+        depth={visible.length}
+        selectedIndex={stack.selectedIndex}
+        armedOptionId={stack.armedOptionId}
+        interactive={page}
+        onGo={go}
+        onChoose={handleChoose}
+        onSomethingElse={handleSomethingElse}
+        onCashCount={handleCashCount}
+      />
+      <StackFooter variant={variant} position={position} total={visible.length} onSkip={skip} />
+      <SomethingElseSheet
+        question={stack.pickerFor}
+        picker={picker}
+        onOpenChange={handlePickerOpenChange}
+        onAnswer={handleCustom}
+      />
+    </div>
+  );
+}
