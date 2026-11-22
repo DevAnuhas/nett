@@ -418,7 +418,13 @@ describe('people, income, refunds, wallets, templates', () => {
       {
         context: context({
           incomeProfiles: [
-            { accountId: 'inc-salary', name: 'Salary', payerPattern: 'SAMPLE EMPLOYER', expectedMinor: null },
+            {
+              accountId: 'inc-salary',
+              name: 'Salary',
+              payerPattern: 'SAMPLE EMPLOYER',
+              expectedMinor: null,
+              expectedDay: null,
+            },
           ],
         }),
       },
@@ -580,5 +586,104 @@ describe('people, income, refunds, wallets, templates', () => {
       [BANK, -85_000],
       ['role:uncategorised', 85_000],
     ]);
+  });
+});
+
+/** A person whose payee alias is their name in capitals, owing nothing. */
+function aliasedPerson(id: string, name: string) {
+  return { id, name, payeePatterns: [name.toUpperCase()], owedMinor: 0 };
+}
+
+/** Plans one row of money in; its lines and the question's options as [label, action type]. */
+function asked(desc: string, amount: number, over: Partial<ImportPlanInput> = {}) {
+  const plan = run(
+    [{ date: '2026-11-10', desc, amount, cls: { kind: 'transfer', counterparty: desc } }],
+    over,
+  );
+  const draft = plan.created[0]?.questions[0]?.draft;
+  return {
+    lines: lines(plan.created[0]?.draft),
+    options: draft?.options.map((o) => [o.label, o.action.type]),
+  };
+}
+
+describe('money in nobody could file: the question guesses (§6.1)', () => {
+  it('guesses a sale for a one-off large credit, never Salary (the demo car sale)', () => {
+    expect(asked('SAMPLE AUTO TRADERS', 185_000_000)).toStrictEqual({
+      lines: [
+        [BANK, 185_000_000],
+        ['role:unidentified', -185_000_000],
+      ],
+      options: [
+        ['Sold something (not income)', 'asset_sale'],
+        ['Other income', 'income'],
+        ['Transfer from Sampath', 'transfer'],
+        ['Salary', 'income'],
+        ['Something else', 'something_else'],
+      ],
+    });
+  });
+
+  it('guesses Other income for an ordinary unknown credit, a sale still on offer', () => {
+    expect(asked('SAMPLE TRADERS', 2_500_000).options?.slice(0, 2)).toStrictEqual([
+      ['Other income', 'income'],
+      ['Sold something (not income)', 'asset_sale'],
+    ]);
+  });
+
+  it('guesses the income sources whose payer pattern the description names when it names two', () => {
+    const profile = { payerPattern: 'SAMPLE EMPLOYER', expectedMinor: null, expectedDay: null };
+    const both = asked('SAMPLE EMPLOYER SAMPLE CLIENT', 185_000_000, {
+      context: context({
+        incomeProfiles: [
+          { ...profile, accountId: 'inc-salary', name: 'Salary' },
+          { ...profile, accountId: 'inc-fees', name: 'Consulting', payerPattern: 'SAMPLE CLIENT' },
+        ],
+      }),
+    });
+    expect(both.options?.slice(0, 3)).toStrictEqual([
+      ['Salary', 'income'],
+      ['Consulting', 'income'],
+      ['Sold something (not income)', 'asset_sale'],
+    ]);
+  });
+
+  it('guesses the own places a description names when it names two (no pairing on a guess)', () => {
+    const wallet = {
+      id: 'w-sample',
+      name: 'Sample wallet',
+      kind: 'wallet' as const,
+      aliases: [{ kind: 'payee_pattern' as const, value: 'SAMPLE WALLET' }],
+    };
+    const ctx = context();
+    const both = asked('TRANSFER 100000000001 SAMPLE WALLET', 2_500_000, {
+      context: context({ ownPlaces: [...ctx.ownPlaces, wallet] }),
+    });
+    expect(both.options?.slice(0, 3)).toStrictEqual([
+      ['Transfer from Sampath', 'transfer'],
+      ['Transfer from Sample wallet', 'transfer'],
+      ['Other income', 'income'],
+    ]);
+  });
+
+  it('guesses the people a description names by alias when it names two (settles neither)', () => {
+    const both = asked('AMA PERERA NIMAL FERNANDO', 2_500_000, {
+      context: context({
+        people: [aliasedPerson('p-ama', 'Ama Perera'), aliasedPerson('p-nimal', 'Nimal Fernando')],
+      }),
+    });
+    expect(both).toMatchObject({
+      lines: [
+        [BANK, 2_500_000],
+        ['role:unidentified', -2_500_000],
+      ],
+      options: [
+        ['Ama Perera paid me back', 'person'],
+        ['Nimal Fernando paid me back', 'person'],
+        ['Other income', 'income'],
+        ['Sold something (not income)', 'asset_sale'],
+        ['Something else', 'something_else'],
+      ],
+    });
   });
 });

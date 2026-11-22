@@ -4,11 +4,12 @@
  */
 import { movement } from '../ledger/drafts.ts';
 import type { Counter, DraftMeta, MoneyLeg } from '../ledger/drafts.ts';
-import type { Choice, OptionPool } from '../questions/index.ts';
+import type { Choice, MoneyInSignals, OptionPool } from '../questions/index.ts';
 import type { ClassifyingAction } from '../rules/classify.ts';
+import { daysBetween } from '../ledger/dates.ts';
 import { textKey } from '../rules/text.ts';
 import type { Currency, Minor, PlaceRef, TxnDraft, TxnKind } from '../types.ts';
-import type { IncomeProfileRef, OwnPlaceRef, PersonRef } from './types.ts';
+import type { IncomeProfileRef, OwnPlaceRef, PersonRef, PlanContext } from './types.ts';
 
 export const byId = (accountId: string): PlaceRef => ({ by: 'id', accountId });
 
@@ -128,17 +129,17 @@ function containsTokens(haystack: string, needle: string): boolean {
 const MIN_ACCOUNT_DIGITS = 6;
 
 /**
- * The single other own place a description names: an account number alias (>= 6 digits) appearing
- * in the description's digits, or a payee_pattern alias as whole words. Null when none or several.
+ * Every other own place a description names: an account number alias (>= 6 digits) appearing in
+ * the description's digits, or a payee_pattern alias as whole words.
  */
-export function ownPlaceNamedIn(
+export function ownPlacesNamedIn(
   description: string,
   places: readonly OwnPlaceRef[],
   excludeId: string | null,
-): OwnPlaceRef | null {
+): OwnPlaceRef[] {
   const key = textKey(description);
   const digits = description.replaceAll(/\D+/gu, ' ');
-  const hits = places.filter(
+  return places.filter(
     (p) =>
       p.id !== excludeId &&
       p.aliases.some((a) => {
@@ -149,18 +150,51 @@ export function ownPlaceNamedIn(
         return a.kind === 'payee_pattern' && containsTokens(key, textKey(a.value));
       }),
   );
+}
+
+/** The single other own place a description names (see ownPlacesNamedIn). Null when none or several. */
+export function ownPlaceNamedIn(
+  description: string,
+  places: readonly OwnPlaceRef[],
+  excludeId: string | null,
+): OwnPlaceRef | null {
+  const hits = ownPlacesNamedIn(description, places, excludeId);
   return hits.length === 1 ? (hits[0] ?? null) : null;
 }
 
-/** The single person whose payee_pattern alias appears in the description (whole words). */
-export function personNamedIn(description: string, people: readonly PersonRef[]): PersonRef | null {
+/** Every person whose payee_pattern alias appears in the description (whole words). */
+export function peopleNamedIn(description: string, people: readonly PersonRef[]): PersonRef[] {
   const key = textKey(description);
-  const hits = people.filter((p) => p.payeePatterns.some((pat) => containsTokens(key, textKey(pat))));
+  return people.filter((p) => p.payeePatterns.some((pat) => containsTokens(key, textKey(pat))));
+}
+
+/** The single person whose payee_pattern alias appears in the description. Null when none or several. */
+export function personNamedIn(description: string, people: readonly PersonRef[]): PersonRef | null {
+  const hits = peopleNamedIn(description, people);
   return hits.length === 1 ? (hits[0] ?? null) : null;
 }
 
 /** Income tolerance around the expected amount (planning uses the same ±15 %). */
 export const INCOME_TOLERANCE_PERCENT = 15;
+/** "Near the expected day": within this many days of the nearest expected payday. */
+export const INCOME_DAY_WINDOW_DAYS = 5;
+
+function payerNamedIn(key: string, profile: IncomeProfileRef): boolean {
+  return profile.payerPattern !== null && containsTokens(key, textKey(profile.payerPattern));
+}
+
+function nearExpectedAmount(amount: Minor, profile: IncomeProfileRef): boolean {
+  const expected = profile.expectedMinor;
+  return (
+    expected !== null &&
+    expected > 0 &&
+    Math.abs(amount - expected) * 100 <= INCOME_TOLERANCE_PERCENT * expected
+  );
+}
+
+function byClosestAmount(amount: Minor): (a: IncomeProfileRef, b: IncomeProfileRef) => number {
+  return (a, b) => Math.abs(amount - (a.expectedMinor ?? 0)) - Math.abs(amount - (b.expectedMinor ?? 0));
+}
 
 /**
  * Income source for a credit: the payer pattern in the description wins; otherwise the single
@@ -172,19 +206,67 @@ export function incomeFor(
   profiles: readonly IncomeProfileRef[],
 ): IncomeProfileRef | null {
   const key = textKey(description);
-  const byPayer = profiles.filter(
-    (p) => p.payerPattern !== null && containsTokens(key, textKey(p.payerPattern)),
-  );
+  const byPayer = profiles.filter((p) => payerNamedIn(key, p));
   if (byPayer.length === 1) return byPayer[0] ?? null;
+  return profiles.filter((p) => nearExpectedAmount(amount, p)).toSorted(byClosestAmount(amount))[0] ?? null;
+}
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * Days from `date` to the nearest expected payday: `expectedDay` of the previous, same or next
+ * month, clamped to short months (31 → 28 Feb).
+ */
+export function daysFromPayday(date: string, expectedDay: number): number {
+  const month0 = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+  return Math.min(
+    ...[month0 - 1, month0, month0 + 1].map((index) => {
+      const year = Math.floor(index / 12);
+      const month = index - year * 12 + 1;
+      const day = Math.min(expectedDay, daysInMonth(year, month));
+      const payday = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return Math.abs(daysBetween(date, payday));
+    }),
+  );
+}
+
+/**
+ * Income profiles a credit looks like, best first: payer pattern in the description, then expected
+ * amount within ±15 % on a day within ±5 days of the expected day (any day when none is set).
+ */
+export function incomeProfilesMatching(
+  credit: { description: string; amount: Minor; date: string },
+  profiles: readonly IncomeProfileRef[],
+): IncomeProfileRef[] {
+  const key = textKey(credit.description);
+  const byPayer = profiles.filter((p) => payerNamedIn(key, p));
   const byAmount = profiles
     .filter(
       (p) =>
-        p.expectedMinor !== null &&
-        p.expectedMinor > 0 &&
-        Math.abs(amount - p.expectedMinor) * 100 <= INCOME_TOLERANCE_PERCENT * p.expectedMinor,
+        nearExpectedAmount(credit.amount, p) &&
+        (p.expectedDay === null || daysFromPayday(credit.date, p.expectedDay) <= INCOME_DAY_WINDOW_DAYS),
     )
-    .toSorted(
-      (a, b) => Math.abs(amount - (a.expectedMinor ?? 0)) - Math.abs(amount - (b.expectedMinor ?? 0)),
-    );
-  return byAmount[0] ?? null;
+    .toSorted(byClosestAmount(credit.amount));
+  return [...new Set([...byPayer, ...byAmount])];
+}
+
+/**
+ * What an unidentified credit's description says that the planner could not act on by itself: own
+ * places and people it names by alias (several of them), income profiles it looks like. The
+ * money-in question ranks its best guess from these (questions/money-in.ts).
+ */
+export function moneyInSignals(
+  ctx: Pick<PlanContext, 'ownPlaces' | 'people' | 'incomeProfiles'>,
+  credit: { description: string; amount: Minor; date: string; placeId: string | null },
+): MoneyInSignals {
+  return {
+    ownPlaces: ownPlacesNamedIn(credit.description, ctx.ownPlaces, credit.placeId),
+    people: peopleNamedIn(credit.description, ctx.people),
+    incomeSources: incomeProfilesMatching(credit, ctx.incomeProfiles).map((p) => ({
+      id: p.accountId,
+      name: p.name,
+    })),
+  };
 }

@@ -4,7 +4,7 @@ import { categorizeQuestion, feePatternQuestion, transferOrSpendQuestion } from 
 import { classify, CONFIDENCE } from '../rules/classify.ts';
 import type { ClassifyingAction } from '../rules/classify.ts';
 import type { PlaceRef } from '../types.ts';
-import { byId, choiceFor, classifiedDraft, incomeFor } from './actions.ts';
+import { byId, choiceFor, classifiedDraft, incomeFor, moneyInSignals } from './actions.ts';
 import { foldedFee } from './fees.ts';
 import { declinesRetriedBy, findJoin, findPair, localAmount, smsDate, smsMeta } from './sms-kit.ts';
 import type { ActionableSms, SmsPlan, SmsPlanInput } from './sms-types.ts';
@@ -276,6 +276,9 @@ export function planTransferish(input: SmsPlanInput, place: PlaceInfo, sms: Cred
     },
     pool: ctx.pool,
     placeId: place.id,
+    ...(incoming
+      ? { moneyIn: moneyInSignals(ctx, { description, amount: local.minor, date, placeId: place.id }) }
+      : {}),
   });
   return plan(draft, [{ draft: question }]);
 }

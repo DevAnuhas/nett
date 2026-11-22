@@ -1,5 +1,5 @@
 /** Inputs and the plan of one SMS (ARCHITECTURE.md §5.1). */
-import type { Named } from '../questions/drafts.ts';
+import type { Named } from '../questions/choices.ts';
 import type { Currency, Minor, Money, ParsedSms, RatePpm } from '../types.ts';
 import type {
   ClearingLine,

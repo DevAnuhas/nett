@@ -6,7 +6,7 @@ import { NettError } from '../errors.ts';
 import type { Places } from './places.ts';
 import { contextString, contextStrings } from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
-import { loadSnapshot, reclassify } from './reclassify.ts';
+import { loadSnapshot, reclassify, recordAssetSale } from './reclassify.ts';
 import type { TxnSnapshot } from './reclassify.ts';
 import { applySetupAction } from './answer-extras.ts';
 import type { ApplyResult } from './answer-extras.ts';
@@ -71,6 +71,11 @@ export async function applyAction(
       if (action.reason === 'duplicate' && duplicateOf !== null) {
         await insertLinks(ctx, [{ kind: 'duplicate_of', from: txn.id, to: duplicateOf }]);
       }
+      return { transactionId: txn.id };
+    }
+    case 'asset_sale': {
+      const txn = await subject(ctx, places, q);
+      await recordAssetSale(ctx, places, txn);
       return { transactionId: txn.id };
     }
     case 'keep': {
