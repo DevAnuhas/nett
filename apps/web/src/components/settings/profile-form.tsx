@@ -8,6 +8,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { updateProfileAction } from '@/lib/actions/settings';
 import { profilePatch, PROFILE_HOURS, PROFILE_WEEKDAYS } from '@/lib/settings/profile';
+import { useFormSubmit } from '@/lib/use-form-submit';
 
 /** Your name, time zone and when nett speaks up. */
 export function ProfileForm({ profile }: { profile: ProfileView }) {
@@ -29,8 +30,9 @@ export function ProfileForm({ profile }: { profile: ProfileView }) {
       else toast(result.error.title, { description: result.error.message });
     });
   }, []);
+  const submit = useFormSubmit(handleSave);
   return (
-    <form action={handleSave} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+    <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <Field>
         <FieldLabel htmlFor="profile-name">Your name</FieldLabel>
         <Input
