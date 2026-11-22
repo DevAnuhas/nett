@@ -8,6 +8,7 @@
  * statements, then the scenario's own answers to the questions Nett raised (saved as rules, so
  * repeats resolve themselves). Questions the scenario leaves open stay in the demo's queue.
  */
+import { addDays, localToIso } from '@nett/core/parsers/shared/dates.ts';
 import type { QuestionAnswer } from '@nett/core/types.ts';
 import type { AccountSummary, CreateAccountInput, QuestionCard, SetPlanInput } from '../contracts.ts';
 import { withUser } from '../db.ts';
@@ -50,7 +51,20 @@ export interface DemoAnswer {
   answer: ScenarioAnswer;
 }
 
+/** Where the scenario sits in time (it is generated to end yesterday). */
+export interface DemoStoryDates {
+  /** First and last day of the story, owner-local YYYY-MM-DD. */
+  firstDay: string;
+  lastDay: string;
+  /** Days the story moved from its fixed dates (the plan's own dates move by the same). */
+  offsetDays: number;
+  timeZone: string;
+  /** The last salary credit in the story (YYYY-MM-DD), if any. */
+  lastPayday: string | null;
+}
+
 export interface DemoScenario {
+  story: DemoStoryDates;
   /** Bank SMS in the order the phone received them. */
   sms: DemoSms[];
   /** Statement exports in the order the user would import them. */
@@ -64,6 +78,8 @@ export interface DemoSeedSummary {
   sms: Record<string, number>;
   imports: Record<string, number>;
   answered: number;
+  /** Questions whose true answer Nett cannot record (e.g. an asset sale): dismissed, not left misleading. */
+  dismissed: number;
   open: number;
 }
 
@@ -104,7 +120,15 @@ export const DEMO_PLACES: readonly CreateAccountInput[] = [
   })),
 ];
 
-const MAX_ANSWER_ROUNDS = 200;
+const MAX_ANSWER_ROUNDS = 20;
+
+/**
+ * The question the demo leaves for the visitor: the latest purchase at this merchant. Its earlier
+ * purchases are answered without saving a rule, so the open one is recent and Nett's best guess
+ * for it (an unknown merchant's first category, Groceries) is the right answer; answering it in
+ * the demo saves the rule. Every other question gets the scenario's answer.
+ */
+export const DEMO_LEAVE_LATEST_OPEN = 'SAMPLE MARKET';
 
 /** Places the demo user "has" (not categories): what the seed summary counts. */
 const OWN_PLACE_KINDS = new Set(['bank', 'credit_card', 'cash', 'wallet', 'investment', 'person', 'income']);
@@ -121,8 +145,18 @@ function placeId(places: readonly AccountSummary[], name: string): string {
   return place.id;
 }
 
+/** A date of the fixed story (the plan was written against it) moved onto the scenario's calendar. */
+function storyDate(story: DemoStoryDates, fixed: string): string {
+  return story.offsetDays === 0 ? fixed : addDays(fixed, story.offsetDays);
+}
+
+/** Expected payday for the salary profile: the story's last payday (capped at 28: every month has it). */
+function paydayOfMonth(story: DemoStoryDates): number | null {
+  return story.lastPayday === null ? null : Math.min(Number(story.lastPayday.slice(8, 10)), 28);
+}
+
 /** The plan, investments and goals of the demo, given the ids of its places. */
-export function demoPlan(places: readonly AccountSummary[]): SetPlanInput[] {
+export function demoPlan(places: readonly AccountSummary[], story: DemoStoryDates): SetPlanInput[] {
   const combank = placeId(places, 'ComBank savings');
   const sampath = placeId(places, 'Sampath savings');
   return [
@@ -132,7 +166,7 @@ export function demoPlan(places: readonly AccountSummary[]): SetPlanInput[] {
       isSalary: true,
       payerPattern: 'ACME HOLDINGS',
       expectedMinor: 26_500_000,
-      expectedDay: 25,
+      expectedDay: paydayOfMonth(story),
     },
     { section: 'savings', mode: 'percent', value: 1500, fromAccountId: combank, toAccountId: sampath },
     { section: 'reserved', amountMinor: 4_000_000 },
@@ -165,8 +199,8 @@ export function demoPlan(places: readonly AccountSummary[]): SetPlanInput[] {
         name: 'ComBank fixed deposit',
         principalMinor: 100_000_000,
         rateBps: 950,
-        startDate: '2026-10-06',
-        maturityDate: '2027-04-06',
+        startDate: storyDate(story, '2026-10-06'),
+        maturityDate: storyDate(story, '2027-04-06'),
         reminderDays: 7,
       },
     },
@@ -180,7 +214,7 @@ export function demoPlan(places: readonly AccountSummary[]): SetPlanInput[] {
         quantityMilli: 10_000,
         depositBps: 2000,
         fundingAccountIds: [sampath],
-        targetDate: '2028-12-31',
+        targetDate: storyDate(story, '2028-12-31'),
       },
     },
   ];
@@ -267,33 +301,81 @@ export function answerFor(question: QuestionCard, answers: readonly DemoAnswer[]
   return matchAnswer(question, answers)?.plan ?? null;
 }
 
-/** What every seed step needs: where, as whom, when, and with which use-cases. */
+/** Owner-local wall-clock time on a story day, as an instant. */
+export function storyInstant(story: DemoStoryDates, date: string, time: string): Date {
+  const [year = 0, month = 0, day = 0] = date.split('-').map(Number);
+  const [hour = 0, minute = 0] = time.split(':').map(Number);
+  return new Date(localToIso({ year, month, day, hour, minute, second: 0 }, story.timeZone));
+}
+
+/** Yesterday in `timeZone` at `now`: the day the regenerated demo ends on. */
+export function demoLastDay(now: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+    .formatToParts(now)
+    .filter((p) => p.type !== 'literal')
+    .map((p) => p.value);
+  return addDays(parts.join('-'), -1);
+}
+
+/** Cash in hand at the end of the story: the ATM withdrawals less a little untracked spending. */
+const CASH_COUNTED_MINOR = 2_635_000;
+
+/** Where the seed writes, as whom, with which use-cases, and the story's clock. */
 interface Seeder {
   sql: Sql;
   userId: string;
-  now: Date;
   uc: DemoUseCases;
+  story: DemoStoryDates;
 }
 
-async function step<T>(seeder: Seeder, fn: (ctx: Ctx, uc: DemoUseCases) => Promise<T>): Promise<T> {
-  return withUser(seeder.sql, seedActor(seeder.userId), async (ctx) => fn(ctx, seeder.uc), {
-    now: seeder.now,
-  });
+/**
+ * One step as the seed actor with an explicit request clock. Everything the seed records happens
+ * at a moment inside the story, never at seeding time, so nothing lands "today".
+ */
+async function step<T>(
+  seeder: Seeder,
+  now: Date,
+  fn: (ctx: Ctx, uc: DemoUseCases) => Promise<T>,
+): Promise<T> {
+  return withUser(seeder.sql, seedActor(seeder.userId), async (ctx) => fn(ctx, seeder.uc), { now });
+}
+
+/** The first morning of the story: the user sets up places and the plan. */
+function setupTime(seeder: Seeder): Date {
+  return storyInstant(seeder.story, seeder.story.firstDay, '08:00');
+}
+
+/** The last evening of the story: statements imported, questions answered, cash counted. */
+function eveningTime(seeder: Seeder): Date {
+  return storyInstant(seeder.story, seeder.story.lastDay, '21:00');
 }
 
 async function seedPlaces(seeder: Seeder): Promise<AccountSummary[]> {
-  await step(seeder, async (ctx, uc) => {
+  const at = setupTime(seeder);
+  await step(seeder, at, async (ctx, uc) => {
     for (const place of DEMO_PLACES) {
       // oxlint-disable-next-line no-await-in-loop -- places are created in a stable order
       await uc.createAccount(ctx, place);
     }
   });
-  await step(seeder, async (ctx, uc) => {
+  await step(seeder, at, async (ctx, uc) => {
     const places = await uc.listAccounts(ctx);
-    for (const input of demoPlan(places)) {
+    for (const input of demoPlan(places, seeder.story)) {
       // oxlint-disable-next-line no-await-in-loop -- sections depend on earlier ones (holdings before prices)
       await uc.setPlan(ctx, input);
     }
+  });
+  return step(seeder, at, async (ctx, uc) => uc.listAccounts(ctx));
+}
+
+/** The money-market price the user last looked up, and the goal it funds (end of the story). */
+async function seedInvestments(seeder: Seeder): Promise<void> {
+  await step(seeder, eveningTime(seeder), async (ctx, uc) => {
     const holdings = await uc.getHoldings(ctx);
     const mmf = holdings.find((h) => h.name === 'Sample Capital MMF');
     if (mmf === undefined) throw new Error('demo seed: MMF holding missing');
@@ -301,7 +383,7 @@ async function seedPlaces(seeder: Seeder): Promise<AccountSummary[]> {
       section: 'holding_price',
       holdingId: mmf.id,
       priceMicro: 35_900_000,
-      asOf: '2026-11-28',
+      asOf: storyDate(seeder.story, '2026-11-28'),
       source: 'manual',
     });
     await uc.setPlan(ctx, {
@@ -314,76 +396,116 @@ async function seedPlaces(seeder: Seeder): Promise<AccountSummary[]> {
       },
     });
   });
-  return step(seeder, async (ctx, uc) => uc.listAccounts(ctx));
 }
 
-async function seedMoney(
-  seeder: Seeder,
-  scenario: DemoScenario,
-): Promise<Pick<DemoSeedSummary, 'sms' | 'imports'>> {
+/** SMS arrive one at a time, each at the moment the phone received it. */
+async function seedSms(seeder: Seeder, scenario: DemoScenario): Promise<Record<string, number>> {
   const sms: Record<string, number> = {};
   for (const message of scenario.sms) {
+    const received = new Date(Date.parse(message.receivedAt) + 60_000);
     // oxlint-disable-next-line no-await-in-loop -- SMS arrive one at a time, in order
-    const result = await step(seeder, async (ctx, uc) => uc.ingestSms(ctx, { ...message, via: 'seed' }));
+    const result = await step(seeder, received, async (ctx, uc) =>
+      uc.ingestSms(ctx, { ...message, via: 'seed' }),
+    );
     const key = result.detail?.outcome ?? result.status;
     sms[key] = (sms[key] ?? 0) + 1;
   }
+  return sms;
+}
+
+async function seedStatements(seeder: Seeder, scenario: DemoScenario): Promise<Record<string, number>> {
   const imports: Record<string, number> = {};
   for (const file of scenario.statements) {
     // oxlint-disable-next-line no-await-in-loop -- statements are imported in order
-    const result = await step(seeder, async (ctx, uc) => uc.importStatement(ctx, { ...file, via: 'seed' }));
+    const result = await step(seeder, eveningTime(seeder), async (ctx, uc) =>
+      uc.importStatement(ctx, { ...file, via: 'seed' }),
+    );
     imports[result.status] = (imports[result.status] ?? 0) + 1;
   }
-  return { sms, imports };
+  return imports;
+}
+
+/** What the seed does with an open question: answer it, dismiss it, or leave it for the visitor. */
+type Decision = { kind: 'answer'; answer: QuestionAnswer } | { kind: 'dismiss' } | { kind: 'leave' };
+
+function decide(question: QuestionCard, scenario: DemoScenario, places: readonly AccountSummary[]): Decision {
+  const match = matchAnswer(question, scenario.answers);
+  if (match === null) return { kind: 'leave' };
+  const mapped = toQuestionAnswer(match.plan.answer, places);
+  if (mapped === null) return { kind: 'dismiss' };
+  if (match.plan.name.toUpperCase() !== DEMO_LEAVE_LATEST_OPEN) {
+    return { kind: 'answer', answer: { ...mapped, saveAsRule: match.saveAsRule } };
+  }
+  const latest = scenario.answers
+    .filter((a) => a.name.toUpperCase() === DEMO_LEAVE_LATEST_OPEN)
+    .map((a) => a.date)
+    .toSorted()
+    .at(-1);
+  return match.plan.date === latest
+    ? { kind: 'leave' }
+    : { kind: 'answer', answer: { ...mapped, saveAsRule: false } };
 }
 
 /**
  * Applies the scenario's answers one question at a time: each saved rule can auto-resolve other
- * open questions, so the queue is read again after every answer. Returns [answered, still open].
+ * open questions, so the queue is read again after every answer. A question whose true answer
+ * Nett cannot record is dismissed rather than left open behind a wrong best guess.
  */
 async function applyAnswers(
   seeder: Seeder,
   scenario: DemoScenario,
   places: AccountSummary[],
-): Promise<[number, number]> {
+): Promise<{ answered: number; dismissed: number; open: number }> {
+  const at = eveningTime(seeder);
   const tried = new Set<string>();
-  let answered = 0;
+  const done = { answered: 0, dismissed: 0 };
   for (let round = 0; round < MAX_ANSWER_ROUNDS; round += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- each round depends on the answers before it
-    const queue = await step(seeder, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
-    const next = queue.find((q) => !tried.has(q.id) && matchAnswer(q, scenario.answers) !== null);
-    if (next === undefined) return [answered, queue.length];
-    tried.add(next.id);
-    const match = matchAnswer(next, scenario.answers);
-    const mapped = match === null ? null : toQuestionAnswer(match.plan.answer, places);
-    if (match === null || mapped === null) continue;
-    const answer: QuestionAnswer = { ...mapped, saveAsRule: match.saveAsRule };
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- see above
-      await step(seeder, async (ctx, uc) => uc.answerQuestion(ctx, { questionId: next.id, answer }));
-      answered += 1;
-    } catch {
-      // Resolved meanwhile (a rule from an earlier answer): that is what rules are for.
+    // oxlint-disable-next-line no-await-in-loop -- each page depends on the answers before it
+    const queue = await step(seeder, at, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
+    const batch = queue.filter((q) => !tried.has(q.id) && decide(q, scenario, places).kind !== 'leave');
+    if (batch.length === 0) return { ...done, open: queue.length };
+    for (const question of batch) {
+      tried.add(question.id);
+      const decision = decide(question, scenario, places);
+      try {
+        if (decision.kind === 'answer') {
+          // oxlint-disable-next-line no-await-in-loop -- one answer at a time: each may save a rule
+          await step(seeder, at, async (ctx, uc) =>
+            uc.answerQuestion(ctx, { questionId: question.id, answer: decision.answer }),
+          );
+          done.answered += 1;
+        } else if (decision.kind === 'dismiss') {
+          // oxlint-disable-next-line no-await-in-loop -- see above
+          await step(seeder, at, async (ctx, uc) => uc.dismissQuestion(ctx, question.id));
+          done.dismissed += 1;
+        }
+      } catch {
+        // Resolved meanwhile by a rule an earlier answer saved: that is what rules are for.
+      }
     }
   }
-  const left = await step(seeder, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
-  return [answered, left.length];
+  const left = await step(seeder, at, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
+  return { ...done, open: left.length };
 }
 
-/** Loads the scenario into an empty demo workspace. */
+/** Loads the scenario into an empty demo workspace, every step at its moment in the story. */
 export async function seedDemoWorkspace(
   sql: Sql,
   userId: string,
   scenario: DemoScenario,
-  opts: { now?: Date; useCases?: DemoUseCases } = {},
+  opts: { useCases?: DemoUseCases } = {},
 ): Promise<DemoSeedSummary> {
-  const seeder: Seeder = { sql, userId, now: opts.now ?? new Date(), uc: opts.useCases ?? DEMO_USE_CASES };
+  const seeder: Seeder = { sql, userId, uc: opts.useCases ?? DEMO_USE_CASES, story: scenario.story };
   const places = await seedPlaces(seeder);
-  const money = await seedMoney(seeder, scenario);
-  const [answered, open] = await applyAnswers(seeder, scenario, places);
-  await step(seeder, async (ctx, uc) => uc.recordCashCount(ctx, { countedMinor: 1_250_000 }));
+  const sms = await seedSms(seeder, scenario);
+  const imports = await seedStatements(seeder, scenario);
+  await seedInvestments(seeder);
+  const questions = await applyAnswers(seeder, scenario, places);
+  await step(seeder, eveningTime(seeder), async (ctx, uc) =>
+    uc.recordCashCount(ctx, { countedMinor: CASH_COUNTED_MINOR }),
+  );
   const own = places.filter((p) => p.systemRole === null && OWN_PLACE_KINDS.has(p.kind));
-  return { places: own.length, ...money, answered, open };
+  return { places: own.length, sms, imports, ...questions };
 }
 
 /** Wipes the demo workspace (refused unless it is one) and loads the scenario again. */
@@ -391,7 +513,7 @@ export async function resetDemoWorkspace(
   sql: Sql,
   userId: string,
   scenario: DemoScenario,
-  opts: { now?: Date; useCases?: DemoUseCases } = {},
+  opts: { useCases?: DemoUseCases } = {},
 ): Promise<DemoSeedSummary> {
   await wipeDemoOwner(sql, userId);
   return seedDemoWorkspace(sql, userId, scenario, opts);

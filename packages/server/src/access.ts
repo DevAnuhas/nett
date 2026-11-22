@@ -405,16 +405,68 @@ function parseUrl(value: string): URL | null {
   }
 }
 
+/** Subscriptions one user may hold (enforced atomically by nett.claim_push_subscription). */
+export const MAX_PUSH_SUBSCRIPTIONS = 10;
+
+/**
+ * The push services browsers subscribe with. The dispatcher POSTs to the endpoint from the server,
+ * so anything else (internal hosts, arbitrary sites) is refused. `exact` hosts match as written;
+ * `suffix` hosts match any subdomain on a label boundary.
+ */
+export const PUSH_SERVICE_HOSTS = {
+  exact: ['fcm.googleapis.com'], // Chrome, Edge (Chromium), Android
+  suffix: [
+    'push.services.mozilla.com', // Firefox (autopush)
+    'push.apple.com', // Safari, iOS home screen apps
+    'notify.windows.com', // Windows WNS
+  ],
+} as const;
+
+/** True for an https URL on a known push service host, default port, no credentials. */
+export function isPushServiceEndpoint(url: URL): boolean {
+  if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '') {
+    return false;
+  }
+  const host = url.hostname;
+  return (
+    PUSH_SERVICE_HOSTS.exact.some((h) => host === h) ||
+    PUSH_SERVICE_HOSTS.suffix.some((h) => host.endsWith(`.${h}`))
+  );
+}
+
 function requirePushEndpoint(value: unknown): string {
   if (typeof value !== 'string' || value.length > 1000) {
     throw new NettError('invalid_input', 'invalid push endpoint');
   }
   const url = parseUrl(value);
   if (url === null) throw new NettError('invalid_input', 'invalid push endpoint');
-  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') {
-    throw new NettError('invalid_input', 'push endpoint must be an https URL');
+  if (!isPushServiceEndpoint(url)) {
+    throw new NettError('invalid_input', 'push endpoint must be a browser push service');
   }
   return value;
+}
+
+/** Postgres SQLSTATE of a failed statement, if any. */
+function sqlState(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const code: unknown = Reflect.get(error, 'code');
+  return typeof code === 'string' ? code : null;
+}
+
+/** The claim function's refusals as NettErrors; anything else unchanged. */
+function pushClaimError(error: unknown): unknown {
+  if (error instanceof NettError) return error;
+  const state = sqlState(error);
+  if (state === '42501') {
+    return new NettError('permission_denied', 'Notifications are not available in this workspace.');
+  }
+  if (state === '54000') {
+    return new NettError(
+      'conflict',
+      `Notifications are on for ${MAX_PUSH_SUBSCRIPTIONS} devices already. Turn them off on one you no longer use.`,
+    );
+  }
+  return error;
 }
 
 function requireKey(value: unknown, what: string, min: number, max: number): string {
@@ -424,7 +476,10 @@ function requireKey(value: unknown, what: string, min: number, max: number): str
   return value;
 }
 
-/** Saves (or takes over, when another user of this browser had it) a push subscription. */
+/**
+ * Saves (or takes over, when another user of this browser had it) a push subscription. Only known
+ * push services, at most MAX_PUSH_SUBSCRIPTIONS per user, never for the shared demo workspace.
+ */
 export async function savePushSubscription(
   ctx: Ctx,
   sub: { endpoint: string; p256dh: string; auth: string; userAgent?: string },
@@ -433,7 +488,11 @@ export async function savePushSubscription(
   const p256dh = requireKey(sub.p256dh, 'key', 16, 200);
   const auth = requireKey(sub.auth, 'auth secret', 8, 100);
   const userAgent = sub.userAgent === undefined ? null : sub.userAgent.slice(0, 300);
-  await ctx.tx`select nett.claim_push_subscription(${endpoint}, ${p256dh}, ${auth}, ${userAgent})`;
+  try {
+    await ctx.tx`select nett.claim_push_subscription(${endpoint}, ${p256dh}, ${auth}, ${userAgent})`;
+  } catch (error) {
+    throw pushClaimError(error);
+  }
 }
 
 /** Idempotent; only ever touches the caller's own subscription (RLS). */
