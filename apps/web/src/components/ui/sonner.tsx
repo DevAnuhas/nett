@@ -23,7 +23,7 @@ const TOAST_OPTIONS: ToasterProps['toastOptions'] = {
     title: 'font-medium! text-base!',
     description: 'text-background/70! text-sm!',
     actionButton:
-      'bg-transparent! text-mint! font-semibold! text-base! h-10! px-3! rounded-md! hover:bg-background/10! dark:text-positive!',
+      'bg-transparent! text-inverse-accent! font-semibold! text-base! h-10! px-3! rounded-md! hover:bg-background/10!',
     cancelButton: 'bg-transparent! text-background/70! h-10! px-3!',
     closeButton: 'bg-foreground! text-background! border-background/20!',
   },

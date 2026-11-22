@@ -3,7 +3,7 @@ import { useCallback, useId, useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { QuestionCard } from '@nett/server/contracts.ts';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented, SegmentedItem } from '@/components/nett/segmented';
 import type { PickerData, PlaceOption } from '@/lib/data/types';
 import type { CustomAnswer, PickerAnswer } from '@/lib/questions/answers';
 import { PICKER_TAB_LABEL, pickerTabs, ruleSubject } from '@/lib/questions/card';
@@ -81,20 +81,13 @@ export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }:
       description={question?.prompt}
     >
       <div className="flex flex-col gap-4">
-        <ToggleGroup
-          type="single"
-          value={activeTab}
-          onValueChange={handleTab}
-          aria-label="File it as"
-          spacing={0}
-          className="w-full rounded-md bg-muted p-0.5"
-        >
+        <Segmented label="File it as" value={activeTab} onValueChange={handleTab}>
           {tabs.map((t) => (
-            <ToggleGroupItem key={t} value={t} className="flex-auto px-2.5">
+            <SegmentedItem key={t} value={t} className="px-2.5">
               {PICKER_TAB_LABEL[t]}
-            </ToggleGroupItem>
+            </SegmentedItem>
           ))}
-        </ToggleGroup>
+        </Segmented>
         {activeTab === 'void' ? (
           <VoidPicker onVoid={handleVoid} />
         ) : (
