@@ -93,7 +93,7 @@ export const pickerData: PickerData = {
     { id: ACCOUNT_IDS.combank, name: 'ComBank Everyday' },
     { id: ACCOUNT_IDS.sampath, name: 'Sampath Savings' },
     { id: ACCOUNT_IDS.card, name: 'ComBank Credit Card' },
-    { id: ACCOUNT_IDS.cash, name: 'Cash' },
+    { id: ACCOUNT_IDS.cash, name: 'Cash', systemRole: 'cash_wallet' },
   ],
 };
 
