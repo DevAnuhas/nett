@@ -198,7 +198,10 @@ async function addAliases(ctx: Ctx, place: PlaceRow, aliases: readonly Alias[]):
   const taken = await ctx.tx<{ account_id: string; name: string; kind: Alias['kind']; value: string }[]>`
     select al.account_id, a.name, al.kind, al.value
     from nett.account_aliases al join nett.accounts a on a.id = al.account_id
-    join unnest(${kinds}::text[], ${values}::text[]) as w(kind, value) on w.kind = al.kind and w.value = al.value`;
+    join unnest(${kinds}::text[], ${values}::text[]) as w(kind, value) on w.kind = al.kind and w.value = al.value
+    -- Card endings / account numbers are unique per bank (two banks can share 4 digits); payee
+    -- patterns are unique per owner. Mirrors index account_aliases_scope_uq.
+    where al.kind = 'payee_pattern' or coalesce(a.bank_code, '') = coalesce(${place.bankCode}::text, '')`;
   const elsewhere = taken.find((t) => t.account_id !== place.id);
   if (elsewhere) {
     throw new NettError(
