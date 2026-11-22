@@ -189,24 +189,41 @@ describe('spendableBalance', () => {
   it('adds spendable money places and subtracts what is owed on cards', () => {
     expect(
       spendableBalance([
-        { kind: 'bank', isSpendable: true, balanceMinor: 10_000_000 },
-        { kind: 'bank', isSpendable: false, balanceMinor: 50_000_000 },
-        { kind: 'cash', isSpendable: true, balanceMinor: 500_000 },
-        { kind: 'wallet', isSpendable: true, balanceMinor: 0 },
-        { kind: 'credit_card', isSpendable: false, balanceMinor: -2_500_000 },
-        { kind: 'credit_card', isSpendable: true, balanceMinor: 100_000 },
-        { kind: 'investment', isSpendable: true, balanceMinor: 99_000_000 },
-        { kind: 'person', isSpendable: true, balanceMinor: 99_000_000 },
+        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 10_000_000 },
+        { kind: 'bank', isSpendable: false, balanceKnown: true, balanceMinor: 50_000_000 },
+        { kind: 'cash', isSpendable: true, balanceKnown: true, balanceMinor: 500_000 },
+        { kind: 'wallet', isSpendable: true, balanceKnown: true, balanceMinor: 0 },
+        { kind: 'credit_card', isSpendable: false, balanceKnown: true, balanceMinor: -2_500_000 },
+        { kind: 'credit_card', isSpendable: true, balanceKnown: true, balanceMinor: 100_000 },
+        { kind: 'investment', isSpendable: true, balanceKnown: true, balanceMinor: 99_000_000 },
+        { kind: 'person', isSpendable: true, balanceKnown: true, balanceMinor: 99_000_000 },
       ]),
     ).toBe(10_000_000 + 500_000 - 2_500_000);
   });
   it('can go negative when cards owe more than the accounts hold', () => {
     expect(
       spendableBalance([
-        { kind: 'bank', isSpendable: true, balanceMinor: 100 },
-        { kind: 'credit_card', isSpendable: false, balanceMinor: -300 },
+        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 100 },
+        { kind: 'credit_card', isSpendable: false, balanceKnown: true, balanceMinor: -300 },
       ]),
     ).toBe(-200);
+  });
+  it('leaves out a money place whose balance is not known (SMS movement only), however large', () => {
+    expect(
+      spendableBalance([
+        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 6_000_000 },
+        { kind: 'bank', isSpendable: true, balanceKnown: false, balanceMinor: 20_854_976 },
+        { kind: 'bank', isSpendable: true, balanceKnown: false, balanceMinor: -5_297_749 },
+      ]),
+    ).toBe(6_000_000);
+  });
+  it('still subtracts what a card owes even when the card has no statement yet', () => {
+    expect(
+      spendableBalance([
+        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 6_000_000 },
+        { kind: 'credit_card', isSpendable: false, balanceKnown: false, balanceMinor: -1_000_000 },
+      ]),
+    ).toBe(5_000_000);
   });
 });
 
