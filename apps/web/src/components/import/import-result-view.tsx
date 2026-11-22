@@ -4,6 +4,7 @@ import { loadImport } from '@/lib/data/imports';
 import { getViewer } from '@/lib/data/viewer';
 import { FailedResult } from './failed-result';
 import { HeldResult } from './held-result';
+import { ImportNotFound } from './import-not-found';
 import { ReconciledResult } from './reconciled-result';
 
 interface ImportResultViewProps {
@@ -14,7 +15,9 @@ interface ImportResultViewProps {
 export async function ImportResultView({ params, searchParams }: ImportResultViewProps) {
   const [{ id }, query, viewer] = await Promise.all([params, searchParams, getViewer()]);
   const loaded = await loadImport(id);
-  if (!loaded.ok) return <ErrorState error={loaded.error} />;
+  if (!loaded.ok) {
+    return loaded.error.code === 'not_found' ? <ImportNotFound /> : <ErrorState error={loaded.error} />;
+  }
   const result = loaded.data;
   return (
     <div className="flex flex-col gap-6">
