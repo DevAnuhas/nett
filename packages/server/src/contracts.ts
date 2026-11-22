@@ -684,6 +684,14 @@ export interface AuditEntryView {
   outcome: 'ok' | 'denied' | 'error';
 }
 
+/** The four onboarding steps, one flag each. */
+export interface SetupSteps {
+  accountsDone: boolean;
+  shortcutDone: boolean;
+  firstImportDone: boolean;
+  agentDone: boolean;
+}
+
 export interface ProfileView {
   userId: string;
   email: string | null;
@@ -693,13 +701,12 @@ export interface ProfileView {
   pushThresholdMajor: number;
   digestHour: number;
   cashCheckWeekday: number;
-  onboarding: {
-    accountsDone: boolean;
-    shortcutDone: boolean;
-    firstImportDone: boolean;
-    agentDone: boolean;
-    dismissed: boolean;
-  };
+  /**
+   * Setup steps. The four flags: the owner continued past the step or its thing exists (D-034),
+   * for progress and check marks. `continued`: only the steps left with Continue, which is where
+   * /onboarding resumes, so adding a second account does not jump ahead.
+   */
+  onboarding: SetupSteps & { dismissed: boolean; continued: SetupSteps };
   isDemo: boolean;
 }
 
