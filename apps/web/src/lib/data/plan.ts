@@ -15,9 +15,9 @@ export async function loadPlan(): Promise<Loaded<PlanView>> {
   return load({
     name: 'plan.get',
     real: async (ctx) => planning.getPlan(ctx),
-    fixture: async () => {
+    fixture: async (scenario) => {
       const f = await import('@/dev/fixtures');
-      return f.plan;
+      return scenario === 'empty' ? f.planEmpty : f.plan;
     },
   });
 }

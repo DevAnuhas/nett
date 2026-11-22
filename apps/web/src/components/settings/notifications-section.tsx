@@ -51,6 +51,8 @@ export function NotificationsSection() {
           checked={state === 'on'}
           onCheckedChange={handleChange}
           disabled={!available || pending}
+          // A 44 px hit area around the 18 px track (S13), the same way small buttons get theirs.
+          className="relative mt-0.5 before:absolute before:-inset-[13px] before:content-['']"
         />
       </div>
     </section>

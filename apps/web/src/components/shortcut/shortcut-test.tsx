@@ -6,6 +6,7 @@ import { deviceStatusAction } from '@/lib/actions/device-status';
 import { testCheckCopy } from '@/lib/shortcut/test-check-copy';
 import { useTestCheck } from '@/lib/shortcut/use-test-check';
 import { cn } from '@/lib/utils';
+import { useHydrated } from '@/lib/use-hydrated';
 
 interface ShortcutTestProps {
   device: { id: string; name: string } | null;
@@ -19,6 +20,7 @@ const LIST = 'flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground m
  * The title line is one persistent <output>, so each change of state is announced.
  */
 export function ShortcutTest({ device, timeZone }: ShortcutTestProps) {
+  const hydrated = useHydrated();
   const { state, listen } = useTestCheck(device?.id ?? null, deviceStatusAction);
   if (device === null) {
     return <p className="text-sm text-muted-foreground">Add a device in step 1 first.</p>;
@@ -55,7 +57,7 @@ export function ShortcutTest({ device, timeZone }: ShortcutTestProps) {
         </ul>
       )}
       {copy.action === null ? null : (
-        <Button onClick={listen} className="self-start">
+        <Button onClick={listen} disabled={!hydrated} aria-busy={!hydrated} className="self-start">
           <Radio aria-hidden="true" />
           {copy.action}
         </Button>

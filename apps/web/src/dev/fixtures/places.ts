@@ -32,6 +32,7 @@ export const accounts: AccountSummary[] = [
       verifiedBalance: lkr('44,530.50'),
       pendingCount: 3,
       estimatedSince: '2026-12-01',
+      balanceKnown: true,
     },
   }),
   account({
@@ -46,6 +47,7 @@ export const accounts: AccountSummary[] = [
       verifiedBalance: lkr('99,850.00'),
       pendingCount: 0,
       estimatedSince: null,
+      balanceKnown: true,
     },
   }),
   account({
@@ -61,6 +63,8 @@ export const accounts: AccountSummary[] = [
       verifiedBalance: null,
       pendingCount: 2,
       estimatedSince: '2026-11-24',
+      // Known only from SMS (UX review B1): its figure is movement since 24 Nov, not a balance.
+      balanceKnown: false,
     },
   }),
   account({

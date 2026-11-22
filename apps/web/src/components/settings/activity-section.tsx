@@ -1,6 +1,7 @@
 import type { AuditEntryView } from '@nett/server/contracts.ts';
 import { SectionHeader } from '@/components/nett/section-header';
 import { formatShortDate, formatTime } from '@/lib/format/dates';
+import { activityLabel } from '@/lib/settings/activity-labels';
 import { cn } from '@/lib/utils';
 
 const ACTOR: Record<AuditEntryView['actorType'], string> = {
@@ -34,11 +35,15 @@ export function ActivitySection({
             {entries.map((e) => (
               <li key={e.id} className="flex items-baseline justify-between gap-3 px-4 py-3">
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-medium">{e.action}</span>
+                  <span className="font-medium text-pretty">{activityLabel(e.action) ?? e.action}</span>
                   <span className="text-sm text-subtle">
                     {ACTOR[e.actorType]}
                     {e.actorLabel === null ? '' : `: ${e.actorLabel}`}
                   </span>
+                  {/* The raw action stays: precise, searchable, and what agents and support see. */}
+                  {activityLabel(e.action) === null ? null : (
+                    <span className="truncate text-xs text-subtle">{e.action}</span>
+                  )}
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
                   <span className="nett-amount text-sm text-muted-foreground">

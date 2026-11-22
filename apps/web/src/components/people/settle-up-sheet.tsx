@@ -36,7 +36,7 @@ export function SettleUpSheet({ personId, name, standing, accounts }: SettleUpSh
   const close = useCallback(() => {
     setOpen(false);
   }, []);
-  const { settle, pending } = useSettle(close);
+  const { settle, pending, ready } = useSettle(close);
   const handleRecord = useCallback(() => {
     if (minor === null || minor <= 0 || accountId === null) return;
     settle({ personId, name, direction, accountId, amount: { minor, currency: standing.amount.currency } });
@@ -44,7 +44,7 @@ export function SettleUpSheet({ personId, name, standing, accounts }: SettleUpSh
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={handleOpen}>
+      <Button variant="outline" size="sm" onClick={handleOpen} disabled={!ready} aria-busy={!ready}>
         Settle up with {name}
       </Button>
       <ResponsiveSheet

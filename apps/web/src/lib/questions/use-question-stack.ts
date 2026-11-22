@@ -1,43 +1,23 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import type { QuestionCard } from '@nett/server/contracts.ts';
 import { answerQuestionAction, undoRuleAction } from '@/lib/actions/questions';
-import { answerFeedback, cashCountLabel, undoFeedback } from './answer-feedback';
-import type { AnswerFeedback } from './answer-feedback';
+import {
+  answerFeedback,
+  cashCountLabel,
+  showAnswerToast,
+  showProblemToast,
+  showUndoToast,
+} from './answer-feedback';
+import { useAnsweredQuestions } from './answered';
 import type { AnswerPayload } from './answers';
 import type { QuestionKeyCommand } from './keys';
 import { isCashCount, isDestructive, splitOptions, tappableChoices } from './options';
-import { currentId, linkMissed, openedStack, stackReducer, visibleIds } from './stack';
+import { currentId, linkMissed, openedStack, questionIds, stackReducer, visibleIds } from './stack';
 import type { StackAction } from './stack';
 
 const ARM_TIMEOUT_MS = 5000;
-
-function toastAction(
-  feedback: AnswerFeedback,
-  onUndo: (ruleId: string) => void,
-  onView: (transactionId: string) => void,
-): { label: string; onClick: () => void } | undefined {
-  const { undoRuleId, viewTransactionId } = feedback;
-  if (undoRuleId !== undefined) {
-    return {
-      label: 'Undo',
-      onClick: () => {
-        onUndo(undoRuleId);
-      },
-    };
-  }
-  if (viewTransactionId !== undefined) {
-    return {
-      label: 'View',
-      onClick: () => {
-        onView(viewTransactionId);
-      },
-    };
-  }
-  return undefined;
-}
 
 function selectionFor(
   question: QuestionCard | null,
@@ -53,14 +33,27 @@ function bestIndex(question: QuestionCard): number {
   return Math.max(0, index);
 }
 
+/** Undo the rule an answer just saved (the toast's Undo). */
+function useUndoRule(): (ruleId: string) => void {
+  const [, startTransition] = useTransition();
+  return useCallback((ruleId: string) => {
+    startTransition(async () => {
+      const result = await undoRuleAction(ruleId);
+      if (result.ok) showUndoToast(result.data.revertedTransactionIds.length);
+      else showProblemToast(result.error);
+    });
+  }, []);
+}
+
 /**
  * State and actions for a question stack: optimistic answers over the server queue, selection,
  * the confirm-twice rule for voiding, skip/navigation, toasts with Undo or View.
  */
 export function useQuestionStack(questions: readonly QuestionCard[], focusId: string | null = null) {
   const router = useRouter();
+  const answered = useAnsweredQuestions();
   const [, startTransition] = useTransition();
-  const ids = useMemo(() => questions.map((q) => q.id), [questions]);
+  const ids = useMemo(() => questionIds(questions), [questions]);
   // A link is honoured once, when the stack opens (a new link remounts the stack via its key).
   const [state, setState] = useState(() => openedStack(ids, focusId));
   const [missedLink, setMissedLink] = useState(() => linkMissed(ids, focusId));
@@ -80,41 +73,38 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   const selectedIndex = selectionFor(current, selection);
   const armedOptionId = current !== null && armed?.id === current.id ? armed.optionId : null;
 
-  const undoRule = useCallback((ruleId: string) => {
-    startTransition(async () => {
-      const result = await undoRuleAction(ruleId);
-      if (result.ok) toast(undoFeedback(result.data.revertedTransactionIds.length));
-      else toast(result.error.title, { description: result.error.message });
-    });
-  }, []);
+  const undoRule = useUndoRule();
 
   const submit = useCallback(
     (question: QuestionCard, payload: AnswerPayload, label: string) => {
       setMissedLink(false);
       dispatch({ type: 'answer', id: question.id });
+      answered.hide([question.id]);
       setArmed(null);
       startTransition(async () => {
         const result = await answerQuestionAction({ questionId: question.id, ...payload });
         if (!result.ok) {
-          if (result.error.code === 'conflict') dispatch({ type: 'settled', id: question.id });
-          else dispatch({ type: 'restore', id: question.id });
-          toast(result.error.title, { description: result.error.message });
+          // Answered elsewhere: it stays gone. Any other failure brings it (and the badge) back.
+          if (result.error.code === 'conflict') {
+            dispatch({ type: 'settled', id: question.id });
+          } else {
+            dispatch({ type: 'restore', id: question.id });
+            answered.restore(question.id);
+          }
+          showProblemToast(result.error);
           return;
         }
         dispatch({ type: 'settled', id: question.id });
         if (result.data.autoResolvedQuestionIds.length > 0) {
           dispatch({ type: 'hideMany', ids: result.data.autoResolvedQuestionIds });
+          answered.hide(result.data.autoResolvedQuestionIds);
         }
-        const feedback = answerFeedback(result.data, label);
-        toast(feedback.message, {
-          description: feedback.description,
-          action: toastAction(feedback, undoRule, (id) => {
-            router.push(`/timeline?t=${id}`);
-          }),
+        showAnswerToast(answerFeedback(result.data, label), undoRule, (id) => {
+          router.push(`/timeline?t=${id}`);
         });
       });
     },
-    [dispatch, router, undoRule],
+    [answered, dispatch, router, undoRule],
   );
 
   const choose = useCallback(

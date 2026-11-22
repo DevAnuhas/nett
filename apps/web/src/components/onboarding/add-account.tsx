@@ -51,10 +51,16 @@ export function AddAccount({ banks }: { banks: readonly { value: string; label: 
     [kind],
   );
 
-  const submit = useFormSubmit(handleSave);
+  const { onSubmit: submit, ready } = useFormSubmit(handleSave);
   if (!open) {
     return (
-      <Button variant="outline" onClick={handleOpen} className="self-start">
+      <Button
+        variant="outline"
+        onClick={handleOpen}
+        disabled={!ready}
+        aria-busy={!ready}
+        className="self-start"
+      >
         <Plus aria-hidden="true" />
         Add account
       </Button>
@@ -70,7 +76,7 @@ export function AddAccount({ banks }: { banks: readonly { value: string; label: 
           {problem}
         </p>
       )}
-      <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
+      <Button type="submit" disabled={pending || !ready} aria-busy={pending || !ready} className="self-start">
         Save account
       </Button>
     </form>

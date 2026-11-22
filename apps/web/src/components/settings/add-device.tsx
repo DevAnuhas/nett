@@ -42,10 +42,16 @@ export function AddDevice({ onCreated, setupLink = true }: AddDeviceProps) {
     [onCreated],
   );
 
-  const submit = useFormSubmit(handleCreate);
+  const { onSubmit: submit, ready } = useFormSubmit(handleCreate);
   if (!open) {
     return (
-      <Button onClick={handleOpen} variant="outline" className="self-start">
+      <Button
+        onClick={handleOpen}
+        variant="outline"
+        disabled={!ready}
+        aria-busy={!ready}
+        className="self-start"
+      >
         <Smartphone aria-hidden="true" />
         Add device
       </Button>
@@ -73,7 +79,7 @@ export function AddDevice({ onCreated, setupLink = true }: AddDeviceProps) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <TextField id="device-name" name="deviceName" label="Device name" placeholder="iPhone 15" required />
-      <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
+      <Button type="submit" disabled={pending || !ready} aria-busy={pending || !ready} className="self-start">
         Create device token
       </Button>
     </form>

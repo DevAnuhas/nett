@@ -8,9 +8,11 @@ import { Button } from '@/components/ui/button';
 import { recordCashCountAction } from '@/lib/actions/entries';
 import { CashCountForm } from './cash-count-form';
 import { CashCountOutcome } from './cash-count-outcome';
+import { useHydrated } from '@/lib/use-hydrated';
 
 /** "Count cash" on the Cash account: count the wallet, see expected vs counted vs gap. */
 export function CountCash({ accountId }: { accountId: string }) {
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<CashCountResult | null>(null);
   const [pending, startTransition] = useTransition();
@@ -33,7 +35,13 @@ export function CountCash({ accountId }: { accountId: string }) {
   );
   return (
     <>
-      <Button variant="outline" onClick={handleOpen} className="self-start">
+      <Button
+        variant="outline"
+        onClick={handleOpen}
+        disabled={!hydrated}
+        aria-busy={!hydrated}
+        className="self-start"
+      >
         <Wallet aria-hidden="true" />
         Count cash
       </Button>
