@@ -15,23 +15,24 @@ describe('routeAnswerInput', () => {
     ).toMatchObject({ kind: 'answer' });
   });
 
-  it('routes "Sold something" to the asset-sale adapter while the schema does not know it', () => {
+  it('routes "Sold something" through the same schema as every other answer', () => {
     expect(
       routeAnswerInput({ questionId: Q, custom: { type: 'asset_sale' }, saveAsRule: false }),
     ).toStrictEqual({
-      kind: 'asset_sale',
-      questionId: Q,
+      kind: 'answer',
+      input: { questionId: Q, custom: { type: 'asset_sale' }, saveAsRule: false },
     });
   });
 
-  it('refuses a malformed asset sale instead of guessing', () => {
+  it('refuses a malformed asset sale and never carries unknown fields through', () => {
     expect(routeAnswerInput({ questionId: 'nope', custom: { type: 'asset_sale' } }).kind).toBe('invalid');
-    expect(routeAnswerInput({ questionId: Q, custom: { type: 'asset_sale', extra: 1 } }).kind).toBe(
-      'invalid',
-    );
     expect(routeAnswerInput({ questionId: Q, optionId: 'a', custom: { type: 'asset_sale' } }).kind).toBe(
       'invalid',
     );
+    expect(routeAnswerInput({ questionId: Q, custom: { type: 'asset_sale', extra: 1 } })).toStrictEqual({
+      kind: 'answer',
+      input: { questionId: Q, custom: { type: 'asset_sale' } },
+    });
   });
 
   it('refuses anything else', () => {
