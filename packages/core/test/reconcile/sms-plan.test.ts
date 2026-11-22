@@ -247,7 +247,7 @@ describe('credits and transfers out', () => {
     });
   });
 
-  it('recognises income, then a person who owes exactly this amount', () => {
+  it('recognises income by its expected amount', () => {
     const salary = created(
       planSms(
         smsInput(credit, {
@@ -263,17 +263,49 @@ describe('credits and transfers out', () => {
       [BANK, 500_000],
       ['inc-salary', -500_000],
     ]);
-    const settle = created(
+  });
+
+  it('never settles a person on an exact amount: they are the best guess of the question (D-025)', () => {
+    const kamal = { id: 'p-kamal', name: 'Kamal Silva' };
+    const plan = created(
       planSms(
         smsInput(credit, {
           context: context({
-            people: [{ id: 'p-kamal', name: 'Kamal', payeePatterns: [], owedMinor: 500_000 }],
+            people: [{ ...kamal, payeePatterns: [], owedMinor: 500_000 }],
+            pool: { ...context().pool, people: [{ ...kamal, owesMeMinor: 500_000 }] },
           }),
         }),
       ),
     );
-    expect(settle.txn.draft.kind).toBe('settlement');
-    expect(lines(settle.txn.draft)[1]).toStrictEqual(['p-kamal', -500_000]);
+    expect(lines(plan.txn.draft)).toStrictEqual([
+      [BANK, 500_000],
+      ['role:unidentified', -500_000],
+    ]);
+    expect(plan.txn.questions[0]?.draft.options[0]).toMatchObject({
+      label: 'Kamal Silva paid me back',
+      action: { type: 'person', personId: 'p-kamal' },
+    });
+  });
+
+  it('offers both people when two owe exactly this amount', () => {
+    const plan = created(
+      planSms(
+        smsInput(credit, {
+          context: context({
+            pool: {
+              ...context().pool,
+              people: [
+                { id: 'p-ama', name: 'Ama Perera', owesMeMinor: 500_000 },
+                { id: 'p-nimal', name: 'Nimal Fernando', owesMeMinor: 500_000 },
+                { id: 'p-kamal', name: 'Kamal Silva', owesMeMinor: 0 },
+              ],
+            },
+          }),
+        }),
+      ),
+    );
+    const labels = plan.txn.questions[0]?.draft.options.map((o) => o.label);
+    expect(labels?.slice(0, 2)).toStrictEqual(['Ama Perera paid me back', 'Nimal Fernando paid me back']);
   });
 
   it('otherwise parks money in on Unidentified and asks', () => {

@@ -1,5 +1,5 @@
 /** The review use-cases' implementation (review.ts keeps the pinned signatures thin). */
-import type { Money, QuestionDraft } from '@nett/core/types.ts';
+import type { Money } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { maybeOne } from '../db.ts';
 import type { QuestionCard } from '../contracts.ts';
@@ -8,8 +8,6 @@ import { cashBalance } from './cash.ts';
 import { currencyOf, loadPlaces, loadProfile } from './places.ts';
 import type { PlaceRow, Places, Profile } from './places.ts';
 import { loadQuestionRow, QUESTION_COLUMNS, questionCards } from './question-rows.ts';
-import { persistQuestion } from './questions.ts';
-import { isUuid } from './rows.ts';
 import { flagNeverPosted, holdingReminders } from './sweep.ts';
 
 async function setup(ctx: Ctx): Promise<{ places: Places; profile: Profile }> {
@@ -57,35 +55,11 @@ async function cashExpected(ctx: Ctx, cash: PlaceRow): Promise<Money> {
   return { minor: await cashBalance(ctx, cash.id, currency), currency };
 }
 
-/** Persists a question; a transaction id from the caller is read through RLS first (not_found, never an FK error). */
-async function raise(ctx: Ctx, draft: QuestionDraft, transactionId: string | null = null): Promise<string> {
-  const subject = transactionId ?? (draft.subject?.kind === 'existing' ? draft.subject.transactionId : null);
-  if (subject !== null) {
-    const found = isUuid(subject)
-      ? await ctx.tx<{ id: string }[]>`select id from nett.transactions where id = ${subject}`
-      : [];
-    if (found.length === 0) throw new NettError('not_found', 'transaction not found');
-  }
-  return persistQuestion(ctx, draft, { transactionId });
-}
-
 async function sweep(ctx: Ctx): Promise<{ flagged: number }> {
   const profile = await loadProfile(ctx);
   const flagged = await flagNeverPosted(ctx, profile);
   await holdingReminders(ctx, profile);
   return { flagged };
-}
-
-/** Closes open questions with this dedupe key (planning's savings question, etc.). */
-async function resolveByKey(
-  ctx: Ctx,
-  dedupeKey: string,
-  status: 'auto_resolved' | 'dismissed',
-): Promise<number> {
-  const rows = await ctx.tx<{ id: string }[]>`
-    update nett.questions set status = ${status}, answered_at = ${ctx.now}
-    where dedupe_key = ${dedupeKey} and status = 'open' returning id`;
-  return rows.length;
 }
 
 export const review = {
@@ -95,7 +69,5 @@ export const review = {
   dismiss,
   questionByKey,
   cashExpected,
-  raise,
   sweep,
-  resolveByKey,
 };

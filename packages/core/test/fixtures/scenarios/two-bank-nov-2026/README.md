@@ -24,7 +24,7 @@ ComBank + Sampath for 1-30 Nov 2026: salary, an own transfer with its CEFT fee, 
 - SMS matched by statement rows: 18; statement purchases with no SMS: 3.
 - Own transfers: 1; FX purchases: 1; refunds: 2.
 - Never posted: 1; cancelled: 1; declined then retried: 1; pending at the end: 1.
-- Questions on a ledger with no rules: 24 (categorize 20, transfer_or_spend 3, never_posted 1).
+- Questions on a ledger with no rules: 25 (categorize 20, transfer_or_spend 3, person_overpaid 1, never_posted 1).
 - People after the assumed answers (positive = they owe me): Ama Perera Rs 1,000.00, Kamal Silva Rs 0.00, Nimal Fernando Rs 1,000.00.
 
 ## Notes

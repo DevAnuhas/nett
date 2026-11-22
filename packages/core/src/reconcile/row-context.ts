@@ -2,7 +2,7 @@
 import { minDate } from '../ledger/dates.ts';
 import { movement } from '../ledger/drafts.ts';
 import type { Counter, DraftMeta, MoneyLeg } from '../ledger/drafts.ts';
-import type { MovementFacts } from '../questions/drafts.ts';
+import type { MovementFacts, OptionPool } from '../questions/drafts.ts';
 import { normalizePattern, stripVolatile, textKey } from '../rules/text.ts';
 import type { ClassifySubject } from '../rules/match.ts';
 import type { PlaceRef, RowClass, StatementRow, TxnDraft, TxnKind } from '../types.ts';
@@ -83,6 +83,21 @@ export function facts(
 export function owedNow(state: RowState, personId: string): number {
   const person = state.input.context.people.find((p) => p.id === personId);
   return (person?.owedMinor ?? 0) + (state.personDelta.get(personId) ?? 0);
+}
+
+/** The question option pool with what each person owes now (this file's earlier rows included). */
+export function poolNow(state: RowState): OptionPool {
+  const { pool } = state.input.context;
+  return { ...pool, people: pool.people.map((p) => withOwed(p, owedNow(state, p.id))) };
+}
+
+function withOwed<T extends { owesMeMinor?: number }>(person: T, owesMeMinor: number): T {
+  return { ...person, owesMeMinor };
+}
+
+/** Records that this file moved what a person owes me (+ they owe more). */
+export function addPersonDelta(state: RowState, personId: string, delta: number): void {
+  state.personDelta.set(personId, (state.personDelta.get(personId) ?? 0) + delta);
 }
 
 export function push(state: RowState, txn: PlannedTxn): TxnRef {
