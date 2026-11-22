@@ -5,7 +5,11 @@
  */
 import { formatShortDate } from '../ledger/dates.ts';
 import { formatMoney } from '../money.ts';
-import type { AccountKind, AccountRef, Money, QuestionDraft, QuestionKind } from '../types.ts';
+import type { AccountRef, Money, QuestionDraft, QuestionKind } from '../types.ts';
+import { categoryChoices, incomeChoice, nameMatches, ownPlaceChoices, personChoice } from './choices.ts';
+import type { MovementFacts, Named, OptionPool } from './choices.ts';
+import { moneyInChoices, neutralChoices } from './money-in.ts';
+import type { MoneyInSignals } from './money-in.ts';
 import { buildOptions, isUrgent, txnDedupeKey } from './options.ts';
 import type { Choice } from './options.ts';
 
@@ -14,38 +18,7 @@ export interface QuestionEnv {
   thresholdMajor: number;
 }
 
-export interface Named {
-  id: string;
-  name: string;
-}
-
-/** Places the options can point at, each list ranked best first. */
-export interface OptionPool {
-  /** Spending categories, most used first. */
-  categories: readonly Named[];
-  /** People, with how much they owe me (+) in the subject's currency when known. */
-  people: readonly (Named & { owesMeMinor?: number })[];
-  /** Own money places (bank, card, cash, wallet). */
-  ownPlaces: readonly (Named & { kind: AccountKind })[];
-  /** Income sources, salary first. */
-  incomeSources: readonly Named[];
-}
-
 export type QuestionSubject = { kind: 'new' } | { kind: 'existing'; transactionId: string };
-
-/** The money movement a question is about. */
-export interface MovementFacts {
-  /** Positive amount. */
-  amount: Money;
-  direction: 'out' | 'in';
-  date: string;
-  /** Merchant or payee/payer name as printed, if any. */
-  counterparty: string | null;
-  /** 'at' for merchants ('at SAMPLE CAFE'), 'to' for people/payees ('to K PERERA'). */
-  preposition?: 'at' | 'to';
-  /** Name of the bank/card/cash place. */
-  placeName?: string | null;
-}
 
 function hasText(value: string | null | undefined): value is string {
   return value !== null && value !== undefined && value.length > 0;
@@ -73,48 +46,6 @@ function draftSubject(subject: QuestionSubject): QuestionDraft['subject'] {
     : { kind: 'new' };
 }
 
-function categoryChoices(pool: OptionPool, n: number): Choice[] {
-  return pool.categories
-    .slice(0, n)
-    .map((c) => ({ label: c.name, action: { type: 'categorize', categoryId: c.id } }));
-}
-
-function ownPlaceChoices(
-  pool: OptionPool,
-  f: MovementFacts,
-  excludePlaceId: string | null,
-  n: number,
-): Choice[] {
-  return pool.ownPlaces
-    .filter((p) => p.id !== excludePlaceId)
-    .slice(0, n)
-    .map((p) => ({
-      label: f.direction === 'out' ? `Transfer to ${p.name}` : `Transfer from ${p.name}`,
-      action: { type: 'transfer', toAccountId: p.id },
-    }));
-}
-
-function personChoice(person: Named, direction: MovementFacts['direction']): Choice {
-  return {
-    label: direction === 'out' ? `${person.name} owes me` : `${person.name} paid me back`,
-    action: { type: 'person', personId: person.id },
-  };
-}
-
-function nameMatches(person: string, counterparty: string | null): boolean {
-  if (counterparty === null) return false;
-  const tokens = new Set(
-    counterparty
-      .toUpperCase()
-      .split(/[^\p{L}]+/u)
-      .filter((t) => t.length >= 3),
-  );
-  return person
-    .toUpperCase()
-    .split(/[^\p{L}]+/u)
-    .some((t) => t.length >= 3 && tokens.has(t));
-}
-
 interface MovementQuestionInput {
   env: QuestionEnv;
   subject: QuestionSubject;
@@ -124,6 +55,8 @@ interface MovementQuestionInput {
   guess?: Choice | null;
   /** The subject's own place (never offered as a transfer target). */
   placeId?: string | null;
+  /** Money in: what the planner found in the description (own places, people, income profiles). */
+  moneyIn?: MoneyInSignals;
   context?: Record<string, unknown>;
 }
 
@@ -164,9 +97,7 @@ export function categorizeQuestion(input: MovementQuestionInput): QuestionDraft 
       ? categoryChoices(input.pool, 3)
       : [
           ...categoryChoices(input.pool, 2),
-          ...input.pool.incomeSources
-            .slice(0, 1)
-            .map((s): Choice => ({ label: s.name, action: { type: 'income', incomeAccountId: s.id } })),
+          ...input.pool.incomeSources.slice(0, 1).map((s) => incomeChoice(s)),
         ];
   return movementDraft('categorize', input, choices);
 }
@@ -183,18 +114,13 @@ export function transferOrSpendQuestion(input: MovementQuestionInput): QuestionD
       ...ownPlaceChoices(pool, facts, placeId, 1),
     ]);
   }
-  // D-025: a person who owes exactly this amount is the best guess (both, when two tie), never settled
-  // automatically; then a person the payer name matches, then anyone who owes at least this much.
-  const exact = pool.people.filter((p) => p.owesMeMinor === facts.amount.minor);
-  const owing = pool.people.filter((p) => (p.owesMeMinor ?? 0) >= facts.amount.minor);
-  const people = [...new Map([...exact, ...named, ...owing].map((p) => [p.id, p])).values()];
-  return movementDraft('transfer_or_spend', input, [
-    ...people.slice(0, Math.max(1, Math.min(exact.length, 2))).map((p) => personChoice(p, 'in')),
-    ...pool.incomeSources
-      .slice(0, 2)
-      .map((s): Choice => ({ label: s.name, action: { type: 'income', incomeAccountId: s.id } })),
-    ...ownPlaceChoices(pool, facts, placeId, 1),
-  ]);
+  // Money in: an own place, a person (D-025: owing exactly this amount is a guess, never a
+  // settlement), an income profile, a one-off sale, else Other income (money-in.ts).
+  return movementDraft(
+    'transfer_or_spend',
+    { ...input, guess: null },
+    moneyInChoices({ facts, pool, signals: input.moneyIn, guess: input.guess, placeId }),
+  );
 }
 
 export interface CancelCandidate {
@@ -395,18 +321,15 @@ export function personOverpaidQuestion(input: {
   pool: OptionPool;
 }): QuestionDraft {
   const rest: Money = { minor: input.paid.minor - input.owed.minor, currency: input.paid.currency };
-  const { options, bestOptionId } = buildOptions([
+  const choices: Choice[] = [
     {
       label: `I owe ${input.person.name} ${formatMoney(rest)}`,
       action: { type: 'person', personId: input.person.id },
-      rulable: false,
     },
-    ...input.pool.incomeSources.slice(0, 2).map((s): Choice => ({
-      label: s.name,
-      action: { type: 'income', incomeAccountId: s.id },
-      rulable: false,
-    })),
-  ]);
+    ...neutralChoices(rest, input.pool),
+    ...input.pool.incomeSources.slice(0, 2).map((s) => incomeChoice(s)),
+  ];
+  const { options, bestOptionId } = buildOptions(choices.map((c) => withoutRule(c)));
   return {
     kind: 'person_overpaid',
     prompt: `${input.person.name} sent ${formatMoney(input.paid)} on ${formatShortDate(input.date)} but owed you ${formatMoney(input.owed)}. What was the other ${formatMoney(rest)}?`,
