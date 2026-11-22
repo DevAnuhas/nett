@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { undoRuleAction } from '@/lib/actions/questions';
 import { undoFeedback } from '@/lib/questions/answer-feedback';
+import { useHydrated } from '@/lib/use-hydrated';
 
 interface UndoRuleButtonProps {
   ruleId: string;
@@ -24,6 +25,7 @@ interface UndoRuleButtonProps {
 
 /** Undo needs a confirmation: every transaction the rule filed goes back to Questions. */
 export function UndoRuleButton({ ruleId, summary, hitCount }: UndoRuleButtonProps) {
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const handleConfirm = useCallback(() => {
@@ -37,7 +39,7 @@ export function UndoRuleButton({ ruleId, summary, hitCount }: UndoRuleButtonProp
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" disabled={!hydrated} aria-busy={!hydrated}>
           Undo rule
         </Button>
       </AlertDialogTrigger>

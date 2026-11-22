@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Button } from '@/components/ui/button';
 import { PlanSheetClose } from './plan-sheet-context';
+import { useHydrated } from '@/lib/use-hydrated';
 
 interface PlanSheetProps {
   trigger: string;
@@ -24,6 +25,7 @@ export function PlanSheet({
   variant = 'outline',
   children,
 }: PlanSheetProps) {
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const handleOpen = useCallback(() => {
     setOpen(true);
@@ -33,7 +35,7 @@ export function PlanSheet({
   }, []);
   return (
     <>
-      <Button variant={variant} size="sm" onClick={handleOpen}>
+      <Button variant={variant} size="sm" onClick={handleOpen} disabled={!hydrated} aria-busy={!hydrated}>
         {Icon === undefined ? null : <Icon aria-hidden="true" />}
         {trigger}
       </Button>
