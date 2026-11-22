@@ -64,6 +64,7 @@ async function seedAccess(ctx: Ctx) {
     >`insert into nett.devices (name, token_hash, token_prefix) values ('Fixture phone', ${fakeHash()}, 'nett_dev_fix') returning id`,
     'device',
   );
+  await tx`insert into nett.ingest_rate (device_id, minute) values (${device}, date_trunc('minute', now()))`;
   await tx`insert into nett.agent_tokens (name, scope, token_hash, token_prefix) values ('Fixture agent', 'read', ${fakeHash()}, 'nett_pat_fix')`;
   await tx`insert into nett.oauth_grants (client_id, scope) values (${`fixture-${crypto.randomUUID()}`}, 'read')`;
   await tx`insert into nett.push_subscriptions (endpoint, p256dh, auth)

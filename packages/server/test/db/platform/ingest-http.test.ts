@@ -1,14 +1,15 @@
 /**
- * The ingest endpoint over real Request/Response objects (ARCHITECTURE.md §8.2): auth, limits,
- * OTP dropped before any DB work, rate limit, audit without SMS text, responses without ledger
- * data, and a device token only ever writing into its own owner (J8).
+ * The ingest endpoint over real Request/Response objects (ARCHITECTURE.md §8.2): auth before
+ * anything else touches the DB, limits, OTPs dropped unstored but audited against the device, an
+ * atomic rate limit, audit without SMS text, responses without ledger data, and a device token
+ * only ever writing into its own owner (J8).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDevice, revokeDevice } from '../../../src/access.ts';
 import type { IngestSmsInput, IngestSmsResult } from '../../../src/contracts.ts';
 import type { Ctx } from '../../../src/db.ts';
 import { NettError } from '../../../src/errors.ts';
-import { INGEST_LIMITS, createIngestHandler } from '../../../src/platform/ingest-http.ts';
+import { INGEST_LIMITS, createIngestHandler, rateMinute } from '../../../src/platform/ingest-http.ts';
 import { sha256Hex } from '../../../src/platform/tokens.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -134,28 +135,44 @@ describe('ingest endpoint', () => {
       { text, sender: 'COMBANK', receivedAt: SMS.received_at, via: 'shortcut', deviceId: aliceDeviceId },
     ]);
     const rows = await auditOf(alice);
-    expect(rows.at(-1)).toMatchObject({
+    expect(rows.at(-1)).toStrictEqual({
       outcome: 'ok',
       target_type: 'original',
-      detail: { sender: 'COMBANK' },
+      detail: { sender: 'COMBANK', via: 'shortcut', result: 'accepted', outcome: 'estimated' },
     });
     expect(JSON.stringify(rows)).not.toContain('SAMPLE CAFE');
   });
 
-  it('drops OTPs before any DB work: nothing stored, audited or looked up', async () => {
+  it('drops an OTP from a known device unstored, never passed on, audited without the text', async () => {
     const ingestSms = vi.fn<typeof storingIngest>(storingIngest);
     const handler = createIngestHandler({ sql: testSql(), ingestSms, now: () => NOW });
-    const [originalsBefore, auditBefore] = await Promise.all([originalsOf(alice), auditOf(alice)]);
-    const usedBefore = await lastUsed(aliceDeviceId);
-    const res = await handler(post(aliceToken, { ...SMS, text: OTP_TEXT }));
-    expect([res.status, await res.text()]).toStrictEqual([202, '{"status":"dropped"}']);
-    expect(ingestSms).not.toHaveBeenCalled();
-    const [originalsAfter, auditAfter] = await Promise.all([originalsOf(alice), auditOf(alice)]);
-    expect([originalsAfter.length, auditAfter.length]).toStrictEqual([
-      originalsBefore.length,
-      auditBefore.length,
+    const device = await asUser(alice, async (ctx) => createDevice(ctx, 'OTP phone'));
+    const originalsBefore = await originalsOf(alice);
+    const res = await handler(post(device.token, { ...SMS, text: OTP_TEXT }));
+    const originalsAfter = await originalsOf(alice);
+    expect({
+      response: [res.status, await res.text()],
+      passedOn: ingestSms.mock.calls.length,
+      stored: originalsAfter.length - originalsBefore.length,
+      deviceUsed: (await lastUsed(device.item.id)) instanceof Date,
+    }).toStrictEqual({ response: [202, '{"status":"dropped"}'], passedOn: 0, stored: 0, deviceUsed: true });
+    const rows = await auditOf(alice, device.item.id);
+    expect(rows).toStrictEqual([
+      {
+        outcome: 'ok',
+        target_type: null,
+        detail: { sender: 'COMBANK', via: 'shortcut', result: 'dropped', outcome: 'otp' },
+      },
     ]);
-    await expect(lastUsed(aliceDeviceId)).resolves.toStrictEqual(usedBefore);
+    expect(JSON.stringify(rows)).not.toContain('000000');
+  });
+
+  it('answers an OTP from an unknown token with 401, not dropped', async () => {
+    const ingestSms = vi.fn<typeof storingIngest>(storingIngest);
+    const handler = createIngestHandler({ sql: testSql(), ingestSms, now: () => NOW });
+    const res = await handler(post(`nett_dev_${'Z'.repeat(32)}`, { ...SMS, text: OTP_TEXT }));
+    expect([res.status, await res.text()]).toStrictEqual([401, '{"error":"unauthorized"}']);
+    expect(ingestSms).not.toHaveBeenCalled();
   });
 
   it('rejects missing, malformed, unknown and revoked tokens with the same 401', async () => {
@@ -287,8 +304,10 @@ describe('ingest rate limit', () => {
   it('allows 30 calls a minute per device, then 429 with one audit row per window', async () => {
     const busy = await asUser(carol, async (ctx) => createDevice(ctx, 'Busy phone'));
     const quiet = await asUser(carol, async (ctx) => createDevice(ctx, 'Quiet phone'));
-    const handler = createIngestHandler({ sql: testSql(), ingestSms: storingIngest });
-    const receivedAt = new Date().toISOString();
+    // A fixed clock in the middle of a minute: the window cannot roll over during the test.
+    const now = new Date('2026-11-17T09:10:30Z');
+    const handler = createIngestHandler({ sql: testSql(), ingestSms: storingIngest, now: () => now });
+    const receivedAt = now.toISOString();
     const statuses: number[] = [];
     for (let i = 0; i < INGEST_LIMITS.perDevicePerMinute + 3; i += 1) {
       // oxlint-disable-next-line no-await-in-loop -- the limit is about calls in sequence
@@ -303,7 +322,7 @@ describe('ingest rate limit', () => {
       429,
       429,
     ]);
-    const rows = await auditOf(carol);
+    const rows = await auditOf(carol, busy.item.id);
     const limited = rows.filter((r) => r.detail.error === 'rate_limited');
     expect(limited).toStrictEqual([
       {
@@ -317,5 +336,51 @@ describe('ingest rate limit', () => {
       post(quiet.token, { ...SMS, text: `${SMS.text} [quiet]`, received_at: receivedAt }),
     );
     expect(other.status).toBe(202);
+    // The next minute is a new window.
+    const later = new Date(now.getTime() + 60_000);
+    const nextMinute = createIngestHandler({ sql: testSql(), ingestSms: storingIngest, now: () => later });
+    const res = await nextMinute(
+      post(busy.token, { ...SMS, text: `${SMS.text} [next]`, received_at: later.toISOString() }),
+    );
+    expect(res.status).toBe(202);
+  });
+
+  it('counts OTPs and rejected calls too, so no request is free', async () => {
+    const phone = await asUser(carol, async (ctx) => createDevice(ctx, 'OTP flood phone'));
+    const now = new Date('2026-11-17T09:20:30Z');
+    const handler = createIngestHandler({ sql: testSql(), ingestSms: storingIngest, now: () => now });
+    // OTPs (dropped, 202) alternating with texts too old to accept (400).
+    const texts = Array.from({ length: INGEST_LIMITS.perDevicePerMinute }, (_, i) => [
+      OTP_TEXT,
+      `${SMS.text} [old ${i}]`,
+    ])
+      .flat()
+      .slice(0, INGEST_LIMITS.perDevicePerMinute + 1);
+    const statuses: number[] = [];
+    for (const text of texts) {
+      // oxlint-disable-next-line no-await-in-loop -- the limit is about calls in sequence
+      const res = await handler(post(phone.token, { ...SMS, text, received_at: '2026-11-01T09:00:00Z' }));
+      statuses.push(res.status);
+    }
+    expect(new Set(statuses.slice(0, -1))).toStrictEqual(new Set([202, 400]));
+    expect(statuses.at(-1)).toBe(429);
+  });
+});
+
+describe('rateMinute', () => {
+  it('buckets an instant into its UTC minute', () => {
+    expect(
+      [
+        '2026-11-17T09:10:00.000Z',
+        '2026-11-17T09:10:59.999Z',
+        '2026-11-17T09:11:00.000Z',
+        '2026-12-31T23:59:59.999Z',
+      ].map((iso) => rateMinute(new Date(iso)).toISOString()),
+    ).toStrictEqual([
+      '2026-11-17T09:10:00.000Z',
+      '2026-11-17T09:10:00.000Z',
+      '2026-11-17T09:11:00.000Z',
+      '2026-12-31T23:59:00.000Z',
+    ]);
   });
 });

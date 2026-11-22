@@ -3,12 +3,12 @@
  * (ARCHITECTURE.md §8.4, §8.5). Every tick/dispatch here is restricted to this file's users.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { savePushSubscription } from '../../../src/access.ts';
+import { MAX_PUSH_SUBSCRIPTIONS, savePushSubscription } from '../../../src/access.ts';
 import type { Ctx } from '../../../src/db.ts';
 import { enqueueNotification } from '../../../src/notify.ts';
 import { runTick } from '../../../src/platform/cron.ts';
 import type { TickDeps } from '../../../src/platform/cron.ts';
-import { dispatchNotifications } from '../../../src/platform/dispatch.ts';
+import { DISPATCH_LIMITS, dispatchNotifications } from '../../../src/platform/dispatch.ts';
 import type { PushSender, PushTarget, SendResult } from '../../../src/platform/dispatch.ts';
 import {
   createCronTickHandler,
@@ -52,7 +52,7 @@ function fakeSender(): PushSender & { sent: Sent[] } {
 }
 
 async function subscribe(user: TestUser, suffix: string): Promise<string> {
-  const endpoint = `https://push.example.test/${crypto.randomUUID()}/${suffix}`;
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}/${suffix}`;
   await asUser(user, async (ctx) => savePushSubscription(ctx, { endpoint, ...KEYS }));
   return endpoint;
 }
@@ -202,6 +202,92 @@ describe('push dispatch', () => {
       await expect(subscriptionsOf(carol)).resolves.toMatchObject([{ failure_count: 1 }]);
     } finally {
       await deleteTestUsers(carol);
+    }
+  });
+
+  it('sends with no transaction open: the claim is committed and no row is locked', async () => {
+    const erin = await createTestUser('dispatch-no-tx');
+    try {
+      await subscribe(erin, 'ok');
+      await enqueue(erin, 'Outside');
+      const seen: { claimed: boolean; lockable: boolean }[] = [];
+      const inner = fakeSender();
+      const sender: PushSender = {
+        send: async (target, payload, opts) => {
+          // From another connection: the lease is visible (committed) and the row is not locked.
+          const [row] = await testSql()<{ claimed: boolean }[]>`
+            select claimed_until is not null as claimed from nett.notifications where owner_id = ${erin.userId}`;
+          const lockable = await testSql()
+            .begin(
+              async (tx) =>
+                tx`select id from nett.notifications where owner_id = ${erin.userId} for update nowait`,
+            )
+            .then(() => true)
+            .catch(() => false);
+          seen.push({ claimed: row?.claimed === true, lockable });
+          return inner.send(target, payload, opts);
+        },
+      };
+      await dispatchNotifications(testSql(), sender, { ownerIds: [erin.userId] });
+      expect(seen).toStrictEqual([{ claimed: true, lockable: true }]);
+      const [settled] = await testSql()<{ claimed_until: Date | null; sent: boolean }[]>`
+        select claimed_until, sent_at is not null as sent from nett.notifications where owner_id = ${erin.userId}`;
+      expect(settled).toStrictEqual({ claimed_until: null, sent: true });
+    } finally {
+      await deleteTestUsers(erin);
+    }
+  });
+
+  it(`keeps at most ${DISPATCH_LIMITS.sendConcurrency} pushes in flight`, async () => {
+    const fay = await createTestUser('dispatch-bounded');
+    try {
+      await Promise.all(
+        Array.from({ length: MAX_PUSH_SUBSCRIPTIONS }, async (_, i) => subscribe(fay, `ok-${i}`)),
+      );
+      await enqueue(fay, 'Fan out');
+      let inFlight = 0;
+      let peak = 0;
+      const inner = fakeSender();
+      const sender: PushSender = {
+        send: async (target, payload, opts) => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          // Yield once: every push the dispatcher allows is started before any of them finishes.
+          await Promise.resolve();
+          inFlight -= 1;
+          return inner.send(target, payload, opts);
+        },
+      };
+      const summary = await dispatchNotifications(testSql(), sender, { ownerIds: [fay.userId] });
+      expect([summary.sent, inner.sent.length, peak]).toStrictEqual([
+        1,
+        MAX_PUSH_SUBSCRIPTIONS,
+        DISPATCH_LIMITS.sendConcurrency,
+      ]);
+    } finally {
+      await deleteTestUsers(fay);
+    }
+  });
+
+  it('leaves a leased row alone until the lease runs out, and retries released rows', async () => {
+    const gus = await createTestUser('dispatch-lease');
+    try {
+      await subscribe(gus, 'flaky');
+      const now = new Date();
+      await enqueue(gus, 'Leased', { now });
+      // A dispatcher that claimed the row and died before settling it.
+      await testSql()`update nett.notifications set claimed_until = ${new Date(now.getTime() + 60_000)}
+                      where owner_id = ${gus.userId}`;
+      const sender = fakeSender();
+      await dispatchNotifications(testSql(), sender, { ownerIds: [gus.userId], now });
+      expect(sender.sent).toStrictEqual([]);
+      const afterLease = new Date(now.getTime() + 2 * 60_000);
+      await dispatchNotifications(testSql(), sender, { ownerIds: [gus.userId], now: afterLease });
+      // The flaky push failed: the row stays unsent with its lease released, so the next run retries.
+      await dispatchNotifications(testSql(), sender, { ownerIds: [gus.userId], now: afterLease });
+      expect(sender.sent.map((s) => s.payload.body)).toStrictEqual(['Leased', 'Leased']);
+    } finally {
+      await deleteTestUsers(gus);
     }
   });
 
@@ -371,7 +457,7 @@ describe('route handlers', () => {
       sql: testSql(),
       currentUser: async () => ({ userId: user.userId, sessionId: 'session-1' }),
     });
-    const endpoint = `https://push.example.test/${crypto.randomUUID()}`;
+    const endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`;
     const saved = await handler(
       post('/api/push/subscribe', { body: { endpoint, expirationTime: null, keys: KEYS } }),
     );
@@ -392,7 +478,7 @@ describe('route handlers', () => {
       sql: testSql(),
       currentUser: async () => ({ userId: user.userId, sessionId: null }),
     });
-    const body = { endpoint: 'https://push.example.test/x', keys: KEYS };
+    const body = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: KEYS };
     const statuses = await Promise.all([
       anonymous(post('/api/push/subscribe', { body })).then((r) => r.status),
       handler(post('/api/push/subscribe', { body, headers: { origin: 'https://evil.test' } })).then(
@@ -411,5 +497,31 @@ describe('route handlers', () => {
       handler(post('/api/push/subscribe', { method: 'PUT', body })).then((r) => r.status),
     ]);
     expect(statuses).toStrictEqual([401, 403, 403, 415, 400, 400, 405]);
+  });
+
+  it('answers 400 for a non push-service host and 403 for the demo workspace', async () => {
+    const demo = await createTestUser('push-route-demo');
+    try {
+      await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+      const asDemo = createPushSubscriptionHandler({
+        sql: testSql(),
+        currentUser: async () => ({ userId: demo.userId, sessionId: null }),
+      });
+      const asMember = createPushSubscriptionHandler({
+        sql: testSql(),
+        currentUser: async () => ({ userId: user.userId, sessionId: null }),
+      });
+      const internal = { endpoint: 'https://internal-service.example/hook', keys: KEYS };
+      const real = { endpoint: `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`, keys: KEYS };
+      const [refusedHost, refusedDemo] = await Promise.all([
+        asMember(post('/api/push/subscribe', { body: internal })),
+        asDemo(post('/api/push/subscribe', { body: real })),
+      ]);
+      expect([refusedHost.status, refusedDemo.status]).toStrictEqual([400, 403]);
+      await expect(refusedDemo.json()).resolves.toMatchObject({ error: 'forbidden' });
+      await expect(subscriptionsOf(demo)).resolves.toStrictEqual([]);
+    } finally {
+      await deleteTestUsers(demo);
+    }
   });
 });
