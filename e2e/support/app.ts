@@ -18,6 +18,14 @@ export async function gotoApp(page: Page, path: string): Promise<void> {
   await page.locator('html[data-hydrated="true"]').waitFor({ timeout: 30_000 });
 }
 
+/**
+ * Waits for the toast a save shows once the server has answered. Navigating before then aborts the
+ * in-flight server action (a full page load cancels its request), so the save may never happen.
+ */
+export async function expectToast(page: Page, text: string | RegExp): Promise<void> {
+  await expect(page.getByText(text).first()).toBeVisible({ timeout: 30_000 });
+}
+
 const BANK_LABELS = { ComBank: 'Commercial Bank of Ceylon', Sampath: 'Sampath Bank' } as const;
 
 export async function addBankAccount(page: Page, account: BankAccountInput): Promise<void> {
