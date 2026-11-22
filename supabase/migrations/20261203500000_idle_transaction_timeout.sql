@@ -1,0 +1,13 @@
+-- D-035: a backstop for work frozen mid-transaction.
+--
+-- Vercel suspends an instance once no response is in flight. A transaction still running at that
+-- moment stopped mid-way and stayed "idle in transaction" with idle_in_transaction_session_timeout
+-- at 0 (never), pinning its Supavisor connection until the pool starved and every signed-in page
+-- timed out. The web app now keeps the instance alive until its transactions settle; this bounds
+-- the damage from anything that still freezes or dies (an edge function hitting its wall clock).
+--
+-- 30 s is far above any legitimate pause between statements in one of our transactions (the
+-- longest is a same-region Storage upload of an original, a second or two). Postgres ends the
+-- session; the pooler replaces it; the frozen client's next statement fails and rolls back.
+-- Role defaults apply at login, so this covers every pooled and direct nett_app session.
+alter role nett_app set idle_in_transaction_session_timeout = '30s';

@@ -167,3 +167,20 @@ Found while capturing the production demo: Home said "Finish setting up, 0 of 4 
 - **Agent:** a live, unexpired agent token, or an OAuth connection.
 
 The demo workspace never offers setup, because it refuses devices and agent tokens, so two steps could never be finished there.
+
+## D-035 No transaction outlives its request
+
+Found by the production acceptance run: after a dozen journeys, every signed-in page timed out. Production had app sessions "idle in transaction" for minutes, stopped between two back-to-back statements of `withUser`, with `idle_in_transaction_session_timeout` at 0. Vercel suspends an instance once no response is in flight. Work still running at that moment froze mid-transaction:
+
+- a section render that was abandoned
+- a request the browser cancelled
+- a loader nobody awaited
+
+Each frozen transaction pinned a Supavisor connection until the pool starved. Five ordinary page loads reproduced it; blocking link prefetches did not stop it.
+
+Two layers:
+
+1. **Web app:** every promise that opens a transaction goes through `keepAlive`, which registers it with Next's `after()` (the platform's `waitUntil`), so the instance stays up until it commits or rolls back. That covers readers, Server Actions, the demo sign-in and the three route handlers.
+2. **Database:** `nett_app` gets `idle_in_transaction_session_timeout = 30s`, so anything that still freezes (an edge function at its wall clock) is ended within 30 s. That is far above any real pause inside our transactions; the longest is a same-region Storage upload.
+
+The stuck sessions were terminated by hand once, which only rolled back work that could not finish.
