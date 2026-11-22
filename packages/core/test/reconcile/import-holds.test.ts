@@ -124,6 +124,29 @@ describe('chronology and opening continuity (steps 5-6)', () => {
     });
   });
 
+  it('holds a same-day file that does not continue the verified balance (rows on the checkpoint day)', () => {
+    const sameDay = statement(
+      10_000_000,
+      [{ date: '2026-11-30', desc: 'PURCHASE SAMPLE MART', amount: -50_000 }],
+      {
+        periodStart: '2026-11-30',
+        periodEnd: '2026-11-30',
+      },
+    );
+    const plan = heldOf(
+      planImport(
+        importInput(sameDay, {
+          ledger: {
+            hasReconciled: true,
+            clearedTotal: 9_900_000,
+            latestCheckpoint: { asOf: '2026-11-30', balance: 9_900_000 },
+          },
+        }),
+      ),
+    );
+    expect(plan.hold).toMatchObject({ kind: 'opening_mismatch', difference: 100_000 });
+  });
+
   it('holds when the opening does not continue the verified balance, with the difference', () => {
     const plan = heldOf(
       planImport(
