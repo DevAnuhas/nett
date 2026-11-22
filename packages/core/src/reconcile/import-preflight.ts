@@ -72,7 +72,9 @@ export function preflight(
     .reduce((sum, r) => sum + r.amount, statement.opening);
   const lastNew = statement.rows.at(-1);
   const cp = input.ledger.latestCheckpoint;
-  if (firstNew < statement.rows.length && lastNew && cp && cp.asOf >= lastNew.txnDate) {
+  // Strictly older only: an evening export adding rows on the verified day continues it, and the
+  // opening continuity check below still holds a same-day file that does not.
+  if (firstNew < statement.rows.length && lastNew && cp && cp.asOf > lastNew.txnDate) {
     return {
       check,
       firstNew,
