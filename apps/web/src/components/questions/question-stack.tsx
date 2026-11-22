@@ -94,7 +94,13 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
         onSomethingElse={handleSomethingElse}
         onCashCount={handleCashCount}
       />
-      <StackFooter variant={variant} position={position} total={visible.length} onSkip={skip} />
+      <StackFooter
+        variant={variant}
+        position={position}
+        total={visible.length}
+        optionCount={stack.optionCount}
+        onSkip={skip}
+      />
       <SomethingElseSheet
         question={stack.pickerFor}
         picker={picker}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { questionKeyCommand } from './keys.ts';
+import { numberedOptions, questionKeyCommand } from './keys.ts';
 import type { KeyInput } from './keys.ts';
 
 function key(k: string, extra: Partial<KeyInput> = {}): KeyInput {
@@ -64,5 +64,23 @@ describe('questionKeyCommand', () => {
     expect(questionKeyCommand(key('x'), 4)).toBeNull();
     expect(questionKeyCommand(key('Tab'), 4)).toBeNull();
     expect(questionKeyCommand(key(' '), 4)).toBeNull();
+  });
+});
+
+describe('numberedOptions', () => {
+  it.each([
+    [0, 0],
+    [1, 1],
+    [3, 3],
+    [4, 4],
+    [7, 4],
+  ])('%d choices get %d number keys', (choices, numbered) => {
+    expect(numberedOptions(choices)).toBe(numbered);
+  });
+
+  it('agrees with the keys that actually answer', () => {
+    const count = numberedOptions(3);
+    expect(questionKeyCommand(key(String(count)), 3)).toStrictEqual({ type: 'choose', index: count - 1 });
+    expect(questionKeyCommand(key(String(count + 1)), 3)).toBeNull();
   });
 });
