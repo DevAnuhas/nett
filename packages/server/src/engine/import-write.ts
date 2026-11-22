@@ -3,7 +3,7 @@ import type { ImportCounts, PlannedQuestion, ReconciledPlan, TxnRef } from '@net
 import { formatMoney } from '@nett/core/money.ts';
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
-import { persistQuestion, closeQuestions } from './questions.ts';
+import { persistQuestion, closeQuestions } from '../questions-store.ts';
 import { loadSnapshots, reclassify, settlePart } from './reclassify.ts';
 import { loadPlaces } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
