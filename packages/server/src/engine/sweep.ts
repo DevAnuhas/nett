@@ -2,9 +2,9 @@
 import { addDays, dateInZone, formatShortDate } from '@nett/core/ledger/dates.ts';
 import { neverPostedQuestion } from '@nett/core/questions/index.ts';
 import type { Ctx } from '../db.ts';
-import { notify } from './hooks.ts';
+import { enqueueNotification } from '../notify.ts';
 import type { Profile } from './places.ts';
-import { persistQuestion } from './questions.ts';
+import { persistQuestion } from '../questions-store.ts';
 import { toDate, toMinor } from './rows.ts';
 
 /** Estimates dated a week or more before the latest checkpoint of their place never posted. */
@@ -75,27 +75,27 @@ export async function holdingReminders(ctx: Ctx, profile: Profile): Promise<numb
       (h.price_as_of === null || toDate(h.price_as_of) < addDays(today, -STALE_PRICE_DAYS))
     ) {
       // oxlint-disable-next-line no-await-in-loop -- outbox rows, deduplicated per holding and day
-      const queued = await notify(ctx, {
+      await enqueueNotification(ctx, {
         kind: 'alert',
         title: 'Update a fund price',
         body: `${h.name} has no price from the last ${STALE_PRICE_DAYS} days.`,
         url: '/plan',
         dedupeKey: `mmf_stale:${h.id}:${today}`,
       });
-      sent += Number(queued);
+      sent += 1;
     }
     if (h.kind === 'fixed_deposit' && h.maturity_date !== null) {
       const maturity = toDate(h.maturity_date);
       if (maturity >= today && addDays(maturity, -(h.reminder_days ?? 7)) <= today) {
         // oxlint-disable-next-line no-await-in-loop -- see above
-        const queued = await notify(ctx, {
+        await enqueueNotification(ctx, {
           kind: 'fd_maturity',
           title: 'Fixed deposit maturing',
           body: `${h.name} matures on ${formatShortDate(maturity)}.`,
           url: '/plan',
           dedupeKey: `fd:${h.id}:${maturity}`,
         });
-        sent += Number(queued);
+        sent += 1;
       }
     }
   }

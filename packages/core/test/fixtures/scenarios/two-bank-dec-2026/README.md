@@ -26,8 +26,8 @@ Start from the ledger left by: two-bank-nov-2026.
 - SMS matched by statement rows: 16; statement purchases with no SMS: 1.
 - Own transfers: 0; FX purchases: 1; refunds: 1.
 - Never posted: 0; cancelled: 0; declined then retried: 0; pending at the end: 0.
-- Questions on a ledger with no rules: 15 (categorize 12, transfer_or_spend 3).
-- Questions once the earlier scenarios' answers are saved as rules: 2.
+- Questions on a ledger with no rules: 16 (categorize 12, transfer_or_spend 3, person_overpaid 1).
+- Questions once the earlier scenarios' answers are saved as rules: 3.
 - People after the assumed answers (positive = they owe me): Ama Perera Rs 1,000.00, Kamal Silva Rs 1,000.00, Nimal Fernando Rs 2,000.00.
 
 ## Notes

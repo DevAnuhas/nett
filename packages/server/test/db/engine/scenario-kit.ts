@@ -4,6 +4,7 @@
  * Files are read with the generator's own validating loader.
  */
 import { loadBytes, loadExpected, loadSms } from '../../../../../scripts/lib/scenarios/load.ts';
+import { PERSON_ALIASES } from '../../../../../scripts/lib/scenarios/model.ts';
 import type { ExpectedJson, RowRef, SmsRef } from '../../../../../scripts/lib/scenarios/model.ts';
 import type { ImportResult, IngestSmsResult } from '../../../src/contracts.ts';
 import { ingestSms } from '../../../src/ingest.ts';
@@ -30,7 +31,7 @@ export interface Replayed {
   imports: Map<string, ImportResult>;
 }
 
-/** ComBank + Sampath with their aliases and the three people, as the scenarios README assumes. */
+/** ComBank + Sampath with their aliases and the three people with their payee aliases, as the scenarios README assumes. */
 export async function scenarioLedger(label: string): Promise<Ledger> {
   const user = await createTestUser(label);
   const [combank, sampath, ama, kamal, nimal] = await Promise.all([
@@ -50,9 +51,15 @@ export async function scenarioLedger(label: string): Promise<Ledger> {
         { kind: 'account_suffix', value: '0001' },
       ],
     }),
-    createPlace(user, 'person', 'Ama Perera'),
-    createPlace(user, 'person', 'Kamal Silva'),
-    createPlace(user, 'person', 'Nimal Fernando'),
+    createPlace(user, 'person', 'Ama Perera', [
+      { kind: 'payee_pattern', value: PERSON_ALIASES['Ama Perera'] },
+    ]),
+    createPlace(user, 'person', 'Kamal Silva', [
+      { kind: 'payee_pattern', value: PERSON_ALIASES['Kamal Silva'] },
+    ]),
+    createPlace(user, 'person', 'Nimal Fernando', [
+      { kind: 'payee_pattern', value: PERSON_ALIASES['Nimal Fernando'] },
+    ]),
   ]);
   return {
     user,

@@ -45,7 +45,7 @@ describe('paydayNotification', () => {
       kind: 'payday',
       title: 'Payday',
       body: 'Rs 250,000.00 landed. Move Rs 50,000.00 to savings first?',
-      url: '/questions/q1',
+      url: '/questions?q=q1',
       dedupeKey: 'payday:c1',
     });
   });

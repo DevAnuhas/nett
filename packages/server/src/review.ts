@@ -2,7 +2,6 @@
 import { cashCountQuestion } from '@nett/core/questions/index.ts';
 import { normalizePattern } from '@nett/core/rules/index.ts';
 import { dateInZone, isoWeekKey } from '@nett/core/ledger/dates.ts';
-import type { QuestionDraft } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import type {
   AddRuleInput,
@@ -16,6 +15,13 @@ import { NettError } from './errors.ts';
 import { review } from './engine/review-kit.ts';
 import { answerQuestionImpl } from './engine/review-answer.ts';
 import { addRuleImpl, listRulesImpl, undoRuleImpl } from './engine/review-rules.ts';
+import { raiseQuestion } from './questions-store.ts';
+
+/**
+ * Question persistence lives in the leaf questions-store.ts (planning and the scheduler use it
+ * without importing the engine); these are the pinned names.
+ */
+export { raiseQuestion, resolveQuestionsByKey } from './questions-store.ts';
 
 export async function getReviewQueue(ctx: Ctx, opts?: { limit?: number }): Promise<QuestionCard[]> {
   return review.queue(ctx, Math.min(Math.max(opts?.limit ?? 50, 1), 200));
@@ -60,7 +66,7 @@ export async function raiseCashCheck(ctx: Ctx): Promise<string | null> {
   await ctx.tx`update nett.questions set status = 'superseded' where kind = 'cash_count' and status = 'open'`;
   const cash = places.role('cash_wallet');
   const expected = await review.cashExpected(ctx, cash);
-  return review.raise(
+  return raiseQuestion(
     ctx,
     cashCountQuestion({
       env: { thresholdMajor: profile.thresholdMajor },
@@ -74,26 +80,4 @@ export async function raiseCashCheck(ctx: Ctx): Promise<string | null> {
 /** Flags estimates past their posting window and other periodic checks. Idempotent. */
 export async function runReviewSweep(ctx: Ctx): Promise<{ flagged: number }> {
   return review.sweep(ctx);
-}
-
-/**
- * Persists a question (dedupe by draft.dedupeKey among open questions; returns the existing id
- * on conflict) and enqueues an instant notification when draft.urgent. Used by every module that
- * needs to ask the user something (engine, planning, scheduler).
- */
-export async function raiseQuestion(
-  ctx: Ctx,
-  draft: QuestionDraft,
-  opts?: { transactionId?: string | null },
-): Promise<string> {
-  return review.raise(ctx, draft, opts?.transactionId ?? null);
-}
-
-/** Closes open questions with this dedupe key (e.g. planning's savings question once settled elsewhere). */
-export async function resolveQuestionsByKey(
-  ctx: Ctx,
-  dedupeKey: string,
-  status: 'auto_resolved' | 'dismissed',
-): Promise<number> {
-  return review.resolveByKey(ctx, dedupeKey, status);
 }

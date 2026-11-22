@@ -95,6 +95,13 @@ export interface PlannedMatch {
    * unclassified and the user's rules / templates / history recognise the row, file it.
    */
   classification: MatchClassification | null;
+  /** The estimate is still Uncategorised / Unidentified (its question is open). */
+  unclassified: boolean;
+  /**
+   * The row names a person (payee alias) who owes less than this money in: settle what they owe,
+   * keep the rest on Unidentified and ask person_overpaid (§5.5, D-025).
+   */
+  personCredit: { personId: string; settledMinor: Minor; question: PlannedQuestion } | null;
 }
 
 export interface MatchClassification {
