@@ -40,8 +40,11 @@ test('J1 two-bank month reconciles to the cent', async ({ page, makeUser }) => {
   // Every fee (separate rows + folded ATM fees) sits on Bank fees.
   const spending = (
     await callTool(token, 'get_spending', {
-      from: combank?.periodStart,
-      to: combank?.periodEnd,
+      from: expected.statements.map((st) => st.periodStart).toSorted()[0],
+      to: expected.statements
+        .map((st) => st.periodEnd)
+        .toSorted()
+        .at(-1),
       groupBy: 'category',
       includeProjects: true,
     })
