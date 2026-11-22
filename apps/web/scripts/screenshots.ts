@@ -4,6 +4,7 @@
  *   cd apps/web && NETT_UI_FIXTURES=1 bunx next dev -p 3217      # fixture mode, no DB, no session
  *   bun apps/web/scripts/screenshots.ts checkpoint-3 http://localhost:3217
  *   bun apps/web/scripts/screenshots.ts checkpoint-3 http://localhost:3217 home,cash-count   # just these
+ *   bun apps/web/scripts/screenshots.ts ux-review/after-run-3 http://localhost:3217 - before   # all, labelled
  *
  * Writes docs/screenshots/<checkpoint>/<screen>-<width>-<theme>.png at 390x844 and 1440x900,
  * light and dark (system preference; no theme is stored). Re-run any time.
@@ -99,6 +100,21 @@ async function scrollPastHero(page: Page): Promise<void> {
   await page.waitForTimeout(500);
 }
 
+const CARD_ACCOUNT = '/timeline?account=0b3f1c2e-0001-4000-8000-000000000003';
+
+async function answerFirstQuestion(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Groceries' }).first().click();
+  await page.locator('[data-sonner-toast]').first().waitFor();
+}
+
+async function scrollToActivity(page: Page): Promise<void> {
+  await page.locator('#notifications').scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    document.querySelector('#notifications')?.scrollIntoView({ block: 'start' });
+  });
+  await settle(page);
+}
+
 const CHECKPOINTS: Record<string, Screen[]> = {
   'checkpoint-1': [
     { name: 'design', path: '/dev/design' },
@@ -168,6 +184,27 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     },
     { name: 'questions-link-answered', path: `/questions?q=${ANSWERED_QUESTION}` },
   ],
+  // UI run 3 (ux review follow-up). Shot twice: `before` on the base, `after` on build/ui-3.
+  'ux-review/after-run-3': [
+    { name: 'home', path: '/' },
+    { name: 'home-new', path: '/', scenario: 'empty' },
+    { name: 'home-failed', path: '/', scenario: 'error' },
+    { name: 'card-account', path: CARD_ACCOUNT },
+    {
+      name: 'sheet',
+      path: '/',
+      prepare: async (page) => openSheet(page, 'Add a payment'),
+      viewportOnly: true,
+    },
+    { name: 'settings-activity', path: '/settings', prepare: scrollToActivity, viewportOnly: true },
+    { name: 'questions-answered', path: '/questions', prepare: answerFirstQuestion, viewportOnly: true },
+    { name: 'people', path: '/people' },
+    { name: 'onboarding-footer', path: '/onboarding?step=agent' },
+    { name: 'import', path: '/import' },
+    { name: 'import-unknown', path: '/import/0b3f1c2e-0007-4000-8000-0000000000ff' },
+    { name: 'evidence', path: '/timeline?t=0b3f1c2e-0006-4000-8000-000000000012', viewportOnly: true },
+    { name: 'error-screen', path: '/dev/broken' },
+  ],
   final: [
     { name: 'timeline', path: '/timeline' },
     { name: 'timeline-no-match', path: '/timeline?q=zzzz' },
@@ -178,6 +215,8 @@ const CHECKPOINTS: Record<string, Screen[]> = {
 };
 
 interface Shot {
+  /** Appended to the file name ('before' / 'after'), or null. */
+  label: string | null;
   screen: Screen;
   viewport: (typeof VIEWPORTS)[number];
   theme: (typeof THEMES)[number];
@@ -210,7 +249,7 @@ async function quietNetwork(
 }
 
 async function shoot(browser: Browser, base: string, checkpoint: string, shot: Shot): Promise<string> {
-  const { screen, viewport, theme } = shot;
+  const { screen, viewport, theme, label } = shot;
   const context = await browser.newContext({
     viewport,
     colorScheme: theme,
@@ -239,7 +278,8 @@ async function shoot(browser: Browser, base: string, checkpoint: string, shot: S
       await page.setViewportSize({ width: viewport.width, height: Math.max(viewport.height, height) });
     }
     await page.waitForTimeout(400);
-    const file = `docs/screenshots/${checkpoint}/${screen.name}-${viewport.width}-${theme}.png`;
+    const name = label === null ? screen.name : `${screen.name}-${label}`;
+    const file = `docs/screenshots/${checkpoint}/${name}-${viewport.width}-${theme}.png`;
     await page.screenshot({ path: file });
     return file;
   } finally {
@@ -256,16 +296,19 @@ async function runSequentially(tasks: (() => Promise<string>)[]): Promise<void> 
 }
 
 async function main(): Promise<void> {
-  const [checkpoint = 'checkpoint-1', base = 'http://localhost:3217', only] = process.argv.slice(2);
+  const [checkpoint = 'checkpoint-1', base = 'http://localhost:3217', only = '-', label] =
+    process.argv.slice(2);
   const all = CHECKPOINTS[checkpoint];
   if (all === undefined) throw new Error(`unknown checkpoint ${checkpoint}`);
   // Optional comma-separated screen names: re-shoot just those.
-  const wanted = only === undefined ? null : new Set(only.split(','));
+  const wanted = only === '-' ? null : new Set(only.split(','));
   const screens = wanted === null ? all : all.filter((screen) => wanted.has(screen.name));
   const browser = await chromium.launch();
   try {
     const shots = screens.flatMap((screen) =>
-      VIEWPORTS.flatMap((viewport) => THEMES.map((theme): Shot => ({ screen, viewport, theme }))),
+      VIEWPORTS.flatMap((viewport) =>
+        THEMES.map((theme): Shot => ({ screen, viewport, theme, label: label ?? null })),
+      ),
     );
     await runSequentially(shots.map((shot) => async () => shoot(browser, base, checkpoint, shot)));
   } finally {

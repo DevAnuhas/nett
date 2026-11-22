@@ -16,6 +16,7 @@ import type { PlanView, SafeToSpend, SetPlanInput, SpendingQuery, SpendingReport
 import { NettError } from './errors.ts';
 import { currentCycle, decideSavings, detectPaydays, savingsHeldBack } from './planning/cycles.ts';
 import { applyPlanChange } from './planning/set-plan.ts';
+import { placeSummaries } from './planning/places.ts';
 import { loadOwner, loadPlanSettings, toMinor, toMinorOrNull } from './planning/rows.ts';
 import type { Owner } from './planning/rows.ts';
 import { projectTotals, spendingRows, sumMinor } from './planning/spending-sql.ts';
@@ -23,15 +24,24 @@ import type { SpendingRow } from './planning/spending-sql.ts';
 
 const money = (minor: Minor, currency: Currency) => ({ minor, currency });
 
-/** Σ balances of spendable places minus what is owed on cards, in one currency. */
+const SPENDABLE_KINDS: readonly AccountKind[] = ['bank', 'cash', 'wallet', 'credit_card'];
+
+/**
+ * Σ balances of spendable places minus what is owed on cards, in one currency. Reads the same place
+ * summaries the UI shows, so "balance known" means one thing everywhere (places.ts).
+ */
 async function spendableIn(ctx: Ctx, currency: Currency): Promise<Minor> {
-  const rows = await ctx.tx<{ kind: AccountKind; is_spendable: boolean; balance: string }[]>`
-    select a.kind, a.is_spendable, coalesce(b.balance_minor, 0)::text as balance
-    from nett.accounts a
-    left join nett.account_balances b on b.account_id = a.id and b.currency = ${currency}
-    where a.kind in ('bank', 'cash', 'wallet', 'credit_card') and a.archived_at is null and a.currency = ${currency}`;
+  const places = await placeSummaries(ctx, { kinds: SPENDABLE_KINDS, includeArchived: false });
   return spendableBalance(
-    rows.map((r) => ({ kind: r.kind, isSpendable: r.is_spendable, balanceMinor: toMinor(r.balance) })),
+    places
+      .filter((p) => p.currency === currency)
+      .map((p) => ({
+        kind: p.kind,
+        isSpendable: p.isSpendable,
+        // Only bank accounts and cards carry verification; cash and wallets are what you count.
+        balanceKnown: p.verification?.balanceKnown ?? true,
+        balanceMinor: p.balances.find((b) => b.currency === currency)?.minor ?? 0,
+      })),
   );
 }
 

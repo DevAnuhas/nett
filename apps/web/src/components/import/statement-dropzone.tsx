@@ -9,6 +9,7 @@ import { useFileDrop } from '@/lib/import/use-file-drop';
 import { cn } from '@/lib/utils';
 import { ImportProblem } from './import-problem';
 import { ImportProgress } from './import-progress';
+import { useHydrated } from '@/lib/use-hydrated';
 
 type Problem = { title: string; message: string } | null;
 
@@ -20,6 +21,7 @@ async function upload(_previous: Problem, formData: FormData): Promise<Problem> 
 
 /** Drop a statement anywhere, or choose one. The file is checked here first, then on the server. */
 export function StatementDropzone({ initialProblem }: { initialProblem: Problem }) {
+  const hydrated = useHydrated();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [localProblem, setLocalProblem] = useState<Problem>(initialProblem);
@@ -87,7 +89,12 @@ export function StatementDropzone({ initialProblem }: { initialProblem: Problem 
             ComBank CSV or Sampath XLSX, up to 5 MB. One account per file.
           </p>
         </div>
-        <Button onClick={handleChoose} variant={dragging ? 'outline' : 'default'}>
+        <Button
+          onClick={handleChoose}
+          variant={dragging ? 'outline' : 'default'}
+          disabled={!hydrated}
+          aria-busy={!hydrated}
+        >
           Choose a file
         </Button>
         <input
@@ -96,6 +103,7 @@ export function StatementDropzone({ initialProblem }: { initialProblem: Problem 
           name="statement"
           accept={STATEMENT_ACCEPT}
           onChange={handleChange}
+          disabled={!hydrated}
           aria-label="Statement file"
           className="sr-only"
           tabIndex={-1}

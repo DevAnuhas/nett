@@ -10,6 +10,8 @@ export function useSwipe(onSwipe: (direction: -1 | 1) => void) {
   const handlePointerDown = useCallback((event: PointerEvent<HTMLElement>) => {
     if (event.pointerType !== 'touch') return;
     start.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    // The card follows the finger 1:1 while this is set; its transition is only for the snap back.
+    event.currentTarget.dataset.dragging = 'true';
   }, []);
   const handlePointerMove = useCallback((event: PointerEvent<HTMLElement>) => {
     const s = start.current;
@@ -22,6 +24,7 @@ export function useSwipe(onSwipe: (direction: -1 | 1) => void) {
     (event: PointerEvent<HTMLElement>) => {
       const s = start.current;
       start.current = null;
+      delete event.currentTarget.dataset.dragging;
       event.currentTarget.style.removeProperty('transform');
       if (s === null || s.id !== event.pointerId) return;
       const dx = event.clientX - s.x;

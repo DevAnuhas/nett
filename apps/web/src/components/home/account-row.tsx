@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import type { AccountSummary } from '@nett/server/contracts.ts';
-import { Amount } from '@/components/nett/amount';
 import { Chip } from '@/components/nett/chip';
-import { accountDetail, balanceIsEstimated } from '@/lib/format/account';
+import { ImportForBalance } from '@/components/nett/import-for-balance';
+import { PlaceFigure } from '@/components/nett/place-figure';
+import { accountDetail, balanceIsKnown } from '@/lib/format/account';
 import { verificationChips } from '@/lib/format/verification';
 
 interface AccountRowProps {
@@ -13,10 +14,10 @@ interface AccountRowProps {
 /**
  * Name and balance on one line, then the detail, then the verification chips across the full
  * width so they never wrap because of the amount column. The link is named by the account alone
- * (the rest is its description), and leads to the account's own timeline.
+ * (the rest is its description), and leads to the account's own timeline. A place known only from
+ * SMS shows its movement, not a balance, and offers the statement import that gives the real one.
  */
 export function AccountRow({ account, today }: AccountRowProps) {
-  const estimated = balanceIsEstimated(account);
   const nameId = `account-${account.id}`;
   const descId = `account-${account.id}-desc`;
   const chips = verificationChips(account.verification, today);
@@ -33,11 +34,7 @@ export function AccountRow({ account, today }: AccountRowProps) {
           <span id={nameId} className="truncate font-medium">
             {account.name}
           </span>
-          <span className="flex shrink-0 flex-col items-end">
-            {account.balances.map((balance) => (
-              <Amount key={balance.currency} value={balance} estimated={estimated} size="lg" />
-            ))}
-          </span>
+          <PlaceFigure account={account} today={today} size="lg" />
         </span>
         <span id={descId} className="flex flex-col gap-1.5">
           {/* "Cash" under an account named "Cash" says nothing twice. */}
@@ -53,6 +50,8 @@ export function AccountRow({ account, today }: AccountRowProps) {
           )}
         </span>
       </Link>
+      {/* A sibling, not inside the row link: links never nest. */}
+      {balanceIsKnown(account) ? null : <ImportForBalance className="-mt-2 mb-1 px-4" />}
     </li>
   );
 }
