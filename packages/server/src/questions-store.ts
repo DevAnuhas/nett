@@ -1,10 +1,27 @@
-/** Persisting questions: dedupe among open questions, urgent ones enqueue an instant notification. */
+/**
+ * Question persistence: the one place questions are written (ARCHITECTURE.md §6.1). A leaf module:
+ * it imports nothing from review, planning or the engine's use-cases, so every module that asks
+ * the user something (engine, planning, scheduler) can depend on it without an import cycle.
+ * review.ts re-exports raiseQuestion and resolveQuestionsByKey under their pinned names.
+ */
 import { withTransactionId } from '@nett/core/questions/index.ts';
 import type { QuestionDraft } from '@nett/core/types.ts';
-import type { Ctx } from '../db.ts';
-import { maybeOne } from '../db.ts';
-import { notify } from './hooks.ts';
-import { jsonValue } from './rows.ts';
+import type { Ctx } from './db.ts';
+import { maybeOne } from './db.ts';
+import { NettError } from './errors.ts';
+import { enqueueNotification } from './notify.ts';
+import { isUuid, jsonValue } from './engine/rows.ts';
+import { questionUrl } from '@nett/core/links.ts';
+
+// C0 controls and DEL. A bank SMS can carry them into a merchant name; the outbox rejects them,
+// and a push must never fail the SMS it is about.
+// oxlint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL = /[\u0000-\u001F\u007F]/gu;
+
+/** The push body for a question: its prompt, control characters turned into spaces. */
+export function pushBody(prompt: string): string {
+  return prompt.replaceAll(CONTROL, ' ');
+}
 
 export interface PersistOptions {
   transactionId?: string | null;
@@ -45,14 +62,14 @@ export async function persistQuestion(
     return existing.id;
   }
   if (draft.urgent) {
-    const queued = await notify(ctx, {
+    await enqueueNotification(ctx, {
       kind: 'question',
       title: 'Quick question',
-      body: draft.prompt,
-      url: `/questions?q=${inserted.id}`,
+      body: pushBody(draft.prompt),
+      url: questionUrl(inserted.id),
       dedupeKey: `question:${inserted.id}`,
     });
-    if (queued) await ctx.tx`update nett.questions set notified_at = ${ctx.now} where id = ${inserted.id}`;
+    await ctx.tx`update nett.questions set notified_at = ${ctx.now} where id = ${inserted.id}`;
   }
   return inserted.id;
 }
@@ -74,4 +91,37 @@ export async function closeQuestions(
       and (${kinds === null} or kind = any(${kinds ?? []}::text[]))
     returning id`;
   return rows.map((r) => r.id);
+}
+
+/**
+ * Persists a question (dedupe by draft.dedupeKey among open questions; returns the existing id
+ * on conflict) and enqueues an instant notification when draft.urgent. A transaction id from the
+ * caller is read through RLS first: not_found, never a foreign-key error.
+ */
+export async function raiseQuestion(
+  ctx: Ctx,
+  draft: QuestionDraft,
+  opts?: { transactionId?: string | null },
+): Promise<string> {
+  const transactionId = opts?.transactionId ?? null;
+  const subject = transactionId ?? (draft.subject?.kind === 'existing' ? draft.subject.transactionId : null);
+  if (subject !== null) {
+    const found = isUuid(subject)
+      ? await ctx.tx<{ id: string }[]>`select id from nett.transactions where id = ${subject}`
+      : [];
+    if (found.length === 0) throw new NettError('not_found', 'transaction not found');
+  }
+  return persistQuestion(ctx, draft, { transactionId });
+}
+
+/** Closes open questions with this dedupe key (e.g. planning's savings question once settled elsewhere). */
+export async function resolveQuestionsByKey(
+  ctx: Ctx,
+  dedupeKey: string,
+  status: 'auto_resolved' | 'dismissed',
+): Promise<number> {
+  const rows = await ctx.tx<{ id: string }[]>`
+    update nett.questions set status = ${status}, answered_at = ${ctx.now}
+    where dedupe_key = ${dedupeKey} and status = 'open' returning id`;
+  return rows.length;
 }

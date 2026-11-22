@@ -3,7 +3,7 @@ import type { SmsPlan } from '@nett/core/reconcile/index.ts';
 import type { Ctx } from '../db.ts';
 import type { IngestSmsResult } from '../contracts.ts';
 import type { Places } from './places.ts';
-import { closeQuestions, persistQuestion } from './questions.ts';
+import { closeQuestions, persistQuestion } from '../questions-store.ts';
 import { jsonValue } from './rows.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence } from './write.ts';
 

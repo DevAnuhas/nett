@@ -381,7 +381,7 @@ describe('people, income, refunds, wallets, templates', () => {
     expect(plan.created[1]?.questions).toStrictEqual([]);
   });
 
-  it('settles a credit of exactly what one person owes even without an alias', () => {
+  it('asks about a credit of exactly what one person owes, with them as the best guess (D-025)', () => {
     const plan = run(
       [
         {
@@ -392,13 +392,17 @@ describe('people, income, refunds, wallets, templates', () => {
         },
       ],
       {
-        context: context({ people: [{ ...people[0]!, payeePatterns: [] }] }),
+        context: context({
+          people: [{ ...people[0]!, payeePatterns: [] }],
+          pool: { ...context().pool, people: [{ id: 'p-kamal', name: 'Kamal', owesMeMinor: 0 }] },
+        }),
       },
     );
     expect(lines(plan.created[0]?.draft)).toStrictEqual([
       [BANK, 100_000],
-      ['p-kamal', -100_000],
+      ['role:unidentified', -100_000],
     ]);
+    expect(plan.created[0]?.questions[0]?.draft.options[0]).toMatchObject({ label: 'Kamal paid me back' });
   });
 
   it('recognises income by payer pattern', () => {
