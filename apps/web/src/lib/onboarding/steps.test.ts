@@ -11,13 +11,13 @@ import {
 
 type Flags = ProfileView['onboarding'];
 
-const NONE: Flags = {
+const NOT_CONTINUED: Flags['continued'] = {
   accountsDone: false,
   shortcutDone: false,
   firstImportDone: false,
   agentDone: false,
-  dismissed: false,
 };
+const NONE: Flags = { ...NOT_CONTINUED, dismissed: false, continued: NOT_CONTINUED };
 const ALL: Flags = {
   ...NONE,
   accountsDone: true,
@@ -26,19 +26,35 @@ const ALL: Flags = {
   agentDone: true,
 };
 
+/** Steps the owner left with Continue (which also makes them done). */
+function continuedThrough(...keys: (keyof Flags['continued'])[]): Flags {
+  const continued = { ...NOT_CONTINUED, ...Object.fromEntries(keys.map((k) => [k, true])) };
+  return { ...NONE, ...continued, continued };
+}
+
 describe('currentStep', () => {
   it('honours a named step in the link', () => {
     expect(currentStep('import', NONE)).toBe('import');
   });
 
-  it('otherwise starts at the first step not done yet', () => {
+  it('otherwise resumes at the first step the owner has not continued past', () => {
     expect(currentStep(undefined, NONE)).toBe('accounts');
-    expect(currentStep(undefined, { ...NONE, accountsDone: true })).toBe('shortcut');
-    expect(currentStep('nonsense', { ...NONE, accountsDone: true, shortcutDone: true })).toBe('import');
+    expect(currentStep(undefined, continuedThrough('accountsDone'))).toBe('shortcut');
+    expect(currentStep('nonsense', continuedThrough('accountsDone', 'shortcutDone'))).toBe('import');
   });
 
-  it('goes back to the start when everything is done', () => {
-    expect(currentStep(undefined, ALL)).toBe('accounts');
+  it('stays on a step whose thing now exists until the owner continues (adding a second account)', () => {
+    expect(currentStep(undefined, { ...NONE, accountsDone: true })).toBe('accounts');
+    expect(currentStep(undefined, { ...ALL, continued: NOT_CONTINUED })).toBe('accounts');
+  });
+
+  it('goes back to the start once every step was continued past', () => {
+    expect(
+      currentStep(
+        undefined,
+        continuedThrough('accountsDone', 'shortcutDone', 'firstImportDone', 'agentDone'),
+      ),
+    ).toBe('accounts');
   });
 });
 

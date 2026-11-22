@@ -397,6 +397,7 @@ describe('profile', () => {
           firstImportDone: false,
           agentDone: false,
           dismissed: false,
+          continued: { accountsDone: false, shortcutDone: false, firstImportDone: false, agentDone: false },
         },
         isDemo: false,
       });
@@ -459,7 +460,7 @@ describe('profile', () => {
 async function setupSteps(user: TestUser) {
   return asUser(user, async (ctx) => {
     const profile = await getProfile(ctx);
-    const { dismissed: _dismissed, ...rest } = profile.onboarding;
+    const { dismissed: _dismissed, continued: _continued, ...rest } = profile.onboarding;
     return rest;
   });
 }
@@ -572,6 +573,24 @@ describe('profile setup steps from what exists', () => {
       const day = 24 * 60 * 60 * 1000;
       await expect(agentDone(new Date())).resolves.toBe(true);
       await expect(agentDone(new Date(Date.now() + 2 * day))).resolves.toBe(false);
+    } finally {
+      await deleteTestUsers(owner);
+    }
+  });
+
+  it('reports what exists as done, apart from the steps the owner continued past', async () => {
+    const owner = await createTestUser('setup-continued');
+    try {
+      await addAccount(owner, 'bank');
+      await asUser(owner, async (ctx) => updateProfile(ctx, { onboarding: { shortcutDone: true } }));
+      const profile = await asUser(owner, async (ctx) => getProfile(ctx));
+      expect(profile.onboarding).toMatchObject({ accountsDone: true, shortcutDone: true });
+      expect(profile.onboarding.continued).toStrictEqual({
+        accountsDone: false,
+        shortcutDone: true,
+        firstImportDone: false,
+        agentDone: false,
+      });
     } finally {
       await deleteTestUsers(owner);
     }
