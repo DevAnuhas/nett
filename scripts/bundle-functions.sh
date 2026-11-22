@@ -9,7 +9,10 @@ set -eu
 cd "$(dirname "$0")/.."
 externals=$(bun -e '
   const map = JSON.parse(await Bun.file("supabase/functions/deno.json").text()).imports;
-  const keys = Object.entries(map).filter(([, v]) => /^(npm:|https?:)/.test(v)).map(([k]) => k);
+  // SheetJS (xlsx) is the one exception: it is not on npm (only an old, vulnerable 0.18 is), and the
+  // hosted bundler refuses URL imports from cdn.sheetjs.com, so it is inlined from the version pinned
+  // in bun.lock (packages/core/node_modules/xlsx) instead of staying external.
+  const keys = Object.entries(map).filter(([k, v]) => k !== "xlsx" && /^(npm:|https?:)/.test(v)).map(([k]) => k);
   console.log(keys.map((k) => "--external=" + k).join(" "));
 ')
 for fn in ingest mcp; do
