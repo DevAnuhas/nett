@@ -1,2 +1,27 @@
-// Stub; implemented by the platform builder (see docs/ARCHITECTURE.md §8).
-Deno.serve(() => Response.json({ error: 'not_implemented' }, { status: 501 }));
+/**
+ * Remote MCP server (ARCHITECTURE.md §8.3, §9). A thin adapter: auth, tools, audit and protocol
+ * handling live in packages/mcp (createNettMcpHandler), tested in Node.
+ */
+import { createDb, createSupabaseBlobStore, registerBlobStore } from '@nett/server';
+import { createNettMcpHandler, supabaseOAuth } from '@nett/mcp';
+import { functionEnv } from '../_shared/env.ts';
+
+const env = functionEnv();
+if (env.storageKey !== null) {
+  registerBlobStore(createSupabaseBlobStore({ url: env.SUPABASE_URL, secretKey: env.storageKey }));
+}
+
+// Public URLs (what clients and token issuers see) can differ from SUPABASE_URL inside the
+// runtime (local stack: http://kong:8000), so they are configurable.
+const publicUrl = (env.NETT_PUBLIC_SUPABASE_URL ?? env.SUPABASE_URL).replace(/\/+$/u, '');
+const issuer = `${publicUrl}/auth/v1`;
+
+Deno.serve(
+  createNettMcpHandler({
+    sql: createDb(env.NETT_DB_URL, { max: 2 }),
+    resourceUrl: env.NETT_MCP_URL ?? `${publicUrl}/functions/v1/mcp`,
+    authorizationServer: issuer,
+    oauth: supabaseOAuth(issuer, `${env.SUPABASE_URL.replace(/\/+$/u, '')}/auth/v1/.well-known/jwks.json`),
+    appUrl: env.NETT_APP_URL,
+  }),
+);

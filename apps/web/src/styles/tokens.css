@@ -1,0 +1,260 @@
+/*
+ * nett design tokens: the single source for colour, type, radius, elevation and motion.
+ *
+ * Layers (one direction only):
+ *   1. nett palette per theme      --nett-*        (raw values, derived from the logo)
+ *   2. shadcn semantic variables   --background, --primary, …  (point at layer 1)
+ *   3. Tailwind @theme             --color-*, --text-*, …      (utilities: bg-card, text-subtle)
+ * shadcn components read layer 2/3, so they render in nett's palette with no default look.
+ *
+ * Palette (logo: ink #0E1A14, mint #86E3A8):
+ * - Neutrals carry a faint green undertone so ink and mint belong to one family.
+ * - Colour has meaning and is rare: mint/green = verified or money in; ochre = look at this.
+ *   Money out is ink with a true minus sign, never red. shadcn's "destructive" is the same
+ *   careful ochre: nett has no alarm red.
+ * - Text pairs are >= 4.5:1 (WCAG AA) on background, card and muted; input borders >= 3:1.
+ *
+ * Themes: the inline script in app/layout.tsx resolves data-theme to 'light' or 'dark'
+ * (system preference unless the user picked one) before first paint.
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --nett-canvas: #f4f7f5;
+  --nett-surface: #ffffff;
+  --nett-sunken: #eaf0ec;
+  --nett-scrim: rgb(14 26 20 / 0.36);
+  --nett-text: #0e1a14; /* 17.9:1 on surface */
+  --nett-text-2: #4a5850; /* 7.5:1 */
+  --nett-text-3: #5e6c63; /* 5.5:1 surface, 4.8:1 sunken */
+  --nett-line: #d9e2dc; /* hairlines, decorative */
+  --nett-line-strong: #b9c6be;
+  --nett-line-control: #7e8c83; /* input borders, 3.5:1 */
+  --nett-mint: #86e3a8; /* fill only; never text on light */
+  --nett-mint-tint: #ddf6e6;
+  --nett-on-mint: #0e1a14;
+  --nett-primary: #0e1a14;
+  --nett-on-primary: #f4f7f5;
+  --nett-positive: #16703f; /* 6.1:1 */
+  --nett-attention: #8a5300; /* 6.3:1 */
+  --nett-attention-tint: #fbefd9;
+  --nett-focus: #16703f;
+  --nett-shadow-color: 150deg 20% 10%;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --nett-canvas: #0a130e;
+  --nett-surface: #111c16;
+  --nett-sunken: #18261f;
+  --nett-scrim: rgb(0 0 0 / 0.56);
+  --nett-text: #e5eee8;
+  --nett-text-2: #a2b3a9;
+  --nett-text-3: #81938a; /* 4.9:1 on sunken */
+  --nett-line: #22332a;
+  --nett-line-strong: #33473c;
+  --nett-line-control: #647769; /* 3.3:1 on sunken */
+  --nett-mint: #86e3a8;
+  --nett-mint-tint: #16301f;
+  --nett-on-mint: #0a130e;
+  --nett-primary: #86e3a8;
+  --nett-on-primary: #0a130e;
+  --nett-positive: #86e3a8;
+  --nett-attention: #e9b860;
+  --nett-attention-tint: #2e2410;
+  --nett-focus: #86e3a8;
+  --nett-shadow-color: 150deg 40% 2%;
+}
+
+/* Layer 2: shadcn's semantic variables, pointing at the nett palette. */
+:root {
+  --background: var(--nett-canvas);
+  --foreground: var(--nett-text);
+  --card: var(--nett-surface);
+  --card-foreground: var(--nett-text);
+  --popover: var(--nett-surface);
+  --popover-foreground: var(--nett-text);
+  --primary: var(--nett-primary);
+  --primary-foreground: var(--nett-on-primary);
+  --secondary: var(--nett-sunken);
+  --secondary-foreground: var(--nett-text);
+  --muted: var(--nett-sunken);
+  --muted-foreground: var(--nett-text-2);
+  --accent: var(--nett-sunken);
+  --accent-foreground: var(--nett-text);
+  --destructive: var(--nett-attention);
+  --border: var(--nett-line);
+  --input: var(--nett-line-control);
+  --ring: var(--nett-focus);
+  --radius: 14px;
+
+  /* nett extensions */
+  --subtle: var(--nett-text-3);
+  --border-strong: var(--nett-line-strong);
+  --overlay: var(--nett-scrim);
+  --mint: var(--nett-mint);
+  --mint-tint: var(--nett-mint-tint);
+  --mint-foreground: var(--nett-on-mint);
+  --positive: var(--nett-positive);
+  --attention: var(--nett-attention);
+  --attention-tint: var(--nett-attention-tint);
+
+  /* Motion: quick and quiet. Durations collapse under prefers-reduced-motion (globals.css). */
+  --nett-dur-fast: 120ms;
+  --nett-dur-base: 200ms;
+  --nett-dur-slow: 320ms;
+
+  /* Layout rhythm (4 px grid). */
+  --nett-gutter: 16px;
+  --nett-section-gap: 32px;
+  --nett-tabbar-height: 64px;
+  --nett-sidebar-width: 240px;
+  --nett-content-max: 1120px;
+}
+
+@media (width >= 64rem) {
+  :root {
+    --nett-gutter: 40px;
+    --nett-section-gap: 40px;
+  }
+}
+
+/* Layer 3: Tailwind. Defaults are reset so only nett tokens exist as utilities. */
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-subtle: var(--subtle);
+  --color-border-strong: var(--border-strong);
+  --color-overlay: var(--overlay);
+  --color-mint: var(--mint);
+  --color-mint-tint: var(--mint-tint);
+  --color-mint-foreground: var(--mint-foreground);
+  --color-positive: var(--positive);
+  --color-attention: var(--attention);
+  --color-attention-tint: var(--attention-tint);
+  --color-black: #000;
+  --color-white: #fff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-*: initial;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: var(--font-sans);
+
+  /*
+   * Type scale (px): hero 52, 3xl 30, 2xl 26, xl 22, lg 17, base 15, sm 13, xs 12.
+   * Tailwind's names are kept so shadcn components land on nett's scale. Inter's optical-size
+   * axis is automatic, so the hero gets the tighter display cut and 12 px the text cut.
+   */
+  --text-*: initial;
+  --text-hero: 3.25rem;
+  --text-hero--line-height: 1;
+  --text-hero--letter-spacing: -0.035em;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-3xl--letter-spacing: -0.025em;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --text-2xl--letter-spacing: -0.022em;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-xl--letter-spacing: -0.018em;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-lg--letter-spacing: -0.011em;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.375rem;
+  --text-base--letter-spacing: -0.006em;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-xs--letter-spacing: 0.005em;
+
+  /* Radius follows size: small things tighter, floating layers rounder. */
+  --radius-*: initial;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-3xl: 28px;
+  --radius-4xl: 32px;
+  --radius-full: 9999px;
+
+  /* Flat by default. Shadows only for things that float above the page. */
+  --shadow-*: initial;
+  --shadow-xs: 0 1px 2px hsl(var(--nett-shadow-color) / 0.05);
+  --shadow-sm:
+    0 1px 2px hsl(var(--nett-shadow-color) / 0.06), 0 2px 6px -2px hsl(var(--nett-shadow-color) / 0.08);
+  --shadow-md:
+    0 1px 2px hsl(var(--nett-shadow-color) / 0.06), 0 4px 12px -4px hsl(var(--nett-shadow-color) / 0.1);
+  --shadow-lg:
+    0 1px 2px hsl(var(--nett-shadow-color) / 0.06), 0 8px 24px -6px hsl(var(--nett-shadow-color) / 0.16),
+    0 24px 48px -12px hsl(var(--nett-shadow-color) / 0.14);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+
+  --animate-pulse-soft: nett-pulse 1.6s var(--ease-in-out) infinite;
+  --animate-rise: nett-rise var(--nett-dur-base) var(--ease-out) both;
+  --animate-indeterminate: nett-indeterminate 1.4s var(--ease-in-out) infinite;
+
+  --breakpoint-*: initial;
+  --breakpoint-sm: 40rem; /* 640 */
+  --breakpoint-md: 48rem; /* 768: sheets become side panels */
+  --breakpoint-lg: 64rem; /* 1024: sidebar replaces the tab bar */
+  --breakpoint-xl: 80rem;
+}
+
+@keyframes nett-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes nett-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nett-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
