@@ -298,14 +298,18 @@ describe('hourly tick', () => {
         {
           ...deps([]),
           ownerIds: [demo.userId],
-          resetDemo: async (id) => {
-            reset.push(id);
+          resetDemo: async (owner, now) => {
+            reset.push(`${owner.userId} ${owner.timeZone} ${now.toISOString()}`);
           },
         },
         at3,
       );
       const unwired = await runTick({ ...deps([]), ownerIds: [demo.userId] }, at3);
-      expect([wired.acted.demo_reset, unwired.acted.demo_reset, reset]).toStrictEqual([1, 0, [demo.userId]]);
+      expect([wired.acted.demo_reset, unwired.acted.demo_reset, reset]).toStrictEqual([
+        1,
+        0,
+        [`${demo.userId} Asia/Colombo ${at3.toISOString()}`],
+      ]);
     } finally {
       await deleteTestUsers(demo);
     }
