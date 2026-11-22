@@ -278,7 +278,9 @@ export type HeldReason =
     }
   | { kind: 'older_than_verified'; message: string; verifiedAsOf: string; lastRowDate: string }
   | { kind: 'unknown_account'; message: string; accountRef: string }
-  | { kind: 'currency_mismatch'; message: string };
+  | { kind: 'currency_mismatch'; message: string }
+  /** status 'failed': the file is not a statement any registered bank plug-in can read. */
+  | { kind: 'unsupported'; message: string };
 
 export interface ImportSummary {
   rows: number;

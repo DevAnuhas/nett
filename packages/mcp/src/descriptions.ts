@@ -1,0 +1,169 @@
+/**
+ * What an agent reads about Nett and each tool. Written so an agent with no other docs can use
+ * every tool correctly: what it returns, units, when to use it, an example.
+ */
+import type { ToolName } from './schemas.ts';
+
+export const SERVER_INSTRUCTIONS = `Nett is the user's exact personal-finance ledger (Sri Lankan banks first). It combines bank SMS alerts (fast, estimated) with bank statement exports (slow, the truth) in a double-entry ledger that is exact to the cent.
+
+Conventions
+- Money is integer minor units plus an ISO currency: {"minor":125000,"currency":"LKR"} is Rs 1,250.00. Never send decimals. Every Money in a result also carries "formatted" (e.g. "Rs 1,250.00"): quote that to the user instead of doing arithmetic.
+- Signed amounts: negative = money out of the place, positive = money in. Credit card balances are negative when money is owed.
+- Dates are YYYY-MM-DD in the user's time zone; instants are ISO 8601.
+- "estimated" = from an SMS, a receipt or a manual entry, not yet on a bank statement. "confirmed" = matched to a statement row. "Verified to the cent up to <date>" = the last reconciled statement.
+- Ids come from other tools (get_balances lists accounts, categories, income sources and people). Never invent ids.
+
+Typical flows
+- "How am I doing?": get_safe_to_spend, get_balances, get_spending.
+- Clear the queue: get_review_queue, then resolve_question for each one the user decides (or that the evidence settles beyond doubt). Saved answers become rules, so the same question does not return.
+- A receipt photo: read it yourself, then attach_receipt with the extracted fields.
+- A statement file from the user: import_statement; if it is "held", explain heldReason.message.
+- An MMF price is stale (get_holdings priceStale): find today's unit price, send it with set_plan section holding_price.
+
+Write tools need a read+write token. With a read-only token they fail with "permission denied": tell the user to create a read+write token in Nett (Settings, Agents) if they want you to make changes.`;
+
+export interface ToolText {
+  title: string;
+  description: string;
+}
+
+export const TOOL_TEXT: Record<ToolName, ToolText> = {
+  get_balances: {
+    title: 'Balances and places',
+    description: `Current balance of every money place (bank accounts, cards, cash, wallets, investments) and how far each is verified against bank statements, plus the ids of categories, income sources and people for other tools.
+
+Returns {accounts:[{id, kind, name, currency, bankCode, numberMasked, systemRole, isSpendable, archived, balances:[Money], verification:{verifiedAsOf, verifiedBalance, pendingCount, estimatedSince}|null}], categories:[{id, name}], incomeSources:[{id, name}], people:[{id, name}]}.
+"Verified to the cent up to verifiedAsOf"; pendingCount lines after it are estimates since estimatedSince.
+Use for "how much do I have", "what is my ComBank balance", and to look up ids (accountId, categoryId, incomeAccountId, personId).`,
+  },
+  list_transactions: {
+    title: 'List transactions',
+    description: `Transactions, newest first, with optional filters.
+
+Inputs: accountId, categoryId, personId, projectId (ids from get_balances); state: any of estimated (SMS/manual, not yet on a statement), confirmed (matched to a statement), needs_review, void; from/to YYYY-MM-DD inclusive (purchase date); search (description or merchant contains, case-insensitive); limit 1-200 (default 50); cursor = nextCursor of the previous page.
+Returns {items:[{id, kind, state, source, purchaseDate, postedDate, occurredAt, description, merchant, account:{id,name}|null, amount: Money (signed: negative = money out of that account), counterpartLabel (category, person or transfer target), projectId, confidence 0-100, hasOpenQuestion, original: Money|null (foreign amount as the SMS stated it)}], nextCursor|null}.
+Example: {"from":"2026-11-01","to":"2026-11-30","search":"SAMPLE CAFE"}`,
+  },
+  get_spending: {
+    title: 'Spending report',
+    description: `Spending totals for a date range, grouped by category (default), merchant, project or day.
+
+Inputs: from/to YYYY-MM-DD (default: the current pay cycle, or this month before the first payday); groupBy category|merchant|project|day; includeProjects (default false: the personal view leaves out project-tagged spending; transfers and asset moves are never spending).
+Returns {from, to, currency, total: Money, groups:[{key (category/project id, merchant name or date), label, total: Money, count, cap: Money|null, capUsedBps: number|null (basis points: 10000 = 100% of the cap)}]}.
+Use for "where did my money go this month" and "am I over my eating-out cap". groupBy project lists project ids.`,
+  },
+  get_review_queue: {
+    title: 'Open questions',
+    description: `Questions Nett is asking the user, most urgent first: what was this spend, is this a transfer or a payment, which card authorisation was cancelled, is this ATM remainder a fee, how much cash do you have, move savings on payday.
+
+Input: limit 1-50 (default 20).
+Returns {questions:[{id, kind, prompt (one plain line with amount and date), detail, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), amount: Money|null, urgent, transaction (the transaction it is about, same shape as list_transactions items)|null, createdAt}]}.
+Answer with resolve_question. Ask the user unless the evidence settles it beyond doubt.`,
+  },
+  get_people_balances: {
+    title: 'People balances',
+    description: `Who owes whom. Returns {people:[{personId, name, balances:[Money] (positive = they owe the user, negative = the user owes them), lastActivity}]}.
+Record a repayment with settle_person.`,
+  },
+  get_safe_to_spend: {
+    title: 'Safe to spend today',
+    description: `How much the user can spend today and still finish this pay cycle on plan (income minus savings minus reserved commitments, spread over the days left).
+
+Returns {today: Money (never negative), overBy: Money|null (how far today's spending already exceeds today's budget), cycle:{id, startsOn, endsOn, daysLeft (including today), income: Money|null, savings:{proposed: Money, status none|proposed|confirmed|skipped}|null, reserved, spentPersonal, spentToday, remaining}|null, provisional (true before the first salary: based on spendable balance / 30), spendableBalance: Money, explanation (one sentence; quote it)}.`,
+  },
+  get_goals: {
+    title: 'Saving goals',
+    description: `Saving goals with progress and the date they will be reached at the current saving rate.
+
+Returns {goals:[{id, name, target: Money (the share to save when depositBps is set), fullPrice: Money, saved: Money, progressBps (10000 = 100%), monthlySavingRate: Money, projectedDate|null (null = not reachable at the current rate), targetDate|null, onTrack|null, explanation, unitLabel, unitPrice: Money|null, quantityMilli (quantity x 1000), depositBps}]}.
+Per-unit goals (for example land priced per perch) move when the unit price changes: update it with set_plan section goal.`,
+  },
+  get_holdings: {
+    title: 'Investments',
+    description: `Money market funds, fixed deposits and manually valued assets.
+
+Returns {holdings:[{id, accountId, kind mmf|fixed_deposit|manual_asset, name, value: Money (market or accrued value today), costBasis: Money, gain: Money, priceAsOf, priceStale (MMF price older than 7 days), maturityDate, daysToMaturity, detail}]}.
+When priceStale is true, find the fund's latest unit price and send it with set_plan {"section":"holding_price","holdingId":"…","priceMicro":35456700,"asOf":"2026-12-01"} (priceMicro = price per unit in rupees x 1,000,000).`,
+  },
+  get_import_status: {
+    title: 'Statement imports',
+    description: `Bank statement imports and how far each account is verified.
+
+Returns, without importId: {imports:[ImportResult] (newest first; limit 1-50, default 10), accounts:[{id, name, verifiedAsOf, estimatedSince, pendingCount}]}; with importId: {import: ImportResult}.
+ImportResult = {importId, status reconciled|held|failed|duplicate_file, account:{id,name}|null, bankCode, format, periodStart, periodEnd, opening, closing, ledgerClosing, difference (Money; zero when reconciled), heldReason:{kind, message, …}|null, summary:{rows, skippedDuplicates, matchedEstimates, created, feesSplit, feeLines, transfersPaired, refundsLinked, fxReplaced, flaggedNeverPosted, questionsRaised, openingAdjusted}|null, verifiedAsOf, createdAt}.
+"held" means the file did not add up and nothing was applied: explain heldReason.message (a missing statement in between is the classic cause).`,
+  },
+  add_transaction: {
+    title: 'Add a transaction',
+    description: `Record money the bank will not show yet or at all: a cash spend, a payment from a receipt, money lent to a friend, cash received.
+
+Inputs: amount (positive Money), direction out (spent/paid) or in (received), description, date (YYYY-MM-DD, default today), accountId (default for out: the Cash wallet; required for in). Classify with one of: categoryId (an expense category), incomeAccountId (in), personId (money to or from a person: they then owe the user, or the user owes them), split (a shared bill: categoryId for the user's share, myWeight, shares [{personId, weight}]). Optional projectId, merchant, note. Without a classification Nett files it as Uncategorised and asks.
+Bank/card entries stay estimates until a statement row confirms them; cash entries are final.
+Returns {transaction: {id, kind, state, description, amount: Money, account, counterpartLabel, lines:[…], …}}.
+Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch","categoryId":"<Eating out id>"}`,
+  },
+  resolve_question: {
+    title: 'Answer a question',
+    description: `Answer one open question (ids from get_review_queue). Give exactly one of:
+- optionId: one of the question's options (for a cash_count question also give cashCountedMinor, the cash counted in minor units);
+- custom: a classification that is not among the options: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"} | {"type":"void","reason"} (it never happened).
+saveAsRule (default true for rulable options): remember this answer for the same merchant/description from now on; it can auto-resolve other open questions.
+Returns {questionId, transactionId|null, rule:{id, summary}|null (undo with undo_rule), autoResolvedQuestionIds}. A question that is already answered gives an error.
+Only answer what the user decided or what the evidence settles beyond doubt.`,
+  },
+  add_rule: {
+    title: 'Add a rule',
+    description: `Teach Nett how to file transactions from now on (and, with applyToExisting, default true, the ones still waiting for review).
+
+Inputs: matchField merchant|description; matchOp equals|starts_with|contains; pattern (2-120 chars, case-insensitive; merchants are normalised upper-case, e.g. "SAMPLE CAFE"); direction debit (money out)|credit (money in)|any (default); amountMinMinor/amountMaxMinor (minor units); accountId to limit it to one account. action: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares"} | {"type":"transfer","toAccountId"} | {"type":"income","incomeAccountId"} | {"type":"tag","projectId"} (adds a project on top of other rules).
+Returns {rule:{id, summary, matchField, matchOp, pattern, direction, action, hitCount, active, …}}. Undo with undo_rule.
+Example: {"matchField":"merchant","matchOp":"equals","pattern":"SAMPLE SUPERMARKET","direction":"debit","action":{"type":"categorize","categoryId":"<Groceries id>"}}`,
+  },
+  undo_rule: {
+    title: 'Undo a rule',
+    description: `Turn a rule off and send every transaction it filed back to review (each gets a fresh question). Idempotent.
+Returns {ruleId, revertedTransactionIds}.`,
+  },
+  import_statement: {
+    title: 'Import a bank statement',
+    description: `Import a statement export the user gave you (ComBank CSV, Sampath XLSX, ...). Nett checks the file adds up with itself, skips rows already imported, matches estimates, creates what is missing (fees, interest, missed SMS) and verifies the closing balance to the cent. If anything does not add up the import is "held" and nothing is applied.
+
+Inputs: fileName (with its extension), contentBase64 (the file bytes, base64; at most about 5 MB), mimeType (optional; guessed from the extension), accountId (only when the file does not name the account).
+Returns {import: ImportResult} (see get_import_status). The same file twice gives status duplicate_file.`,
+  },
+  record_cash_count: {
+    title: 'Record a cash count',
+    description: `Record how much cash the user physically has: countedMinor (minor units, 0 or more), accountId (default: the Cash wallet). Nett posts the difference from the expected balance as untracked cash spending (or as cash found).
+Returns {countId, expected: Money, counted: Money, gap: Money (expected - counted; positive = untracked spending), transactionId|null}.
+Example: {"countedMinor":1250000} for Rs 12,500.00.`,
+  },
+  attach_receipt: {
+    title: 'Attach a receipt',
+    description: `Store a receipt or bill (photo or PDF) as evidence. Nett never reads images: read it yourself and pass what you extracted.
+
+Inputs: imageBase64 (the file, base64), mimeType image/jpeg|image/png|image/webp|image/heic|application/pdf, fileName, extracted {merchant, date YYYY-MM-DD, total: Money, categoryId, items:[{label, amount}], note}. With transactionId it attaches to that transaction. Otherwise it creates an estimated purchase on accountId, or on "Unassigned payment" when the paying account is unknown; the card SMS or statement line joins it later instead of counting it twice.
+Returns {originalId, transactionId, created (false = attached to an existing transaction), joined (true = matched an existing bank/card line)}.`,
+  },
+  settle_person: {
+    title: 'Settle with a person',
+    description: `Record a repayment between the user and a person (ids from get_balances people or get_people_balances): direction they_paid_me or i_paid_them, amount (positive Money), accountId where the money moved (bank, cash or wallet), optional date and note.
+Returns {transaction: {id, kind, state, amount: Money, …}}.
+Example: {"personId":"…","amount":{"minor":100000,"currency":"LKR"},"direction":"they_paid_me","accountId":"<Cash id>"}`,
+  },
+  set_plan: {
+    title: 'Change the plan',
+    description: `Change one section of the plan per call. Fields by section:
+- savings: mode none|fixed|percent, value (minor units for fixed; basis points for percent, 1000 = 10%), fromAccountId, toAccountId.
+- reserved: amountMinor (fixed commitments held back each pay cycle).
+- income: accountId (existing source) or name (new), isSalary, payerPattern (text on the credit line), expectedMinor, expectedDay (1-31).
+- cap: categoryId, capMinor (null removes the cap).
+- shared_bill: template {id?, name, matchPattern, accountId?, myCategoryId, myWeight, shares:[{personId, weight}], active?}.
+- goal: goal {id?, name, targetMode fixed (targetMinor) | per_unit (unitLabel, unitPriceMinor, quantityMilli = quantity x 1000), depositBps? (save only this share), fundingAccountIds?, fundingHoldingIds?, targetDate?, archived?}.
+- holding: holding {id?, kind mmf (unitsMicro = units x 1,000,000) | fixed_deposit (principalMinor, rateBps, startDate, maturityDate, reminderDays?) | manual_asset (manualValueMinor, valuedOn?), name, accountId?, closed?}.
+- holding_price: holdingId, priceMicro (price per unit in major units x 1,000,000: Rs 35.4567 = 35456700), asOf YYYY-MM-DD, source (default agent).
+- project: project {id?, name, budgetMinor?, status active|done|archived}.
+- savings_decision: cycleId, decision confirm|skip, amountMinor? (payday savings transfer).
+Unknown fields are rejected. Returns {plan:{savings, reserved, defaultCycleDays, incomeProfiles, caps, sharedBills, projects}}.
+Example: {"section":"cap","categoryId":"<Eating out id>","capMinor":2500000}`,
+  },
+};

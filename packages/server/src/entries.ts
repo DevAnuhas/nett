@@ -11,30 +11,37 @@ import type {
   SharedBillTemplateInput,
   TransactionDetail,
 } from './contracts.ts';
-import { notImplementedAsync } from './errors.ts';
+import { recordCountAnswering } from './engine/cash.ts';
+import { addEntry } from './engine/entry-add.ts';
+import { settleEntry } from './engine/entry-settle.ts';
+import { editEntry, voidEntry } from './engine/entry-edit.ts';
+import { attach } from './engine/receipts.ts';
+import { upsertTemplate } from './engine/templates.ts';
+import { getTransaction } from './transactions.ts';
 
-export async function addTransaction(_ctx: Ctx, _input: AddTransactionInput): Promise<TransactionDetail> {
-  return notImplementedAsync('addTransaction');
+export async function addTransaction(ctx: Ctx, input: AddTransactionInput): Promise<TransactionDetail> {
+  return getTransaction(ctx, await addEntry(ctx, input));
 }
-export async function editTransaction(_ctx: Ctx, _input: EditTransactionInput): Promise<TransactionDetail> {
-  return notImplementedAsync('editTransaction');
+export async function editTransaction(ctx: Ctx, input: EditTransactionInput): Promise<TransactionDetail> {
+  await editEntry(ctx, input);
+  return getTransaction(ctx, input.transactionId);
 }
 /** Not allowed for statement-backed transactions (DB enforces too). */
-export async function voidTransaction(_ctx: Ctx, _transactionId: string, _reason: string): Promise<void> {
-  return notImplementedAsync('voidTransaction');
+export async function voidTransaction(ctx: Ctx, transactionId: string, reason: string): Promise<void> {
+  await voidEntry(ctx, transactionId, reason);
 }
-export async function attachReceipt(_ctx: Ctx, _input: AttachReceiptInput): Promise<AttachReceiptResult> {
-  return notImplementedAsync('attachReceipt');
+export async function attachReceipt(ctx: Ctx, input: AttachReceiptInput): Promise<AttachReceiptResult> {
+  return attach(ctx, input);
 }
-export async function recordCashCount(_ctx: Ctx, _input: RecordCashCountInput): Promise<CashCountResult> {
-  return notImplementedAsync('recordCashCount');
+export async function recordCashCount(ctx: Ctx, input: RecordCashCountInput): Promise<CashCountResult> {
+  return recordCountAnswering(ctx, input);
 }
-export async function settlePerson(_ctx: Ctx, _input: SettlePersonInput): Promise<TransactionDetail> {
-  return notImplementedAsync('settlePerson');
+export async function settlePerson(ctx: Ctx, input: SettlePersonInput): Promise<TransactionDetail> {
+  return getTransaction(ctx, await settleEntry(ctx, input));
 }
 export async function upsertSharedBillTemplate(
-  _ctx: Ctx,
-  _input: SharedBillTemplateInput,
+  ctx: Ctx,
+  input: SharedBillTemplateInput,
 ): Promise<{ id: string }> {
-  return notImplementedAsync('upsertSharedBillTemplate');
+  return upsertTemplate(ctx, input);
 }
