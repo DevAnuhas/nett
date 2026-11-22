@@ -20,6 +20,7 @@ export function AccountRow({ account, today }: AccountRowProps) {
   const nameId = `account-${account.id}`;
   const descId = `account-${account.id}-desc`;
   const chips = verificationChips(account.verification, today);
+  const detail = accountDetail(account);
   return (
     <li className="relative">
       <Link
@@ -39,7 +40,8 @@ export function AccountRow({ account, today }: AccountRowProps) {
           </span>
         </span>
         <span id={descId} className="flex flex-col gap-1.5">
-          <span className="text-sm text-subtle">{accountDetail(account)}</span>
+          {/* "Cash" under an account named "Cash" says nothing twice. */}
+          {detail === account.name ? null : <span className="text-sm text-subtle">{detail}</span>}
           {chips.length === 0 ? null : (
             <span className="flex flex-wrap gap-1.5">
               {chips.map((chip) => (

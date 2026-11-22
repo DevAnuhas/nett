@@ -40,7 +40,8 @@ export function GoalsSection({ goals, today }: { goals: GoalView[]; today: strin
         <ul className="flex flex-col gap-3">
           {goals.map((goal) => (
             <li key={goal.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-              <div className="flex items-baseline justify-between gap-3">
+              {/* Stacked on phones: side by side, "x of y" squeezed the goal name onto two lines. */}
+              <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
                 <span className="font-medium">{goal.name}</span>
                 <span className="text-sm text-muted-foreground">
                   <Amount value={goal.saved} size="sm" /> of <Amount value={goal.target} size="sm" />

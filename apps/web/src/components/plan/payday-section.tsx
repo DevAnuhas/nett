@@ -50,8 +50,10 @@ export function PaydaySection({ plan, accounts }: PaydaySectionProps) {
         </div>
         <div className="flex items-start justify-between gap-3 p-4">
           <div className="flex flex-col gap-0.5">
-            <span className="font-medium">
-              Reserved each cycle <Amount value={plan.reserved} className="ml-1" />
+            {/* Two flex items, so a narrow screen wraps the amount flush left (no stray indent). */}
+            <span className="flex flex-wrap items-baseline gap-x-2 font-medium">
+              <span>Reserved each cycle</span>
+              <Amount value={plan.reserved} />
             </span>
             <span className="text-sm text-muted-foreground">
               Bills paid from the pool before Safe to spend.
