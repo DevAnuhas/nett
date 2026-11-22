@@ -14,7 +14,8 @@ interface ListRowTextProps {
 export function ListRowText({ title, detail, children, className }: ListRowTextProps) {
   return (
     <ItemContent className={cn('min-w-0 gap-0.5', className)}>
-      <ItemTitle className="w-full truncate text-base font-medium">{title}</ItemTitle>
+      {/* block, not ItemTitle's flex: an ellipsis only renders on a block box (flex clips mid-letter). */}
+      <ItemTitle className="block w-full truncate text-base font-medium">{title}</ItemTitle>
       {detail === undefined ? null : (
         <ItemDescription className="line-clamp-1 text-sm text-subtle">{detail}</ItemDescription>
       )}
