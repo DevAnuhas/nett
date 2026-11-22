@@ -30,9 +30,11 @@ export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<Ingest
   if (isOtp(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   const parser = allowedParser(input.sender, places);
+  // D-030: a sender the user has no bank place for is never stored, not even as 'ignored'.
+  if (parser === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
   const sms = { id: '', text: input.text, sender: input.sender, receivedAt: input.receivedAt };
-  const parsed = parser ? parseWith(parser, sms, profile.timeZone) : null;
-  if (parsed?.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };
+  const parsed = parseWith(parser, sms, profile.timeZone);
+  if (parsed.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };
 
   const fingerprint = await sha256Hex(smsFingerprintSource(input.sender, input.text, input.receivedAt));
   const inserted = maybeOne(

@@ -5,8 +5,12 @@
  */
 import { generateAnchoredDemo } from '../scenarios/build.ts';
 import { EMPLOYER, TIME_ZONE } from '../scenarios/model.ts';
+
 import type { DemoScenario } from '../../../packages/server/src/platform/demo.ts';
 import { scenarioAnswers } from './answers.ts';
+
+/** The demo story's time zone: it decides which day is "yesterday" for the anchored scenario. */
+export { TIME_ZONE as DEMO_TIME_ZONE } from '../scenarios/model.ts';
 
 const MIME: Record<string, string> = {
   csv: 'text/csv',

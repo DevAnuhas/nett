@@ -1,4 +1,5 @@
 /** The few Supabase Auth Admin API calls the demo seed needs (secret key, server side only). */
+import { unguessablePassword } from '../../../packages/server/src/platform/auth-admin.ts';
 
 export interface AdminConfig {
   url: string;
@@ -45,26 +46,25 @@ export async function findUserByEmail(config: AdminConfig, email: string): Promi
   return null;
 }
 
-/** Creates the user (email confirmed) or, when it exists, sets its password to the given one. */
-export async function upsertUser(
+/**
+ * The user with this email, created (email confirmed, a password nobody knows) when there is none.
+ * An existing user is never modified here: the caller checks it is the demo before touching it.
+ */
+export async function findOrCreateUser(
   config: AdminConfig,
   email: string,
-  password: string,
 ): Promise<{ user: AdminUser; created: boolean }> {
   const existing = await findUserByEmail(config, email);
-  if (existing !== null) {
-    const res = await fetch(`${base(config)}/${existing.id}`, {
-      method: 'PUT',
-      headers: headers(config),
-      body: JSON.stringify({ password, email_confirm: true }),
-    });
-    if (!res.ok) throw new Error(`admin update user failed: ${res.status}`);
-    return { user: existing, created: false };
-  }
+  if (existing !== null) return { user: existing, created: false };
   const res = await fetch(base(config), {
     method: 'POST',
     headers: headers(config),
-    body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { demo: true } }),
+    body: JSON.stringify({
+      email,
+      password: unguessablePassword(),
+      email_confirm: true,
+      user_metadata: { demo: true },
+    }),
   });
   const user = asUser(await res.json());
   if (!res.ok || user === null) throw new Error(`admin create user failed: ${res.status}`);
