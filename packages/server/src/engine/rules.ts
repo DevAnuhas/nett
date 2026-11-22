@@ -8,7 +8,7 @@ import type { RuleView } from '../contracts.ts';
 import { ruleFromRow } from './context.ts';
 import type { RuleDbRow } from './context.ts';
 import type { Places } from './places.ts';
-import { closeQuestions } from './questions.ts';
+import { closeQuestions } from '../questions-store.ts';
 import { loadSnapshots, reclassify, subjectOf } from './reclassify.ts';
 import { jsonValue, toInstantOrNull, toMinor } from './rows.ts';
 import { bumpRuleHits } from './write.ts';
