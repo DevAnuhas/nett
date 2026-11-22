@@ -312,7 +312,7 @@ describe('payday', () => {
           kind: 'payday',
           title: 'Payday',
           body: 'Rs 250,000.00 landed. Move Rs 50,000.00 to savings first?',
-          url: `/questions/${j.questions[0]?.id}`,
+          url: `/questions?q=${j.questions[0]?.id}`,
           dedupeKey: `payday:${j.afterPayday[1]?.id}`,
         },
       ]);
