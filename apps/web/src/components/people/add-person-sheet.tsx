@@ -38,10 +38,10 @@ export function AddPersonSheet() {
       setOpen(false);
     });
   }, []);
-  const submit = useFormSubmit(handleSave);
+  const { onSubmit: submit, ready } = useFormSubmit(handleSave);
   return (
     <>
-      <Button onClick={handleOpen}>
+      <Button onClick={handleOpen} disabled={!ready} aria-busy={!ready}>
         <UserPlus aria-hidden="true" />
         Add person
       </Button>
@@ -70,7 +70,7 @@ export function AddPersonSheet() {
               without asking.
             </FieldDescription>
           </Field>
-          <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
+          <Button type="submit" size="lg" disabled={pending || !ready} aria-busy={pending || !ready}>
             Save person
           </Button>
         </form>
