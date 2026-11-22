@@ -125,10 +125,17 @@ export function moneyPlaces(places: Places): PlaceRow[] {
 }
 
 /**
+ * A transaction-scoped advisory lock on `key` (hashed with hashtextextended), held until commit;
+ * every statement after it sees the previous holder's committed rows (READ COMMITTED). For
+ * check-then-write use-cases that must not interleave.
+ */
+export async function advisoryLock(ctx: Ctx, key: string): Promise<void> {
+  await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+/**
  * Per-place serialization for use-cases that read a place's balance and then post against it
  * (statement imports, cash counts): two of them planned on the same snapshot would both post.
- * Transaction-scoped advisory locks, held until commit; every statement after the lock sees the
- * previous holder's committed lines (READ COMMITTED).
  */
 export type PlaceLock = 'import' | 'cash_count';
 
@@ -138,5 +145,5 @@ export function placeLockKey(purpose: PlaceLock, placeId: string): string {
 }
 
 export async function lockPlace(ctx: Ctx, purpose: PlaceLock, placeId: string): Promise<void> {
-  await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${placeLockKey(purpose, placeId)}, 0))`;
+  await advisoryLock(ctx, placeLockKey(purpose, placeId));
 }
