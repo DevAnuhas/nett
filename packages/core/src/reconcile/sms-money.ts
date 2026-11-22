@@ -2,9 +2,8 @@
 import { atmWithdrawal, movement } from '../ledger/drafts.ts';
 import { categorizeQuestion, feePatternQuestion, transferOrSpendQuestion } from '../questions/drafts.ts';
 import { classify, CONFIDENCE } from '../rules/classify.ts';
-import type { ClassifyingAction } from '../rules/classify.ts';
 import type { PlaceRef } from '../types.ts';
-import { byId, choiceFor, classifiedDraft, incomeFor, moneyInSignals } from './actions.ts';
+import { byId, categoryGuess, classifiedDraft, incomeFor, moneyInSignals } from './actions.ts';
 import { foldedFee } from './fees.ts';
 import { declinesRetriedBy, findJoin, findPair, localAmount, smsDate, smsMeta } from './sms-kit.ts';
 import type { ActionableSms, SmsPlan, SmsPlanInput } from './sms-types.ts';
@@ -94,8 +93,6 @@ export function planPurchase(input: SmsPlanInput, place: PlaceInfo, sms: Purchas
     currency: place.currency,
     counter: { kind: 'place', place: role('uncategorised') },
   });
-  const recent = ctx.classify.history.get(sms.merchant);
-  const guessAction = recent?.find((a): a is ClassifyingAction => a.type !== 'tag');
   const question = categorizeQuestion({
     env: ctx.env,
     subject: { kind: 'new' },
@@ -108,7 +105,12 @@ export function planPurchase(input: SmsPlanInput, place: PlaceInfo, sms: Purchas
       placeName: place.name,
     },
     pool: ctx.pool,
-    guess: guessAction ? choiceFor(guessAction, ctx.pool, 'debit') : null,
+    guess: categoryGuess({
+      merchant: sms.merchant,
+      history: ctx.classify.history.get(sms.merchant),
+      pool: ctx.pool,
+      direction: 'debit',
+    }),
     placeId: place.id,
   });
   return {
@@ -278,7 +280,14 @@ export function planTransferish(input: SmsPlanInput, place: PlaceInfo, sms: Cred
     placeId: place.id,
     ...(incoming
       ? { moneyIn: moneyInSignals(ctx, { description, amount: local.minor, date, placeId: place.id }) }
-      : {}),
+      : {
+          guess: categoryGuess({
+            merchant: sms.reference ?? null,
+            history: undefined,
+            pool: ctx.pool,
+            direction: 'debit',
+          }),
+        }),
   });
   return plan(draft, [{ draft: question }]);
 }

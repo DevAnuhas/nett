@@ -4,11 +4,13 @@
  */
 import { movement } from '../ledger/drafts.ts';
 import type { Counter, DraftMeta, MoneyLeg } from '../ledger/drafts.ts';
+import { keywordCategory } from '../questions/index.ts';
 import type { Choice, MoneyInSignals, OptionPool } from '../questions/index.ts';
 import type { ClassifyingAction } from '../rules/classify.ts';
 import { daysBetween } from '../ledger/dates.ts';
+import { actionKey } from '../rules/match.ts';
 import { textKey } from '../rules/text.ts';
-import type { Currency, Minor, PlaceRef, TxnDraft, TxnKind } from '../types.ts';
+import type { Currency, Minor, PlaceRef, RuleAction, TxnDraft, TxnKind } from '../types.ts';
 import type { IncomeProfileRef, OwnPlaceRef, PersonRef, PlanContext } from './types.ts';
 
 export const byId = (accountId: string): PlaceRef => ({ by: 'id', accountId });
@@ -269,4 +271,58 @@ export function moneyInSignals(
       name: p.name,
     })),
   };
+}
+
+/**
+ * The best guess for a spending question when nothing filed the transaction (§6.1), with a hint
+ * that says why, so a weak guess reads as weak:
+ *   1. merchant history: what the last visits were ("Like your last 2 visits");
+ *   2. a common merchant word (questions/category-keywords.ts: "Looks like a café or restaurant");
+ *   3. the category used most over the last 90 days ("Your most used category");
+ *   4. otherwise none: the question lists categories in their default order.
+ */
+function fromHistory(history: readonly RuleAction[], pool: OptionPool, direction: Direction): Choice | null {
+  const recent = history.filter((a): a is ClassifyingAction => a.type !== 'tag');
+  const [last] = recent;
+  if (last === undefined) return null;
+  const choice = choiceFor(last, pool, direction);
+  if (choice === null) return null;
+  const key = actionKey(last);
+  const run = recent.findIndex((a) => actionKey(a) !== key);
+  const visits = run === -1 ? recent.length : run;
+  return { ...choice, hint: visits === 1 ? 'Like your last visit' : `Like your last ${visits} visits` };
+}
+
+function categoryNamed(pool: OptionPool, name: string): Choice | null {
+  const wanted = name.toLowerCase();
+  const category = pool.categories.find((c) => c.name.toLowerCase() === wanted);
+  return category ? { label: category.name, action: { type: 'categorize', categoryId: category.id } } : null;
+}
+
+function mostUsed(pool: OptionPool): Choice | null {
+  const category = pool.categories.find((c) => c.id === pool.mostUsedCategoryId);
+  return category
+    ? {
+        label: category.name,
+        action: { type: 'categorize', categoryId: category.id },
+        hint: 'Your most used category',
+      }
+    : null;
+}
+
+export function categoryGuess(input: {
+  /** The merchant, or the payee name of a transfer-like movement. */
+  merchant: string | null;
+  /** The merchant's last classified transactions, most recent first. */
+  history: readonly RuleAction[] | undefined;
+  pool: OptionPool;
+  direction: Direction;
+}): Choice | null {
+  const { pool } = input;
+  const remembered = input.history ? fromHistory(input.history, pool, input.direction) : null;
+  if (remembered) return remembered;
+  const keyword = keywordCategory(input.merchant);
+  const looksLike = keyword ? categoryNamed(pool, keyword.category) : null;
+  if (keyword && looksLike) return { ...looksLike, hint: keyword.hint };
+  return mostUsed(pool);
 }
