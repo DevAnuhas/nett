@@ -1670,15 +1670,6 @@
       }
     },
     {
-      "date": "2026-09-07",
-      "name": "NIMAL FERNANDO",
-      "amountMinor": -1000000,
-      "answer": {
-        "type": "person",
-        "person": "Nimal Fernando"
-      }
-    },
-    {
       "date": "2026-09-10",
       "name": "SAMPLE POWER COMPANY",
       "amountMinor": -641280,
@@ -1695,6 +1686,15 @@
         "type": "split",
         "category": "Phone & internet",
         "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"]
+      }
+    },
+    {
+      "date": "2026-09-20",
+      "name": "KAMAL SILVA",
+      "amountMinor": 100000,
+      "answer": {
+        "type": "person",
+        "person": "Kamal Silva"
       }
     },
     {
@@ -1740,6 +1740,24 @@
         "type": "split",
         "category": "Phone & internet",
         "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"]
+      }
+    },
+    {
+      "date": "2026-10-20",
+      "name": "KAMAL SILVA",
+      "amountMinor": 100000,
+      "answer": {
+        "type": "person",
+        "person": "Kamal Silva"
+      }
+    },
+    {
+      "date": "2026-10-21",
+      "name": "AMA PERERA",
+      "amountMinor": 200000,
+      "answer": {
+        "type": "person",
+        "person": "Ama Perera"
       }
     },
     {
@@ -1807,6 +1825,15 @@
       }
     },
     {
+      "date": "2026-11-20",
+      "name": "KAMAL SILVA",
+      "amountMinor": 100000,
+      "answer": {
+        "type": "person",
+        "person": "Kamal Silva"
+      }
+    },
+    {
       "date": "2026-11-21",
       "name": "R SILVA MASON",
       "amountMinor": -3500000,
@@ -1822,24 +1849,6 @@
       "answer": {
         "type": "categorize",
         "category": "Groceries"
-      }
-    },
-    {
-      "date": "2026-10-15",
-      "name": "NIMAL FERNANDO/LOAN",
-      "amountMinor": 500000,
-      "answer": {
-        "type": "person",
-        "person": "Nimal Fernando"
-      }
-    },
-    {
-      "date": "2026-11-15",
-      "name": "NIMAL FERNANDO/LOAN",
-      "amountMinor": 500000,
-      "answer": {
-        "type": "person",
-        "person": "Nimal Fernando"
       }
     }
   ]

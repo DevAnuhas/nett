@@ -857,8 +857,8 @@
         "date": "2026-11-20",
         "amountMinor": 100000
       },
-      "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "endState": "closed",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer); the statement row names the person by payee alias, which files it",
       "answer": {
         "type": "person",
         "person": "Kamal Silva",
@@ -916,7 +916,7 @@
         "amountMinor": 25000000
       },
       "endState": "open",
-      "why": "money in from an unknown payer (no income profile, nobody owes this amount)",
+      "why": "money in from an unknown payer (no income profile; an SMS names no payer)",
       "answer": {
         "type": "income",
         "source": "Salary"
@@ -1042,6 +1042,28 @@
       "answer": {
         "type": "categorize",
         "category": "Groceries"
+      }
+    },
+    {
+      "kind": "person_overpaid",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 14,
+          "txnDate": "2026-11-21",
+          "description": "KAMAL SILVA",
+          "amountMinor": 100000
+        },
+        "counterparty": "KAMAL SILVA",
+        "date": "2026-11-21",
+        "amountMinor": 100000
+      },
+      "endState": "open",
+      "why": "the row names Kamal Silva by payee alias, who owed Rs 0.00 then; the rest is unexplained",
+      "answer": {
+        "type": "person",
+        "person": "Kamal Silva",
+        "meaning": "repaid_me"
       }
     },
     {
