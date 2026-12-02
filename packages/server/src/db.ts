@@ -59,15 +59,26 @@ export interface DbOptions {
   max?: number;
 }
 
+/** int8 text → safe integer. Exported for tests. */
+export function parseInt8(text: string): number {
+  const n = Number(text);
+  if (!Number.isSafeInteger(n)) throw new RangeError(`int8 value ${text} is outside the safe integer range`);
+  return n;
+}
+
 export function createDb(url: string, opts: DbOptions = {}): Sql {
   return postgres(url, {
     prepare: false, // required by the Supavisor transaction pooler
     max: opts.max ?? 3,
     idle_timeout: 20,
     connect_timeout: 10,
-    // bigint columns come back as JS numbers. Safe: all money is checked to stay within
-    // Number.MAX_SAFE_INTEGER (see core/money.ts assertSafe).
-    types: { bigint: postgres.BigInt },
+    types: {
+      // int8 → JS number, refusing anything beyond Number.MAX_SAFE_INTEGER (a lost cent is worse
+      // than an error). numeric (e.g. sum(bigint)) still arrives as a string: cast it `::bigint`.
+      int8: { to: 20, from: [20], serialize: String, parse: parseInt8 },
+      // date → 'YYYY-MM-DD' string, never a JS Date (no time-zone shifts on calendar dates).
+      date: { to: 1082, from: [1082], serialize: (x: string) => x, parse: (x: string) => x },
+    },
     transform: { undefined: null },
   });
 }
