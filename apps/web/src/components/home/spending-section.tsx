@@ -42,7 +42,7 @@ export async function SpendingSection() {
               <li key={row.key}>
                 <Link
                   href={`/timeline?category=${row.key}`}
-                  className="-mx-2 flex flex-col gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted"
+                  className="-mx-2 flex min-h-11 flex-col justify-center gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted"
                 >
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="truncate font-medium">{row.label}</span>
