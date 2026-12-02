@@ -1,0 +1,9 @@
+# Not needed to build or run the web app; keeps deploy uploads small.
+docs/screenshots
+test-results
+playwright-report
+e2e
+supabase/functions/_types
+supabase/functions/*/bundle.js
+**/*.test.ts
+**/*.test.tsx
