@@ -14,24 +14,31 @@ interface PersonRowProps {
 }
 
 export function PersonRow({ person, accounts, today }: PersonRowProps) {
-  const standing = personStanding(person.name, person.balances[0] ?? null);
+  const balance = person.balances[0] ?? null;
+  const standing = personStanding(person.name, balance);
   return (
     <li className="flex flex-col gap-3 p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-medium">{person.name}</h2>
-        {standing.settles === null ? null : <Amount value={standing.amount} size="lg" />}
+        {/* Ledger convention (P11): + in the positive tint when they owe you, − in ink when you owe. */}
+        {standing.settles === null || balance === null ? null : (
+          <Amount value={balance} sign="always" size="lg" />
+        )}
       </div>
       <p className="-mt-2 text-sm text-muted-foreground">
         {standing.text}
         {person.lastActivity === null ? '' : `. Last activity ${formatShortDate(person.lastActivity, today)}`}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <SettleUpSheet
-          personId={person.personId}
-          name={person.name}
-          standing={standing}
-          accounts={accounts}
-        />
+        {/* Nothing to settle when all square (S15). */}
+        {standing.settles === null ? null : (
+          <SettleUpSheet
+            personId={person.personId}
+            name={person.name}
+            standing={standing}
+            accounts={accounts}
+          />
+        )}
         <Button asChild variant="ghost" size="sm">
           <Link href={`/timeline?person=${person.personId}`}>History</Link>
         </Button>

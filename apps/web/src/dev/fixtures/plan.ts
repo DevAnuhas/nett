@@ -13,6 +13,8 @@ export const people: PersonBalance[] = [
   { personId: PERSON_IDS.ama, name: 'Ama', balances: [lkr('1,200.00')], lastActivity: '2026-12-01' },
   { personId: PERSON_IDS.kamal, name: 'Kamal', balances: [lkr('2,200.00')], lastActivity: '2026-12-01' },
   { personId: PERSON_IDS.nimal, name: 'Nimal', balances: [lkr('-2,500.00')], lastActivity: '2026-11-22' },
+  // All square: a settled person has no balances at all (S15: no Settle up for them).
+  { personId: PERSON_IDS.ravi, name: 'Ravi', balances: [], lastActivity: '2026-10-30' },
 ];
 
 const PROJECT_IDS = {
