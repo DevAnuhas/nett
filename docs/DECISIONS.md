@@ -96,6 +96,23 @@ No run history exists to audit yet, so budgets are designed in from day one and 
 
 The web app and edge functions connect as a dedicated login role whose only powers are `SET ROLE authenticated` (membership) and EXECUTE on the security-definer token/job functions. It owns nothing and has no table privileges of its own, so a leaked runtime DB URL still cannot read past RLS. Migrations are pushed by the Supabase CLI's temporary login role (no long-lived `postgres` password is stored anywhere). The role is created by a migration without a password; LOGIN + password are set once through the Management API and stored only in Vercel env / Supabase secrets.
 
+## D-022 shadcn for primitives (owner decision)
+
+The web UI uses shadcn/ui (style `radix-nova`, Radix via the unified `radix-ui` package, `vaul` for the phone bottom sheet, `sonner` for toasts, `cmdk` for search lists) as its primitive layer, instead of hand-built primitives. Why: Radix gives tested focus management, scroll locking, portals and keyboard behaviour for dialogs, sheets, menus, selects and comboboxes; the owner prefers one well-known component vocabulary.
+
+Scope of the lint exception (supersedes D-012's strict-everywhere rule for this folder only): `apps/web/src/components/ui/**` holds shadcn-generated source and turns off exactly the rules shadcn's style trips on every component:
+
+- `react/jsx-props-no-spreading` (every primitive forwards `{...props}`)
+- `react/no-multi-comp` (each file exports a family: `Dialog`, `DialogContent`, …)
+- `import/no-namespace` (`import * as React`)
+- `import/consistent-type-specifier-style` (inline `type` specifiers)
+- `jsx-a11y/prefer-tag-over-role` (`role="group"`/`"list"` on layout divs)
+- `typescript/no-unsafe-type-assertion` (CSS custom properties cast to `React.CSSProperties`)
+
+Incidental findings in generated files (`eqeqeq`, nullish coalescing, strict booleans, inline style objects, constructed context values, array index keys) were fixed in the code, not exempted. Everything outside `components/ui/**`, including nett's wrappers in `components/nett/**`, passes the full lint.
+
+No default shadcn look: its CSS variables (`--background`, `--primary`, `--destructive`, …) are defined in `apps/web/src/styles/tokens.css` on top of the nett palette (single source; `destructive` is nett's careful ochre, not red), Tailwind's type scale is set to nett's sizes, focus rings are solid 2 px with offset (shadcn's `ring/50` fails non-text contrast), and button sizes keep 44 px touch targets. `next-themes` is not used; nett's inline theme script owns `data-theme`. Cost: future `shadcn add` output must be reviewed against these customisations; `vaul` is in maintenance mode upstream (watch for iOS regressions).
+
 ## D-023 The iOS Shortcut filters OTPs with a pattern, not "contains OTP"
 
 `docs/bank-formats.md` says the Shortcut should stop on any text containing "OTP". Every Sampath debit SMS ends with "Get protected -Do not Share OTP", so that rule would silently drop **all** Sampath alerts. The Shortcut instead uses a _Match Text_ regex equivalent to the server's `isOtp` (one-time-password phrasings and "OTP" followed by a code), and the server keeps `isOtp` with its narrow Sampath-footer exception as the backstop: an OTP that slips past the phone is still dropped before storage. The Settings → Shortcut guide shows the exact pattern.

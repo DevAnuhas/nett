@@ -38,3 +38,27 @@ export function serverEnv(): ServerEnv {
   cachedServerEnv ??= serverSchema.parse({ ...process.env, ...publicEnv() });
   return cachedServerEnv;
 }
+
+// ------------------------------------------------------------------------------------------
+// Additive (UI builder): build-safe flags that never throw when variables are missing.
+// ------------------------------------------------------------------------------------------
+
+/** True in `next build`/`next start` output. Inlined by Next at build time. */
+export function isProduction(): boolean {
+  return process.env.NODE_ENV === 'production';
+}
+
+/**
+ * Dev-only fixture mode for designing and screenshotting screens without a database or a
+ * session (`NETT_UI_FIXTURES=1 bun run dev`). Always false in production builds, whatever the
+ * environment says: it bypasses auth, so it must never be reachable in a deployed app.
+ */
+export function uiFixturesEnabled(): boolean {
+  if (isProduction()) return false;
+  return process.env.NETT_UI_FIXTURES === '1';
+}
+
+/** "Explore the demo" is offered only when both demo credentials are configured. */
+export function demoConfigured(): boolean {
+  return Boolean(process.env.DEMO_USER_EMAIL) && Boolean(process.env.DEMO_USER_PASSWORD);
+}
