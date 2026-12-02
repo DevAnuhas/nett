@@ -2,7 +2,7 @@
 import type { ProfileView } from '@nett/server/contracts.ts';
 
 type Flags = ProfileView['onboarding'];
-type StepFlag = Exclude<keyof Flags, 'dismissed'>;
+type StepFlag = keyof Flags['continued'];
 
 /** `short` labels the stepper on phones, where four titles side by side would truncate. */
 export const ONBOARDING_STEPS = [
@@ -14,11 +14,14 @@ export const ONBOARDING_STEPS = [
 
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]['key'];
 
-/** The step a link names, else the first one not done yet, else the first. */
+/**
+ * The step a link names, else the first one the owner has not continued past, else the first.
+ * Resumes from Continue, not from what exists: saving the first account must not jump ahead.
+ */
 export function currentStep(param: string | string[] | undefined, flags: Flags): OnboardingStep {
   const named = ONBOARDING_STEPS.find((s) => s.key === param);
   if (named !== undefined) return named.key;
-  return (ONBOARDING_STEPS.find((s) => !flags[s.flag]) ?? ONBOARDING_STEPS[0]).key;
+  return (ONBOARDING_STEPS.find((s) => !flags.continued[s.flag]) ?? ONBOARDING_STEPS[0]).key;
 }
 
 export function nextStep(step: OnboardingStep): OnboardingStep | null {
