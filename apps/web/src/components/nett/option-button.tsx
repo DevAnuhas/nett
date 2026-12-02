@@ -1,3 +1,5 @@
+'use client';
+import { useId } from 'react';
 import type { MouseEventHandler } from 'react';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
@@ -29,7 +31,10 @@ function stateClasses(variant: 'choice' | 'other', selected: boolean, armed: boo
   return '';
 }
 
-/** One-tap answer button for a question card, on the shadcn Button. */
+/**
+ * One-tap answer button for a question card. Its accessible name is exactly the option label
+ * (stable for assistive tech and tests); the hint, best-guess and confirm notes describe it.
+ */
 export function OptionButton({
   label,
   hint,
@@ -43,6 +48,10 @@ export function OptionButton({
   optionId,
   className,
 }: OptionButtonProps) {
+  const descId = useId();
+  const notes = [armed ? 'Tap again to confirm.' : null, bestGuess ? 'Best guess.' : null, hint ?? null]
+    .filter((n) => n !== null)
+    .join(' ');
   return (
     <Button
       type="button"
@@ -51,6 +60,8 @@ export function OptionButton({
       disabled={disabled}
       data-option-id={optionId}
       data-selected={selected}
+      aria-label={label}
+      aria-describedby={notes === '' ? undefined : descId}
       aria-keyshortcuts={shortcut === undefined ? undefined : String(shortcut)}
       className={cn(
         'h-auto min-h-12 w-full justify-start gap-3 px-4 py-2.5 text-left whitespace-normal',
@@ -58,7 +69,7 @@ export function OptionButton({
         className,
       )}
     >
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col" aria-hidden="true">
         <span className="font-medium">{armed ? `Tap again to confirm: ${label}` : label}</span>
         {hint === undefined || armed ? null : (
           <span className={cn('text-sm font-normal', selected ? 'text-mint-foreground/75' : 'text-subtle')}>
@@ -66,7 +77,11 @@ export function OptionButton({
           </span>
         )}
       </span>
-      {bestGuess ? <span className="sr-only">(best guess)</span> : null}
+      {notes === '' ? null : (
+        <span id={descId} className="sr-only">
+          {notes}
+        </span>
+      )}
       {shortcut === undefined ? null : (
         <Kbd className="hidden bg-transparent lg:inline-flex" aria-hidden="true">
           {shortcut}
