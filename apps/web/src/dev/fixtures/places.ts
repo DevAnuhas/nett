@@ -1,0 +1,98 @@
+/** Places (accounts) and the "something else" picker lists. Synthetic only. */
+import type { AccountSummary } from '@nett/server/contracts.ts';
+import type { PickerData } from '@/lib/data/types';
+import { ACCOUNT_IDS, CATEGORY_IDS, PERSON_IDS, lkr } from './common';
+
+function account(
+  partial: Pick<AccountSummary, 'id' | 'kind' | 'name' | 'balances'> & Partial<AccountSummary>,
+): AccountSummary {
+  return {
+    currency: 'LKR',
+    bankCode: null,
+    numberMasked: null,
+    systemRole: null,
+    isSpendable: true,
+    icon: null,
+    archived: false,
+    verification: null,
+    ...partial,
+  };
+}
+
+export const accounts: AccountSummary[] = [
+  account({
+    id: ACCOUNT_IDS.combank,
+    kind: 'bank',
+    name: 'ComBank Everyday',
+    bankCode: 'combank',
+    numberMasked: '••0001',
+    balances: [lkr('42,180.50')],
+    verification: {
+      verifiedAsOf: '2026-11-30',
+      verifiedBalance: lkr('44,530.50'),
+      pendingCount: 3,
+      estimatedSince: '2026-12-01',
+    },
+  }),
+  account({
+    id: ACCOUNT_IDS.sampath,
+    kind: 'bank',
+    name: 'Sampath Savings',
+    bankCode: 'sampath',
+    numberMasked: '••0001',
+    balances: [lkr('99,850.00')],
+    verification: {
+      verifiedAsOf: '2026-11-30',
+      verifiedBalance: lkr('99,850.00'),
+      pendingCount: 0,
+      estimatedSince: null,
+    },
+  }),
+  account({
+    id: ACCOUNT_IDS.card,
+    kind: 'credit_card',
+    name: 'ComBank Credit Card',
+    bankCode: 'combank',
+    numberMasked: '••4821',
+    isSpendable: false,
+    balances: [lkr('-12,400.00')],
+    verification: {
+      verifiedAsOf: null,
+      verifiedBalance: null,
+      pendingCount: 2,
+      estimatedSince: '2026-11-24',
+    },
+  }),
+  account({
+    id: ACCOUNT_IDS.cash,
+    kind: 'cash',
+    name: 'Cash',
+    systemRole: 'cash_wallet',
+    balances: [lkr('3,250.00')],
+  }),
+];
+
+export const pickerData: PickerData = {
+  categories: [
+    { id: CATEGORY_IDS.groceries, name: 'Groceries' },
+    { id: CATEGORY_IDS.eatingOut, name: 'Eating out' },
+    { id: CATEGORY_IDS.transport, name: 'Transport' },
+    { id: CATEGORY_IDS.phone, name: 'Phone & internet' },
+    { id: CATEGORY_IDS.subscriptions, name: 'Subscriptions' },
+    { id: CATEGORY_IDS.health, name: 'Health' },
+    { id: CATEGORY_IDS.shopping, name: 'Shopping' },
+    { id: CATEGORY_IDS.rent, name: 'Rent' },
+  ],
+  incomeSources: [{ id: CATEGORY_IDS.salary, name: 'Salary' }],
+  people: [
+    { id: PERSON_IDS.ama, name: 'Ama' },
+    { id: PERSON_IDS.kamal, name: 'Kamal' },
+    { id: PERSON_IDS.nimal, name: 'Nimal' },
+  ],
+  accounts: [
+    { id: ACCOUNT_IDS.combank, name: 'ComBank Everyday' },
+    { id: ACCOUNT_IDS.sampath, name: 'Sampath Savings' },
+    { id: ACCOUNT_IDS.card, name: 'ComBank Credit Card' },
+    { id: ACCOUNT_IDS.cash, name: 'Cash' },
+  ],
+};
