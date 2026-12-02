@@ -12,11 +12,16 @@ export interface BankAccountInput {
   cardEnding?: string;
 }
 
+/** Navigates and waits until React has hydrated (the app sets html[data-hydrated]); before that, input can be lost. */
+export async function gotoApp(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await page.locator('html[data-hydrated="true"]').waitFor({ timeout: 30_000 });
+}
+
 const BANK_LABELS = { ComBank: 'Commercial Bank of Ceylon', Sampath: 'Sampath Bank' } as const;
 
 export async function addBankAccount(page: Page, account: BankAccountInput): Promise<void> {
-  await page.goto('/onboarding');
-  await page.waitForLoadState('networkidle');
+  await gotoApp(page, '/onboarding');
   await page.getByRole('button', { name: 'Add account' }).first().click();
   // Native <select>: options are the parser plug-ins' display names.
   await page.getByRole('combobox', { name: 'Bank' }).selectOption({ label: BANK_LABELS[account.bank] });
@@ -41,7 +46,7 @@ export async function addScenarioBanks(page: Page): Promise<void> {
 }
 
 export async function addPerson(page: Page, name: string, bankDescription?: string): Promise<void> {
-  await page.goto('/people');
+  await gotoApp(page, '/people');
   await page.getByRole('button', { name: 'Add person' }).click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
   if (bankDescription !== undefined) {
@@ -53,7 +58,7 @@ export async function addPerson(page: Page, name: string, bankDescription?: stri
 
 /** Uploads a statement and returns the result heading text. */
 export async function importStatement(page: Page, filePath: string): Promise<string> {
-  await page.goto('/import');
+  await gotoApp(page, '/import');
   // Wait for hydration: a file chosen before React attaches the input's handler is lost.
   await page.waitForLoadState('networkidle');
   await page.getByLabel('Statement file').setInputFiles(filePath);
@@ -71,7 +76,7 @@ async function readSecret(page: Page, label: string): Promise<string> {
 }
 
 export async function createDeviceToken(page: Page, deviceName: string): Promise<string> {
-  await page.goto('/settings');
+  await gotoApp(page, '/settings');
   await page.getByRole('button', { name: 'Add device' }).click();
   await page.getByRole('textbox', { name: 'Device name' }).fill(deviceName);
   await page.getByRole('button', { name: 'Create device token' }).click();
@@ -83,7 +88,7 @@ export async function createAgentToken(
   tokenName: string,
   scope: 'Read only' | 'Read and write',
 ): Promise<string> {
-  await page.goto('/settings');
+  await gotoApp(page, '/settings');
   await page.getByRole('button', { name: 'Create agent token' }).click();
   await page.getByRole('textbox', { name: 'Token name' }).fill(tokenName);
   await page.getByRole('radio', { name: scope }).check();
@@ -91,13 +96,47 @@ export async function createAgentToken(
   return readSecret(page, 'Agent token');
 }
 
+/**
+ * Clicks a destructive button and confirms it. The app's confirmation dialog repeats the trigger's
+ * accessible name on its action button, so the confirm is found inside the alertdialog.
+ */
+export async function clickAndConfirm(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name, exact: true }).first().click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name, exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
 export async function revokeAgentToken(page: Page, tokenName: string): Promise<void> {
-  await page.goto('/settings');
-  await page.getByRole('button', { name: `Revoke ${tokenName}` }).click();
-  // Revoking asks for confirmation (every action reversible or confirmable).
-  const confirm = page.getByRole('button', { name: /^Revoke$/u });
-  if (await confirm.isVisible()) await confirm.click();
-  await expect(page.getByRole('button', { name: `Revoke ${tokenName}` })).toHaveCount(0);
+  await gotoApp(page, '/settings');
+  await clickAndConfirm(page, `Revoke ${tokenName}`);
+  await expect(page.getByRole('button', { name: `Revoke ${tokenName}`, exact: true })).toHaveCount(0);
+}
+
+/**
+ * Questions are a stack: only the top card is on screen. Skips (as a person would) until the card
+ * about `subject` is on top, and returns it.
+ */
+export async function questionOnTop(page: Page, subject: string | RegExp): Promise<Locator> {
+  await gotoApp(page, '/questions');
+  for (let i = 0; i < 40; i += 1) {
+    const top = page.getByRole('article').first();
+    await expect(top).toBeVisible();
+    const text = (await top.textContent()) ?? '';
+    if (typeof subject === 'string' ? text.includes(subject) : subject.test(text)) return top;
+    await page.getByRole('button', { name: 'Skip for now' }).click();
+  }
+  throw new Error(`no open question about ${String(subject)}`);
+}
+
+/** Opens a money place's detail from Home (rows are links named after the place). */
+export async function openAccount(page: Page, name: string): Promise<void> {
+  await gotoApp(page, '/');
+  await page
+    .getByRole('link', { name: new RegExp(`^${name}`, 'u') })
+    .first()
+    .click();
 }
 
 /** Answers the open question whose prompt contains `subject` with the option named `optionLabel`. */
@@ -106,7 +145,7 @@ export async function answerQuestion(
   subject: string | RegExp,
   optionLabel: string,
 ): Promise<void> {
-  await page.goto('/questions');
+  await gotoApp(page, '/questions');
   const card = page.getByRole('article').filter({ hasText: subject }).first();
   await expect(card).toBeVisible({ timeout: 30_000 });
   await card.getByRole('button', { name: optionLabel }).click();
@@ -114,6 +153,6 @@ export async function answerQuestion(
 
 /** Opens the timeline filtered by a search term and returns the visible line items. */
 export async function searchTimeline(page: Page, term: string): Promise<Locator> {
-  await page.goto(`/timeline?q=${encodeURIComponent(term)}`);
+  await gotoApp(page, `/timeline?q=${encodeURIComponent(term)}`);
   return page.getByRole('main').getByRole('listitem');
 }
