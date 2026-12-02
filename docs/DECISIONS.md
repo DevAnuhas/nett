@@ -95,3 +95,11 @@ No run history exists to audit yet, so budgets are designed in from day one and 
 ## D-021 Runtime DB role `nett_app`, not `postgres`
 
 The web app and edge functions connect as a dedicated login role whose only powers are `SET ROLE authenticated` (membership) and EXECUTE on the security-definer token/job functions. It owns nothing and has no table privileges of its own, so a leaked runtime DB URL still cannot read past RLS. Migrations are pushed by the Supabase CLI's temporary login role (no long-lived `postgres` password is stored anywhere). The role is created by a migration without a password; LOGIN + password are set once through the Management API and stored only in Vercel env / Supabase secrets.
+
+## D-023 The iOS Shortcut filters OTPs with a pattern, not "contains OTP"
+
+`docs/bank-formats.md` says the Shortcut should stop on any text containing "OTP". Every Sampath debit SMS ends with "Get protected -Do not Share OTP", so that rule would silently drop **all** Sampath alerts. The Shortcut instead uses a _Match Text_ regex equivalent to the server's `isOtp` (one-time-password phrasings and "OTP" followed by a code), and the server keeps `isOtp` with its narrow Sampath-footer exception as the backstop: an OTP that slips past the phone is still dropped before storage. The Settings → Shortcut guide shows the exact pattern.
+
+## D-024 ComBank statement period = first to last transaction date
+
+ComBank CSV exports carry opening/closing balances but no period. The period is taken from the first and last transaction dates, so "Verified to the cent up to <date>" names the last posted day in the file, and the never-posted window (§5.2 step 11) runs to that date. Sampath XLSX files print their period and use it.
