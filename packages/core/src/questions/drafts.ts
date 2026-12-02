@@ -183,9 +183,13 @@ export function transferOrSpendQuestion(input: MovementQuestionInput): QuestionD
       ...ownPlaceChoices(pool, facts, placeId, 1),
     ]);
   }
+  // D-025: a person who owes exactly this amount is the best guess (both, when two tie), never settled
+  // automatically; then a person the payer name matches, then anyone who owes at least this much.
+  const exact = pool.people.filter((p) => p.owesMeMinor === facts.amount.minor);
   const owing = pool.people.filter((p) => (p.owesMeMinor ?? 0) >= facts.amount.minor);
+  const people = [...new Map([...exact, ...named, ...owing].map((p) => [p.id, p])).values()];
   return movementDraft('transfer_or_spend', input, [
-    ...[...named, ...owing].slice(0, 1).map((p) => personChoice(p, 'in')),
+    ...people.slice(0, Math.max(1, Math.min(exact.length, 2))).map((p) => personChoice(p, 'in')),
     ...pool.incomeSources
       .slice(0, 2)
       .map((s): Choice => ({ label: s.name, action: { type: 'income', incomeAccountId: s.id } })),

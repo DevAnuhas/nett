@@ -5,7 +5,7 @@ import type { QuestionDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { loadPlanContext } from './context.ts';
 import type { Places, Profile } from './places.ts';
-import { persistQuestion } from './questions.ts';
+import { persistQuestion } from '../questions-store.ts';
 import { moneySide } from './reclassify.ts';
 import type { TxnSnapshot } from './reclassify.ts';
 

@@ -1,7 +1,7 @@
 /** Voiding: never for statement-backed (or opening-folded) transactions (§3.4, DB trigger too). */
 import type { Ctx } from '../db.ts';
 import { NettError } from '../errors.ts';
-import { closeQuestions } from './questions.ts';
+import { closeQuestions } from '../questions-store.ts';
 import type { TxnSnapshot } from './reclassify.ts';
 
 export async function voidTxn(ctx: Ctx, txn: TxnSnapshot, reason: string): Promise<void> {
