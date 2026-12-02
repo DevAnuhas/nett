@@ -6,7 +6,7 @@ import { Chip } from '@/components/nett/chip';
 import { OptionButton } from '@/components/nett/option-button';
 import { MAX_NUMBERED_OPTIONS } from '@/lib/questions/keys';
 import { questionFlag } from '@/lib/questions/card';
-import { splitOptions } from '@/lib/questions/options';
+import { isCashCount, splitOptions } from '@/lib/questions/options';
 import { cn } from '@/lib/utils';
 import { QuestionCashCount } from './question-cash-count';
 
@@ -37,7 +37,7 @@ export function QuestionCard({
 }: QuestionCardProps) {
   const { choices, other } = splitOptions(question.options);
   const flag = questionFlag(question);
-  const cashOption = choices.find((c) => c.action.type === 'cash_count');
+  const cashOption = choices.find((c) => isCashCount(c.action));
   const headingId = `question-${question.id}`;
 
   const handleChoose = useCallback(
