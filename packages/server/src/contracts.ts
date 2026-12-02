@@ -53,6 +53,14 @@ export interface AccountVerification {
   /** Lines after the checkpoint (estimated). "estimated since <estimatedSince>". */
   pendingCount: number;
   estimatedSince: string | null;
+  /**
+   * Whether `balances` is a real balance. True when something anchors it: a statement checkpoint,
+   * an `opening` line from a first import, or a typed starting balance (a non-void opening_balance
+   * transaction). False means the place is known only from SMS: `balances` is then the movement
+   * since tracking began (since `estimatedSince`), not what the account holds, and Safe to spend
+   * does not count it.
+   */
+  balanceKnown: boolean;
 }
 
 export interface CreateAccountInput {

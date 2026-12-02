@@ -16,7 +16,8 @@ export function verificationChips(v: AccountVerification | null, today: string):
       ? { kind: 'unverified', label: 'No statement yet' }
       : { kind: 'verified', label: `Verified to ${formatShortDate(v.verifiedAsOf, today)}` },
   ];
-  if (v.pendingCount > 0) {
+  // Known only from SMS: the movement line says since when, so a second date would repeat it.
+  if (v.pendingCount > 0 && v.balanceKnown) {
     chips.push({
       kind: 'estimated',
       label:

@@ -11,7 +11,13 @@ describe('verificationChips', () => {
   it('shows only the verified chip when nothing is pending', () => {
     expect(
       verificationChips(
-        { verifiedAsOf: '2026-11-30', verifiedBalance: null, pendingCount: 0, estimatedSince: null },
+        {
+          verifiedAsOf: '2026-11-30',
+          verifiedBalance: null,
+          pendingCount: 0,
+          estimatedSince: null,
+          balanceKnown: true,
+        },
         TODAY,
       ),
     ).toStrictEqual([{ kind: 'verified', label: 'Verified to 30 Nov' }]);
@@ -20,7 +26,13 @@ describe('verificationChips', () => {
   it('adds the estimated chip when lines are pending', () => {
     expect(
       verificationChips(
-        { verifiedAsOf: '2026-11-30', verifiedBalance: null, pendingCount: 4, estimatedSince: '2026-12-01' },
+        {
+          verifiedAsOf: '2026-11-30',
+          verifiedBalance: null,
+          pendingCount: 4,
+          estimatedSince: '2026-12-01',
+          balanceKnown: true,
+        },
         TODAY,
       ),
     ).toStrictEqual([
@@ -32,7 +44,13 @@ describe('verificationChips', () => {
   it('says so when a statement place was never reconciled', () => {
     expect(
       verificationChips(
-        { verifiedAsOf: null, verifiedBalance: null, pendingCount: 2, estimatedSince: '2026-11-20' },
+        {
+          verifiedAsOf: null,
+          verifiedBalance: null,
+          pendingCount: 2,
+          estimatedSince: '2026-11-20',
+          balanceKnown: true,
+        },
         TODAY,
       ),
     ).toStrictEqual([
@@ -44,7 +62,13 @@ describe('verificationChips', () => {
   it('falls back to a count when the pending start date is missing', () => {
     expect(
       verificationChips(
-        { verifiedAsOf: '2026-11-30', verifiedBalance: null, pendingCount: 1, estimatedSince: null },
+        {
+          verifiedAsOf: '2026-11-30',
+          verifiedBalance: null,
+          pendingCount: 1,
+          estimatedSince: null,
+          balanceKnown: true,
+        },
         TODAY,
       ),
     ).toStrictEqual([
@@ -56,9 +80,32 @@ describe('verificationChips', () => {
   it('includes the year for old checkpoints', () => {
     expect(
       verificationChips(
-        { verifiedAsOf: '2025-12-31', verifiedBalance: null, pendingCount: 0, estimatedSince: null },
+        {
+          verifiedAsOf: '2025-12-31',
+          verifiedBalance: null,
+          pendingCount: 0,
+          estimatedSince: null,
+          balanceKnown: true,
+        },
         TODAY,
       )[0]?.label,
     ).toBe('Verified to 31 Dec 2025');
+  });
+});
+
+describe('verificationChips for an account known only from SMS', () => {
+  it('says only "No statement yet": the movement line already carries the date', () => {
+    expect(
+      verificationChips(
+        {
+          verifiedAsOf: null,
+          verifiedBalance: null,
+          pendingCount: 6,
+          estimatedSince: '2026-11-03',
+          balanceKnown: false,
+        },
+        TODAY,
+      ),
+    ).toStrictEqual([{ kind: 'unverified', label: 'No statement yet' }]);
   });
 });
