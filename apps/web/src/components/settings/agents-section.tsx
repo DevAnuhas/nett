@@ -2,6 +2,7 @@ import type { AgentTokenView, OAuthGrantView } from '@nett/server/contracts.ts';
 import { Chip } from '@/components/nett/chip';
 import { SectionHeader } from '@/components/nett/section-header';
 import { formatShortDate } from '@/lib/format/dates';
+import { mcpServerUrl } from '@/lib/server/endpoints';
 import { CopyField } from './copy-field';
 import { CreateAgentToken } from './create-agent-token';
 import { RevokeButton } from './revoke-buttons';
@@ -9,7 +10,6 @@ import { RevokeButton } from './revoke-buttons';
 interface AgentsSectionProps {
   tokens: AgentTokenView[];
   grants: OAuthGrantView[];
-  mcpUrl: string;
   today: string;
 }
 
@@ -18,7 +18,8 @@ function used(at: string | null, today: string): string {
 }
 
 /** Your own AI agent reads and answers through nett's MCP server, with a token or an OAuth app. */
-export function AgentsSection({ tokens, grants, mcpUrl, today }: AgentsSectionProps) {
+export function AgentsSection({ tokens, grants, today }: AgentsSectionProps) {
+  const mcpUrl = mcpServerUrl();
   const activeTokens = tokens.filter((t) => t.revokedAt === null);
   const activeGrants = grants.filter((g) => g.revokedAt === null);
   return (
