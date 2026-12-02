@@ -1,8 +1,16 @@
 /** Server-only Postgres pool + blob store registration for the web app. */
 import 'server-only';
+import { after } from 'next/server';
 import { createDb, createSupabaseBlobStore, registerBlobStore } from '@nett/server';
 import type { Sql } from '@nett/server';
 import { serverEnv } from '@/env';
+import { keepAliveWith } from '@/lib/keep-alive';
+
+/**
+ * Wrap every piece of work that opens a transaction on this pool, so the instance is not
+ * suspended mid-transaction once the response is gone (D-035). Request scope only.
+ */
+export const keepAlive = keepAliveWith(after);
 
 let sql: Sql | null = null;
 
