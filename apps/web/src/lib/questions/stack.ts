@@ -28,6 +28,11 @@ export type StackAction =
   | { type: 'go'; direction: -1 | 1 }
   | { type: 'focus'; id: string };
 
+/** The ids of a server list of questions, in order. */
+export function questionIds(questions: readonly { id: string }[]): string[] {
+  return questions.map((q) => q.id);
+}
+
 export function initialStack(): StackState {
   return { hidden: [], pending: [], skipped: [], cursor: null };
 }
