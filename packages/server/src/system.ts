@@ -102,3 +102,13 @@ export async function listOwnersWithUnsentNotifications(sql: Sql, limit = 200): 
     select owner_id from nett.list_owners_with_unsent_notifications(${limit})`;
   return rows.map((r) => r.owner_id);
 }
+
+/**
+ * Wipes every row of a demo workspace and re-bootstraps it (nett.wipe_demo_owner). The function
+ * itself refuses any owner whose profile is not is_demo. Returns the number of rows deleted.
+ */
+export async function wipeDemoOwner(sql: Sql, userId: string): Promise<number> {
+  if (!isUuid(userId)) throw new RangeError('wipeDemoOwner: invalid user id');
+  const rows = await sql<{ deleted: number }[]>`select nett.wipe_demo_owner(${userId}) as deleted`;
+  return rows[0]?.deleted ?? 0;
+}
