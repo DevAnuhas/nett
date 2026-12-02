@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "scenario": "gap-jan-2027",
+  "description": "A ComBank January 2027 statement whose opening is the end of December. Importing November and then January (without December) must be held as an opening mismatch.",
+  "generatedBy": "scripts/gen-scenarios.ts",
+  "timeZone": "Asia/Colombo",
+  "currency": "LKR",
+  "accounts": {
+    "combank": {
+      "bankCode": "combank",
+      "name": "ComBank savings",
+      "accountNumber": "8000000001",
+      "cardLast4": "1234",
+      "currency": "LKR",
+      "smsSender": "COMBANK"
+    },
+    "sampath": {
+      "bankCode": "sampath",
+      "name": "Sampath savings",
+      "accountNumber": "100000000001",
+      "accountSuffix": "0001",
+      "currency": "LKR",
+      "smsSender": "SAMPATHTXN"
+    }
+  },
+  "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"],
+  "continuesFrom": [],
+  "replay": [
+    {
+      "statement": "../two-bank-nov-2026/combank.csv"
+    },
+    {
+      "statement": "combank.csv"
+    }
+  ],
+  "statements": [
+    {
+      "file": "combank.csv",
+      "bank": "combank",
+      "format": "combank-csv-v1",
+      "account": {
+        "kind": "account_number",
+        "value": "8000000001"
+      },
+      "periodStart": "2027-01-03",
+      "periodEnd": "2027-01-31",
+      "openingMinor": 44744870,
+      "closingMinor": 66977718,
+      "openingDerived": false,
+      "rowCount": 7,
+      "selfCheck": {
+        "ok": true
+      }
+    }
+  ],
+  "sms": null,
+  "smsMatches": [],
+  "missedSms": [],
+  "fees": {
+    "rows": [],
+    "totals": {
+      "combank.csv": {
+        "count": 0,
+        "totalMinor": 0
+      }
+    },
+    "folded": []
+  },
+  "atmWithdrawals": [],
+  "ownTransfers": [],
+  "fx": [],
+  "refunds": [],
+  "neverPosted": [],
+  "pendingAtEnd": [],
+  "cancelled": [],
+  "declinedThenRetried": [],
+  "heldImports": [
+    {
+      "file": "combank.csv",
+      "after": [
+        {
+          "statement": "../two-bank-nov-2026/combank.csv"
+        }
+      ],
+      "reason": "opening_mismatch",
+      "statementOpeningMinor": 44744870,
+      "ledgerVerifiedMinor": 24138768,
+      "ledgerVerifiedAsOf": "2026-11-30",
+      "differenceMinor": 20606102
+    }
+  ],
+  "questions": null,
+  "questionsWithEarlierAnswers": null,
+  "peopleBalances": {
+    "afterAnswers": {
+      "Ama Perera": 0,
+      "Kamal Silva": 0,
+      "Nimal Fernando": 0
+    },
+    "explanation": ["Nothing in this scenario touches people (its import is held)."]
+  }
+}
