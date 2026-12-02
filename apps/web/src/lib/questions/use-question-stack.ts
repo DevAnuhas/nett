@@ -8,7 +8,7 @@ import { answerFeedback, cashCountLabel, undoFeedback } from './answer-feedback'
 import type { AnswerFeedback } from './answer-feedback';
 import type { AnswerPayload } from './answers';
 import type { QuestionKeyCommand } from './keys';
-import { isDestructive, splitOptions } from './options';
+import { isCashCount, isDestructive, splitOptions, tappableChoices } from './options';
 import { currentId, linkMissed, openedStack, stackReducer, visibleIds } from './stack';
 import type { StackAction } from './stack';
 
@@ -126,6 +126,8 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
         setPickerFor(current);
         return;
       }
+      // Needs the counted amount: only cashCount() below can answer it.
+      if (isCashCount(option.action)) return;
       if (isDestructive(option.action) && armedOptionId !== option.id) {
         const armedFor = { id: current.id, optionId: option.id };
         setArmed(armedFor);
@@ -142,7 +144,18 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   const handleCommand = useCallback(
     (command: QuestionKeyCommand) => {
       if (current === null) return;
-      const { choices, other } = splitOptions(current.options);
+      if (command.type === 'go') {
+        dispatch({ type: 'go', direction: command.direction });
+        return;
+      }
+      if (command.type === 'skip') {
+        dispatch({ type: 'skip', id: current.id });
+        return;
+      }
+      // A cash-count card has no tappable choices: its amount form answers it, keys must not.
+      const choices = tappableChoices(current.options);
+      if (choices.length === 0) return;
+      const { other } = splitOptions(current.options);
       const last = other === null ? choices.length - 1 : choices.length;
       if (command.type === 'choose') {
         const option = choices[command.index];
@@ -151,12 +164,8 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
         const option = choices[selectedIndex];
         if (option !== undefined) choose(option.id);
         else if (other !== null) setPickerFor(current);
-      } else if (command.type === 'select') {
-        setSelection({ id: current.id, index: Math.min(last, Math.max(0, selectedIndex + command.delta)) });
-      } else if (command.type === 'go') {
-        dispatch({ type: 'go', direction: command.direction });
       } else {
-        dispatch({ type: 'skip', id: current.id });
+        setSelection({ id: current.id, index: Math.min(last, Math.max(0, selectedIndex + command.delta)) });
       }
     },
     [choose, current, dispatch, selectedIndex],
@@ -183,7 +192,7 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   return {
     current,
     visible,
-    optionCount: current === null ? 0 : splitOptions(current.options).choices.length,
+    optionCount: current === null ? 0 : tappableChoices(current.options).length,
     position: current === null ? 0 : visible.indexOf(current.id) + 1,
     selectedIndex,
     armedOptionId,

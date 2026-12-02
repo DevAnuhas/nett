@@ -19,12 +19,17 @@ export type QuestionKeyCommand =
 
 export const MAX_NUMBERED_OPTIONS = 4;
 
+/** How many of a card's choices answer to a number key (1..n). "Something else" never does. */
+export function numberedOptions(optionCount: number): number {
+  return Math.min(Math.max(0, optionCount), MAX_NUMBERED_OPTIONS);
+}
+
 export function questionKeyCommand(input: KeyInput, optionCount: number): QuestionKeyCommand | null {
   if (input.editable || input.metaKey || input.ctrlKey || input.altKey) return null;
   const { key } = input;
   if (/^[1-9]$/u.test(key)) {
     const index = Number(key) - 1;
-    return index < Math.min(optionCount, MAX_NUMBERED_OPTIONS) ? { type: 'choose', index } : null;
+    return index < numberedOptions(optionCount) ? { type: 'choose', index } : null;
   }
   switch (key) {
     case 'Enter': {
