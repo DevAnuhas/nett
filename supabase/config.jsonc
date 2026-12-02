@@ -455,8 +455,10 @@
 
   "functions": {
     // Both functions authenticate requests themselves (device tokens, PATs, OAuth JWTs).
-    "ingest": { "verify_jwt": false },
-    "mcp": { "verify_jwt": false },
+    // Entrypoints are single-file bundles built by scripts/bundle-functions.sh (DECISIONS.md D-020):
+    // run it before `supabase functions serve` and `supabase functions deploy`.
+    "ingest": { "verify_jwt": false, "entrypoint": "./functions/ingest/bundle.js" },
+    "mcp": { "verify_jwt": false, "entrypoint": "./functions/mcp/bundle.js" },
   },
 
   "edge_runtime": {
