@@ -6,6 +6,14 @@ const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript source (with .ts import extensions, for Deno parity).
   transpilePackages: ['@nett/core', '@nett/server', '@nett/mcp'],
   serverExternalPackages: ['postgres'],
+  // Screens are reviewed via screenshots; the floating dev badge would sit on top of the tab bar.
+  devIndicators: false,
+  experimental: {
+    // Retries navigations and server actions when the connection returns; powers useOffline().
+    useOffline: true,
+    // Statement exports (CSV/XLSX) go through a server action.
+    serverActions: { bodySizeLimit: '5mb' },
+  },
   turbopack: {
     rules: {
       '*.css': {
@@ -13,6 +21,27 @@ const nextConfig: NextConfig = {
         as: '*.css',
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        ],
+      },
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
   },
 };
 
