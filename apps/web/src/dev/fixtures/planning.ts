@@ -108,3 +108,21 @@ export const spending: SpendingReport = {
   ),
   groups: spendingGroups,
 };
+
+/** A brand-new workspace: no accounts, no income, nothing spent. */
+export const safeToSpendEmpty: SafeToSpend = {
+  today: lkr('0.00'),
+  overBy: null,
+  cycle: null,
+  provisional: true,
+  spendableBalance: lkr('0.00'),
+  explanation: 'Add an account and nett works out what you can spend each day.',
+};
+
+export const spendingEmpty: SpendingReport = {
+  from: '2026-12-01',
+  to: FIXTURE_TODAY,
+  currency: 'LKR',
+  total: lkr('0.00'),
+  groups: [],
+};

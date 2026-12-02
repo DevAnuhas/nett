@@ -26,12 +26,12 @@ function question(
 
 export const questions: QuestionCard[] = [
   question({
-    id: 'q-001',
+    id: '0b3f1c2e-0005-4000-8000-000000000001',
     kind: 'categorize',
     prompt: 'Rs 2,450.00 at SAMPLE MARKET on 1 Dec. What was it?',
     detail: 'ComBank Everyday, from an SMS',
     amount: lkr('-2,450.00'),
-    transaction: fixtureTransaction('t-001'),
+    transaction: fixtureTransaction('0b3f1c2e-0006-4000-8000-000000000001'),
     bestOptionId: 'a',
     options: [
       {
@@ -57,13 +57,13 @@ export const questions: QuestionCard[] = [
     ],
   }),
   question({
-    id: 'q-002',
+    id: '0b3f1c2e-0005-4000-8000-000000000002',
     kind: 'transfer_or_spend',
     prompt: 'Rs 15,000.00 to K PERERA on 28 Nov. What was it?',
     detail: 'ComBank Everyday, from the November statement',
     amount: lkr('-15,000.00'),
     urgent: true,
-    transaction: fixtureTransaction('t-005'),
+    transaction: fixtureTransaction('0b3f1c2e-0006-4000-8000-000000000005'),
     bestOptionId: 'a',
     options: [
       {
@@ -88,7 +88,7 @@ export const questions: QuestionCard[] = [
     ],
   }),
   question({
-    id: 'q-003',
+    id: '0b3f1c2e-0005-4000-8000-000000000003',
     kind: 'fee_pattern',
     prompt: 'Sampath took Rs 5,030.00 at an ATM on 26 Nov. Is Rs 30.00 of it a fee?',
     detail: 'Asked once. Your answer applies to every Sampath ATM withdrawal like this.',
@@ -105,13 +105,13 @@ export const questions: QuestionCard[] = [
     ],
   }),
   question({
-    id: 'q-004',
+    id: '0b3f1c2e-0005-4000-8000-000000000004',
     kind: 'never_posted',
     prompt: 'Rs 1,250.00 at SAMPLE FOOD DELIVERY on 21 Nov never reached your statement.',
     detail: 'Card purchases usually post within 6 days.',
     amount: lkr('-1,250.00'),
     urgent: true,
-    transaction: fixtureTransaction('t-006'),
+    transaction: fixtureTransaction('0b3f1c2e-0006-4000-8000-000000000006'),
     bestOptionId: 'a',
     options: [
       {
@@ -131,7 +131,7 @@ export const questions: QuestionCard[] = [
     ],
   }),
   question({
-    id: 'q-005',
+    id: '0b3f1c2e-0005-4000-8000-000000000005',
     kind: 'cash_count',
     prompt: 'How much cash do you have right now?',
     detail: 'nett expects Rs 3,250.00. The difference is saved as untracked cash spending.',
@@ -139,7 +139,7 @@ export const questions: QuestionCard[] = [
     options: [{ id: 'a', label: 'Save count', action: { type: 'cash_count' }, rulable: false }],
   }),
   question({
-    id: 'q-006',
+    id: '0b3f1c2e-0005-4000-8000-000000000006',
     kind: 'savings_transfer',
     prompt: 'Payday. Move Rs 50,000.00 to Sampath Savings first?',
     detail: '20% of Rs 250,000.00, as planned.',
