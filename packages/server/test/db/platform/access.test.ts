@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   MAX_ACTIVE_DEVICES,
+  MAX_PUSH_SUBSCRIPTIONS,
   createAgentToken,
   createDevice,
   deletePushSubscription,
@@ -28,6 +29,7 @@ import {
   resolveDeviceToken,
   resolveOAuthGrant,
 } from '../../../src/system.ts';
+import { one } from '../../../src/db.ts';
 import { sha256Hex } from '../../../src/platform/tokens.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import { outcomes } from './outcomes.ts';
@@ -35,6 +37,11 @@ import type { TestUser } from '../helpers.ts';
 
 const DAY = 86_400_000;
 const PUSH_KEYS = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) };
+
+/** A synthetic endpoint on a real push service host (never contacted: nothing sends here). */
+function fcmEndpoint(): string {
+  return `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`;
+}
 
 async function pushOwners(endpoint: string): Promise<string[]> {
   const rows = await testSql()<{ owner_id: string }[]>`
@@ -496,7 +503,7 @@ describe('push subscriptions', () => {
   });
 
   it('saves, updates and deletes a subscription', async () => {
-    const endpoint = `https://push.example.test/${crypto.randomUUID()}`;
+    const endpoint = fcmEndpoint();
     await asUser(alice, async (ctx) =>
       savePushSubscription(ctx, { endpoint, ...PUSH_KEYS, userAgent: 'Test UA' }),
     );
@@ -512,14 +519,14 @@ describe('push subscriptions', () => {
   });
 
   it('moves an endpoint to the user who subscribes on that browser last', async () => {
-    const endpoint = `https://push.example.test/${crypto.randomUUID()}`;
+    const endpoint = fcmEndpoint();
     await asUser(alice, async (ctx) => savePushSubscription(ctx, { endpoint, ...PUSH_KEYS }));
     await asUser(bob, async (ctx) => savePushSubscription(ctx, { endpoint, ...PUSH_KEYS }));
     await expect(pushOwners(endpoint)).resolves.toStrictEqual([bob.userId]);
   });
 
   it("cannot delete another user's subscription", async () => {
-    const endpoint = `https://push.example.test/${crypto.randomUUID()}`;
+    const endpoint = fcmEndpoint();
     await asUser(alice, async (ctx) => savePushSubscription(ctx, { endpoint, ...PUSH_KEYS }));
     await asUser(bob, async (ctx) => deletePushSubscription(ctx, endpoint));
     await expect(pushOwners(endpoint)).resolves.toStrictEqual([alice.userId]);
@@ -527,16 +534,88 @@ describe('push subscriptions', () => {
 
   it('rejects endpoints and keys that are not web push shaped', async () => {
     const bad = [
-      { endpoint: 'http://push.example.test/x', ...PUSH_KEYS },
+      { endpoint: 'http://fcm.googleapis.com/fcm/send/x', ...PUSH_KEYS },
       { endpoint: 'not a url', ...PUSH_KEYS },
-      { endpoint: `https://push.example.test/${'x'.repeat(1000)}`, ...PUSH_KEYS },
-      { endpoint: 'https://user:pass@push.example.test/x', ...PUSH_KEYS },
-      { endpoint: 'https://push.example.test/x', p256dh: 'short', auth: PUSH_KEYS.auth },
-      { endpoint: 'https://push.example.test/x', p256dh: PUSH_KEYS.p256dh, auth: 'has space in it' },
+      { endpoint: `https://fcm.googleapis.com/${'x'.repeat(1000)}`, ...PUSH_KEYS },
+      { endpoint: 'https://user:pass@fcm.googleapis.com/fcm/send/x', ...PUSH_KEYS },
+      { endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: 'short', auth: PUSH_KEYS.auth },
+      {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/x',
+        p256dh: PUSH_KEYS.p256dh,
+        auth: 'has space in it',
+      },
     ];
     const results = await outcomes(
       bad.map(async (sub) => asUser(alice, async (ctx) => savePushSubscription(ctx, sub))),
     );
     expect(results).toStrictEqual(results.map(() => 'invalid_input'));
+  });
+
+  it('accepts the browser push services and nothing else', async () => {
+    const accepted = [
+      `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`,
+      `https://updates.push.services.mozilla.com/wpush/v2/${crypto.randomUUID()}`,
+      `https://web.push.apple.com/${crypto.randomUUID()}`,
+      `https://wns2-par02p.notify.windows.com/w/?token=${crypto.randomUUID()}`,
+    ];
+    const refused = [
+      'https://internal-service.example/hook',
+      'https://localhost/push',
+      'https://127.0.0.1/push',
+      'https://169.254.169.254/latest/meta-data',
+      'https://fcm.googleapis.com:8443/fcm/send/x',
+      'https://fcm.googleapis.com.evil.example/fcm/send/x',
+      'https://notfcm.googleapis.com/fcm/send/x',
+      'https://evilpush.apple.com/x',
+      'https://push.apple.com/x',
+      'https://notify.windows.com.evil.example/x',
+    ];
+    const results = await outcomes(
+      [...accepted, ...refused].map(async (endpoint) =>
+        asUser(bob, async (ctx) => savePushSubscription(ctx, { endpoint, ...PUSH_KEYS })),
+      ),
+    );
+    expect(results).toStrictEqual([...accepted.map(() => 'ok'), ...refused.map(() => 'invalid_input')]);
+  });
+
+  it(`caps subscriptions at ${MAX_PUSH_SUBSCRIPTIONS} per user, even when they arrive together`, async () => {
+    const carol = await createTestUser('push-cap');
+    const save = async (endpoint: string) =>
+      asUser(carol, async (ctx) => savePushSubscription(ctx, { endpoint, ...PUSH_KEYS }));
+    try {
+      const endpoints = Array.from({ length: MAX_PUSH_SUBSCRIPTIONS + 5 }, () => fcmEndpoint());
+      const results = await outcomes(endpoints.map(async (endpoint) => save(endpoint)));
+      expect(results.toSorted()).toStrictEqual([
+        ...Array.from({ length: 5 }, () => 'conflict'),
+        ...Array.from({ length: MAX_PUSH_SUBSCRIPTIONS }, () => 'ok'),
+      ]);
+      const kept = one(
+        await testSql()<{ endpoint: string }[]>`
+          select endpoint from nett.push_subscriptions where owner_id = ${carol.userId} limit 1`,
+      ).endpoint;
+      // At the cap, re-saving a subscription the user already has still works; a new one does not.
+      await expect(outcomes([save(kept), save(fcmEndpoint())])).resolves.toStrictEqual(['ok', 'conflict']);
+      // Removing one makes room again.
+      await asUser(carol, async (ctx) => deletePushSubscription(ctx, kept));
+      await expect(outcomes([save(fcmEndpoint())])).resolves.toStrictEqual(['ok']);
+    } finally {
+      await deleteTestUsers(carol);
+    }
+  });
+
+  it('refuses subscriptions for the shared demo workspace', async () => {
+    const demo = await createTestUser('push-demo');
+    try {
+      await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+      const attempt = asUser(demo, async (ctx) =>
+        savePushSubscription(ctx, { endpoint: fcmEndpoint(), ...PUSH_KEYS }),
+      );
+      await expect(outcomes([attempt])).resolves.toStrictEqual(['permission_denied']);
+      await expect(
+        testSql()`select 1 from nett.push_subscriptions where owner_id = ${demo.userId}`,
+      ).resolves.toHaveLength(0);
+    } finally {
+      await deleteTestUsers(demo);
+    }
   });
 });

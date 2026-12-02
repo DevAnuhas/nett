@@ -1,0 +1,125 @@
+/** The Auth Admin REST calls the demo needs, against a recording fake fetch (no network). */
+import { describe, expect, it } from 'vitest';
+import { createAuthAdmin, unguessablePassword } from '../../../src/platform/auth-admin.ts';
+
+const CONFIG = { url: 'https://project.example.test/', secretKey: 'sb_secret_synthetic_key' };
+const USER = '7f3c1e52-0c1a-4a57-9a35-6f1f0e7b2c11';
+
+interface Call {
+  method: string;
+  url: string;
+  body: unknown;
+  auth: string | null;
+}
+
+/** A field of a recorded JSON body. */
+function bodyField(call: Call | undefined, key: string): unknown {
+  const body = call?.body;
+  return typeof body === 'object' && body !== null ? Reflect.get(body, key) : undefined;
+}
+
+/** The keys of a recorded JSON body. */
+function bodyKeys(call: Call | undefined): string[] {
+  const body = call?.body;
+  return typeof body === 'object' && body !== null ? Object.keys(body).toSorted() : [];
+}
+
+/** Answers by "METHOD path" (path relative to /auth/v1/admin); unknown routes get 500. */
+function fakeFetch(routes: Record<string, [number, unknown]>) {
+  const calls: Call[] = [];
+  const impl = async (input: string, init?: RequestInit): Promise<Response> => {
+    const method = init?.method ?? 'GET';
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    const headers = new Headers(init?.headers);
+    calls.push({ method, url: input, body, auth: headers.get('authorization') });
+    const path = input.replace('https://project.example.test/auth/v1/admin', '');
+    const [status, json] = routes[`${method} ${path}`] ?? [500, { msg: 'unexpected' }];
+    return new Response(json === null ? null : JSON.stringify(json), { status });
+  };
+  return { calls, impl };
+}
+
+describe('mintSignIn', () => {
+  it('asks for a magic link and returns the user, token hash and verification type', async () => {
+    const fake = fakeFetch({
+      'POST /generate_link': [
+        200,
+        { id: USER, email: 'demo@example.test', hashed_token: 'hash-1', verification_type: 'magiclink' },
+      ],
+    });
+    const minted = await createAuthAdmin(CONFIG, fake.impl).mintSignIn('demo@example.test');
+    expect(minted).toStrictEqual({ userId: USER, tokenHash: 'hash-1', verificationType: 'magiclink' });
+    expect(fake.calls).toStrictEqual([
+      {
+        method: 'POST',
+        url: 'https://project.example.test/auth/v1/admin/generate_link',
+        body: { type: 'magiclink', email: 'demo@example.test' },
+        auth: 'Bearer sb_secret_synthetic_key',
+      },
+    ]);
+  });
+
+  it('fails on an error status or an unexpected body, never returning a partial result', async () => {
+    const failing = fakeFetch({ 'POST /generate_link': [422, { msg: 'nope' }] });
+    const odd = fakeFetch({ 'POST /generate_link': [200, { id: USER }] });
+    await expect(createAuthAdmin(CONFIG, failing.impl).mintSignIn('a@example.test')).rejects.toThrow('422');
+    await expect(createAuthAdmin(CONFIG, odd.impl).mintSignIn('a@example.test')).rejects.toThrow(
+      'unexpected response',
+    );
+  });
+});
+
+describe('resetUser', () => {
+  it('re-asserts the account and removes every MFA factor and passkey', async () => {
+    const fake = fakeFetch({
+      [`PUT /users/${USER}`]: [200, { id: USER }],
+      [`GET /users/${USER}/factors`]: [200, [{ id: 'f-1' }, { id: 'f-2' }]],
+      [`DELETE /users/${USER}/factors/f-1`]: [200, {}],
+      [`DELETE /users/${USER}/factors/f-2`]: [200, {}],
+      [`GET /users/${USER}/passkeys`]: [200, [{ id: 'p-1' }]],
+      [`DELETE /users/${USER}/passkeys/p-1`]: [204, null],
+    });
+    await createAuthAdmin(CONFIG, fake.impl).resetUser(USER, 'demo@example.test');
+    const [update, ...rest] = fake.calls;
+    expect(update?.method).toBe('PUT');
+    expect(update?.body).toMatchObject({
+      email: 'demo@example.test',
+      email_confirm: true,
+      ban_duration: 'none',
+      user_metadata: { demo: true },
+    });
+    expect(bodyField(update, 'password')).toMatch(/^Aa1-[0-9A-Za-z]{43}$/u);
+    expect(rest.map((c) => `${c.method} ${c.url.split('/admin')[1]}`).toSorted()).toStrictEqual([
+      `DELETE /users/${USER}/factors/f-1`,
+      `DELETE /users/${USER}/factors/f-2`,
+      `DELETE /users/${USER}/passkeys/p-1`,
+      `GET /users/${USER}/factors`,
+      `GET /users/${USER}/passkeys`,
+    ]);
+  });
+
+  it('leaves the email alone when none is configured and copes with passkeys being off', async () => {
+    const fake = fakeFetch({
+      [`PUT /users/${USER}`]: [200, { id: USER }],
+      [`GET /users/${USER}/factors`]: [200, []],
+      [`GET /users/${USER}/passkeys`]: [404, { msg: 'not found' }],
+    });
+    await createAuthAdmin(CONFIG, fake.impl).resetUser(USER, null);
+    expect(bodyKeys(fake.calls[0])).toStrictEqual(['ban_duration', 'password', 'user_metadata']);
+  });
+
+  it('fails loudly when the account cannot be updated, and refuses a malformed id', async () => {
+    const fake = fakeFetch({ [`PUT /users/${USER}`]: [500, { msg: 'down' }] });
+    await expect(createAuthAdmin(CONFIG, fake.impl).resetUser(USER, null)).rejects.toThrow('update user');
+    await expect(createAuthAdmin(CONFIG, fake.impl).resetUser('../users', null)).rejects.toThrow(RangeError);
+    expect(fake.calls.map((c) => c.method)).toStrictEqual(['PUT']);
+  });
+});
+
+describe('unguessablePassword', () => {
+  it('is long, varied and different every time', () => {
+    const passwords = Array.from({ length: 50 }, () => unguessablePassword());
+    expect(new Set(passwords).size).toBe(50);
+    for (const p of passwords) expect(p).toMatch(/^Aa1-[0-9A-Za-z]{43}$/u);
+  });
+});
