@@ -39,7 +39,7 @@ export function StackCard({
         <div aria-hidden="true" className="absolute inset-x-3 bottom-2 h-12 rounded-xl border bg-card/80" />
       ) : null}
       <div
-        className="relative touch-pan-y transition-transform duration-[var(--nett-dur-fast)]"
+        className="relative touch-pan-y transition-transform duration-[var(--nett-dur-fast)] data-[dragging=true]:transition-none"
         onPointerDown={interactive ? swipe.onPointerDown : undefined}
         onPointerMove={interactive ? swipe.onPointerMove : undefined}
         onPointerUp={interactive ? swipe.onPointerUp : undefined}

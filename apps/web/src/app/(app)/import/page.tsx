@@ -17,9 +17,12 @@ export default function ImportPage({ searchParams }: PageProps<'/import'>) {
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Import a statement</h1>
         <p className="max-w-prose text-muted-foreground">
-          Download the statement from your bank’s internet banking and drop it here. nett checks that every
-          row adds up, confirms your SMS estimates, and verifies the balance to the cent. If anything is off,
-          nothing changes and you see exactly why.
+          Download the statement from your bank’s internet banking and{' '}
+          {/* Phones cannot drag files in (P1). */}
+          <span className="pointer-coarse:hidden">drop it here</span>
+          <span className="hidden pointer-coarse:inline">pick it here</span>. nett checks that every row adds
+          up, confirms your SMS estimates, and verifies the balance to the cent. If anything is off, nothing
+          changes and you see exactly why.
         </p>
       </header>
       <Suspense fallback={UPLOAD_FALLBACK}>

@@ -1,7 +1,8 @@
 import { FileText, MessageSquare, Receipt, StickyNote } from 'lucide-react';
 import type { EvidenceView } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
-import { formatShortDate, formatTime } from '@/lib/format/dates';
+import { formatShortDate } from '@/lib/format/dates';
+import { evidenceWhen } from '@/lib/format/evidence';
 
 interface EvidenceItemProps {
   evidence: EvidenceView;
@@ -27,16 +28,13 @@ const ICON = {
 
 /** One piece of proof for a transaction, shown as it arrived. */
 export function EvidenceItem({ evidence, today, timeZone }: EvidenceItemProps) {
-  const received = evidence.createdAt.slice(0, 10);
   const Icon = ICON[evidence.role];
   return (
     <li className="flex flex-col gap-2">
       <p className="flex items-center gap-2 text-sm text-subtle">
         <Icon aria-hidden="true" className="size-4" />
         <span className="font-medium text-muted-foreground">{LABEL[evidence.role]}</span>
-        <span>
-          {formatShortDate(received, today)}, {formatTime(evidence.createdAt, timeZone)}
-        </span>
+        <span>{evidenceWhen(evidence.role, evidence.createdAt, today, timeZone)}</span>
       </p>
       {evidence.sms === undefined ? null : (
         <blockquote className="rounded-lg rounded-tl-xs bg-muted px-3.5 py-3 text-sm text-pretty">
