@@ -152,3 +152,7 @@ Found by the acceptance journeys: two accounts at different banks can end in the
 ## D-032 Web deploys from a clean export
 
 Vercel Hobby blocked two CLI production deploys with "the commit author doesn't have permission to create deployments", while other deploys of commits with the identical author went through. `scripts/deploy-web.sh` deploys from a `git archive` of HEAD (no `.git`), so no commit metadata is sent and the deploy is attributed to the token owner. `.vercelignore` keeps screenshots, tests and generated files out of the upload.
+
+## D-033 Deferred ledger checks run as their owner
+
+Found by the acceptance journeys' cleanup: deleting an account that had ledger data returned 500 from the Auth Admin API. Cascades from `auth.users` run as the table owner, but the deferred balance check fires at COMMIT as the committing role (`supabase_auth_admin`), which has no access to schema `nett`. The two trigger wrappers are now `SECURITY DEFINER` with an empty `search_path`; the helper they call has no grants, so it cannot be used to probe other users' transaction ids. A DB test deletes a user as `supabase_auth_admin` itself.
