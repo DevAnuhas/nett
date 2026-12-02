@@ -16,6 +16,7 @@ export function StackFooter({ variant, position, total, onSkip }: StackFooterPro
         <Button
           variant="ghost"
           size="sm"
+          className="-ml-3"
           onClick={onSkip}
           aria-keyshortcuts={variant === 'page' ? 'S' : undefined}
         >

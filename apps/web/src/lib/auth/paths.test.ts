@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicPath, safeNextPath, signInPath } from './paths.ts';
+import { isPublicPath, parseEmailOtpType, requestOrigin, safeNextPath, signInPath } from './paths.ts';
 
 describe('isPublicPath', () => {
   it.each(['/sign-in', '/auth/callback', '/offline', '/dev/design'])('lets %s through', (path) => {
@@ -45,5 +45,34 @@ describe('signInPath', () => {
 
   it('omits next for home', () => {
     expect(signInPath('/')).toBe('/sign-in');
+  });
+});
+
+describe('parseEmailOtpType', () => {
+  it('accepts the email link types Supabase sends', () => {
+    expect(parseEmailOtpType('magiclink')).toBe('magiclink');
+    expect(parseEmailOtpType('recovery')).toBe('recovery');
+  });
+
+  it('refuses anything else', () => {
+    expect(parseEmailOtpType('sms')).toBeNull();
+    expect(parseEmailOtpType(null)).toBeNull();
+  });
+});
+
+describe('requestOrigin', () => {
+  it('prefers the configured app URL', () => {
+    expect(requestOrigin('https://nett-ledger.vercel.app/', 'evil.example', 'https')).toBe(
+      'https://nett-ledger.vercel.app',
+    );
+  });
+
+  it('uses the forwarded host and scheme otherwise', () => {
+    expect(requestOrigin(undefined, 'localhost:3217', 'http')).toBe('http://localhost:3217');
+  });
+
+  it('refuses a malformed host header', () => {
+    expect(requestOrigin(undefined, 'evil.example/@x', 'https')).toBe('https://localhost:3000');
+    expect(requestOrigin(undefined, 'a.example', 'javascript')).toBe('https://a.example');
   });
 });
