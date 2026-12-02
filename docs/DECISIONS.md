@@ -144,3 +144,7 @@ SheetJS 0.20.x ships only from cdn.sheetjs.com (npm has an outdated 0.18.5 with 
 ## D-030 Texts from non-bank senders are never stored
 
 The independent review found that ingest inserted the original before checking the sender allow-list, so anything a misconfigured Shortcut forwarded (including one-time codes worded without "OTP") was stored verbatim as `ignored`. The sender check now runs first and a non-allow-listed text is dropped without storage; only the outcome is audited. The OTP detector also covers "login/security/authentication code", "TAN" and "never share this code" phrasings.
+
+## D-031 Routing aliases are unique per bank
+
+Found by the acceptance journeys: two accounts at different banks can end in the same four digits (the scenario's ComBank 8000000001 and Sampath 100000000001 both end in 0001), and the owner-wide unique constraint on `account_aliases` refused the second account. Routing was already bank-scoped (the SMS sender decides the bank), so card endings, suffixes and account numbers are now unique per (owner, kind, value, bank), kept in step with the place by trigger; payee patterns stay unique per owner.
