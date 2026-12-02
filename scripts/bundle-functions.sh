@@ -3,7 +3,7 @@
 # Why: the edge runtime only sees supabase/functions/, so imports of ../../packages/* fail when
 # served locally (and are not guaranteed on deploy). Our own TypeScript (@nett/*, via the paths in
 # supabase/functions/tsconfig.json) is inlined; npm and URL dependencies stay external as bare
-# specifiers and the runtime resolves them with supabase/functions/deno.json. See DECISIONS.md D-023.
+# specifiers and the runtime resolves them with supabase/functions/deno.json. See DECISIONS.md D-025.
 # Usage: scripts/bundle-functions.sh   (then `supabase functions serve` or `functions deploy`)
 set -eu
 cd "$(dirname "$0")/.."
