@@ -8,6 +8,7 @@ Each screen is captured at 390×844 and 1440×900, light and dark: `<screen>-<wi
 | `checkpoint-1/` | Design system (`/dev/design`, with the sheet open) and the empty Home shell                                                                                          |
 | `checkpoint-2/` | Home (with data, empty, sections not ready), Questions (+ something-else picker), Import (upload, reconciled, held by a wrong row, held by a gap between statements) |
 | `final/`        | Timeline (list, no match, evidence sheet), sign-in, offline                                                                                                          |
+| `ux-review/`    | Independent UX review: findings with before/after evidence and the report (`ux-review/README.md`)                                                                    |
 
 Regenerate (no database or session needed):
 
