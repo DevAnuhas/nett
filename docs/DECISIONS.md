@@ -140,3 +140,7 @@ Builder branches that land together are merged and conflict-resolved on an `inte
 ## D-029 SheetJS is inlined into the edge-function bundles
 
 SheetJS 0.20.x ships only from cdn.sheetjs.com (npm has an outdated 0.18.5 with known prototype-pollution and ReDoS advisories). Supabase's hosted bundler refuses URL imports from that host, so `scripts/bundle-functions.sh` inlines `xlsx` from the tarball pinned in `bun.lock` while every other dependency stays external. Deploy with `bun run deploy:functions`, which also passes the shared import map explicitly (the hosted bundler ignores it otherwise).
+
+## D-030 Texts from non-bank senders are never stored
+
+The independent review found that ingest inserted the original before checking the sender allow-list, so anything a misconfigured Shortcut forwarded (including one-time codes worded without "OTP") was stored verbatim as `ignored`. The sender check now runs first and a non-allow-listed text is dropped without storage; only the outcome is audited. The OTP detector also covers "login/security/authentication code", "TAN" and "never share this code" phrasings.
