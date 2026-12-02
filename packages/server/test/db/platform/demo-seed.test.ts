@@ -145,6 +145,7 @@ async function snapshot(user: TestUser) {
       incomes: plan.incomeProfiles.map((i) => i.name),
       caps: plan.caps.map((c) => c.name),
       projects: plan.projects.map((p) => p.name),
+      sharedBills: plan.sharedBills.map((b) => `${b.name}:${b.matchPattern}:${b.shares.length}`),
       holdings: holdings.map((h) => `${h.kind}:${h.name}:${h.priceAsOf ?? '-'}`).toSorted(),
       goals: goals.map((g) => g.name).toSorted(),
     };
@@ -199,6 +200,7 @@ describe('demo reset', () => {
       incomes: ['Salary'],
       caps: ['Eating out'],
       projects: ['Home renovation'],
+      sharedBills: ['Family phone plan:SAMPLE TELCO:3'],
       holdings: ['fixed_deposit:ComBank fixed deposit:-', 'mmf:Sample Capital MMF:2026-11-28'],
       goals: ['Emergency fund', 'Land in Kandy'],
     });
