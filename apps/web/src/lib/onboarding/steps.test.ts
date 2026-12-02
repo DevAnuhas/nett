@@ -65,10 +65,15 @@ describe('onboardingProgress and offerOnboarding', () => {
   });
 
   it('offers setup until every step is done or it is dismissed', () => {
-    expect(offerOnboarding(NONE)).toBe(true);
-    expect(offerOnboarding({ ...NONE, accountsDone: true })).toBe(true);
-    expect(offerOnboarding(ALL)).toBe(false);
-    expect(offerOnboarding({ ...NONE, dismissed: true })).toBe(false);
+    expect(offerOnboarding({ onboarding: NONE, isDemo: false })).toBe(true);
+    expect(offerOnboarding({ onboarding: { ...NONE, accountsDone: true }, isDemo: false })).toBe(true);
+    expect(offerOnboarding({ onboarding: ALL, isDemo: false })).toBe(false);
+    expect(offerOnboarding({ onboarding: { ...NONE, dismissed: true }, isDemo: false })).toBe(false);
+  });
+
+  it('never offers setup in the demo workspace, which refuses devices and agents', () => {
+    expect(offerOnboarding({ onboarding: NONE, isDemo: true })).toBe(false);
+    expect(offerOnboarding({ onboarding: { ...NONE, accountsDone: true }, isDemo: true })).toBe(false);
   });
 });
 
