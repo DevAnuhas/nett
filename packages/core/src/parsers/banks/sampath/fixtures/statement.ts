@@ -4,7 +4,9 @@
  * strings and balances carrying a leading space. Deterministic bytes for the same input.
  * Used by parser tests and scripts/gen-scenarios.ts. Synthetic data only.
  */
+// @deno-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import { utils, write } from 'xlsx';
+// @deno-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import type { CellObject, WorkSheet } from 'xlsx';
 import { formatPlain } from '../../../../money.ts';
 import type { Currency, Minor } from '../../../../types.ts';
