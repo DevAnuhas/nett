@@ -4,7 +4,7 @@ import { formatMoney, formatPlain } from '@nett/core/money.ts';
 import { AmountField } from '@/components/nett/amount-field';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Button } from '@/components/ui/button';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented, SegmentedItem } from '@/components/nett/segmented';
 import { useSettle } from '@/lib/people/use-settle';
 import type { PlaceOption } from '@/lib/data/types';
 import type { Standing } from '@/lib/format/person';
@@ -54,21 +54,10 @@ export function SettleUpSheet({ personId, name, standing, accounts }: SettleUpSh
         description={`${standing.text}${standing.settles === null ? '' : ` ${formatMoney(standing.amount)}`}.`}
       >
         <form action={handleRecord} className="flex flex-col gap-5">
-          <ToggleGroup
-            type="single"
-            value={direction}
-            onValueChange={handleDirection}
-            aria-label="Who paid"
-            spacing={0}
-            className="w-full rounded-md bg-muted p-0.5"
-          >
-            <ToggleGroupItem value="they_paid_me" className="flex-1">
-              {name} paid me
-            </ToggleGroupItem>
-            <ToggleGroupItem value="i_paid_them" className="flex-1">
-              I paid {name}
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <Segmented label="Who paid" value={direction} onValueChange={handleDirection}>
+            <SegmentedItem value="they_paid_me">{name} paid me</SegmentedItem>
+            <SegmentedItem value="i_paid_them">I paid {name}</SegmentedItem>
+          </Segmented>
           <AmountField
             label="Amount"
             currency={standing.amount.currency}
