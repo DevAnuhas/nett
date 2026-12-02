@@ -72,7 +72,17 @@ export function StatementDropzone({ initialProblem }: { initialProblem: Problem 
       >
         <FileUp aria-hidden="true" className="size-7 text-muted-foreground" strokeWidth={1.5} />
         <div className="flex flex-col gap-1">
-          <p className="text-lg font-semibold">{dragging ? 'Drop it to import' : 'Drop a statement here'}</p>
+          <p className="text-lg font-semibold">
+            {dragging ? (
+              'Drop it to import'
+            ) : (
+              <>
+                {/* Touch screens cannot drag files in: say what they can do instead. */}
+                <span className="pointer-coarse:hidden">Drop a statement here</span>
+                <span className="hidden pointer-coarse:inline">Pick your statement file</span>
+              </>
+            )}
+          </p>
           <p className="text-muted-foreground">
             ComBank CSV or Sampath XLSX, up to 5 MB. One account per file.
           </p>

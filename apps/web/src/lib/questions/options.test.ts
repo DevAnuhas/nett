@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QuestionOption } from '@nett/core/types.ts';
-import { isDestructive, splitOptions } from './options.ts';
+import { isCashCount, isDestructive, splitOptions, tappableChoices } from './options.ts';
 
 const groceries: QuestionOption = {
   id: 'a',
@@ -41,5 +41,34 @@ describe('isDestructive', () => {
     expect(isDestructive(groceries.action)).toBe(false);
     expect(isDestructive({ type: 'keep' })).toBe(false);
     expect(isDestructive({ type: 'skip_savings' })).toBe(false);
+  });
+});
+
+describe('isCashCount', () => {
+  it('flags the cash count, which needs an amount', () => {
+    expect(isCashCount({ type: 'cash_count' })).toBe(true);
+  });
+
+  it('does not flag one-tap answers', () => {
+    expect(isCashCount(groceries.action)).toBe(false);
+    expect(isCashCount(other.action)).toBe(false);
+  });
+});
+
+describe('tappableChoices', () => {
+  const cash: QuestionOption = {
+    id: 'cash',
+    label: 'Save count',
+    action: { type: 'cash_count' },
+    rulable: false,
+  };
+
+  it('keeps every choice but something else on an ordinary card', () => {
+    expect(tappableChoices([groceries, eating, other])).toStrictEqual([groceries, eating]);
+  });
+
+  it('has none on a cash-count card: it is answered with an amount in its own form', () => {
+    expect(tappableChoices([cash])).toStrictEqual([]);
+    expect(tappableChoices([cash, other])).toStrictEqual([]);
   });
 });

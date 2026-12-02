@@ -41,7 +41,11 @@ export function OnboardingStepper({ step, flags }: OnboardingStepperProps) {
                 >
                   {done ? <Check aria-hidden="true" className="size-3.5 shrink-0 text-positive" /> : null}
                   <span className="sr-only">{`Step ${index + 1}: `}</span>
-                  <span className="truncate">{s.title}</span>
+                  {/* Phones show the short word; screen readers always hear the full title. */}
+                  <span aria-hidden="true" className="truncate sm:hidden">
+                    {s.short}
+                  </span>
+                  <span className="sr-only sm:not-sr-only sm:truncate">{s.title}</span>
                   {done ? <span className="sr-only"> (done)</span> : null}
                 </span>
               </Link>

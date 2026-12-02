@@ -36,7 +36,7 @@ export function NativeSelect({
         value={value}
         onChange={onChange}
         className={cn(
-          'h-12 w-full rounded-md border border-input bg-card px-3.5 text-base text-foreground',
+          'h-12 w-full rounded-md border border-input bg-card px-3.5 text-base text-foreground pointer-coarse:text-field',
           'focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
         )}
       >
