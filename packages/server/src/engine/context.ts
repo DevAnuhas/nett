@@ -11,7 +11,7 @@ import { toMinor, toMinorOrNull, toInstant } from './rows.ts';
 import { actionFromLines } from './lines.ts';
 import type { TxnLine } from './lines.ts';
 
-interface RuleDbRow {
+export interface RuleDbRow {
   id: string;
   account_id: string | null;
   match_field: Rule['matchField'];
