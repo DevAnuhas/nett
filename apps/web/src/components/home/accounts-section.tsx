@@ -1,0 +1,36 @@
+import { ArrowDownToLine } from 'lucide-react';
+import Link from 'next/link';
+import { EmptyState } from '@/components/nett/empty-state';
+import { ErrorState } from '@/components/nett/error-state';
+import { SectionHeader } from '@/components/nett/section-header';
+import { Button } from '@/components/ui/button';
+import { loadBalances } from '@/lib/data/home';
+import { getViewer } from '@/lib/data/viewer';
+import { AccountList } from './account-list';
+
+const IMPORT_ACTION = (
+  <Button asChild>
+    <Link href="/import">
+      <ArrowDownToLine aria-hidden="true" />
+      Import a statement
+    </Link>
+  </Button>
+);
+
+export async function AccountsSection() {
+  const [result, viewer] = await Promise.all([loadBalances(), getViewer()]);
+  return (
+    <section aria-labelledby="accounts">
+      <SectionHeader id="accounts" title="Accounts" />
+      {!result.ok && <ErrorState error={result.error} compact />}
+      {result.ok && result.data.length === 0 && (
+        <EmptyState title="No accounts yet" actions={IMPORT_ACTION}>
+          Import a bank statement. nett sets up the account and verifies every balance to the cent.
+        </EmptyState>
+      )}
+      {result.ok && result.data.length > 0 && (
+        <AccountList accounts={result.data} today={viewer.today} labelledBy="accounts" />
+      )}
+    </section>
+  );
+}

@@ -35,3 +35,4 @@ blob-report/
 !.vscode/extensions.json
 supabase/signing_keys.json
 supabase/functions/_types/deno.d.ts
+supabase/functions/*/bundle.js

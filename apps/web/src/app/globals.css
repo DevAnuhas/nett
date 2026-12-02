@@ -1,26 +1,125 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '../styles/tokens.css';
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Dark utilities follow the resolved data-theme, not only the OS preference. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  * {
+    border-color: var(--border);
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  html {
+    background: var(--background);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    letter-spacing: var(--text-base--letter-spacing);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: var(--mint);
+    color: var(--mint-foreground);
+  }
+
+  /* One focus style everywhere: visible, on-brand, never removed. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role='button'],
+  a,
+  label {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  kbd {
+    font-family: inherit;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /*
+   * Amounts: tabular numerals everywhere money appears so columns align to the cent.
+   * Estimated ("pencil") amounts are muted with a dotted underline; verified ones are solid ink.
+   */
+  .nett-amount {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings:
+      'tnum' 1,
+      'case' 1;
+    white-space: nowrap;
+  }
+
+  .nett-amount[data-estimated='true'] {
+    color: var(--muted-foreground);
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-color: var(--input);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.22em;
+  }
+
+  .nett-amount[data-void='true'] {
+    color: var(--subtle);
+    text-decoration-line: line-through;
+    text-decoration-style: solid;
+    text-decoration-color: var(--subtle);
+  }
+
+  /* Double rule under a total that reconciles: the bookkeeper's "this is final". */
+  .nett-double-rule {
+    background-image:
+      linear-gradient(var(--foreground), var(--foreground)),
+      linear-gradient(var(--foreground), var(--foreground));
+    background-repeat: no-repeat;
+    background-size:
+      100% 1.5px,
+      100% 1.5px;
+    background-position:
+      0 calc(100% - 4px),
+      0 100%;
+    padding-bottom: 8px;
+  }
+
+  /* Sonner toasts in nett's voice: ink slab, mint action, no icons. */
+  .nett-toast {
+    font-family: var(--font-sans) !important;
+    font-size: var(--text-base) !important;
+    border-radius: var(--radius-lg) !important;
+    box-shadow: var(--shadow-lg) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

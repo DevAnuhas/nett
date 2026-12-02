@@ -1,0 +1,32 @@
+import { uiError } from '@/lib/ui-error';
+import type { UiErrorCode } from '@/lib/ui-error';
+import { StatementDropzone } from './statement-dropzone';
+
+interface ImportUploadProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const KNOWN: ReadonlySet<UiErrorCode> = new Set([
+  'unsupported',
+  'invalid_input',
+  'rate_limited',
+  'unexpected',
+  'permission_denied',
+]);
+
+function problemFor(error: string | string[] | undefined): { title: string; message: string } | null {
+  if (error === 'no_file') {
+    return { title: 'No file arrived', message: 'Share the statement file itself, not a link to it.' };
+  }
+  const code = typeof error === 'string' ? [...KNOWN].find((k) => k === error) : undefined;
+  if (code === undefined) return null;
+  const { title, message } = uiError(code);
+  return { title, message };
+}
+
+/** The dropzone, plus any problem a share-sheet import reported back through ?error=. */
+export async function ImportUpload({ searchParams }: ImportUploadProps) {
+  const { error } = await searchParams;
+  const problem = problemFor(error);
+  return <StatementDropzone initialProblem={problem} />;
+}

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { verificationChips } from './verification.ts';
+
+const TODAY = '2026-12-02';
+
+describe('verificationChips', () => {
+  it('has nothing to say about places without statements', () => {
+    expect(verificationChips(null, TODAY)).toStrictEqual([]);
+  });
+
+  it('shows only the verified chip when nothing is pending', () => {
+    expect(
+      verificationChips(
+        { verifiedAsOf: '2026-11-30', verifiedBalance: null, pendingCount: 0, estimatedSince: null },
+        TODAY,
+      ),
+    ).toStrictEqual([{ kind: 'verified', label: 'Verified to 30 Nov' }]);
+  });
+
+  it('adds the estimated chip when lines are pending', () => {
+    expect(
+      verificationChips(
+        { verifiedAsOf: '2026-11-30', verifiedBalance: null, pendingCount: 4, estimatedSince: '2026-12-01' },
+        TODAY,
+      ),
+    ).toStrictEqual([
+      { kind: 'verified', label: 'Verified to 30 Nov' },
+      { kind: 'estimated', label: 'Estimated since 1 Dec' },
+    ]);
+  });
+
+  it('says so when a statement place was never reconciled', () => {
+    expect(
+      verificationChips(
+        { verifiedAsOf: null, verifiedBalance: null, pendingCount: 2, estimatedSince: '2026-11-20' },
+        TODAY,
+      ),
+    ).toStrictEqual([
+      { kind: 'unverified', label: 'No statement yet' },
+      { kind: 'estimated', label: 'Estimated since 20 Nov' },
+    ]);
+  });
+
+  it('falls back to a count when the pending start date is missing', () => {
+    expect(
+      verificationChips(
+        { verifiedAsOf: '2026-11-30', verifiedBalance: null, pendingCount: 1, estimatedSince: null },
+        TODAY,
+      ),
+    ).toStrictEqual([
+      { kind: 'verified', label: 'Verified to 30 Nov' },
+      { kind: 'estimated', label: '1 estimate' },
+    ]);
+  });
+
+  it('includes the year for old checkpoints', () => {
+    expect(
+      verificationChips(
+        { verifiedAsOf: '2025-12-31', verifiedBalance: null, pendingCount: 0, estimatedSince: null },
+        TODAY,
+      )[0]?.label,
+    ).toBe('Verified to 31 Dec 2025');
+  });
+});
