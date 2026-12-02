@@ -136,6 +136,17 @@ function step(text: string): string | null {
 }
 
 /**
+ * Country code at the end of a card descriptor: the last token when it is two letters
+ * ('... US'), or a known country glued to a city ('NUGEGODA COLK' -> 'LK'). Undefined otherwise.
+ */
+export function descriptorCountry(descriptor: string): string | undefined {
+  const tokens = clean(descriptor).split(' ');
+  const last = tokens.at(-1) ?? '';
+  if (tokens.length > 1 && /^[A-Z]{2}$/u.test(last)) return last;
+  return gluedCountry(tokens, tokens.join(' ')) === null ? undefined : last.slice(-2);
+}
+
+/**
  * Normalised merchant key: upper-case, collapsed spaces, trailing country code / city /
  * terminal id / reference removed, card-scheme noise stripped, wallet prefix removed.
  * 'SAMPLE CAFE COLOMBO 05 LK' -> 'SAMPLE CAFE'; 'PAYPAL *SAMPLEGAMES' -> 'SAMPLEGAMES'.

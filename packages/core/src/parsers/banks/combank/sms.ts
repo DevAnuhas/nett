@@ -1,0 +1,167 @@
+/**
+ * Commercial Bank of Ceylon SMS alerts (sender COMBANK). Templates: docs/bank-formats.md "Bank A".
+ * Total: unknown or malformed text is { type: 'unrecognised' }, OTPs are { type: 'otp' }.
+ */
+import type { ParsedSms, SmsInput } from '../../../types.ts';
+import { descriptorCountry, normalizeMerchant } from '../../merchant.ts';
+import { isOtp } from '../../otp.ts';
+import {
+  addDays,
+  instantToLocal,
+  isoDate,
+  localToIso,
+  parseIsoInstant,
+  resolveTimeZone,
+} from '../../shared/dates.ts';
+import {
+  OTP,
+  UNRECOGNISED,
+  accountRefFromPrinted,
+  parseClock,
+  positiveMoney,
+  smsTimestamp,
+} from '../../shared/sms.ts';
+import { cleanText, collapseSpaces } from '../../shared/text.ts';
+
+const CCY = String.raw`[a-z]{3}|rs\.?`;
+const AMOUNT = String.raw`\d[\d,]*(?:\.\d+)?`;
+const DATE = String.raw`\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}`;
+const TIME = String.raw`\d{1,2}[:.]\d{2}`;
+const MERIDIEM = String.raw`(?:\s*(?<ampm>[ap])\.?\s*m\.?)?`;
+const GREETING = String.raw`^(?:dear\s+cardholder\s*,?\s*)?`;
+const CARD = String.raw`(?:(?:debit|credit)\s+)?card\s+ending\s+(?:with\s+)?#?\s*(?<last4>\d{4})(?!\d)`;
+const WHEN = String.raw`on\s+(?<date>${DATE})\s+(?<time>${TIME})${MERIDIEM}`;
+
+const PURCHASE = new RegExp(
+  String.raw`${GREETING}purchase\s+at\s+(?<merchant>.+?)\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+${WHEN}\s+has\s+been\s+authori[sz]ed\s+on\s+your\s+${CARD}`,
+  'iu',
+);
+const DECLINE = new RegExp(
+  String.raw`${GREETING}your\s+card\s+was\s+declined(?:\s+due\s+to\s+(?<reason>[^.]+?))?\s*\.\s*the\s+attempted\s+transaction\s+amount\s+was\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+at\s+(?<merchant>.+?)\s+${WHEN}`,
+  'iu',
+);
+const CANCEL = new RegExp(
+  String.raw`^your\s+transaction\s+at\s+(?<merchant>.+?)\s+on\s+your\s+${CARD}\s+has\s+been\s+cancell?ed`,
+  'iu',
+);
+const ATM = new RegExp(
+  String.raw`${GREETING}(?:cash\s+)?withdrawal\s+at\s+(?<location>.+?)\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+${WHEN}\s+from\s+(?:your\s+)?${CARD}`,
+  'iu',
+);
+const CREDIT = new RegExp(
+  String.raw`^credit\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+to\s+(?:a\/?c\s+)?(?<acct>[\dx*]{4,})\s+at\s+(?<time>${TIME})${MERIDIEM}(?:\s+at\s+(?<channel>.+?))?\s*\.?$`,
+  'iu',
+);
+
+/** A credit time more than this far after the receive time belongs to the previous day. */
+const CLOCK_SKEW_SECONDS = 10 * 60;
+
+type Groups = Record<string, string | undefined>;
+
+function cardPurchase(g: Groups, timeZone: string): ParsedSms | null {
+  const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
+  const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
+  if (!amount || occurredAt === null || g.last4 === undefined) return null;
+  const merchantRaw = collapseSpaces(g.merchant ?? '');
+  const country = descriptorCountry(merchantRaw);
+  return {
+    type: 'card_purchase',
+    account: { kind: 'card_last4', value: g.last4 },
+    merchantRaw,
+    merchant: normalizeMerchant(merchantRaw),
+    ...(country === undefined ? {} : { country }),
+    amount,
+    occurredAt,
+    channel: 'card',
+  };
+}
+
+function declined(g: Groups, timeZone: string): ParsedSms | null {
+  const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
+  const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
+  if (!amount || occurredAt === null) return null;
+  const merchantRaw = collapseSpaces(g.merchant ?? '');
+  const reason = collapseSpaces(g.reason ?? '');
+  return {
+    type: 'declined',
+    account: null,
+    merchantRaw,
+    merchant: normalizeMerchant(merchantRaw),
+    amount,
+    occurredAt,
+    ...(reason === '' ? {} : { reason }),
+  };
+}
+
+function cancelled(g: Groups): ParsedSms | null {
+  const merchantPrefix = collapseSpaces(g.merchant ?? '').toUpperCase();
+  if (merchantPrefix === '' || g.last4 === undefined) return null;
+  return { type: 'cancelled', account: { kind: 'card_last4', value: g.last4 }, merchantPrefix };
+}
+
+function atmWithdrawal(g: Groups, timeZone: string): ParsedSms | null {
+  const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
+  const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
+  if (!amount || occurredAt === null || g.last4 === undefined) return null;
+  return {
+    type: 'atm_withdrawal',
+    account: { kind: 'card_last4', value: g.last4 },
+    location: collapseSpaces(g.location ?? ''),
+    amount,
+    occurredAt,
+    feeFolded: false,
+  };
+}
+
+/** The credit SMS has a time but no date: take the receive date, or the day before if the time is later. */
+function accountCredit(g: Groups, receivedAt: string, timeZone: string): ParsedSms | null {
+  const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
+  const account = accountRefFromPrinted(g.acct ?? '');
+  const clock = parseClock(g.time ?? '', g.ampm);
+  const receivedMs = parseIsoInstant(receivedAt);
+  if (!amount || !account || !clock || receivedMs === null) return null;
+  const received = instantToLocal(receivedMs, timeZone);
+  const receivedSeconds = received.hour * 3600 + received.minute * 60 + received.second;
+  const creditSeconds = clock.hour * 3600 + clock.minute * 60 + clock.second;
+  let date = { year: received.year, month: received.month, day: received.day };
+  if (creditSeconds - receivedSeconds > CLOCK_SKEW_SECONDS) {
+    const [y, m, d] = addDays(isoDate(received.year, received.month, received.day), -1)
+      .split('-')
+      .map(Number);
+    date = { year: y ?? 0, month: m ?? 0, day: d ?? 0 };
+  }
+  return {
+    type: 'account_credit',
+    account,
+    amount,
+    occurredAt: localToIso({ ...date, ...clock }, timeZone),
+    channel: collapseSpaces(g.channel ?? '').toUpperCase(),
+  };
+}
+
+function parse(input: SmsInput): ParsedSms {
+  if (isOtp(input.text)) return OTP;
+  const text = cleanText(input.text);
+  const timeZone = resolveTimeZone(input.timeZone);
+  const purchase = PURCHASE.exec(text)?.groups;
+  if (purchase) return cardPurchase(purchase, timeZone) ?? UNRECOGNISED;
+  const decline = DECLINE.exec(text)?.groups;
+  if (decline) return declined(decline, timeZone) ?? UNRECOGNISED;
+  const cancel = CANCEL.exec(text)?.groups;
+  if (cancel) return cancelled(cancel) ?? UNRECOGNISED;
+  const atm = ATM.exec(text)?.groups;
+  if (atm) return atmWithdrawal(atm, timeZone) ?? UNRECOGNISED;
+  const credit = CREDIT.exec(text)?.groups;
+  if (credit) return accountCredit(credit, input.receivedAt, timeZone) ?? UNRECOGNISED;
+  return UNRECOGNISED;
+}
+
+/** Parses one ComBank SMS. Never throws. */
+export function parseComBankSms(input: SmsInput): ParsedSms {
+  try {
+    return parse(input);
+  } catch {
+    // Parsers are total (ARCHITECTURE.md §4): an unexpected failure is just an unrecognised SMS.
+    return UNRECOGNISED;
+  }
+}
