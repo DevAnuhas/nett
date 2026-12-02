@@ -1,7 +1,14 @@
 /** J3: an unclear transfer produces a question; answering it files it and the next similar one
  *  files itself via the new rule; undoing the rule works. */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
-import { addScenarioBanks, gotoApp, importStatement, questionOnTop, searchTimeline } from '../support/app.ts';
+import {
+  addScenarioBanks,
+  expectToast,
+  gotoApp,
+  importStatement,
+  questionOnTop,
+  searchTimeline,
+} from '../support/app.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { signIn } from '../support/session.ts';
 
@@ -21,7 +28,7 @@ test('J3 answer becomes a rule, rule files December, undo sends it back', async 
     await card.getByRole('button', { name: 'Something else' }).click();
     await page.getByRole('option', { name: 'Rent' }).click();
   }
-  await expect(page.getByText('Saved as a rule')).toBeVisible();
+  await expectToast(page, 'Saved as a rule');
 
   expect(await importStatement(page, scenarioPath('two-bank-dec-2026', 'combank.csv'))).toBe(
     'Reconciled to the cent',
