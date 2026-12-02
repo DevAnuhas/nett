@@ -39,7 +39,8 @@ export function PersonRow({ person, accounts, today }: PersonRowProps) {
             accounts={accounts}
           />
         )}
-        <Button asChild variant="ghost" size="sm">
+        {/* Alone (all square), the ghost button's padding would indent it: align its text instead. */}
+        <Button asChild variant="ghost" size="sm" className={standing.settles === null ? '-ml-3' : undefined}>
           <Link href={`/timeline?person=${person.personId}`}>History</Link>
         </Button>
       </div>
