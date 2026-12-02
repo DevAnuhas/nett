@@ -15,7 +15,9 @@
  * re-saved as CSV is read with our own CSV reader. Legacy binary .xls is refused (never seen from
  * Sampath; SheetJS's CFB reader is another unguarded surface).
  */
+// @deno-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import { read, utils } from 'xlsx';
+// @deno-types="https://cdn.sheetjs.com/xlsx-0.20.3/package/types/index.d.ts"
 import type { WorkBook } from 'xlsx';
 import { isCurrency } from '../../../money.ts';
 import type { Currency, Minor, ParsedStatement, StatementParseResult, StatementRow } from '../../../types.ts';
