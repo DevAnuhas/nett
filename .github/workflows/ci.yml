@@ -5,7 +5,9 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main] # also seeds caches that PRs restore from
+    # main also seeds the caches PRs restore from; integrate/** branches carry several builder
+    # branches merged together and get the full suite on push (D-028).
+    branches: [main, 'integrate/**']
   merge_group:
 
 concurrency:
@@ -32,6 +34,8 @@ jobs:
         run: bun run deno:types
       - name: Format (oxfmt)
         run: bunx oxfmt --check
+      - name: Next route types (type-aware lint reads PageProps/LayoutProps)
+        run: bun run typegen
       - name: Lint (oxlint, all categories, type-aware)
         run: bunx oxlint --type-aware --deny-warnings .
       - name: Budget (90 s)
