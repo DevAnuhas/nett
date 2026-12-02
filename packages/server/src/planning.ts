@@ -24,3 +24,15 @@ export async function setPlan(_ctx: Ctx, _input: SetPlanInput): Promise<PlanView
 export async function onTransactionsPosted(_ctx: Ctx, _transactionIds: string[]): Promise<void> {
   return notImplementedAsync('onTransactionsPosted');
 }
+
+/**
+ * Applies a payday savings decision (from answering a savings_transfer question, or set_plan
+ * savings_decision). confirm: creates the estimated own-account transfer and marks the cycle
+ * confirmed. skip: marks it skipped. Idempotent per cycle.
+ */
+export async function applySavingsDecision(
+  _ctx: Ctx,
+  _input: { cycleId: string; decision: 'confirm' | 'skip'; amountMinor?: number },
+): Promise<{ transactionId: string | null }> {
+  return notImplementedAsync('applySavingsDecision');
+}

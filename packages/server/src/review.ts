@@ -1,4 +1,5 @@
 /** Owner: engine builder. Questions, answers, rules. ARCHITECTURE.md §6 */
+import type { QuestionDraft } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import type {
   AddRuleInput,
@@ -39,4 +40,17 @@ export async function raiseCashCheck(_ctx: Ctx): Promise<string | null> {
 /** Flags estimates past their posting window and other periodic checks. Idempotent. */
 export async function runReviewSweep(_ctx: Ctx): Promise<{ flagged: number }> {
   return notImplementedAsync('runReviewSweep');
+}
+
+/**
+ * Persists a question (dedupe by draft.dedupeKey among open questions; returns the existing id
+ * on conflict) and enqueues an instant notification when draft.urgent. Used by every module that
+ * needs to ask the user something (engine, planning, scheduler).
+ */
+export async function raiseQuestion(
+  _ctx: Ctx,
+  _draft: QuestionDraft,
+  _opts?: { transactionId?: string | null },
+): Promise<string> {
+  return notImplementedAsync('raiseQuestion');
 }
