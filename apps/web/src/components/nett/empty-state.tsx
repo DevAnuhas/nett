@@ -17,11 +17,30 @@ interface EmptyStateProps {
   actions?: ReactNode;
   /** 'done' = nothing left to do (verified mark); 'calm' = nothing here yet. */
   tone?: 'calm' | 'done';
+  /** One quiet line for places where the empty state is good news, not a call to act. */
+  compact?: boolean;
   className?: string;
 }
 
 /** Empty screens say what will appear here and what to do next. Left-aligned, like the rest of nett. */
-export function EmptyState({ title, children, actions, tone = 'calm', className }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  children,
+  actions,
+  tone = 'calm',
+  compact = false,
+  className,
+}: EmptyStateProps) {
+  if (compact) {
+    return (
+      <div className={cn('flex items-start gap-3 rounded-lg border bg-card px-4 py-3.5', className)}>
+        {tone === 'done' ? <StateGlyph kind="verified" size={20} className="mt-0.5" /> : null}
+        <p className="text-muted-foreground">
+          <span className="font-medium text-foreground">{title}.</span> {children}
+        </p>
+      </div>
+    );
+  }
   return (
     <Empty
       className={cn(
@@ -30,9 +49,11 @@ export function EmptyState({ title, children, actions, tone = 'calm', className 
       )}
     >
       <EmptyHeader className="max-w-prose items-start">
-        <EmptyMedia className="mb-1 text-subtle">
-          <StateGlyph kind={tone === 'done' ? 'verified' : 'unverified'} size={28} />
-        </EmptyMedia>
+        {tone === 'done' ? (
+          <EmptyMedia className="mb-1">
+            <StateGlyph kind="verified" size={28} />
+          </EmptyMedia>
+        ) : null}
         <EmptyTitle className="text-lg font-semibold">{title}</EmptyTitle>
         {children === undefined ? null : (
           <EmptyDescription className="text-base text-muted-foreground">{children}</EmptyDescription>
