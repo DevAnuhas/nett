@@ -205,9 +205,13 @@ async function replaceCounter(
   ctx: Ctx,
   places: Places,
   txn: TxnSnapshot,
-  counter: (total: number, currency: string) => Counter,
+  opts: {
+    counter: (total: number, currency: string) => Counter;
+    /** The lines to replace (default: the classification side). */
+    replace?: readonly SnapshotLine[];
+  },
 ): Promise<number> {
-  const replace = replaceableLines(txn.lines);
+  const replace = opts.replace ?? replaceableLines(txn.lines);
   if (replace.length === 0) throw new NettError('invalid_input', 'this transaction has nothing to classify');
   const currencies = new Set(replace.map((l) => l.currency));
   const [currency] = [...currencies];
@@ -218,7 +222,7 @@ async function replaceCounter(
   if (total === 0) {
     throw new NettError('invalid_input', 'this transfer between your own places has nothing to classify');
   }
-  const lines = counterLines(counter(total, currency), total, currency);
+  const lines = counterLines(opts.counter(total, currency), total, currency);
   await ctx.tx`delete from nett.ledger_lines where id = any(${replace.map((l) => l.id)}::uuid[])`;
   const start = txn.lines.length;
   const rows = lines.map((l, i) => ({
@@ -246,11 +250,31 @@ export async function reclassify(
   if (action.type === 'transfer' && action.toAccountId === side.accountId) {
     throw new NettError('invalid_input', 'cannot transfer to the same place');
   }
-  const total = await replaceCounter(ctx, places, txn, () => counterFor(action));
+  const total = await replaceCounter(ctx, places, txn, { counter: () => counterFor(action) });
   await ctx.tx`
     update nett.transactions set kind = ${kindAfter(txn.kind, action, total > 0)}, rule_id = ${opts.ruleId},
       confidence = ${opts.confidence}
     where id = ${txn.id}`;
+}
+
+/**
+ * The lines undoing a rule sends back to review: the classification side; or, when the rule filed
+ * a transfer to another own place (every line is a money line), that place's line, but only while
+ * no statement has confirmed it. Empty: nothing an undo may change.
+ */
+export function undoableLines(txn: TxnSnapshot): SnapshotLine[] {
+  const replace = replaceableLines(txn.lines);
+  if (replace.length > 0) return replace;
+  const own = txn.lines.find((l) => isMoneyLine(l));
+  return txn.lines.filter(
+    (l) =>
+      l !== own &&
+      isMoneyLine(l) &&
+      l.systemRole !== 'unassigned_payment' &&
+      !l.statementBacked &&
+      l.clearState !== 'cleared' &&
+      l.clearState !== 'opening',
+  );
 }
 
 /** Sends the classification back to Uncategorised / Unidentified (undoing a rule). */
@@ -261,7 +285,10 @@ export async function unclassify(
   role: 'uncategorised' | 'unidentified',
 ): Promise<void> {
   const place: PlaceRef = { by: 'role', role };
-  const total = await replaceCounter(ctx, places, txn, () => ({ kind: 'place', place }));
+  const total = await replaceCounter(ctx, places, txn, {
+    counter: () => ({ kind: 'place', place }),
+    replace: undoableLines(txn),
+  });
   const kind =
     role === 'unidentified' && !KEEP_KINDS.has(txn.kind) ? 'transfer' : kindAfter(txn.kind, null, total > 0);
   await ctx.tx`update nett.transactions set kind = ${kind}, rule_id = null, confidence = 30 where id = ${txn.id}`;
