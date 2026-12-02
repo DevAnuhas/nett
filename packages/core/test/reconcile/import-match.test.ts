@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { planImport } from '../../src/reconcile/import-plan.ts';
 import type { ImportPlan, ReconciledPlan } from '../../src/reconcile/import-types.ts';
 import { matchEstimates, windowDistance } from '../../src/reconcile/matching.ts';
-import { BANK, estimate, importInput, statement, UNASSIGNED } from './fixtures.ts';
+import { BANK, context, estimate, importInput, statement, UNASSIGNED } from './fixtures.ts';
 
 function okOf(plan: ImportPlan): ReconciledPlan {
   if (plan.status !== 'reconciled') throw new Error(`expected reconciled: ${JSON.stringify(plan.hold)}`);
@@ -194,5 +194,140 @@ describe('never posted (step 11)', () => {
     const [flag] = plan.neverPosted;
     expect(flag?.question.draft.options[0]?.label).toBe("It's the Rs 200.00 row on 10 Nov");
     expect(flag?.question.contextRefs).toStrictEqual({ duplicateOfTransactionId: { kind: 'new', index: 0 } });
+  });
+});
+
+/** An SMS credit estimate still waiting on its transfer_or_spend question. */
+function aliasCredit(amount: number) {
+  return estimate({
+    amount,
+    purchaseDate: '2026-11-20',
+    merchant: null,
+    description: 'DIGITAL BANKING DIVISION',
+    kind: 'transfer',
+    unclassified: true,
+  });
+}
+
+/** The statement row that names Kamal. */
+function kamalRow(amount: number) {
+  return { date: '2026-11-21', desc: 'KAMAL SILVA', amount };
+}
+
+describe('payee alias on a row that confirms an estimate (§5.5, D-025)', () => {
+  const kamal = { id: 'p-kamal', name: 'Kamal Silva', payeePatterns: ['KAMAL SILVA'], owedMinor: 0 };
+  it('settles a person who owes at least the amount', () => {
+    const plan = okOf(
+      planImport(
+        importInput(statement(1_000_000, [kamalRow(100_000)]), {
+          ledger: verified,
+          pending: [aliasCredit(100_000)],
+          rowClasses: [{ kind: 'transfer', counterparty: 'KAMAL SILVA' }],
+          context: context({ people: [{ ...kamal, owedMinor: 150_000 }] }),
+        }),
+      ),
+    );
+    expect(plan.matches[0]).toMatchObject({
+      classification: { action: { type: 'person', personId: 'p-kamal' } },
+      personCredit: null,
+    });
+  });
+
+  it('settles what is owed and asks person_overpaid about the rest', () => {
+    const plan = okOf(
+      planImport(
+        importInput(statement(1_000_000, [kamalRow(100_000)]), {
+          ledger: verified,
+          pending: [aliasCredit(100_000)],
+          rowClasses: [{ kind: 'transfer', counterparty: 'KAMAL SILVA' }],
+          context: context({ people: [{ ...kamal, owedMinor: 40_000 }] }),
+        }),
+      ),
+    );
+    expect(plan.matches[0]?.personCredit).toMatchObject({
+      personId: 'p-kamal',
+      settledMinor: 40_000,
+      question: { draft: { kind: 'person_overpaid' } },
+    });
+    expect(plan.matches[0]?.classification).toBeNull();
+  });
+
+  it('counts a shared bill earlier in the same file before settling', () => {
+    const plan = okOf(
+      planImport(
+        importInput(
+          statement(1_000_000, [
+            { date: '2026-11-15', desc: 'PURCHASE SAMPLE TELCO', amount: -200_000 },
+            kamalRow(100_000),
+          ]),
+          {
+            ledger: verified,
+            pending: [aliasCredit(100_000)],
+            rowClasses: [
+              { kind: 'card_purchase', merchant: 'SAMPLE TELCO', channel: 'pos' },
+              { kind: 'transfer', counterparty: 'KAMAL SILVA' },
+            ],
+            context: context({
+              people: [kamal],
+              classify: {
+                rules: [],
+                history: new Map(),
+                templates: [
+                  {
+                    id: 'tpl',
+                    name: 'Phone',
+                    matchPattern: 'SAMPLE TELCO',
+                    accountId: null,
+                    myCategoryId: 'cat-phone',
+                    myWeight: 1,
+                    shares: [{ personId: 'p-kamal', weight: 1 }],
+                    active: true,
+                  },
+                ],
+              },
+            }),
+          },
+        ),
+      ),
+    );
+    expect(plan.matches[0]).toMatchObject({
+      rowSeq: 1,
+      classification: { action: { type: 'person' } },
+      personCredit: null,
+    });
+  });
+
+  it('files money out to the named person, and leaves estimates nobody names alone', () => {
+    const debit = estimate({
+      amount: -50_000,
+      purchaseDate: '2026-11-20',
+      merchant: null,
+      description: 'Funds transfer',
+      kind: 'transfer',
+      unclassified: true,
+    });
+    const plan = okOf(
+      planImport(
+        importInput(
+          statement(1_000_000, [
+            kamalRow(-50_000),
+            { date: '2026-11-22', desc: 'SOMEONE ELSE', amount: 100_000 },
+          ]),
+          {
+            ledger: verified,
+            pending: [debit, aliasCredit(100_000)],
+            rowClasses: [
+              { kind: 'transfer', counterparty: 'KAMAL SILVA' },
+              { kind: 'transfer', counterparty: 'SOMEONE ELSE' },
+            ],
+            context: context({ people: [kamal] }),
+          },
+        ),
+      ),
+    );
+    expect(plan.matches.map((m) => [m.rowSeq, m.classification, m.personCredit])).toMatchObject([
+      [0, { action: { type: 'person', personId: 'p-kamal' } }, null],
+      [1, null, null],
+    ]);
   });
 });
