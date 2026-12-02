@@ -1,7 +1,13 @@
 /** J10: an MCP client connects with a personal access token, reads balances, resolves a question,
  *  and the audit log shows it; revoking the token stops it. */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
-import { addScenarioBanks, createAgentToken, importStatement, revokeAgentToken } from '../support/app.ts';
+import {
+  addScenarioBanks,
+  createAgentToken,
+  gotoApp,
+  importStatement,
+  revokeAgentToken,
+} from '../support/app.ts';
 import { field, firstList } from '../support/data.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { callTool, initialize, mcpCall } from '../support/mcp.ts';
@@ -32,7 +38,7 @@ test('J10 PAT reads, resolves, is audited, and stops on revoke', async ({ page, 
   });
   expect(resolved.isError).toBe(false);
 
-  await page.goto('/settings');
+  await gotoApp(page, '/settings');
   const log = page.getByRole('region', { name: 'Activity log' });
   await expect(log).toContainText('mcp.get_balances');
   await expect(log).toContainText('mcp.resolve_question');
