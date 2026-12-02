@@ -86,14 +86,15 @@ export function isReadOnly(actor: Actor): boolean {
   return (actor.type === 'agent_token' || actor.type === 'oauth') && actor.scope !== 'read_write';
 }
 
-export async function withUser<T>(
+/** One RLS-scoped transaction as the actor. `readOnly` is decided by the caller. */
+async function runAsUser<T>(
   sql: Sql,
   actor: Actor,
   fn: (ctx: Ctx) => Promise<T>,
-  opts: WithUserOptions = {},
+  opts: { readOnly: boolean; now?: Date },
 ): Promise<T> {
+  const { readOnly, now } = opts;
   if (!actor.userId || !/^[0-9a-f-]{36}$/iu.test(actor.userId)) throw new Error('withUser: invalid userId');
-  const readOnly = opts.readOnly === true || isReadOnly(actor);
   const result = await sql.begin(async (tx) => {
     if (readOnly) await tx.unsafe('set transaction read only');
     await tx.unsafe('set local role authenticated');
@@ -103,9 +104,28 @@ export async function withUser<T>(
     await tx`select set_config('request.jwt.claims', ${claims}, true),
                     set_config('request.jwt.claim.sub', ${actor.userId}, true),
                     set_config('request.jwt.claim.role', 'authenticated', true)`;
-    return fn({ tx, actor, userId: actor.userId, now: opts.now ?? new Date(), blobs: blobs() });
+    const ctx: Ctx = {
+      tx,
+      actor,
+      userId: actor.userId,
+      now: now ?? new Date(),
+      // Resolved on first use: callers that never touch blobs (audit, ingest, cron) need no store.
+      get blobs() {
+        return blobs();
+      },
+    };
+    return fn(ctx);
   });
   return result;
+}
+
+export async function withUser<T>(
+  sql: Sql,
+  actor: Actor,
+  fn: (ctx: Ctx) => Promise<T>,
+  opts: WithUserOptions = {},
+): Promise<T> {
+  return runAsUser(sql, actor, fn, { readOnly: opts.readOnly === true || isReadOnly(actor), now: opts.now });
 }
 
 export interface AuditEntry {
@@ -117,9 +137,13 @@ export interface AuditEntry {
   detail?: Record<string, unknown>;
 }
 
-/** Writes one audit row in its own transaction (so failures and read-only calls are logged too). */
+/**
+ * Writes one audit row in its own transaction (so failures and read-only calls are logged too).
+ * Always a writable transaction: a read-scoped actor's use-case runs read-only, its audit row
+ * must still be written (RLS still pins the row to the actor's own owner_id).
+ */
 export async function audit(sql: Sql, actor: Actor, entry: AuditEntry): Promise<void> {
-  await withUser(
+  await runAsUser(
     sql,
     actor,
     async ({ tx }) => {
