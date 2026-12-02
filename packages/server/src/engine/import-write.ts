@@ -4,7 +4,7 @@ import { formatMoney } from '@nett/core/money.ts';
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { persistQuestion, closeQuestions } from './questions.ts';
-import { loadSnapshots, reclassify } from './reclassify.ts';
+import { loadSnapshots, reclassify, settlePart } from './reclassify.ts';
 import { loadPlaces } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence, insertLinks } from './write.ts';
@@ -187,6 +187,36 @@ async function writePairings(ctx: Ctx, args: ImportWriteArgs, refs: RowRefs): Pr
 }
 
 /** Estimates the row's description lets the user's rules / templates / history file: file them, resolve their questions. */
+/** Partial alias settlements (§5.5): person gets what they owed, the rest asks person_overpaid. */
+async function writePersonCredits(
+  ctx: Ctx,
+  places: Places,
+  matches: ReconciledPlan['matches'],
+): Promise<string[]> {
+  const todo = matches.flatMap((m) => (m.personCredit ? [{ id: m.transactionId, p: m.personCredit }] : []));
+  if (todo.length === 0) return [];
+  const snapshots = await loadSnapshots(
+    ctx,
+    places,
+    todo.map((t) => t.id),
+  );
+  for (const { id, p } of todo) {
+    const txn = snapshots.get(id);
+    if (!txn) continue;
+    // oxlint-disable-next-line no-await-in-loop -- each settlement rewrites its own lines
+    await settlePart(ctx, places, txn, p);
+  }
+  await closeQuestions(
+    ctx,
+    { transactionIds: todo.map((t) => t.id), kinds: ['transfer_or_spend'] },
+    'auto_resolved',
+  );
+  await Promise.all(
+    todo.map(async ({ id, p }) => persistQuestion(ctx, p.question.draft, { transactionId: id })),
+  );
+  return todo.map((t) => t.id);
+}
+
 async function writeMatchClassifications(
   ctx: Ctx,
   places: Places,
@@ -300,7 +330,10 @@ export async function writeImportPlan(ctx: Ctx, args: ImportWriteArgs): Promise<
     return id;
   };
   await writeMatches(ctx, args, refs);
-  const filedByRow = await writeMatchClassifications(ctx, places, plan.matches);
+  const filedByRow = [
+    ...(await writeMatchClassifications(ctx, places, plan.matches)),
+    ...(await writePersonCredits(ctx, places, plan.matches)),
+  ];
   await writePairings(ctx, args, refs);
   await insertDrafts(
     ctx,
