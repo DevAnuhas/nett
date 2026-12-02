@@ -28,7 +28,8 @@
     "check:functions": "cd supabase/functions && deno check --allow-import=cdn.sheetjs.com ingest/index.ts mcp/index.ts",
     "bundle:functions": "scripts/bundle-functions.sh",
     "gen:vapid": "bun scripts/gen-vapid.ts",
-    "gen:demo-scenario": "bun scripts/gen-demo-scenario.ts"
+    "gen:demo-scenario": "bun scripts/gen-demo-scenario.ts",
+    "deploy:functions": "bun run bundle:functions && supabase functions deploy ingest mcp --use-api --import-map supabase/functions/deno.json"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

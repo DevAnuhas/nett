@@ -136,3 +136,7 @@ The first spec let an incoming SMS credit settle "the person who owes exactly th
 ## D-028 Integration branches get CI on push
 
 Builder branches that land together are merged and conflict-resolved on an `integrate/**` branch, then go to main through one PR. CI also runs on pushes to `integrate/**`, so the exact commit the PR merges always has a full-suite run, even when GitHub delivers `pull_request` events late (as during the 2 Dec Actions outage).
+
+## D-029 SheetJS is inlined into the edge-function bundles
+
+SheetJS 0.20.x ships only from cdn.sheetjs.com (npm has an outdated 0.18.5 with known prototype-pollution and ReDoS advisories). Supabase's hosted bundler refuses URL imports from that host, so `scripts/bundle-functions.sh` inlines `xlsx` from the tarball pinned in `bun.lock` while every other dependency stays external. Deploy with `bun run deploy:functions`, which also passes the shared import map explicitly (the hosted bundler ignores it otherwise).

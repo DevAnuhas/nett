@@ -38,8 +38,10 @@ supabase functions serve --env-file <file outside the repo>
 
 ## Deploy
 
+The hosted bundler only reads the import map when it is passed explicitly, and refuses URL imports from cdn.sheetjs.com, so SheetJS is inlined into the bundles from the version pinned in bun.lock (see scripts/bundle-functions.sh).
+
 ```sh
-bun run bundle:functions && supabase functions deploy ingest mcp
+bun run deploy:functions   # = bundle:functions && supabase functions deploy ingest mcp --use-api --import-map supabase/functions/deno.json
 ```
 
 ## Scheduled jobs and instant push (migration 20261202300003)
