@@ -67,6 +67,18 @@ export async function routeStatement(
     if (!STATEMENT_KINDS.has(place.kind) || place.archived) {
       throw new NettError('invalid_input', 'statements import into a bank or card account');
     }
+    // The caller chose the place; the file still says which account and bank it is from. A
+    // statement of another account must never reconcile into this one "to the cent".
+    if (place.bankCode !== null && place.bankCode !== statement.bankCode) {
+      throw new NettError('invalid_input', `this statement is from another bank than ${place.name}`);
+    }
+    const named = await routeRef(ctx, places, statement.bankCode, statement.account);
+    if (named !== null && named.id !== place.id) {
+      throw new NettError(
+        'invalid_input',
+        `this statement is for ${accountRefLabel(statement)} (${named.name}), not ${place.name}`,
+      );
+    }
     return place;
   }
   return routeRef(ctx, places, statement.bankCode, statement.account);
