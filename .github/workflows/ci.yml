@@ -5,7 +5,9 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main] # also seeds caches that PRs restore from
+    # main also seeds the caches PRs restore from; integrate/** branches carry several builder
+    # branches merged together and get the full suite on push (D-028).
+    branches: [main, 'integrate/**']
   merge_group:
 
 concurrency:
