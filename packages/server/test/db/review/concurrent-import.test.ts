@@ -33,17 +33,20 @@ const DEC = statementFile({
   rows: [{ date: '2026-12-05', desc: 'PURCHASE SAMPLE MART', amount: -50_000 }],
 });
 
-async function waitingAdvisoryLocks(): Promise<number> {
+/** Transactions waiting for this place's import lock (nett.import:<place id>). */
+async function waitingImportLocks(placeId: string): Promise<number> {
   const rows = await testSql()<{ n: number }[]>`
-    select count(*)::integer as n from pg_locks where locktype = 'advisory' and not granted`;
+    select count(*)::integer as n from pg_locks
+    where locktype = 'advisory' and not granted
+      and ((classid::bigint << 32) | objid::bigint) = hashtextextended(${`nett.import:${placeId}`}, 0)`;
   return rows[0]?.n ?? 0;
 }
 
-/** Resolves once `done()` is true or some transaction waits on an advisory lock. */
-async function untilDoneOrParked(done: () => boolean): Promise<void> {
+/** Resolves once `done()` is true or a transaction waits on the place's import lock. */
+async function untilDoneOrParked(placeId: string, done: () => boolean): Promise<void> {
   await vi.waitFor(
     async () => {
-      if (done() || (await waitingAdvisoryLocks()) > 0) return;
+      if (done() || (await waitingImportLocks(placeId)) > 0) return;
       throw new Error('Dec is still running');
     },
     { timeout: 10_000, interval: 20 },
@@ -123,7 +126,7 @@ describe('review: concurrent first imports of one place', () => {
     );
     await until(() => state.novWritten, 'Nov to be written');
     const decImport = importDec(user, state);
-    await untilDoneOrParked(() => state.decDone);
+    await untilDoneOrParked(bank, () => state.decDone);
     state.release = true;
     const [novResult, decResult] = await Promise.all([novImport, decImport]);
 
