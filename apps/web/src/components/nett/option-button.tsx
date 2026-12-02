@@ -4,6 +4,7 @@ import type { MouseEventHandler } from 'react';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { cn } from '@/lib/utils';
+import { useHydrated } from '@/lib/use-hydrated';
 
 interface OptionButtonProps {
   label: string;
@@ -48,6 +49,7 @@ export function OptionButton({
   optionId,
   className,
 }: OptionButtonProps) {
+  const hydrated = useHydrated();
   const descId = useId();
   const notes = [armed ? 'Tap again to confirm.' : null, bestGuess ? 'Best guess.' : null, hint ?? null]
     .filter((n) => n !== null)
@@ -57,7 +59,8 @@ export function OptionButton({
       type="button"
       variant={armed ? 'destructive' : 'outline'}
       onClick={onClick}
-      disabled={disabled}
+      disabled={disabled || !hydrated}
+      aria-busy={!hydrated}
       data-option-id={optionId}
       data-selected={selected}
       aria-label={label}

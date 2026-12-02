@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { HydrationMarker } from '@/components/shell/hydration-marker';
 import { ServiceWorkerRegistrar } from '@/components/shell/service-worker-registrar';
 import { ThemeSync } from '@/components/shell/theme-sync';
 import { Toaster } from '@/components/ui/sonner';
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <Toaster />
         <ThemeSync />
         <ServiceWorkerRegistrar />
+        <HydrationMarker />
       </body>
     </html>
   );

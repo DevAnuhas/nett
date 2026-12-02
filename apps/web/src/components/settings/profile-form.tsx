@@ -30,7 +30,7 @@ export function ProfileForm({ profile }: { profile: ProfileView }) {
       else toast(result.error.title, { description: result.error.message });
     });
   }, []);
-  const submit = useFormSubmit(handleSave);
+  const { onSubmit: submit, ready } = useFormSubmit(handleSave);
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <Field>
@@ -77,7 +77,7 @@ export function ProfileForm({ profile }: { profile: ProfileView }) {
           defaultValue={String(profile.cashCheckWeekday)}
         />
       </div>
-      <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
+      <Button type="submit" disabled={pending || !ready} aria-busy={pending || !ready} className="self-start">
         Save profile
       </Button>
     </form>

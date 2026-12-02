@@ -36,10 +36,16 @@ export function CreateAgentToken({ mcpUrl }: { mcpUrl: string }) {
     [scope],
   );
 
-  const submit = useFormSubmit(handleCreate);
+  const { onSubmit: submit, ready } = useFormSubmit(handleCreate);
   if (!open) {
     return (
-      <Button onClick={handleOpen} variant="outline" className="self-start">
+      <Button
+        onClick={handleOpen}
+        variant="outline"
+        disabled={!ready}
+        aria-busy={!ready}
+        className="self-start"
+      >
         <Bot aria-hidden="true" />
         Create agent token
       </Button>
@@ -69,7 +75,7 @@ export function CreateAgentToken({ mcpUrl }: { mcpUrl: string }) {
     <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <TextField id="token-name" name="tokenName" label="Token name" placeholder="Claude Code" required />
       <ScopeChoice value={scope} onChange={setScope} />
-      <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
+      <Button type="submit" disabled={pending || !ready} aria-busy={pending || !ready} className="self-start">
         Create token
       </Button>
     </form>
