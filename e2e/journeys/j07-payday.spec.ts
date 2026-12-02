@@ -1,6 +1,6 @@
 /** J7: income lands; the savings transfer is proposed, confirmed, and Safe to spend resets. */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
-import { addScenarioBanks, createAgentToken, importStatement } from '../support/app.ts';
+import { addScenarioBanks, createAgentToken, gotoApp, importStatement } from '../support/app.ts';
 import { firstList } from '../support/data.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { callTool } from '../support/mcp.ts';
@@ -35,7 +35,7 @@ test('J7 payday proposes savings first, then Safe to spend resets', async ({ pag
     ).isError,
   ).toBe(false);
 
-  await page.goto('/');
+  await gotoApp(page, '/');
   const hero = page.getByRole('heading', { name: 'Safe to spend today' });
   await expect(hero).toBeVisible();
   const before = await page.getByRole('main').textContent();
@@ -43,7 +43,7 @@ test('J7 payday proposes savings first, then Safe to spend resets', async ({ pag
   expect(await importStatement(page, scenarioPath('two-bank-nov-2026', 'combank.csv'))).toBe(
     'Reconciled to the cent',
   );
-  await page.goto('/questions');
+  await gotoApp(page, '/questions');
   const card = page
     .getByRole('article')
     .filter({ hasText: /savings|payday/iu })
@@ -51,7 +51,7 @@ test('J7 payday proposes savings first, then Safe to spend resets', async ({ pag
   await expect(card).toBeVisible();
   await card.getByRole('button').first().click(); // best guess first: move the proposed savings
 
-  await page.goto('/');
+  await gotoApp(page, '/');
   await expect(hero).toBeVisible();
   const after = await page.getByRole('main').textContent();
   expect(after).not.toBe(before);

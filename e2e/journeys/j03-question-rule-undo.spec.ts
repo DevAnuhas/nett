@@ -1,7 +1,7 @@
 /** J3: an unclear transfer produces a question; answering it files it and the next similar one
  *  files itself via the new rule; undoing the rule works. */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
-import { addScenarioBanks, importStatement, searchTimeline } from '../support/app.ts';
+import { addScenarioBanks, gotoApp, importStatement, questionOnTop, searchTimeline } from '../support/app.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { signIn } from '../support/session.ts';
 
@@ -13,9 +13,7 @@ test('J3 answer becomes a rule, rule files December, undo sends it back', async 
     'Reconciled to the cent',
   );
 
-  await page.goto('/questions');
-  const card = page.getByRole('article').filter({ hasText: 'K PERERA' }).first();
-  await expect(card).toBeVisible();
+  const card = await questionOnTop(page, 'K PERERA');
   const rent = card.getByRole('button', { name: 'Rent' });
   if (await rent.isVisible()) {
     await rent.click();
@@ -30,15 +28,21 @@ test('J3 answer becomes a rule, rule files December, undo sends it back', async 
   );
   const filed = await searchTimeline(page, 'K PERERA');
   await expect(filed).toHaveCount(2);
-  for (const item of await filed.all()) await expect(item).toContainText('Rent');
-  await page.goto('/questions');
-  await expect(page.getByRole('article').filter({ hasText: 'K PERERA' })).toHaveCount(0);
+  for (const item of await filed.all()) {
+    await expect(item).toContainText('Rent');
+    await expect(item).not.toContainText('Question open');
+  }
 
-  await page.goto('/rules');
+  await gotoApp(page, '/rules');
+  await page.waitForLoadState('networkidle');
   const rule = page.getByRole('listitem').filter({ hasText: 'K PERERA' });
   await rule.getByRole('button', { name: 'Undo rule' }).click();
-  const confirm = page.getByRole('button', { name: /^Undo$/u });
-  if (await confirm.isVisible()) await confirm.click();
-  await page.goto('/questions');
-  await expect(page.getByRole('article').filter({ hasText: 'K PERERA' })).toHaveCount(1);
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: 'Undo rule' }).click();
+  await expect(dialog).toBeHidden();
+  // The toast says how many filed transactions went back to review: the December transfer.
+  await expect(page.getByText(/1 transaction/u).first()).toBeVisible();
+  const afterUndo = await searchTimeline(page, 'K PERERA');
+  await expect(afterUndo.filter({ hasText: 'Question open' })).toHaveCount(1);
+  await expect(afterUndo.filter({ hasText: 'Rent' })).toHaveCount(1);
 });
