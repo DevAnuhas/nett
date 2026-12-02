@@ -2,7 +2,8 @@
  * Design checkpoint screenshots on synthetic fixtures.
  *
  *   cd apps/web && NETT_UI_FIXTURES=1 bunx next dev -p 3217      # fixture mode, no DB, no session
- *   bun apps/web/scripts/screenshots.ts checkpoint-1 http://localhost:3217
+ *   bun apps/web/scripts/screenshots.ts checkpoint-3 http://localhost:3217
+ *   bun apps/web/scripts/screenshots.ts checkpoint-3 http://localhost:3217 home,cash-count   # just these
  *
  * Writes docs/screenshots/<checkpoint>/<screen>-<width>-<theme>.png at 390x844 and 1440x900,
  * light and dark (system preference; no theme is stored). Re-run any time.
@@ -33,6 +34,71 @@ async function openSomethingElse(page: Page): Promise<void> {
   await page.waitForTimeout(400);
 }
 
+const CASH_ACCOUNT = '/timeline?account=0b3f1c2e-0001-4000-8000-000000000004';
+const MONEY_IN_QUESTION = '0b3f1c2e-0005-4000-8000-000000000007';
+const ANSWERED_QUESTION = '0b3f1c2e-0005-4000-8000-0000000000ff';
+
+async function settle(page: Page): Promise<void> {
+  await page.waitForTimeout(300);
+}
+
+async function openSheet(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name }).first().click();
+  await page.getByRole('dialog').waitFor();
+  await settle(page);
+}
+
+async function confirmUndoRule(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Undo rule' }).first().click();
+  await page.getByRole('alertdialog').waitFor();
+  await settle(page);
+}
+
+async function createDeviceToken(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add device' }).click();
+  await page.getByRole('textbox', { name: 'Device name' }).fill('iPad');
+  await page.getByRole('button', { name: 'Create device token' }).click();
+  await page.getByRole('textbox', { name: 'Device token' }).waitFor();
+}
+
+async function createAgentToken(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Create agent token' }).click();
+  await page.getByRole('textbox', { name: 'Token name' }).fill('Claude Code laptop');
+  await page.getByRole('radio', { name: 'Read and write' }).click();
+  await page.getByRole('button', { name: 'Create token' }).click();
+  await page.getByRole('textbox', { name: 'Agent token' }).waitFor();
+}
+
+async function hearTestSms(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Listen for a test SMS' }).click();
+  await page.getByText(/Heard from iPhone 15 at/u).waitFor({ timeout: 20_000 });
+}
+
+async function openAddAccount(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await page.getByRole('textbox', { name: 'Account name' }).fill('Sampath Everyday');
+  await page.getByRole('textbox', { name: 'Card ending' }).fill('0932');
+}
+
+async function fastAdd(page: Page): Promise<void> {
+  await openSheet(page, 'Add a payment');
+  await page.getByRole('textbox', { name: 'Amount and what for' }).fill('850 lunch');
+  await settle(page);
+}
+
+async function countCash(page: Page): Promise<void> {
+  await openSheet(page, 'Count cash');
+  await page.getByRole('textbox', { name: 'Cash you have' }).fill('3,000');
+  await page.getByRole('button', { name: 'Save count' }).click();
+  await page.getByText(/went untracked/u).waitFor();
+  await settle(page);
+}
+
+async function scrollPastHero(page: Page): Promise<void> {
+  await page.mouse.wheel(0, 700);
+  await page.waitForTimeout(500);
+}
+
 const CHECKPOINTS: Record<string, Screen[]> = {
   'checkpoint-1': [
     { name: 'design', path: '/dev/design' },
@@ -50,6 +116,58 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'import-held-row', path: '/import/0b3f1c2e-0007-4000-8000-000000000002' },
     { name: 'import-held-gap', path: '/import/0b3f1c2e-0007-4000-8000-000000000003' },
   ],
+  'checkpoint-3': [
+    { name: 'home', path: '/' },
+    { name: 'home-scrolled', path: '/', prepare: scrollPastHero, viewportOnly: true },
+    { name: 'home-new', path: '/', scenario: 'empty' },
+    { name: 'spending', path: '/spending' },
+    { name: 'people', path: '/people' },
+    {
+      name: 'people-settle',
+      path: '/people',
+      prepare: async (page) => openSheet(page, 'Settle up with Kamal'),
+      viewportOnly: true,
+    },
+    {
+      name: 'people-add',
+      path: '/people',
+      prepare: async (page) => openSheet(page, 'Add person'),
+      viewportOnly: true,
+    },
+    { name: 'plan', path: '/plan' },
+    {
+      name: 'plan-shared-bill',
+      path: '/plan',
+      prepare: async (page) => openSheet(page, 'Add shared bill'),
+      viewportOnly: true,
+    },
+    { name: 'rules', path: '/rules' },
+    { name: 'rules-undo', path: '/rules', prepare: confirmUndoRule, viewportOnly: true },
+    { name: 'settings', path: '/settings' },
+    { name: 'settings-device-token', path: '/settings', prepare: createDeviceToken },
+    { name: 'settings-agent-token', path: '/settings', prepare: createAgentToken },
+    { name: 'shortcut', path: '/settings/shortcut?device=0b3f1c2e-0010-4000-8000-000000000001' },
+    {
+      name: 'shortcut-heard',
+      path: '/settings/shortcut?device=0b3f1c2e-0010-4000-8000-000000000001',
+      prepare: hearTestSms,
+    },
+    { name: 'onboarding-accounts', path: '/onboarding?step=accounts', prepare: openAddAccount },
+    { name: 'onboarding-shortcut', path: '/onboarding?step=shortcut' },
+    { name: 'onboarding-import', path: '/onboarding?step=import' },
+    { name: 'onboarding-agent', path: '/onboarding?step=agent' },
+    { name: 'oauth-consent', path: '/oauth/consent?authorization_id=auth_7Kq2Lm9X' },
+    { name: 'fast-add', path: '/', prepare: fastAdd, viewportOnly: true },
+    { name: 'cash-account', path: CASH_ACCOUNT },
+    { name: 'cash-count', path: CASH_ACCOUNT, prepare: countCash, viewportOnly: true },
+    {
+      name: 'questions-sold-something',
+      path: `/questions?q=${MONEY_IN_QUESTION}`,
+      prepare: async (page) => openSheet(page, 'Something else'),
+      viewportOnly: true,
+    },
+    { name: 'questions-link-answered', path: `/questions?q=${ANSWERED_QUESTION}` },
+  ],
   final: [
     { name: 'timeline', path: '/timeline' },
     { name: 'timeline-no-match', path: '/timeline?q=zzzz' },
@@ -65,6 +183,32 @@ interface Shot {
   theme: (typeof THEMES)[number];
 }
 
+/** Counts requests in flight on a page (started minus finished or failed). */
+function trackRequests(page: Page): { count: number } {
+  const inflight = { count: 0 };
+  page.on('request', () => {
+    inflight.count += 1;
+  });
+  const done = (): void => {
+    inflight.count = Math.max(0, inflight.count - 1);
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  return inflight;
+}
+
+/** Waits until nothing has been in flight for 500 ms, giving up quietly after 10 s. */
+async function quietNetwork(
+  page: Page,
+  inflight: { count: number },
+  waited = 0,
+  quietFor = 0,
+): Promise<void> {
+  if (quietFor >= 500 || waited >= 10_000) return;
+  await page.waitForTimeout(100);
+  await quietNetwork(page, inflight, waited + 100, inflight.count === 0 ? quietFor + 100 : 0);
+}
+
 async function shoot(browser: Browser, base: string, checkpoint: string, shot: Shot): Promise<string> {
   const { screen, viewport, theme } = shot;
   const context = await browser.newContext({
@@ -78,11 +222,16 @@ async function shoot(browser: Browser, base: string, checkpoint: string, shot: S
   try {
     await context.addCookies([{ name: 'nett-fixture', value: screen.scenario ?? 'default', url: base }]);
     const page = await context.newPage();
+    const inflight = trackRequests(page);
     await page.goto(`${base}${screen.path}`, { waitUntil: 'networkidle' });
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
-    if (screen.prepare !== undefined) await screen.prepare(page);
+    if (screen.prepare !== undefined) {
+      await screen.prepare(page);
+      // Let refreshes a prepare step triggered finish: closing the context mid-request aborts them.
+      await quietNetwork(page, inflight);
+    }
     // Grow the viewport to the content instead of a full-page capture, so fixed bars (tab bar,
     // toasts) sit where a person sees them: at the bottom of the screen, not mid-page.
     if (screen.viewportOnly !== true) {
@@ -107,9 +256,12 @@ async function runSequentially(tasks: (() => Promise<string>)[]): Promise<void> 
 }
 
 async function main(): Promise<void> {
-  const [checkpoint = 'checkpoint-1', base = 'http://localhost:3217'] = process.argv.slice(2);
-  const screens = CHECKPOINTS[checkpoint];
-  if (screens === undefined) throw new Error(`unknown checkpoint ${checkpoint}`);
+  const [checkpoint = 'checkpoint-1', base = 'http://localhost:3217', only] = process.argv.slice(2);
+  const all = CHECKPOINTS[checkpoint];
+  if (all === undefined) throw new Error(`unknown checkpoint ${checkpoint}`);
+  // Optional comma-separated screen names: re-shoot just those.
+  const wanted = only === undefined ? null : new Set(only.split(','));
+  const screens = wanted === null ? all : all.filter((screen) => wanted.has(screen.name));
   const browser = await chromium.launch();
   try {
     const shots = screens.flatMap((screen) =>
