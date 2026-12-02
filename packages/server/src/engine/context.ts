@@ -1,0 +1,217 @@
+/** Loads the classification + question context the planners need (rules, templates, history, people...). */
+import type { OptionPool } from '@nett/core/questions/index.ts';
+import type { PlanContext } from '@nett/core/reconcile/index.ts';
+import type { SharedBillTemplate } from '@nett/core/rules/index.ts';
+import type { Rule, RuleAction } from '@nett/core/types.ts';
+import type { Ctx } from '../db.ts';
+import { atmFeeConvention, parserByCode } from './parsers.ts';
+import { moneyPlaces } from './places.ts';
+import type { Places, Profile } from './places.ts';
+import { toMinor, toMinorOrNull, toInstant } from './rows.ts';
+import { actionFromLines } from './lines.ts';
+import type { TxnLine } from './lines.ts';
+
+export interface RuleDbRow {
+  id: string;
+  account_id: string | null;
+  match_field: Rule['matchField'];
+  match_op: Rule['matchOp'];
+  pattern: string;
+  direction: Rule['direction'];
+  amount_min_minor: unknown;
+  amount_max_minor: unknown;
+  action: RuleAction;
+  active: boolean;
+  created_at: Date;
+}
+
+export function ruleFromRow(r: RuleDbRow): Rule {
+  return {
+    id: r.id,
+    accountId: r.account_id,
+    matchField: r.match_field,
+    matchOp: r.match_op,
+    pattern: r.pattern,
+    direction: r.direction,
+    amountMinMinor: toMinorOrNull(r.amount_min_minor),
+    amountMaxMinor: toMinorOrNull(r.amount_max_minor),
+    action: r.action,
+    active: r.active,
+    createdAt: toInstant(r.created_at),
+  };
+}
+
+export async function loadActiveRules(ctx: Ctx): Promise<Rule[]> {
+  const rows = await ctx.tx<RuleDbRow[]>`
+    select id, account_id, match_field, match_op, pattern, direction, amount_min_minor, amount_max_minor, action,
+           active, created_at
+    from nett.rules where active`;
+  return rows.map((r) => ruleFromRow(r));
+}
+
+export async function loadTemplates(ctx: Ctx): Promise<SharedBillTemplate[]> {
+  const rows = await ctx.tx<
+    {
+      id: string;
+      name: string;
+      match_pattern: string;
+      account_id: string | null;
+      my_category_account_id: string;
+      my_weight: number;
+      shares: { person_account_id: string; weight: number }[];
+      active: boolean;
+    }[]
+  >`select id, name, match_pattern, account_id, my_category_account_id, my_weight, shares, active
+    from nett.shared_bill_templates where active order by created_at, id`;
+  return rows.map((t) => ({
+    id: t.id,
+    name: t.name,
+    matchPattern: t.match_pattern,
+    accountId: t.account_id,
+    myCategoryId: t.my_category_account_id,
+    myWeight: t.my_weight,
+    shares: t.shares.map((s) => ({ personId: s.person_account_id, weight: s.weight })),
+    active: t.active,
+  }));
+}
+
+/** The last three classified transactions per merchant, as actions (most recent first). */
+export async function loadHistory(
+  ctx: Ctx,
+  places: Places,
+  merchants: readonly string[],
+): Promise<Map<string, RuleAction[]>> {
+  const unique = [...new Set(merchants.filter((m) => m.length > 0))];
+  const history = new Map<string, RuleAction[]>();
+  if (unique.length === 0) return history;
+  const rows = await ctx.tx<
+    { merchant: string; transaction_id: string; account_id: string; amount_minor: unknown; rn: unknown }[]
+  >`
+    with recent as (
+      select t.id, t.merchant,
+             row_number() over (partition by t.merchant order by t.purchase_date desc, t.created_at desc, t.id) as rn
+      from nett.transactions t
+      where t.merchant = any(${unique}) and t.state <> 'void'
+        and not exists (
+          select 1 from nett.ledger_lines l join nett.accounts a on a.id = l.account_id
+          where l.transaction_id = t.id and a.system_role in ('uncategorised', 'unidentified'))
+    )
+    select r.merchant, r.id as transaction_id, l.account_id, l.amount_minor, r.rn
+    from recent r join nett.ledger_lines l on l.transaction_id = r.id
+    where r.rn <= 3
+    order by r.merchant, r.rn, l.position`;
+  const byTxn = new Map<string, { merchant: string; rn: number; lines: TxnLine[] }>();
+  for (const r of rows) {
+    const entry = byTxn.get(r.transaction_id) ?? { merchant: r.merchant, rn: toMinor(r.rn), lines: [] };
+    const place = places.byId.get(r.account_id);
+    if (place) {
+      entry.lines.push({
+        accountId: place.id,
+        kind: place.kind,
+        systemRole: place.systemRole,
+        amount: toMinor(r.amount_minor),
+      });
+    }
+    byTxn.set(r.transaction_id, entry);
+  }
+  for (const entry of [...byTxn.values()].toSorted((a, b) => a.rn - b.rn)) {
+    const action = actionFromLines(entry.lines);
+    if (action === null) continue;
+    const list = history.get(entry.merchant) ?? [];
+    list.push(action);
+    history.set(entry.merchant, list);
+  }
+  return history;
+}
+
+/** Options for questions: categories by use, people, own money places, income sources (salary first). */
+async function loadPool(ctx: Ctx, places: Places): Promise<{ pool: OptionPool; owed: Map<string, number> }> {
+  const balances = await ctx.tx<{ account_id: string; balance_minor: unknown }[]>`
+    select b.account_id, b.balance_minor from nett.account_balances b
+    join nett.accounts a on a.id = b.account_id where a.kind = 'person'`;
+  const owed = new Map(balances.map((b) => [b.account_id, toMinor(b.balance_minor)]));
+  const salary = await ctx.tx<
+    { account_id: string }[]
+  >`select account_id from nett.income_profiles where is_salary`;
+  const salaryIds = new Set(salary.map((s) => s.account_id));
+  const live = places.list.filter((p) => !p.archived);
+  return {
+    owed,
+    pool: {
+      categories: live
+        .filter((p) => p.kind === 'expense' && p.systemRole === null)
+        .toSorted((a, b) => b.uses - a.uses)
+        .map((p) => ({ id: p.id, name: p.name })),
+      people: live
+        .filter((p) => p.kind === 'person')
+        .map((p) => ({ id: p.id, name: p.name, owesMeMinor: owed.get(p.id) ?? 0 })),
+      ownPlaces: moneyPlaces(places).map((p) => ({ id: p.id, name: p.name, kind: p.kind })),
+      incomeSources: live
+        .filter((p) => p.kind === 'income')
+        .toSorted((a, b) => Number(salaryIds.has(b.id)) - Number(salaryIds.has(a.id)))
+        .map((p) => ({ id: p.id, name: p.name })),
+    },
+  };
+}
+
+export async function loadPlanContext(
+  ctx: Ctx,
+  opts: { places: Places; profile: Profile; bankCode: string | null; merchants: readonly string[] },
+): Promise<PlanContext> {
+  const { places } = opts;
+  const [rules, templates, history, { pool, owed }, aliases, profiles, learned] = await Promise.all([
+    loadActiveRules(ctx),
+    loadTemplates(ctx),
+    loadHistory(ctx, places, opts.merchants),
+    loadPool(ctx, places),
+    ctx.tx<
+      {
+        account_id: string;
+        kind: 'card_last4' | 'account_number' | 'account_suffix' | 'payee_pattern';
+        value: string;
+      }[]
+    >`
+      select account_id, kind, value from nett.account_aliases order by created_at, id`,
+    ctx.tx<{ account_id: string; payer_pattern: string | null; expected_minor: unknown }[]>`
+      select account_id, payer_pattern, expected_minor from nett.income_profiles`,
+    opts.bankCode === null
+      ? Promise.resolve([])
+      : ctx.tx<{ remainder_minor: unknown; decision: 'split_fee' | 'no_fee' }[]>`
+          select remainder_minor, decision from nett.fee_patterns where bank_code = ${opts.bankCode} and kind = 'atm_folded'`,
+  ]);
+  const aliasesOf = (id: string) =>
+    aliases.filter((a) => a.account_id === id).map((a) => ({ kind: a.kind, value: a.value }));
+  const convention = atmFeeConvention(parserByCode(opts.bankCode));
+  return {
+    env: { thresholdMajor: opts.profile.thresholdMajor },
+    pool,
+    classify: { rules, templates, history },
+    people: places.list
+      .filter((p) => p.kind === 'person' && !p.archived)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        payeePatterns: aliasesOf(p.id)
+          .filter((a) => a.kind === 'payee_pattern')
+          .map((a) => a.value),
+        owedMinor: owed.get(p.id) ?? 0,
+      })),
+    incomeProfiles: profiles.map((p) => ({
+      accountId: p.account_id,
+      name: places.byId.get(p.account_id)?.name ?? 'Income',
+      payerPattern: p.payer_pattern,
+      expectedMinor: toMinorOrNull(p.expected_minor),
+    })),
+    ownPlaces: moneyPlaces(places).map((p) => ({
+      id: p.id,
+      name: p.name,
+      kind: p.kind,
+      aliases: aliasesOf(p.id),
+    })),
+    fees: {
+      dispenseUnitMinor: convention?.dispenseUnitMinor ?? null,
+      knownRemaindersMinor: convention?.knownFeeRemaindersMinor ?? [],
+      learned: learned.map((l) => ({ remainderMinor: toMinor(l.remainder_minor), decision: l.decision })),
+    },
+  };
+}
