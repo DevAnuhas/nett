@@ -26,7 +26,8 @@
     "typegen": "bun --filter web typegen",
     "deno:types": "mkdir -p supabase/functions/_types && deno types > supabase/functions/_types/deno.d.ts",
     "check:functions": "cd supabase/functions && deno check ingest/index.ts mcp/index.ts",
-    "bundle:functions": "scripts/bundle-functions.sh"
+    "bundle:functions": "scripts/bundle-functions.sh",
+    "gen:vapid": "bun scripts/gen-vapid.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
