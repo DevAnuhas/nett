@@ -22,7 +22,11 @@ export default defineConfig({
       { test: { ...db, name: 'server-db', include: ['packages/server/test/db/**/*.test.ts'] } },
       { test: { ...shared, name: 'mcp-unit', include: ['packages/mcp/test/unit/**/*.test.ts'] } },
       { test: { ...db, name: 'mcp-db', include: ['packages/mcp/test/db/**/*.test.ts'] } },
-      { test: { ...shared, name: 'web', include: ['apps/web/src/**/*.test.{ts,tsx}'] } },
+      {
+        // The web app imports through its tsconfig alias '@/…' (apps/web/tsconfig.json paths).
+        resolve: { alias: { '@/': decodeURIComponent(new URL('apps/web/src/', import.meta.url).pathname) } },
+        test: { ...shared, name: 'web', include: ['apps/web/src/**/*.test.{ts,tsx}'] },
+      },
     ],
   },
 });

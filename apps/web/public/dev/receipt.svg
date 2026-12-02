@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320" viewBox="0 0 240 320" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#1d2a22">
+  <!-- Synthetic receipt for dev fixtures. Invented store, items and amounts. -->
+  <rect width="240" height="320" fill="#fbfaf6"/>
+  <text x="120" y="28" text-anchor="middle" font-size="13" font-weight="700">SAMPLE SUPERMARKET</text>
+  <text x="120" y="44" text-anchor="middle">12 Example Road, Colombo 05</text>
+  <text x="120" y="58" text-anchor="middle">29/11/26  19:46</text>
+  <line x1="16" y1="70" x2="224" y2="70" stroke="#1d2a22" stroke-dasharray="3 3"/>
+  <text x="16" y="90">Rice 5kg</text><text x="224" y="90" text-anchor="end">1,850.00</text>
+  <text x="16" y="106">Dhal 1kg</text><text x="224" y="106" text-anchor="end">420.00</text>
+  <text x="16" y="122">Coconut x2</text><text x="224" y="122" text-anchor="end">360.00</text>
+  <text x="16" y="138">Milk powder 400g</text><text x="224" y="138" text-anchor="end">1,240.00</text>
+  <text x="16" y="154">Tea 200g</text><text x="224" y="154" text-anchor="end">690.25</text>
+  <text x="16" y="170">Vegetables</text><text x="224" y="170" text-anchor="end">1,120.00</text>
+  <text x="16" y="186">Bread</text><text x="224" y="186" text-anchor="end">260.00</text>
+  <text x="16" y="202">Eggs x10</text><text x="224" y="202" text-anchor="end">840.00</text>
+  <line x1="16" y1="216" x2="224" y2="216" stroke="#1d2a22" stroke-dasharray="3 3"/>
+  <text x="16" y="236" font-weight="700">TOTAL</text><text x="224" y="236" text-anchor="end" font-weight="700">6,780.25</text>
+  <text x="16" y="254">CARD **1234</text><text x="224" y="254" text-anchor="end">6,780.25</text>
+  <text x="120" y="292" text-anchor="middle">Thank you</text>
+</svg>

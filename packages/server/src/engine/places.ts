@@ -1,0 +1,125 @@
+/** Every place of the user, loaded once per request (RLS-scoped), plus the profile settings. */
+import type { AccountKind, PlaceRef, SystemRole } from '@nett/core/types.ts';
+import type { Ctx } from '../db.ts';
+import { one } from '../db.ts';
+import { NettError } from '../errors.ts';
+import { toMinor } from './rows.ts';
+
+export interface PlaceRow {
+  id: string;
+  kind: AccountKind;
+  name: string;
+  currency: string | null;
+  bankCode: string | null;
+  systemRole: SystemRole | null;
+  archived: boolean;
+  isSpendable: boolean;
+  /** Lines posted to the place (ranks categories for question options). */
+  uses: number;
+}
+
+export const MONEY_KINDS: ReadonlySet<AccountKind> = new Set([
+  'bank',
+  'credit_card',
+  'cash',
+  'wallet',
+  'investment',
+]);
+export const STATEMENT_KINDS: ReadonlySet<AccountKind> = new Set(['bank', 'credit_card']);
+
+export interface Places {
+  readonly list: readonly PlaceRow[];
+  readonly byId: ReadonlyMap<string, PlaceRow>;
+  /** The system place with this role (always present after bootstrap). */
+  role: (role: SystemRole) => PlaceRow;
+  /** id of a PlaceRef. Throws not_found for ids that are not the user's. */
+  resolve: (ref: PlaceRef) => string;
+  /** A place by id, or not_found (never leaks whether another user's id exists). */
+  get: (id: string) => PlaceRow;
+}
+
+interface PlaceDbRow {
+  id: string;
+  kind: AccountKind;
+  name: string;
+  currency: string | null;
+  bank_code: string | null;
+  system_role: SystemRole | null;
+  archived: boolean;
+  is_spendable: boolean;
+  uses: unknown;
+}
+
+export async function loadPlaces(ctx: Ctx): Promise<Places> {
+  const rows = await ctx.tx<PlaceDbRow[]>`
+    select a.id, a.kind, a.name, a.currency, a.bank_code, a.system_role, a.archived_at is not null as archived,
+           a.is_spendable,
+           case when a.kind = 'expense' and a.system_role is null
+                then (select count(*) from nett.ledger_lines l where l.account_id = a.id) else 0 end as uses
+    from nett.accounts a
+    order by a.sort_order, a.name, a.id`;
+  const list: PlaceRow[] = rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    name: r.name,
+    currency: r.currency,
+    bankCode: r.bank_code,
+    systemRole: r.system_role,
+    archived: r.archived,
+    isSpendable: r.is_spendable,
+    uses: toMinor(r.uses),
+  }));
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const byRole = new Map(list.flatMap((p) => (p.systemRole ? [[p.systemRole, p] as const] : [])));
+  const get = (id: string): PlaceRow => {
+    const place = byId.get(id);
+    if (!place) throw new NettError('not_found', 'place not found');
+    return place;
+  };
+  const role = (r: SystemRole): PlaceRow => {
+    const place = byRole.get(r);
+    if (!place) throw new Error(`system place ${r} is missing`);
+    return place;
+  };
+  return {
+    list,
+    byId,
+    role,
+    get,
+    resolve: (ref) => (ref.by === 'id' ? get(ref.accountId).id : role(ref.role).id),
+  };
+}
+
+export interface Profile {
+  timeZone: string;
+  thresholdMajor: number;
+  baseCurrency: string;
+  cashCheckWeekday: number;
+}
+
+export async function loadProfile(ctx: Ctx): Promise<Profile> {
+  const row = one(
+    await ctx.tx<
+      { timezone: string; push_threshold_major: number; base_currency: string; cash_check_weekday: number }[]
+    >`
+      select timezone, push_threshold_major, base_currency, cash_check_weekday from nett.profiles where owner_id = ${ctx.userId}`,
+    'profile',
+  );
+  return {
+    timeZone: row.timezone,
+    thresholdMajor: row.push_threshold_major,
+    baseCurrency: row.base_currency.trim(),
+    cashCheckWeekday: row.cash_check_weekday,
+  };
+}
+
+/** The place's currency, which money places always have. */
+export function currencyOf(place: PlaceRow): string {
+  if (place.currency === null) throw new NettError('invalid_input', `${place.name} has no currency`);
+  return place.currency.trim();
+}
+
+/** Money places (bank, card, cash, wallet) that are not archived. */
+export function moneyPlaces(places: Places): PlaceRow[] {
+  return places.list.filter((p) => MONEY_KINDS.has(p.kind) && p.kind !== 'investment' && !p.archived);
+}

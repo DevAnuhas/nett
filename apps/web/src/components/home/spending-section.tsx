@@ -1,0 +1,80 @@
+import Link from 'next/link';
+import { Amount } from '@/components/nett/amount';
+import { ErrorState } from '@/components/nett/error-state';
+import { SectionHeader } from '@/components/nett/section-header';
+import { formatMoney } from '@nett/core/money.ts';
+import { loadCycleSpending } from '@/lib/data/home';
+import { getViewer } from '@/lib/data/viewer';
+import { formatShortDate } from '@/lib/format/dates';
+import { spendingSummary } from '@/lib/format/spending';
+import type { SpendingRow } from '@/lib/format/spending';
+import { SpendingBar } from './spending-bar';
+
+function barTone(row: SpendingRow): 'neutral' | 'within-cap' | 'over-cap' {
+  if (row.cap === null) return 'neutral';
+  return row.over ? 'over-cap' : 'within-cap';
+}
+
+/** This cycle at a glance: the total and the few categories that matter. No chart wall. */
+export async function SpendingSection() {
+  const [result, viewer] = await Promise.all([loadCycleSpending(), getViewer()]);
+  if (!result.ok) {
+    return (
+      <section aria-labelledby="this-cycle">
+        <SectionHeader id="this-cycle" title="This cycle" />
+        <ErrorState error={result.error} compact />
+      </section>
+    );
+  }
+  const report = result.data;
+  const { rows, more } = spendingSummary(report);
+  return (
+    <section aria-labelledby="this-cycle">
+      <SectionHeader id="this-cycle" title="This cycle">
+        <span className="text-sm text-subtle">Since {formatShortDate(report.from, viewer.today)}</span>
+      </SectionHeader>
+      <div className="rounded-lg border bg-card p-4 md:p-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-muted-foreground">Spent</span>
+          <Amount value={report.total} size="xl" />
+        </div>
+        {rows.length === 0 ? (
+          <p className="mt-3 text-sm text-subtle">
+            Nothing spent yet. Purchases appear here as your SMS alerts arrive.
+          </p>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-4">
+            {rows.map((row) => (
+              <li key={row.key}>
+                <Link
+                  href={`/timeline?category=${row.key}`}
+                  className="-mx-2 flex flex-col gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted"
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="truncate font-medium">{row.label}</span>
+                    <Amount value={row.total} />
+                  </span>
+                  <SpendingBar fill={row.fill} tone={barTone(row)} />
+                  {row.cap === null ? null : (
+                    <span className={row.over ? 'text-sm font-medium text-attention' : 'text-sm text-subtle'}>
+                      {row.over ? 'Over the ' : 'Of a '}
+                      {formatMoney(row.cap)} cap
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {more > 0 ? (
+          <Link
+            href="/timeline"
+            className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            {more} more {more === 1 ? 'category' : 'categories'} in the timeline
+          </Link>
+        ) : null}
+      </div>
+    </section>
+  );
+}
