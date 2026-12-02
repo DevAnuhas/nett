@@ -3,6 +3,7 @@ import type { ImportCounts, PlannedQuestion, ReconciledPlan, TxnRef } from '@net
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { persistQuestion, closeQuestions } from './questions.ts';
+import { loadPlaces } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence, insertLinks } from './write.ts';
 import type { RowRefs } from './write.ts';
@@ -203,10 +204,13 @@ async function writeQuestions(
 }
 
 export async function writeImportPlan(ctx: Ctx, args: ImportWriteArgs): Promise<ImportWriteResult> {
-  const { plan, places } = args;
+  const { plan } = args;
   const refs = await insertRows(ctx, args);
+  let { places } = args;
   if (args.newWallets.length > 0) {
     await ctx.tx`insert into nett.accounts ${ctx.tx(args.newWallets.map((w) => ({ id: w.id, kind: 'wallet', name: w.name, currency: w.currency })))}`;
+    // Wallets the rows named for the first time are now places the drafts point at.
+    places = await loadPlaces(ctx);
   }
   const createdIds = plan.created.map(() => crypto.randomUUID());
   const resolve = (ref: TxnRef): string => {
