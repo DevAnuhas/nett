@@ -1,5 +1,6 @@
+import { formatMoney } from '@nett/core/money.ts';
 import { describe, expect, it } from 'vitest';
-import { answerFeedback, undoFeedback } from './answer-feedback.ts';
+import { answerFeedback, cashCountLabel, undoFeedback } from './answer-feedback.ts';
 
 const BASE = { questionId: 'q', transactionId: 't', rule: null, autoResolvedQuestionIds: [] };
 
@@ -40,5 +41,22 @@ describe('undoFeedback', () => {
     expect(undoFeedback(0)).toBe('Rule removed');
     expect(undoFeedback(1)).toBe('Rule removed. 1 transaction is back in Questions.');
     expect(undoFeedback(3)).toBe('Rule removed. 3 transactions are back in Questions.');
+  });
+});
+
+describe('cashCountLabel', () => {
+  it('formats the counted amount in the question’s own currency', () => {
+    expect(cashCountLabel({ amount: { minor: 325_000, currency: 'LKR' }, transaction: null }, 300_000)).toBe(
+      formatMoney({ minor: 300_000, currency: 'LKR' }),
+    );
+    expect(cashCountLabel({ amount: { minor: 5000, currency: 'USD' }, transaction: null }, 4200)).toBe(
+      formatMoney({ minor: 4200, currency: 'USD' }),
+    );
+  });
+
+  it('falls back to rupees when the question carries no amount', () => {
+    expect(cashCountLabel({ amount: null, transaction: null }, 100_000)).toBe(
+      formatMoney({ minor: 100_000, currency: 'LKR' }),
+    );
   });
 });

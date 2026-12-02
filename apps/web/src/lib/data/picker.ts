@@ -14,7 +14,9 @@ const MONEY_KINDS: ReadonlySet<AccountKind> = new Set([
 ]);
 
 function option(a: AccountSummary): PlaceOption {
-  return { id: a.id, name: a.name };
+  return a.systemRole === null
+    ? { id: a.id, name: a.name }
+    : { id: a.id, name: a.name, systemRole: a.systemRole };
 }
 
 function byName(a: PlaceOption, b: PlaceOption): number {

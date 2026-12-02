@@ -14,7 +14,8 @@ import type {
   TxnSource,
   TxnState,
 } from '../types.ts';
-import type { OptionPool, QuestionEnv } from '../questions/drafts.ts';
+import type { OptionPool } from '../questions/choices.ts';
+import type { QuestionEnv } from '../questions/drafts.ts';
 import type { ClassifyContext } from '../rules/classify.ts';
 
 export interface PlaceInfo {
@@ -112,6 +113,8 @@ export interface IncomeProfileRef {
   name: string;
   payerPattern: string | null;
   expectedMinor: Minor | null;
+  /** income_profiles.expected_day (1-31), null when not set. */
+  expectedDay: number | null;
 }
 
 export interface LearnedFeePattern {

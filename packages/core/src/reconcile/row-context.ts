@@ -2,7 +2,7 @@
 import { minDate } from '../ledger/dates.ts';
 import { movement } from '../ledger/drafts.ts';
 import type { Counter, DraftMeta, MoneyLeg } from '../ledger/drafts.ts';
-import type { MovementFacts, OptionPool } from '../questions/drafts.ts';
+import type { MovementFacts, OptionPool } from '../questions/choices.ts';
 import { normalizePattern, stripVolatile, textKey } from '../rules/text.ts';
 import type { ClassifySubject } from '../rules/match.ts';
 import type { PlaceRef, RowClass, StatementRow, TxnDraft, TxnKind } from '../types.ts';

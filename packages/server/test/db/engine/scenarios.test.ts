@@ -6,7 +6,9 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { asUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
-import { balanceOf, placeId } from './helpers.ts';
+import type { QuestionCard } from '../../../src/contracts.ts';
+import { answerQuestion, getQuestion } from '../../../src/review.ts';
+import { balanceOf, linesOf, placeId } from './helpers.ts';
 import { answerAll, peopleBalances } from './scenario-answers.ts';
 import {
   checkImports,
@@ -49,6 +51,25 @@ async function openQuestionsAbout(user: TestUser, transactionId: string | null):
   });
 }
 
+/** The open question whose prompt names this payer. */
+async function openQuestionNaming(user: TestUser, payer: string): Promise<QuestionCard> {
+  return asUser(user, async (ctx) => {
+    const [row] = await ctx.tx<{ id: string }[]>`
+      select id from nett.questions where status = 'open' and prompt like ${`%${payer}%`}`;
+    if (!row) throw new Error(`no open question about ${payer}`);
+    return getQuestion(ctx, row.id);
+  });
+}
+
+/** Answers with the pre-selected best guess: the rule it saved and the lines it left. */
+async function oneTap(user: TestUser, card: QuestionCard) {
+  const answered = await asUser(user, async (ctx) =>
+    answerQuestion(ctx, { questionId: card.id, answer: { optionId: card.bestOptionId } }),
+  );
+  if (answered.transactionId === null) throw new Error('the answer touched no transaction');
+  return { rule: answered.rule, lines: await linesOf(user, answered.transactionId) };
+}
+
 describe('generated bank scenarios', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
@@ -87,6 +108,31 @@ describe('generated bank scenarios', () => {
     const { ledger } = await replayed(scenario);
     const [actual, wanted] = await Promise.all([openKinds(ledger.user), expectedOpen(scenario)]);
     expect(actual).toStrictEqual(wanted);
+  });
+
+  it('demo-3-months: the car sale guesses "Sold something", never Salary, and one tap books an asset sale', async () => {
+    const { ledger } = await replayed('demo-3-months');
+    const card = await openQuestionNaming(ledger.user, 'SAMPLE AUTO TRADERS');
+    const answered = await oneTap(ledger.user, card);
+    expect({
+      prompt: card.prompt,
+      options: card.options.map((o) => o.label),
+      ...answered,
+    }).toStrictEqual({
+      prompt: 'Rs 1,850,000.00 from SAMPLE AUTO TRADERS on 3 Oct. What was it?',
+      options: [
+        'Sold something (not income)',
+        'Other income',
+        'Transfer from Sampath savings',
+        'Interest',
+        'Something else',
+      ],
+      rule: null,
+      lines: [
+        ['ComBank savings', 185_000_000],
+        ['Asset sales', -185_000_000],
+      ],
+    });
   });
 
   it('two-bank-nov-2026: answering every question files everything and settles who owes whom (J3, J5)', async () => {

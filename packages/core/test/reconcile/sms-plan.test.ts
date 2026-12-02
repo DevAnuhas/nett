@@ -223,6 +223,17 @@ describe('credits and transfers out', () => {
     channel: 'DIGITAL BANKING DIVISION',
   };
 
+  const bestOf = (minor: number) =>
+    created(planSms(smsInput({ ...credit, amount: { minor, currency: 'LKR' } }))).txn.questions[0]?.draft
+      .options[0]?.action;
+
+  it('asks about an unknown credit: a sale for a one-off, Other income otherwise, never Salary', () => {
+    expect([bestOf(60_000_000), bestOf(500_000)]).toStrictEqual([
+      { type: 'asset_sale' },
+      { type: 'income', incomeAccountId: 'inc-other' },
+    ]);
+  });
+
   it('pairs with an outgoing transfer from another own place within 3 days', () => {
     const plan = planSms(
       smsInput(credit, {
@@ -253,7 +264,13 @@ describe('credits and transfers out', () => {
         smsInput(credit, {
           context: context({
             incomeProfiles: [
-              { accountId: 'inc-salary', name: 'Salary', payerPattern: null, expectedMinor: 520_000 },
+              {
+                accountId: 'inc-salary',
+                name: 'Salary',
+                payerPattern: null,
+                expectedMinor: 520_000,
+                expectedDay: null,
+              },
             ],
           }),
         }),

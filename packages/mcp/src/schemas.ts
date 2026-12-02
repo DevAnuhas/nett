@@ -123,6 +123,7 @@ export const inputSchemas = {
           splitAction,
           transferAction,
           incomeAction,
+          z.object({ type: z.literal('asset_sale') }),
           z.object({ type: z.literal('void'), reason: z.string().min(1).max(200) }),
         ])
         .optional(),

@@ -142,6 +142,34 @@ describe('sampath statement: layout variants', () => {
     ]);
   });
 
+  it('reads numeric cells with float noise exactly (12345.670000000002 is Rs 12,345.67)', () => {
+    const bytes = xlsxFromRows([
+      [
+        ...META,
+        HEADER,
+        ['02-11-2026', 'A', 'C', 12_345.670000000002, 12_445.67],
+        ['03-11-2026', 'B', '', -(0.1 + 0.2), 12_445.37], // -0.30000000000000004
+        ['04-11-2026', 'C', 'D', 100, 12_345.37],
+      ],
+    ]);
+    expect(
+      statementOf(parseSampathStatement('s.xlsx', bytes)).rows.map((r) => [r.amount, r.balance]),
+    ).toStrictEqual([
+      [1_234_567, 1_244_567],
+      [-30, 1_244_537],
+      [-10_000, 1_234_537],
+    ]);
+  });
+
+  it.each([
+    ['more than 1e-6 off a cent', 12_345.671],
+    ['half a cent', 12_345.675],
+    ['an exponent form', 1e21],
+  ])('fails safe on a numeric amount %s', (_what, amount) => {
+    const bytes = xlsxFromRows([[...META, HEADER, ['02-11-2026', 'A', 'C', amount, 1_000_000]]]);
+    expect(parseSampathStatement('s.xlsx', bytes)).toMatchObject({ ok: false, error: 'bad_row' });
+  });
+
   it('takes the sign from DR/CR when the amount is unsigned', () => {
     const bytes = xlsxFromRows([
       [

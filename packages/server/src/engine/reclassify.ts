@@ -47,7 +47,6 @@ const KEEP_KINDS: ReadonlySet<TxnKind> = new Set([
   'cash_deposit',
   'cash_gap',
   'opening_balance',
-  'asset_sale',
   'investment',
   'adjustment',
 ]);
@@ -275,6 +274,21 @@ export function undoableLines(txn: TxnSnapshot): SnapshotLine[] {
       l.clearState !== 'cleared' &&
       l.clearState !== 'opening',
   );
+}
+
+/**
+ * Files money in as a one-off asset sale (§3.3): the classification side moves to Asset sales and
+ * the transaction becomes kind asset_sale, never income (planning ignores it). Never a rule. A later
+ * re-classification recomputes the kind (asset_sale is not one of KEEP_KINDS).
+ */
+export async function recordAssetSale(ctx: Ctx, places: Places, txn: TxnSnapshot): Promise<void> {
+  if (txn.state === 'void') throw new NettError('conflict', 'this transaction is void');
+  if (moneySide(txn).amount <= 0) throw new NettError('invalid_input', 'only money in can be a sale');
+  await replaceCounter(ctx, places, txn, {
+    counter: () => ({ kind: 'place', place: { by: 'role', role: 'asset_sales' } }),
+  });
+  await ctx.tx`
+    update nett.transactions set kind = 'asset_sale', rule_id = null, confidence = 100 where id = ${txn.id}`;
 }
 
 /** Sends the classification back to Uncategorised / Unidentified (undoing a rule). */

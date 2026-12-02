@@ -1,19 +1,24 @@
 /**
  * Creates or refreshes the demo workspace (ARCHITECTURE.md §8.1, §12): the demo user through the
- * Supabase Admin API (email confirmed, password from env, profiles.is_demo = true), then a wipe and
- * a reload of the `demo-3-months` scenario through the real use-cases.
+ * Supabase Admin API (profiles.is_demo = true; email confirmed, a password nobody knows, no MFA
+ * factors or passkeys: visitors are signed in with server-minted links), then a wipe and a reload
+ * of the `demo-3-months` scenario through the real use-cases.
  *
  * Env:
  *   SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL)   project API URL
  *   SUPABASE_SECRET_KEY                          Admin API + Storage (server side only)
  *   DATABASE_URL                                 nett_app (D-021) or a local postgres URL
- *   DEMO_USER_EMAIL, DEMO_USER_PASSWORD          password: 16+ chars, upper, lower and digits
- *   DEMO_SCENARIO_DIR                            default packages/core/test/fixtures/scenarios/demo-3-months
+ *   DEMO_USER_EMAIL                              the demo account (no password: sign-in is minted)
+ *   DEMO_LAST_DAY                                optional YYYY-MM-DD; default yesterday in Asia/Colombo
  *
- * Safety: an existing user that is not already the demo workspace is never touched.
+ * The scenario is generated in memory to end on DEMO_LAST_DAY (scripts/lib/demo/anchored.ts), so
+ * the demo always looks current; `bun scripts/gen-scenarios.ts --anchor <day> --out <dir>` writes
+ * the same files to disk for inspection.
+ *
+ * Safety: an existing user that is not already the demo workspace is never touched (checked before
+ * anything about the account changes).
  * Usage: bun run seed:demo
  */
-import path from 'node:path';
 import {
   createDb,
   createSupabaseBlobStore,
@@ -22,18 +27,18 @@ import {
   withUser,
 } from '../packages/server/src/index.ts';
 import type { Sql } from '../packages/server/src/index.ts';
-import { resetDemoWorkspace } from '../packages/server/src/platform/demo.ts';
+import { demoLastDay, resetDemoWorkspace } from '../packages/server/src/platform/demo.ts';
 import { removeOwnerObjects } from '../packages/server/src/platform/demo-storage.ts';
-import { upsertUser } from './lib/demo/admin.ts';
-import { loadScenario } from './lib/demo/scenario.ts';
+import { createAuthAdmin } from '../packages/server/src/platform/auth-admin.ts';
+import { findOrCreateUser } from './lib/demo/admin.ts';
+import { DEMO_TIME_ZONE, anchoredDemoScenario } from './lib/demo/anchored.ts';
 
 interface SeedEnv {
   apiUrl: string;
   secretKey: string;
   databaseUrl: string;
   email: string;
-  password: string;
-  scenarioDir: string;
+  lastDay: string;
 }
 
 function required(name: string, value: string | undefined): string {
@@ -41,17 +46,8 @@ function required(name: string, value: string | undefined): string {
   return value.trim();
 }
 
-/** 16+ characters with lower case, upper case and digits: the demo password is public-facing. */
-export function isStrongPassword(password: string): boolean {
-  return password.length >= 16 && /[a-z]/u.test(password) && /[A-Z]/u.test(password) && /\d/u.test(password);
-}
-
 function readEnv(): SeedEnv {
   const { env } = process;
-  const password = required('DEMO_USER_PASSWORD', env.DEMO_USER_PASSWORD);
-  if (!isStrongPassword(password)) {
-    throw new Error('DEMO_USER_PASSWORD must be 16+ characters with upper case, lower case and digits');
-  }
   const email = required('DEMO_USER_EMAIL', env.DEMO_USER_EMAIL);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) throw new Error('DEMO_USER_EMAIL is not an email address');
   return {
@@ -59,10 +55,7 @@ function readEnv(): SeedEnv {
     secretKey: required('SUPABASE_SECRET_KEY', env.SUPABASE_SECRET_KEY),
     databaseUrl: required('DATABASE_URL', env.DATABASE_URL),
     email,
-    password,
-    scenarioDir:
-      env.DEMO_SCENARIO_DIR ??
-      path.join(import.meta.dirname, '..', 'packages/core/test/fixtures/scenarios/demo-3-months'),
+    lastDay: env.DEMO_LAST_DAY ?? demoLastDay(new Date(), DEMO_TIME_ZONE),
   };
 }
 
@@ -80,17 +73,15 @@ async function claimDemo(sql: Sql, userId: string, created: boolean): Promise<vo
 
 async function main(): Promise<void> {
   const env = readEnv();
-  const scenario = await loadScenario(env.scenarioDir);
-  const { user, created } = await upsertUser(
-    { url: env.apiUrl, secretKey: env.secretKey },
-    env.email,
-    env.password,
-  );
+  const scenario = anchoredDemoScenario(env.lastDay);
+  const supabase = { url: env.apiUrl, secretKey: env.secretKey };
+  const { user, created } = await findOrCreateUser(supabase, env.email);
   const sql = createDb(env.databaseUrl, { max: 2 });
-  registerBlobStore(createSupabaseBlobStore({ url: env.apiUrl, secretKey: env.secretKey }));
+  registerBlobStore(createSupabaseBlobStore(supabase));
   try {
     await claimDemo(sql, user.id, created);
-    const removed = await removeOwnerObjects({ url: env.apiUrl, secretKey: env.secretKey }, user.id);
+    await createAuthAdmin(supabase).resetUser(user.id, env.email);
+    const removed = await removeOwnerObjects(supabase, user.id);
     const summary = await resetDemoWorkspace(sql, user.id, scenario);
     process.stdout.write(
       `${JSON.stringify({ demoUser: created ? 'created' : 'refreshed', removedObjects: removed, ...summary })}\n`,

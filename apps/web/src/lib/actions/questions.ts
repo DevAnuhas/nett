@@ -7,6 +7,7 @@ import { review } from '@nett/server';
 import type { AnswerQuestionResult, UndoRuleResult } from '@nett/server/contracts.ts';
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
+import { routeAnswerInput } from '@/lib/questions/answer-input';
 import { uiError } from '@/lib/ui-error';
 import { fixtureAnswer } from './fixture-answers';
 
@@ -28,9 +29,9 @@ function toAnswer(
 }
 
 export async function answerQuestionAction(input: unknown): Promise<ActionResult<AnswerQuestionResult>> {
-  const parsed = inputSchemas.resolve_question.safeParse(input);
-  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
-  const { questionId, optionId, custom, cashCountedMinor, saveAsRule } = parsed.data;
+  const routed = routeAnswerInput(input);
+  if (routed.kind === 'invalid') return { ok: false, error: uiError('invalid_input') };
+  const { questionId, optionId, custom, cashCountedMinor, saveAsRule } = routed.input;
   const answer = toAnswer(optionId, custom, cashCountedMinor, saveAsRule);
   if (answer === null) return { ok: false, error: uiError('invalid_input') };
 

@@ -4,6 +4,8 @@
 export interface PlaceOption {
   id: string;
   name: string;
+  /** Set for system places, e.g. 'cash_wallet' (the default place for cash spends). */
+  systemRole?: string | null;
 }
 
 export interface PickerData {
