@@ -21,6 +21,7 @@ import {
   registerCreatedOriginal,
 } from './import-post.ts';
 import { createForRow, isRefundLike } from './import-rows.ts';
+import { settleMatchedByAlias } from './row-transfers.ts';
 import type { RowState } from './row-context.ts';
 import type { PendingLine, TxnRef } from './types.ts';
 
@@ -41,12 +42,11 @@ function createRows(
     refs.set(p.rowSeq, { kind: 'existing', transactionId: p.transactionId });
     outcomes.set(p.rowSeq, p.outcome);
   }
-  const unmatched = newRows.filter((r) => !refs.has(r.seq));
-  const ordered = [
-    ...unmatched.filter((r) => !isRefundLike(r, classOf(r))),
-    ...unmatched.filter((r) => isRefundLike(r, classOf(r))),
-  ];
-  for (const row of ordered) {
+  // File order, so a person's balance at each row includes the rows above it; refund-like credits
+  // wait until their originals exist.
+  const matchBySeq = new Map(matches.map((m) => [m.rowSeq, m]));
+  const deferred: StatementRow[] = [];
+  const create = (row: StatementRow): void => {
     const ref = createForRow(state, row, classOf(row));
     if (ref === 'paired') {
       const pairing = state.pairings.at(-1);
@@ -57,7 +57,14 @@ function createRows(
       outcomes.set(row.seq, 'created');
       registerCreatedOriginal(state, ref, row);
     }
+  };
+  for (const row of newRows) {
+    const match = matchBySeq.get(row.seq);
+    if (match) settleMatchedByAlias(state, row, match);
+    else if (isRefundLike(row, classOf(row))) deferred.push(row);
+    else create(row);
   }
+  for (const row of deferred) create(row);
   feeLinks(
     state,
     newRows.flatMap((row) => {
