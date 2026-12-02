@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-export type GlyphKind = 'verified' | 'estimated' | 'unverified' | 'brand';
+export type GlyphKind = 'verified' | 'estimated' | 'unverified' | 'mismatch' | 'brand';
 
 interface StateGlyphProps {
   kind: GlyphKind;
@@ -11,7 +11,8 @@ interface StateGlyphProps {
 
 /**
  * The brand mark doubles as the system's state language:
- * '=' in a mint disc means verified to the cent; '≈' in a dashed ring means estimated.
+ * '=' in a mint disc: verified to the cent. '≈' in a dashed ring: estimated.
+ * '≠' in a ring: does not add up (held import, failed action). A dash: nothing yet.
  * Decorative: the adjacent text always says the same thing in words.
  */
 export function StateGlyph({ kind, size = 14, className }: StateGlyphProps) {
@@ -47,6 +48,22 @@ export function StateGlyph({ kind, size = 14, className }: StateGlyphProps) {
           strokeWidth="5"
           strokeLinecap="round"
         />
+      </svg>
+    );
+  }
+  if (kind === 'mismatch') {
+    return (
+      <svg
+        aria-hidden="true"
+        className={cn('shrink-0', className)}
+        width={size}
+        height={size}
+        viewBox="0 0 64 64"
+        fill="none"
+        stroke="currentColor"
+      >
+        <circle cx="32" cy="32" r="28" strokeWidth="4" />
+        <path d="M20 26h24M20 38h24M38 18 26 46" strokeWidth="5" strokeLinecap="round" />
       </svg>
     );
   }
