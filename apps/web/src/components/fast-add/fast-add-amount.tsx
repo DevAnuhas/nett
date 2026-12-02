@@ -23,7 +23,7 @@ export function FastAddAmount({ text, parsed, onText }: FastAddAmountProps) {
         placeholder="850 lunch"
         autoComplete="off"
         enterKeyHint="done"
-        className="nett-amount text-lg"
+        className="nett-amount text-lg pointer-coarse:text-lg"
       />
       <FieldDescription aria-live="polite">
         {parsed.minor === null

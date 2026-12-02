@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileView } from '@nett/server/contracts.ts';
-import { currentStep, nextStep, offerOnboarding, onboardingProgress, stepHref } from './steps';
+import {
+  ONBOARDING_STEPS,
+  currentStep,
+  nextStep,
+  offerOnboarding,
+  onboardingProgress,
+  stepHref,
+} from './steps';
 
 type Flags = ProfileView['onboarding'];
 
@@ -62,5 +69,13 @@ describe('onboardingProgress and offerOnboarding', () => {
     expect(offerOnboarding({ ...NONE, accountsDone: true })).toBe(true);
     expect(offerOnboarding(ALL)).toBe(false);
     expect(offerOnboarding({ ...NONE, dismissed: true })).toBe(false);
+  });
+});
+
+describe('step labels', () => {
+  it('gives each step one short word for the phone stepper, distinct from the others', () => {
+    const shorts = ONBOARDING_STEPS.map((s) => s.short);
+    expect(shorts).toStrictEqual(['Accounts', 'SMS', 'Statement', 'Agent']);
+    for (const s of ONBOARDING_STEPS) expect(s.short.length).toBeLessThan(s.title.length);
   });
 });
