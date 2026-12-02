@@ -64,6 +64,13 @@ describe('combank classifyRow: every family in docs/bank-formats.md', () => {
     ['0123456789/NOV', -5_000_000, { kind: 'transfer', counterparty: '0123456789/NOV' }],
     ['IB CEFT K PERERA', -1_500_000, { kind: 'transfer', counterparty: 'K PERERA' }],
     ['CEFT-AMA PERERA', 200_000, { kind: 'transfer', counterparty: 'AMA PERERA' }],
+    ['FD PLACEMENT 7000000123', -100_000_000, { kind: 'transfer', counterparty: 'FD PLACEMENT 7000000123' }],
+    [
+      'FIXED DEPOSIT 7000000123',
+      -100_000_000,
+      { kind: 'transfer', counterparty: 'FIXED DEPOSIT 7000000123' },
+    ],
+    ['SAMPLE AUTO TRADERS', 185_000_000, { kind: 'transfer', counterparty: 'SAMPLE AUTO TRADERS' }],
   ])('%s', (description, amount, expected) => {
     expect(classifyComBankRow(row(description, amount))).toStrictEqual(expected);
   });

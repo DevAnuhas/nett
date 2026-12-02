@@ -16,6 +16,8 @@ const CASH_DEPOSIT = /^CASH\s+DEPOSIT\b\s*(?<location>.*)$/u;
 const TAX = /\b(?:ADVANCE\s+INCOME\s+TAX|ADV\.?\s*INCOME\s+TA?X|WITHHOLDING\s+TAX|WHT)\b/u;
 const INTEREST = /\bINTEREST\b/u;
 const CHARGE = /\b(?:CHGS?|CHARGES?|FEES?|COMMISSION)\b/u;
+/** Money moved into a fixed deposit: a transfer to an investment place. */
+const FIXED_DEPOSIT = /^(?:FD|FIXED\s+DEPOSIT)\b/u;
 const TRANSFER = /^(?:IB\s+)?(?:CEFT|TFR|TRANSFER|FUND\s+TRANSFER|SLIPS)\b[\s/:-]*(?<counterparty>.+)$/u;
 
 function unknownIfEmpty(text: string | undefined, make: (t: string) => RowClass): RowClass {
@@ -64,6 +66,8 @@ const interest: Family = (d) => (INTEREST.test(d) ? { kind: 'interest', label: d
 
 const charge: Family = (d) => (CHARGE.test(d) ? { kind: 'fee', label: d } : null);
 
+const fixedDeposit: Family = (d) => (FIXED_DEPOSIT.test(d) ? { kind: 'transfer', counterparty: d } : null);
+
 const transfer: Family = (d) => {
   const g = TRANSFER.exec(d)?.groups;
   return g ? unknownIfEmpty(g.counterparty, (counterparty) => ({ kind: 'transfer', counterparty })) : null;
@@ -79,6 +83,7 @@ const FAMILIES: readonly Family[] = [
   tax,
   interest,
   charge,
+  fixedDeposit,
   transfer,
   (d) => bareTransferClass(d),
 ];
