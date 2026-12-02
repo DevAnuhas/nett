@@ -50,6 +50,7 @@ interface VerificationRow {
   pending_count: number;
   since_after: string | null;
   since_any: string | null;
+  balance_known: boolean;
 }
 
 async function verifications(ctx: Ctx, ids: readonly string[]): Promise<Map<string, AccountVerification>> {
@@ -65,7 +66,12 @@ async function verifications(ctx: Ctx, ids: readonly string[]): Promise<Map<stri
            (select count(*)::int from pending p where p.account_id = a.id) as pending_count,
            (select min(p.purchase_date)::text from pending p
              where p.account_id = a.id and (c.as_of is null or p.purchase_date > c.as_of)) as since_after,
-           (select min(p.purchase_date)::text from pending p where p.account_id = a.id) as since_any
+           (select min(p.purchase_date)::text from pending p where p.account_id = a.id) as since_any,
+           -- Anchored: a checkpoint, an opening line (first import), or a typed starting balance.
+           (c.as_of is not null
+             or exists (select 1 from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
+                        where l.account_id = a.id and t.state <> 'void'
+                          and (l.clear_state = 'opening' or t.kind = 'opening_balance'))) as balance_known
     from nett.accounts a
     left join nett.latest_checkpoints c on c.account_id = a.id
     where a.id = any(${[...ids]}::uuid[])`;
@@ -82,6 +88,7 @@ async function verifications(ctx: Ctx, ids: readonly string[]): Promise<Map<stri
         // Earliest pending purchase after the checkpoint; if every pending line predates it (a
         // purchase that posts after the period end), the earliest pending one.
         estimatedSince: r.since_after ?? r.since_any,
+        balanceKnown: r.balance_known,
       },
     ]),
   );
