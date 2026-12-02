@@ -12,3 +12,4 @@ export * as goals from './goals.ts';
 export * as access from './access.ts';
 export * as notify from './notify.ts';
 export * as system from './system.ts';
+export * from './storage.ts';
