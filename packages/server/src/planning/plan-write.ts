@@ -5,6 +5,7 @@ import { createAccount, updateAccount } from '../accounts.ts';
 import type { Ctx } from '../db.ts';
 import { maybeOne } from '../db.ts';
 import { NettError } from '../errors.ts';
+import { resolveQuestionsByKey } from '../questions-store.ts';
 import { decideSavings } from './cycles.ts';
 import { planningHooks } from './hooks.ts';
 import { loadPlanSettings, requirePlace, toMinorOrNull } from './rows.ts';
@@ -130,9 +131,7 @@ export async function setProject(ctx: Ctx, owner: Owner, input: Section<'project
 
 /**
  * savings_decision from set_plan: decide, then close the cycle's open payday question as
- * auto_resolved (answering it would apply the same decision again). This writes nett.questions
- * directly by the dedupe key planning owns; the engine may want a review API for "resolved
- * elsewhere" instead.
+ * auto_resolved (answering it would apply the same decision again), by the dedupe key planning owns.
  */
 export async function setSavingsDecision(ctx: Ctx, input: Section<'savings_decision'>): Promise<void> {
   await decideSavings(ctx, {
@@ -140,7 +139,5 @@ export async function setSavingsDecision(ctx: Ctx, input: Section<'savings_decis
     decision: input.decision,
     amountMinor: input.amountMinor,
   });
-  await ctx.tx`
-    update nett.questions set status = 'auto_resolved'
-    where dedupe_key = ${savingsQuestionKey(input.cycleId)} and status = 'open'`;
+  await resolveQuestionsByKey(ctx, savingsQuestionKey(input.cycleId), 'auto_resolved');
 }
