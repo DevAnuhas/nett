@@ -7,7 +7,7 @@ import { askAbout } from './fresh-questions.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces, loadProfile } from './places.ts';
 import type { Places } from './places.ts';
-import { loadSnapshots, unclassify, validateAction } from './reclassify.ts';
+import { loadSnapshots, unclassify, undoableLines, validateAction } from './reclassify.ts';
 import { applyRuleToWaiting, insertRule, loadRuleViews } from './rules.ts';
 import { isUuid } from './rows.ts';
 
@@ -90,7 +90,9 @@ export async function undoRuleImpl(ctx: Ctx, ruleId: string): Promise<UndoRuleRe
     places,
     filed.map((f) => f.id),
   );
-  const snapshots = [...loaded.values()];
+  // A transfer the other place's statement already confirmed stays as it is (the bank says where
+  // the money went); everything else the rule filed goes back to review.
+  const snapshots = [...loaded.values()].filter((t) => undoableLines(t).length > 0);
   const asCategory =
     row.source_kind === 'categorize' || (row.source_kind === null && row.match_field === 'merchant');
   for (const txn of snapshots) {
