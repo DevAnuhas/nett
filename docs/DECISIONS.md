@@ -74,7 +74,7 @@ Supabase Auth's OAuth 2.1 server (beta, free) handles dynamic client registratio
 
 ## D-016 Passkeys: Supabase native (experimental)
 
-Supabase Auth ships passkeys (beta since May 2026; supabase-js ≥ 2.105 with `auth.experimental.passkey`). Users sign in by magic link first, then register a passkey in Settings; afterwards "Sign in with passkey" works without email. RP ID = the production host. Risk: experimental API; isolated behind one module in the web app.
+Supabase Auth ships passkeys (beta since May 2026; supabase-js ≥ 2.120: on by default; the old `auth.experimental.passkey` flag is deprecated). Users sign in by magic link first, then register a passkey in Settings; afterwards "Sign in with passkey" works without email. RP ID = the production host. Risk: experimental API; isolated behind one module in the web app.
 
 ## D-017 Email: Supabase default mailer for now
 
