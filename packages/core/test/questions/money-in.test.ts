@@ -228,3 +228,47 @@ describe('person_overpaid', () => {
     ]);
   });
 });
+
+function moneyOut(counterparty: string | null, amount: Money, over: Partial<OptionPool> = {}, guess = false) {
+  return transferOrSpendQuestion({
+    env,
+    subject: { kind: 'new' },
+    facts: { amount, direction: 'out', date: '2026-10-03', counterparty, preposition: 'to' },
+    pool: pool(over),
+    placeId: 'combank',
+    ...(guess
+      ? {
+          guess: {
+            label: 'Groceries',
+            hint: 'Your most used category',
+            action: { type: 'categorize', categoryId: 'groceries' },
+          },
+        }
+      : {}),
+  });
+}
+
+describe('people as a best guess only on evidence (D-025)', () => {
+  it('never offers a person for a shared surname: "R SILVA MASON" is not Kamal Silva', () => {
+    const q = moneyOut('R SILVA MASON', LKR(1_500_000), {}, true);
+    expect([labels(q), q.options[0]?.hint]).toStrictEqual([
+      ['Groceries', 'Transfer to Sampath savings', 'Something else'],
+      'Your most used category',
+    ]);
+  });
+
+  it('offers the person a full name with initials names, ahead of a category guess', () => {
+    const q = moneyOut('K SILVA', LKR(1_500_000), {}, true);
+    expect(labels(q).slice(0, 2)).toStrictEqual(['Kamal Silva owes me', 'Groceries']);
+  });
+
+  it('offers paying back the person I owe exactly this amount, with no name at all', () => {
+    const owed = [{ id: 'ama', name: 'Ama Perera', owesMeMinor: -1_500_000 }];
+    expect(best(moneyOut(null, LKR(1_500_000), { people: owed }))).toBe('Paid Ama Perera back');
+  });
+
+  it('never guesses a person for money in from "R SILVA" either', () => {
+    const q = moneyIn({ amount: LKR(6_000_000), counterparty: 'R SILVA' });
+    expect([best(q), labels(q).some((l) => l.startsWith('Kamal'))]).toStrictEqual(['Other income', false]);
+  });
+});

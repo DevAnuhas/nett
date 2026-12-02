@@ -1,6 +1,6 @@
 /** Fresh classify questions for existing transactions (undo of a rule, manual entries). */
 import { categorizeQuestion, transferOrSpendQuestion } from '@nett/core/questions/index.ts';
-import { moneyInSignals } from '@nett/core/reconcile/index.ts';
+import { categoryGuess, moneyInSignals } from '@nett/core/reconcile/index.ts';
 import { stripVolatile } from '@nett/core/rules/index.ts';
 import type { QuestionDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
@@ -24,7 +24,7 @@ export async function askAbout(
     places: args.places,
     profile: args.profile,
     bankCode: null,
-    merchants: [],
+    merchants: args.txns.flatMap((t) => (t.merchant === null ? [] : [t.merchant])),
   });
   const drafts: { draft: QuestionDraft; transactionId: string }[] = args.txns.map((txn) => {
     const side = moneySide(txn);
@@ -43,6 +43,16 @@ export async function askAbout(
       },
       pool: context.pool,
       placeId: side.accountId,
+      // A spending guess for spending questions; money in ranks its own (money-in.ts).
+      guess:
+        args.kind === 'categorize' || side.amount < 0
+          ? categoryGuess({
+              merchant: name.length > 0 ? name : null,
+              history: txn.merchant === null ? undefined : context.classify.history.get(txn.merchant),
+              pool: context.pool,
+              direction: side.amount < 0 ? 'debit' : 'credit',
+            })
+          : null,
       ...(side.amount > 0
         ? {
             moneyIn: moneyInSignals(context, {
