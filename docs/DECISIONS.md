@@ -96,6 +96,14 @@ No run history exists to audit yet, so budgets are designed in from day one and 
 
 The web app and edge functions connect as a dedicated login role whose only powers are `SET ROLE authenticated` (membership) and EXECUTE on the security-definer token/job functions. It owns nothing and has no table privileges of its own, so a leaked runtime DB URL still cannot read past RLS. Migrations are pushed by the Supabase CLI's temporary login role (no long-lived `postgres` password is stored anywhere). The role is created by a migration without a password; LOGIN + password are set once through the Management API and stored only in Vercel env / Supabase secrets.
 
-## D-023 Edge Functions ship as single-file bundles (supersedes the import part of D-009)
+## D-023 The iOS Shortcut filters OTPs with a pattern, not "contains OTP"
+
+`docs/bank-formats.md` says the Shortcut should stop on any text containing "OTP". Every Sampath debit SMS ends with "Get protected -Do not Share OTP", so that rule would silently drop **all** Sampath alerts. The Shortcut instead uses a _Match Text_ regex equivalent to the server's `isOtp` (one-time-password phrasings and "OTP" followed by a code), and the server keeps `isOtp` with its narrow Sampath-footer exception as the backstop: an OTP that slips past the phone is still dropped before storage. The Settings → Shortcut guide shows the exact pattern.
+
+## D-024 ComBank statement period = first to last transaction date
+
+ComBank CSV exports carry opening/closing balances but no period. The period is taken from the first and last transaction dates, so "Verified to the cent up to <date>" names the last posted day in the file, and the never-posted window (§5.2 step 11) runs to that date. Sampath XLSX files print their period and use it.
+
+## D-025 Edge Functions ship as single-file bundles (supersedes the import part of D-009)
 
 `supabase functions serve` mounts only `supabase/functions/` into the edge runtime, so the adapters' imports of `../../packages/*` fail to load ("Module not found", verified on CLI 3.5.0 / edge-runtime 1.80.0), and `--use-api` deploys were never verified to bundle them. `scripts/bundle-functions.sh` (`bun run bundle:functions`) bundles each function with `bun build` into `supabase/functions/<name>/bundle.js` (gitignored): Nett's own TypeScript is inlined through the `@nett/*` paths in `supabase/functions/tsconfig.json`; npm and URL dependencies stay bare and the runtime resolves them with `supabase/functions/deno.json`, so versions are pinned in one place. `config.jsonc` points each function's `entrypoint` at its bundle. Run the script before `supabase functions serve` and before `supabase functions deploy ingest mcp`. `deno check` still checks the TypeScript sources. Cost: one build step before serve/deploy; a stale bundle runs old code, so CI/deploy must always rebuild.
