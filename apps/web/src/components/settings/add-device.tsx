@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { useCallback, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
+import { TextField } from '@/components/nett/text-field';
 import { Button } from '@/components/ui/button';
-import { Field, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { createDeviceAction } from '@/lib/actions/settings';
 import { CopyField } from './copy-field';
+import { useFormSubmit } from '@/lib/use-form-submit';
 
 /** Add a phone: name it, get its write-only token once, then set up the Shortcut with it. */
 interface AddDeviceProps {
@@ -42,6 +42,7 @@ export function AddDevice({ onCreated, setupLink = true }: AddDeviceProps) {
     [onCreated],
   );
 
+  const submit = useFormSubmit(handleCreate);
   if (!open) {
     return (
       <Button onClick={handleOpen} variant="outline" className="self-start">
@@ -70,11 +71,8 @@ export function AddDevice({ onCreated, setupLink = true }: AddDeviceProps) {
     );
   }
   return (
-    <form action={handleCreate} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-      <Field>
-        <FieldLabel htmlFor="device-name">Device name</FieldLabel>
-        <Input id="device-name" name="deviceName" placeholder="iPhone 15" required autoComplete="off" />
-      </Field>
+    <form onSubmit={submit} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <TextField id="device-name" name="deviceName" label="Device name" placeholder="iPhone 15" required />
       <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
         Create device token
       </Button>

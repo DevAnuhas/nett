@@ -1,0 +1,39 @@
+/** The four onboarding steps, their order and their profile flags. Pure. */
+import type { ProfileView } from '@nett/server/contracts.ts';
+
+type Flags = ProfileView['onboarding'];
+type StepFlag = Exclude<keyof Flags, 'dismissed'>;
+
+export const ONBOARDING_STEPS = [
+  { key: 'accounts', title: 'Add your accounts', flag: 'accountsDone' },
+  { key: 'shortcut', title: 'Forward bank SMS', flag: 'shortcutDone' },
+  { key: 'import', title: 'Import a statement', flag: 'firstImportDone' },
+  { key: 'agent', title: 'Connect your agent', flag: 'agentDone' },
+] as const satisfies readonly { key: string; title: string; flag: StepFlag }[];
+
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]['key'];
+
+/** The step a link names, else the first one not done yet, else the first. */
+export function currentStep(param: string | string[] | undefined, flags: Flags): OnboardingStep {
+  const named = ONBOARDING_STEPS.find((s) => s.key === param);
+  if (named !== undefined) return named.key;
+  return (ONBOARDING_STEPS.find((s) => !flags[s.flag]) ?? ONBOARDING_STEPS[0]).key;
+}
+
+export function nextStep(step: OnboardingStep): OnboardingStep | null {
+  const at = ONBOARDING_STEPS.findIndex((s) => s.key === step);
+  return ONBOARDING_STEPS[at + 1]?.key ?? null;
+}
+
+export function stepHref(step: OnboardingStep): `/onboarding?step=${OnboardingStep}` {
+  return `/onboarding?step=${step}`;
+}
+
+export function onboardingProgress(flags: Flags): { done: number; total: number } {
+  return { done: ONBOARDING_STEPS.filter((s) => flags[s.flag]).length, total: ONBOARDING_STEPS.length };
+}
+
+/** Home offers setup until every step is done, or the owner said "not now". */
+export function offerOnboarding(flags: Flags): boolean {
+  return !flags.dismissed && ONBOARDING_STEPS.some((s) => !flags[s.flag]);
+}

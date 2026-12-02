@@ -27,6 +27,19 @@ export const profile: ProfileView = {
   isDemo: false,
 };
 
+/** A new owner (the 'empty' scenario): nothing set up yet. */
+export const newProfile: ProfileView = {
+  ...profile,
+  displayName: null,
+  onboarding: {
+    accountsDone: false,
+    shortcutDone: false,
+    firstImportDone: false,
+    agentDone: false,
+    dismissed: false,
+  },
+};
+
 export const sampleDevice: DeviceView = {
   id: '0b3f1c2e-0010-4000-8000-000000000001',
   name: 'iPhone 15',

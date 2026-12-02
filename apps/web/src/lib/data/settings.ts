@@ -15,9 +15,9 @@ export async function loadProfile(): Promise<Loaded<ProfileView>> {
   return load({
     name: 'settings.profile',
     real: async (ctx) => access.getProfile(ctx),
-    fixture: async () => {
+    fixture: async (scenario) => {
       const f = await import('@/dev/fixtures');
-      return f.profile;
+      return scenario === 'empty' ? f.newProfile : f.profile;
     },
   });
 }
