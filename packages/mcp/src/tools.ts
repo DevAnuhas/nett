@@ -1,0 +1,311 @@
+/**
+ * Tool handlers: each maps validated input to one @nett/server use-case (ARCHITECTURE.md §9) and
+ * returns a JSON object (MCP structured content must be an object, so lists are wrapped).
+ * Use-cases are injected so the call path can be tested without the engine; production uses the
+ * real modules (`defaultUseCases`).
+ */
+import type { z } from 'zod';
+import { accounts, entries, goals, imports, planning, review, transactions } from '@nett/server';
+import type { Ctx } from '@nett/server';
+import type { AccountKind, QuestionAnswer } from '@nett/core/types.ts';
+import { decodeBase64 } from './base64.ts';
+import { setPlanInput } from './plan-input.ts';
+import { TOOL_SCOPES, inputSchemas } from './schemas.ts';
+import type { ToolName } from './schemas.ts';
+
+export interface UseCases {
+  accounts: Pick<typeof accounts, 'getBalances' | 'getPeopleBalances' | 'listAccounts'>;
+  transactions: Pick<typeof transactions, 'listTransactions'>;
+  planning: Pick<typeof planning, 'getSpending' | 'getSafeToSpend' | 'setPlan'>;
+  review: Pick<typeof review, 'getReviewQueue' | 'answerQuestion' | 'addRule' | 'undoRule'>;
+  goals: Pick<typeof goals, 'getGoals' | 'getHoldings'>;
+  imports: Pick<typeof imports, 'getImportStatus' | 'getImport' | 'importStatement'>;
+  entries: Pick<typeof entries, 'addTransaction' | 'recordCashCount' | 'attachReceipt' | 'settlePerson'>;
+}
+
+export const defaultUseCases: UseCases = {
+  accounts,
+  transactions,
+  planning,
+  review,
+  goals,
+  imports,
+  entries,
+};
+
+/**
+ * What each call is validated against: the advertised schema, except set_plan, whose full
+ * discriminated union cannot be advertised as one JSON object schema (see plan-input.ts).
+ */
+export const effectiveSchemas = { ...inputSchemas, set_plan: setPlanInput } satisfies Record<
+  ToolName,
+  z.ZodType
+>;
+
+export type ToolInput<N extends ToolName> = z.output<(typeof effectiveSchemas)[N]>;
+export type ToolOutput = Record<string, unknown>;
+
+export interface ToolDef<N extends ToolName> {
+  name: N;
+  scope: (typeof TOOL_SCOPES)[N];
+  /** effectiveSchemas[name]: what the call is validated against before it runs. */
+  input: z.ZodType<ToolInput<N>>;
+  run: (ctx: Ctx, input: ToolInput<N>, uc: UseCases) => Promise<ToolOutput>;
+  /** Audit target derived from the output. */
+  target?: (output: ToolOutput) => { type: string; id: string } | undefined;
+}
+
+/** Max decoded size of files sent through MCP (base64 is limited to 7,000,000 chars by the schema). */
+const MAX_FILE_BYTES = 5_250_000;
+
+const MIME_BY_EXTENSION: Record<string, string> = {
+  csv: 'text/csv',
+  txt: 'text/plain',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  pdf: 'application/pdf',
+};
+
+export function guessStatementMime(fileName: string): string {
+  const ext = fileName.toLowerCase().split('.').at(-1) ?? '';
+  return MIME_BY_EXTENSION[ext] ?? 'text/plain';
+}
+
+function idOf(output: ToolOutput, key: string, type: string): { type: string; id: string } | undefined {
+  const value: unknown = output[key];
+  if (typeof value === 'string') return { type, id: value };
+  if (typeof value === 'object' && value !== null) {
+    const id: unknown = Reflect.get(value, 'id') ?? Reflect.get(value, 'importId');
+    if (typeof id === 'string') return { type, id };
+  }
+  return undefined;
+}
+
+const NAMED_KINDS: readonly AccountKind[] = ['expense', 'income', 'person'];
+
+type Registry = { [N in ToolName]: ToolDef<N> };
+
+export const TOOLS: Registry = {
+  get_balances: {
+    name: 'get_balances',
+    scope: TOOL_SCOPES.get_balances,
+    input: effectiveSchemas.get_balances,
+    run: async (ctx, _input, uc) => {
+      const money = await uc.accounts.getBalances(ctx);
+      const named = await uc.accounts.listAccounts(ctx, { kinds: [...NAMED_KINDS] });
+      const pick = (kind: AccountKind) =>
+        named.filter((a) => a.kind === kind && !a.archived).map((a) => ({ id: a.id, name: a.name }));
+      return {
+        accounts: money,
+        categories: pick('expense'),
+        incomeSources: pick('income'),
+        people: pick('person'),
+      };
+    },
+  },
+  list_transactions: {
+    name: 'list_transactions',
+    scope: TOOL_SCOPES.list_transactions,
+    input: effectiveSchemas.list_transactions,
+    run: async (ctx, input, uc) => ({ ...(await uc.transactions.listTransactions(ctx, input)) }),
+  },
+  get_spending: {
+    name: 'get_spending',
+    scope: TOOL_SCOPES.get_spending,
+    input: effectiveSchemas.get_spending,
+    run: async (ctx, input, uc) => ({ ...(await uc.planning.getSpending(ctx, input)) }),
+  },
+  get_review_queue: {
+    name: 'get_review_queue',
+    scope: TOOL_SCOPES.get_review_queue,
+    input: effectiveSchemas.get_review_queue,
+    run: async (ctx, input, uc) => ({
+      questions: await uc.review.getReviewQueue(ctx, { limit: input.limit }),
+    }),
+  },
+  get_people_balances: {
+    name: 'get_people_balances',
+    scope: TOOL_SCOPES.get_people_balances,
+    input: effectiveSchemas.get_people_balances,
+    run: async (ctx, _input, uc) => ({ people: await uc.accounts.getPeopleBalances(ctx) }),
+  },
+  get_safe_to_spend: {
+    name: 'get_safe_to_spend',
+    scope: TOOL_SCOPES.get_safe_to_spend,
+    input: effectiveSchemas.get_safe_to_spend,
+    run: async (ctx, _input, uc) => ({ ...(await uc.planning.getSafeToSpend(ctx)) }),
+  },
+  get_goals: {
+    name: 'get_goals',
+    scope: TOOL_SCOPES.get_goals,
+    input: effectiveSchemas.get_goals,
+    run: async (ctx, _input, uc) => ({ goals: await uc.goals.getGoals(ctx) }),
+  },
+  get_holdings: {
+    name: 'get_holdings',
+    scope: TOOL_SCOPES.get_holdings,
+    input: effectiveSchemas.get_holdings,
+    run: async (ctx, _input, uc) => ({ holdings: await uc.goals.getHoldings(ctx) }),
+  },
+  get_import_status: {
+    name: 'get_import_status',
+    scope: TOOL_SCOPES.get_import_status,
+    input: effectiveSchemas.get_import_status,
+    run: async (ctx, input, uc) =>
+      input.importId === undefined
+        ? { ...(await uc.imports.getImportStatus(ctx, { limit: input.limit })) }
+        : { import: await uc.imports.getImport(ctx, input.importId) },
+  },
+  add_transaction: {
+    name: 'add_transaction',
+    scope: TOOL_SCOPES.add_transaction,
+    input: effectiveSchemas.add_transaction,
+    run: async (ctx, input, uc) => ({
+      transaction: await uc.entries.addTransaction(ctx, { ...input, source: 'agent' }),
+    }),
+    target: (output) => idOf(output, 'transaction', 'transaction'),
+  },
+  resolve_question: {
+    name: 'resolve_question',
+    scope: TOOL_SCOPES.resolve_question,
+    input: effectiveSchemas.resolve_question,
+    run: async (ctx, input, uc) => {
+      const answer: QuestionAnswer =
+        input.custom === undefined
+          ? {
+              optionId: input.optionId ?? '',
+              saveAsRule: input.saveAsRule,
+              cashCountedMinor: input.cashCountedMinor,
+            }
+          : { custom: input.custom, saveAsRule: input.saveAsRule };
+      return { ...(await uc.review.answerQuestion(ctx, { questionId: input.questionId, answer })) };
+    },
+    target: (output) => idOf(output, 'questionId', 'question'),
+  },
+  add_rule: {
+    name: 'add_rule',
+    scope: TOOL_SCOPES.add_rule,
+    input: effectiveSchemas.add_rule,
+    run: async (ctx, input, uc) => ({
+      rule: await uc.review.addRule(ctx, { ...input, createdVia: 'agent' }),
+    }),
+    target: (output) => idOf(output, 'rule', 'rule'),
+  },
+  undo_rule: {
+    name: 'undo_rule',
+    scope: TOOL_SCOPES.undo_rule,
+    input: effectiveSchemas.undo_rule,
+    run: async (ctx, input, uc) => ({ ...(await uc.review.undoRule(ctx, input.ruleId)) }),
+    target: (output) => idOf(output, 'ruleId', 'rule'),
+  },
+  import_statement: {
+    name: 'import_statement',
+    scope: TOOL_SCOPES.import_statement,
+    input: effectiveSchemas.import_statement,
+    run: async (ctx, input, uc) => ({
+      import: await uc.imports.importStatement(ctx, {
+        fileName: input.fileName,
+        bytes: decodeBase64(input.contentBase64, MAX_FILE_BYTES),
+        mimeType: input.mimeType ?? guessStatementMime(input.fileName),
+        accountId: input.accountId,
+        via: 'mcp',
+      }),
+    }),
+    target: (output) => idOf(output, 'import', 'statement_import'),
+  },
+  record_cash_count: {
+    name: 'record_cash_count',
+    scope: TOOL_SCOPES.record_cash_count,
+    input: effectiveSchemas.record_cash_count,
+    run: async (ctx, input, uc) => ({ ...(await uc.entries.recordCashCount(ctx, input)) }),
+    target: (output) => idOf(output, 'countId', 'cash_count'),
+  },
+  attach_receipt: {
+    name: 'attach_receipt',
+    scope: TOOL_SCOPES.attach_receipt,
+    input: effectiveSchemas.attach_receipt,
+    run: async (ctx, input, uc) => ({
+      ...(await uc.entries.attachReceipt(ctx, {
+        bytes: decodeBase64(input.imageBase64, MAX_FILE_BYTES),
+        mimeType: input.mimeType,
+        fileName: input.fileName,
+        extracted: input.extracted,
+        transactionId: input.transactionId,
+        accountId: input.accountId,
+        via: 'mcp',
+      })),
+    }),
+    target: (output) => idOf(output, 'transactionId', 'transaction'),
+  },
+  settle_person: {
+    name: 'settle_person',
+    scope: TOOL_SCOPES.settle_person,
+    input: effectiveSchemas.settle_person,
+    run: async (ctx, input, uc) => ({ transaction: await uc.entries.settlePerson(ctx, input) }),
+    target: (output) => idOf(output, 'transaction', 'transaction'),
+  },
+  set_plan: {
+    name: 'set_plan',
+    scope: TOOL_SCOPES.set_plan,
+    input: effectiveSchemas.set_plan,
+    run: async (ctx, input, uc) => ({ plan: await uc.planning.setPlan(ctx, input) }),
+  },
+};
+
+export function isToolName(name: string): name is ToolName {
+  return Object.hasOwn(TOOLS, name);
+}
+
+/** A tool with its input type erased: validate first (so failures can be audited), then run. */
+export interface PreparedTool {
+  name: ToolName;
+  scope: 'read' | 'read_write';
+  target?: (output: ToolOutput) => { type: string; id: string } | undefined;
+  prepare: (
+    raw: unknown,
+  ) =>
+    | { ok: true; run: (ctx: Ctx, uc: UseCases) => Promise<ToolOutput> }
+    | { ok: false; issues: z.core.$ZodIssue[] };
+}
+
+function erase<N extends ToolName>(def: ToolDef<N>): PreparedTool {
+  return {
+    name: def.name,
+    scope: def.scope,
+    target: def.target,
+    prepare: (raw) => {
+      const parsed = def.input.safeParse(raw ?? {});
+      if (!parsed.success) return { ok: false, issues: parsed.error.issues };
+      const input = parsed.data;
+      return { ok: true, run: async (ctx, uc) => def.run(ctx, input, uc) };
+    },
+  };
+}
+
+const PREPARED: Record<ToolName, PreparedTool> = {
+  get_balances: erase(TOOLS.get_balances),
+  list_transactions: erase(TOOLS.list_transactions),
+  get_spending: erase(TOOLS.get_spending),
+  get_review_queue: erase(TOOLS.get_review_queue),
+  get_people_balances: erase(TOOLS.get_people_balances),
+  get_safe_to_spend: erase(TOOLS.get_safe_to_spend),
+  get_goals: erase(TOOLS.get_goals),
+  get_holdings: erase(TOOLS.get_holdings),
+  get_import_status: erase(TOOLS.get_import_status),
+  add_transaction: erase(TOOLS.add_transaction),
+  resolve_question: erase(TOOLS.resolve_question),
+  add_rule: erase(TOOLS.add_rule),
+  undo_rule: erase(TOOLS.undo_rule),
+  import_statement: erase(TOOLS.import_statement),
+  record_cash_count: erase(TOOLS.record_cash_count),
+  attach_receipt: erase(TOOLS.attach_receipt),
+  settle_person: erase(TOOLS.settle_person),
+  set_plan: erase(TOOLS.set_plan),
+};
+
+export function preparedTool(name: ToolName): PreparedTool {
+  return PREPARED[name];
+}
+
+/** Every tool name, in registry order. */
+export const TOOL_NAMES: readonly ToolName[] = Object.keys(TOOLS).filter((name) => isToolName(name));
