@@ -25,7 +25,7 @@ export const accounts: AccountSummary[] = [
     kind: 'bank',
     name: 'ComBank Everyday',
     bankCode: 'combank',
-    numberMasked: '••0001',
+    numberMasked: '••4417',
     balances: [lkr('42,180.50')],
     verification: {
       verifiedAsOf: '2026-11-30',
@@ -39,7 +39,7 @@ export const accounts: AccountSummary[] = [
     kind: 'bank',
     name: 'Sampath Savings',
     bankCode: 'sampath',
-    numberMasked: '••0001',
+    numberMasked: '••0932',
     balances: [lkr('99,850.00')],
     verification: {
       verifiedAsOf: '2026-11-30',
