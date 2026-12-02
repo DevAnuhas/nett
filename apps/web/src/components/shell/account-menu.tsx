@@ -21,7 +21,7 @@ interface AccountMenuProps {
   variant: 'header' | 'sidebar';
 }
 
-/** Appearance and sign out. Settings will join here once it exists. */
+/** Appearance and sign out. Settings has its own place in the navigation. */
 export function AccountMenu({ variant }: AccountMenuProps) {
   const preference = useThemePreference();
   const handleTheme = useCallback((value: string) => {

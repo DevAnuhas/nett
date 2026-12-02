@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/data/result';
+import { useHydrated } from '@/lib/use-hydrated';
 
 interface ConfirmButtonProps {
   /** Accessible name of both the button and the confirming action, e.g. 'Revoke iPhone 15'. */
@@ -34,6 +35,7 @@ export function ConfirmButton({
   done,
   onConfirm,
 }: ConfirmButtonProps) {
+  const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const handleConfirm = useCallback(() => {
@@ -47,7 +49,7 @@ export function ConfirmButton({
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={label}>
+        <Button variant="ghost" size="sm" aria-label={label} disabled={!hydrated} aria-busy={!hydrated}>
           {visibleLabel}
         </Button>
       </AlertDialogTrigger>

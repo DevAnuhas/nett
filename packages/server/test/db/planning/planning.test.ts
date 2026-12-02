@@ -236,7 +236,15 @@ describe('planning', () => {
 
     it('keeps the last cycle while payday is late, with one day left', async () => {
       const ws = await newWorkspace(users, 'late');
-      await asUser(ws.user, async (ctx) => payday(ctx, ws, '2026-10-25'), at('2026-10-25'));
+      await asUser(
+        ws.user,
+        async (ctx) => {
+          // A known balance (B1): an account known only from SMS adds nothing to spendable cash.
+          await opening(ctx, ws.bank, 1_000_000);
+          await payday(ctx, ws, '2026-10-25');
+        },
+        at('2026-10-25'),
+      );
       const sts = await asUser(ws.user, getSafeToSpend, at('2026-11-27'));
       expect(sts.cycle).toMatchObject({ endsOn: '2026-11-24', daysLeft: 1 });
       expect(sts.today).toStrictEqual({ minor: 25_000_000, currency: 'LKR' });
@@ -294,6 +302,7 @@ describe('planning', () => {
             toAccountId: savings.id,
           });
           await setPlan(ctx, { section: 'reserved', amountMinor: 2_000_000 });
+          await opening(ctx, ws.bank, 1_000_000); // a known balance (B1)
           await payday(ctx, ws, '2026-11-25');
           return getSafeToSpend(ctx);
         },

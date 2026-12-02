@@ -1,4 +1,5 @@
 /** Timeline transactions and details with evidence. Synthetic only. */
+import { NettError } from '@nett/server';
 import type { TransactionDetail, TransactionFilter, TransactionListItem } from '@nett/server/contracts.ts';
 import {
   ACCOUNT_IDS,
@@ -393,6 +394,8 @@ export function filterFixtureTransactions(
 export function fixtureDetail(id: string): TransactionDetail {
   const known = transactionDetails[id];
   if (known !== undefined) return known;
+  // An unknown id is "not found", as the real use-case says, not a generic failure (P16).
+  if (!transactions.some((t) => t.id === id)) throw new NettError('not_found', 'no such fixture transaction');
   const item = fixtureTransaction(id);
   const money = item.account ?? CASH;
   return {

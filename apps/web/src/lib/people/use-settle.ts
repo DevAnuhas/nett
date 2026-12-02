@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { formatMoney } from '@nett/core/money.ts';
 import type { Money } from '@nett/core/types.ts';
 import { settlePersonAction } from '@/lib/actions/people';
+import { useHydrated } from '@/lib/use-hydrated';
 
 export interface Settlement {
   personId: string;
@@ -39,5 +40,6 @@ export function useSettle(onDone: () => void) {
     },
     [onDone],
   );
-  return { settle, pending };
+  // ready: false until hydrated, so the Settle up trigger is disabled while a tap would be lost.
+  return { settle, pending, ready: useHydrated() };
 }

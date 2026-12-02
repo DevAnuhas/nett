@@ -42,13 +42,14 @@ export function OnboardingFooter({ step }: { step: OnboardingStep }) {
           <Link href={stepHref(next)}>Skip this step</Link>
         </Button>
       )}
+      {/* A quiet text link (P5): Continue is the way forward, this only leaves setup for now. */}
       <Button
         variant="ghost"
         onClick={handleLater}
         disabled={pending}
-        className="text-muted-foreground sm:ml-auto"
+        className="self-start px-0 text-sm text-muted-foreground underline-offset-4 hover:bg-transparent hover:underline sm:ml-auto sm:self-auto"
       >
-        Set up later
+        Finish setup later
       </Button>
     </div>
   );

@@ -92,6 +92,7 @@ describe('accounts', () => {
           verifiedBalance: null,
           pendingCount: 1,
           estimatedSince: '2026-12-02',
+          balanceKnown: true, // a typed starting balance anchors it
         },
       });
       expect(result.aliases).toStrictEqual([
@@ -285,6 +286,7 @@ describe('accounts', () => {
         verifiedBalance: { currency: 'LKR', minor: 9_900_000 },
         pendingCount: 2,
         estimatedSince: '2026-11-29',
+        balanceKnown: true,
       });
     });
 
@@ -309,6 +311,7 @@ describe('accounts', () => {
         verifiedBalance: { currency: 'LKR', minor: -100_000 },
         pendingCount: 1,
         estimatedSince: '2026-11-14',
+        balanceKnown: true,
       });
     });
   });
