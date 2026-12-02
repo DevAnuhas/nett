@@ -113,8 +113,8 @@ export function createTransferLike(
         ),
       );
     }
-    const exact = ctx.people.filter((p) => owedNow(state, p.id) === row.amount);
-    if (exact.length === 1 && exact[0]) return createPersonCredit(state, row, exact[0].id);
+    // D-025: only a payee alias (personNamedIn above) settles a person automatically. Someone who
+    // owes exactly this amount is the best guess of the transfer_or_spend question below.
     if (own) {
       return push(
         state,
