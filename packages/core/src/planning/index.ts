@@ -6,3 +6,4 @@ export * from './safe-to-spend.ts';
 export * from './spending.ts';
 export * from './goals.ts';
 export * from './holdings.ts';
+export * from './questions.ts';

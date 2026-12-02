@@ -3,9 +3,12 @@
  * lines, statement rows clearing lines, checkpoints) so planning can be tested on its own.
  * Synthetic data only. No module-level state: every helper takes the ctx it writes through.
  */
-import type { SystemRole, TxnKind, TxnSource, TxnState } from '@nett/core/types.ts';
+import type { QuestionDraft, SystemRole, TxnKind, TxnSource, TxnState } from '@nett/core/types.ts';
+import type { SharedBillTemplateInput } from '../../../src/contracts.ts';
 import { one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
+import type { NotificationInput } from '../../../src/notify.ts';
+import type { PlanningHooks } from '../../../src/planning/hooks.ts';
 
 export async function placeByName(ctx: Ctx, name: string): Promise<string> {
   return one(await ctx.tx<{ id: string }[]>`select id from nett.accounts where name = ${name}`, name).id;
@@ -145,4 +148,39 @@ export async function reconcileUpTo(ctx: Ctx, accountId: string, asOf: string): 
 export function unchecked<T>(value: unknown): T {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bypassing the static type is the point of this helper
   return value as T;
+}
+
+export interface RecordedQuestion {
+  id: string;
+  draft: QuestionDraft;
+  transactionId: string | null;
+}
+
+/** PlanningHooks that record what planning asks of other modules. Create one per describe. */
+export interface Recorder {
+  hooks: PlanningHooks;
+  questions: RecordedQuestion[];
+  notifications: NotificationInput[];
+  templates: SharedBillTemplateInput[];
+}
+
+export function recordingHooks(): Recorder {
+  const questions: RecordedQuestion[] = [];
+  const notifications: NotificationInput[] = [];
+  const templates: SharedBillTemplateInput[] = [];
+  const hooks: PlanningHooks = {
+    raiseQuestion: async (_ctx, draft, opts) => {
+      const id = crypto.randomUUID();
+      questions.push({ id, draft, transactionId: opts?.transactionId ?? null });
+      return id;
+    },
+    enqueueNotification: async (_ctx, n) => {
+      notifications.push(n);
+    },
+    upsertSharedBillTemplate: async (_ctx, input) => {
+      templates.push(input);
+      return { id: crypto.randomUUID() };
+    },
+  };
+  return { hooks, questions, notifications, templates };
 }

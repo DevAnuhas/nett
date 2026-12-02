@@ -252,7 +252,7 @@ describe('explainSafeToSpend', () => {
     const r = computeSafeToSpend(input({ cycle: null, spendableBalanceMinor: 3_000_099 }));
     expect(
       explainSafeToSpend(r, { currency: 'LKR', endsOn: null, overdue: false, spendableMinor: 3_000_099 }),
-    ).toBe('No payday seen yet, so this is your spendable Rs 30,000.99 spread over 30 days.');
+    ).toBe('No recent payday seen, so this is your spendable Rs 30,000.99 spread over 30 days.');
   });
   it('explains a used-up cycle', () => {
     const r = computeSafeToSpend(input({ spentBeforeTodayMinor: 16_100_000 }));
