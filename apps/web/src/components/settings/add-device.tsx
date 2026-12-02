@@ -11,7 +11,13 @@ import { createDeviceAction } from '@/lib/actions/settings';
 import { CopyField } from './copy-field';
 
 /** Add a phone: name it, get its write-only token once, then set up the Shortcut with it. */
-export function AddDevice({ onCreated }: { onCreated?: (created: CreatedSecret<DeviceView>) => void }) {
+interface AddDeviceProps {
+  onCreated?: (created: CreatedSecret<DeviceView>) => void;
+  /** Offer the Shortcut guide after creating. Off inside the guide itself. */
+  setupLink?: boolean;
+}
+
+export function AddDevice({ onCreated, setupLink = true }: AddDeviceProps) {
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<CreatedSecret<DeviceView> | null>(null);
   const [pending, startTransition] = useTransition();
@@ -55,9 +61,11 @@ export function AddDevice({ onCreated }: { onCreated?: (created: CreatedSecret<D
           secret
           hint={`For ${created.item.name}. Shown once: nett keeps only a fingerprint of it. It can only send SMS, never read anything.`}
         />
-        <Button asChild variant="outline" className="self-start">
-          <Link href={`/settings/shortcut?device=${created.item.id}`}>Set up the Shortcut</Link>
-        </Button>
+        {setupLink ? (
+          <Button asChild variant="outline" className="self-start">
+            <Link href={`/settings/shortcut?device=${created.item.id}`}>Set up the Shortcut</Link>
+          </Button>
+        ) : null}
       </div>
     );
   }
