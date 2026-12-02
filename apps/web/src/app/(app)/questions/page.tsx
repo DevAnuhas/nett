@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Questions' };
 
 const FALLBACK = <SectionSkeleton label="Loading questions" rows={3} />;
 
-export default function QuestionsPage() {
+export default function QuestionsPage({ searchParams }: PageProps<'/questions'>) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <header className="flex flex-col gap-1">
@@ -18,7 +18,7 @@ export default function QuestionsPage() {
         </p>
       </header>
       <Suspense fallback={FALLBACK}>
-        <QuestionsPageContent />
+        <QuestionsPageContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

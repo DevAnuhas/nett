@@ -16,6 +16,13 @@ import type { TestUser } from '../helpers.ts';
 import { codeOf } from './outcomes.ts';
 
 const SCENARIO: DemoScenario = {
+  story: {
+    firstDay: '2026-09-01',
+    lastDay: '2026-11-30',
+    offsetDays: 0,
+    timeZone: 'Asia/Colombo',
+    lastPayday: '2026-11-25',
+  },
   sms: [
     { sender: 'COMBANK', text: 'Synthetic SMS one', receivedAt: '2026-09-02T10:00:00+05:30' },
     { sender: 'SAMPATHTXN', text: 'Synthetic SMS two', receivedAt: '2026-09-03T10:00:00+05:30' },
@@ -85,8 +92,8 @@ const QUEUE = [
 function recordingUseCases(log: string[]): DemoUseCases {
   return {
     ...DEMO_USE_CASES,
-    ingestSms: async (_ctx, input) => {
-      log.push(`sms:${input.via}:${input.text}`);
+    ingestSms: async (ctx, input) => {
+      log.push(`sms:${input.via}:${input.text}:${ctx.now.toISOString()}`);
       return { status: 'accepted', detail: { outcome: 'estimated' } };
     },
     importStatement: async (_ctx, input) => {
@@ -111,13 +118,16 @@ function recordingUseCases(log: string[]): DemoUseCases {
       };
     },
     getReviewQueue: async () => QUEUE.filter((q) => !log.includes(`answer:${q.id}`)),
-    answerQuestion: async (_ctx, input) => {
+    answerQuestion: async (ctx, input) => {
       const kind = 'custom' in input.answer ? input.answer.custom.type : 'option';
-      log.push(`answer:${input.questionId}`, `custom:${kind}`);
+      log.push(`answer:${input.questionId}`, `custom:${kind}:${ctx.now.toISOString()}`);
       return { questionId: input.questionId, transactionId: null, rule: null, autoResolvedQuestionIds: [] };
     },
-    recordCashCount: async (_ctx, input) => {
-      log.push(`cash:${input.countedMinor}`);
+    dismissQuestion: async (_ctx, questionId) => {
+      log.push(`answer:${questionId}`, 'dismissed');
+    },
+    recordCashCount: async (ctx, input) => {
+      log.push(`cash:${input.countedMinor}:${ctx.now.toISOString()}`);
       return {
         countId: crypto.randomUUID(),
         expected: { minor: 0, currency: 'LKR' },
@@ -174,15 +184,20 @@ describe('demo reset', () => {
       sms: { estimated: 2 },
       imports: { reconciled: 1 },
       answered: 1,
-      open: 2,
+      dismissed: 1,
+      open: 1,
     });
+    // Every step happens inside the story: SMS a minute after they arrived, the rest on the last
+    // evening (21:00 in Colombo = 15:30 UTC), never at seeding time.
     expect(log).toStrictEqual([
-      'sms:seed:Synthetic SMS one',
-      'sms:seed:Synthetic SMS two',
+      'sms:seed:Synthetic SMS one:2026-09-02T04:31:00.000Z',
+      'sms:seed:Synthetic SMS two:2026-09-03T04:31:00.000Z',
       'import:seed:combank-sep.csv',
       'answer:q1',
-      'custom:categorize',
-      'cash:1250000',
+      'custom:categorize:2026-11-30T15:30:00.000Z',
+      'answer:q2',
+      'dismissed',
+      'cash:2635000:2026-11-30T15:30:00.000Z',
     ]);
     await expect(snapshot(demo)).resolves.toStrictEqual({
       places: [

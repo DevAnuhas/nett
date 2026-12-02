@@ -3,7 +3,7 @@ import { personOverpaidQuestion, transferOrSpendQuestion } from '../questions/dr
 import { CONFIDENCE } from '../rules/classify.ts';
 import { normalizePattern } from '../rules/text.ts';
 import type { RowClass, StatementRow, TxnDraft } from '../types.ts';
-import { byId, incomeFor, ownPlaceNamedIn, personNamedIn } from './actions.ts';
+import { byId, incomeFor, moneyInSignals, ownPlaceNamedIn, personNamedIn } from './actions.ts';
 import { windowDistance } from './matching.ts';
 import {
   addPersonDelta,
@@ -146,6 +146,16 @@ export function createTransferLike(
     facts: facts(state, row, null, cls.kind === 'transfer' ? normalizePattern(cls.counterparty) : null),
     pool: poolNow(state),
     placeId: input.place.id,
+    ...(row.amount > 0
+      ? {
+          moneyIn: moneyInSignals(ctx, {
+            description: row.description,
+            amount: row.amount,
+            date: row.txnDate,
+            placeId: input.place.id,
+          }),
+        }
+      : {}),
   });
   return push(state, plain(draft, row, { questions: [{ draft: question }] }));
 }

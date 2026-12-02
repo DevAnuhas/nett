@@ -1,23 +1,24 @@
 'use client';
 import { useCallback, useId, useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import type { QuestionAnswer } from '@nett/core/types.ts';
 import type { QuestionCard } from '@nett/server/contracts.ts';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { PickerData, PlaceOption } from '@/lib/data/types';
+import type { CustomAnswer, PickerAnswer } from '@/lib/questions/answers';
 import { PICKER_TAB_LABEL, pickerTabs, ruleSubject } from '@/lib/questions/card';
 import type { PickerTab } from '@/lib/questions/card';
+import { AssetSaleChoice } from './asset-sale-choice';
 import { PlacePicker } from './place-picker';
 import { VoidPicker } from './void-picker';
 
-export type CustomAnswer = Extract<QuestionAnswer, { custom: unknown }>['custom'];
+export type { PickerAnswer } from '@/lib/questions/answers';
 
 interface SomethingElseSheetProps {
   question: QuestionCard | null;
   picker: PickerData | null;
   onOpenChange: (open: boolean) => void;
-  onAnswer: (custom: CustomAnswer, saveAsRule: boolean, label: string) => void;
+  onAnswer: (custom: PickerAnswer, saveAsRule: boolean, label: string) => void;
 }
 
 function placesFor(tab: PickerTab, picker: PickerData): PlaceOption[] {
@@ -89,7 +90,7 @@ export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }:
           className="w-full rounded-md bg-muted p-0.5"
         >
           {tabs.map((t) => (
-            <ToggleGroupItem key={t} value={t} className="flex-1">
+            <ToggleGroupItem key={t} value={t} className="flex-auto px-2.5">
               {PICKER_TAB_LABEL[t]}
             </ToggleGroupItem>
           ))}
@@ -98,6 +99,7 @@ export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }:
           <VoidPicker onVoid={handleVoid} />
         ) : (
           <>
+            {activeTab === 'income' ? <AssetSaleChoice onPick={onAnswer} /> : null}
             <PlacePicker
               tab={activeTab}
               places={picker === null ? null : placesFor(activeTab, picker)}

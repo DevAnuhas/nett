@@ -123,3 +123,27 @@ export function currencyOf(place: PlaceRow): string {
 export function moneyPlaces(places: Places): PlaceRow[] {
   return places.list.filter((p) => MONEY_KINDS.has(p.kind) && p.kind !== 'investment' && !p.archived);
 }
+
+/**
+ * A transaction-scoped advisory lock on `key` (hashed with hashtextextended), held until commit;
+ * every statement after it sees the previous holder's committed rows (READ COMMITTED). For
+ * check-then-write use-cases that must not interleave.
+ */
+export async function advisoryLock(ctx: Ctx, key: string): Promise<void> {
+  await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+/**
+ * Per-place serialization for use-cases that read a place's balance and then post against it
+ * (statement imports, cash counts): two of them planned on the same snapshot would both post.
+ */
+export type PlaceLock = 'import' | 'cash_count';
+
+/** The advisory lock key (hashed with hashtextextended); tests watch pg_locks for it. */
+export function placeLockKey(purpose: PlaceLock, placeId: string): string {
+  return `nett.${purpose}:${placeId}`;
+}
+
+export async function lockPlace(ctx: Ctx, purpose: PlaceLock, placeId: string): Promise<void> {
+  await advisoryLock(ctx, placeLockKey(purpose, placeId));
+}

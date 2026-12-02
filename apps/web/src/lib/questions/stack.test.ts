@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { array, assert, constantFrom, integer, property, record, uniqueArray, string } from 'fast-check';
-import { currentId, initialStack, stackReducer, visibleIds } from './stack.ts';
+import { currentId, initialStack, linkMissed, openedStack, stackReducer, visibleIds } from './stack.ts';
 import type { StackAction, StackState } from './stack.ts';
 
 const IDS = ['q1', 'q2', 'q3', 'q4'];
@@ -169,3 +169,27 @@ function hasNoStrangers(ids: readonly string[], state: StackState): boolean {
   const visible = visibleIds(ids, state);
   return new Set(visible).size === visible.length && visible.every((v) => ids.includes(v));
 }
+
+describe('openedStack (from a /questions?q= link)', () => {
+  const ids = ['q1', 'q2', 'q3'];
+
+  it('brings the linked question to the front, keeping the rest in order behind it', () => {
+    const state = openedStack(ids, 'q3');
+    expect(currentId(ids, state)).toBe('q3');
+    expect(visibleIds(ids, state)).toStrictEqual(ids);
+  });
+
+  it('opens normally without a link, or when the linked question is gone', () => {
+    expect(openedStack(ids, null)).toStrictEqual(initialStack());
+    expect(openedStack(ids, 'answered')).toStrictEqual(initialStack());
+  });
+});
+
+describe('linkMissed', () => {
+  it('is true only for a link to a question that is no longer open', () => {
+    expect(linkMissed(['q1'], 'q9')).toBe(true);
+    expect(linkMissed([], 'q9')).toBe(true);
+    expect(linkMissed(['q1'], 'q1')).toBe(false);
+    expect(linkMissed(['q1'], null)).toBe(false);
+  });
+});

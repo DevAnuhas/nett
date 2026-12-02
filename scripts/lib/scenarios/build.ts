@@ -1,12 +1,13 @@
 /** Builds every scenario in memory: stories -> slices -> files + expected.json, verified. */
+import { calendarEndingOn } from './calendar.ts';
 import type { StoryName } from './definitions.ts';
-import { SCENARIOS } from './definitions.ts';
+import { SCENARIOS, demoDefinition } from './definitions.ts';
 import { buildExpected } from './expected.ts';
 import type { ExpectedJson } from './model.ts';
 import { indexReadme, scenarioReadme } from './readme.ts';
 import type { SlicedScenario } from './slice.ts';
 import { sliceScenario } from './slice.ts';
-import { demoStory } from './stories/demo.ts';
+import { DEMO_STORY_DAYS, demoStory } from './stories/demo.ts';
 import { twoBankStory } from './stories/two-bank.ts';
 import type { Timeline } from './timeline.ts';
 import { verifyScenario, verifyStory } from './verify.ts';
@@ -44,4 +45,45 @@ export function generateScenarios(): Generated {
     }),
   ];
   return { scenarios, files };
+}
+
+export interface AnchoredDemo {
+  sliced: SlicedScenario;
+  expected: ExpectedJson;
+  /** First and last day of the story on this calendar (owner-local dates). */
+  firstDay: string;
+  lastDay: string;
+  /** Days the fixed story moved. */
+  offsetDays: number;
+}
+
+/**
+ * The demo-3-months scenario shifted so its last day is `lastDay` (YYYY-MM-DD, owner-local),
+ * built and verified in memory exactly like the fixtures (every statement parsed back and
+ * self-checked). `lastDay` = the fixed last day gives the committed fixtures.
+ */
+export function generateAnchoredDemo(lastDay: string): AnchoredDemo {
+  const calendar = calendarEndingOn(DEMO_STORY_DAYS.last, lastDay);
+  const story = demoStory(calendar);
+  verifyStory(story);
+  const sliced = sliceScenario(demoDefinition(calendar), story);
+  verifyScenario(sliced);
+  return {
+    sliced,
+    expected: buildExpected(sliced, [sliced]),
+    firstDay: calendar.d(DEMO_STORY_DAYS.first),
+    lastDay: calendar.d(DEMO_STORY_DAYS.last),
+    offsetDays: calendar.offsetDays,
+  };
+}
+
+/** The anchored demo as files (paths relative to its own directory), like the fixture directory. */
+export function anchoredDemoFiles(demo: AnchoredDemo): GeneratedFile[] {
+  const { sliced, expected } = demo;
+  return [
+    ...sliced.statements.map((st) => ({ path: st.slice.file, content: st.bytes })),
+    { path: 'sms.json', content: sliced.smsJson },
+    { path: 'expected.json', content: `${JSON.stringify(expected, null, 2)}\n` },
+    { path: 'README.md', content: scenarioReadme(sliced, expected) },
+  ];
 }

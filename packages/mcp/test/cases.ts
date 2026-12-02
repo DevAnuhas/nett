@@ -77,6 +77,7 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
       { questionId: ID, optionId: 'a', cashCountedMinor: 1_250_000, saveAsRule: false },
       { questionId: ID, custom: { type: 'categorize', categoryId: ID2 } },
       { questionId: ID, custom: { type: 'void', reason: 'Never happened' } },
+      { questionId: ID, custom: { type: 'asset_sale' } },
     ],
     bad: [
       { questionId: ID },

@@ -93,6 +93,32 @@ function blobs(): BlobStore {
   return blobStore;
 }
 
+/**
+ * A storage path inside the owner's prefix: `<userId>/` followed by non-empty segments, none of
+ * them `.` or `..` (a URL would resolve those, escaping the prefix), and no backslashes.
+ */
+export function isOwnerPath(path: string, userId: string): boolean {
+  if (!path.startsWith(`${userId}/`) || path.includes('\\')) return false;
+  const segments = path.slice(userId.length + 1).split('/');
+  return segments.every((s) => s !== '' && s !== '.' && s !== '..');
+}
+
+function requireOwnerPath(path: string, userId: string): string {
+  if (!isOwnerPath(path, userId)) {
+    throw new NettError('permission_denied', 'storage path outside the owner prefix');
+  }
+  return path;
+}
+
+/** The registered store, limited to one owner's prefix (defence in depth under the use-cases). */
+export function ownerBlobStore(store: BlobStore, userId: string): BlobStore {
+  return {
+    put: async (path, bytes, contentType) => store.put(requireOwnerPath(path, userId), bytes, contentType),
+    signedUrl: async (path, expiresInSeconds) =>
+      store.signedUrl(requireOwnerPath(path, userId), expiresInSeconds),
+  };
+}
+
 export function isReadOnly(actor: Actor): boolean {
   return (actor.type === 'agent_token' || actor.type === 'oauth') && actor.scope !== 'read_write';
 }
@@ -122,7 +148,7 @@ async function runAsUser<T>(
       now: now ?? new Date(),
       // Resolved on first use: callers that never touch blobs (audit, ingest, cron) need no store.
       get blobs() {
-        return blobs();
+        return ownerBlobStore(blobs(), actor.userId);
       },
     };
     return fn(ctx);
@@ -174,6 +200,8 @@ export interface AuditedCall<T> extends WithUserOptions {
   target?: (result: T) => { type: string; id: string } | undefined;
   /** Extra audit detail. Never secrets, tokens, SMS bodies or file contents. */
   detail?: Record<string, unknown>;
+  /** Detail derived from the result (e.g. what ingest did with an SMS), merged over `detail`. */
+  resultDetail?: (result: T) => Record<string, unknown>;
 }
 
 /**
@@ -194,7 +222,8 @@ export async function audited<T>(
       outcome: 'ok',
       targetType: target?.type,
       targetId: target?.id,
-      detail: call.detail,
+      detail:
+        call.resultDetail === undefined ? call.detail : { ...call.detail, ...call.resultDetail(result) },
     });
     return result;
   } catch (error) {

@@ -1,0 +1,29 @@
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
+import { loadProfile } from '@/lib/data/settings';
+import { offerOnboarding, onboardingProgress } from '@/lib/onboarding/steps';
+
+/** Offered on Home until every setup step is done or the owner chose "Set up later". */
+export async function OnboardingCard() {
+  const profile = await loadProfile();
+  if (!profile.ok || !offerOnboarding(profile.data.onboarding)) return null;
+  const { done, total } = onboardingProgress(profile.data.onboarding);
+  return (
+    <section aria-labelledby="setup-title" className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="setup-title" className="text-lg font-semibold">
+          Finish setting up
+        </h2>
+        <span className="nett-amount text-sm text-subtle">
+          {done} of {total} done
+        </span>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Your accounts, SMS forwarding, a first statement and your agent. A few minutes each.
+      </p>
+      <Button asChild className="self-start">
+        <Link href="/onboarding">Continue setup</Link>
+      </Button>
+    </section>
+  );
+}
