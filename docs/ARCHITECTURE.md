@@ -167,7 +167,7 @@ Rules:
    - `card_purchase`: estimated purchase on the place. Foreign currency → convert with the latest `fx_rates` (statement-learned, else a default per bank of 346 LKR/USD) and keep `original_*` + `fx_rate_ppm`. Classify (§6.3): rule → shared-bill template → merchant history → `uncategorised` + `categorize` question.
      **Join before create:** if a pending manual/receipt transaction on `unassigned_payment` or on this place has the same amount (or within FX tolerance) and date within [P−1, P+2] and compatible merchant, the SMS joins it (evidence added, unassigned line moved to this place) instead of creating a new one.
    - `atm_withdrawal`: place → cash wallet. If `feeFolded`, split by fee pattern (§5.2 d) into cash + bank fees.
-   - `account_credit`: estimated money in. Classify: pending own-transfer pair (§5.2 e) → income profile (amount/payer) → person who owes exactly this amount → `unidentified` + `transfer_or_spend` question.
+   - `account_credit`: estimated money in. Classify: pending own-transfer pair (§5.2 e) → income profile (amount/payer) → otherwise `unidentified` + `transfer_or_spend` question. A person who owes exactly this amount is offered as the **best-guess option** of that question, never settled automatically: an SMS credit names no payer, and a wrong guess would silently corrupt two people's balances (D-025).
    - `transfer_out`: estimated money out to `unidentified` + question, unless it pairs with a pending credit on another own place within 3 days (then one transfer).
    - `declined`: `sms_events` row. If within 15 minutes the same merchant + amount succeeds on another place, link it (`linked_transaction_id`).
    - `cancelled`: void the most recent open (estimated, pending, not voided) purchase on that card whose merchant starts with `merchantPrefix`, within 7 days. None or more than one → `cancel_ambiguous` question with the candidates.
@@ -218,7 +218,7 @@ ATM withdrawals fill it; manual cash spends empty it. Weekly (`profiles.cash_che
 
 ### 5.5 People and shared bills
 
-A person is a `person` place; its balance is who owes whom. `settlePerson` records repayments either way. Incoming money from a known person (`payee_pattern` alias on the person, matched on statement descriptions) settles their balance first: amount ≤ owed → settlement; amount > owed → settle what is owed and ask (`person_overpaid`) about the rest.
+A person is a `person` place; its balance is who owes whom. `settlePerson` records repayments either way. Incoming money from a known person (`payee_pattern` alias on the person, matched on statement descriptions) settles their balance first. Without an alias match nothing settles automatically: an exact-amount match is only the best guess in a question (D-025): amount ≤ owed → settlement; amount > owed → settle what is owed and ask (`person_overpaid`) about the rest.
 
 Shared-bill templates (`shared_bill_templates`): when a new purchase/statement row matches the template pattern (and place, if set), the money side is split by weights with `allocate` (largest remainder; the owner's share gets leftover cents first because the owner is weight index 0): my share → category, each person → their place (+ they owe me).
 
