@@ -5,8 +5,11 @@
  */
 
 export interface FunctionEnv {
-  /** Injected by Supabase: direct Postgres connection string. */
-  SUPABASE_DB_URL: string;
+  /**
+   * Runtime role nett_app through the Supavisor pooler (D-021), set with `supabase secrets set`.
+   * Never the injected SUPABASE_DB_URL: that is the postgres role, which bypasses RLS.
+   */
+  NETT_DB_URL: string;
   /** Injected by Supabase: the project URL as seen from inside the function runtime. */
   SUPABASE_URL: string;
   /** Secret API key for Storage (`supabase secrets set`), else the legacy service key. Null: no storage. */
@@ -23,6 +26,19 @@ function isUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/** A postgres URL that logs in as nett_app (pooler user names look like nett_app.<project-ref>). */
+function isRuntimeRoleUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const user = decodeURIComponent(url.username);
+    return (
+      (url.protocol === 'postgres:' || url.protocol === 'postgresql:') && /^nett_app(?:\.|$)/u.test(user)
+    );
   } catch {
     return false;
   }
@@ -47,7 +63,7 @@ function optionalUrl(name: string): string | null {
 
 export function functionEnv(): FunctionEnv {
   return {
-    SUPABASE_DB_URL: requireVar('SUPABASE_DB_URL', (v) => v.startsWith('postgres')),
+    NETT_DB_URL: requireVar('NETT_DB_URL', isRuntimeRoleUrl),
     SUPABASE_URL: requireVar('SUPABASE_URL', isUrl),
     storageKey: read('SUPABASE_SECRET_KEY') ?? read('SUPABASE_SERVICE_ROLE_KEY'),
     NETT_APP_URL: optionalUrl('NETT_APP_URL'),
