@@ -398,10 +398,14 @@ export async function writeImportPlan(ctx: Ctx, args: ImportWriteArgs): Promise<
     ],
     resolve,
   );
+  // A same-day export adds a newer checkpoint for that day; one identical to the latest adds nothing.
   await ctx.tx`
     insert into nett.checkpoints (account_id, as_of, balance_minor, currency, import_id)
-    values (${args.place.id}, ${plan.checkpoint.asOf}, ${plan.checkpoint.balance}, ${args.currency}, ${args.importId})
-    on conflict (account_id, as_of) do nothing`;
+    select ${args.place.id}, ${plan.checkpoint.asOf}, ${plan.checkpoint.balance}, ${args.currency}, ${args.importId}
+    where not exists (
+      select 1 from nett.latest_checkpoints
+      where account_id = ${args.place.id} and as_of = ${plan.checkpoint.asOf}
+        and balance_minor = ${plan.checkpoint.balance})`;
   return {
     touched: [
       ...touched,
