@@ -17,7 +17,14 @@ import { runTick } from './cron.ts';
 import type { TickDeps } from './cron.ts';
 import { dispatchNotifications } from './dispatch.ts';
 import type { PushSender } from './dispatch.ts';
-import { BodyTooLargeError, isJsonContentType, json, parseJsonBytes, readBodyLimited } from './http.ts';
+import {
+  BodyTooLargeError,
+  isCrossSiteRequest,
+  isJsonContentType,
+  json,
+  parseJsonBytes,
+  readBodyLimited,
+} from './http.ts';
 import { bearerToken, timingSafeEqualText } from './tokens.ts';
 
 const UNAUTHORIZED = (): Response => json({ error: 'unauthorized' }, 401, { 'www-authenticate': 'Bearer' });
@@ -69,18 +76,6 @@ export interface SessionInfo {
 
 const MAX_SUBSCRIPTION_BODY = 4096;
 
-/**
- * Cookie-authenticated JSON endpoint: refuse cross-site requests. A JSON content type already forces
- * a CORS preflight that this endpoint never answers; Origin / Sec-Fetch-Site make it explicit.
- */
-function crossSite(req: Request, appOrigin: string | null): boolean {
-  if (req.headers.get('sec-fetch-site') === 'cross-site') return true;
-  const origin = req.headers.get('origin');
-  if (origin === null) return false;
-  const expected = appOrigin ?? new URL(req.url).origin;
-  return origin !== expected;
-}
-
 interface SubscriptionBody {
   endpoint: string;
   p256dh: string;
@@ -109,7 +104,7 @@ export function createPushSubscriptionHandler(deps: {
     if (req.method !== 'POST' && req.method !== 'DELETE') {
       return json({ error: 'method_not_allowed' }, 405, { allow: 'POST, DELETE' });
     }
-    if (crossSite(req, deps.appOrigin ?? null)) return json({ error: 'forbidden' }, 403);
+    if (isCrossSiteRequest(req, deps.appOrigin ?? null)) return json({ error: 'forbidden' }, 403);
     if (!isJsonContentType(req.headers.get('content-type'))) {
       return json({ error: 'unsupported_media_type' }, 415);
     }
@@ -144,6 +139,12 @@ export function createPushSubscriptionHandler(deps: {
     } catch (error) {
       if (error instanceof NettError && error.code === 'invalid_input') {
         return json({ error: 'invalid_request', message: error.message }, 400);
+      }
+      if (error instanceof NettError && error.code === 'permission_denied') {
+        return json({ error: 'forbidden', message: error.message }, 403);
+      }
+      if (error instanceof NettError && error.code === 'conflict') {
+        return json({ error: 'conflict', message: error.message }, 409);
       }
       throw error;
     }
