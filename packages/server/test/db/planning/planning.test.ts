@@ -1,7 +1,8 @@
 /** planning.ts read models and plan sections against Postgres (§5.7, §5.8). */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createAccount } from '../../../src/accounts.ts';
+import { createAccount, getBalances, getPeopleBalances, listAccounts } from '../../../src/accounts.ts';
 import type { Ctx } from '../../../src/db.ts';
+import { getGoals, getHoldings } from '../../../src/goals.ts';
 import { setPlanningHooks } from '../../../src/planning/hooks.ts';
 import type { PlanningHooks } from '../../../src/planning/hooks.ts';
 import {
@@ -662,6 +663,37 @@ describe('planning', () => {
           code: 'invalid_input',
         });
       }
+    });
+  });
+
+  describe('read-scoped agents', () => {
+    it('can read every planning model inside a read-only transaction', async () => {
+      const ws = await spendingWorkspace(users, 'readonly');
+      const read = asUser(
+        ws.user,
+        async (ctx) => {
+          await getSafeToSpend(ctx);
+          await getSpending(ctx, { groupBy: 'project' });
+          await getPlan(ctx);
+          await listAccounts(ctx);
+          await getBalances(ctx);
+          await getPeopleBalances(ctx);
+          await getGoals(ctx);
+          await getHoldings(ctx);
+          return 'read';
+        },
+        { ...at('2026-12-02'), actor: { type: 'agent_token', scope: 'read' } },
+      );
+      await expect(read).resolves.toBe('read');
+    });
+
+    it('cannot change the plan', async () => {
+      const ws = await newWorkspace(users, 'readonly-write');
+      await expect(
+        asUser(ws.user, async (ctx) => setPlan(ctx, { section: 'reserved', amountMinor: 1 }), {
+          actor: { type: 'agent_token', scope: 'read' },
+        }),
+      ).rejects.toMatchObject({ code: '25006' });
     });
   });
 
