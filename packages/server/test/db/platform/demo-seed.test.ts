@@ -4,10 +4,10 @@
  * the end-to-end seed against the shared stack.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { QuestionCard } from '../../../src/contracts.ts';
-import { getPlan } from '../../../src/planning.ts';
-import { getGoals, getHoldings } from '../../../src/goals.ts';
 import { listAccounts } from '../../../src/accounts.ts';
+import type { QuestionCard } from '../../../src/contracts.ts';
+import { getGoals, getHoldings } from '../../../src/goals.ts';
+import { getPlan } from '../../../src/planning.ts';
 import { resetDemoWorkspace } from '../../../src/platform/demo.ts';
 import type { DemoScenario, DemoUseCases } from '../../../src/platform/demo.ts';
 import { DEMO_USE_CASES } from '../../../src/platform/demo-use-cases.ts';
@@ -23,22 +23,63 @@ const SCENARIO: DemoScenario = {
   statements: [
     { fileName: 'combank-sep.csv', mimeType: 'text/csv', bytes: new TextEncoder().encode('synthetic') },
   ],
+  answers: [
+    {
+      date: '2026-09-03',
+      amountMinor: -60_740,
+      name: 'SAMPLE RIDES',
+      answer: { type: 'categorize', category: 'Transport' },
+    },
+    { date: '2026-10-03', amountMinor: 185_000_000, name: 'SAMPLE AUTO TRADERS', answer: { type: 'other' } },
+  ],
 };
 
-function question(id: string, kind: QuestionCard['kind'], bestOptionId = 'a'): QuestionCard {
+interface Subject {
+  merchant: string;
+  date: string;
+  minor: number;
+}
+
+function question(id: string, subject: Subject | null): QuestionCard {
   return {
     id,
-    kind,
+    kind: 'categorize',
     prompt: 'Synthetic question',
     detail: null,
     options: [],
-    bestOptionId,
+    bestOptionId: 'a',
     amount: null,
     urgent: false,
-    transaction: null,
     createdAt: '2026-11-30T00:00:00.000Z',
+    transaction:
+      subject === null
+        ? null
+        : {
+            id: crypto.randomUUID(),
+            kind: 'purchase',
+            state: 'estimated',
+            source: 'sms',
+            purchaseDate: subject.date,
+            postedDate: null,
+            occurredAt: null,
+            description: subject.merchant,
+            merchant: subject.merchant,
+            account: null,
+            amount: { minor: subject.minor, currency: 'LKR' },
+            counterpartLabel: 'Uncategorised',
+            projectId: null,
+            confidence: 0,
+            hasOpenQuestion: true,
+            original: null,
+          },
   };
 }
+
+const QUEUE = [
+  question('q1', { merchant: 'SAMPLE RIDES', date: '2026-09-03', minor: -60_740 }),
+  question('q2', { merchant: 'SAMPLE AUTO TRADERS', date: '2026-10-03', minor: 185_000_000 }),
+  question('q3', null),
+];
 
 /** Real planning use-cases, recorded fakes for the engine steps. */
 function recordingUseCases(log: string[]): DemoUseCases {
@@ -69,14 +110,10 @@ function recordingUseCases(log: string[]): DemoUseCases {
         createdAt: new Date().toISOString(),
       };
     },
-    getReviewQueue: async () => [
-      question('q1', 'categorize'),
-      question('q2', 'cash_count'),
-      question('q3', 'transfer_or_spend'),
-      question('q4', 'categorize', 'other'),
-    ],
+    getReviewQueue: async () => QUEUE.filter((q) => !log.includes(`answer:${q.id}`)),
     answerQuestion: async (_ctx, input) => {
-      log.push(`answer:${input.questionId}`);
+      const kind = 'custom' in input.answer ? input.answer.custom.type : 'option';
+      log.push(`answer:${input.questionId}`, `custom:${kind}`);
       return { questionId: input.questionId, transactionId: null, rule: null, autoResolvedQuestionIds: [] };
     },
     recordCashCount: async (_ctx, input) => {
@@ -126,43 +163,43 @@ describe('demo reset', () => {
     await deleteTestUsers(demo);
   });
 
-  it('loads places, plan, investments and goals, then the scenario in order', async () => {
+  it('loads places, plan, investments and goals, replays the scenario, applies its answers', async () => {
     const log: string[] = [];
     const summary = await resetDemoWorkspace(testSql(), demo.userId, SCENARIO, {
       useCases: recordingUseCases(log),
     });
     expect(summary).toStrictEqual({
-      places: summary.places,
+      places: 8,
       sms: { estimated: 2 },
       imports: { reconciled: 1 },
-      answered: 2,
+      answered: 1,
+      open: 2,
     });
-    expect(summary.places).toBeGreaterThan(20);
     expect(log).toStrictEqual([
       'sms:seed:Synthetic SMS one',
       'sms:seed:Synthetic SMS two',
       'import:seed:combank-sep.csv',
       'answer:q1',
-      'answer:q3',
+      'custom:categorize',
       'cash:1250000',
     ]);
     await expect(snapshot(demo)).resolves.toStrictEqual({
       places: [
         'bank:ComBank savings',
-        'bank:Sampath current',
-        'income:ACME HOLDINGS PVT LTD',
-        'investment:Sample Bank 6-month FD',
-        'investment:Sample Money Market Fund',
+        'bank:Sampath savings',
+        'income:Salary',
+        'investment:ComBank fixed deposit',
+        'investment:Sample Capital MMF',
         'person:Ama Perera',
         'person:Kamal Silva',
         'person:Nimal Fernando',
       ],
       savings: 'percent',
       reserved: 4_000_000,
-      incomes: ['ACME HOLDINGS PVT LTD'],
+      incomes: ['Salary'],
       caps: ['Eating out'],
       projects: ['Home renovation'],
-      holdings: ['fixed_deposit:Sample Bank 6-month FD:-', 'mmf:Sample Money Market Fund:2026-11-28'],
+      holdings: ['fixed_deposit:ComBank fixed deposit:-', 'mmf:Sample Capital MMF:2026-11-28'],
       goals: ['Emergency fund', 'Land in Kandy'],
     });
   });

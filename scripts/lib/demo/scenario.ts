@@ -5,7 +5,12 @@
  */
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { DemoScenario, DemoSms } from '../../../packages/server/src/platform/demo.ts';
+import type {
+  DemoAnswer,
+  DemoScenario,
+  DemoSms,
+  ScenarioAnswer,
+} from '../../../packages/server/src/platform/demo.ts';
 
 const MIME: Record<string, string> = {
   csv: 'text/csv',
@@ -32,6 +37,52 @@ function smsList(raw: unknown): unknown[] {
   return messages;
 }
 
+function stringProp(value: unknown, key: string): string | null {
+  const v: unknown = typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+  return typeof v === 'string' ? v : null;
+}
+
+/** expected.json `answer` -> ScenarioAnswer; anything Nett cannot express as a custom answer is 'other'. */
+export function toScenarioAnswer(value: unknown): ScenarioAnswer {
+  const type = stringProp(value, 'type');
+  const category = stringProp(value, 'category');
+  const people: unknown =
+    typeof value === 'object' && value !== null ? Reflect.get(value, 'people') : undefined;
+  if ((type === 'categorize' || type === 'category_transfer') && category !== null) return { type, category };
+  if (
+    type === 'split' &&
+    category !== null &&
+    Array.isArray(people) &&
+    people.every((p) => typeof p === 'string')
+  ) {
+    return { type, category, people };
+  }
+  const person = stringProp(value, 'person');
+  if (type === 'person' && person !== null) return { type, person };
+  const source = stringProp(value, 'source');
+  if (type === 'income' && source !== null) return { type, source };
+  const place = stringProp(value, 'place');
+  if (type === 'investment' && place !== null) return { type, place };
+  return { type: 'other' };
+}
+
+/** The answers of expected.json `questions`, matched later by date, amount and name. */
+export function scenarioAnswers(expected: unknown): DemoAnswer[] {
+  const questions: unknown =
+    typeof expected === 'object' && expected !== null ? Reflect.get(expected, 'questions') : null;
+  if (!Array.isArray(questions)) return [];
+  return questions.flatMap((q: unknown): DemoAnswer[] => {
+    const subject: unknown = typeof q === 'object' && q !== null ? Reflect.get(q, 'subject') : null;
+    const answer: unknown = typeof q === 'object' && q !== null ? Reflect.get(q, 'answer') : null;
+    const date = stringProp(subject, 'date');
+    const name = stringProp(subject, 'merchant') ?? stringProp(subject, 'counterparty');
+    const amount: unknown =
+      typeof subject === 'object' && subject !== null ? Reflect.get(subject, 'amountMinor') : null;
+    if (date === null || name === null || typeof amount !== 'number' || answer === null) return [];
+    return [{ date, name, amountMinor: amount, answer: toScenarioAnswer(answer) }];
+  });
+}
+
 export async function loadScenario(dir: string): Promise<DemoScenario> {
   const text = await readFile(path.join(dir, 'sms.json'), 'utf8');
   const sms = smsList(JSON.parse(text))
@@ -47,5 +98,6 @@ export async function loadScenario(dir: string): Promise<DemoScenario> {
     })),
   );
   if (sms.length === 0 && statements.length === 0) throw new Error(`${dir} has no SMS and no statements`);
-  return { sms, statements };
+  const expected: unknown = JSON.parse(await readFile(path.join(dir, 'expected.json'), 'utf8'));
+  return { sms, statements, answers: scenarioAnswers(expected) };
 }

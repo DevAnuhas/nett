@@ -5,15 +5,18 @@
  *
  * Each step runs in its own RLS-scoped transaction as a system actor, in the order a real user
  * would go: places, plan, investments and goals, then the bank SMS as they arrived, then the
- * statements, then a few answered questions (which become rules).
+ * statements, then the scenario's own answers to the questions Nett raised (saved as rules, so
+ * repeats resolve themselves). Questions the scenario leaves open stay in the demo's queue.
  */
-import type { Money } from '@nett/core/types.ts';
-import type { AccountSummary, CreateAccountInput, SetPlanInput } from '../contracts.ts';
+import type { QuestionAnswer } from '@nett/core/types.ts';
+import type { AccountSummary, CreateAccountInput, QuestionCard, SetPlanInput } from '../contracts.ts';
 import { withUser } from '../db.ts';
 import type { Actor, Ctx, Sql } from '../db.ts';
 import { wipeDemoOwner } from '../system.ts';
 import { DEMO_USE_CASES } from './demo-use-cases.ts';
 import type { DemoUseCases } from './demo-use-cases.ts';
+
+export type { DemoUseCases } from './demo-use-cases.ts';
 
 export interface DemoSms {
   sender: string;
@@ -28,23 +31,45 @@ export interface DemoStatement {
   bytes: Uint8Array;
 }
 
+/** How the scenario answers a question, by place names (scenarios/README.md `answer`). */
+export type ScenarioAnswer =
+  | { type: 'categorize' | 'category_transfer'; category: string }
+  | { type: 'split'; category: string; people: string[] }
+  | { type: 'person'; person: string }
+  | { type: 'income'; source: string }
+  | { type: 'investment'; place: string }
+  | { type: 'other' };
+
+export interface DemoAnswer {
+  /** Purchase / posting date of the subject, YYYY-MM-DD. */
+  date: string;
+  /** Signed amount on the bank account, minor units. */
+  amountMinor: number;
+  /** Merchant or counterparty as the bank printed it (normalised, upper case). */
+  name: string;
+  answer: ScenarioAnswer;
+}
+
 export interface DemoScenario {
   /** Bank SMS in the order the phone received them. */
   sms: DemoSms[];
   /** Statement exports in the order the user would import them. */
   statements: DemoStatement[];
+  /** Answers to apply after the replay; questions without one stay open. */
+  answers: DemoAnswer[];
 }
-
-export type { DemoUseCases } from './demo-use-cases.ts';
 
 export interface DemoSeedSummary {
   places: number;
   sms: Record<string, number>;
   imports: Record<string, number>;
   answered: number;
+  open: number;
 }
 
-/** The scenario's synthetic bank accounts and people (docs/bank-formats.md, parsers scenarios). */
+const DEMO_PEOPLE = ['Ama Perera', 'Kamal Silva', 'Nimal Fernando'] as const;
+
+/** The scenario's synthetic accounts, people and investment places (scenarios expected.json). */
 export const DEMO_PLACES: readonly CreateAccountInput[] = [
   {
     kind: 'bank',
@@ -60,7 +85,7 @@ export const DEMO_PLACES: readonly CreateAccountInput[] = [
   },
   {
     kind: 'bank',
-    name: 'Sampath current',
+    name: 'Sampath savings',
     currency: 'LKR',
     bankCode: 'sampath',
     numberMasked: '100000000001',
@@ -70,80 +95,138 @@ export const DEMO_PLACES: readonly CreateAccountInput[] = [
       { kind: 'account_suffix', value: '0001' },
     ],
   },
-  { kind: 'person', name: 'Ama Perera', aliases: [{ kind: 'payee_pattern', value: 'AMA PERERA' }] },
-  { kind: 'person', name: 'Kamal Silva', aliases: [{ kind: 'payee_pattern', value: 'KAMAL SILVA' }] },
-  { kind: 'person', name: 'Nimal Fernando', aliases: [{ kind: 'payee_pattern', value: 'NIMAL FERNANDO' }] },
+  { kind: 'investment', name: 'Sample Capital MMF', currency: 'LKR' },
+  { kind: 'investment', name: 'ComBank fixed deposit', currency: 'LKR' },
+  ...DEMO_PEOPLE.map((name): CreateAccountInput => ({
+    kind: 'person',
+    name,
+    aliases: [{ kind: 'payee_pattern', value: name.toUpperCase() }],
+  })),
 ];
 
-/** Question kinds the seed answers with Nett's own best guess, so the demo shows saved rules. */
-const ANSWERABLE = new Set(['categorize', 'transfer_or_spend']);
-const ANSWER_COUNT = 4;
+const MAX_ANSWER_ROUNDS = 200;
+
+/** Places the demo user "has" (not categories): what the seed summary counts. */
+const OWN_PLACE_KINDS = new Set(['bank', 'credit_card', 'cash', 'wallet', 'investment', 'person', 'income']);
 
 function seedActor(userId: string): Actor {
   return { type: 'system', userId, id: 'demo-seed', label: 'Demo seed' };
 }
 
-function byName(places: readonly AccountSummary[], name: string): string {
-  const place = places.find((p) => p.name === name);
+/** Place id by name, case-insensitive (scenario files print some names in upper case). */
+function placeId(places: readonly AccountSummary[], name: string): string {
+  const wanted = name.toLowerCase();
+  const place = places.find((p) => p.name.toLowerCase() === wanted && !p.archived);
   if (place === undefined) throw new Error(`demo seed: place "${name}" not found`);
   return place.id;
 }
 
-const LKR = (minor: number): Money => ({ minor, currency: 'LKR' });
-
 /** The plan, investments and goals of the demo, given the ids of its places. */
 export function demoPlan(places: readonly AccountSummary[]): SetPlanInput[] {
-  const combank = byName(places, 'ComBank savings');
-  const sampath = byName(places, 'Sampath current');
-  const people = ['Ama Perera', 'Kamal Silva', 'Nimal Fernando'].map((name) => byName(places, name));
+  const combank = placeId(places, 'ComBank savings');
+  const sampath = placeId(places, 'Sampath savings');
   return [
     {
       section: 'income',
-      name: 'ACME HOLDINGS PVT LTD',
+      name: 'Salary',
       isSalary: true,
       payerPattern: 'ACME HOLDINGS',
+      expectedMinor: 26_500_000,
       expectedDay: 25,
     },
     { section: 'savings', mode: 'percent', value: 1500, fromAccountId: combank, toAccountId: sampath },
-    { section: 'reserved', amountMinor: LKR(4_000_000).minor },
-    { section: 'cap', categoryId: byName(places, 'Eating out'), capMinor: LKR(2_500_000).minor },
-    {
-      section: 'project',
-      project: { name: 'Home renovation', budgetMinor: LKR(30_000_000).minor, status: 'active' },
-    },
+    { section: 'reserved', amountMinor: 4_000_000 },
+    { section: 'cap', categoryId: placeId(places, 'Eating out'), capMinor: 2_500_000 },
+    { section: 'project', project: { name: 'Home renovation', budgetMinor: 30_000_000, status: 'active' } },
     {
       section: 'shared_bill',
       template: {
         name: 'Family phone plan',
         matchPattern: 'SAMPLE TELCO',
-        myCategoryId: byName(places, 'Phone & internet'),
+        myCategoryId: placeId(places, 'Phone & internet'),
         myWeight: 1,
-        shares: people.map((personId) => ({ personId, weight: 1 })),
+        shares: DEMO_PEOPLE.map((person) => ({ personId: placeId(places, person), weight: 1 })),
       },
     },
-  ];
-}
-
-export function demoInvestments(): SetPlanInput[] {
-  return [
     {
       section: 'holding',
-      holding: { kind: 'mmf', name: 'Sample Money Market Fund', currency: 'LKR', unitsMicro: 2_820_000_000 },
+      holding: {
+        kind: 'mmf',
+        accountId: placeId(places, 'Sample Capital MMF'),
+        name: 'Sample Capital MMF',
+        unitsMicro: 4_261_363_636,
+      },
     },
     {
       section: 'holding',
       holding: {
         kind: 'fixed_deposit',
-        name: 'Sample Bank 6-month FD',
-        currency: 'LKR',
-        principalMinor: LKR(50_000_000).minor,
+        accountId: placeId(places, 'ComBank fixed deposit'),
+        name: 'ComBank fixed deposit',
+        principalMinor: 100_000_000,
         rateBps: 950,
-        startDate: '2026-09-15',
-        maturityDate: '2027-03-15',
+        startDate: '2026-10-06',
+        maturityDate: '2027-04-06',
         reminderDays: 7,
       },
     },
+    {
+      section: 'goal',
+      goal: {
+        name: 'Land in Kandy',
+        targetMode: 'per_unit',
+        unitLabel: 'perch',
+        unitPriceMinor: 150_000_000,
+        quantityMilli: 10_000,
+        depositBps: 2000,
+        fundingAccountIds: [sampath],
+        targetDate: '2028-12-31',
+      },
+    },
   ];
+}
+
+/** A scenario answer as a Nett answer (saved as a rule), or null when it has no custom equivalent. */
+export function toQuestionAnswer(
+  answer: ScenarioAnswer,
+  places: readonly AccountSummary[],
+): QuestionAnswer | null {
+  if (answer.type === 'categorize' || answer.type === 'category_transfer') {
+    return { custom: { type: 'categorize', categoryId: placeId(places, answer.category) }, saveAsRule: true };
+  }
+  if (answer.type === 'split') {
+    const shares = answer.people.map((person) => ({ personId: placeId(places, person), weight: 1 }));
+    return {
+      custom: { type: 'split', categoryId: placeId(places, answer.category), myWeight: 1, shares },
+      saveAsRule: true,
+    };
+  }
+  if (answer.type === 'person') {
+    return { custom: { type: 'person', personId: placeId(places, answer.person) }, saveAsRule: true };
+  }
+  if (answer.type === 'income') {
+    return { custom: { type: 'income', incomeAccountId: placeId(places, answer.source) }, saveAsRule: true };
+  }
+  if (answer.type === 'investment') {
+    return { custom: { type: 'transfer', toAccountId: placeId(places, answer.place) }, saveAsRule: true };
+  }
+  return null;
+}
+
+const DAY_MS = 86_400_000;
+
+/** The scenario answer for a question: same amount and name, on the same date (or within 3 days). */
+export function answerFor(question: QuestionCard, answers: readonly DemoAnswer[]): DemoAnswer | null {
+  const txn = question.transaction;
+  if (txn === null) return null;
+  const text = `${txn.merchant ?? ''} ${txn.description}`.toUpperCase();
+  const candidates = answers.filter(
+    (a) => a.amountMinor === txn.amount.minor && text.includes(a.name.toUpperCase()),
+  );
+  const exact = candidates.find((a) => a.date === txn.purchaseDate);
+  if (exact !== undefined) return exact;
+  const day = Date.parse(`${txn.purchaseDate}T00:00:00Z`);
+  return candidates.find((a) => Math.abs(Date.parse(`${a.date}T00:00:00Z`) - day) <= 3 * DAY_MS) ?? null;
 }
 
 /** What every seed step needs: where, as whom, when, and with which use-cases. */
@@ -167,50 +250,33 @@ async function seedPlaces(seeder: Seeder): Promise<AccountSummary[]> {
       await uc.createAccount(ctx, place);
     }
   });
-  return step(seeder, async (ctx, uc) => uc.listAccounts(ctx));
-}
-
-async function seedPlan(seeder: Seeder, places: AccountSummary[]): Promise<void> {
   await step(seeder, async (ctx, uc) => {
-    for (const input of [...demoPlan(places), ...demoInvestments()]) {
+    const places = await uc.listAccounts(ctx);
+    for (const input of demoPlan(places)) {
       // oxlint-disable-next-line no-await-in-loop -- sections depend on earlier ones (holdings before prices)
       await uc.setPlan(ctx, input);
     }
     const holdings = await uc.getHoldings(ctx);
-    const mmf = holdings.find((h) => h.name === 'Sample Money Market Fund');
-    if (mmf !== undefined) {
-      await uc.setPlan(ctx, {
-        section: 'holding_price',
-        holdingId: mmf.id,
-        priceMicro: 35_456_700,
-        asOf: '2026-11-28',
-        source: 'manual',
-      });
-    }
-    const sampath = byName(places, 'Sampath current');
+    const mmf = holdings.find((h) => h.name === 'Sample Capital MMF');
+    if (mmf === undefined) throw new Error('demo seed: MMF holding missing');
     await uc.setPlan(ctx, {
-      section: 'goal',
-      goal: {
-        name: 'Land in Kandy',
-        targetMode: 'per_unit',
-        unitLabel: 'perch',
-        unitPriceMinor: LKR(150_000_000).minor,
-        quantityMilli: 10_000,
-        depositBps: 2000,
-        fundingAccountIds: [sampath],
-        targetDate: '2028-12-31',
-      },
+      section: 'holding_price',
+      holdingId: mmf.id,
+      priceMicro: 35_900_000,
+      asOf: '2026-11-28',
+      source: 'manual',
     });
     await uc.setPlan(ctx, {
       section: 'goal',
       goal: {
         name: 'Emergency fund',
         targetMode: 'fixed',
-        targetMinor: LKR(60_000_000).minor,
-        fundingHoldingIds: mmf === undefined ? [] : [mmf.id],
+        targetMinor: 60_000_000,
+        fundingHoldingIds: [mmf.id],
       },
     });
   });
+  return step(seeder, async (ctx, uc) => uc.listAccounts(ctx));
 }
 
 async function seedMoney(
@@ -233,28 +299,36 @@ async function seedMoney(
   return { sms, imports };
 }
 
-/** Answers a few open questions with Nett's best guess (saved as rules), like a user would. */
-async function answerSome(seeder: Seeder): Promise<number> {
-  const queue = await step(seeder, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
-  const picks = queue
-    .filter((q) => ANSWERABLE.has(q.kind) && q.bestOptionId !== 'other')
-    .slice(0, ANSWER_COUNT);
+/**
+ * Applies the scenario's answers one question at a time: each saved rule can auto-resolve other
+ * open questions, so the queue is read again after every answer. Returns [answered, still open].
+ */
+async function applyAnswers(
+  seeder: Seeder,
+  scenario: DemoScenario,
+  places: AccountSummary[],
+): Promise<[number, number]> {
+  const tried = new Set<string>();
   let answered = 0;
-  for (const question of picks) {
+  for (let round = 0; round < MAX_ANSWER_ROUNDS; round += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- each round depends on the answers before it
+    const queue = await step(seeder, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
+    const next = queue.find((q) => !tried.has(q.id) && answerFor(q, scenario.answers) !== null);
+    if (next === undefined) return [answered, queue.length];
+    tried.add(next.id);
+    const plan = answerFor(next, scenario.answers);
+    const answer = plan === null ? null : toQuestionAnswer(plan.answer, places);
+    if (answer === null) continue;
     try {
-      // oxlint-disable-next-line no-await-in-loop -- an answer can auto-resolve later picks
-      await step(seeder, async (ctx, uc) =>
-        uc.answerQuestion(ctx, {
-          questionId: question.id,
-          answer: { optionId: question.bestOptionId, saveAsRule: true },
-        }),
-      );
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      await step(seeder, async (ctx, uc) => uc.answerQuestion(ctx, { questionId: next.id, answer }));
       answered += 1;
     } catch {
-      // Already auto-resolved by an earlier answer's rule: that is the point of rules.
+      // Resolved meanwhile (a rule from an earlier answer): that is what rules are for.
     }
   }
-  return answered;
+  const left = await step(seeder, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
+  return [answered, left.length];
 }
 
 /** Loads the scenario into an empty demo workspace. */
@@ -266,11 +340,11 @@ export async function seedDemoWorkspace(
 ): Promise<DemoSeedSummary> {
   const seeder: Seeder = { sql, userId, now: opts.now ?? new Date(), uc: opts.useCases ?? DEMO_USE_CASES };
   const places = await seedPlaces(seeder);
-  await seedPlan(seeder, places);
   const money = await seedMoney(seeder, scenario);
-  const answered = await answerSome(seeder);
-  await step(seeder, async (ctx, uc) => uc.recordCashCount(ctx, { countedMinor: LKR(1_250_000).minor }));
-  return { places: places.length, ...money, answered };
+  const [answered, open] = await applyAnswers(seeder, scenario, places);
+  await step(seeder, async (ctx, uc) => uc.recordCashCount(ctx, { countedMinor: 1_250_000 }));
+  const own = places.filter((p) => p.systemRole === null && OWN_PLACE_KINDS.has(p.kind));
+  return { places: own.length, ...money, answered, open };
 }
 
 /** Wipes the demo workspace (refused unless it is one) and loads the scenario again. */
