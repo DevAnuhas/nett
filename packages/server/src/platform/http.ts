@@ -61,3 +61,22 @@ export function isJsonContentType(header: string | null): boolean {
   const [type] = header.split(';');
   return type?.trim().toLowerCase() === 'application/json';
 }
+
+/**
+ * A cookie-authenticated request another site made (CSRF), judged by Sec-Fetch-Site and Origin
+ * against the app's public origin (NETT_APP_URL; default: the request's own origin).
+ *
+ * `Origin: null` passes only with `Sec-Fetch-Site: none` or `same-origin`: a browser-initiated
+ * navigation such as the share sheet posting to the Web Share Target may carry an opaque origin,
+ * while an opaque origin a page can produce (a sandboxed frame, a data: URL) is always
+ * `cross-site`. No Origin header at all is not a cross-site browser POST: browsers send Origin on
+ * every cross-origin POST.
+ */
+export function isCrossSiteRequest(req: Request, appOrigin: string | null): boolean {
+  const site = req.headers.get('sec-fetch-site');
+  if (site === 'cross-site') return true;
+  const origin = req.headers.get('origin');
+  if (origin === null) return false;
+  if (origin === 'null') return site !== 'none' && site !== 'same-origin';
+  return origin !== (appOrigin ?? new URL(req.url).origin);
+}

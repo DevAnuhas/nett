@@ -71,11 +71,12 @@ describe('ingestSms', () => {
     await expect(transactionsOf(user)).resolves.toHaveLength(1);
   });
 
-  it('stores but ignores a sender the user has no account at', async () => {
+  it('never stores a text from a sender the user has no account at (D-030)', async () => {
     const user = await createTestUser('sms-nobank');
     users.push(user);
     const result = await send(user, cafe);
-    expect(result).toMatchObject({ status: 'accepted', detail: { outcome: 'sender_not_allowed' } });
+    expect(result).toStrictEqual({ status: 'dropped', detail: { outcome: 'sender_not_allowed' } });
+    await expect(originalsCount(user)).resolves.toBe(0);
     await expect(transactionsOf(user)).resolves.toHaveLength(0);
   });
 
