@@ -36,7 +36,7 @@ describe('maskAccountNumbers', () => {
 describe('isInAppPath', () => {
   it('accepts app paths and refuses anything that could leave the app', () => {
     const verdicts = [
-      '/questions/abc',
+      '/questions?q=abc',
       '/',
       '/timeline?t=1',
       '//evil.test',
@@ -58,7 +58,7 @@ describe('notification builders', () => {
       kind: 'question',
       title: 'Nett has a question',
       body: 'Rs 850.00 at SAMPLE CAFE on 17 Nov. What was it?',
-      url: '/questions/q1',
+      url: '/questions?q=q1',
       dedupeKey: 'question:q1',
     });
     expect(digestNotification({ localDate: '2026-12-02', open: 0, urgent: 0 })).toBeNull();
