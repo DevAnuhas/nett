@@ -1,0 +1,55 @@
+'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useTransition } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { updateProfileAction } from '@/lib/actions/settings';
+import { nextStep, ONBOARDING_STEPS, stepHref } from '@/lib/onboarding/steps';
+import type { OnboardingStep } from '@/lib/onboarding/steps';
+
+/** Continue (marks this step done), skip it, or leave setup for later. */
+export function OnboardingFooter({ step }: { step: OnboardingStep }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const next = nextStep(step);
+  const flag = ONBOARDING_STEPS.find((s) => s.key === step)?.flag ?? 'accountsDone';
+
+  const save = useCallback(
+    (onboarding: Record<string, boolean>, to: string) => {
+      startTransition(async () => {
+        const result = await updateProfileAction({ onboarding });
+        if (result.ok) router.push(to);
+        else toast(result.error.title, { description: result.error.message });
+      });
+    },
+    [router],
+  );
+  const handleContinue = useCallback(() => {
+    save({ [flag]: true }, next === null ? '/' : stepHref(next));
+  }, [flag, next, save]);
+  const handleLater = useCallback(() => {
+    save({ dismissed: true }, '/');
+  }, [save]);
+
+  return (
+    <div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-center">
+      <Button onClick={handleContinue} disabled={pending} aria-busy={pending}>
+        {next === null ? 'Finish' : 'Continue'}
+      </Button>
+      {next === null ? null : (
+        <Button asChild variant="ghost">
+          <Link href={stepHref(next)}>Skip this step</Link>
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        onClick={handleLater}
+        disabled={pending}
+        className="text-muted-foreground sm:ml-auto"
+      >
+        Set up later
+      </Button>
+    </div>
+  );
+}

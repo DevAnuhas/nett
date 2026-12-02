@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { addPersonAction } from '@/lib/actions/people';
+import { useFormSubmit } from '@/lib/use-form-submit';
 
 function text(data: FormData, key: string): string {
   const value = data.get(key);
@@ -37,6 +38,7 @@ export function AddPersonSheet() {
       setOpen(false);
     });
   }, []);
+  const submit = useFormSubmit(handleSave);
   return (
     <>
       <Button onClick={handleOpen}>
@@ -49,7 +51,7 @@ export function AddPersonSheet() {
         title="Add a person"
         description="Someone you share bills with or lend to."
       >
-        <form action={handleSave} className="flex flex-col gap-5">
+        <form onSubmit={submit} className="flex flex-col gap-5">
           <Field>
             <FieldLabel htmlFor="person-name">Name</FieldLabel>
             <Input id="person-name" name="name" required autoComplete="off" />
