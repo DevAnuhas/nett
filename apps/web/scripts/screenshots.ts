@@ -50,6 +50,10 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'import-held-row', path: '/import/0b3f1c2e-0007-4000-8000-000000000002' },
     { name: 'import-held-gap', path: '/import/0b3f1c2e-0007-4000-8000-000000000003' },
   ],
+  probe: [
+    { name: 'home', path: '/' },
+    { name: 'questions', path: '/questions' },
+  ],
   final: [
     { name: 'home', path: '/' },
     { name: 'questions', path: '/questions' },
