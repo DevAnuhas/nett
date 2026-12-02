@@ -22,7 +22,7 @@ export async function fixtureAnswer(
     ({ rulable, label } = option);
   } else {
     const { custom } = answer;
-    rulable = custom.type !== 'void';
+    rulable = custom.type !== 'void' && custom.type !== 'asset_sale';
     const places = [
       ...pickerData.categories,
       ...pickerData.people,
@@ -30,26 +30,16 @@ export async function fixtureAnswer(
       ...pickerData.incomeSources,
     ];
     const id = Object.values(custom).find((v) => typeof v === 'string' && places.some((p) => p.id === v));
-    label = places.find((p) => p.id === id)?.name ?? 'your choice';
+    label =
+      custom.type === 'asset_sale'
+        ? 'Sold something'
+        : (places.find((p) => p.id === id)?.name ?? 'your choice');
   }
   const saved = rulable && answer.saveAsRule !== false;
   return {
     questionId,
     transactionId: question.transaction?.id ?? null,
     rule: saved ? { id: FIXTURE_RULE_ID, summary: `${subject} → ${label}` } : null,
-    autoResolvedQuestionIds: [],
-  };
-}
-
-/** ADAPTER, remove at merge: a fixture "Sold something" answer (one-off, never a rule). */
-export async function fixtureAssetSale(questionId: string): Promise<AnswerQuestionResult> {
-  const { questions } = await import('@/dev/fixtures');
-  const question = questions.find((q) => q.id === questionId);
-  if (question === undefined) throw new NettError('not_found', 'no such fixture question');
-  return {
-    questionId,
-    transactionId: question.transaction?.id ?? null,
-    rule: null,
     autoResolvedQuestionIds: [],
   };
 }
