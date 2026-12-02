@@ -1,0 +1,153 @@
+/** Profile, devices, agent tokens, OAuth grants and the audit log. Synthetic only. */
+import type {
+  AgentTokenView,
+  AuditEntryView,
+  CashCountResult,
+  DeviceView,
+  OAuthGrantView,
+  ProfileView,
+} from '@nett/server/contracts.ts';
+
+export const profile: ProfileView = {
+  userId: '0b3f1c2e-0000-4000-8000-000000000001',
+  email: 'you@example.com',
+  displayName: 'Dilan',
+  baseCurrency: 'LKR',
+  timeZone: 'Asia/Colombo',
+  pushThresholdMajor: 10_000,
+  digestHour: 20,
+  cashCheckWeekday: 0,
+  onboarding: {
+    accountsDone: true,
+    shortcutDone: false,
+    firstImportDone: false,
+    agentDone: false,
+    dismissed: false,
+  },
+  isDemo: false,
+};
+
+export const sampleDevice: DeviceView = {
+  id: '0b3f1c2e-0010-4000-8000-000000000001',
+  name: 'iPhone 15',
+  tokenPrefix: 'nett_dev_4kQ2',
+  createdAt: '2026-08-03T18:00:00+05:30',
+  lastUsedAt: '2026-12-02T08:41:12+05:30',
+  revokedAt: null,
+  smsCount: 412,
+};
+export const devices: DeviceView[] = [sampleDevice];
+
+export const sampleAgentToken: AgentTokenView = {
+  id: '0b3f1c2e-0011-4000-8000-000000000001',
+  name: 'Claude Code',
+  scope: 'read_write',
+  tokenPrefix: 'nett_pat_Zt8m',
+  createdAt: '2026-09-12T21:30:00+05:30',
+  lastUsedAt: '2026-12-01T22:04:51+05:30',
+  expiresAt: null,
+  revokedAt: null,
+};
+export const agentTokens: AgentTokenView[] = [
+  sampleAgentToken,
+  {
+    id: '0b3f1c2e-0011-4000-8000-000000000002',
+    name: 'Budget dashboard',
+    scope: 'read',
+    tokenPrefix: 'nett_pat_p3Xa',
+    createdAt: '2026-10-02T10:00:00+05:30',
+    lastUsedAt: null,
+    expiresAt: '2027-01-01T00:00:00+05:30',
+    revokedAt: null,
+  },
+];
+
+export const sampleGrant: OAuthGrantView = {
+  id: '0b3f1c2e-0012-4000-8000-000000000001',
+  clientId: '0b3f1c2e-0013-4000-8000-000000000001',
+  clientName: 'Sample Assistant',
+  scope: 'read',
+  createdAt: '2026-11-15T14:00:00+05:30',
+  lastUsedAt: '2026-12-01T07:30:00+05:30',
+  revokedAt: null,
+};
+export const oauthGrants: OAuthGrantView[] = [sampleGrant];
+
+export const audit: AuditEntryView[] = [
+  {
+    id: 9006,
+    at: '2026-12-02T08:41:12+05:30',
+    actorType: 'device',
+    actorLabel: 'iPhone 15',
+    action: 'ingest.sms',
+    targetType: 'transaction',
+    targetId: null,
+    outcome: 'ok',
+  },
+  {
+    id: 9005,
+    at: '2026-12-01T22:04:51+05:30',
+    actorType: 'agent_token',
+    actorLabel: 'Claude Code',
+    action: 'mcp.get_balances',
+    targetType: null,
+    targetId: null,
+    outcome: 'ok',
+  },
+  {
+    id: 9004,
+    at: '2026-12-01T22:04:40+05:30',
+    actorType: 'agent_token',
+    actorLabel: 'Claude Code',
+    action: 'mcp.resolve_question',
+    targetType: 'question',
+    targetId: null,
+    outcome: 'ok',
+  },
+  {
+    id: 9003,
+    at: '2026-12-01T19:12:03+05:30',
+    actorType: 'web',
+    actorLabel: null,
+    action: 'web.answer_question',
+    targetType: 'question',
+    targetId: null,
+    outcome: 'ok',
+  },
+  {
+    id: 9002,
+    at: '2026-12-01T07:30:00+05:30',
+    actorType: 'oauth',
+    actorLabel: 'Sample Assistant',
+    action: 'mcp.add_rule',
+    targetType: null,
+    targetId: null,
+    outcome: 'denied',
+  },
+  {
+    id: 9001,
+    at: '2026-11-30T09:02:00+05:30',
+    actorType: 'web',
+    actorLabel: null,
+    action: 'web.import_statement',
+    targetType: 'statement_import',
+    targetId: null,
+    outcome: 'ok',
+  },
+];
+
+/** Shown once after "Create device token" / "Create token" (dev only). */
+export const FIXTURE_DEVICE_TOKEN = 'nett_dev_SYNTHETICtokenOnlyForDesignAbc';
+export const FIXTURE_AGENT_TOKEN = 'nett_pat_SYNTHETICtokenOnlyForDesignScreens01';
+
+/** What recordCashCount would return for a count against the fixture's expected Rs 3,250.00. */
+export function cashCountFor(countedMinor: number): CashCountResult {
+  const expected = 325_000;
+  return {
+    countId: crypto.randomUUID(),
+    expected: { minor: expected, currency: 'LKR' },
+    counted: { minor: countedMinor, currency: 'LKR' },
+    gap: { minor: expected - countedMinor, currency: 'LKR' },
+    transactionId: expected === countedMinor ? null : crypto.randomUUID(),
+  };
+}
