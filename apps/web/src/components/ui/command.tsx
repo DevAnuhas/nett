@@ -57,7 +57,7 @@ function CommandInput({ className, ...props }: React.ComponentProps<typeof Comma
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
-            'w-full text-base outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
+            'w-full text-base outline-hidden pointer-coarse:text-field disabled:cursor-not-allowed disabled:opacity-50',
             className,
           )}
           {...props}
