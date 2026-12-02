@@ -1,6 +1,16 @@
 /** Timeline transactions and details with evidence. Synthetic only. */
 import type { TransactionDetail, TransactionFilter, TransactionListItem } from '@nett/server/contracts.ts';
-import { ACCOUNT_IDS, CARD, CASH, CATEGORY_IDS, COMBANK, FIXTURE_TODAY, SAMPATH, lkr } from './common';
+import {
+  ACCOUNT_IDS,
+  CARD,
+  CASH,
+  CATEGORY_IDS,
+  COMBANK,
+  FIXTURE_TODAY,
+  PERSON_IDS,
+  SAMPATH,
+  lkr,
+} from './common';
 
 function txn(
   partial: Pick<TransactionListItem, 'id' | 'description' | 'amount' | 'purchaseDate'> &
@@ -200,6 +210,20 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'Interest',
     account: SAMPATH,
   }),
+  txn({
+    id: '0b3f1c2e-0006-4000-8000-000000000018',
+    description: 'CREDIT TO A/C ••4417',
+    amount: lkr('2,200.00'),
+    purchaseDate: '2026-11-30',
+    postedDate: null,
+    occurredAt: '2026-11-30T19:22:00+05:30',
+    state: 'estimated',
+    source: 'sms',
+    kind: 'income',
+    counterpartLabel: 'Unidentified',
+    hasOpenQuestion: true,
+    confidence: 0,
+  }),
 ];
 
 /** A fixture transaction by id; throws when the fixture set is inconsistent. */
@@ -338,6 +362,12 @@ const CATEGORY_NAMES: Record<string, string> = {
   [CATEGORY_IDS.rent]: 'Rent',
 };
 
+const PERSON_NAMES: Record<string, string> = {
+  [PERSON_IDS.ama]: 'Ama',
+  [PERSON_IDS.kamal]: 'Kamal',
+  [PERSON_IDS.nimal]: 'Nimal',
+};
+
 /** The server's TransactionFilter, applied to the fixture list (dev only). */
 export function filterFixtureTransactions(
   items: readonly TransactionListItem[],
@@ -345,10 +375,14 @@ export function filterFixtureTransactions(
 ): TransactionListItem[] {
   const search = filter.search?.toLowerCase() ?? '';
   const category = filter.categoryId === undefined ? undefined : CATEGORY_NAMES[filter.categoryId];
+  const person = filter.personId === undefined ? undefined : PERSON_NAMES[filter.personId];
   return items
     .filter((t) => search === '' || `${t.description} ${t.merchant ?? ''}`.toLowerCase().includes(search))
     .filter((t) => filter.accountId === undefined || t.account?.id === filter.accountId)
     .filter((t) => category === undefined || t.counterpartLabel.startsWith(category))
+    .filter(
+      (t) => person === undefined || t.counterpartLabel.includes(person) || t.description.includes(person),
+    )
     .filter((t) => filter.state === undefined || filter.state.includes(t.state))
     .filter((t) => filter.from === undefined || t.purchaseDate >= filter.from)
     .filter((t) => filter.to === undefined || t.purchaseDate <= filter.to)

@@ -1,0 +1,41 @@
+import Link from 'next/link';
+import type { PersonBalance } from '@nett/server/contracts.ts';
+import { Amount } from '@/components/nett/amount';
+import { Button } from '@/components/ui/button';
+import type { PlaceOption } from '@/lib/data/types';
+import { formatShortDate } from '@/lib/format/dates';
+import { personStanding } from '@/lib/format/person';
+import { SettleUpSheet } from './settle-up-sheet';
+
+interface PersonRowProps {
+  person: PersonBalance;
+  accounts: PlaceOption[];
+  today: string;
+}
+
+export function PersonRow({ person, accounts, today }: PersonRowProps) {
+  const standing = personStanding(person.name, person.balances[0] ?? null);
+  return (
+    <li className="flex flex-col gap-3 p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-medium">{person.name}</h2>
+        {standing.settles === null ? null : <Amount value={standing.amount} size="lg" />}
+      </div>
+      <p className="-mt-2 text-sm text-muted-foreground">
+        {standing.text}
+        {person.lastActivity === null ? '' : `. Last activity ${formatShortDate(person.lastActivity, today)}`}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <SettleUpSheet
+          personId={person.personId}
+          name={person.name}
+          standing={standing}
+          accounts={accounts}
+        />
+        <Button asChild variant="ghost" size="sm">
+          <Link href={`/timeline?person=${person.personId}`}>History</Link>
+        </Button>
+      </div>
+    </li>
+  );
+}

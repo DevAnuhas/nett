@@ -86,9 +86,9 @@ export function StatementDropzone({ initialProblem }: { initialProblem: Problem 
           name="statement"
           accept={STATEMENT_ACCEPT}
           onChange={handleChange}
+          aria-label="Statement file"
           className="sr-only"
           tabIndex={-1}
-          aria-hidden="true"
         />
       </div>
       {problem === null ? null : <ImportProblem title={problem.title} message={problem.message} />}

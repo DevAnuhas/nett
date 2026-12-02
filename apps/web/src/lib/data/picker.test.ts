@@ -53,6 +53,7 @@ describe('toPickerData', () => {
 
   it('offers only money places as transfer targets', () => {
     expect(data.accounts.map((a) => a.id)).toStrictEqual(['k1', 'b1']);
+    expect(data.accounts[0]?.systemRole).toBe('cash_wallet');
   });
 
   it('separates people and income sources', () => {

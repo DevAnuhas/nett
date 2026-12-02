@@ -26,18 +26,17 @@ describe('spendingSummary', () => {
 
   it('measures capped categories against their cap', () => {
     const [groceries] = spendingSummary(r).rows;
-    expect(groceries?.fill).toBe(73);
-    expect(groceries?.over).toBe(false);
+    expect(groceries?.cap).toStrictEqual({ limit: LKR(2_500_000), fill: 73, over: false });
   });
 
   it('flags and clamps categories over their cap', () => {
     const [, eating] = spendingSummary(r).rows;
-    expect(eating?.over).toBe(true);
-    expect(eating?.fill).toBe(100);
+    expect(eating?.cap?.over).toBe(true);
+    expect(eating?.cap?.fill).toBe(100);
   });
 
-  it('measures uncapped categories against the largest', () => {
-    expect(spendingSummary(r).rows[2]?.fill).toBe(33);
+  it('gives uncapped categories no bar at all', () => {
+    expect(spendingSummary(r).rows[2]?.cap).toBeNull();
   });
 
   it('copes with nothing spent', () => {

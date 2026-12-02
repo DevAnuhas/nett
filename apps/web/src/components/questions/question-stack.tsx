@@ -9,17 +9,26 @@ import { StackCard } from './stack-card';
 import { StackFooter } from './stack-footer';
 import { StackHeader } from './stack-header';
 import { SomethingElseSheet } from './something-else-sheet';
-import type { CustomAnswer } from './something-else-sheet';
+import type { PickerAnswer } from './something-else-sheet';
 
 interface QuestionStackProps {
   questions: QuestionCardData[];
   picker: PickerData | null;
   /** 'home': one card with the next ones peeking. 'page': navigation, swipe and keyboard shortcuts. */
   variant: 'home' | 'page';
+  /** `/questions?q=<id>`: bring this question to the front (page only). */
+  focusId?: string | null;
 }
 
-export function QuestionStack({ questions, picker, variant }: QuestionStackProps) {
-  const stack = useQuestionStack(questions);
+const LINK_MISSED = (
+  <p className="rounded-md bg-muted px-3.5 py-3 text-sm text-muted-foreground">
+    The question you opened is already answered. Nothing more is needed there.
+  </p>
+);
+
+export function QuestionStack({ questions, picker, variant, focusId = null }: QuestionStackProps) {
+  const stack = useQuestionStack(questions, focusId);
+  const missed = stack.missedLink ? LINK_MISSED : null;
   const { current, visible, position, handleCommand, go, skip, cashCount: handleCashCount } = stack;
   const page = variant === 'page';
   const container = useRef<HTMLDivElement>(null);
@@ -53,7 +62,7 @@ export function QuestionStack({ questions, picker, variant }: QuestionStackProps
     [stack],
   );
   const handleCustom = useCallback(
-    (custom: CustomAnswer, saveAsRule: boolean, label: string) => {
+    (custom: PickerAnswer, saveAsRule: boolean, label: string) => {
       stack.answerCustom({ custom, saveAsRule }, label);
     },
     [stack],
@@ -61,14 +70,18 @@ export function QuestionStack({ questions, picker, variant }: QuestionStackProps
 
   if (current === null) {
     return (
-      <EmptyState title="All answered" tone="done">
-        Nothing left to ask. New questions appear here when an SMS or a statement needs you.
-      </EmptyState>
+      <div className="flex flex-col gap-4">
+        {missed}
+        <EmptyState title="All answered" tone="done">
+          Nothing left to ask. New questions appear here when an SMS or a statement needs you.
+        </EmptyState>
+      </div>
     );
   }
 
   return (
     <div ref={container} className="flex flex-col gap-4">
+      {missed}
       {page ? <StackHeader position={position} total={visible.length} onGo={go} /> : null}
       <StackCard
         question={current}
