@@ -72,7 +72,7 @@ export async function resolveOAuthGrant(
   return { grantId: row.grant_id, clientName: row.client_name, scope: row.scope };
 }
 
-/** Every owner with their scheduling preferences, for the hourly tick. */
+/** Every owner with their scheduling preferences, for the hourly tick (nett.list_job_owners). */
 export async function listOwnersForJobs(
   sql: Sql,
 ): Promise<
@@ -86,7 +86,7 @@ export async function listOwnersForJobs(
       cash_check_weekday: number;
       is_demo: boolean;
     }[]
-  >`select owner_id, timezone, digest_hour, cash_check_weekday, is_demo from nett.profiles order by owner_id`;
+  >`select owner_id, timezone, digest_hour, cash_check_weekday, is_demo from nett.list_job_owners()`;
   return rows.map((r) => ({
     userId: r.owner_id,
     timeZone: r.timezone,
@@ -96,10 +96,9 @@ export async function listOwnersForJobs(
   }));
 }
 
-/** Owners with notifications still to send (ids only; the dispatcher reads rows through RLS). */
-export async function listOwnersWithUnsentNotifications(sql: Sql, limit = 500): Promise<string[]> {
+/** Owners with notifications still to send, oldest first (ids only; the dispatcher reads rows through RLS). */
+export async function listOwnersWithUnsentNotifications(sql: Sql, limit = 200): Promise<string[]> {
   const rows = await sql<{ owner_id: string }[]>`
-    select owner_id from nett.notifications where sent_at is null
-    group by owner_id order by min(created_at) limit ${limit}`;
+    select owner_id from nett.list_owners_with_unsent_notifications(${limit})`;
   return rows.map((r) => r.owner_id);
 }

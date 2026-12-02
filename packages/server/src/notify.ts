@@ -43,8 +43,9 @@ export function isInAppPath(url: string): boolean {
 function cleanText(value: string, what: string, max: number): string {
   const text = maskAccountNumbers(value.trim().replaceAll(/\s+/gu, ' '));
   if (text.length === 0) throw new NettError('invalid_input', `notification ${what} is required`);
-  if (CONTROL.test(text))
+  if (CONTROL.test(text)) {
     throw new NettError('invalid_input', `notification ${what} contains control characters`);
+  }
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
