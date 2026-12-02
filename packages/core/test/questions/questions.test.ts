@@ -37,7 +37,7 @@ const pool: OptionPool = {
   ],
   incomeSources: [
     { id: 'salary', name: 'Salary' },
-    { id: 'other-income', name: 'Other income' },
+    { id: 'other-income', name: 'Other income', role: 'other_income' },
   ],
 };
 
@@ -166,7 +166,7 @@ describe('categorize and transfer_or_spend', () => {
     expect(wellFormed(q)).toBe(true);
   });
 
-  it('offers income, a person who owes and an own place for money in', () => {
+  it('guesses Other income for money in nobody is named for, then a sale, a debtor and an own place', () => {
     const q = transferOrSpendQuestion({
       env,
       subject: { kind: 'existing', transactionId: 't1' },
@@ -175,9 +175,9 @@ describe('categorize and transfer_or_spend', () => {
       placeId: 'sampath',
     });
     expect(q.options.map((o) => o.label)).toStrictEqual([
-      'Kamal Perera paid me back',
-      'Salary',
       'Other income',
+      'Sold something (not income)',
+      'Kamal Perera paid me back',
       'Transfer from ComBank',
       'Something else',
     ]);

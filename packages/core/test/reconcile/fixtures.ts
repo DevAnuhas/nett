@@ -65,7 +65,10 @@ export function context(over: Partial<PlanContext> = {}): PlanContext {
         { id: BANK, name: 'ComBank', kind: 'bank' },
         { id: SAMPATH, name: 'Sampath', kind: 'bank' },
       ],
-      incomeSources: [{ id: 'inc-salary', name: 'Salary' }],
+      incomeSources: [
+        { id: 'inc-salary', name: 'Salary' },
+        { id: 'inc-other', name: 'Other income', role: 'other_income' },
+      ],
     },
     classify: { rules: [], templates: [], history: new Map() },
     people: [],
