@@ -91,6 +91,12 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
     });
     return finish(ctx, id);
   }
+  // One import per place at a time. The plan is computed from the place's cleared total, its
+  // pending estimates and whether it was ever reconciled; two imports that read those before either
+  // commits would both plan as the first import and both write an opening plug (double-counting
+  // the verified balance), while each passes its own closing check. Held until commit; every
+  // statement after it sees the previous import's committed lines (READ COMMITTED).
+  await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${`nett.import:${place.id}`}, 0))`;
   const fingerprints = await rowFingerprints(place.id, statement.rows);
   const loaded = await loadImportInput(ctx, { places, profile, place, parser, statement, fingerprints });
   const plan = planImport(loaded.input);
