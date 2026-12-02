@@ -1,0 +1,119 @@
+/** Shared state and small helpers for planning statement rows. */
+import { minDate } from '../ledger/dates.ts';
+import { movement } from '../ledger/drafts.ts';
+import type { Counter, DraftMeta, MoneyLeg } from '../ledger/drafts.ts';
+import type { MovementFacts } from '../questions/drafts.ts';
+import { normalizePattern, stripVolatile, textKey } from '../rules/text.ts';
+import type { ClassifySubject } from '../rules/match.ts';
+import type { PlaceRef, RowClass, StatementRow, TxnDraft, TxnKind } from '../types.ts';
+import { byId } from './actions.ts';
+import type { ImportCounts, ImportPlanInput, PlannedLink, PlannedPairing } from './import-types.ts';
+import type { Original } from './refunds.ts';
+import type { PlannedTxn, TxnRef } from './types.ts';
+
+export const PAIR_WINDOW_DAYS = 3;
+const DESCRIPTION_MAX = 200;
+export const role = (r: Extract<PlaceRef, { by: 'role' }>['role']): PlaceRef => ({ by: 'role', role: r });
+
+export interface RowState {
+  input: ImportPlanInput;
+  created: PlannedTxn[];
+  links: PlannedLink[];
+  pairings: PlannedPairing[];
+  usedClearing: Set<string>;
+  /** Refund originals seen so far in this file (matched or created rows), plus recent ones. */
+  originals: Original[];
+  /** Settlements already planned per person in this file (so two credits don't both settle the same debt). */
+  settled: Map<string, number>;
+  counts: ImportCounts;
+}
+
+export function cleanDescription(text: string): string {
+  const collapsed = text.trim().replaceAll(/\s+/gu, ' ');
+  return (collapsed.length === 0 ? '(no description)' : collapsed).slice(0, DESCRIPTION_MAX);
+}
+
+export function rowMerchant(cls: RowClass | undefined): string | null {
+  if (cls?.kind === 'card_purchase' || cls?.kind === 'reversal' || cls?.kind === 'wallet') {
+    return cls.merchant;
+  }
+  return null;
+}
+
+export function rowPurchaseDate(row: StatementRow): string {
+  return row.valueDate === null ? row.txnDate : minDate(row.valueDate, row.txnDate);
+}
+
+export function rowMeta(row: StatementRow, merchant: string | null, confidence: number): DraftMeta {
+  return {
+    state: 'confirmed',
+    source: 'statement',
+    purchaseDate: rowPurchaseDate(row),
+    postedDate: row.txnDate,
+    description: cleanDescription(row.description),
+    merchant,
+    confidence,
+  };
+}
+
+export function leg(state: RowState, row: StatementRow): MoneyLeg {
+  return { place: byId(state.input.place.id), statementRowSeq: row.seq };
+}
+
+export function facts(state: RowState, row: StatementRow, merchant: string | null): MovementFacts {
+  const name = merchant ?? (stripVolatile(row.description) || normalizePattern(row.description));
+  return {
+    amount: { minor: Math.abs(row.amount), currency: state.input.place.currency },
+    direction: row.amount < 0 ? 'out' : 'in',
+    date: rowPurchaseDate(row),
+    counterparty: name.length > 0 ? name : null,
+    preposition: merchant === null ? 'to' : 'at',
+    placeName: state.input.place.name,
+  };
+}
+
+export function push(state: RowState, txn: PlannedTxn): TxnRef {
+  state.created.push(txn);
+  state.counts.created += 1;
+  state.counts.questionsRaised += txn.questions.length;
+  return { kind: 'new', index: state.created.length - 1 };
+}
+
+export function plain(draft: TxnDraft, row: StatementRow, extra: Partial<PlannedTxn> = {}): PlannedTxn {
+  return { draft, rowSeq: row.seq, questions: [], appliedRuleIds: [], templateId: null, ...extra };
+}
+
+export function simple(
+  state: RowState,
+  row: StatementRow,
+  opts: { kind: TxnKind; counter: Counter; merchant: string | null; confidence: number },
+): TxnDraft {
+  return movement({
+    meta: rowMeta(row, opts.merchant, opts.confidence),
+    kind: opts.kind,
+    leg: leg(state, row),
+    signedAmount: row.amount,
+    currency: state.input.place.currency,
+    counter: opts.counter,
+  });
+}
+
+export function classifySubject(
+  state: RowState,
+  row: StatementRow,
+  merchant: string | null,
+): ClassifySubject {
+  return {
+    accountId: state.input.place.id,
+    direction: row.amount < 0 ? ('debit' as const) : ('credit' as const),
+    amountMinor: Math.abs(row.amount),
+    merchant,
+    description: row.description,
+  };
+}
+
+export function walletPlace(state: RowState, wallet: string): PlaceRef {
+  const id = state.input.wallets.get(textKey(wallet));
+  if (id === undefined) throw new Error(`wallet place for ${wallet} was not resolved`);
+  return byId(id);
+}
