@@ -59,21 +59,12 @@ export interface DbOptions {
   max?: number;
 }
 
-/**
- * bigint (int8: every money column, audit ids, sums) as a JS number. All money stays within
- * Number.MAX_SAFE_INTEGER (core/money.ts assertSafe); a value beyond it fails loudly here instead
- * of being rounded. (postgres.BigInt would return JS BigInt, which money.ts and JSON reject.)
- */
-const SAFE_BIGINT = {
-  to: 20,
-  from: [20],
-  parse: (raw: string): number => {
-    const n = Number(raw);
-    if (!Number.isSafeInteger(n)) throw new RangeError(`bigint ${raw} exceeds Number.MAX_SAFE_INTEGER`);
-    return n;
-  },
-  serialize: (value: number | bigint): string => value.toString(),
-};
+/** int8 text → safe integer. Exported for tests. */
+export function parseInt8(text: string): number {
+  const n = Number(text);
+  if (!Number.isSafeInteger(n)) throw new RangeError(`int8 value ${text} is outside the safe integer range`);
+  return n;
+}
 
 export function createDb(url: string, opts: DbOptions = {}): Sql {
   return postgres(url, {
@@ -81,7 +72,13 @@ export function createDb(url: string, opts: DbOptions = {}): Sql {
     max: opts.max ?? 3,
     idle_timeout: 20,
     connect_timeout: 10,
-    types: { bigint: SAFE_BIGINT },
+    types: {
+      // int8 → JS number, refusing anything beyond Number.MAX_SAFE_INTEGER (a lost cent is worse
+      // than an error). numeric (e.g. sum(bigint)) still arrives as a string: cast it `::bigint`.
+      int8: { to: 20, from: [20], serialize: String, parse: parseInt8 },
+      // date → 'YYYY-MM-DD' string, never a JS Date (no time-zone shifts on calendar dates).
+      date: { to: 1082, from: [1082], serialize: (x: string) => x, parse: (x: string) => x },
+    },
     transform: { undefined: null },
   });
 }
