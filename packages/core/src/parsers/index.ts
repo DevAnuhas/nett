@@ -3,9 +3,12 @@
  * and one line in PARSERS. Owner: parsers builder. Contract: docs/ARCHITECTURE.md §4.
  */
 import type { BankParser, ParsedSms, SmsInput } from '../types.ts';
+import { combank } from './banks/combank/index.ts';
+import { sampath } from './banks/sampath/index.ts';
+import { isOtp } from './otp.ts';
 
 /** Registered plug-ins. Order matters only for statement sniffing (first match wins). */
-export const PARSERS: readonly BankParser[] = [];
+export const PARSERS: readonly BankParser[] = [combank, sampath];
 
 export function getParser(bankCode: string): BankParser | null {
   return PARSERS.find((p) => p.bankCode === bankCode) ?? null;
@@ -23,11 +26,10 @@ export function parserForSender(sender: string): BankParser | null {
 
 /**
  * True for one-time-password messages. Checked on the phone (Shortcut) AND on the server before
- * anything is stored. Must err on the side of dropping.
+ * anything is stored. Must err on the side of dropping. Implementation and the single documented
+ * exception (Sampath's "Do not Share OTP" footer on debit alerts) live in ./otp.ts.
  */
-export function isOtp(text: string): boolean {
-  return /\bOTP\b|one[\s-]*time[\s-]*pass(?:word|code)|verification code|\bpasscode\b/iu.test(text);
-}
+export { isOtp } from './otp.ts';
 
 /** Routes an SMS to its bank's parser by sender. OTPs short-circuit before any parsing. */
 export function parseSms(input: SmsInput): { bankCode: string | null; parsed: ParsedSms } {

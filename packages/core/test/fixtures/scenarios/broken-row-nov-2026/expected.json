@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "scenario": "broken-row-nov-2026",
+  "description": "The ComBank November statement of two-bank-nov-2026 with exactly one printed running balance 50.00 higher than it should be. Importing it must be held (self_check_failed) and nothing applied.",
+  "generatedBy": "scripts/gen-scenarios.ts",
+  "timeZone": "Asia/Colombo",
+  "currency": "LKR",
+  "accounts": {
+    "combank": {
+      "bankCode": "combank",
+      "name": "ComBank savings",
+      "accountNumber": "8000000001",
+      "cardLast4": "1234",
+      "currency": "LKR",
+      "smsSender": "COMBANK"
+    },
+    "sampath": {
+      "bankCode": "sampath",
+      "name": "Sampath savings",
+      "accountNumber": "100000000001",
+      "accountSuffix": "0001",
+      "currency": "LKR",
+      "smsSender": "SAMPATHTXN"
+    }
+  },
+  "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"],
+  "continuesFrom": [],
+  "replay": [
+    {
+      "statement": "combank.csv"
+    }
+  ],
+  "statements": [
+    {
+      "file": "combank.csv",
+      "bank": "combank",
+      "format": "combank-csv-v1",
+      "account": {
+        "kind": "account_number",
+        "value": "8000000001"
+      },
+      "periodStart": "2026-11-03",
+      "periodEnd": "2026-11-30",
+      "openingMinor": 9205000,
+      "closingMinor": 24138768,
+      "openingDerived": false,
+      "rowCount": 22,
+      "selfCheck": {
+        "ok": false,
+        "seq": 6,
+        "txnDate": "2026-11-10",
+        "description": "IB CEFT CHGS 100000000001",
+        "expectedMinor": 2348875,
+        "printedMinor": 2353875,
+        "differenceMinor": 5000
+      }
+    }
+  ],
+  "sms": null,
+  "smsMatches": [],
+  "missedSms": [],
+  "fees": {
+    "rows": [],
+    "totals": {
+      "combank.csv": {
+        "count": 0,
+        "totalMinor": 0
+      }
+    },
+    "folded": []
+  },
+  "atmWithdrawals": [],
+  "ownTransfers": [],
+  "fx": [],
+  "refunds": [],
+  "neverPosted": [],
+  "pendingAtEnd": [],
+  "cancelled": [],
+  "declinedThenRetried": [],
+  "heldImports": [
+    {
+      "file": "combank.csv",
+      "after": [],
+      "reason": "self_check_failed",
+      "differenceMinor": 5000,
+      "row": {
+        "seq": 6,
+        "txnDate": "2026-11-10",
+        "description": "IB CEFT CHGS 100000000001",
+        "expectedMinor": 2348875,
+        "printedMinor": 2353875
+      }
+    }
+  ],
+  "questions": [],
+  "questionsWithEarlierAnswers": null,
+  "peopleBalances": {
+    "afterAnswers": {
+      "Ama Perera": 0,
+      "Kamal Silva": 0,
+      "Nimal Fernando": 0
+    },
+    "explanation": ["Nothing in this scenario touches people (its import is held)."]
+  }
+}
