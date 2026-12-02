@@ -28,7 +28,7 @@ Three months of everyday life for the demo workspace: groceries, eating out, rid
 - SMS matched by statement rows: 119; statement purchases with no SMS: 13.
 - Own transfers: 3; FX purchases: 6; refunds: 0.
 - Never posted: 0; cancelled: 0; declined then retried: 0; pending at the end: 0.
-- Questions on a ledger with no rules: 134 (categorize 118, transfer_or_spend 16).
+- Questions on a ledger with no rules: 135 (categorize 118, transfer_or_spend 13, person_overpaid 4).
 - People after the assumed answers (positive = they owe me): Ama Perera Rs 1,000.00, Kamal Silva Rs 0.00, Nimal Fernando Rs 3,000.00.
 
 ## Notes
