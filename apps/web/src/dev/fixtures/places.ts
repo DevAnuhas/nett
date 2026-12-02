@@ -25,7 +25,7 @@ export const accounts: AccountSummary[] = [
     kind: 'bank',
     name: 'ComBank Everyday',
     bankCode: 'combank',
-    numberMasked: '••0001',
+    numberMasked: '••4417',
     balances: [lkr('42,180.50')],
     verification: {
       verifiedAsOf: '2026-11-30',
@@ -39,7 +39,7 @@ export const accounts: AccountSummary[] = [
     kind: 'bank',
     name: 'Sampath Savings',
     bankCode: 'sampath',
-    numberMasked: '••0001',
+    numberMasked: '••0932',
     balances: [lkr('99,850.00')],
     verification: {
       verifiedAsOf: '2026-11-30',
@@ -93,6 +93,16 @@ export const pickerData: PickerData = {
     { id: ACCOUNT_IDS.combank, name: 'ComBank Everyday' },
     { id: ACCOUNT_IDS.sampath, name: 'Sampath Savings' },
     { id: ACCOUNT_IDS.card, name: 'ComBank Credit Card' },
-    { id: ACCOUNT_IDS.cash, name: 'Cash' },
+    { id: ACCOUNT_IDS.cash, name: 'Cash', systemRole: 'cash_wallet' },
   ],
 };
+
+/** A statement-backed bank account to copy in fixture mutations. */
+export const sampleBankAccount: AccountSummary = account({
+  id: ACCOUNT_IDS.combank,
+  kind: 'bank',
+  name: 'ComBank Everyday',
+  bankCode: 'combank',
+  numberMasked: '••4417',
+  balances: [lkr('0.00')],
+});

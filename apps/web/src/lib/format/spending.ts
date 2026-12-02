@@ -7,10 +7,8 @@ export interface SpendingRow {
   label: string;
   total: Money;
   count: number;
-  /** 0-100: bar length. Share of the cap when there is one, else of the largest category. */
-  fill: number;
-  cap: Money | null;
-  over: boolean;
+  /** Only categories with a cap get a bar: how much of the cap is used (0-100, clamped). */
+  cap: { limit: Money; fill: number; over: boolean } | null;
 }
 
 export interface SpendingSummary {
@@ -28,20 +26,16 @@ export function spendingSummary(report: SpendingReport, limit = 4): SpendingSumm
   const groups = report.groups
     .filter((g) => g.total.minor > 0)
     .toSorted((a, b) => b.total.minor - a.total.minor);
-  const largest = groups[0]?.total.minor ?? 0;
   const rows = groups.slice(0, limit).map((g): SpendingRow => {
-    const capped = g.cap !== null && g.cap.minor > 0;
-    const usedPercent =
-      capped && g.cap !== null ? percent(g.total.minor, g.cap.minor) : percent(g.total.minor, largest);
-    return {
-      key: g.key,
-      label: g.label,
-      total: g.total,
-      count: g.count,
-      fill: Math.min(100, usedPercent),
-      cap: capped ? g.cap : null,
-      over: capped && g.cap !== null && g.total.minor > g.cap.minor,
-    };
+    const cap =
+      g.cap === null || g.cap.minor <= 0
+        ? null
+        : {
+            limit: g.cap,
+            fill: Math.min(100, percent(g.total.minor, g.cap.minor)),
+            over: g.total.minor > g.cap.minor,
+          };
+    return { key: g.key, label: g.label, total: g.total, count: g.count, cap };
   });
   return { rows, more: Math.max(0, groups.length - rows.length) };
 }

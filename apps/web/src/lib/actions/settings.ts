@@ -1,0 +1,172 @@
+'use server';
+/** Profile, device tokens, agent tokens, OAuth grants. Secrets are returned once and never logged. */
+import { refresh } from 'next/cache';
+import { z } from 'zod';
+import { access } from '@nett/server';
+import type {
+  AgentTokenView,
+  CreatedSecret,
+  DeviceView,
+  OAuthGrantView,
+  ProfileView,
+} from '@nett/server/contracts.ts';
+import { mutate } from '@/lib/data/mutate';
+import type { ActionResult } from '@/lib/data/result';
+import { uiError } from '@/lib/ui-error';
+
+const ID = z.uuid();
+const NAME = z.string().trim().min(1).max(60);
+
+const PROFILE = z.object({
+  displayName: z.string().trim().max(80).nullable().optional(),
+  timeZone: z.string().min(1).max(64).optional(),
+  pushThresholdMajor: z.number().int().min(0).max(100_000_000).optional(),
+  digestHour: z.number().int().min(0).max(23).optional(),
+  cashCheckWeekday: z.number().int().min(0).max(6).optional(),
+  onboarding: z
+    .object({
+      accountsDone: z.boolean().optional(),
+      shortcutDone: z.boolean().optional(),
+      firstImportDone: z.boolean().optional(),
+      agentDone: z.boolean().optional(),
+      dismissed: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+export async function updateProfileAction(input: unknown): Promise<ActionResult<ProfileView>> {
+  const parsed = PROFILE.safeParse(input);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'update_profile',
+    real: async (ctx) => access.updateProfile(ctx, parsed.data),
+    fixture: async () => {
+      const f = await import('@/dev/fixtures');
+      return {
+        ...f.profile,
+        ...parsed.data,
+        onboarding: { ...f.profile.onboarding, ...parsed.data.onboarding },
+      };
+    },
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function createDeviceAction(name: unknown): Promise<ActionResult<CreatedSecret<DeviceView>>> {
+  const parsed = NAME.safeParse(name);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'create_device',
+    real: async (ctx) => access.createDevice(ctx, parsed.data),
+    fixture: async () => {
+      const f = await import('@/dev/fixtures');
+      return {
+        item: {
+          ...f.sampleDevice,
+          id: crypto.randomUUID(),
+          name: parsed.data,
+          lastUsedAt: null,
+          smsCount: 0,
+        },
+        token: f.FIXTURE_DEVICE_TOKEN,
+      };
+    },
+    target: (r) => ({ type: 'device', id: r.item.id }),
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function revokeDeviceAction(id: unknown): Promise<ActionResult<null>> {
+  const parsed = ID.safeParse(id);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'revoke_device',
+    real: async (ctx) => {
+      await access.revokeDevice(ctx, parsed.data);
+      return null;
+    },
+    fixture: () => null,
+    target: () => ({ type: 'device', id: parsed.data }),
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+const AGENT_TOKEN = z.object({ name: NAME, scope: z.enum(['read', 'read_write']) });
+
+export async function createAgentTokenAction(
+  input: unknown,
+): Promise<ActionResult<CreatedSecret<AgentTokenView>>> {
+  const parsed = AGENT_TOKEN.safeParse(input);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'create_agent_token',
+    real: async (ctx) => access.createAgentToken(ctx, { ...parsed.data, expiresInDays: null }),
+    fixture: async () => {
+      const f = await import('@/dev/fixtures');
+      return {
+        item: { ...f.sampleAgentToken, id: crypto.randomUUID(), ...parsed.data, lastUsedAt: null },
+        token: f.FIXTURE_AGENT_TOKEN,
+      };
+    },
+    target: (r) => ({ type: 'agent_token', id: r.item.id }),
+    detail: { scope: parsed.data.scope },
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function revokeAgentTokenAction(id: unknown): Promise<ActionResult<null>> {
+  const parsed = ID.safeParse(id);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'revoke_agent_token',
+    real: async (ctx) => {
+      await access.revokeAgentToken(ctx, parsed.data);
+      return null;
+    },
+    fixture: () => null,
+    target: () => ({ type: 'agent_token', id: parsed.data }),
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function revokeGrantAction(id: unknown): Promise<ActionResult<null>> {
+  const parsed = ID.safeParse(id);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'revoke_oauth_grant',
+    real: async (ctx) => {
+      await access.revokeOAuthGrant(ctx, parsed.data);
+      return null;
+    },
+    fixture: () => null,
+    target: () => ({ type: 'oauth_grant', id: parsed.data }),
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+const GRANT = z.object({
+  clientId: z.string().min(1).max(100),
+  clientName: z.string().max(200).nullable(),
+  scope: z.enum(['read', 'read_write']),
+});
+
+/** Records which Nett scope an OAuth client gets, before the consent is approved at Supabase. */
+export async function recordGrantAction(input: unknown): Promise<ActionResult<OAuthGrantView>> {
+  const parsed = GRANT.safeParse(input);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  return mutate({
+    action: 'oauth_consent',
+    real: async (ctx) => access.upsertOAuthGrant(ctx, parsed.data),
+    fixture: async () => {
+      const f = await import('@/dev/fixtures');
+      return { ...f.sampleGrant, ...parsed.data };
+    },
+    detail: { scope: parsed.data.scope },
+  });
+}
