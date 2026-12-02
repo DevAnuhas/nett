@@ -1,0 +1,52 @@
+/**
+ * Shared helpers for tests that hit the local Supabase Postgres (bun run db:start).
+ * Hygiene contract (AGENTS.md): every file creates its own users with createTestUser() and
+ * deletes them in afterAll via deleteTestUsers(). Never truncate tables; never rely on rows
+ * another file created; never keep module-level mutable state.
+ */
+import { createDb, withUser } from '../../src/db.ts';
+import type { Actor, Ctx, Sql } from '../../src/db.ts';
+
+export const TEST_DATABASE_URL =
+  process.env.NETT_TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+
+let sqlSingleton: Sql | null = null;
+/** One pool per worker (isolate: false shares it across files). Closed by the setup file. */
+export function testSql(): Sql {
+  sqlSingleton ??= createDb(TEST_DATABASE_URL, { max: 4 });
+  return sqlSingleton;
+}
+export async function closeTestSql(): Promise<void> {
+  if (sqlSingleton) await sqlSingleton.end({ timeout: 5 });
+  sqlSingleton = null;
+}
+
+export interface TestUser {
+  userId: string;
+  email: string;
+}
+
+/** Inserts an auth user directly (the bootstrap trigger creates profile + system places). */
+export async function createTestUser(label = 'user'): Promise<TestUser> {
+  const userId = crypto.randomUUID();
+  const email = `${label}-${userId.slice(0, 8)}@nett.test`;
+  await testSql()`
+    insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+    values (${userId}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', ${email}, '{}', '{}', now(), now())`;
+  return { userId, email };
+}
+
+export async function deleteTestUsers(...users: TestUser[]): Promise<void> {
+  if (users.length === 0) return;
+  await testSql()`delete from auth.users where id = any(${users.map((u) => u.userId)}::uuid[])`;
+}
+
+/** Runs fn as the user through the real withUser path (RLS applies). */
+export async function asUser<T>(
+  user: TestUser,
+  fn: (ctx: Ctx) => Promise<T>,
+  opts: { actor?: Partial<Actor>; now?: Date; readOnly?: boolean } = {},
+): Promise<T> {
+  const actor: Actor = { type: 'web', userId: user.userId, ...opts.actor };
+  return withUser(testSql(), actor, fn, { now: opts.now, readOnly: opts.readOnly });
+}

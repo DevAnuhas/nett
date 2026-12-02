@@ -1,0 +1,20 @@
+{
+  "imports": {
+    "@nett/core": "../../packages/core/src/index.ts",
+    "@nett/core/": "../../packages/core/src/",
+    "@nett/server": "../../packages/server/src/index.ts",
+    "@nett/server/": "../../packages/server/src/",
+    "@nett/mcp": "../../packages/mcp/src/index.ts",
+    "@nett/mcp/": "../../packages/mcp/src/",
+    "postgres": "npm:postgres@4.2.0",
+    "zod": "npm:zod@4.6.7",
+    "jose": "npm:jose@6.2.19",
+    "@modelcontextprotocol/server": "npm:@modelcontextprotocol/server@2.4.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
+  },
+  "compilerOptions": {
+    "lib": ["deno.ns", "deno.unstable", "dom", "dom.iterable", "esnext"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true
+  }
+}

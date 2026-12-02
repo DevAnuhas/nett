@@ -1,0 +1,51 @@
+/**
+ * Bank parser plug-in registry. Adding a bank = adding `banks/<code>/` (parser + fixtures + tests)
+ * and one line in PARSERS. Owner: parsers builder. Contract: docs/ARCHITECTURE.md §4.
+ */
+import type { BankParser, ParsedSms, SmsInput } from '../types.ts';
+
+/** Registered plug-ins. Order matters only for statement sniffing (first match wins). */
+export const PARSERS: readonly BankParser[] = [];
+
+export function getParser(bankCode: string): BankParser | null {
+  return PARSERS.find((p) => p.bankCode === bankCode) ?? null;
+}
+
+/** Every sender id any registered bank uses (Shortcut filter suggestions + server allow-list). */
+export function knownSenders(): string[] {
+  return PARSERS.flatMap((p) => [...p.smsSenders]);
+}
+
+export function parserForSender(sender: string): BankParser | null {
+  const s = sender.trim().toUpperCase();
+  return PARSERS.find((p) => p.smsSenders.some((x) => x.toUpperCase() === s)) ?? null;
+}
+
+/**
+ * True for one-time-password messages. Checked on the phone (Shortcut) AND on the server before
+ * anything is stored. Must err on the side of dropping.
+ */
+export function isOtp(text: string): boolean {
+  return /\bOTP\b|one[\s-]*time[\s-]*pass(?:word|code)|verification code|\bpasscode\b/iu.test(text);
+}
+
+/** Routes an SMS to its bank's parser by sender. OTPs short-circuit before any parsing. */
+export function parseSms(input: SmsInput): { bankCode: string | null; parsed: ParsedSms } {
+  if (isOtp(input.text)) return { bankCode: null, parsed: { type: 'otp' } };
+  const parser = parserForSender(input.sender);
+  if (!parser) return { bankCode: null, parsed: { type: 'unrecognised' } };
+  return { bankCode: parser.bankCode, parsed: parser.parseSms(input) };
+}
+
+/** Finds the plug-in that recognises a statement file. */
+export function detectStatementParser(fileName: string, bytes: Uint8Array): BankParser | null {
+  return PARSERS.find((p) => p.sniffStatement(fileName, bytes)) ?? null;
+}
+
+/**
+ * Normalised merchant key: upper-case, collapsed spaces, trailing country code / city / terminal
+ * id / reference removed, card-scheme noise stripped. Used for matching and rules.
+ * e.g. 'SAMPLE CAFE COLOMBO 05 LK' -> 'SAMPLE CAFE', 'EXAMPLEHOST.COM* AB12CD +100****0000 US' -> 'EXAMPLEHOST.COM'
+ * Implemented by the parsers builder; must be shared by all banks.
+ */
+export { normalizeMerchant } from './merchant.ts';

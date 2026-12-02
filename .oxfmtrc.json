@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 110,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "semi": true,
+  "ignorePatterns": [
+    "supabase/functions/_types/**",
+    "docs/bank-formats.md",
+    "apps/web/next-env.d.ts",
+    "*.lock"
+  ]
+}

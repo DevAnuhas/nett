@@ -1,0 +1,37 @@
+# deps / builds
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+.vercel/
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/functions/.env
+
+# test artefacts
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+
+# os / editor
+.DS_Store
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
+supabase/signing_keys.json
+supabase/functions/_types/deno.d.ts

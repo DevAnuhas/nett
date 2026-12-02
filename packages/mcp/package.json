@@ -1,0 +1,17 @@
+{
+  "name": "@nett/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@nett/core": "workspace:*",
+    "@nett/server": "workspace:*",
+    "jose": "6.2.19",
+    "zod": "4.6.7"
+  }
+}

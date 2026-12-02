@@ -1,0 +1,19 @@
+#!/bin/sh
+# Pre-push gate (budget: under 9 s). Format + lint on changed files, typecheck the repo.
+# Installed by `bun install` (prepare script sets core.hooksPath). Bypass only with intent: --no-verify.
+set -eu
+base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+changed=$(git diff --name-only --diff-filter=ACMR "$base" HEAD; git diff --name-only --diff-filter=ACMR)
+fmt=$(printf '%s\n' "$changed" | grep -E '\.(ts|tsx|js|mjs|cjs|json|jsonc|css|md|yml|yaml)$' | sort -u || true)
+lint=$(printf '%s\n' "$changed" | grep -E '\.(ts|tsx|js|mjs)$' | sort -u || true)
+start=$(date +%s)
+if [ -n "$fmt" ]; then
+  # shellcheck disable=SC2086
+  bunx oxfmt --check --no-error-on-unmatched-pattern $fmt
+fi
+if [ -n "$lint" ]; then
+  # shellcheck disable=SC2086
+  bunx oxlint --type-aware --deny-warnings $lint
+fi
+bun run --silent typecheck
+echo "pre-push: ok in $(( $(date +%s) - start ))s"
