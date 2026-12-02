@@ -1,0 +1,89 @@
+# Decisions log
+
+Engineering and design calls, newest last. Each: what, why, what it costs. Change a decision by adding a new entry that supersedes it.
+
+## D-001 Supabase in Mumbai (ap-south-1)
+
+Closest Supabase region to Sri Lanka (~30–60 ms vs ~150 ms for Sydney). The owner created project `qvyiwmqswyertmqhqugc` there and deleted an empty Sydney project. Vercel functions pinned to `bom1` next to it.
+
+## D-002 Tables in a private `nett` schema; all access through `withUser`
+
+Supabase exposes `public` through PostgREST to anyone holding a user JWT. Keeping tables out of exposed schemas means the only path to data is Nett's server code, so DB-level rules (immutable statement rows, append-only originals) cannot be sidestepped through the REST API. Server code runs every request in a transaction with `set local role authenticated` + `request.jwt.claims`, so RLS applies identically to web sessions, device tokens, agent tokens, OAuth clients and cron jobs. Cost: no supabase-js table queries from the browser (we don't want them anyway); realtime on these tables is not used (polling where needed).
+
+## D-003 Composite (owner_id, id) foreign keys
+
+Postgres FK checks bypass RLS. A plain FK would let user B insert a ledger line pointing at user A's account and corrupt A's balance. Composite FKs make cross-owner references impossible at the schema level. Verified in the smoke test.
+
+## D-004 Double-entry invariants enforced by deferred constraint triggers
+
+"Lines sum to zero per currency" and "≥ 2 lines" are checked at commit, so use-cases can write lines in any order. Statement-backed lines are immutable by trigger. These guards bind the `authenticated` role only, so account-deletion cascades and admin maintenance (as `postgres`) still work.
+
+## D-005 Line clear state + checkpoints instead of "balance from checkpoint"
+
+Every bank/card line is `pending`, `cleared` (by a statement row) or `opening` (folded into the first statement's opening). Current balance is the plain sum of lines (the brief's invariant). The reconciliation check is "Σ cleared+opening lines = statement closing", which also makes pending SMS estimates that post after the period end roll forward naturally. The first import creates an opening-balance plug that absorbs pre-period estimates without deleting their spending history.
+
+## D-006 Estimate states: added `void`
+
+The brief lists `estimated | confirmed | needs_review`. Cancelled authorisations and never-posted estimates need a fourth state that keeps history but leaves balances. `void` requires a `void_reason`; statement-backed transactions can never be voided.
+
+## D-007 Clearing places for unknowns
+
+`in_transit`, `unassigned_payment`, `unidentified`, `fx_clearing` and the `uncategorised` category keep every transaction balanced while a question is open. A clearing place with a non-zero balance is a to-do list, not a fudge: each open line has a question.
+
+## D-008 Matching window and tolerances
+
+Statement row matches an estimate on the same place with the same signed amount when `txnDate ∈ [P−1, P+6]` (brief) or the effective date falls in that window. FX estimates match within ±5 % plus merchant similarity, and the statement amount replaces the estimate. Own transfers pair within ±3 days. Default FX rate 346 LKR/USD (observed effective rate incl. card markup), replaced by rates learned from statements.
+
+## D-009 Server use-cases run in Node and Deno from one source
+
+`packages/*` are plain TypeScript with `.ts` import extensions and no `node:*` imports, consumed by Next.js (`transpilePackages`) and by Edge Functions (deno.json import map, deployed with `--use-api` so imports outside `supabase/` bundle). One implementation of every use-case; the brief's Edge Functions for ingest and MCP are kept.
+
+## D-010 postgres.js (direct SQL) over supabase-js for data
+
+Needed for D-002 (role + claims per transaction), gives real multi-statement transactions for imports, and runs in both runtimes. supabase-js is still used for Auth (sessions, passkeys, OAuth consent) and Storage.
+
+## D-011 Toolchain: bun, TypeScript 7, oxlint, oxfmt (owner request + CI rules)
+
+- **bun** for install and scripts (workspaces, isolated installs). pnpm removed.
+- **Typecheck**: `bun check` is the default (`bun run typecheck`, ~0.2 s for packages after typegen). TypeScript 7.0.2 (`bun run typecheck:tsc`, ~0.7 s) is kept as the cross-check and is what editors and oxlint's type-aware rules use. Measured on the initial repo; both report the same errors.
+- **Next.js build skips its own type check** only if it cannot run on TS 7 (to be measured when the app builds); type safety is owned by the typecheck job either way.
+- **Edge functions** are checked with `deno check` (runtime truth); `deno types` output is generated, not committed.
+
+## D-012 Lint: every oxlint category on; exceptions with reasons
+
+All categories (correctness, suspicious, perf, pedantic, style, restriction) and plugins (typescript, unicorn, oxc, import, react, react-perf, jsx-a11y, nextjs, vitest, promise, node) are on, type-aware. Turned off or tuned, and why:
+
+- Mutually exclusive pairs: `import/no-named-export` vs `no-default-export`/`prefer-default-export`; `promise-function-async` vs `require-await` (kept `promise-function-async`: it prevents functions that sometimes throw synchronously and sometimes reject, which matters in server code; `require-await` only flags a needless `async`); `consistent-type-specifier-style` vs `no-duplicate-imports` (tuned with `allowSeparateTypeImports`).
+- Bans on modern syntax meant for old runtimes: `oxc/no-async-await`, `no-optional-chaining`, `no-rest-spread-properties`.
+- Conventions that fight the domain: `no-magic-numbers` (money and date code is full of documented constants), `unicorn/no-null` (DB and contracts use `null` deliberately), `no-ternary`, `no-undefined`, `id-length`, `func-style`, `sort-keys`/`sort-imports`/`one-var` (ordering is logical, formatting is oxfmt's job), comment-style rules, `no-continue`, `max-statements`.
+- Weaker-than-ours assertions: `vitest/prefer-to-be-truthy`/`falsy` (`toBe(true)` is exact), `vitest/no-hooks` (per-file cleanup hooks are mandatory under `isolate: false`).
+- Noise without signal here: `prefer-readonly-parameter-types`, `explicit-member-accessibility`, `explicit-function-return-type` (module boundaries are still typed via `explicit-module-boundary-types` outside the web app), react `jsx-no-literals`/`jsx-max-depth`/`forbid-component-props`/`only-export-components` (Next exports metadata from pages), vitest padding/style rules.
+- Tuned: `curly` multi-line, `max-params` 4, `max-lines` 600, `max-lines-per-function` 150, `new-cap` without `capIsNew` (font loaders, zod), `no-process-env` allowed only in tests, scripts, configs and the single `apps/web/src/env.ts`.
+
+## D-013 Tests: `isolate: false`, random order, per-file cleanup
+
+Vitest projects share modules across files and shuffle files and tests. Each DB test file creates its own users and deletes them in `afterAll`; nothing truncates tables. See AGENTS.md.
+
+## D-014 Web push via VAPID from Next.js (Node `web-push`)
+
+Instant push needs a reliable library; `web-push` on Node is battle-tested and Deno compatibility is uncertain. Use-cases write an outbox row; a Next.js route dispatches. pg_net triggers dispatch for urgent rows; pg_cron sweeps every 5 minutes.
+
+## D-015 MCP auth: Supabase OAuth 2.1 server + Nett PATs
+
+Supabase Auth's OAuth 2.1 server (beta, free) handles dynamic client registration and PKCE for third-party agents; Nett hosts the consent page and stores a per-client scope grant (`oauth_grants`), because Supabase OAuth scopes are identity scopes, not Nett permissions. Headless agents use Nett personal access tokens (sha256-stored, read or read+write, revocable, last used). Read-scoped calls run in read-only transactions.
+
+## D-016 Passkeys: Supabase native (experimental)
+
+Supabase Auth ships passkeys (beta since May 2026; supabase-js ≥ 2.105 with `auth.experimental.passkey`). Users sign in by magic link first, then register a passkey in Settings; afterwards "Sign in with passkey" works without email. RP ID = the production host. Risk: experimental API; isolated behind one module in the web app.
+
+## D-017 Email: Supabase default mailer for now
+
+The default mailer only delivers to members of the owner's Supabase org (~2/hour). Enough for the owner and for tests (which create sessions via the admin API). Other users need custom SMTP (open item for the owner).
+
+## D-018 MMF prices: manual or set by the user's agent
+
+No free API publishes Sri Lankan unit-trust prices. Prices come from the user (Plan screen) or their agent (`set_plan holding_price`, source `agent`), which can fetch them from the fund's site. Stale after 7 days → flagged.
+
+## D-019 CI shape (greenfield adaptation of the CI rules)
+
+No run history exists to audit yet, so budgets are designed in from day one and measured on the first real runs. Jobs run in parallel: format+lint, typecheck, unit tests, DB tests (Postgres-only service container), build. Selection (`--affected`) is deferred while the full suite fits the 2-minute budget; full suite on every PR. Items needing the owner's accounts or plan (Blacksmith runners, merge queue/rulesets) are listed for the owner with costs instead of being assumed.

@@ -1,0 +1,17 @@
+{
+  "//": "Editor/lint view of the Deno edge functions. Deno itself resolves via deno.json; `deno check` is the runtime truth.",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "paths": {
+      "@nett/core": ["../../packages/core/src/index.ts"],
+      "@nett/core/*": ["../../packages/core/src/*"],
+      "@nett/server": ["../../packages/server/src/index.ts"],
+      "@nett/server/*": ["../../packages/server/src/*"],
+      "@nett/mcp": ["../../packages/mcp/src/index.ts"],
+      "@nett/mcp/*": ["../../packages/mcp/src/*"]
+    }
+  },
+  "include": ["**/*.ts"]
+}

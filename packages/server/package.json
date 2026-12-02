@@ -1,0 +1,15 @@
+{
+  "name": "@nett/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@nett/core": "workspace:*",
+    "postgres": "4.2.0",
+    "zod": "4.6.7"
+  }
+}

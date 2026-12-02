@@ -1,0 +1,191 @@
+/**
+ * The only way server code touches user data.
+ *
+ * Every request (web session, device token, agent token, OAuth client, cron job) runs inside
+ * `withUser`, which opens a transaction and executes
+ *     set local role authenticated;
+ *     set_config('request.jwt.claims', {"sub": <userId>, "role": "authenticated"}, true)
+ * so Postgres RLS (owner_id = auth.uid()) applies to every statement. A read-scoped actor
+ * additionally gets `set transaction read only`, so a write attempt fails in the database even
+ * if application code has a bug.
+ *
+ * The raw connection (postgres role) is never handed to use-cases. Only db-system.ts uses it,
+ * for token resolution and job enumeration.
+ *
+ * Runs in Node (Next.js on Vercel, via the Supavisor transaction pooler) and Deno (Edge
+ * Functions, via SUPABASE_DB_URL).
+ */
+import postgres from 'postgres';
+import type { ActorType, TokenScope } from '@nett/core/types.ts';
+import { NettError } from './errors.ts';
+
+export type Sql = postgres.Sql;
+export type TxSql = postgres.TransactionSql;
+
+export interface Actor {
+  type: ActorType;
+  userId: string;
+  /** device id / agent token id / OAuth client id / web session id / job name */
+  id?: string;
+  /** device name / token name / client name, for the audit log */
+  label?: string;
+  /** Agents only. 'read' forces read-only transactions. */
+  scope?: TokenScope;
+}
+
+/** Stores originals (statement files, photos) in the private 'originals' bucket. */
+export interface BlobStore {
+  put: (path: string, bytes: Uint8Array, contentType: string) => Promise<void>;
+  /** Short-lived signed URL for the owner to view an original. */
+  signedUrl: (path: string, expiresInSeconds: number) => Promise<string>;
+}
+
+export interface Ctx {
+  readonly tx: TxSql;
+  readonly actor: Actor;
+  readonly userId: string;
+  /** Request clock. Injected so tests are deterministic. */
+  readonly now: Date;
+  readonly blobs: BlobStore;
+}
+
+export interface WithUserOptions {
+  readOnly?: boolean;
+  now?: Date;
+}
+
+export interface DbOptions {
+  /** Max pool size. Serverless: keep small. */
+  max?: number;
+}
+
+export function createDb(url: string, opts: DbOptions = {}): Sql {
+  return postgres(url, {
+    prepare: false, // required by the Supavisor transaction pooler
+    max: opts.max ?? 3,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    // bigint columns come back as JS numbers. Safe: all money is checked to stay within
+    // Number.MAX_SAFE_INTEGER (see core/money.ts assertSafe).
+    types: { bigint: postgres.BigInt },
+    transform: { undefined: null },
+  });
+}
+
+let blobStore: BlobStore | null = null;
+/** Each runtime adapter registers its BlobStore once at startup. */
+export function registerBlobStore(store: BlobStore): void {
+  blobStore = store;
+}
+function blobs(): BlobStore {
+  if (!blobStore) throw new Error('BlobStore not registered');
+  return blobStore;
+}
+
+export function isReadOnly(actor: Actor): boolean {
+  return (actor.type === 'agent_token' || actor.type === 'oauth') && actor.scope !== 'read_write';
+}
+
+export async function withUser<T>(
+  sql: Sql,
+  actor: Actor,
+  fn: (ctx: Ctx) => Promise<T>,
+  opts: WithUserOptions = {},
+): Promise<T> {
+  if (!actor.userId || !/^[0-9a-f-]{36}$/iu.test(actor.userId)) throw new Error('withUser: invalid userId');
+  const readOnly = opts.readOnly === true || isReadOnly(actor);
+  const result = await sql.begin(async (tx) => {
+    if (readOnly) await tx.unsafe('set transaction read only');
+    await tx.unsafe('set local role authenticated');
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({
+      sub: actor.userId,
+      role: 'authenticated',
+      nett_actor: actor.type,
+    })}, true)`;
+    return fn({ tx, actor, userId: actor.userId, now: opts.now ?? new Date(), blobs: blobs() });
+  });
+  return result;
+}
+
+export interface AuditEntry {
+  action: string;
+  outcome: 'ok' | 'denied' | 'error';
+  targetType?: string;
+  targetId?: string;
+  /** Never secrets, tokens, SMS bodies or file contents. */
+  detail?: Record<string, unknown>;
+}
+
+/** Writes one audit row in its own transaction (so failures and read-only calls are logged too). */
+export async function audit(sql: Sql, actor: Actor, entry: AuditEntry): Promise<void> {
+  await withUser(
+    sql,
+    actor,
+    async ({ tx }) => {
+      await tx`
+      insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
+      values (${actor.userId}, ${actor.type}, ${actor.id ?? null}, ${actor.label ?? null}, ${entry.action},
+              ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.outcome}, ${tx.json(entry.detail ?? {})})`;
+    },
+    { readOnly: false },
+  );
+}
+
+export interface AuditedCall<T> extends WithUserOptions {
+  /** e.g. 'mcp.get_balances', 'ingest.sms', 'web.answer_question' */
+  action: string;
+  /** Audit target derived from the result, e.g. the created transaction. */
+  target?: (result: T) => { type: string; id: string } | undefined;
+  /** Extra audit detail. Never secrets, tokens, SMS bodies or file contents. */
+  detail?: Record<string, unknown>;
+}
+
+/**
+ * Runs a use-case as the actor and writes an audit row with the outcome (ok / denied / error).
+ * Use for every MCP tool call, every ingest call and every web mutation.
+ */
+export async function audited<T>(
+  sql: Sql,
+  actor: Actor,
+  call: AuditedCall<T>,
+  fn: (ctx: Ctx) => Promise<T>,
+): Promise<T> {
+  try {
+    const result = await withUser(sql, actor, fn, call);
+    const target = call.target?.(result);
+    await audit(sql, actor, {
+      action: call.action,
+      outcome: 'ok',
+      targetType: target?.type,
+      targetId: target?.id,
+      detail: call.detail,
+    });
+    return result;
+  } catch (error) {
+    await audit(sql, actor, {
+      action: call.action,
+      outcome: isPermissionError(error) ? 'denied' : 'error',
+      detail: { ...call.detail, error: errorCode(error) },
+    }).catch(() => null);
+    throw error;
+  }
+}
+
+/** Reads a string property from an unknown thrown value (postgres errors carry `code`). */
+function stringProp(value: unknown, key: string): string | null {
+  if (typeof value !== 'object' || value === null || !(key in value)) return null;
+  const prop: unknown = Reflect.get(value, key);
+  return typeof prop === 'string' ? prop : null;
+}
+
+/** Postgres insufficient_privilege / read_only_sql_transaction, or a NettError permission_denied. */
+export function isPermissionError(error: unknown): boolean {
+  if (error instanceof NettError) return error.code === 'permission_denied';
+  const code = stringProp(error, 'code');
+  return code === '42501' || code === '25006';
+}
+
+function errorCode(error: unknown): string {
+  if (error instanceof NettError) return error.code;
+  return stringProp(error, 'code') ?? (error instanceof Error ? error.name : 'error');
+}
