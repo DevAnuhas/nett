@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getImport, getImportStatus, importStatement } from '../../../src/imports.ts';
-import { useParsersForTests } from '../../../src/engine/parsers.ts';
+import { swapParsersForTests } from '../../../src/engine/parsers.ts';
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { balanceOf, createBank, linesOf, NOW, questionsOf, transactionsOf } from './helpers.ts';
@@ -36,7 +36,7 @@ describe('importStatement', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {
-    restore = useParsersForTests([testBank]);
+    restore = swapParsersForTests([testBank]);
   });
   afterAll(async () => {
     restore();
