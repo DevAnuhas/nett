@@ -157,6 +157,17 @@
       "rules": {
         "import/no-nodejs-modules": "off"
       }
+    },
+    {
+      "files": ["apps/web/src/components/ui/**"],
+      "rules": {
+        "react/jsx-props-no-spreading": "off",
+        "react/no-multi-comp": "off",
+        "import/no-namespace": "off",
+        "import/consistent-type-specifier-style": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "typescript/no-unsafe-type-assertion": "off"
+      }
     }
   ],
   "ignorePatterns": [
