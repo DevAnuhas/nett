@@ -136,7 +136,8 @@
       "rules": {
         "eslint/max-lines-per-function": "off",
         "eslint/max-lines": "off",
-        "typescript/no-non-null-assertion": "off"
+        "typescript/no-non-null-assertion": "off",
+        "eslint/init-declarations": "off"
       }
     },
     {
