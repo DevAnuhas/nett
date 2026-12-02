@@ -26,6 +26,23 @@ const SAMPLES: Sample[] = [
   ),
 ];
 
+/** Every family of one-time code the server drops (packages/core/src/parsers/otp.ts). Synthetic. */
+const ONE_TIME_CODES = [
+  'Your login code: 000000',
+  '000000 is your security code for SAMPLE BANK.',
+  'Use authentication code 000000 to approve the payment.',
+  'Your sign-in code is 000000',
+  'Confirmation code: 000000',
+  'TAN 000000 for your transfer to SAMPLE TRADERS.',
+  'Never share this code: 000000',
+  'Your one time PIN is 000000',
+  'One-time code 000000 for SAMPLE BANK',
+  'Your passcode is 000000',
+  'O.T.P 000000 for login',
+  'OTP000000 is valid for 5 minutes',
+  'Verification code 000000',
+] as const;
+
 describe('the Shortcut OTP pattern (what the iPhone drops before sending)', () => {
   const pattern = shortcutOtpRegExp();
   const otps = SAMPLES.filter((s) => s.otp);
@@ -42,6 +59,11 @@ describe('the Shortcut OTP pattern (what the iPhone drops before sending)', () =
 
   it('matches every OTP fixture', () => {
     expect(otps.filter((s) => !pattern.test(s.text)).map((s) => s.source)).toStrictEqual([]);
+  });
+
+  it('matches every kind of one-time code the server drops, even those that never say OTP', () => {
+    expect(ONE_TIME_CODES.filter((text) => !isOtp(text))).toStrictEqual([]);
+    expect(ONE_TIME_CODES.filter((text) => !pattern.test(text))).toStrictEqual([]);
   });
 
   it('matches none of the money alerts, including Sampath’s “Do not Share OTP” footer', () => {
