@@ -121,6 +121,7 @@ describe('heldExplanation', () => {
     expect(e.title).toBe('Held: Rs 6,450.00 doesn’t add up');
     expect(e.facts[1]?.label).toBe('Verified by nett on 30 Sep');
     expect(e.nextStep).toMatch(/after 30 Sep first/u);
+    expect(e.action).toBe('Import the missing statement');
   });
 
   it('owns a closing mismatch as nett’s own fault', () => {

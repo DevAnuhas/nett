@@ -38,7 +38,11 @@ export function ErrorState({ error, compact = false, className }: ErrorStateProp
         className,
       )}
     >
-      <StateGlyph kind="unverified" size={20} className={calm ? 'text-subtle' : 'text-attention'} />
+      <StateGlyph
+        kind={calm ? 'unverified' : 'mismatch'}
+        size={20}
+        className={calm ? 'text-subtle' : 'text-attention'}
+      />
       <AlertTitle className="text-base font-semibold">{error.title}</AlertTitle>
       <AlertDescription className="text-sm text-muted-foreground">
         <p>{error.message}</p>
