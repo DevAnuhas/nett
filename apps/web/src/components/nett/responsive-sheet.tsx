@@ -1,6 +1,15 @@
 'use client';
 import type { ReactNode } from 'react';
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
+import { XIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DESKTOP_SHEET_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
@@ -58,7 +67,15 @@ export function ResponsiveSheet({
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="bg-card">
-        <DrawerHeader className="gap-1 px-5 pt-3 pb-3 text-left">
+        {/* Drag, scrim and Esc still close it; VoiceOver users cannot drag, so a visible, labelled
+            44 px button too (UX review S10), the same control as the desktop sheet. */}
+        <DrawerClose asChild>
+          <Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10">
+            <XIcon aria-hidden="true" />
+            <span className="sr-only">Close</span>
+          </Button>
+        </DrawerClose>
+        <DrawerHeader className="gap-1 px-5 pt-3 pr-14 pb-3 text-left">
           <DrawerTitle className={titleClass}>{title}</DrawerTitle>
           {description === undefined ? null : (
             <DrawerDescription className="text-base">{description}</DrawerDescription>

@@ -98,19 +98,28 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
 export interface SpendablePlace {
   kind: AccountKind;
   isSpendable: boolean;
+  /** False for a place known only from SMS: its balance is movement from zero, not money held. */
+  balanceKnown: boolean;
   balanceMinor: Minor;
 }
 
 /**
  * Σ balances of spendable bank/cash/wallet places minus what is owed on credit cards (a card in
- * credit adds nothing: it is not cash you can move).
+ * credit adds nothing: it is not cash you can move). A place whose balance is not known adds
+ * nothing either: its SMS movement says nothing about what it holds. A card's SMS purchases are
+ * debt even before its first statement, so they are still subtracted (that can only lower the
+ * number, never inflate it).
  */
 export function spendableBalance(places: readonly SpendablePlace[]): Minor {
   let total = 0;
   for (const p of places) {
     if (p.kind === 'credit_card') {
       total -= Math.max(0, -p.balanceMinor);
-    } else if (p.isSpendable && (p.kind === 'bank' || p.kind === 'cash' || p.kind === 'wallet')) {
+    } else if (
+      p.balanceKnown &&
+      p.isSpendable &&
+      (p.kind === 'bank' || p.kind === 'cash' || p.kind === 'wallet')
+    ) {
       total += p.balanceMinor;
     }
   }

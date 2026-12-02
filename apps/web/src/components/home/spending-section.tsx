@@ -3,7 +3,7 @@ import { Amount } from '@/components/nett/amount';
 import { ErrorState } from '@/components/nett/error-state';
 import { SectionHeader } from '@/components/nett/section-header';
 import { formatMoney } from '@nett/core/money.ts';
-import { loadCycleSpending } from '@/lib/data/home';
+import { hiddenByHomeNotice, loadCycleSpending } from '@/lib/data/home';
 import { getViewer } from '@/lib/data/viewer';
 import { formatShortDate } from '@/lib/format/dates';
 import { spendingSummary } from '@/lib/format/spending';
@@ -12,6 +12,7 @@ import { SpendingBar } from './spending-bar';
 /** This cycle at a glance: the total and the few categories that matter. No chart wall. */
 export async function SpendingSection() {
   const [result, viewer] = await Promise.all([loadCycleSpending(), getViewer()]);
+  if (await hiddenByHomeNotice(result)) return null;
   if (!result.ok) {
     return (
       <section aria-labelledby="this-cycle">

@@ -53,7 +53,7 @@ function CommandDialog({
 function CommandInput({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
     <div data-slot="command-input-wrapper" className="p-1 pb-0">
-      <InputGroup className="h-11! rounded-md! border-border bg-muted shadow-none! *:data-[slot=input-group-addon]:pl-3!">
+      <InputGroup className="h-11! rounded-md! border-border bg-muted shadow-none! *:data-[slot=input-group-addon]:pl-3! focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(

@@ -41,7 +41,12 @@
   --nett-attention: #8a5300; /* 6.3:1 */
   --nett-attention-tint: #fbefd9;
   --nett-focus: #16703f;
-  --nett-inverse-accent: #86e3a8; /* action text on the inverted (ink) toast: 11.5:1 */
+  --nett-inverse-accent: #86e3a8; /* toast action: mint on the ink slab, 11.5:1 */
+  /* Toast: an ink slab in light, so it stands out on the pale canvas. */
+  --nett-toast-bg: #0e1a14;
+  --nett-toast-text: #f4f7f5; /* 16.5:1 */
+  --nett-toast-muted: #b9c6be; /* 10.1:1 */
+  --nett-toast-border: transparent;
   --nett-shadow-color: 150deg 20% 10%;
 }
 
@@ -67,7 +72,13 @@
   --nett-attention: #e9b860;
   --nett-attention-tint: #2e2410;
   --nett-focus: #86e3a8;
-  --nett-inverse-accent: #16703f; /* action text on the inverted (light) toast: 5.2:1 */
+  --nett-inverse-accent: #86e3a8; /* toast action: mint on the raised dark toast, 10.2:1 */
+  /* Toast: a raised dark surface with a hairline, not a bright inverted slab (the loudest thing
+     on screen in a dark app, UX review P8). */
+  --nett-toast-bg: #18261f;
+  --nett-toast-text: #e5eee8; /* 13.3:1 */
+  --nett-toast-muted: #a2b3a9; /* 7.2:1 */
+  --nett-toast-border: #33473c;
   --nett-shadow-color: 150deg 40% 2%;
 }
 
@@ -104,6 +115,10 @@
   --attention: var(--nett-attention);
   --attention-tint: var(--nett-attention-tint);
   --inverse-accent: var(--nett-inverse-accent);
+  --toast-bg: var(--nett-toast-bg);
+  --toast-text: var(--nett-toast-text);
+  --toast-muted: var(--nett-toast-muted);
+  --toast-border: var(--nett-toast-border);
 
   /* Motion: quick and quiet. Durations collapse under prefers-reduced-motion (globals.css). */
   --nett-dur-fast: 120ms;

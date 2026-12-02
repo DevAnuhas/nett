@@ -32,8 +32,9 @@ export const TOOL_TEXT: Record<ToolName, ToolText> = {
     title: 'Balances and places',
     description: `Current balance of every money place (bank accounts, cards, cash, wallets, investments) and how far each is verified against bank statements, plus the ids of categories, income sources and people for other tools.
 
-Returns {accounts:[{id, kind, name, currency, bankCode, numberMasked, systemRole, isSpendable, archived, balances:[Money], verification:{verifiedAsOf, verifiedBalance, pendingCount, estimatedSince}|null}], categories:[{id, name}], incomeSources:[{id, name}], people:[{id, name}]}.
+Returns {accounts:[{id, kind, name, currency, bankCode, numberMasked, systemRole, isSpendable, archived, balances:[Money], verification:{verifiedAsOf, verifiedBalance, pendingCount, estimatedSince, balanceKnown}|null}], categories:[{id, name}], incomeSources:[{id, name}], people:[{id, name}]}.
 "Verified to the cent up to verifiedAsOf"; pendingCount lines after it are estimates since estimatedSince.
+balanceKnown false: nothing anchors the account yet (no statement, no starting balance), so balances is only the SMS movement since estimatedSince, not what it holds; never report it as a balance, and say a statement import will give the real figure. Safe to spend leaves such accounts out.
 Use for "how much do I have", "what is my ComBank balance", and to look up ids (accountId, categoryId, incomeAccountId, personId).`,
   },
   list_transactions: {
