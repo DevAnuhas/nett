@@ -6,7 +6,7 @@ import { offerOnboarding, onboardingProgress } from '@/lib/onboarding/steps';
 /** Offered on Home until every setup step is done or the owner chose "Finish setup later". */
 export async function OnboardingCard() {
   const profile = await loadProfile();
-  if (!profile.ok || !offerOnboarding(profile.data.onboarding)) return null;
+  if (!profile.ok || !offerOnboarding(profile.data)) return null;
   const { done, total } = onboardingProgress(profile.data.onboarding);
   return (
     <section aria-labelledby="setup-title" className="flex flex-col gap-3 rounded-lg border bg-card p-4">

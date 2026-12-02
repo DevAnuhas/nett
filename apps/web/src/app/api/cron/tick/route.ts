@@ -6,7 +6,7 @@
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 import { createCronTickHandler } from '@nett/server/platform/routes.ts';
 import { serverEnv } from '@/env';
-import { getSql } from '@/lib/server/db';
+import { getSql, keepAlive } from '@/lib/server/db';
 import { resetDemo } from '../../_lib/demo';
 
 export const maxDuration = 300;
@@ -16,9 +16,10 @@ export async function POST(request: Request): Promise<Response> {
   const sql = getSql();
   const storage = { url: env.NEXT_PUBLIC_SUPABASE_URL, secretKey: env.SUPABASE_SECRET_KEY };
   const demo = { sql, storage, admin: createAuthAdmin(storage), email: env.DEMO_USER_EMAIL ?? null };
-  return createCronTickHandler({
+  const tick = createCronTickHandler({
     sql,
     cronSecret: env.CRON_SECRET,
     resetDemo: async (owner, now) => resetDemo(demo, owner, now),
-  })(request);
+  });
+  return keepAlive(tick(request));
 }
