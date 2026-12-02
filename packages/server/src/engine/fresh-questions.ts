@@ -1,5 +1,6 @@
 /** Fresh classify questions for existing transactions (undo of a rule, manual entries). */
 import { categorizeQuestion, transferOrSpendQuestion } from '@nett/core/questions/index.ts';
+import { moneyInSignals } from '@nett/core/reconcile/index.ts';
 import { stripVolatile } from '@nett/core/rules/index.ts';
 import type { QuestionDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
@@ -42,6 +43,16 @@ export async function askAbout(
       },
       pool: context.pool,
       placeId: side.accountId,
+      ...(side.amount > 0
+        ? {
+            moneyIn: moneyInSignals(context, {
+              description: txn.description,
+              amount: side.amount,
+              date: txn.purchaseDate,
+              placeId: side.accountId,
+            }),
+          }
+        : {}),
     };
     return {
       transactionId: txn.id,

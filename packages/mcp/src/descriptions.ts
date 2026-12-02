@@ -106,7 +106,7 @@ Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","descripti
     title: 'Answer a question',
     description: `Answer one open question (ids from get_review_queue). Give exactly one of:
 - optionId: one of the question's options (for a cash_count question also give cashCountedMinor, the cash counted in minor units);
-- custom: a classification that is not among the options: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"} | {"type":"void","reason"} (it never happened).
+- custom: a classification that is not among the options: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"} | {"type":"asset_sale"} (money in from selling something, e.g. a car: recorded as an asset sale, never income, never a rule) | {"type":"void","reason"} (it never happened).
 saveAsRule (default true for rulable options): remember this answer for the same merchant/description from now on; it can auto-resolve other open questions.
 Returns {questionId, transactionId|null, rule:{id, summary}|null (undo with undo_rule), autoResolvedQuestionIds}. A question that is already answered gives an error.
 Only answer what the user decided or what the evidence settles beyond doubt.`,

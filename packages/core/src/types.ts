@@ -337,6 +337,7 @@ export type OptionAction =
   | { type: 'split'; categoryId: string; shares: { personId: string; weight: number }[]; myWeight: number }
   | { type: 'transfer'; toAccountId: string }
   | { type: 'income'; incomeAccountId: string }
+  | { type: 'asset_sale' } // money in from a one-off sale: Asset sales, kind asset_sale, never income
   | { type: 'void'; reason: string }
   | { type: 'keep' } // leave as is (e.g. still pending)
   | { type: 'void_transaction'; transactionId: string } // cancel_ambiguous: void this one
@@ -388,6 +389,7 @@ export type QuestionAnswer =
           }
         | { type: 'transfer'; toAccountId: string }
         | { type: 'income'; incomeAccountId: string }
+        | { type: 'asset_sale' }
         | { type: 'void'; reason: string };
       saveAsRule?: boolean;
     };

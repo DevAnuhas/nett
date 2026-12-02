@@ -53,9 +53,11 @@ async function submitted(ledger: Ledger, a: Answer): Promise<Submitted | null> {
     case 'person': {
       return { custom: { type: 'person', personId: person(ledger, a.person) }, saveAsRule: true };
     }
-    case 'investment':
     case 'asset_sale': {
-      // Moves into an investment place / asset sales: the demo journeys, not asserted here.
+      return { custom: { type: 'asset_sale' }, saveAsRule: false };
+    }
+    case 'investment': {
+      // Moves into an investment place: the demo journeys, not asserted here.
       return null;
     }
     default: {
