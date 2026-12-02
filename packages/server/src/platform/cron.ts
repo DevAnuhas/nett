@@ -95,7 +95,7 @@ export interface TickDeps {
   /** Injectable for tests; default: the review use-cases. */
   review?: { raiseCashCheck: typeof raiseCashCheck; runReviewSweep: typeof runReviewSweep };
   /** Re-seeds a demo workspace (wired by the web app; absent = skipped). */
-  resetDemo?: (userId: string) => Promise<void>;
+  resetDemo?: (owner: { userId: string; timeZone: string }, now: Date) => Promise<void>;
   /** Only these owners (a manual re-run; tests). Default: every owner. */
   ownerIds?: readonly string[];
 }
@@ -154,7 +154,7 @@ async function runDbJob(deps: TickDeps, owner: OwnerSchedule, job: DbJob, now: D
 async function runJob(deps: TickDeps, owner: OwnerSchedule, job: JobName, now: Date): Promise<boolean> {
   if (job !== 'demo_reset') return runDbJob(deps, owner, job, now);
   if (deps.resetDemo === undefined) return false;
-  await deps.resetDemo(owner.userId);
+  await deps.resetDemo({ userId: owner.userId, timeZone: owner.timeZone }, now);
   return true;
 }
 
