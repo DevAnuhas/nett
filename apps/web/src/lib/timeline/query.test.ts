@@ -18,6 +18,7 @@ describe('parseTimelineQuery', () => {
       search: 'cafe',
       account: A,
       category: null,
+      person: null,
       state: 'estimated',
       from: '2026-11-01',
       to: '2026-11-30',

@@ -52,7 +52,7 @@ export function TimelineFilters({ query, picker }: TimelineFiltersProps) {
     [go],
   );
   const handleClear = useCallback(() => {
-    go({ search: '', account: null, category: null, state: null, from: null, to: null });
+    go({ search: '', account: null, category: null, person: null, state: null, from: null, to: null });
   }, [go]);
 
   return (
