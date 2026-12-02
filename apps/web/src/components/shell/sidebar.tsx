@@ -1,10 +1,17 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { Wordmark } from '@/components/nett/wordmark';
-import { NAV_ITEMS } from '@/lib/nav';
 import { AccountMenu } from './account-menu';
-import { NavLink } from './nav-link';
+import { ActiveNavItems } from './active-nav-items';
+import { NavItems } from './nav-items';
 import { QuestionBadge } from './question-badge';
+
+const BADGE = (
+  <Suspense fallback={null}>
+    <QuestionBadge variant="side" />
+  </Suspense>
+);
+const INACTIVE = <NavItems variant="side" pathname={null} questionsBadge={BADGE} />;
 
 /** Desktop navigation from 1024 px. */
 export function Sidebar() {
@@ -18,15 +25,9 @@ export function Sidebar() {
         <Wordmark size="sm" />
       </Link>
       <nav aria-label="Main" className="flex flex-col gap-1">
-        {NAV_ITEMS.map((item) => (
-          <NavLink key={item.href} item={item} variant="side">
-            {item.icon === 'questions' ? (
-              <Suspense fallback={null}>
-                <QuestionBadge variant="side" />
-              </Suspense>
-            ) : null}
-          </NavLink>
-        ))}
+        <Suspense fallback={INACTIVE}>
+          <ActiveNavItems variant="side" questionsBadge={BADGE} />
+        </Suspense>
       </nav>
       <div className="mt-auto">
         <AccountMenu variant="sidebar" />
