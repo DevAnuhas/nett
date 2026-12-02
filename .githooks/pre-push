@@ -7,6 +7,8 @@ changed=$(git diff --name-only --diff-filter=ACMR "$base" HEAD; git diff --name-
 fmt=$(printf '%s\n' "$changed" | grep -E '\.(ts|tsx|js|mjs|cjs|json|jsonc|css|md|yml|yaml)$' | sort -u || true)
 lint=$(printf '%s\n' "$changed" | grep -E '\.(ts|tsx|js|mjs)$' | sort -u || true)
 start=$(date +%s)
+# Next's generated route types must exist before type-aware lint (fresh clones have none).
+bun run --silent typegen >/dev/null
 if [ -n "$fmt" ]; then
   # shellcheck disable=SC2086
   bunx oxfmt --check --no-error-on-unmatched-pattern $fmt
