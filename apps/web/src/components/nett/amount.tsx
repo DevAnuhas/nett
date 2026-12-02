@@ -54,7 +54,7 @@ export function Amount({
   let status = '';
   if (voided) status = ', void';
   else if (estimated) status = ', estimated';
-  if (size === 'hero' || size === '3xl') {
+  if (size === 'hero') {
     return (
       <span className={classes} data-estimated={estimated} data-void={voided}>
         <span>{parts.sign}</span>

@@ -1,5 +1,5 @@
 /** Timeline transactions and details with evidence. Synthetic only. */
-import type { TransactionDetail, TransactionListItem } from '@nett/server/contracts.ts';
+import type { TransactionDetail, TransactionFilter, TransactionListItem } from '@nett/server/contracts.ts';
 import { ACCOUNT_IDS, CARD, CASH, CATEGORY_IDS, COMBANK, FIXTURE_TODAY, SAMPATH, lkr } from './common';
 
 function txn(
@@ -309,7 +309,7 @@ export const transactionDetails: Record<string, TransactionDetail> = {
         id: '0b3f1c2e-0009-4000-8000-000000000123',
         role: 'receipt',
         photo: { url: '/dev/receipt.svg', mimeType: 'image/svg+xml' },
-        note: 'Receipt read by your agent: 14 items.',
+        note: 'Receipt read by your agent: 8 items.',
         createdAt: '2026-11-29T20:05:00+05:30',
       },
     ],
@@ -326,3 +326,73 @@ export const transactionDetails: Record<string, TransactionDetail> = {
     questionId: null,
   },
 };
+
+const CATEGORY_NAMES: Record<string, string> = {
+  [CATEGORY_IDS.groceries]: 'Groceries',
+  [CATEGORY_IDS.eatingOut]: 'Eating out',
+  [CATEGORY_IDS.transport]: 'Transport',
+  [CATEGORY_IDS.phone]: 'Phone & internet',
+  [CATEGORY_IDS.subscriptions]: 'Subscriptions',
+  [CATEGORY_IDS.health]: 'Health',
+  [CATEGORY_IDS.shopping]: 'Shopping',
+  [CATEGORY_IDS.rent]: 'Rent',
+};
+
+/** The server's TransactionFilter, applied to the fixture list (dev only). */
+export function filterFixtureTransactions(
+  items: readonly TransactionListItem[],
+  filter: TransactionFilter,
+): TransactionListItem[] {
+  const search = filter.search?.toLowerCase() ?? '';
+  const category = filter.categoryId === undefined ? undefined : CATEGORY_NAMES[filter.categoryId];
+  return items
+    .filter((t) => search === '' || `${t.description} ${t.merchant ?? ''}`.toLowerCase().includes(search))
+    .filter((t) => filter.accountId === undefined || t.account?.id === filter.accountId)
+    .filter((t) => category === undefined || t.counterpartLabel.startsWith(category))
+    .filter((t) => filter.state === undefined || filter.state.includes(t.state))
+    .filter((t) => filter.from === undefined || t.purchaseDate >= filter.from)
+    .filter((t) => filter.to === undefined || t.purchaseDate <= filter.to)
+    .toSorted((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
+}
+
+/** A plausible two-line detail for list items without a hand-written one (dev only). */
+export function fixtureDetail(id: string): TransactionDetail {
+  const known = transactionDetails[id];
+  if (known !== undefined) return known;
+  const item = fixtureTransaction(id);
+  const money = item.account ?? CASH;
+  return {
+    ...item,
+    lines: [
+      {
+        id: `${id}-a`,
+        accountId: money.id,
+        accountName: money.name,
+        accountKind: money.id === CASH.id ? 'cash' : 'bank',
+        amount: item.amount,
+        memo: null,
+        clearState: item.source === 'statement' ? 'cleared' : 'pending',
+        clearedOn: item.source === 'statement' ? item.purchaseDate : null,
+      },
+      {
+        id: `${id}-b`,
+        accountId: `${id}-other`,
+        accountName: item.counterpartLabel,
+        accountKind: item.amount.minor > 0 ? 'income' : 'expense',
+        amount: { minor: -item.amount.minor, currency: item.amount.currency },
+        memo: null,
+        clearState: null,
+        clearedOn: null,
+      },
+    ],
+    evidence: [],
+    links: [],
+    events: [],
+    rule: null,
+    reviewReason: item.state === 'needs_review' ? 'never_posted' : null,
+    voidReason: item.state === 'void' ? 'Cancelled authorisation' : null,
+    note: null,
+    fxRatePpm: item.original === null ? null : 346_000_000,
+    questionId: null,
+  };
+}
