@@ -76,6 +76,7 @@ export interface SpendSpec {
   merchant?: string;
   kind?: TxnKind;
   state?: TxnState;
+  currency?: string;
 }
 
 /** A purchase: money place pays, category receives. */
@@ -87,6 +88,7 @@ export async function spend(ctx: Ctx, spec: SpendSpec): Promise<string> {
     merchant: spec.merchant ?? null,
     description: spec.merchant ?? 'SAMPLE STORE',
     projectId: spec.projectId ?? null,
+    currency: spec.currency,
     lines: [
       [spec.from, -spec.amount],
       [spec.category, spec.amount],
