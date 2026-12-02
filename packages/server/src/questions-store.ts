@@ -11,6 +11,7 @@ import { maybeOne } from './db.ts';
 import { NettError } from './errors.ts';
 import { enqueueNotification } from './notify.ts';
 import { isUuid, jsonValue } from './engine/rows.ts';
+import { questionUrl } from '@nett/core/links.ts';
 
 // C0 controls and DEL. A bank SMS can carry them into a merchant name; the outbox rejects them,
 // and a push must never fail the SMS it is about.
@@ -65,7 +66,7 @@ export async function persistQuestion(
       kind: 'question',
       title: 'Quick question',
       body: pushBody(draft.prompt),
-      url: `/questions?q=${inserted.id}`,
+      url: questionUrl(inserted.id),
       dedupeKey: `question:${inserted.id}`,
     });
     await ctx.tx`update nett.questions set notified_at = ${ctx.now} where id = ${inserted.id}`;
