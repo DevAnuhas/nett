@@ -9,7 +9,7 @@ import type { AnswerFeedback } from './answer-feedback';
 import type { AnswerPayload } from './answers';
 import type { QuestionKeyCommand } from './keys';
 import { isDestructive, splitOptions } from './options';
-import { currentId, initialStack, stackReducer, visibleIds } from './stack';
+import { currentId, linkMissed, openedStack, stackReducer, visibleIds } from './stack';
 import type { StackAction } from './stack';
 
 const ARM_TIMEOUT_MS = 5000;
@@ -57,11 +57,13 @@ function bestIndex(question: QuestionCard): number {
  * State and actions for a question stack: optimistic answers over the server queue, selection,
  * the confirm-twice rule for voiding, skip/navigation, toasts with Undo or View.
  */
-export function useQuestionStack(questions: readonly QuestionCard[]) {
+export function useQuestionStack(questions: readonly QuestionCard[], focusId: string | null = null) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const ids = useMemo(() => questions.map((q) => q.id), [questions]);
-  const [state, setState] = useState(initialStack);
+  // A link is honoured once, when the stack opens (a new link remounts the stack via its key).
+  const [state, setState] = useState(() => openedStack(ids, focusId));
+  const [missedLink, setMissedLink] = useState(() => linkMissed(ids, focusId));
   const dispatch = useCallback(
     (action: StackAction) => {
       setState((s) => stackReducer(s, action, ids));
@@ -88,6 +90,7 @@ export function useQuestionStack(questions: readonly QuestionCard[]) {
 
   const submit = useCallback(
     (question: QuestionCard, payload: AnswerPayload, label: string) => {
+      setMissedLink(false);
       dispatch({ type: 'answer', id: question.id });
       setArmed(null);
       startTransition(async () => {
@@ -186,12 +189,15 @@ export function useQuestionStack(questions: readonly QuestionCard[]) {
     armedOptionId,
     pickerFor,
     pending: state.pending.length > 0,
+    /** Opened from a link to a question that is already answered; cleared once you answer or skip. */
+    missedLink,
     setPickerFor,
     choose,
     handleCommand,
     answerCustom,
     cashCount,
     skip: useCallback(() => {
+      setMissedLink(false);
       if (current !== null) dispatch({ type: 'skip', id: current.id });
     }, [current, dispatch]),
     go: useCallback(

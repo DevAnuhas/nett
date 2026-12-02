@@ -90,7 +90,7 @@ export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }:
           className="w-full rounded-md bg-muted p-0.5"
         >
           {tabs.map((t) => (
-            <ToggleGroupItem key={t} value={t} className="flex-1">
+            <ToggleGroupItem key={t} value={t} className="flex-auto px-2.5">
               {PICKER_TAB_LABEL[t]}
             </ToggleGroupItem>
           ))}
