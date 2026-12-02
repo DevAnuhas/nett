@@ -1,5 +1,6 @@
 /** Writing a reconciled import plan (ARCHITECTURE.md §5.2 steps 7-13), inside the caller's savepoint. */
 import type { ImportCounts, PlannedQuestion, ReconciledPlan, TxnRef } from '@nett/core/reconcile/index.ts';
+import { formatMoney } from '@nett/core/money.ts';
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { persistQuestion, closeQuestions } from './questions.ts';
@@ -86,6 +87,41 @@ async function clearLines(
     where l.id = v.id`;
 }
 
+/**
+ * After an FX / mismatch replacement, open questions about the transaction show the posted amount
+ * (their prompt was written with the estimate).
+ */
+async function refreshQuestionAmounts(ctx: Ctx, matches: ReconciledPlan['matches']): Promise<void> {
+  const replaced = matches.flatMap((m) => {
+    const line = m.lineAmounts.find((l) => l.lineId === m.lineId);
+    return m.mode === 'exact' || line === undefined
+      ? []
+      : [{ id: m.transactionId, minor: Math.abs(line.amount) }];
+  });
+  if (replaced.length === 0) return;
+  const open = await ctx.tx<
+    {
+      id: string;
+      transaction_id: string;
+      prompt: string;
+      amount_minor: number | null;
+      currency: string | null;
+    }[]
+  >`
+    select id, transaction_id, prompt, amount_minor, currency from nett.questions
+    where status = 'open' and transaction_id = any(${replaced.map((r) => r.id)}::uuid[])
+      and kind in ('categorize', 'transfer_or_spend') and amount_minor is not null`;
+  for (const q of open) {
+    const posted = replaced.find((r) => r.id === q.transaction_id);
+    if (!posted || q.currency === null || q.amount_minor === null) continue;
+    const currency = q.currency.trim();
+    const before = formatMoney({ minor: q.amount_minor, currency });
+    const prompt = q.prompt.replace(before, formatMoney({ minor: posted.minor, currency }));
+    // oxlint-disable-next-line no-await-in-loop -- a few questions per import
+    await ctx.tx`update nett.questions set prompt = ${prompt}, amount_minor = ${posted.minor} where id = ${q.id}`;
+  }
+}
+
 /** Step 7: amounts first (statement-backed lines are immutable once cleared), then clear. */
 async function writeMatches(ctx: Ctx, args: ImportWriteArgs, refs: RowRefs): Promise<void> {
   const { matches } = args.plan;
@@ -116,6 +152,7 @@ async function writeMatches(ctx: Ctx, args: ImportWriteArgs, refs: RowRefs): Pro
       statementRowId: rowId(refs, m.rowSeq),
     })),
   );
+  await refreshQuestionAmounts(ctx, matches);
   // A matched estimate posted after all: its never-posted question no longer applies.
   await closeQuestions(
     ctx,

@@ -324,6 +324,35 @@ describe('ingestSms', () => {
     expect(rates.map((r) => Number(r.rate_ppm))).toStrictEqual([344_142_857]);
   });
 
+  it('shows the posted amount in the open question once the statement replaces an FX estimate', async () => {
+    const { user } = await setup('sms-fx-question');
+    await send(
+      user,
+      sms({
+        type: 'purchase',
+        card: '1234',
+        amount: '3.50',
+        ccy: 'USD',
+        merchant: 'EXAMPLEHOST.COM',
+        at: '2026-11-16T06:12:00+05:30',
+      }),
+    );
+    const file = statementFile({
+      account: '8000000001',
+      opening: 1_000_000,
+      period: ['2026-11-01', '2026-11-30'],
+      rows: [{ date: '2026-11-18', desc: 'PURCHASE EXAMPLEHOST.COM', amount: -120_450 }],
+    });
+    await asUser(
+      user,
+      async (ctx) =>
+        importStatement(ctx, { fileName: 'nov.txt', bytes: file, mimeType: 'text/plain', via: 'test' }),
+      { now: NOW },
+    );
+    const [question] = await questionsOf(user);
+    expect(question?.prompt).toBe('Rs 1,204.50 at EXAMPLEHOST.COM on 16 Nov. What was it?');
+  });
+
   it('flags an estimate the statement never posted', async () => {
     const { user } = await setup('sms-never');
     await send(
