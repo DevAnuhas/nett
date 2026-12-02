@@ -5,7 +5,8 @@ import type { Ctx } from '../db.ts';
 import { one } from '../db.ts';
 import type { CashCountResult } from '../contracts.ts';
 import { NettError } from '../errors.ts';
-import { currencyOf, loadProfile } from './places.ts';
+import { afterPosted } from './hooks.ts';
+import { currencyOf, loadPlaces, loadProfile } from './places.ts';
 import type { Places } from './places.ts';
 import { toMinor } from './rows.ts';
 import { insertDrafts } from './write.ts';
@@ -58,4 +59,18 @@ export async function recordCount(
     gap: { minor: gap, currency },
     transactionId,
   };
+}
+
+/** recordCashCount: a count recorded directly also answers the open "How much cash do you have?". */
+export async function recordCountAnswering(
+  ctx: Ctx,
+  input: { countedMinor: number; accountId?: string },
+): Promise<CashCountResult> {
+  const result = await recordCount(ctx, await loadPlaces(ctx), input);
+  await ctx.tx`
+    update nett.questions set status = 'answered', answered_at = ${ctx.now}, answered_via = ${ctx.actor.type},
+      answer = ${ctx.tx.json({ optionId: 'a', cashCountedMinor: input.countedMinor })}
+    where kind = 'cash_count' and status = 'open'`;
+  if (result.transactionId !== null) await afterPosted(ctx, [result.transactionId]);
+  return result;
 }

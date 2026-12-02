@@ -24,7 +24,8 @@ export interface RowState {
   /** Refund originals seen so far in this file (matched or created rows), plus recent ones. */
   originals: Original[];
   /** Settlements already planned per person in this file (so two credits don't both settle the same debt). */
-  settled: Map<string, number>;
+  /** How this file has changed what each person owes me so far (+ they owe more), by person place id. */
+  personDelta: Map<string, number>;
   counts: ImportCounts;
 }
 
@@ -78,7 +79,22 @@ export function facts(
   };
 }
 
+/** What a person owes me now: the ledger balance plus this file's effect so far. */
+export function owedNow(state: RowState, personId: string): number {
+  const person = state.input.context.people.find((p) => p.id === personId);
+  return (person?.owedMinor ?? 0) + (state.personDelta.get(personId) ?? 0);
+}
+
 export function push(state: RowState, txn: PlannedTxn): TxnRef {
+  const people = new Set(state.input.context.people.map((p) => p.id));
+  for (const line of txn.draft.lines) {
+    if (line.place.by === 'id' && people.has(line.place.accountId)) {
+      state.personDelta.set(
+        line.place.accountId,
+        (state.personDelta.get(line.place.accountId) ?? 0) + line.amount,
+      );
+    }
+  }
   state.created.push(txn);
   state.counts.created += 1;
   state.counts.questionsRaised += txn.questions.length;

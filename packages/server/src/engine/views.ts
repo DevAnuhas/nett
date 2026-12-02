@@ -121,8 +121,9 @@ export function listItem(row: TxnDbRow, lines: readonly LineView[], places: Plac
     occurredAt: toInstantOrNull(row.occurred_at),
     description: row.description,
     merchant: row.merchant,
+    // The money place shown in lists; Unassigned payment (a receipt's unknown payer) is not one.
     account:
-      moneyPlace && moneyPlace.systemRole === null ? { id: moneyPlace.id, name: moneyPlace.name } : null,
+      moneyPlace && moneyPlace.kind !== 'clearing' ? { id: moneyPlace.id, name: moneyPlace.name } : null,
     amount,
     counterpartLabel: counterpartLabel(row.kind, lines, money, places),
     projectId: row.project_id,

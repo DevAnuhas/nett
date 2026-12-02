@@ -99,7 +99,7 @@ export function planImport(input: ImportPlanInput): ImportPlan {
     pairings: [],
     usedClearing: new Set(),
     originals: [...originalsFromRecent(input), ...matched.originals],
-    settled: new Map(),
+    personDelta: new Map(),
     counts,
   };
   const { outcomes } = createRows(state, newRows, matched.matches);
