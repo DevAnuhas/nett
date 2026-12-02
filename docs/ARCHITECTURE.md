@@ -161,7 +161,7 @@ Rules:
 
 1. Edge function authenticates the device token (§8.2), rejects OTPs (`isOtp`) **before** touching the DB, enforces limits.
 2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second). Insert into `originals` (`kind sms`, `via shortcut`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens.
-3. Sender must belong to a bank the user has a place for (`parserForSender` + `accounts.bank_code`), else stored as `ignored` (`sender_not_allowed`) and nothing else.
+3. Sender must belong to a bank the user has a place for (`parserForSender` + `accounts.bank_code`). Otherwise the text is **not stored at all** (`sender_not_allowed`, audited without the body): personal messages never reach the database, even if a misconfigured Shortcut forwards them (D-030). This check runs before step 2's insert.
 4. Parse. Route `AccountRef` → place via `account_aliases` (`card_last4`, `account_suffix`, `account_number`). Unknown ref → `unrouted` + `route_account` question.
 5. By type:
    - `card_purchase`: estimated purchase on the place. Foreign currency → convert with the latest `fx_rates` (statement-learned, else a default per bank of 346 LKR/USD) and keep `original_*` + `fx_rate_ppm`. Classify (§6.3): rule → shared-bill template → merchant history → `uncategorised` + `categorize` question.
