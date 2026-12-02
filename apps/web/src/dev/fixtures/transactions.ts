@@ -210,6 +210,20 @@ export const transactions: TransactionListItem[] = [
     counterpartLabel: 'Interest',
     account: SAMPATH,
   }),
+  txn({
+    id: '0b3f1c2e-0006-4000-8000-000000000018',
+    description: 'CREDIT TO A/C ••4417',
+    amount: lkr('2,200.00'),
+    purchaseDate: '2026-11-30',
+    postedDate: null,
+    occurredAt: '2026-11-30T19:22:00+05:30',
+    state: 'estimated',
+    source: 'sms',
+    kind: 'income',
+    counterpartLabel: 'Unidentified',
+    hasOpenQuestion: true,
+    confidence: 0,
+  }),
 ];
 
 /** A fixture transaction by id; throws when the fixture set is inconsistent. */

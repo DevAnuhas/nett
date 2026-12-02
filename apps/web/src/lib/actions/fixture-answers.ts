@@ -40,3 +40,16 @@ export async function fixtureAnswer(
     autoResolvedQuestionIds: [],
   };
 }
+
+/** ADAPTER, remove at merge: a fixture "Sold something" answer (one-off, never a rule). */
+export async function fixtureAssetSale(questionId: string): Promise<AnswerQuestionResult> {
+  const { questions } = await import('@/dev/fixtures');
+  const question = questions.find((q) => q.id === questionId);
+  if (question === undefined) throw new NettError('not_found', 'no such fixture question');
+  return {
+    questionId,
+    transactionId: question.transaction?.id ?? null,
+    rule: null,
+    autoResolvedQuestionIds: [],
+  };
+}
