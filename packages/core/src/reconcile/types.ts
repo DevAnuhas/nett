@@ -56,6 +56,8 @@ export interface PendingLine {
   original: Money | null;
   /** Every line of the transaction (for rescaling and counter lines). */
   lines: readonly ExistingLine[];
+  /** Its classification side is still Uncategorised / Unidentified (a question is open). */
+  unclassified?: boolean;
 }
 
 /** A clearing line (In transit / Unidentified) whose other side is another own place: pairable. */

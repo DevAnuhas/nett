@@ -1,5 +1,6 @@
 /** Inputs and the plan of a statement import (ARCHITECTURE.md §5.2). */
 import type { Minor, ParsedStatement, RatePpm, RowClass, TxnDraft } from '../types.ts';
+import type { ClassifyingAction } from '../rules/classify.ts';
 import type { MatchMode } from './matching.ts';
 import type { SelfCheck, SelfCheckFailure } from './selfcheck.ts';
 import type {
@@ -89,6 +90,20 @@ export interface PlannedMatch {
   fxRatePpm: RatePpm | null;
   question: PlannedQuestion | null;
   postedDate: string;
+  /**
+   * The row names the payee/merchant better than the SMS did: when the estimate is still
+   * unclassified and the user's rules / templates / history recognise the row, file it.
+   */
+  classification: MatchClassification | null;
+}
+
+export interface MatchClassification {
+  action: ClassifyingAction;
+  ruleId: string | null;
+  appliedRuleIds: string[];
+  templateId: string | null;
+  projectId: string | null;
+  confidence: number;
 }
 
 export interface PlannedPairing {
