@@ -1,0 +1,79 @@
+'use client';
+import { Bot } from 'lucide-react';
+import { useCallback, useState, useTransition } from 'react';
+import { toast } from 'sonner';
+import type { AgentTokenView, CreatedSecret } from '@nett/server/contracts.ts';
+import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { createAgentTokenAction } from '@/lib/actions/settings';
+import { CopyField } from './copy-field';
+import { ScopeChoice } from './scope-choice';
+
+/** A personal access token for your own AI agent, read only or read and write. Shown once. */
+export function CreateAgentToken({ mcpUrl }: { mcpUrl: string }) {
+  const [open, setOpen] = useState(false);
+  const [scope, setScope] = useState<'read' | 'read_write'>('read');
+  const [created, setCreated] = useState<CreatedSecret<AgentTokenView> | null>(null);
+  const [pending, startTransition] = useTransition();
+  const handleOpen = useCallback(() => {
+    setOpen(true);
+    setCreated(null);
+  }, []);
+  const handleCreate = useCallback(
+    (data: FormData) => {
+      const name = data.get('tokenName');
+      if (typeof name !== 'string' || name.trim() === '') return;
+      startTransition(async () => {
+        const result = await createAgentTokenAction({ name: name.trim(), scope });
+        if (!result.ok) {
+          toast(result.error.title, { description: result.error.message });
+          return;
+        }
+        setCreated(result.data);
+      });
+    },
+    [scope],
+  );
+
+  if (!open) {
+    return (
+      <Button onClick={handleOpen} variant="outline" className="self-start">
+        <Bot aria-hidden="true" />
+        Create agent token
+      </Button>
+    );
+  }
+  if (created !== null) {
+    return (
+      <div className="flex flex-col gap-4 rounded-lg border border-mint bg-mint-tint/40 p-4">
+        <CopyField
+          id="agent-token"
+          label="Agent token"
+          value={created.token}
+          copyLabel="Copy token"
+          secret
+          hint={`${created.item.scope === 'read' ? 'Read only' : 'Read and write'}. Shown once: nett keeps only a fingerprint of it.`}
+        />
+        <CopyField
+          id="agent-command"
+          label="Add it to Claude Code"
+          value={`claude mcp add --transport http nett ${mcpUrl} --header "Authorization: Bearer ${created.token}"`}
+          copyLabel="Copy command"
+        />
+      </div>
+    );
+  }
+  return (
+    <form action={handleCreate} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+      <Field>
+        <FieldLabel htmlFor="token-name">Token name</FieldLabel>
+        <Input id="token-name" name="tokenName" placeholder="Claude Code" required autoComplete="off" />
+      </Field>
+      <ScopeChoice value={scope} onChange={setScope} />
+      <Button type="submit" disabled={pending} aria-busy={pending} className="self-start">
+        Create token
+      </Button>
+    </form>
+  );
+}
