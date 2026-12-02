@@ -8,7 +8,7 @@ import { MAX_NUMBERED_OPTIONS } from '@/lib/questions/keys';
 import { questionFlag } from '@/lib/questions/card';
 import { splitOptions } from '@/lib/questions/options';
 import { cn } from '@/lib/utils';
-import { CashCountForm } from './cash-count-form';
+import { QuestionCashCount } from './question-cash-count';
 
 interface QuestionCardProps {
   question: QuestionCardData;
@@ -96,7 +96,7 @@ export function QuestionCard({
           )}
         </fieldset>
       ) : (
-        <CashCountForm optionId={cashOption.id} disabled={disabled} onCount={onCashCount} />
+        <QuestionCashCount optionId={cashOption.id} disabled={disabled} onCashCount={onCashCount} />
       )}
     </article>
   );
