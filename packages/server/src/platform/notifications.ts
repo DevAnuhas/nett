@@ -7,6 +7,7 @@ import type { Money } from '@nett/core/types.ts';
 import type { ImportResult } from '../contracts.ts';
 import type { NotificationInput } from '../notify.ts';
 import { maskAccountNumbers } from '../notify.ts';
+import { questionUrl } from '@nett/core/links.ts';
 
 /** Web push payloads must stay under ~4 KB after encryption; keep ours well below. */
 export const MAX_PUSH_PAYLOAD_BYTES = 3000;
@@ -24,7 +25,7 @@ export function questionNotification(q: { id: string; prompt: string }): Notific
     kind: 'question',
     title: 'Nett has a question',
     body: q.prompt,
-    url: `/questions/${q.id}`,
+    url: questionUrl(q.id),
     dedupeKey: `question:${q.id}`,
   };
 }
@@ -52,7 +53,7 @@ export function cashCheckNotification(args: { questionId: string; weekKey: strin
     kind: 'cash_check',
     title: 'Cash check',
     body: 'How much cash do you have? Count it and enter one number.',
-    url: `/questions/${args.questionId}`,
+    url: questionUrl(args.questionId),
     dedupeKey: `cash_check:${args.weekKey}`,
   };
 }
@@ -71,7 +72,7 @@ export function paydayNotification(args: {
     kind: 'payday',
     title: 'Payday',
     body: `${formatMoney(args.income)} landed. ${save}`,
-    url: `/questions/${args.questionId}`,
+    url: questionUrl(args.questionId),
     dedupeKey: `payday:${args.cycleId}`,
   };
 }

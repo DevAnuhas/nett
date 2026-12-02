@@ -64,6 +64,8 @@ function planMatch(
       question,
       postedDate: row.txnDate,
       classification: classifyByRow(input, line, row),
+      unclassified: line.unclassified === true,
+      personCredit: null,
     },
     rate,
   };

@@ -30,6 +30,16 @@ export const ACCOUNTS = {
 export const PEOPLE = ['Ama Perera', 'Kamal Silva', 'Nimal Fernando'] as const;
 export type Person = (typeof PEOPLE)[number];
 
+/**
+ * payee_pattern alias of each person in the assumed ledger: their name as the banks print it on
+ * statement rows. A statement credit naming the alias settles that person (§5.5, D-025).
+ */
+export const PERSON_ALIASES: Readonly<Record<Person, string>> = {
+  'Ama Perera': 'AMA PERERA',
+  'Kamal Silva': 'KAMAL SILVA',
+  'Nimal Fernando': 'NIMAL FERNANDO',
+};
+
 export const EMPLOYER = 'ACME HOLDINGS PVT LTD';
 export const TIME_ZONE = 'Asia/Colombo';
 
