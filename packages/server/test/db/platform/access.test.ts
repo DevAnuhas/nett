@@ -451,6 +451,166 @@ describe('profile', () => {
   });
 });
 
+/**
+ * Setup progress reflects what exists, not only which onboarding screens were tapped through:
+ * an owner who adds accounts or imports from the normal screens has done those steps (D-034).
+ */
+/** The four setup steps as getProfile reports them (without the dismissed flag). */
+async function setupSteps(user: TestUser) {
+  return asUser(user, async (ctx) => {
+    const profile = await getProfile(ctx);
+    const { dismissed: _dismissed, ...rest } = profile.onboarding;
+    return rest;
+  });
+}
+
+async function addAccount(user: TestUser, kind: 'bank' | 'credit_card' | 'cash', archived = false) {
+  await asUser(user, async ({ tx }) => {
+    await tx`
+      insert into nett.accounts (kind, name, currency, archived_at)
+      values (${kind}, ${`Sample ${kind}`}, 'LKR', ${archived ? new Date() : null})`;
+  });
+}
+
+async function addImport(user: TestUser, status: 'reconciled' | 'held' | 'failed' | 'duplicate_file') {
+  await asUser(user, async ({ tx, userId }) => {
+    const fp = crypto.randomUUID();
+    const original = one(
+      await tx<{ id: string }[]>`
+        insert into nett.originals (kind, fingerprint, storage_path, received_at, via)
+        values ('statement', ${fp}, ${`${userId}/statements/${fp}.csv`}, now(), 'test') returning id`,
+    ).id;
+    await tx`
+      insert into nett.statement_imports (original_id, bank_code, format, status)
+      values (${original}, 'testbank', 'test-v1', ${status})`;
+  });
+}
+
+describe('profile setup steps from what exists', () => {
+  it('counts each step once the thing exists, with no flag set', async () => {
+    const owner = await createTestUser('setup-facts');
+    try {
+      await expect(setupSteps(owner)).resolves.toStrictEqual({
+        accountsDone: false,
+        shortcutDone: false,
+        firstImportDone: false,
+        agentDone: false,
+      });
+      await addAccount(owner, 'bank');
+      await asUser(owner, async (ctx) => createDevice(ctx, 'Sample phone'));
+      await addImport(owner, 'reconciled');
+      await asUser(owner, async (ctx) => createAgentToken(ctx, { name: 'Sample agent', scope: 'read' }));
+      await expect(setupSteps(owner)).resolves.toStrictEqual({
+        accountsDone: true,
+        shortcutDone: true,
+        firstImportDone: true,
+        agentDone: true,
+      });
+    } finally {
+      await deleteTestUsers(owner);
+    }
+  });
+
+  it('counts a card account, a held import and an OAuth connection', async () => {
+    const owner = await createTestUser('setup-alt');
+    try {
+      await addAccount(owner, 'credit_card');
+      await addImport(owner, 'held');
+      await asUser(owner, async (ctx) =>
+        upsertOAuthGrant(ctx, { clientId: 'sample-client', clientName: 'Sample Agent', scope: 'read' }),
+      );
+      await expect(setupSteps(owner)).resolves.toMatchObject({
+        accountsDone: true,
+        firstImportDone: true,
+        agentDone: true,
+      });
+    } finally {
+      await deleteTestUsers(owner);
+    }
+  });
+
+  it('ignores cash-only or archived accounts, failed imports and revoked connections', async () => {
+    const owner = await createTestUser('setup-ignored');
+    try {
+      await addAccount(owner, 'cash');
+      await addAccount(owner, 'bank', true);
+      await addImport(owner, 'failed');
+      await addImport(owner, 'duplicate_file');
+      await asUser(owner, async (ctx) => {
+        const device = await createDevice(ctx, 'Old phone');
+        await revokeDevice(ctx, device.item.id);
+        const token = await createAgentToken(ctx, { name: 'Old agent', scope: 'read' });
+        await revokeAgentToken(ctx, token.item.id);
+        const grant = await upsertOAuthGrant(ctx, {
+          clientId: 'old-client',
+          clientName: 'Old Agent',
+          scope: 'read',
+        });
+        await revokeOAuthGrant(ctx, grant.id);
+      });
+      await expect(setupSteps(owner)).resolves.toStrictEqual({
+        accountsDone: false,
+        shortcutDone: false,
+        firstImportDone: false,
+        agentDone: false,
+      });
+    } finally {
+      await deleteTestUsers(owner);
+    }
+  });
+
+  it('stops counting an agent token once it has expired', async () => {
+    const owner = await createTestUser('setup-expiry');
+    try {
+      await asUser(owner, async (ctx) =>
+        createAgentToken(ctx, { name: 'Short-lived', scope: 'read', expiresInDays: 1 }),
+      );
+      const agentDone = async (now: Date) => {
+        const profile = await asUser(owner, async (ctx) => getProfile(ctx), { now });
+        return profile.onboarding.agentDone;
+      };
+      const day = 24 * 60 * 60 * 1000;
+      await expect(agentDone(new Date())).resolves.toBe(true);
+      await expect(agentDone(new Date(Date.now() + 2 * day))).resolves.toBe(false);
+    } finally {
+      await deleteTestUsers(owner);
+    }
+  });
+
+  it('keeps a step the owner marked done even when nothing exists yet', async () => {
+    const owner = await createTestUser('setup-flag');
+    try {
+      await asUser(owner, async (ctx) => updateProfile(ctx, { onboarding: { shortcutDone: true } }));
+      await expect(setupSteps(owner)).resolves.toStrictEqual({
+        accountsDone: false,
+        shortcutDone: true,
+        firstImportDone: false,
+        agentDone: false,
+      });
+    } finally {
+      await deleteTestUsers(owner);
+    }
+  });
+
+  it('does not count another owner’s things', async () => {
+    const owner = await createTestUser('setup-mine');
+    const other = await createTestUser('setup-other');
+    try {
+      await addAccount(other, 'bank');
+      await addImport(other, 'reconciled');
+      await asUser(other, async (ctx) => createDevice(ctx, 'Their phone'));
+      await expect(setupSteps(owner)).resolves.toStrictEqual({
+        accountsDone: false,
+        shortcutDone: false,
+        firstImportDone: false,
+        agentDone: false,
+      });
+    } finally {
+      await deleteTestUsers(owner, other);
+    }
+  });
+});
+
 describe('audit log', () => {
   let alice: TestUser;
   let bob: TestUser;

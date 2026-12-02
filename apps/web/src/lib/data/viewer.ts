@@ -6,7 +6,7 @@ import { access, NettError, withUser } from '@nett/server';
 import type { Actor } from '@nett/server';
 import { uiFixturesEnabled } from '@/env';
 import { todayInZone } from '@/lib/format/dates';
-import { getSql } from '@/lib/server/db';
+import { getSql, keepAlive } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
 import { requireUser, webActor } from '@/lib/server/session';
 import { FIXTURE_COOKIE, parseScenario } from './scenario';
@@ -21,10 +21,9 @@ export type Viewer =
 
 async function profileTimeZone(actor: Actor, now: Date): Promise<string> {
   try {
-    const profile = await withUser(getSql(), actor, async (ctx) => access.getProfile(ctx), {
-      readOnly: true,
-      now,
-    });
+    const profile = await keepAlive(
+      withUser(getSql(), actor, async (ctx) => access.getProfile(ctx), { readOnly: true, now }),
+    );
     return profile.timeZone;
   } catch (error) {
     if (!(error instanceof NettError && error.code === 'not_implemented')) {
