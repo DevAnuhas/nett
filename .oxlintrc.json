@@ -157,6 +157,16 @@
       "rules": {
         "import/no-nodejs-modules": "off"
       }
+    },
+    {
+      "files": ["e2e/**"],
+      "rules": {
+        "vitest/consistent-test-filename": "off",
+        "react-hooks/rules-of-hooks": "off",
+        "eslint/no-empty-pattern": "off",
+        "eslint/no-await-in-loop": "off",
+        "unicorn/no-await-expression-member": "off"
+      }
     }
   ],
   "ignorePatterns": [
