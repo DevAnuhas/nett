@@ -151,6 +151,12 @@
       "rules": {
         "vitest/require-top-level-describe": "off"
       }
+    },
+    {
+      "files": ["e2e/**", "playwright.config.ts", "scripts/**"],
+      "rules": {
+        "import/no-nodejs-modules": "off"
+      }
     }
   ],
   "ignorePatterns": [
