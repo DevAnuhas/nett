@@ -9,7 +9,7 @@ import { StackCard } from './stack-card';
 import { StackFooter } from './stack-footer';
 import { StackHeader } from './stack-header';
 import { SomethingElseSheet } from './something-else-sheet';
-import type { CustomAnswer } from './something-else-sheet';
+import type { PickerAnswer } from './something-else-sheet';
 
 interface QuestionStackProps {
   questions: QuestionCardData[];
@@ -53,7 +53,7 @@ export function QuestionStack({ questions, picker, variant }: QuestionStackProps
     [stack],
   );
   const handleCustom = useCallback(
-    (custom: CustomAnswer, saveAsRule: boolean, label: string) => {
+    (custom: PickerAnswer, saveAsRule: boolean, label: string) => {
       stack.answerCustom({ custom, saveAsRule }, label);
     },
     [stack],

@@ -155,4 +155,29 @@ export const questions: QuestionCard[] = [
       { id: 'b', label: 'Skip this month', action: { type: 'skip_savings' }, rulable: false },
     ],
   }),
+  question({
+    id: '0b3f1c2e-0005-4000-8000-000000000007',
+    kind: 'transfer_or_spend',
+    prompt: 'Rs 2,200.00 came into ComBank Everyday on 30 Nov. What was it?',
+    detail: 'From an SMS. Bank SMS do not say who paid.',
+    amount: lkr('2,200.00'),
+    transaction: fixtureTransaction('0b3f1c2e-0006-4000-8000-000000000018'),
+    bestOptionId: 'a',
+    options: [
+      {
+        id: 'a',
+        label: 'Kamal paid me back',
+        hint: 'Kamal owes you Rs 2,200.00',
+        action: { type: 'person', personId: PERSON_IDS.kamal },
+        rulable: false,
+      },
+      {
+        id: 'b',
+        label: 'Transfer from Sampath Savings',
+        action: { type: 'transfer', toAccountId: ACCOUNT_IDS.sampath },
+        rulable: true,
+      },
+      OTHER,
+    ],
+  }),
 ];

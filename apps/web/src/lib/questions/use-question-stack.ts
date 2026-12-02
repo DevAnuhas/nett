@@ -2,19 +2,15 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { formatMoney } from '@nett/core/money.ts';
 import type { QuestionCard } from '@nett/server/contracts.ts';
 import { answerQuestionAction, undoRuleAction } from '@/lib/actions/questions';
-import { answerFeedback, undoFeedback } from './answer-feedback';
+import { answerFeedback, cashCountLabel, undoFeedback } from './answer-feedback';
 import type { AnswerFeedback } from './answer-feedback';
+import type { AnswerPayload } from './answers';
 import type { QuestionKeyCommand } from './keys';
 import { isDestructive, splitOptions } from './options';
 import { currentId, initialStack, stackReducer, visibleIds } from './stack';
 import type { StackAction } from './stack';
-
-export type AnswerPayload =
-  | { optionId: string; cashCountedMinor?: number }
-  | { custom: Record<string, unknown> & { type: string }; saveAsRule: boolean };
 
 const ARM_TIMEOUT_MS = 5000;
 
@@ -175,7 +171,7 @@ export function useQuestionStack(questions: readonly QuestionCard[]) {
   const cashCount = useCallback(
     (optionId: string, minor: number) => {
       if (current !== null) {
-        submit(current, { optionId, cashCountedMinor: minor }, formatMoney({ minor, currency: 'LKR' }));
+        submit(current, { optionId, cashCountedMinor: minor }, cashCountLabel(current, minor));
       }
     },
     [current, submit],
