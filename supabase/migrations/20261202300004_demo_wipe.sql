@@ -53,6 +53,10 @@ begin
       raise exception 'nett.wipe_demo_owner: % rows left after % passes', remaining, pass;
     end if;
   end loop;
+  -- Run the deferred ledger checks now, inside this function: at COMMIT they would run as the
+  -- caller (nett_app), which has no table privileges. The wipe is its own statement, so making the
+  -- caller's remaining constraints immediate changes nothing else.
+  set constraints all immediate;
   -- Fresh system places and categories, exactly as for a new user; the profile keeps is_demo.
   update nett.profiles
      set display_name = null, timezone = 'Asia/Colombo', push_threshold_major = 10000,
