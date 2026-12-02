@@ -3,7 +3,7 @@ import { amountParts, amountTone } from '@/lib/format/amount';
 import type { AmountToneOption, SignMode } from '@/lib/format/amount';
 import { cn } from '@/lib/utils';
 
-export type AmountSize = 'hero' | 'display' | 'title' | 'heading' | 'body' | 'small';
+export type AmountSize = 'hero' | '3xl' | 'xl' | 'lg' | 'base' | 'sm';
 
 interface AmountProps {
   value: Money;
@@ -20,11 +20,11 @@ interface AmountProps {
 
 const SIZE_CLASS: Record<AmountSize, string> = {
   hero: 'text-hero font-semibold',
-  display: 'text-3xl font-semibold',
-  title: 'text-xl font-semibold',
-  heading: 'text-lg font-medium',
-  body: 'text-base font-medium',
-  small: 'text-sm font-medium',
+  '3xl': 'text-3xl font-semibold',
+  xl: 'text-xl font-semibold',
+  lg: 'text-lg font-medium',
+  base: 'text-base font-medium',
+  sm: 'text-sm font-medium',
 };
 
 const TONE_CLASS = { neutral: '', positive: 'text-positive', attention: 'text-attention' } as const;
@@ -40,7 +40,7 @@ export function Amount({
   tone = 'auto',
   estimated = false,
   voided = false,
-  size = 'body',
+  size = 'base',
   className,
 }: AmountProps) {
   const parts = amountParts(value, sign);
@@ -54,7 +54,7 @@ export function Amount({
   let status = '';
   if (voided) status = ', void';
   else if (estimated) status = ', estimated';
-  if (size === 'hero' || size === 'display') {
+  if (size === 'hero' || size === '3xl') {
     return (
       <span className={classes} data-estimated={estimated} data-void={voided}>
         <span>{parts.sign}</span>

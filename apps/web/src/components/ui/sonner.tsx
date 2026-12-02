@@ -20,7 +20,8 @@ const TOAST_OPTIONS: ToasterProps['toastOptions'] = {
   unstyled: false,
   classNames: {
     toast: 'nett-toast gap-3! px-4! py-3!',
-    title: 'font-normal! text-base!',
+    title: 'font-medium! text-base!',
+    description: 'text-background/70! text-sm!',
     actionButton:
       'bg-transparent! text-mint! font-semibold! text-base! h-10! px-3! rounded-md! hover:bg-background/10! dark:text-positive!',
     cancelButton: 'bg-transparent! text-background/70! h-10! px-3!',
