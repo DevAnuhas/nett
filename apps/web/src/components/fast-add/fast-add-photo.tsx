@@ -13,7 +13,7 @@ export function FastAddPhoto({ onPhoto }: { onPhoto: (event: ChangeEvent<HTMLInp
         type="file"
         accept="image/*,application/pdf"
         onChange={onPhoto}
-        className="pt-2.5"
+        className="cursor-pointer py-2 text-sm text-muted-foreground file:mr-3 file:h-8 file:cursor-pointer file:rounded-sm file:border-0 file:bg-muted file:px-3 file:text-sm file:font-medium file:text-foreground"
       />
       <FieldDescription>
         nett keeps the photo with the payment. Your AI agent can read it; nett never does.
