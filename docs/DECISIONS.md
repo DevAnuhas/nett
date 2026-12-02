@@ -96,6 +96,23 @@ No run history exists to audit yet, so budgets are designed in from day one and 
 
 The web app and edge functions connect as a dedicated login role whose only powers are `SET ROLE authenticated` (membership) and EXECUTE on the security-definer token/job functions. It owns nothing and has no table privileges of its own, so a leaked runtime DB URL still cannot read past RLS. Migrations are pushed by the Supabase CLI's temporary login role (no long-lived `postgres` password is stored anywhere). The role is created by a migration without a password; LOGIN + password are set once through the Management API and stored only in Vercel env / Supabase secrets.
 
+## D-022 shadcn for primitives (owner decision)
+
+The web UI uses shadcn/ui (style `radix-nova`, Radix via the unified `radix-ui` package, `vaul` for the phone bottom sheet, `sonner` for toasts, `cmdk` for search lists) as its primitive layer, instead of hand-built primitives. Why: Radix gives tested focus management, scroll locking, portals and keyboard behaviour for dialogs, sheets, menus, selects and comboboxes; the owner prefers one well-known component vocabulary.
+
+Scope of the lint exception (supersedes D-012's strict-everywhere rule for this folder only): `apps/web/src/components/ui/**` holds shadcn-generated source and turns off exactly the rules shadcn's style trips on every component:
+
+- `react/jsx-props-no-spreading` (every primitive forwards `{...props}`)
+- `react/no-multi-comp` (each file exports a family: `Dialog`, `DialogContent`, …)
+- `import/no-namespace` (`import * as React`)
+- `import/consistent-type-specifier-style` (inline `type` specifiers)
+- `jsx-a11y/prefer-tag-over-role` (`role="group"`/`"list"` on layout divs)
+- `typescript/no-unsafe-type-assertion` (CSS custom properties cast to `React.CSSProperties`)
+
+Incidental findings in generated files (`eqeqeq`, nullish coalescing, strict booleans, inline style objects, constructed context values, array index keys) were fixed in the code, not exempted. Everything outside `components/ui/**`, including nett's wrappers in `components/nett/**`, passes the full lint.
+
+No default shadcn look: its CSS variables (`--background`, `--primary`, `--destructive`, …) are defined in `apps/web/src/styles/tokens.css` on top of the nett palette (single source; `destructive` is nett's careful ochre, not red), Tailwind's type scale is set to nett's sizes, focus rings are solid 2 px with offset (shadcn's `ring/50` fails non-text contrast), and button sizes keep 44 px touch targets. `next-themes` is not used; nett's inline theme script owns `data-theme`. Cost: future `shadcn add` output must be reviewed against these customisations; `vaul` is in maintenance mode upstream (watch for iOS regressions).
+
 ## D-023 The iOS Shortcut filters OTPs with a pattern, not "contains OTP"
 
 `docs/bank-formats.md` says the Shortcut should stop on any text containing "OTP". Every Sampath debit SMS ends with "Get protected -Do not Share OTP", so that rule would silently drop **all** Sampath alerts. The Shortcut instead uses a _Match Text_ regex equivalent to the server's `isOtp` (one-time-password phrasings and "OTP" followed by a code), and the server keeps `isOtp` with its narrow Sampath-footer exception as the backstop: an OTP that slips past the phone is still dropped before storage. The Settings → Shortcut guide shows the exact pattern.
@@ -107,3 +124,11 @@ ComBank CSV exports carry opening/closing balances but no period. The period is 
 ## D-025 Only a payee alias settles a person's balance automatically
 
 The first spec let an incoming SMS credit settle "the person who owes exactly this amount". With two people owing the same amount (Ama and Nimal, Rs 1,000.00 each in the December scenario), that silently books the money to the wrong person, and nothing downstream would catch it. Now: a statement credit whose description matches a person's `payee_pattern` alias settles that person; every other credit asks, with the exact-amount person offered as the best guess. One tap instead of a silent error.
+
+## D-026 Lint override for Playwright journeys
+
+`e2e/**` are Playwright tests, not vitest: `vitest/consistent-test-filename` and `react-hooks/rules-of-hooks` (Playwright fixtures call `use`) misfire, Playwright's fixture signature needs an empty `{}` pattern, and journeys are sequential user steps by design (`no-await-in-loop`, `no-await-expression-member`). Those five rules are off for `e2e/**` only.
+
+## D-027 Edge Functions ship as single-file bundles (supersedes the import part of D-009)
+
+`supabase functions serve` mounts only `supabase/functions/` into the edge runtime, so the adapters' imports of `../../packages/*` fail to load ("Module not found", verified on CLI 3.5.0 / edge-runtime 1.80.0), and `--use-api` deploys were never verified to bundle them. `scripts/bundle-functions.sh` (`bun run bundle:functions`) bundles each function with `bun build` into `supabase/functions/<name>/bundle.js` (gitignored): Nett's own TypeScript is inlined through the `@nett/*` paths in `supabase/functions/tsconfig.json`; npm and URL dependencies stay bare and the runtime resolves them with `supabase/functions/deno.json`, so versions are pinned in one place. `config.jsonc` points each function's `entrypoint` at its bundle. Run the script before `supabase functions serve` and before `supabase functions deploy ingest mcp`. `deno check` still checks the TypeScript sources. Cost: one build step before serve/deploy; a stale bundle runs old code, so CI/deploy must always rebuild.
