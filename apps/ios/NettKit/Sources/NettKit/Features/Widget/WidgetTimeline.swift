@@ -157,6 +157,24 @@ public enum WidgetText {
     return HomeAccounts.counted(lastCountedOn, today: today).label
   }
 
+  /// The Lock Screen's one line (`accessoryInline`) and what VoiceOver says. The figure is in whole
+  /// units rounded down, never up (it must never overstate what is safe); once stale the line asks
+  /// to open nett instead of repeating an old "safe today".
+  public static func inlineLine(_ snapshot: WidgetSnapshot, isStale: Bool) -> (text: String, spoken: String) {
+    if isStale { return ("nett: open to update", "nett: open to update") }
+    let floored = flooredToWholeMajor(snapshot.safeToday)
+    return ("\(MoneyFormatter.formatWhole(floored)) safe today", "\(floored.spokenDescription) safe to spend today")
+  }
+
+  /// Whole major units toward minus infinity: Rs 6,658.99 → Rs 6,658; −Rs 12.40 → −Rs 13.
+  public static func flooredToWholeMajor(_ money: Money) -> Money {
+    var unit: Int64 = 1
+    for _ in 0..<max(0, MoneyFormatter.exponent(money.currency)) { unit *= 10 }
+    let rest = money.minor % unit
+    let floored = rest < 0 ? money.minor - rest - unit : money.minor - rest
+    return Money(minor: floored, currency: money.currency)
+  }
+
   /// A figure for the smallest widget: whole units, never rounded up (it must never overstate
   /// what is safe): "6,658", then "146k", then "14m". No currency symbol.
   public static func compactWhole(_ money: Money) -> String {

@@ -231,6 +231,21 @@ struct WidgetTextTests {
     #expect(WidgetText.compactWhole(Today.lkr(minor)) == expected)
   }
 
+  @Test("the Lock Screen line rounds the figure down, and once stale asks to open nett")
+  func inline() {
+    let snapshot = WidgetSnapshot(
+      updatedAt: Date(timeIntervalSince1970: 0), safeToday: Today.lkr(665_899), overBy: nil, daysLeft: 12,
+      provisional: false, openQuestions: 0, cashLastCountedOn: nil)
+    let fresh = WidgetText.inlineLine(snapshot, isStale: false)
+    #expect(fresh.text == "Rs 6,658 safe today", "6,658.99 is never shown as 6,659")
+    #expect(fresh.spoken == "6,658 rupees safe to spend today")
+    let stale = WidgetText.inlineLine(snapshot, isStale: true)
+    #expect(stale.text == "nett: open to update" && !stale.text.contains("safe today"))
+    #expect(WidgetText.flooredToWholeMajor(Today.lkr(-1_240)) == Today.lkr(-1_300))
+    #expect(WidgetText.flooredToWholeMajor(Today.lkr(-1_200)) == Today.lkr(-1_200))
+    #expect(WidgetText.flooredToWholeMajor(Money(minor: 1_234, currency: "JPY")) == Money(minor: 1_234, currency: "JPY"))
+  }
+
   @Test("a currency without cents compacts on whole units")
   func zeroDecimals() {
     #expect(WidgetText.compactWhole(Money(minor: 12_345, currency: "JPY")) == "12k")

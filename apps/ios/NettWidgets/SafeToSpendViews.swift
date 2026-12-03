@@ -189,7 +189,8 @@ private struct RectangularFace: View {
   }
 }
 
-/// Lock Screen, one line above the clock: the figure in whole units (D-039) and "safe today".
+/// Lock Screen, one line above the clock: the figure in whole units rounded down (D-039) and
+/// "safe today"; once stale, "nett: open to update".
 private struct InlineFace: View {
   let state: WidgetEntryState
 
@@ -200,15 +201,17 @@ private struct InlineFace: View {
     case .noBasis:
       Text("nett: add an account")
     case .figure(let snapshot):
-      Text("\(MoneyFormatter.formatWhole(snapshot.safeToday)) safe today")
+      let line = WidgetText.inlineLine(snapshot, isStale: state.isStale)
+      Text(line.text)
         .monospacedDigit()
         .privacySensitive()
-        .accessibilityLabel("\(MoneyFormatter.spokenDescription(MoneyFormatter.roundedToWholeMajor(snapshot.safeToday))) safe to spend today")
+        .accessibilityLabel(line.spoken)
     }
   }
 }
 
-/// Lock Screen, round: the currency and a compact figure that never overstates (6,658 / 146k).
+/// Lock Screen, round: the currency and a compact figure that never overstates (6,658 / 146k);
+/// once stale, the glyph (an old figure must not keep saying it is safe today).
 private struct CircularFace: View {
   let state: WidgetEntryState
 
@@ -216,6 +219,8 @@ private struct CircularFace: View {
     ZStack {
       AccessoryWidgetBackground()
       switch state.content {
+      case .figure where state.isStale:
+        Image(systemName: "equal.circle").font(.title2).accessibilityLabel(WidgetText.staleHint)
       case .figure(let snapshot):
         VStack(spacing: 0) {
           Text(MoneyFormatter.prefix(snapshot.safeToday.currency).trimmingCharacters(in: .whitespaces))
