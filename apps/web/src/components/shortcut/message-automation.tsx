@@ -54,7 +54,8 @@ export function MessageAutomation() {
         ))}
       </ol>
       <p className="text-sm text-muted-foreground">
-        Personal messages never leave your phone: the shortcut stops on anything that isn’t a bank alert.
+        The shortcut stops on one-time codes and only sends texts that look like a bank alert. nett keeps only
+        real alerts and never stores anything else.
       </p>
     </>
   );

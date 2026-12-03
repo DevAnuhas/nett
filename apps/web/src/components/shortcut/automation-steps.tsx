@@ -59,9 +59,7 @@ export function AutomationSteps(props: AutomationStepsProps) {
             it, add <strong>Stop This Shortcut</strong>.
           </li>
         </ul>
-        <p className="text-sm text-muted-foreground">
-          Personal messages stop here, so they never leave your phone.
-        </p>
+        <p className="text-sm text-muted-foreground">Texts that do not look like a bank alert stop here.</p>
       </GuideStep>
       <GuideStep n={4} id="manual-otp" title="Never one-time codes">
         <ul className={LIST}>
@@ -91,7 +89,7 @@ export function AutomationSteps(props: AutomationStepsProps) {
         </ul>
         <p className="text-sm text-muted-foreground">
           The clean-up removes the banks’ “do not share your OTP” footers first, so real alerts still get
-          through. Codes never leave your phone; nett drops them on arrival too.
+          through. One-time codes stop here; nett drops any that get past it on arrival too.
         </p>
       </GuideStep>
       <GuideStep n={5} id="manual-send" title="Send it to nett">

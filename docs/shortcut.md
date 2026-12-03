@@ -9,7 +9,7 @@ nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The use
 3. **Replace Text** twice (regular expressions):
    - _visible_ = the text without zero-width characters and soft hyphens
    - _checked_ = _visible_ without the banks' do-not-share footers ("Get protected -Do not Share OTP")
-4. **Stop on a one-time code.** _visible_ mentions one (any OTP mention, one-time/verification/security/login code phrasings, "Enter 000000 to approve", TAN), unless it is a money-moved alert ("LKR 500.00 debited from AC …") with nothing code-like left in _checked_. This is the server's `isOtp`, step for step, from the same pattern sources (`packages/core/src/parsers/otp.ts`). One-time codes never leave the phone.
+4. **Stop on a one-time code.** _visible_ mentions one (any OTP mention, one-time/verification/security/login code phrasings, "Enter 000000 to approve", TAN), unless it is a money-moved alert ("LKR 500.00 debited from AC …") with nothing code-like left in _checked_. This is the server's `isOtp`, step for step, from the same pattern sources (`packages/core/src/parsers/otp.ts`), so one-time codes stop on the phone (but for the NFKC gap below).
 5. **Stop** unless _visible_ matches the **bank alert pattern**. The shortcut only sends texts that look like a bank alert; nett keeps only real alerts and never stores anything else.
 6. **Format Date**: the current date as ISO 8601 with time (`received_at`).
 7. **Text**: the device token (filled by the import question, below).
