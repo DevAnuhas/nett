@@ -184,9 +184,9 @@ public enum TransactionText {
 
   /// The statement row as label/value pairs: Row, Date, Description, Amount, Balance after.
   public static func statementRowFacts(_ row: EvidenceView.StatementRow, today: LocalDate) -> [(label: String, value: String)] {
-    var date = TimelineText.shortDate(row.txnDate, today: today)
+    var date = DayText.shortDate(row.txnDate, today: today)
     if let valueDate = row.valueDate, valueDate != row.txnDate {
-      date += ", effective \(TimelineText.shortDate(valueDate, today: today))"
+      date += ", effective \(DayText.shortDate(valueDate, today: today))"
     }
     var facts: [(label: String, value: String)] = [
       ("Row", row.fileName.map { "\(row.seq) of \($0)" } ?? "\(row.seq)"),
@@ -222,7 +222,7 @@ public enum TransactionText {
     switch line.clearState {
     case .pending?: return "\(kind), waiting for the statement"
     case .cleared?:
-      return line.clearedOn.map { "\(kind), cleared \(TimelineText.shortDate($0, today: today))" } ?? "\(kind), cleared"
+      return line.clearedOn.map { "\(kind), cleared \(DayText.shortDate($0, today: today))" } ?? "\(kind), cleared"
     case .opening?: return "\(kind), in the opening balance"
     case .unknown?, nil: return kind
     }
@@ -290,7 +290,7 @@ public enum TransactionText {
     var lines = [
       title,
       MoneyFormatter.format(detail.amount, sign: .always),
-      TimelineText.shortDate(detail.purchaseDate, today: today),
+      DayText.shortDate(detail.purchaseDate, today: today),
       stateLine(for: detail).text,
     ]
     if let charged = charged(original: detail.original, fxRatePpm: detail.fxRatePpm, currency: detail.amount.currency) {

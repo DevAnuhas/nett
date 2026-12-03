@@ -215,7 +215,7 @@ struct TimelineTextTests {
     let today = try day("2026-12-03")
     #expect(TimelineText.shortDate(try day("2026-11-30"), today: today) == "30 Nov")
     #expect(TimelineText.shortDate(try day("2025-12-30"), today: today) == "30 Dec 2025")
-    #expect(TimelineText.shortDate("not a date", today: today) == "not a date")
+    #expect(DayText.shortDate("not a date", today: today) == "not a date")
   }
 
   @Test("statement periods read like the web's")

@@ -4,9 +4,10 @@ import Foundation
 ///
 /// - `title` / `isBankReference`: D-044, `apps/web/src/lib/timeline/row-title.ts`;
 /// - `subtitle` / `placePart`: D-043, `apps/web/src/lib/timeline/subtitle.ts`;
-/// - `dayHeading` / `shortDate` / `period`: `apps/web/src/lib/format/dates.ts` (fixed English
-///   names, no time-zone conversion of calendar dates). The day heading abbreviates the weekday
-///   ("Mon 1 Dec", docs/ios/ARCHITECTURE.md §10.2; the web writes "Monday").
+/// - `dayHeading` / `period`: `apps/web/src/lib/format/dates.ts` (fixed English names, no
+///   time-zone conversion of calendar dates; short dates are `DayText`'s). The day heading
+///   abbreviates the weekday ("Mon 1 Dec", docs/ios/ARCHITECTURE.md §10.2; the web writes
+///   "Monday").
 public enum TimelineText {
   // MARK: - Titles (D-044)
 
@@ -130,20 +131,13 @@ public enum TimelineText {
     !text.isEmpty && text.utf8.allSatisfy { (0x30...0x39).contains($0) }
   }
 
-  // MARK: - Dates
+  // MARK: - Dates (short dates and staleness are `DayText`'s, shared with Home)
 
-  static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
   static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
-  /// "30 Nov" within today's year, "30 Dec 2025" otherwise.
-  public static func shortDate(_ date: LocalDate, today: LocalDate) -> String {
-    let base = "\(date.day) \(months[date.month - 1])"
-    return date.year == today.year ? base : "\(base) \(date.year)"
-  }
-
-  /// `shortDate` for an API date string; the text itself when it is not `YYYY-MM-DD`.
-  public static func shortDate(_ text: String, today: LocalDate) -> String {
-    LocalDate(text).map { shortDate($0, today: today) } ?? text
+  /// `DayText.shortDate` for a `LocalDate`: "30 Nov", "30 Dec 2025".
+  static func shortDate(_ date: LocalDate, today: LocalDate) -> String {
+    DayText.shortDate(date.description, today: today)
   }
 
   /// A timeline section: "Today", "Yesterday", "Tomorrow", else "Mon 1 Dec" ("Wed 31 Dec 2025" in
@@ -168,12 +162,12 @@ public enum TimelineText {
     if start == end { return shortDate(start, today: today) }
     let showYear = start.year != today.year || end.year != start.year
     if start.year == end.year && start.month == end.month {
-      return "\(start.day)–\(end.day) \(months[end.month - 1])\(showYear ? " \(end.year)" : "")"
+      return "\(start.day)–\(end.day) \(DayText.monthName(end.month))\(showYear ? " \(end.year)" : "")"
     }
     if start.year == end.year && !showYear {
-      return "\(start.day) \(months[start.month - 1]) – \(end.day) \(months[end.month - 1])"
+      return "\(start.day) \(DayText.monthName(start.month)) – \(end.day) \(DayText.monthName(end.month))"
     }
-    return "\(start.day) \(months[start.month - 1]) \(start.year) – \(end.day) \(months[end.month - 1]) \(end.year)"
+    return "\(start.day) \(DayText.monthName(start.month)) \(start.year) – \(end.day) \(DayText.monthName(end.month)) \(end.year)"
   }
 
   /// `period` for API date strings; nil when either is missing or malformed.

@@ -174,7 +174,8 @@ public final class ImportHistoryModel {
       phase = .loaded
       refreshError = nil
     } catch {
-      if phase == .loaded { refreshError = MoneyFeatures.message(error) } else { phase = .failed(MoneyFeatures.message(error)) }
+      guard let message = MoneyFeatures.message(error) else { return }  // cancelled: nothing to say
+      if phase == .loaded { refreshError = message } else { phase = .failed(message) }
     }
   }
 
@@ -250,7 +251,7 @@ public final class ImportResultModel {
     } catch APIError.notFound {
       phase = .notFound
     } catch {
-      phase = .failed(MoneyFeatures.message(error))
+      if let message = MoneyFeatures.message(error) { phase = .failed(message) }
     }
   }
 }

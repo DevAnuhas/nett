@@ -87,7 +87,8 @@ public final class TransactionDetailModel {
       phase = .loaded
       await loadRuleHits()
     } catch {
-      if detail == nil { phase = .failed(MoneyFeatures.message(error)) } else { actionError = MoneyFeatures.message(error) }
+      guard let message = MoneyFeatures.message(error) else { return }  // cancelled: nothing to say
+      if detail == nil { phase = .failed(message) } else { actionError = message }
     }
   }
 
@@ -115,7 +116,7 @@ public final class TransactionDetailModel {
   public var subtitle: String? {
     guard let detail else { return nil }
     return TimelineText.subtitle(
-      title: title, parts: [detail.counterpartLabel, TimelineText.shortDate(detail.purchaseDate, today: today)])
+      title: title, parts: [detail.counterpartLabel, DayText.shortDate(detail.purchaseDate, today: today)])
   }
 
   public var canVoid: Bool { detail.map(TransactionText.canVoid) ?? false }

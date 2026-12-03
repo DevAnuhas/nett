@@ -22,11 +22,9 @@ struct ReceiptForm: View {
     .navigationTitle("Receipt photo")
     .navigationBarTitleDisplayMode(.inline)
     .task {
-      if model == nil {
-        let model = ReceiptModel(api: services.api)
-        self.model = model
-        await model.load()
-      }
+      if model == nil { model = ReceiptModel(api: services.api) }
+      // First time, and again after a load that was cancelled when the form went away.
+      if let model, model.phase == .loading { await model.load() }
     }
   }
 }

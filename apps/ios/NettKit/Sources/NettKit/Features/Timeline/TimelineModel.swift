@@ -215,10 +215,15 @@ public final class TimelineModel {
       phase = .loaded
     } catch {
       guard token == generation else { return }
+      guard let message = MoneyFeatures.message(error) else {
+        // Cancelled (the screen went away): a first load runs again when it comes back.
+        if phase == .loading { phase = .idle }
+        return
+      }
       if case .loaded = phase {
-        refreshError = MoneyFeatures.message(error)
+        refreshError = message
       } else {
-        phase = .failed(MoneyFeatures.message(error))
+        phase = .failed(message)
       }
     }
   }

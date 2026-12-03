@@ -108,7 +108,8 @@ public final class AddEntryModel {
       matchCurrency()
       phase = .ready
     } catch {
-      phase = .failed(MoneyFeatures.message(error))
+      // Cancelled: stays loading; the form loads again when it reappears.
+      if let message = MoneyFeatures.message(error) { phase = .failed(message) }
     }
   }
 

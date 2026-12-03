@@ -97,7 +97,7 @@ public struct ImportResultPresentation: Equatable, Sendable {
         result.opening.map { Fact(label: "Opening balance", value: .money($0), emphasis: false) },
         result.closing.map { Fact(label: "Closing balance", value: .money($0), emphasis: false) },
       ].compactMap { $0 }
-      verifiedTo = result.verifiedAsOf.map { "Verified to \(TimelineText.shortDate($0, today: today))" }
+      verifiedTo = result.verifiedAsOf.map { "Verified to \(DayText.shortDate($0, today: today))" }
       happened = result.summary.map(Self.summaryLines) ?? []
       let questions = result.summary?.questionsRaised ?? 0
       questionsLabel = questions == 0 ? nil : questions == 1 ? "Answer the question" : "Answer \(questions) questions"
@@ -176,7 +176,7 @@ public struct ImportResultPresentation: Equatable, Sendable {
 
   static func heldExplanation(_ result: ImportResult, today: LocalDate) -> Held {
     let account = result.account?.name ?? "this account"
-    let date = { (text: String) in TimelineText.shortDate(text, today: today) }
+    let date = { (text: String) in DayText.shortDate(text, today: today) }
     let money = { (label: String, value: Money, emphasis: Bool) in Fact(label: label, value: .money(value), emphasis: emphasis) }
     let fileFallback = "Held: the file doesn’t add up"
     let freshFile = "Download the statement again and import the fresh file."
@@ -268,9 +268,9 @@ public struct VerificationChips: Equatable, Sendable {
   public var estimates: String?
 
   public init(_ account: ImportStatusView.AccountStatus, today: LocalDate) {
-    if let verifiedAsOf = account.verifiedAsOf, let date = LocalDate(verifiedAsOf) {
-      verified = "Verified to \(TimelineText.shortDate(date, today: today))"
-      isStale = date.days(until: today) > 7
+    if let verifiedAsOf = account.verifiedAsOf, LocalDate(verifiedAsOf) != nil {
+      verified = "Verified to \(DayText.shortDate(verifiedAsOf, today: today))"
+      isStale = DayText.isStale(verifiedAsOf, today: today)
       isVerified = true
     } else {
       verified = "No statement yet"
@@ -279,7 +279,7 @@ public struct VerificationChips: Equatable, Sendable {
     }
     if account.pendingCount > 0 {
       estimates =
-        account.estimatedSince.map { "Estimated since \(TimelineText.shortDate($0, today: today))" }
+        account.estimatedSince.map { "Estimated since \(DayText.shortDate($0, today: today))" }
         ?? "\(account.pendingCount) \(account.pendingCount == 1 ? "estimate" : "estimates")"
     } else {
       estimates = nil

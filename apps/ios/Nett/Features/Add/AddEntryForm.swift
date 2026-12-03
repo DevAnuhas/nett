@@ -21,11 +21,9 @@ struct AddEntryForm: View {
     .navigationTitle(direction == .out ? "Spend" : "Money in")
     .navigationBarTitleDisplayMode(.inline)
     .task {
-      if model == nil {
-        let model = AddEntryModel(direction: direction, api: services.api)
-        self.model = model
-        await model.load()
-      }
+      if model == nil { model = AddEntryModel(direction: direction, api: services.api) }
+      // First time, and again after a load that was cancelled when the form went away.
+      if let model, model.phase == .loading { await model.load() }
     }
   }
 }
