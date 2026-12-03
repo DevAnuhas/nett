@@ -11,7 +11,12 @@ import { insertTransaction, sourceFor } from './planning/ledger.ts';
 import { displayBalances, placeSummaries } from './planning/places.ts';
 import { loadOwner, requirePlace, systemPlaceId } from './planning/rows.ts';
 import type { PlaceRow } from './planning/rows.ts';
-import { createAccountSchema, parseInput, updateAccountSchema } from './planning/validate.ts';
+import {
+  assertInstitution,
+  createAccountSchema,
+  parseInput,
+  updateAccountSchema,
+} from './planning/validate.ts';
 import type { ValidCreateAccount } from './planning/validate.ts';
 
 type Alias = NonNullable<CreateAccountInput['aliases']>[number];
@@ -66,9 +71,7 @@ function checkCreateRules(input: ValidCreateAccount): void {
   if (isAsset && input.currency === undefined) {
     throw new NettError('invalid_input', `A ${input.kind} place needs a currency`);
   }
-  if (input.bankCode !== undefined && input.kind !== 'bank' && input.kind !== 'credit_card') {
-    throw new NettError('invalid_input', 'Only bank accounts and credit cards have a bank');
-  }
+  assertInstitution(input.kind, input.bankCode);
   if (input.isSpendable === true && !SPENDABLE_KINDS.has(input.kind)) {
     throw new NettError('invalid_input', 'Only bank accounts, cash and wallets count toward Safe to spend');
   }
@@ -132,10 +135,11 @@ export async function createAccount(ctx: Ctx, input: CreateAccountInput): Promis
 export async function updateAccount(
   ctx: Ctx,
   id: string,
-  patch: Partial<Pick<CreateAccountInput, 'name' | 'icon' | 'isSpendable' | 'numberMasked'>>,
+  patch: Partial<Pick<CreateAccountInput, 'name' | 'icon' | 'isSpendable' | 'numberMasked' | 'bankCode'>>,
 ): Promise<AccountSummary> {
   const valid = parseInput(updateAccountSchema, patch, 'change');
   const place = await requirePlace(ctx, id, { what: 'place', allowArchived: true });
+  assertInstitution(place.kind, valid.bankCode);
   if (valid.isSpendable !== undefined && valid.isSpendable && !SPENDABLE_KINDS.has(place.kind)) {
     throw new NettError('invalid_input', 'Only bank accounts, cash and wallets count toward Safe to spend');
   }
@@ -145,7 +149,8 @@ export async function updateAccount(
       name = coalesce(${valid.name ?? null}, name),
       icon = coalesce(${valid.icon ?? null}, icon),
       is_spendable = coalesce(${valid.isSpendable ?? null}::boolean, is_spendable),
-      number_masked = coalesce(${valid.numberMasked === undefined ? null : maskNumber(valid.numberMasked)}, number_masked)
+      number_masked = coalesce(${valid.numberMasked === undefined ? null : maskNumber(valid.numberMasked)}, number_masked),
+      bank_code = coalesce(${valid.bankCode ?? null}, bank_code)
     where id = ${place.id}`;
   return summaryOf(ctx, place.id);
 }

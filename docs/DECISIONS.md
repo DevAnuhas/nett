@@ -333,3 +333,36 @@ D-030 dropped any text whose sender was not a bank the user has. `shortcuts://ru
 - **A number never vouches for a text.** A sender made only of digits and phone punctuation (`+ ( ) . -` and spaces, at least one digit: phone numbers and short codes of any length) is dropped unstored, like a non-bank text. Found by the independent review: a stranger who knew the owner's number and the ComBank template could otherwise create estimates, and a fake "cancelled" alert could void a real pending purchase. A number longer than 32 characters stays a number (cut to length), so it never becomes "no sender".
 - With no sender, or a contact's name (contacts are people the owner chose), the text is stored only when exactly one of the user's banks reads it as an alert. It is stored under that bank's sender id, so the same alert with and without a sender is one message. None, or more than one, and it is dropped: a guess is never stored.
 - Non-bank texts are still never stored, OTPs are still dropped first, and the audit records a bank sender id, `none` or `other`, never a contact's name or number. Names longer than 32 characters count as no sender instead of a 400.
+
+## D-050 Banks and wallets come from one registry, checked against CBSL, with logos taken safely
+
+**Registry.** `packages/core/src/institutions.ts` lists the institutions a place can belong to:
+
+- **Banks.** Every bank on the Central Bank of Sri Lanka's lists of licensed commercial banks and licensed specialised banks that may take deposits from the public. Checked on 3 Dec 2026 against both lists, "as at 1st December 2026" (URLs in `docs/brand-sources.md`).
+- **Wallets.** Dialog Genie, FriMi and PayPal.
+
+`accounts.bank_code` stores the code, now on wallets too. `createAccount` / `updateAccount` refuse a code that is unknown or of the wrong kind.
+
+**What the CBSL check changed:**
+
+- **Confirmed:** all 19 banks the owner listed are licensed. "HDFC Bank of Sri Lanka" is CBSL's "Housing Development Finance Corporation Bank of Sri Lanka". "Pradeshiya Sanwardhana Bank" links to rdb.lk, the Regional Development Bank's old site.
+- **Added:** the nine other licensed commercial banks (Bank of China, Citibank, Deutsche Bank, Habib Bank, Indian Bank, Indian Overseas Bank, MCB Bank, Public Bank Berhad, State Bank of India) and the State Mortgage & Investment Bank, a specialised bank. A picker missing someone's bank forces a wrong choice, and "licensed and takes deposits" is a rule anyone can re-check. Whether a bank serves retail customers is not.
+- **Left out:** Sri Lanka Savings Bank. CBSL has told it to stop taking deposits while National Savings Bank absorbs it.
+- **Not covered:** licensed finance companies also take deposits. They are not banks, and they stay out until someone needs one (follow-up).
+
+**Badges never overclaim.** A bank's badge is derived from the parser registry: "SMS + statements" for ComBank and Sampath today, "Manual" for every other bank and wallet. The owner asked for "Statements & manual" on every non-parser bank, but that would promise statement import nett cannot do. A bank's badge changes by itself when its parser lands.
+
+**Logos.** Each logo is the institution's own mark, from its own website or press kit, stored in the repo and never hotlinked. Sources and dates are in `docs/brand-sources.md`.
+
+- **Pipeline (`scripts/logos/import.ts`):** each download goes into a fresh temp directory. SVGs are optimised with svgo 4.0.0, then refused if anything could run, load or embed (`svgProblems`). Rasters become PNGs at most 80 px on the longest side, twice the 40 px tile.
+- **Ongoing check:** `assets.test.ts` re-checks every committed SVG, and checks that the registry and the folder name the same files.
+- **Rendering:** logos render only through `<img>`, which never runs scripts or loads anything.
+- **The tile:** each logo sits on a white plate with a hairline, in both themes, because logos are drawn for white. A square mark (emblem, symbol, app icon) is used when the site publishes one; otherwise a compact lockup. Nothing is cropped or recoloured.
+- **Monograms:** a monogram tile shows instead of a logo that would be illegible at 40 px or blurry. It also shows when the site refused automated downloads. Pan Asia and Union Bank serve bot challenges, which nett does not get around. HBL, IOB and FriMi did not serve one. 23 institutions have logos, 9 have monograms.
+
+**The picker.** A select-only combobox (`[combobox] "Bank"` / `"Wallet"`) opens a dialog: a bottom sheet on phones, a popover from 768 px. Inside is a `[searchbox]` over an ARIA listbox, which a native `<select>` could not hold: it needs tiles, badges and search.
+
+- **Keyboard:** focus stays in the search field; arrows and Page keys move the active row (`aria-activedescendant`); Enter chooses it and never submits the form.
+- **Search:** every typed word must start a word of the name, the short code or an alias. An exact short code ranks first, then names that start with the query.
+- **No default bank:** the old select pre-chose ComBank, which quietly filed accounts under the wrong bank.
+- **Wallets:** they have no card or account number, because nothing reads them from SMS or statements. They hold rupees or US dollars (PayPal).

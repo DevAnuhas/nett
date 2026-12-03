@@ -81,4 +81,39 @@ describe('accountInput', () => {
       message: 'Account number is 6 to 20 digits.',
     });
   });
+
+  it('builds a wallet: its provider, name, currency and balance, no card or account number needed', () => {
+    expect(
+      accountInput(
+        form({ bankCode: 'paypal', name: 'PayPal', currency: 'USD', startingBalance: '12500' }),
+        'wallet',
+      ),
+    ).toStrictEqual({
+      ok: true,
+      input: {
+        kind: 'wallet',
+        bankCode: 'paypal',
+        name: 'PayPal',
+        currency: 'USD',
+        startingBalanceMinor: 12_500,
+      },
+    });
+    expect(accountInput(form({ bankCode: 'genie', name: 'Genie' }), 'wallet')).toStrictEqual({
+      ok: true,
+      input: { kind: 'wallet', bankCode: 'genie', name: 'Genie', currency: 'LKR' },
+    });
+  });
+
+  it('needs the wallet provider, and a currency nett offers', () => {
+    expect(accountInput(form({ bankCode: '', name: 'PayPal' }), 'wallet')).toStrictEqual({
+      ok: false,
+      message: 'Choose the wallet.',
+    });
+    expect(
+      accountInput(form({ bankCode: 'paypal', name: 'PayPal', currency: 'XYZ' }), 'wallet'),
+    ).toStrictEqual({
+      ok: false,
+      message: 'Choose the currency the wallet holds.',
+    });
+  });
 });

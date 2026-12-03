@@ -2,11 +2,11 @@
 import { Plus } from 'lucide-react';
 import { useCallback, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { AmountField } from '@/components/nett/amount-field';
 import { ChoiceToggle } from '@/components/plan/forms/choice-toggle';
 import { Button } from '@/components/ui/button';
 import { createAccountAction } from '@/lib/actions/accounts';
 import { accountInput } from '@/lib/onboarding/account-input';
+import type { InstitutionOption } from '@/lib/institutions/filter';
 import type { AccountKindChoice } from '@/lib/onboarding/account-input';
 import { AccountFields } from './account-fields';
 import { useFormSubmit } from '@/lib/use-form-submit';
@@ -14,15 +14,19 @@ import { useFormSubmit } from '@/lib/use-form-submit';
 const KINDS = [
   { value: 'bank', label: 'Bank account' },
   { value: 'credit_card', label: 'Credit card' },
+  { value: 'wallet', label: 'Wallet' },
 ] as const;
 
-const BALANCE_HINT: Record<AccountKindChoice, string> = {
-  bank: 'Optional. What the account holds today; your first statement sets it to the cent.',
-  credit_card: 'Optional. What you owe on the card today; your first statement sets it to the cent.',
-};
+interface AddAccountProps {
+  banks: readonly InstitutionOption[];
+  wallets: readonly InstitutionOption[];
+}
 
-/** A bank account or credit card, matched to SMS by card ending and to statements by number. */
-export function AddAccount({ banks }: { banks: readonly { value: string; label: string }[] }) {
+/**
+ * A bank account or credit card, matched to SMS by card ending and to statements by number; or a
+ * wallet (Genie, FriMi, PayPal) in rupees or dollars. The bank or wallet comes from the picker.
+ */
+export function AddAccount({ banks, wallets }: AddAccountProps) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<AccountKindChoice>('bank');
   const [problem, setProblem] = useState<string | null>(null);
@@ -69,8 +73,7 @@ export function AddAccount({ banks }: { banks: readonly { value: string; label: 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <ChoiceToggle label="Type" options={KINDS} value={kind} onChange={setKind} />
-      <AccountFields kind={kind} banks={banks} />
-      <AmountField label="Starting balance" name="startingBalance" hint={BALANCE_HINT[kind]} />
+      <AccountFields kind={kind} banks={banks} wallets={wallets} />
       {problem === null ? null : (
         <p role="alert" className="text-sm font-medium text-attention">
           {problem}
