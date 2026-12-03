@@ -271,7 +271,7 @@ Covered in §5.1 and §5.2. A refund is always its own transaction linked `refun
 
 `QuestionDraft` (types.ts): one-line `prompt` in plain words with the amount and date ("Rs 15,000.00 to K PERERA on 3 Nov. What was it?"), options best guess first (2–4) plus `{ id: 'other', action: something_else }`. Each option carries a deterministic `OptionAction`. `dedupeKey` guarantees one open question per subject (e.g. `txn:<id>:categorize`).
 
-Kinds: `types.ts QUESTION_KINDS`. Urgent (instant push): |amount| ≥ `profiles.push_threshold_major` in the transaction's currency, or kinds `cancel_ambiguous`, `never_posted`, `amount_mismatch`, `route_account`. Everything else waits for the evening digest.
+Kinds: `types.ts QUESTION_KINDS`. Urgent (instant push): |amount| ≥ `profiles.push_threshold_major` in the transaction's currency, or kinds `cancel_ambiguous`, `never_posted`, `amount_mismatch`, `route_account`. Everything else waits for the evening digest. **History never pushes** (D-049): a question a statement import raises about a payment more than 14 days before the import's day (owner's zone, `importMayPush`) stays urgent (it sorts first) but sends no instant push; it waits in the queue and the digest. SMS questions are unchanged.
 
 ### 6.2 Answering (`review.answerQuestion`)
 
@@ -279,13 +279,24 @@ Applies the action in one DB transaction: re-classifies the transaction's non-mo
 
 Answering an already-answered question → `conflict` error (idempotent clients show the existing answer).
 
+`review.listOpenQuestions` is the one-by-one list (urgent first, then oldest; today's Questions screen). `review.getReviewQueue` groups it (§6.4); `review.answerGroup` answers a whole group.
+
 ### 6.3 Classification and rules
 
 Order for a new money-out/in line: **(1)** active rules, most specific first (place-scoped before global, `equals` before `starts_with` before `contains`, longer pattern first, newest first); **(2)** shared-bill templates; **(3)** merchant history: the user's last 3 classified transactions with the same normalised merchant agree → reuse (confidence 80); **(4)** bank `classifyRow` built-ins (fees, interest, tax, ATM); **(5)** question.
 
-Rule created from an answer: `match_field = merchant` when the subject has a merchant, else `description`; pattern = normalised merchant (equals) or the description with digits/dates/references stripped (contains); `account_id` = the subject's place for transfers and bare-name descriptions, null otherwise; `direction` from the amount sign. Each application increments `hit_count`, sets `last_hit_at` and stamps `transactions.rule_id`.
+Rule created from an answer (`deriveRule`, on the same `subjectPattern` as the question's group key, §6.4): the subject is the statement row's description once the bank confirmed the transaction, else its merchant/description (an SMS-only transaction without a merchant has none, so no rule). `match_field = merchant` when the subject has a merchant of three letters or more, else `description`; pattern = normalised merchant (equals) or the description with digits/dates/references stripped (contains); `account_id` = the subject's place for description rules, null for merchant rules, transfers included (D-049); `direction` from the amount sign. A transfer rule never applies to a transaction on the place it transfers to. Each application increments `hit_count`, sets `last_hit_at` and stamps `transactions.rule_id`.
 
-**Undo** (`review.undoRule`): rule `active = false`, `undone_at = now`; every transaction it filed (except the one whose answer created it) goes back to `uncategorised`/`unidentified` with `rule_id = null`, and gets a fresh question. Idempotent.
+**Undo** (`review.undoRule`): rule `active = false`, `undone_at = now`; every transaction it filed (except the one whose answer created it, unless the rule came from a group answer: `rules.source_group_key`) goes back to `uncategorised`/`unidentified` with `rule_id = null`, and gets a fresh question. Idempotent.
+
+### 6.4 Question groups (`review.getReviewQueue`, `review.answerGroup`)
+
+A long history import raises a question per payment; most of them are the same few merchants. Open classify questions (`categorize`, `transfer_or_spend`) are grouped by the rule their answer would teach (D-049):
+
+- **Group key** (`questionGroupKey`, core, next to `deriveRule` on one `subjectPattern`): `m:<direction>:<normalised merchant>` or `d:<direction>:<account id>:<description pattern>`; null (always single) when no rule can be derived. A rule derived from any member matches every member (property test). Stored in `questions.group_key`, set as questions are raised and refreshed whenever a transaction is posted or changes (`afterPosted`: a statement row confirming an SMS can change the subject). Questions raised before the migration: `scripts/backfill-question-groups.ts` (idempotent; audits only owners it changed).
+- **Groups**: two or more open questions with one key, one kind and one currency. When one key splits by kind or currency, each part's key gets `#<kind>#<currency>`. `getReviewQueue(ctx, { limit })` → `{ groups, singles, progress }`: groups sorted by total (absolute), then count, then key, each with the newest member as the representative (its options, best guess and up to three sample transactions); singles in the one-by-one order; `limit` caps both, groups first.
+- **Progress** ("Teach nett: taught of total"): t0 = the oldest open grouped question; taught = distinct keys among questions raised since t0 that were answered or auto-resolved, leaving out keys that have an open group now; total = taught + open groups; null without open groups.
+- **`answerGroup(ctx, { groupKey, answer })`**, one transaction: lock the open questions with the key, recompute the group (`not_found` when none is open; `invalid_input` for a malformed key, one member left, or a plain key that has split since). The answer must file the payment (categorize, person, split, transfer, income) and always saves a rule (`saveAsRule: false` → `invalid_input`). Every other member is answered first exactly as `answerQuestion` would (answered, filed at full confidence), then the representative's answer saves the rule once (`source_group_key` set), which also files waiting payments outside the group; every member's transaction is stamped with the rule. Any member that cannot take the answer rolls the whole group back. Undo sends every member back to review.
 
 ## 7. Server layer
 
@@ -383,7 +394,7 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 | `get_balances`        | read       | `accounts.getBalances`                  |
 | `list_transactions`   | read       | `transactions.listTransactions`         |
 | `get_spending`        | read       | `planning.getSpending`                  |
-| `get_review_queue`    | read       | `review.getReviewQueue`                 |
+| `get_review_queue`    | read       | `review.getReviewQueue` (groups first)  |
 | `get_people_balances` | read       | `accounts.getPeopleBalances`            |
 | `get_safe_to_spend`   | read       | `planning.getSafeToSpend`               |
 | `get_goals`           | read       | `goals.getGoals`                        |
@@ -391,6 +402,7 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 | `get_import_status`   | read       | `imports.getImportStatus` / `getImport` |
 | `add_transaction`     | read_write | `entries.addTransaction` (source agent) |
 | `resolve_question`    | read_write | `review.answerQuestion`                 |
+| `resolve_group`       | read_write | `review.answerGroup` (saves a rule)     |
 | `add_rule`            | read_write | `review.addRule`                        |
 | `undo_rule`           | read_write | `review.undoRule`                       |
 | `import_statement`    | read_write | `imports.importStatement` (base64 file) |
@@ -399,7 +411,7 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 | `settle_person`       | read_write | `entries.settlePerson`                  |
 | `set_plan`            | read_write | `planning.setPlan`                      |
 
-Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints.
+19 tools. `resolve_group` is audited once per call with the count of questions it resolved. Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints.
 
 ## 10. Web app
 
