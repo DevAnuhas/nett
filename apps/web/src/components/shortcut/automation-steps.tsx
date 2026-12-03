@@ -2,8 +2,9 @@ import { CopyField } from '@/components/settings/copy-field';
 import { GuideStep } from './guide-step';
 
 interface AutomationStepsProps {
-  senderPattern: string;
-  senders: readonly string[];
+  /** Display names of the banks the alert pattern covers. */
+  banks: readonly string[];
+  alertPattern: string;
   otpPattern: string;
   ingestUrl: string;
   /** The device token, when it was created on this page (shown once). */
@@ -12,17 +13,11 @@ interface AutomationStepsProps {
 
 const LIST = 'flex list-disc flex-col gap-2 pl-5 marker:text-subtle';
 
-/** Steps 2 to 5: the automation itself, in the words the Shortcuts app uses. */
-export function AutomationSteps({
-  senderPattern,
-  senders,
-  otpPattern,
-  ingestUrl,
-  token,
-}: AutomationStepsProps) {
+/** Steps 2 to 5 of building the shortcut by hand, in the words the Shortcuts app uses. */
+export function AutomationSteps({ banks, alertPattern, otpPattern, ingestUrl, token }: AutomationStepsProps) {
   return (
     <>
-      <GuideStep n={2} id="step-automation" title="Create the automation">
+      <GuideStep n={2} id="manual-automation" title="Create the automation">
         <ul className={LIST}>
           <li>
             Open <strong>Shortcuts</strong>, tap <strong>Automation</strong>, then{' '}
@@ -30,8 +25,7 @@ export function AutomationSteps({
           </li>
           <li>
             Choose <strong>Message</strong>. Leave <strong>Sender</strong> and{' '}
-            <strong>Message Contains</strong> empty: iOS cannot pick bank sender IDs there, so the next step
-            does it.
+            <strong>Message Contains</strong> empty: the next step picks the bank alerts.
           </li>
           <li>
             Choose <strong>Run Immediately</strong>, turn off <strong>Notify When Run</strong>, tap{' '}
@@ -39,30 +33,33 @@ export function AutomationSteps({
           </li>
         </ul>
       </GuideStep>
-      <GuideStep n={3} id="step-senders" title="Only bank messages">
+      <GuideStep n={3} id="manual-alerts" title="Only bank alerts">
         <ul className={LIST}>
           <li>
-            Add <strong>Match Text</strong> and paste this pattern. Covers {senders.join(', ')}.
+            Add <strong>Match Text</strong> and paste this pattern. It covers {banks.join(' and ')} alerts.
           </li>
         </ul>
         <CopyField
-          id="sender-pattern"
-          label="Sender pattern"
-          value={senderPattern}
-          copyLabel="Copy sender pattern"
+          id="alert-pattern"
+          label="Bank alert pattern"
+          value={alertPattern}
+          copyLabel="Copy bank alert pattern"
         />
         <ul className={LIST}>
           <li>
             Tap its text, choose <strong>Shortcut Input</strong>, tap that again and pick{' '}
-            <strong>Sender</strong>.
+            <strong>Content</strong>.
           </li>
           <li>
             Add <strong>If</strong>: <strong>Matches</strong> <strong>does not have any value</strong>. Inside
             it, add <strong>Stop This Shortcut</strong>.
           </li>
         </ul>
+        <p className="text-sm text-muted-foreground">
+          Personal messages stop here, so they never leave your phone.
+        </p>
       </GuideStep>
-      <GuideStep n={4} id="step-otp" title="Never one-time passwords">
+      <GuideStep n={4} id="manual-otp" title="Never one-time codes">
         <ul className={LIST}>
           <li>
             Add another <strong>Match Text</strong> with this pattern, on <strong>Shortcut Input</strong> ›{' '}
@@ -80,7 +77,7 @@ export function AutomationSteps({
           Codes never leave your phone. nett drops them on arrival too, but they should not get that far.
         </p>
       </GuideStep>
-      <GuideStep n={5} id="step-send" title="Send it to nett">
+      <GuideStep n={5} id="manual-send" title="Send it to nett">
         <ul className={LIST}>
           <li>
             Add <strong>Format Date</strong>: <strong>Current Date</strong>, format <strong>ISO 8601</strong>,
