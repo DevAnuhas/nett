@@ -80,15 +80,22 @@ export function noStore(response: NextResponse): NextResponse {
   return response;
 }
 
+/** Supabase Auth, or the database behind a check, could not be reached or failed: nothing was refused. */
+export class AuthUnavailableError extends Error {
+  override name = 'AuthUnavailableError';
+}
+
 /**
  * One call to Supabase Auth; a throw counts as a refusal. supabase-js throws, rather than returns
  * an error, on a token whose parts are not JSON, and its message quotes the decoded text: never
- * rethrown (a 500, logged with that text).
+ * rethrown (a 500, logged with that text). An AuthUnavailableError goes on to handleLinkPost,
+ * which says sign-in could not be reached.
  */
 export async function refusedOnThrow<T>(call: () => Promise<T>, refused: T): Promise<T> {
   try {
     return await call();
-  } catch {
+  } catch (error) {
+    if (error instanceof AuthUnavailableError) throw error;
     return refused;
   }
 }
@@ -107,7 +114,10 @@ export interface LinkPost {
   signIn: (start: (jar: SessionCookieJar) => Promise<string | null>) => Promise<NextResponse>;
 }
 
-/** Refuses a post from anywhere but this site (403), then hands the rest to `handle`. */
+/**
+ * Refuses a post from anywhere but this site (403), then hands the rest to `handle`. An
+ * AuthUnavailableError from it becomes /sign-in?error=link-unavailable, keeping `next`.
+ */
 export async function handleLinkPost(
   request: NextRequest,
   handle: (post: LinkPost) => Promise<NextResponse>,
@@ -116,8 +126,9 @@ export async function handleLinkPost(
   const site = siteOrigin(request);
   const form = await readCappedForm(request);
   const next = safeNextPath(form?.get('next'));
-  const spent = (): NextResponse =>
-    noStore(NextResponse.redirect(new URL(signInErrorPath('link-spent', next), site), 303));
+  const failed = (error: 'link-spent' | 'link-unavailable'): NextResponse =>
+    noStore(NextResponse.redirect(new URL(signInErrorPath(error, next), site), 303));
+  const spent = (): NextResponse => failed('link-spent');
   const signIn = async (start: (jar: SessionCookieJar) => Promise<string | null>): Promise<NextResponse> => {
     const response = NextResponse.redirect(new URL(next, site), 303);
     const jar: SessionCookieJar = {
@@ -132,5 +143,10 @@ export async function handleLinkPost(
     if (offer !== null) response.cookies.set(offer.name, offer.value, offer.options);
     return noStore(response);
   };
-  return handle({ form, spent, signIn });
+  try {
+    return await handle({ form, spent, signIn });
+  } catch (error) {
+    if (error instanceof AuthUnavailableError) return failed('link-unavailable');
+    throw error;
+  }
 }
