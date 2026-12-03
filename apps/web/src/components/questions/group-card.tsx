@@ -57,7 +57,6 @@ export function GroupCard({ group, today, onChoose, onSomethingElse, className }
             hint={option.hint}
             bestGuess={option.id === group.bestOptionId}
             selected={false}
-            armed={false}
             onClick={handleChoose}
           />
         ))}

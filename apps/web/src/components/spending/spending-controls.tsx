@@ -19,7 +19,7 @@ const GROUPS: { value: GroupBy; label: string }[] = [
 
 type ViewState = Pick<SpendingView, 'period' | 'by' | 'from' | 'to'>;
 
-export function SpendingControls({ view }: { view: ViewState }) {
+export function SpendingControls({ view, today }: { view: ViewState; today: string }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const go = useCallback(
@@ -67,7 +67,7 @@ export function SpendingControls({ view }: { view: ViewState }) {
         ))}
       </Segmented>
       {view.period === 'custom' ? (
-        <DateRangeFilter from={view.from} to={view.to} onChange={handleRange} />
+        <DateRangeFilter from={view.from} to={view.to} today={today} onChange={handleRange} />
       ) : null}
     </div>
   );

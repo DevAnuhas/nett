@@ -1,0 +1,40 @@
+'use client';
+import { useCallback } from 'react';
+import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
+
+interface VoidConfirmProps {
+  /** Why it is being voided, as the option or reason says it ("It was cancelled"); null: closed. */
+  reason: string | null;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/**
+ * Voiding takes money out of every balance and nett cannot undo it, so it is never one tap: the
+ * ConfirmSheet says so and the button is destructive (UI run 6). Used by the question card's void
+ * options and by "Something else" → Void.
+ */
+export function VoidConfirm({ reason, onConfirm, onCancel }: VoidConfirmProps) {
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) onCancel();
+    },
+    [onCancel],
+  );
+  const handleConfirm = useCallback(async () => {
+    onConfirm();
+    await Promise.resolve();
+  }, [onConfirm]);
+  return (
+    <ConfirmSheet
+      open={reason !== null}
+      onOpenChange={handleOpenChange}
+      title="Void this transaction?"
+      consequence={`${reason ?? ''}. It stays in your history but stops counting in your balances and spending. nett cannot undo this.`}
+      confirmLabel="Void this transaction"
+      cancelLabel="Keep it"
+      tone="destructive"
+      onConfirm={handleConfirm}
+    />
+  );
+}

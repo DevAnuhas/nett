@@ -2,7 +2,7 @@
 import { useCallback, useMemo, useRef, useState, useTransition } from 'react';
 import type { QuestionGroup, ReviewProgress } from '@nett/server/contracts.ts';
 import { answerGroupAction, undoRuleAction } from '@/lib/actions/questions';
-import { showAnswerToast, showProblemToast, showUndoToast } from './answer-feedback';
+import { showAnswerToast, showProblemToast, showRuleUndoneToast } from './answer-feedback';
 import { useAnsweredQuestions } from './answered';
 import type { CustomAnswer } from './answers';
 import { groupFeedback, shownProgress } from './groups';
@@ -75,7 +75,7 @@ export function useGroupAnswers(
         }
         const group = ruleGroups.current.get(ruleId);
         if (group !== undefined) reopen(group);
-        showUndoToast(result.data.revertedTransactionIds.length);
+        showRuleUndoneToast(result.data.revertedTransactionIds.length);
       });
     },
     [actions, reopen],

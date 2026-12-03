@@ -15,19 +15,46 @@ const clock = (instant: Date) =>
 
 describe('signInErrorMessage', () => {
   it('stays quiet without an error', () => {
-    expect(signInErrorMessage(null, true)).toBeNull();
-    expect(signInErrorMessage('', false)).toBeNull();
+    expect(signInErrorMessage(null)).toBeNull();
+    expect(signInErrorMessage('')).toBeNull();
   });
 
-  it('explains expired links, and asks for what the email brings', () => {
-    expect([signInErrorMessage('link', true), signInErrorMessage('link', false)]).toStrictEqual([
-      'That sign-in link has expired or was already used. Ask for a new code.',
-      'That sign-in link has expired or was already used. Ask for a new link.',
-    ]);
+  it('says a PKCE link opened in another browser cannot finish, and what works instead', () => {
+    expect(signInErrorMessage('link-here')).toBe(
+      "This link was opened in a different browser from the one that asked for it, so it can't finish here. Sign in with a passkey, or ask for one new link: new links work in any browser.",
+    );
+  });
+
+  it('says what spends a link, then a passkey, then one new link and why only one', () => {
+    expect(signInErrorMessage('link-spent')).toBe(
+      'This link was already used or has expired. Links work once, for 15 minutes, and a mail app or link scanner may have opened this one before you. Sign in with a passkey, or ask for one new link: sign-in emails are limited each hour.',
+    );
+  });
+
+  it('says plainly when sign-in could not be reached, so the link did not sign anyone in', () => {
+    expect(signInErrorMessage('link-unavailable')).toBe(
+      "nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
+    );
+  });
+
+  it.each(['link', 'link-here', 'link-spent', 'link-unavailable'])(
+    '%s offers a passkey before one new link, and never sends anyone to Safari',
+    (code) => {
+      const words = String(signInErrorMessage(code));
+      expect({
+        passkeyFirst: words.indexOf('Sign in with a passkey') < words.indexOf('ask for one new link'),
+        oneLinkOnly: /ask for a new|ask for another/iu.test(words),
+        safari: /safari/iu.test(words),
+      }).toStrictEqual({ passkeyFirst: true, oneLinkOnly: false, safari: false });
+    },
+  );
+
+  it('reads the old ?error=link as a spent link', () => {
+    expect(signInErrorMessage('link')).toBe(signInErrorMessage('link-spent'));
   });
 
   it('never reflects arbitrary query text', () => {
-    expect(signInErrorMessage('<script>alert(1)</script>', true)).toBe('Sign-in did not work. Try again.');
+    expect(signInErrorMessage('<script>alert(1)</script>')).toBe('Sign-in did not work. Try again.');
   });
 });
 
@@ -39,8 +66,8 @@ describe('sendLimitMessage', () => {
       sendLimitMessage(limit, new Date('2026-12-03T10:00:41.000Z'), clock, true),
       sendLimitMessage(limit, new Date('2026-12-03T10:00:42.000Z'), clock, true),
     ]).toStrictEqual([
-      'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 42 seconds.',
-      'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 1 second.',
+      'This address asked for a code, or signed in, a moment ago. If you have the code, use it with "I have a code"; otherwise ask for another in 42 seconds.',
+      'This address asked for a code, or signed in, a moment ago. If you have the code, use it with "I have a code"; otherwise ask for another in 1 second.',
       'You can ask for a new code now.',
     ]);
   });
