@@ -106,6 +106,8 @@ interface SummaryRow {
   icon: string | null;
   archived: boolean;
   balances: BalanceJson[];
+  last_counted_on: string | null;
+  value_as_of: string | null;
 }
 
 /** Places matching the filter, in display order, with balances and verification chips. */
@@ -117,7 +119,25 @@ export async function placeSummaries(ctx: Ctx, filter: PlaceFilter): Promise<Acc
            a.icon, a.archived_at is not null as archived,
            coalesce((select json_agg(json_build_object('currency', b.currency, 'minor', b.balance_minor::text)
                                      order by b.currency)
-                     from nett.account_balances b where b.account_id = a.id), '[]'::json) as balances
+                     from nett.account_balances b where b.account_id = a.id), '[]'::json) as balances,
+           -- Cash: the day of the latest count, in the owner's time zone.
+           case when a.kind = 'cash' then
+             (select (max(cc.counted_at) at time zone coalesce(
+                       (select p.timezone from nett.profiles p where p.owner_id = a.owner_id), 'Asia/Colombo'))::date::text
+              from nett.cash_counts cc where cc.account_id = a.id)
+           end as last_counted_on,
+           -- Investments: how old the shown value is. Per open holding, the latest MMF price or a
+           -- manual asset's valuation date (a fixed deposit's value follows from its terms, so it has
+           -- none); with several holdings, the oldest of those dates (the stalest part).
+           case when a.kind = 'investment' then
+             (select min(dated.d)::text from (
+                select case h.kind
+                         when 'mmf' then (select max(hp.as_of) from nett.holding_prices hp where hp.holding_id = h.id)
+                         when 'manual_asset' then h.valued_on
+                       end as d
+                from nett.holdings h where h.account_id = a.id and h.closed_at is null) dated
+              where dated.d is not null)
+           end as value_as_of
     from nett.accounts a
     where (${ids}::uuid[] is null or a.id = any(${ids}::uuid[]))
       and (${kinds}::text[] is null or a.kind::text = any(${kinds}::text[]))
@@ -142,6 +162,8 @@ export async function placeSummaries(ctx: Ctx, filter: PlaceFilter): Promise<Acc
       archived: place.archived,
       balances: displayBalances(place, r.balances),
       verification: chips.get(place.id) ?? null,
+      lastCountedOn: r.last_counted_on,
+      valueAsOf: r.value_as_of,
     };
   });
 }

@@ -15,6 +15,8 @@ function account(
     icon: null,
     archived: false,
     verification: null,
+    lastCountedOn: null,
+    valueAsOf: null,
     ...partial,
   };
 }
@@ -73,6 +75,24 @@ export const accounts: AccountSummary[] = [
     name: 'Cash',
     systemRole: 'cash_wallet',
     balances: [lkr('3,250.00')],
+    lastCountedOn: '2026-11-29',
+  }),
+  // Investment places: their ledger balance is what went in (cost); holdings value them (plan.ts).
+  account({
+    id: ACCOUNT_IDS.mmf,
+    kind: 'investment',
+    name: 'Sample Money Market Fund',
+    isSpendable: false,
+    balances: [lkr('300,000.00')],
+    // The latest price is 12 days old: its chip is amber (stale).
+    valueAsOf: '2026-11-20',
+  }),
+  account({
+    id: ACCOUNT_IDS.fd,
+    kind: 'investment',
+    name: 'Sampath fixed deposit',
+    isSpendable: false,
+    balances: [lkr('200,000.00')],
   }),
 ];
 
@@ -98,6 +118,8 @@ export const pickerData: PickerData = {
     { id: ACCOUNT_IDS.sampath, name: 'Sampath Savings' },
     { id: ACCOUNT_IDS.card, name: 'ComBank Credit Card' },
     { id: ACCOUNT_IDS.cash, name: 'Cash', systemRole: 'cash_wallet' },
+    { id: ACCOUNT_IDS.mmf, name: 'Sample Money Market Fund' },
+    { id: ACCOUNT_IDS.fd, name: 'Sampath fixed deposit' },
   ],
 };
 

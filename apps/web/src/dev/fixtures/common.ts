@@ -15,6 +15,8 @@ export const ACCOUNT_IDS = {
   sampath: '0b3f1c2e-0001-4000-8000-000000000002',
   card: '0b3f1c2e-0001-4000-8000-000000000003',
   cash: '0b3f1c2e-0001-4000-8000-000000000004',
+  mmf: '0b3f1c2e-0001-4000-8000-000000000005',
+  fd: '0b3f1c2e-0001-4000-8000-000000000006',
 } as const;
 
 export const CATEGORY_IDS = {

@@ -86,7 +86,7 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
       <StackCard
         question={current}
         depth={visible.length}
-        selectedIndex={stack.selectedIndex}
+        selectedIndex={stack.shownSelection}
         armedOptionId={stack.armedOptionId}
         interactive={page}
         onGo={go}
