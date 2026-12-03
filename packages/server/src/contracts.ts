@@ -364,6 +364,8 @@ export interface AnswerQuestionResult {
 
 /** Question groups (contracts-5 §A) live in contracts-groups.ts; the pinned names are exported here. */
 export type * from './contracts-groups.ts';
+/** Start over and the first day nett counts live in contracts-workspace.ts. */
+export type * from './contracts-workspace.ts';
 
 export interface RuleView {
   id: string;
