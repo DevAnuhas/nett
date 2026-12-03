@@ -10,7 +10,7 @@
  * <location>' (amount includes the ATM fee), 'for Funds...' (transfer out). Anything else,
  * including credits, is unrecognised: the statement brings those in.
  */
-import type { AccountRef, Money, ParsedSms, SmsInput } from '../../../types.ts';
+import type { AccountRef, Money, ParsedSms, SmsAlertSignatures, SmsInput } from '../../../types.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
 import { resolveTimeZone } from '../../shared/dates.ts';
@@ -24,13 +24,33 @@ const ECOM = /^for\s+e-?com\s+(?<merchant>.+)$/iu;
 const ATM = /^via\s+atm\s+at\s+(?<location>.+)$/iu;
 const FUNDS = /^for\s+funds?\b\s*(?:transfer|trf|tfr)?\b\s*(?:to\s+)?(?<reference>.*)$/iu;
 
+/** 'debited from AC **0001 ', the head of every Sampath alert. */
+const DEBITED = String.raw`debited\s+from\s+a/?c\s*[*x]*[0-9]{3,}\s+`;
+
+/**
+ * The text every alert template above always contains, one signature per alert type: the iPhone
+ * Shortcut sends a message only when one matches (ICU/JavaScript subset, parsers/shortcut.ts).
+ * `parseSampathSms` can only return these types, so a new template needs its signature here.
+ */
+export const SAMPATH_ALERT_SIGNATURES = {
+  card_purchase: [String.raw`${DEBITED}(via\s+pos\s+at|for\s+e-?com)\s`],
+  atm_withdrawal: [String.raw`${DEBITED}via\s+atm\s+at\s`],
+  transfer_out: [String.raw`${DEBITED}for\s+funds?\b`],
+} as const satisfies SmsAlertSignatures;
+
+/** What this parser returns: one of its signed alert types, an OTP or unrecognised. */
+type SampathSms =
+  | Extract<ParsedSms, { type: keyof typeof SAMPATH_ALERT_SIGNATURES }>
+  | typeof OTP
+  | typeof UNRECOGNISED;
+
 interface Debit {
   account: AccountRef;
   amount: Money;
   occurredAt: string;
 }
 
-function fromDetail(detail: string, d: Debit): ParsedSms {
+function fromDetail(detail: string, d: Debit): SampathSms {
   const pos = POS.exec(detail)?.groups?.merchant;
   const ecom = ECOM.exec(detail)?.groups?.merchant;
   const purchase = pos ?? ecom;
@@ -71,7 +91,7 @@ function fromDetail(detail: string, d: Debit): ParsedSms {
   return UNRECOGNISED;
 }
 
-function parse(input: SmsInput): ParsedSms {
+function parse(input: SmsInput): SampathSms {
   if (isOtp(input.text)) return OTP;
   const g = DEBIT.exec(cleanText(input.text))?.groups;
   if (!g) return UNRECOGNISED;
@@ -83,7 +103,7 @@ function parse(input: SmsInput): ParsedSms {
 }
 
 /** Parses one Sampath SMS. Never throws. */
-export function parseSampathSms(input: SmsInput): ParsedSms {
+export function parseSampathSms(input: SmsInput): SampathSms {
   try {
     return parse(input);
   } catch {

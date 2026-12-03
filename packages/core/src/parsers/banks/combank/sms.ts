@@ -2,7 +2,7 @@
  * Commercial Bank of Ceylon SMS alerts (sender COMBANK). Templates: docs/bank-formats.md "Bank A".
  * Total: unknown or malformed text is { type: 'unrecognised' }, OTPs are { type: 'otp' }.
  */
-import type { ParsedSms, SmsInput } from '../../../types.ts';
+import type { ParsedSms, SmsAlertSignatures, SmsInput } from '../../../types.ts';
 import { descriptorCountry, normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
 import {
@@ -53,12 +53,33 @@ const CREDIT = new RegExp(
   'iu',
 );
 
+/**
+ * The text every alert template above always contains, one signature per alert type: the iPhone
+ * Shortcut sends a message only when one matches (ICU/JavaScript subset, parsers/shortcut.ts).
+ * `parseComBankSms` can only return these types, so a new template needs its signature here.
+ */
+export const COMBANK_ALERT_SIGNATURES = {
+  card_purchase: [String.raw`has\s+been\s+authori[sz]ed\s+on\s+your\s+((debit|credit)\s+)?card\s+ending`],
+  declined: [String.raw`the\s+attempted\s+transaction\s+amount\s+was\s`],
+  cancelled: [String.raw`card\s+ending\s+(with\s+)?#?\s*[0-9]{4}\s+has\s+been\s+cancell?ed`],
+  atm_withdrawal: [String.raw`from\s+(your\s+)?((debit|credit)\s+)?card\s+ending\s+(with\s+)?#?\s*[0-9]{4}`],
+  account_credit: [
+    String.raw`credit\s+for\s+(rs\.?|[a-z]{3})\s*[0-9][0-9,]*(\.[0-9]+)?\s+to\s+(a/?c\s+)?[0-9x*]{4,}\s+at\s+[0-9]{1,2}[:.][0-9]{2}`,
+  ],
+} as const satisfies SmsAlertSignatures;
+
+/** What this parser returns: one of its signed alert types, an OTP or unrecognised. */
+type ComBankSms =
+  | Extract<ParsedSms, { type: keyof typeof COMBANK_ALERT_SIGNATURES }>
+  | typeof OTP
+  | typeof UNRECOGNISED;
+
 /** A credit time more than this far after the receive time belongs to the previous day. */
 const CLOCK_SKEW_SECONDS = 10 * 60;
 
 type Groups = Record<string, string | undefined>;
 
-function cardPurchase(g: Groups, timeZone: string): ParsedSms | null {
+function cardPurchase(g: Groups, timeZone: string): ComBankSms | null {
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
   if (!amount || occurredAt === null || g.last4 === undefined) return null;
@@ -76,7 +97,7 @@ function cardPurchase(g: Groups, timeZone: string): ParsedSms | null {
   };
 }
 
-function declined(g: Groups, timeZone: string): ParsedSms | null {
+function declined(g: Groups, timeZone: string): ComBankSms | null {
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
   if (!amount || occurredAt === null) return null;
@@ -93,13 +114,13 @@ function declined(g: Groups, timeZone: string): ParsedSms | null {
   };
 }
 
-function cancelled(g: Groups): ParsedSms | null {
+function cancelled(g: Groups): ComBankSms | null {
   const merchantPrefix = collapseSpaces(g.merchant ?? '').toUpperCase();
   if (merchantPrefix === '' || g.last4 === undefined) return null;
   return { type: 'cancelled', account: { kind: 'card_last4', value: g.last4 }, merchantPrefix };
 }
 
-function atmWithdrawal(g: Groups, timeZone: string): ParsedSms | null {
+function atmWithdrawal(g: Groups, timeZone: string): ComBankSms | null {
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
   if (!amount || occurredAt === null || g.last4 === undefined) return null;
@@ -114,7 +135,7 @@ function atmWithdrawal(g: Groups, timeZone: string): ParsedSms | null {
 }
 
 /** The credit SMS has a time but no date: take the receive date, or the day before if the time is later. */
-function accountCredit(g: Groups, receivedAt: string, timeZone: string): ParsedSms | null {
+function accountCredit(g: Groups, receivedAt: string, timeZone: string): ComBankSms | null {
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const account = accountRefFromPrinted(g.acct ?? '');
   const clock = parseClock(g.time ?? '', g.ampm);
@@ -139,7 +160,7 @@ function accountCredit(g: Groups, receivedAt: string, timeZone: string): ParsedS
   };
 }
 
-function parse(input: SmsInput): ParsedSms {
+function parse(input: SmsInput): ComBankSms {
   if (isOtp(input.text)) return OTP;
   const text = cleanText(input.text);
   const timeZone = resolveTimeZone(input.timeZone);
@@ -157,7 +178,7 @@ function parse(input: SmsInput): ParsedSms {
 }
 
 /** Parses one ComBank SMS. Never throws. */
-export function parseComBankSms(input: SmsInput): ParsedSms {
+export function parseComBankSms(input: SmsInput): ComBankSms {
   try {
     return parse(input);
   } catch {

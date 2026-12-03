@@ -5,7 +5,7 @@
  */
 import type { BankParser } from '../../../types.ts';
 import { classifySampathRow } from './classify.ts';
-import { parseSampathSms } from './sms.ts';
+import { SAMPATH_ALERT_SIGNATURES, parseSampathSms } from './sms.ts';
 import { parseSampathStatement, sniffSampathStatement } from './statement.ts';
 
 export const sampath: BankParser = {
@@ -13,6 +13,7 @@ export const sampath: BankParser = {
   displayName: 'Sampath Bank',
   parserVersion: '1.0.0',
   smsSenders: ['SAMPATHTXN'],
+  smsAlertSignatures: SAMPATH_ALERT_SIGNATURES,
   feePatterns: [{ kind: 'atm_folded', dispenseUnitMinor: 10_000, knownFeeRemaindersMinor: [3000] }],
   // Debits were seen on the statement the same day as the SMS; the global window still applies.
   postingWindowDays: { before: 1, after: 6 },
