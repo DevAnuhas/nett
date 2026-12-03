@@ -33,6 +33,14 @@ describe('emailStepCopy', () => {
     expect(copy.sent?.body).toMatch(/passkey/u);
   });
 
+  it('with codes off shows a first-time Home Screen app user how to get a passkey there', () => {
+    // A first-time user has no passkey yet: the link signs them in in the browser, where nett
+    // offers one, and that passkey then works in the Home Screen app.
+    expect(emailStepCopy(false).sent?.body).toContain(
+      'No passkey yet? Open the link, sign in in your browser, add the passkey nett offers, then sign in here with it.',
+    );
+  });
+
   it('with codes on offers the code step and "I have a code"', () => {
     const copy = emailStepCopy(true);
     expect(copy.offersHaveCode).toBe(true);
