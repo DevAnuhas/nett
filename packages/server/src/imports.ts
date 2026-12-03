@@ -13,7 +13,7 @@ import {
   summaryOf,
 } from './engine/import-result.ts';
 import type { ImportDbRow } from './engine/import-result.ts';
-import { loadImportInput } from './engine/import-load.ts';
+import { loadImportInput, trackedPart } from './engine/import-load.ts';
 import {
   assertFileSize,
   finish,
@@ -63,16 +63,19 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
   if (!parsed.ok) {
     return failed(parser.bankCode, `Could not read the ${parser.displayName} statement: ${parsed.error}`);
   }
-  const { statement } = parsed;
+  const file = parsed.statement;
   await setOriginalStatus(ctx, originalId, 'parsed', {
     parser: parser.bankCode,
     version: parser.parserVersion,
-    format: statement.format,
-    rows: statement.rows.length,
+    format: file.format,
+    rows: file.rows.length,
   });
 
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  const place = await routeStatement(ctx, places, input, statement);
+  const place = await routeStatement(ctx, places, input, file);
+  const tracked = trackedPart(file, profile.trackFrom);
+  const statement = tracked.kind === 'before_start' ? file : tracked.statement;
+  const beforeStart = tracked.kind === 'all' ? 0 : tracked.before;
   const base = { originalId, bankCode: parser.bankCode, format: statement.format, statement };
   if (!place) {
     const id = await insertImport(ctx, {
@@ -87,6 +90,25 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
         kind: 'unknown_account',
         message: `No account matches ${accountRefLabel(statement)}. Add it, then import again.`,
         accountRef: statement.account.value,
+      },
+    });
+    return finish(ctx, id);
+  }
+  if (tracked.kind === 'before_start') {
+    const trackFrom = profile.trackFrom ?? file.periodEnd;
+    const id = await insertImport(ctx, {
+      ...base,
+      accountId: place.id,
+      status: 'held',
+      selfCheck: null,
+      ledgerClosing: null,
+      difference: null,
+      summary: null,
+      heldReason: {
+        kind: 'before_track_from',
+        message: `This statement ends on ${file.periodEnd}, before nett starts counting (${trackFrom}). Nothing was imported.`,
+        trackFrom,
+        lastRowDate: file.periodEnd,
       },
     });
     return finish(ctx, id);
@@ -111,7 +133,7 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       ledgerClosing: held.ledgerClosing,
       difference: held.difference,
       heldReason: held.reason,
-      summary: summaryOf(plan.counts),
+      summary: summaryOf(plan.counts, beforeStart),
     });
     return finish(ctx, id);
   }
@@ -124,6 +146,7 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       originalId,
       parserCode: parser.bankCode,
       newWallets: loaded.newWallets,
+      beforeStart,
     });
     const result = await finish(ctx, applied.importId);
     return applied.questions === plan.counts.questionsRaised
@@ -139,7 +162,7 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       selfCheck: selfCheckResult(plan.selfCheck, currency),
       ledgerClosing: error.ledgerClosing,
       difference: statement.closing - error.ledgerClosing,
-      summary: summaryOf(counts),
+      summary: summaryOf(counts, beforeStart),
       heldReason: {
         kind: 'closing_mismatch',
         message: 'After applying the statement the verified balance does not match its closing balance.',
@@ -164,8 +187,9 @@ export async function getImportStatus(ctx: Ctx, opts?: { limit?: number }): Prom
      order by i.created_at desc, i.id limit $1`,
     [limit],
   );
-  const accounts = await loadAccountStatus(ctx);
+  const [accounts, profile] = await Promise.all([loadAccountStatus(ctx), loadProfile(ctx)]);
   return {
+    trackFrom: profile.trackFrom,
     imports: rows.map((r) => resultFromRow(r)),
     accounts,
   };
