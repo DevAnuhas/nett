@@ -25,14 +25,18 @@ const OPTIONS: readonly InstitutionOption[] = [
   },
 ];
 
-/** The desktop popover: matchMedia answers the 768 px query. */
-function desktop(): void {
+/** matchMedia answering the 768 px query: true for the desktop popover, false for the phone sheet. */
+function viewport(wide: boolean): void {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: true,
+    matches: wide,
     media: query,
     addEventListener: vi.fn<() => void>(),
     removeEventListener: vi.fn<() => void>(),
   }));
+}
+
+function desktop(): void {
+  viewport(true);
 }
 
 describe('<InstitutionPicker> (contracts §C)', () => {
@@ -71,5 +75,17 @@ describe('<InstitutionPicker> (contracts §C)', () => {
   it('is [combobox] "Wallet" for wallets, with what was chosen before', () => {
     render(<InstitutionPicker kind="wallet" options={OPTIONS} name="bankCode" defaultValue="boc" />);
     expect(screen.getByRole('combobox', { name: 'Wallet' }).textContent).toContain('Bank of Ceylon');
+  });
+
+  it('on a phone, moves focus into the sheet’s search field, so typing filters and Tab stays inside', async () => {
+    viewport(false);
+    render(<InstitutionPicker kind="bank" options={OPTIONS} name="bankCode" />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('combobox', { name: 'Bank' }));
+    });
+    const search = await screen.findByRole('searchbox', { name: 'Search banks' });
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(search);
+    });
   });
 });
