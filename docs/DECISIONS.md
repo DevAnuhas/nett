@@ -193,6 +193,17 @@ The owner declined three items for now (3 Dec 2026):
 - **Blacksmith runners:** CI stays on free GitHub-hosted runners. The `CI_RUNNER` repo variable stays unset, so switching later is still one setting.
 - **Custom email sending (SMTP):** the Supabase default mailer stays (D-017). Magic links only reach members of the owner's Supabase org, at about 2 per hour, so inviting other users needs SMTP first.
 
+**Amended 4 Dec 2026, protection on `main`.** The GitHub Pro line no longer describes the repo. A repository ruleset on `main` was activated without a paid plan, and its enforcement was proven: a probe ruleset rejected a force-push with GH013. The ruleset enforces:
+
+- PR-only changes
+- squash merges only
+- linear history
+- the required checks `lint`, `typecheck`, `test-unit`, `migrations`, `test-db` and `build`
+- no force-push and no deletion
+- no bypass, the owner included
+
+No approvals are required in this solo repo; the independent review rule stays a process rule (`docs/workflows/development.md`). The exact rules are in `docs/workflows/pull-requests.md`. The other two declined items stand.
+
 ## D-037 Post-deploy acceptance run in CI
 
 Caught by hand twice on 3 Dec: a pool-starving outage (D-035) and an onboarding regression (D-034) passed unit, DB and build checks, and only the journeys against production found them. `.github/workflows/e2e-production.yml` runs the ten journeys on mobile (WebKit, 390 px) and desktop (Chromium, 1440 px) against production, with no retries.
