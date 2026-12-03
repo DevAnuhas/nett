@@ -71,7 +71,8 @@ export interface CreateAccountInput {
   kind: Exclude<AccountKind, 'equity' | 'clearing'>;
   name: string;
   currency?: Currency; // required for bank/credit_card/cash/wallet/investment
-  bankCode?: string; // bank/credit_card: parser plug-in id
+  /** bank/credit_card: a bank's code; wallet: a provider's code (@nett/core/institutions.ts). */
+  bankCode?: string;
   numberMasked?: string;
   isSpendable?: boolean;
   icon?: string;

@@ -52,6 +52,8 @@
   --nett-toast-muted: #b9c6be; /* 10.1:1 */
   --nett-toast-border: transparent;
   --nett-shadow-color: 150deg 20% 10%;
+  /* Bank and wallet logos are drawn for white: they sit on a white plate in both themes. */
+  --nett-logo-plate: #ffffff;
 }
 
 [data-theme='dark'] {
@@ -86,6 +88,7 @@
   --nett-toast-muted: #a2b3a9; /* 7.2:1 */
   --nett-toast-border: #33473c;
   --nett-shadow-color: 150deg 40% 2%;
+  --nett-logo-plate: #ffffff;
 }
 
 /* Layer 2: shadcn's semantic variables, pointing at the nett palette. */
@@ -127,6 +130,7 @@
   --toast-text: var(--nett-toast-text);
   --toast-muted: var(--nett-toast-muted);
   --toast-border: var(--nett-toast-border);
+  --logo-plate: var(--nett-logo-plate);
 
   /* Motion: quick and quiet. Durations collapse under prefers-reduced-motion (globals.css). */
   --nett-dur-fast: 120ms;
@@ -181,6 +185,7 @@
   --color-warning: var(--warning);
   --color-warning-tint: var(--warning-tint);
   --color-inverse-accent: var(--inverse-accent);
+  --color-logo-plate: var(--logo-plate);
   --color-black: #000;
   --color-white: #fff;
   --color-transparent: transparent;
