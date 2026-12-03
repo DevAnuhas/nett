@@ -123,7 +123,7 @@ struct ShellRoot: View {
     case .signedOut:
       if old != .starting { shell.stopRemoteNotifications() }
       shell.router.reset()
-      shell.undo.dismiss()
+      shell.undo.dismissAll()
       shell.forgetPending()
     case .starting, .loading, .onboarding:
       break

@@ -19,7 +19,7 @@ final class ShellContext {
   let captureSetup: TextCaptureSetup
   let sessionGuard: SessionGuard
   let router = Router()
-  let undo = UndoCenter()
+  let undo = UndoCenter.app()
   /// One per signed-in session, shared by Home's card, the Questions tab and its badge (the today
   /// builder's model); nil while signed out.
   private(set) var questions: QuestionsModel?

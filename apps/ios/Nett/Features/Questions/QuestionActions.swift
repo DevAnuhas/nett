@@ -119,7 +119,7 @@ struct QuestionActions {
         router.open(.transaction(id: transactionId))
       }
     case .none:
-      undo.show(feedback.message, actionLabel: "OK") {}
+      undo.notify(feedback.message)
     }
   }
 }

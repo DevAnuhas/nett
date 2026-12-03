@@ -275,7 +275,7 @@ extension UndoCenter {
         try await undo()
       } catch {
         guard let shown = placesShown(error) else { return }
-        self?.show("Couldn't undo: \(shown.userMessage)", actionLabel: "OK") {}
+        self?.notify("Couldn't undo: \(shown.userMessage)")
       }
     }
   }
