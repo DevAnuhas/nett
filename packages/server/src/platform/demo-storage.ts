@@ -101,11 +101,13 @@ export async function countOwnerObjects(config: StorageConfig, userId: string): 
 
 /**
  * Deletes every object under `<userId>/`, PAGE paths per call, one call after another. Returns how
- * many were removed. A failed call throws with the earlier batches already gone; running it again
- * removes the rest.
+ * many Storage says it removed (it answers with the objects it deleted), which can be fewer than
+ * were listed: a name listed in another case, or one already gone. A failed call throws with the
+ * earlier batches already gone; running it again removes the rest.
  */
 export async function removeOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
   const paths = await walk(config, ownerFolder(userId, 'removeOwnerObjects'));
+  let removed = 0;
   for (let start = 0; start < paths.length; start += PAGE) {
     // oxlint-disable-next-line no-await-in-loop -- one delete at a time keeps the load on Storage flat
     const res = await fetch(bucketUrl(config, 'objects'), {
@@ -114,6 +116,9 @@ export async function removeOwnerObjects(config: StorageConfig, userId: string):
       body: JSON.stringify({ prefixes: paths.slice(start, start + PAGE) }),
     });
     if (!res.ok) throw new Error(`storage delete failed: ${res.status}`);
+    // oxlint-disable-next-line no-await-in-loop -- this batch's answer, before the next batch
+    const deleted: unknown = await res.json();
+    removed += Array.isArray(deleted) ? deleted.length : 0;
   }
-  return paths.length;
+  return removed;
 }

@@ -69,8 +69,10 @@ export interface ResetReport {
   /** Kept SMS the replay did not store again, other than those before the start (should be 0). */
   notReplayed?: number;
   after?: { moneyAccounts: number; moneyAccountsWithAliases: number };
-  /** Applied only: stored files removed after the commit (null without storage settings). */
+  /** Applied only: stored files Storage says it removed after the commit (null without storage settings). */
   storageDeleted?: number | null;
+  /** Applied only: files counted before the run that Storage did not remove (should be 0). */
+  storageNotRemoved?: number;
   /** Applied only: the ledger reset committed, but removing the stored files failed. */
   storageFailed?: true;
 }
@@ -317,7 +319,10 @@ export async function runWorkspaceReset(
   // The ledger is already reset here, so a storage failure is reported, not thrown.
   if (storage === null) return { ...report, storageDeleted: null };
   try {
-    return { ...report, storageDeleted: await removeOwnerObjects(storage, options.owner) };
+    const removed = await removeOwnerObjects(storage, options.owner);
+    // A file uploaded meanwhile can make `removed` the larger; only a shortfall needs the operator.
+    const notRemoved = Math.max(0, (report.storageObjects ?? 0) - removed);
+    return { ...report, storageDeleted: removed, storageNotRemoved: notRemoved };
   } catch {
     return { ...report, storageDeleted: null, storageFailed: true };
   }
@@ -329,6 +334,7 @@ export function needsAttention(report: ResetReport): boolean {
     report.mode === 'refused' ||
     (report.notEmpty?.length ?? 0) > 0 ||
     (report.notReplayed ?? 0) > 0 ||
-    report.storageFailed === true
+    report.storageFailed === true ||
+    (report.storageNotRemoved ?? 0) > 0
   );
 }

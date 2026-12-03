@@ -78,6 +78,18 @@ describe('owner files in storage', () => {
     expect(store.deletes).toStrictEqual([]);
   });
 
+  it('counts only what Storage removed, not what it listed', async () => {
+    // A folder spelled in capitals is listed with the owner's (any case), but its file is not the
+    // owner's exact name, so the delete skips it. It must not be reported as removed.
+    const variant = `${OWNER.toUpperCase()}/receipts/variant.jpg`;
+    const store = fakeStorage([...manyFiles(), variant]);
+    expect({
+      counted: await countOwnerObjects(CONFIG, OWNER),
+      removed: await removeOwnerObjects(CONFIG, OWNER),
+      left: [...store.objects],
+    }).toStrictEqual({ counted: 2504, removed: 2503, left: [...NOT_OWNERS, variant] });
+  });
+
   it('removes the owner’s files when the id comes in capitals (paths hold it in lower case)', async () => {
     // Storage lists a folder in any case but deletes exact names: capitals would list every file
     // and delete none of them.
