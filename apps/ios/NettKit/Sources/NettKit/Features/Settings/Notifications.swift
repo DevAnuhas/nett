@@ -1,0 +1,167 @@
+import Foundation
+import Observation
+
+/// Whether nett may show notifications on this iPhone (`UNAuthorizationStatus`, reduced).
+public enum PushPermission: Sendable, Equatable {
+  case notDetermined
+  case denied
+  /// Authorized, provisional or ephemeral: notifications can arrive.
+  case allowed
+}
+
+/// `UNUserNotificationCenter` in the app; tests pass a fake.
+public protocol PushPermissionProviding: Sendable {
+  func current() async -> PushPermission
+  /// Asks once (the system shows its prompt only the first time).
+  func request() async -> PushPermission
+}
+
+/// APNs tokens to the app API (§8): `POST /v1/push-tokens` on a token, `DELETE` on sign-out.
+public struct PushRegistrar: Sendable {
+  private let api: any NettAPI
+  private let preferences: Preferences
+  private let environment: PushEnvironment
+
+  public init(api: any NettAPI, preferences: Preferences, environment: PushEnvironment) {
+    self.api = api
+    self.preferences = preferences
+    self.environment = environment
+  }
+
+  /// The APNs token as the API wants it: lower-case hex.
+  public static func hex(_ token: Data) -> String {
+    token.map { byte in
+      let digits = String(byte, radix: 16)
+      return byte < 16 ? "0" + digits : digits
+    }.joined()
+  }
+
+  /// Registers this phone's token (every launch: the server upserts and the token may change).
+  /// A token the server refuses (the demo, a malformed one) is not remembered.
+  @discardableResult
+  public func register(deviceToken: Data, deviceId: String?) async -> Bool {
+    let token = Self.hex(deviceToken)
+    do {
+      try await api.registerPushToken(PushTokenInput(token: token, environment: environment, deviceId: deviceId))
+      let previous = preferences.value(PreferenceKeys.registeredPushToken)
+      preferences.set(token, for: PreferenceKeys.registeredPushToken)
+      if let previous, previous != token {
+        // APNs rotated the token: the old one is dead weight on the server.
+        try? await api.unregisterPushToken(previous)
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /// Sign-out: removes the remembered token from the server, best effort. True when there was none
+  /// or it was removed (or already gone).
+  @discardableResult
+  public static func unregister(api: any NettAPI, preferences: Preferences) async -> Bool {
+    guard let token = preferences.value(PreferenceKeys.registeredPushToken) else { return true }
+    preferences.remove(PreferenceKeys.registeredPushToken)
+    do {
+      try await api.unregisterPushToken(token)
+      return true
+    } catch APIError.notFound {
+      return true
+    } catch {
+      return false
+    }
+  }
+}
+
+/// Settings → Notifications: permission (asked only from here, never at launch, §8) and the
+/// threshold for instant alerts (`profiles.push_threshold_major`, the web's field).
+@MainActor
+@Observable
+public final class NotificationsModel {
+  public private(set) var permission: PushPermission?
+  public private(set) var isRequesting = false
+  public var thresholdText: String
+  public private(set) var savedThreshold: Int
+  public private(set) var isSaving = false
+  public private(set) var message: String?
+  /// Bumped after each successful save (the view's success haptic).
+  public private(set) var saves = 0
+  public let currency: String
+
+  private let api: any NettAPI
+  private let permissions: any PushPermissionProviding
+  private let registerForRemote: @MainActor () -> Void
+
+  public init(
+    profile: ProfileView, api: any NettAPI, permissions: any PushPermissionProviding,
+    registerForRemote: @escaping @MainActor () -> Void
+  ) {
+    self.api = api
+    self.permissions = permissions
+    self.registerForRemote = registerForRemote
+    savedThreshold = profile.pushThresholdMajor
+    thresholdText = String(profile.pushThresholdMajor)
+    currency = profile.baseCurrency
+  }
+
+  public static let thresholdLabel = "Alert me at once from"
+  public static let thresholdHint = "Smaller questions wait for the evening digest."
+  public static let invalidThreshold = "The alert threshold is a whole number of rupees."
+  public static let maxThreshold = 100_000_000
+
+  /// The web's explanations, per state.
+  public var explanation: String {
+    switch permission {
+    case nil: "Checking this iPhone."
+    case .notDetermined?, .allowed?:
+      "Large amounts and anything that does not add up reach you at once. Everything else waits for the evening digest."
+    case .denied?: "Notifications are off for nett in the iPhone's Settings. Turn them on there, then come back."
+    }
+  }
+
+  public func refresh() async {
+    permission = await permissions.current()
+    if permission == .allowed { registerForRemote() }
+  }
+
+  /// "Allow notifications": the system prompt, then the APNs token.
+  public func allow() async {
+    guard !isRequesting else { return }
+    isRequesting = true
+    defer { isRequesting = false }
+    permission = await permissions.request()
+    if permission == .allowed { registerForRemote() }
+  }
+
+  /// Whole major units, commas allowed (the web's `wholeNumber`), 0 to 100,000,000.
+  public static func parseThreshold(_ text: String) -> Int? {
+    let digits = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
+    guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber),
+      let value = Int(digits), (0...maxThreshold).contains(value)
+    else { return nil }
+    return value
+  }
+
+  public var hasChanges: Bool { Self.parseThreshold(thresholdText) != savedThreshold }
+
+  /// "Save threshold".
+  public func saveThreshold() async -> ProfileView? {
+    guard !isSaving else { return nil }
+    guard let value = Self.parseThreshold(thresholdText) else {
+      message = Self.invalidThreshold
+      return nil
+    }
+    isSaving = true
+    defer { isSaving = false }
+    message = nil
+    do {
+      let profile = try await api.updateMe(ProfilePatch(pushThresholdMajor: value))
+      savedThreshold = profile.pushThresholdMajor
+      thresholdText = String(profile.pushThresholdMajor)
+      saves += 1
+      return profile
+    } catch {
+      message = APIError.userMessage(for: error)
+      return nil
+    }
+  }
+}

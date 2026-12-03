@@ -1,3 +1,4 @@
+import NettKit
 import Observation
 import SwiftUI
 
@@ -16,6 +17,8 @@ enum AppRoute: Hashable, Sendable {
   case addAccount
   case cashCount(accountId: String?)
   case importFile
+  /// A statement opened in nett from Files or Mail ("Open in nett"): the import sheet on that file.
+  case importFileAt(URL)
   // Pushed screens
   case account(id: String)
   case accounts
@@ -28,10 +31,32 @@ enum AppRoute: Hashable, Sendable {
   case rules
   case settings
   case textCapture
+  // Pushed screens inside Settings (shell)
+  case passkeys
+  case agents
+  case activityLog
+  case notifications
+
+  /// How `open` treats the route.
+  enum Kind { case tab, sheet, push }
+
+  var kind: Kind {
+    switch self {
+    case .home, .timeline, .questions, .more: .tab
+    case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileAt: .sheet
+    case .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
+      .textCapture, .passkeys, .agents, .activityLog, .notifications:
+      .push
+    }
+  }
 }
 
-/// Navigation state for the tab bar, each tab's stack and the presented sheet. The shell builder
-/// owns the implementation; this first version is enough for screens to compile and navigate.
+extension AppRoute: Identifiable {
+  /// Sheets are presented with `.sheet(item:)`.
+  var id: Self { self }
+}
+
+/// Navigation state for the tab bar, each tab's stack and the presented sheet (shell builder).
 @MainActor
 @Observable
 final class Router {
@@ -40,18 +65,85 @@ final class Router {
   var tab: Tab = .home
   var paths: [Tab: [AppRoute]] = [:]
   var sheet: AppRoute?
+  /// The question Questions should open on (`.questions(focus:)`, a notification, a deep link).
+  var questionsFocus: String?
 
+  /// Opens a route: a tab switch, a sheet, or a push onto the current tab's stack (Add is a sheet,
+  /// never a page: the previous tab stays selected).
   func open(_ route: AppRoute) {
-    switch route {
-    case .home: tab = .home
-    case .timeline: tab = .timeline
-    case .questions: tab = .questions
-    case .more: tab = .more
-    case .add, .transaction, .addAccount, .cashCount, .importFile: sheet = route
-    case .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules,
-      .settings, .textCapture:
+    switch route.kind {
+    case .tab:
+      if case .questions(let focus) = route { questionsFocus = focus }
+      tab = Self.tab(for: route)
+    case .sheet:
+      sheet = route
+    case .push:
       let current = tab == .add ? Tab.home : tab
       paths[current, default: []].append(route)
+    }
+  }
+
+  /// A tab chosen in the tab bar. Add presents the Add sheet and leaves the selection where it
+  /// was; choosing the tab already shown goes back to its root.
+  func select(_ chosen: Tab) {
+    if chosen == .add {
+      open(.add)
+    } else if chosen == tab {
+      paths[chosen] = []
+    } else {
+      // Leaving Questions forgets the question it was opened on.
+      if tab == .questions { questionsFocus = nil }
+      tab = chosen
+    }
+  }
+
+  /// The stack of one tab, for `NavigationStack(path:)`.
+  func path(for tab: Tab) -> Binding<[AppRoute]> {
+    Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
+  }
+
+  /// A deep link, a notification or a widget: the place, from a clean start. (Not an `open`
+  /// overload: `DeepLink` and `AppRoute` share case names, and `router.open(.questions(…))` must
+  /// stay unambiguous for every screen.)
+  func follow(_ link: DeepLink) {
+    sheet = nil
+    switch link {
+    case .home:
+      show(.home, path: [])
+    case .questions(let focus):
+      questionsFocus = focus
+      show(.questions, path: [])
+    case .timeline(let transaction):
+      show(.timeline, path: [])
+      if let transaction { sheet = .transaction(id: transaction) }
+    case .cashCount:
+      sheet = .cashCount(accountId: nil)
+    case .importResult(let id):
+      show(.more, path: [.importList, .importResult(id: id)])
+    case .textCapture:
+      show(.more, path: [.settings, .textCapture])
+    }
+  }
+
+  /// Sign-out: nothing of the last person's navigation survives.
+  func reset() {
+    tab = .home
+    paths = [:]
+    sheet = nil
+    questionsFocus = nil
+  }
+
+  private func show(_ tab: Tab, path: [AppRoute]) {
+    self.tab = tab
+    paths[tab] = path
+  }
+
+  private static func tab(for route: AppRoute) -> Tab {
+    switch route {
+    case .timeline: .timeline
+    case .questions: .questions
+    case .more: .more
+    default: .home
     }
   }
 }

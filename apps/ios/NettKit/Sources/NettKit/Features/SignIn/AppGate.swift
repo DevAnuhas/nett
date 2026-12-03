@@ -1,0 +1,228 @@
+import Foundation
+import Observation
+
+/// What the app shows, decided from the session (docs/ios/ARCHITECTURE.md §3, §10.1):
+/// signed out → sign in; signed in → setup while it is offered (D14 a, proposed), else the tabs.
+/// It also does what follows a sign-in: the profile, this iPhone's ingest device (§5), the passkey
+/// offer after an email sign-in (§3.1). And sign-out, in the §3.3 order.
+@MainActor
+@Observable
+public final class AppGateModel {
+  public enum Phase: Equatable, Sendable {
+    /// Before the session store has answered (a moment at launch).
+    case starting
+    case signedOut
+    /// Signed in; the profile is on its way.
+    case loading
+    case onboarding
+    case ready
+  }
+
+  public private(set) var phase: Phase = .starting
+  public private(set) var userId: String?
+  public private(set) var email: String?
+  /// Nil until loaded, or when it could not be (offline): the tabs still open.
+  public private(set) var profile: ProfileView?
+  public private(set) var profileError: String?
+  public private(set) var onboarding: OnboardingModel?
+  public private(set) var isSigningOut = false
+  /// Said on the sign-in screen after a sign-out the server did not fully hear.
+  public private(set) var signOutNotice: String?
+
+  public let signIn: SignInModel
+  public let passkeyOffer: PasskeyOfferModel
+
+  private let sessions: SessionManager
+  private let fetchProfile: @Sendable () async throws -> ProfileView
+  private let capture: TextCaptureSetup
+  private let preferences: Preferences
+  private let signOutSequence: SignOutSequence
+  private let canMakePasskeys: @MainActor () -> Bool
+  private var deviceTask: Task<Void, Never>?
+  private var deviceSetupUser: String?
+  private var passkeyOfferPending = false
+
+  /// `fetchProfile` is `api.me()` in the app (a closure, so tests can serve any profile).
+  public init(
+    sessions: SessionManager, fetchProfile: @escaping @Sendable () async throws -> ProfileView,
+    signIn: SignInModel, passkeyOffer: PasskeyOfferModel,
+    capture: TextCaptureSetup, preferences: Preferences, signOut: SignOutSequence,
+    canMakePasskeys: @escaping @MainActor () -> Bool
+  ) {
+    self.sessions = sessions
+    self.fetchProfile = fetchProfile
+    self.signIn = signIn
+    self.passkeyOffer = passkeyOffer
+    self.capture = capture
+    self.preferences = preferences
+    signOutSequence = signOut
+    self.canMakePasskeys = canMakePasskeys
+  }
+
+  public var isDemo: Bool { profile?.isDemo ?? false }
+
+  /// Follows the session for as long as the app runs (`.task` on the root view).
+  public func run() async {
+    for await state in await sessions.states() {
+      await apply(state)
+    }
+  }
+
+  /// One session change (exposed for tests; `run()` feeds it).
+  public func apply(_ state: AuthState) async {
+    switch state {
+    case .signedOut:
+      userId = nil
+      email = nil
+      profile = nil
+      profileError = nil
+      onboarding = nil
+      passkeyOfferPending = false
+      deviceSetupUser = nil
+      passkeyOffer.hide()
+      phase = .signedOut
+    case .signedIn(let id, let address):
+      email = address
+      // A refresh or a second sign-in as the same person changes nothing on screen.
+      if id == userId, phase == .loading || phase == .onboarding || phase == .ready { return }
+      userId = id
+      profile = nil
+      onboarding = nil
+      signOutNotice = nil
+      phase = .loading
+      await loadProfile()
+      guard userId == id else { return }  // signed out while the profile loaded
+      decidePhase()
+      evaluatePasskeyOffer()
+      startDeviceSetup()
+    }
+  }
+
+  // MARK: Links
+
+  /// A URL the app was opened with: true when it was a sign-in link (handled, or said why not).
+  public func handle(url: URL) async -> Bool {
+    let before = signIn.emailSignIns
+    let handled = await signIn.handle(url: url)
+    if signIn.emailSignIns > before {
+      passkeyOfferPending = true
+      evaluatePasskeyOffer()
+    }
+    return handled
+  }
+
+  // MARK: Profile
+
+  private func loadProfile() async {
+    do {
+      profile = try await fetchProfile()
+      profileError = nil
+    } catch {
+      profile = nil
+      profileError = APIError.userMessage(for: error)
+    }
+  }
+
+  /// Pull to refresh in Settings, or after setup created something.
+  public func reloadProfile() async {
+    guard let id = userId else { return }
+    await loadProfile()
+    guard userId == id, let profile else { return }
+    onboarding?.update(server: profile.onboarding)
+    startDeviceSetup()
+  }
+
+  /// Settings saved the profile: keep one copy.
+  public func update(profile fresh: ProfileView) {
+    guard fresh.userId == userId else { return }
+    profile = fresh
+    onboarding?.update(server: fresh.onboarding)
+  }
+
+  // MARK: Onboarding
+
+  private func decidePhase() {
+    guard let profile else {
+      phase = .ready
+      return
+    }
+    if OnboardingModel.progress(for: profile, preferences: preferences).shouldOffer(isDemo: profile.isDemo) {
+      onboarding = OnboardingModel(profile: profile, preferences: preferences)
+      phase = .onboarding
+    } else {
+      onboarding = nil
+      phase = .ready
+    }
+  }
+
+  /// Setup was finished or left for later.
+  public func leaveOnboarding() {
+    guard phase == .onboarding else { return }
+    onboarding = nil
+    phase = .ready
+  }
+
+  /// Settings offers setup again while a step is left (never in the demo).
+  public var canReopenOnboarding: Bool {
+    guard let profile, !profile.isDemo else { return false }
+    let progress = OnboardingModel.progress(for: profile, preferences: preferences)
+    return OnboardingStep.allCases.contains { !progress.isDone($0) }
+  }
+
+  /// "Finish setting up nett" in Settings.
+  public func reopenOnboarding() {
+    guard let profile, canReopenOnboarding else { return }
+    OnboardingModel.reopen(userId: profile.userId, preferences: preferences)
+    onboarding = OnboardingModel(profile: profile, preferences: preferences)
+    phase = .onboarding
+  }
+
+  // MARK: Passkey offer
+
+  private func evaluatePasskeyOffer() {
+    guard passkeyOfferPending, phase == .onboarding || phase == .ready else { return }
+    passkeyOfferPending = false
+    passkeyOffer.evaluate(afterEmailSignIn: true, isDemo: isDemo, canMakePasskeys: canMakePasskeys())
+  }
+
+  // MARK: Text capture
+
+  private func startDeviceSetup() {
+    guard let userId, let profile, deviceSetupUser != userId else { return }
+    deviceSetupUser = userId
+    let capture = capture
+    let previous = deviceTask
+    let isDemo = profile.isDemo
+    deviceTask = Task {
+      await previous?.value
+      await capture.ensureIfWanted(userId: userId, isDemo: isDemo)
+    }
+  }
+
+  /// Waits for this sign-in's device setup (tests; sign-out waits for it too).
+  public func waitForDeviceSetup() async {
+    await deviceTask?.value
+  }
+
+  // MARK: Sign out
+
+  /// The `SessionGuard` signed this phone out (a refused session): sign-in says why.
+  public func sessionEnded() {
+    signOutNotice = SessionGuard.endedMessage
+    signIn.reset()
+  }
+
+  /// "Sign out" after its confirmation. Waits for a device setup in flight first, so the device it
+  /// stores is the one revoked.
+  public func signOut() async {
+    guard !isSigningOut, userId != nil else { return }
+    isSigningOut = true
+    defer { isSigningOut = false }
+    await deviceTask?.value
+    let report = await signOutSequence.run()
+    signIn.reset()
+    signOutNotice = report.notice
+    // The session manager publishes .signedOut; apply it now too, so the screen never waits on it.
+    await apply(.signedOut)
+  }
+}
