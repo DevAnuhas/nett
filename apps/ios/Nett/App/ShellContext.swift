@@ -28,6 +28,8 @@ final class ShellContext {
   var pendingLink: DeepLink?
   /// A statement opened in nett before the tabs could show it.
   private var pendingFileImport = false
+  /// The APNs token this launch (registered again for whoever signs in next).
+  private var pushToken: Data?
 
   init(
     services: AppServices, gate: AppGateModel, lock: AppLockModel, preferences: Preferences,
@@ -141,9 +143,16 @@ final class ShellContext {
     if await permissions.current() == .allowed { UIApplication.shared.registerForRemoteNotifications() }
   }
 
-  /// The APNs token arrived (AppDelegate): send it with this phone's ingest device.
-  func register(pushToken: Data) async {
-    guard gate.userId != nil else { return }
+  /// The APNs token arrived (AppDelegate): kept for this launch, and sent when someone is signed in.
+  func received(pushToken token: Data) async {
+    pushToken = token
+    await registerPushToken()
+  }
+
+  /// Sends this launch's token for the person signed in now (also after a later sign-in: iOS hands
+  /// out the same token, so the AppDelegate's value does not change).
+  func registerPushToken() async {
+    guard let pushToken, gate.userId != nil, gate.phase == .ready || gate.phase == .onboarding else { return }
     let deviceId = (try? services.deviceStore.load())?.deviceId
     await push.register(deviceToken: pushToken, deviceId: deviceId)
   }

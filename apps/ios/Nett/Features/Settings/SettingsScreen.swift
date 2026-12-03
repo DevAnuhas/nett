@@ -47,6 +47,7 @@ struct SettingsScreen: View {
     .sheet(isPresented: $startOver) {
       SafariView(url: shell.services.config.webURL.appending(path: "settings").withFragment("start-over"))
         .ignoresSafeArea()
+        .privacyCover(shell.lock)
     }
   }
 

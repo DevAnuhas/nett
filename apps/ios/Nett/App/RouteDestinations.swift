@@ -83,6 +83,7 @@ private struct RouterSheets: ViewModifier {
       SheetDestination(route: route)
         .shellEnvironment(shell)
         .undoSnackbarHost(shell.undo)
+        .privacyCover(shell.lock)
     }
   }
 }

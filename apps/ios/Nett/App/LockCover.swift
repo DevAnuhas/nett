@@ -50,6 +50,28 @@ struct LockCover: View {
   }
 }
 
+extension View {
+  /// The lock's cover over this view whenever the lock is on and the scene is not active (or the
+  /// app is locked). Applied to the root and to every sheet the shell presents: an overlay on the
+  /// root never covers a presented sheet, and the app switcher would show it.
+  func privacyCover(_ lock: AppLockModel) -> some View {
+    modifier(PrivacyCover(lock: lock))
+  }
+}
+
+private struct PrivacyCover: ViewModifier {
+  let lock: AppLockModel
+  @Environment(\.scenePhase) private var scenePhase
+
+  func body(content: Content) -> some View {
+    content.overlay {
+      if lock.showsPrivacyCover(isActive: scenePhase == .active) {
+        LockCover(lock: lock, isActive: scenePhase == .active)
+      }
+    }
+  }
+}
+
 #Preview("Locked") {
   LockCover(lock: AppLockModel(preferences: .inMemory(), authenticator: PreviewAuthenticator()), isActive: true)
 }

@@ -11,14 +11,11 @@ struct ShellRoot: View {
   var body: some View {
     content
       .shellEnvironment(shell)
-      .overlay {
-        if shell.lock.showsPrivacyCover(isActive: scenePhase == .active) {
-          LockCover(lock: shell.lock, isActive: scenePhase == .active)
-        }
-      }
+      .privacyCover(shell.lock)
       .sheet(isPresented: passkeyOfferShown) {
         PasskeyOfferSheet(model: shell.gate.passkeyOffer)
           .shellEnvironment(shell)
+          .privacyCover(shell.lock)
       }
       .task { await shell.gate.run() }
       .task {
@@ -39,7 +36,7 @@ struct ShellRoot: View {
       }
       .onChange(of: appDelegate.pushToken) { _, token in
         guard let token else { return }
-        Task { await shell.register(pushToken: token) }
+        Task { await shell.received(pushToken: token) }
       }
       .onChange(of: appDelegate.tappedPath) { _, path in
         guard let path else { return }
@@ -61,7 +58,12 @@ struct ShellRoot: View {
         LaunchView()
       }
     case .ready:
-      MainTabView()
+      // The tabs never show without the session's shared QuestionsModel (Home, Questions, badge).
+      if shell.questions != nil {
+        MainTabView()
+      } else {
+        LaunchView().onAppear { shell.syncQuestions() }
+      }
     }
   }
 
@@ -111,6 +113,7 @@ struct ShellRoot: View {
       Task {
         await shell.refreshQuestions()
         await shell.registerForPushIfAllowed()
+        await shell.registerPushToken()
       }
     case .signedOut:
       shell.router.reset()
