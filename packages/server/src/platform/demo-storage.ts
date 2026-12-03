@@ -1,8 +1,9 @@
 /**
- * Removes a demo owner's stored originals (statement files, photos) from the private `originals`
- * bucket before a reset, so nightly re-imports do not pile up objects. Plain fetch against the
- * Storage REST API with the project's secret key (Node and Deno). Paths always start with the
- * owner id; nothing outside that prefix is listed or deleted.
+ * Removes an owner's stored originals (statement files, photos) from the private `originals`
+ * bucket: the demo reset, Start over and the reset script. Plain fetch against the Storage REST API
+ * with the project's secret key (Node and Deno). Paths always start with the owner id; nothing
+ * outside that prefix is listed or deleted. Storage answers a listing in pages and takes a bounded
+ * number of paths per delete, so both are done in steps of PAGE.
  */
 import { isUuid } from './validate.ts';
 
@@ -29,16 +30,45 @@ function isListed(value: unknown): value is ListedObject {
   return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'name') === 'string';
 }
 
-async function list(config: StorageConfig, prefix: string): Promise<ListedObject[]> {
-  const base = `${config.url.replace(/\/+$/u, '')}/storage/v1`;
-  const res = await fetch(`${base}/object/list/${config.bucket ?? 'originals'}`, {
+/** Entries per listing call and paths per delete call: the most Storage returns or accepts at once. */
+const PAGE = 1000;
+/** Pages of one folder before giving up: a million entries, far beyond any owner's files. */
+const MAX_PAGES = 1000;
+
+/** The bucket's listing endpoint (POST) or its objects endpoint (DELETE). */
+function bucketUrl(config: StorageConfig, route: 'list' | 'objects'): string {
+  const base = `${config.url.replace(/\/+$/u, '')}/storage/v1/object`;
+  const bucket = config.bucket ?? 'originals';
+  return route === 'list' ? `${base}/list/${bucket}` : `${base}/${bucket}`;
+}
+
+/** One page of the entries directly under `prefix`, and whether it was full (more may follow). */
+async function listPage(
+  config: StorageConfig,
+  prefix: string,
+  offset: number,
+): Promise<{ entries: ListedObject[]; full: boolean }> {
+  const res = await fetch(bucketUrl(config, 'list'), {
     method: 'POST',
     headers: headers(config),
-    body: JSON.stringify({ prefix, limit: 1000, offset: 0 }),
+    body: JSON.stringify({ prefix, limit: PAGE, offset }),
   });
   if (!res.ok) throw new Error(`storage list failed: ${res.status}`);
   const body: unknown = await res.json();
-  return Array.isArray(body) ? body.filter((x) => isListed(x)) : [];
+  if (!Array.isArray(body)) return { entries: [], full: false };
+  return { entries: body.filter((x) => isListed(x)), full: body.length >= PAGE };
+}
+
+/** Every entry directly under `prefix`, page after page until one comes back short. */
+async function list(config: StorageConfig, prefix: string): Promise<ListedObject[]> {
+  const entries: ListedObject[] = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- the next page is asked for only when this one was full
+    const { entries: found, full } = await listPage(config, prefix, page * PAGE);
+    entries.push(...found);
+    if (!full) return entries;
+  }
+  throw new Error(`storage list: more than ${MAX_PAGES} pages under one folder`);
 }
 
 /** Every object path under `<userId>/`, depth first (folders have a null id). */
@@ -60,17 +90,22 @@ export async function countOwnerObjects(config: StorageConfig, userId: string): 
   return paths.length;
 }
 
-/** Deletes every object under `<userId>/`. Returns how many were removed. */
+/**
+ * Deletes every object under `<userId>/`, PAGE paths per call, one call after another. Returns how
+ * many were removed. A failed call throws with the earlier batches already gone; running it again
+ * removes the rest.
+ */
 export async function removeOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
   if (!isUuid(userId)) throw new RangeError('removeOwnerObjects: invalid user id');
   const paths = await walk(config, `${userId}/`);
-  if (paths.length === 0) return 0;
-  const base = `${config.url.replace(/\/+$/u, '')}/storage/v1`;
-  const res = await fetch(`${base}/object/${config.bucket ?? 'originals'}`, {
-    method: 'DELETE',
-    headers: headers(config),
-    body: JSON.stringify({ prefixes: paths }),
-  });
-  if (!res.ok) throw new Error(`storage delete failed: ${res.status}`);
+  for (let start = 0; start < paths.length; start += PAGE) {
+    // oxlint-disable-next-line no-await-in-loop -- one delete at a time keeps the load on Storage flat
+    const res = await fetch(bucketUrl(config, 'objects'), {
+      method: 'DELETE',
+      headers: headers(config),
+      body: JSON.stringify({ prefixes: paths.slice(start, start + PAGE) }),
+    });
+    if (!res.ok) throw new Error(`storage delete failed: ${res.status}`);
+  }
   return paths.length;
 }
