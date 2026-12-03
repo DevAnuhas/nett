@@ -219,7 +219,7 @@ Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
 | `POST /v1/devices`                | `{ name }` (1-60 chars)                                                                    | `CreatedDevice`                                          | `access.createDevice`                                          | `app.create_device`      |
 | `DELETE /v1/devices/:id`          | —                                                                                          | `204`                                                    | `access.revokeDevice`                                          | `app.revoke_device`      |
 | `POST /v1/push-tokens`            | `PushTokenInput`                                                                           | `204`                                                    | new: `nett.apns_tokens` upsert                                 | `app.register_push`      |
-| `GET /v1/imports`                 | `?limit` (default 20, max 100)                                                             | `ImportStatusView`                                       | = MCP `get_import_status`                                      | —                        |
+| `GET /v1/imports`                 | `?limit` (default 20, max 100; the use-case returns at most 50)                            | `ImportStatusView`                                       | = MCP `get_import_status`                                      | —                        |
 | `GET /v1/agents`                  | —                                                                                          | `{ tokens: AgentTokenView[], grants: OAuthGrantView[] }` | `listAgentTokens`, `listOAuthGrants`                           | —                        |
 | `POST /v1/agent-tokens`           | `{ name, scope, expiresInDays? }`                                                          | `CreatedSecret<AgentTokenView>`                          | `access.createAgentToken`                                      | `app.create_agent_token` |
 | `DELETE /v1/agent-tokens/:id`     | —                                                                                          | `204`                                                    | `access.revokeAgentToken`                                      | `app.revoke_agent_token` |
@@ -398,7 +398,7 @@ and "Open in nett". The app also imports through `.fileImporter` (Add -> Import 
   `api.push.apple.com` / `api.sandbox.push.apple.com`, 410 -> delete token. Everything is behind
   `NETT_APNS=on`; off, the endpoints still store tokens and nothing is sent. Hooking it into the
   outbox dispatcher (`packages/server/src/platform/dispatch.ts`, main thread) is a separate small PR
-  described in SETUP.md.
+  described in `docs/ios/PUSH.md`.
 - Threshold: Settings edits `profiles.push_threshold_major` (`PATCH /v1/me`).
 
 ## 9. NettKit public interface (pinned)
