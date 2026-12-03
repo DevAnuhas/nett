@@ -81,7 +81,7 @@ describe('ingestSms', () => {
     await expect(transactionsOf(user)).resolves.toHaveLength(1);
   });
 
-  it('stores an alert with no usable sender under its bank’s sender id (D-047)', async () => {
+  it('stores an alert with no usable sender under its bank’s sender id (D-048)', async () => {
     const { user } = await setup('sms-nosender');
     await expect(send(user, cafe, AT, '')).resolves.toMatchObject({
       status: 'accepted',
@@ -92,7 +92,7 @@ describe('ingestSms', () => {
     await expect(transactionsOf(user)).resolves.toHaveLength(1);
   });
 
-  it('drops an alert with no usable sender that no bank of the user’s reads, or that two do (D-047)', async () => {
+  it('drops an alert with no usable sender that no bank of the user’s reads, or that two do (D-048)', async () => {
     const restoreTwin = swapParsersForTests([testBank, twinBank]);
     try {
       const { user } = await setup('sms-twin');

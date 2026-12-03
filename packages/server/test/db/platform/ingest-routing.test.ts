@@ -1,5 +1,5 @@
 /**
- * Which texts ingest stores (ARCHITECTURE.md §5.1 step 3, D-030 as amended by D-047), through the
+ * Which texts ingest stores (ARCHITECTURE.md §5.1 step 3, D-030 as amended by D-048), through the
  * real endpoint, use-case and ComBank parser: an allow-listed sender, or no usable sender (empty,
  * missing, a contact name) when the text is an alert of a bank the user has. Everything else is
  * dropped unstored; OTPs first. The audit names bank sender ids only, never a contact.

@@ -1,5 +1,5 @@
 /**
- * The patterns the iPhone Shortcut runs before anything leaves the phone (D-023, D-046):
+ * The patterns the iPhone Shortcut runs before anything leaves the phone (D-023, D-047):
  *
  *   1. SHORTCUT_OTP_PATTERN   matches -> stop. One-time codes never leave the phone.
  *   2. SHORTCUT_ALERT_PATTERN no match -> stop. Personal messages never leave the phone.
