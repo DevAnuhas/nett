@@ -118,7 +118,7 @@ struct ShellRoot: View {
     case .signedOut:
       shell.router.reset()
       shell.undo.dismiss()
-      shell.pendingLink = nil
+      shell.forgetPending()
     case .starting, .loading, .onboarding:
       break
     }

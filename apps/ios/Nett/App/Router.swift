@@ -17,6 +17,8 @@ enum AppRoute: Hashable, Sendable {
   case addAccount
   case cashCount(accountId: String?)
   case importFile
+  /// A statement opened in nett from Files or Mail ("Open in nett"): the import sheet on that file.
+  case importFileAt(URL)
   // Pushed screens
   case account(id: String)
   case accounts
@@ -41,7 +43,7 @@ enum AppRoute: Hashable, Sendable {
   var kind: Kind {
     switch self {
     case .home, .timeline, .questions, .more: .tab
-    case .add, .transaction, .addAccount, .cashCount, .importFile: .sheet
+    case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileAt: .sheet
     case .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
       .textCapture, .passkeys, .agents, .activityLog, .notifications:
       .push
@@ -65,9 +67,6 @@ final class Router {
   var sheet: AppRoute?
   /// The question Questions should open on (`.questions(focus:)`, a notification, a deep link).
   var questionsFocus: String?
-  /// A statement opened in nett from Files or Mail ("Open in nett"): the import sheet reads it and
-  /// sets it back to nil once taken.
-  var openedFile: URL?
 
   /// Opens a route: a tab switch, a sheet, or a push onto the current tab's stack (Add is a sheet,
   /// never a page: the previous tab stays selected).
@@ -132,7 +131,6 @@ final class Router {
     paths = [:]
     sheet = nil
     questionsFocus = nil
-    openedFile = nil
   }
 
   private func show(_ tab: Tab, path: [AppRoute]) {

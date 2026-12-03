@@ -25,9 +25,9 @@ final class ShellContext {
   private(set) var questions: QuestionsModel?
   private var questionsUser: String?
   /// A link that arrived while signed out, in setup or locked: followed once the tabs show.
-  var pendingLink: DeepLink?
+  private(set) var pendingLink: DeepLink?
   /// A statement opened in nett before the tabs could show it.
-  private var pendingFileImport = false
+  private var pendingFile: URL?
   /// The APNs token this launch (registered again for whoever signs in next).
   private var pushToken: Data?
 
@@ -174,19 +174,25 @@ final class ShellContext {
       pendingLink = nil
       router.follow(link)
     }
-    if pendingFileImport, router.openedFile != nil {
-      pendingFileImport = false
-      router.open(.importFile)
+    if let url = pendingFile {
+      pendingFile = nil
+      router.open(.importFileAt(url))
     }
   }
 
-  /// A statement opened in nett from Files or Mail: the import sheet takes `router.openedFile`.
+  /// Sign-out: links and files meant for the last person are dropped.
+  func forgetPending() {
+    pendingLink = nil
+    pendingFile = nil
+  }
+
+  /// A statement opened in nett from Files or Mail: the import sheet on that file (it reads the
+  /// file, removes the Inbox copy, and uploads nothing until its button is tapped).
   func openFile(_ url: URL) {
-    router.openedFile = url
     if gate.phase == .ready, !lock.isLocked {
-      router.open(.importFile)
+      router.open(.importFileAt(url))
     } else {
-      pendingFileImport = true
+      pendingFile = url
     }
   }
 }

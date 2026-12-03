@@ -22,7 +22,8 @@ struct RouteDestination: View {
     case .agents: AgentsScreen()
     case .activityLog: ActivityLogScreen()
     case .notifications: NotificationsScreen()
-    case .home, .timeline, .questions, .more, .add, .transaction, .addAccount, .cashCount, .importFile:
+    case .home, .timeline, .questions, .more, .add, .transaction, .addAccount, .cashCount, .importFile,
+      .importFileAt:
       // Never pushed: `Router.open` turns tabs into a tab switch and sheets into a sheet. A stray
       // value still shows its place rather than a blank page.
       TabOrSheetRedirect(route: route)
@@ -60,6 +61,8 @@ struct SheetDestination: View {
       CashCountSheet(accountId: accountId).presentationDetents([.large])
     case .importFile:
       ImportFileSheet().presentationDetents([.medium, .large])
+    case .importFileAt(let url):
+      ImportFileSheet(fileURL: url).presentationDetents([.medium, .large])
     default:
       // Pushed and tab routes are never sheets (`Router.open`).
       EmptyView()
