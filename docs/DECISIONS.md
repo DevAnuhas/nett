@@ -350,6 +350,8 @@ A real four-month history import raised about 300 questions, one per payment. No
 
 Cost: a group answer rewrites each member's lines in one transaction (fine for the tens to low hundreds a group holds); the stored key is one more thing kept in step on every posting; and an owner's queue reads every open question to group it (the queue was already capped at 200 shown).
 
+**Accepted breaking change (3 Dec 2026):** MCP `get_review_queue` now returns `{ groups, singles, progress }` instead of `{ questions }`. An agent built against the old shape stops finding its questions. nett is pre-1.0, the owner's own agent is the only client, and the tool description documents the new shape, so no compatibility field is kept. An independent review flagged it, and the orchestrator accepted it.
+
 ## D-050 Banks and wallets come from one registry, checked against CBSL, with logos taken safely
 
 **Registry.** `packages/core/src/institutions.ts` lists the institutions a place can belong to:
