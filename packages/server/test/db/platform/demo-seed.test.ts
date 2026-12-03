@@ -117,7 +117,7 @@ function recordingUseCases(log: string[]): DemoUseCases {
         createdAt: new Date().toISOString(),
       };
     },
-    getReviewQueue: async () => QUEUE.filter((q) => !log.includes(`answer:${q.id}`)),
+    listOpenQuestions: async () => QUEUE.filter((q) => !log.includes(`answer:${q.id}`)),
     answerQuestion: async (ctx, input) => {
       const kind = 'custom' in input.answer ? input.answer.custom.type : 'option';
       log.push(`answer:${input.questionId}`, `custom:${kind}:${ctx.now.toISOString()}`);

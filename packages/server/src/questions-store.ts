@@ -27,11 +27,14 @@ export interface PersistOptions {
   transactionId?: string | null;
   /** Extra context merged over the draft's (e.g. ids only known after writing). */
   context?: Record<string, unknown>;
+  /** False: never an instant push, even when urgent (a statement import's history). Default true. */
+  push?: boolean;
 }
 
 /**
  * Inserts the question unless an open one with the same dedupe key exists (returns that id).
- * Urgent questions enqueue a push notification whose body never carries SMS text or account numbers.
+ * Urgent questions enqueue a push notification whose body never carries SMS text or account numbers
+ * (unless `push` is false).
  */
 export async function persistQuestion(
   ctx: Ctx,
@@ -61,7 +64,7 @@ export async function persistQuestion(
     if (!existing) throw new Error('question dedupe conflict without an open question');
     return existing.id;
   }
-  if (draft.urgent) {
+  if (draft.urgent && opts.push !== false) {
     await enqueueNotification(ctx, {
       kind: 'question',
       title: 'Quick question',

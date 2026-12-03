@@ -1,11 +1,12 @@
 /** Writing a reconciled import plan (ARCHITECTURE.md §5.2 steps 7-13), inside the caller's savepoint. */
+import { importMayPush } from '@nett/core/questions/index.ts';
 import type { ImportCounts, PlannedQuestion, ReconciledPlan, TxnRef } from '@nett/core/reconcile/index.ts';
 import { formatMoney } from '@nett/core/money.ts';
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { persistQuestion, closeQuestions } from '../questions-store.ts';
 import { loadSnapshots, reclassify, settlePart } from './reclassify.ts';
-import { loadPlaces } from './places.ts';
+import { loadPlaces, loadProfile } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence, insertLinks } from './write.ts';
 import type { RowRefs } from './write.ts';
@@ -211,8 +212,14 @@ async function writePersonCredits(
     { transactionIds: todo.map((t) => t.id), kinds: ['transfer_or_spend'] },
     'auto_resolved',
   );
+  const mayPush = await pushPolicy(
+    ctx,
+    todo.map((t) => t.id),
+  );
   await Promise.all(
-    todo.map(async ({ id, p }) => persistQuestion(ctx, p.question.draft, { transactionId: id })),
+    todo.map(async ({ id, p }) =>
+      persistQuestion(ctx, p.question.draft, { transactionId: id, push: mayPush(id) }),
+    ),
   );
   return todo.map((t) => t.id);
 }
@@ -298,17 +305,42 @@ export async function refreshStates(ctx: Ctx, txnIds: readonly string[]): Promis
           and ((a.kind in ('bank', 'credit_card') and l.clear_state = 'pending') or a.system_role = 'unassigned_payment'))`;
 }
 
+/**
+ * Whether a question this import raises about a transaction may push instantly: not when the
+ * payment is more than 14 days before the import (history waits in the queue and the digest).
+ */
+async function pushPolicy(
+  ctx: Ctx,
+  transactionIds: readonly (string | null)[],
+): Promise<(transactionId: string | null) => boolean> {
+  const ids = [...new Set(transactionIds.filter((id): id is string => id !== null))];
+  if (ids.length === 0) return () => true;
+  const [profile, dated] = await Promise.all([
+    loadProfile(ctx),
+    ctx.tx<{ id: string; purchase_date: string }[]>`
+      select id, purchase_date::text as purchase_date from nett.transactions where id = any(${ids}::uuid[])`,
+  ]);
+  const history = new Set(
+    dated.filter((t) => !importMayPush(t.purchase_date, ctx.now, profile.timeZone)).map((t) => t.id),
+  );
+  return (transactionId) => transactionId === null || !history.has(transactionId);
+}
+
 async function writeQuestions(
   ctx: Ctx,
   items: readonly { question: PlannedQuestion; transactionId: string | null }[],
   resolve: (ref: TxnRef) => string,
 ): Promise<string[]> {
+  const mayPush = await pushPolicy(
+    ctx,
+    items.map((i) => i.transactionId),
+  );
   return Promise.all(
     items.map(async ({ question, transactionId }) => {
       const context = Object.fromEntries(
         Object.entries(question.contextRefs ?? {}).map(([key, ref]) => [key, resolve(ref)]),
       );
-      return persistQuestion(ctx, question.draft, { transactionId, context });
+      return persistQuestion(ctx, question.draft, { transactionId, context, push: mayPush(transactionId) });
     }),
   );
 }

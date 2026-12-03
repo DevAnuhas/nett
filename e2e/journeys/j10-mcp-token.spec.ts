@@ -1,5 +1,6 @@
 /** J10: an MCP client connects with a personal access token, reads balances, resolves a question,
- *  and the audit log shows it; revoking the token stops it. */
+ *  and the audit log shows it; revoking the token stops it. The review queue lists groups first
+ *  (contracts-5 §A); this journey answers its first single question. */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
 import {
   addScenarioBanks,
@@ -24,11 +25,12 @@ test('J10 PAT reads, resolves, is audited, and stops on revoke', async ({ page, 
 
   expect((await initialize(token)).status).toBe(200);
   const tools = field((await mcpCall(token, 'tools/list')).result, 'tools');
-  expect(Array.isArray(tools) ? tools.length : 0).toBe(18);
+  expect(Array.isArray(tools) ? tools.length : 0).toBe(19);
   expect((await callTool(token, 'get_balances')).isError).toBe(false);
 
-  const queue = firstList((await callTool(token, 'get_review_queue')).data);
-  const [question] = queue;
+  const queue = (await callTool(token, 'get_review_queue')).data;
+  expect(Array.isArray(field(queue, 'groups'))).toBe(true);
+  const [question] = firstList(field(queue, 'singles'));
   const options = field(question, 'options');
   const best = field(question, 'bestOptionId');
   expect(Array.isArray(options)).toBe(true);
