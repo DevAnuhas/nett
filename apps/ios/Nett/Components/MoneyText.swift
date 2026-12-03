@@ -12,7 +12,8 @@ struct MoneyText: View {
   var sign: MoneyFormatter.Sign = .auto
   /// Whole major units (`Rs 18,400`), for hero sublines and group totals (D-039).
   var whole = false
-  /// Colour money in green; money out keeps the surrounding text colour.
+  /// Colour money in green; otherwise the surrounding foreground style is kept (callers may grey
+  /// out a void amount with `.foregroundStyle(...)`).
   var byDirection = false
 
   static let inColour = Color.green
@@ -20,7 +21,7 @@ struct MoneyText: View {
   var body: some View {
     Text(text)
       .monospacedDigit()
-      .foregroundStyle(byDirection && money.minor > 0 ? AnyShapeStyle(Self.inColour) : AnyShapeStyle(.primary))
+      .foregroundStyle(byDirection && money.minor > 0 ? AnyShapeStyle(Self.inColour) : AnyShapeStyle(.foreground))
       .accessibilityLabel(MoneyFormatter.spokenDescription(money, sign: sign))
   }
 

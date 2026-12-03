@@ -39,13 +39,15 @@ final class UndoCenter {
   }
 
   func undo() async {
-    guard let action, !isUndoing else { return }
+    guard let action, let started = current, !isUndoing else { return }
     isUndoing = true
     timer?.cancel()
     await action()
+    isUndoing = false
+    // The action may have shown a new item (e.g. "Couldn't undo that"): keep it.
+    guard current == started else { return }
     current = nil
     self.action = nil
-    isUndoing = false
   }
 
   func dismiss(_ item: Item? = nil) {
