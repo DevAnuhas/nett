@@ -42,7 +42,7 @@ export const MINUS = '−';
 
 const CURRENCY_PREFIX = /^(?:rs\.?|lkr|usd|eur|gbp|[$€£₹])\s*/iu;
 /** Digits with commas only between groups of three, then an optional fraction after a dot. */
-const AMOUNT_SHAPE = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/u;
+const AMOUNT_SHAPE = /^(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?$/u; // a thousands group never starts at 0 ("0,500" is a decimal comma)
 /** The same number with no commas at all. */
 const UNGROUPED = /^\d+(?:\.\d+)?$/u;
 
@@ -109,7 +109,7 @@ export type DecimalText =
  * Splits a number as people and banks write it ('1,234.50') into its whole and fraction digits
  * ('1234', '50'). A comma is read only as a thousands separator ('1,234', '12,345,678.9'). Any
  * other comma is refused, never guessed: '2,5' (a decimal comma, as some keypads type it),
- * '35,4554', '1,00,000', ',5' and '1,' would otherwise read as 25, 354554, 100000, 5 and 1.
+ * '35,4554', '1,00,000', ',5', '1,' and '0,500' would otherwise read as 25, 354554, 100000, 5, 1 and 500.
  * `misplaced-comma` says the text is a number but for its commas, so a form can say how to write
  * it. No sign, no currency: callers strip those first. The one rule for every amount, price and
  * quantity nett reads.

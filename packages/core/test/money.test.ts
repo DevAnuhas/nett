@@ -40,6 +40,10 @@ describe('readDecimal', () => {
     '1.2,3',
     '1234,567',
     '12345,678.9',
+    '0,500',
+    '0,123',
+    '00,123',
+    '0,000.5',
   ])('refuses %j: a comma that is not a thousands separator', (text) => {
     expect(readDecimal(text)).toStrictEqual({ ok: false, reason: 'misplaced-comma' });
   });
@@ -120,6 +124,8 @@ describe('parseAmount', () => {
     '1,00,000',
     ',5',
     '1,',
+    '0,123',
+    '0,500.00',
   ])('rejects %j', (text) => {
     expect(() => parseAmount(text)).toThrow(MoneyError);
   });
