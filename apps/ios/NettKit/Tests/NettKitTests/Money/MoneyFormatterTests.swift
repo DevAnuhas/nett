@@ -134,3 +134,39 @@ struct SpokenMoneyTests {
     #expect(MoneyFormatter.spokenDescription(.zero("LKR"), sign: .always) == "0 rupees")
   }
 }
+
+@Suite("Money: amounts inside sentences, spoken")
+struct SpeakingAmountsTests {
+  @Test(
+    "every amount the formatter writes becomes words; the rest of the sentence stays",
+    arguments: [
+      ("Add Rs 850.00 spend", "Add 850 rupees spend"),
+      ("Record Rs 4,500.00 counted", "Record 4,500 rupees counted"),
+      ("Over by Rs 1,200", "Over by 1,200 rupees"),
+      ("Rs 18,400 left this cycle · 12 days", "18,400 rupees left this cycle · 12 days"),
+      ("SAMPLE CAFE · 12 times · Rs 14,200.50", "SAMPLE CAFE · 12 times · 14,200 rupees and 50 cents"),
+      ("Moved −Rs 850.50 back", "Moved minus 850 rupees and 50 cents back"),
+      ("Got +Rs 5,000.00", "Got plus 5,000 rupees"),
+      ("Paid $3.50 and €1.00", "Paid 3 dollars and 50 cents and 1 euro"),
+      ("Paid A$2.00", "Paid 2 Australian dollars"),
+      ("Paid USD 3.50", "Paid 3 dollars and 50 cents"),
+      ("Paid ¥ nothing", "Paid ¥ nothing"),
+      ("File 12 as Groceries", "File 12 as Groceries"),
+      ("Set SAMPLE MMF to Rs 35.4554 a unit", "Set SAMPLE MMF to Rs 35.4554 a unit"),
+      ("Rs 1,234.5 is not ours", "Rs 1,234.5 is not ours"),
+      ("ATM 24 hours", "ATM 24 hours"),
+      ("Filed for Rs 850.00.", "Filed for 850 rupees."),
+      ("", ""),
+    ])
+  func speaks(text: String, expected: String) {
+    #expect(MoneyFormatter.speakingAmounts(in: text) == expected)
+  }
+
+  @Test("what it reads back is exactly what format wrote", arguments: [Int64(0), 1, 99, 100, 85_050, -123_456_789, 9_007_199_254_740_991])
+  func roundTrip(minor: Int64) {
+    let money = Money(minor: minor, currency: "LKR")
+    #expect(MoneyFormatter.speakingAmounts(in: "x \(MoneyFormatter.format(money)) y") == "x \(money.spokenDescription) y")
+    let kwd = Money(minor: minor, currency: "KWD")
+    #expect(MoneyFormatter.speakingAmounts(in: MoneyFormatter.format(kwd, code: true)) == kwd.spokenDescription)
+  }
+}

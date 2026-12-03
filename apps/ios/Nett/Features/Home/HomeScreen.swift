@@ -145,12 +145,14 @@ private struct HomeList: View {
           .accessibilityAddTraits(.isHeader)
           if let overBy {
             Text(HeroText.overBy(overBy))
+              .speakingAmounts(of: HeroText.overBy(overBy))
               .font(.subheadline.weight(.medium))
               .monospacedDigit()
               .foregroundStyle(Color.palette.danger)
           }
           HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(subline.facts)
+              .speakingAmounts(of: subline.facts)
               .font(.subheadline)
               .monospacedDigit()
               .foregroundStyle(Color.palette.textMuted)
@@ -167,6 +169,7 @@ private struct HomeList: View {
           }
           if showsHeroDetail {
             Text(subline.detail).font(.footnote).foregroundStyle(Color.palette.textMuted)
+              .speakingAmounts(of: subline.detail)
           }
         }
       }

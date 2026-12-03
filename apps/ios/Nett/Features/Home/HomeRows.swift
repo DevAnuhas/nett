@@ -163,6 +163,7 @@ struct CycleRowView: View {
           .tint(cap.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
         Text(cap.text)
+          .speakingAmounts(of: cap.text)
           .font(.footnote.weight(cap.over ? .semibold : .regular))
           .foregroundStyle(cap.over ? Color.palette.warning : Color.palette.textMuted)
       }

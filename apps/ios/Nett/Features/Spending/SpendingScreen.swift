@@ -153,6 +153,7 @@ private struct SpendingRowView: View {
           .tint(cap.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
         Text(cap.text)
+          .speakingAmounts(of: cap.text)
           .font(.subheadline)
           .fontWeight(cap.over ? .semibold : .regular)
           .foregroundStyle(cap.over ? Color.palette.warning : Color.palette.textMuted)

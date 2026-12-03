@@ -13,7 +13,7 @@ struct OptionButton: View {
   var body: some View {
     Button(action: action) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).fontWeight(isBestGuess ? .semibold : .regular)
+        Text(title).fontWeight(isBestGuess ? .semibold : .regular).speakingAmounts(of: title)
         if let hint {
           Text(hint).font(.footnote).foregroundStyle(Color.palette.textMuted)
         }
@@ -39,7 +39,8 @@ struct SomethingElseButton: View {
         Spacer()
         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
       }
-      .frame(maxWidth: .infinity, minHeight: 32)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .contentShape(Rectangle())
     }
     .buttonStyle(.borderless)
     .tint(Color.palette.accent)
@@ -62,6 +63,7 @@ struct GroupCardView: View {
           .font(.headline)
           .foregroundStyle(Color.palette.textPrimary)
         Text(QuestionText.groupFacts(group, today: today))
+          .speakingAmounts(of: QuestionText.groupFacts(group, today: today))
           .font(.subheadline)
           .monospacedDigit()
           .foregroundStyle(Color.palette.textMuted)
@@ -114,11 +116,12 @@ struct SingleQuestionView: View {
           QuestionFlagLabel(text: flag)
         }
         Text(question.prompt)
+          .speakingAmounts(of: question.prompt)
           .font(.headline)
           .foregroundStyle(Color.palette.textPrimary)
           .accessibilityAddTraits(.isHeader)
         if let detail = question.detail {
-          Text(detail).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+          Text(detail).font(.subheadline).foregroundStyle(Color.palette.textMuted).speakingAmounts(of: detail)
         }
       }
       VStack(spacing: 8) {

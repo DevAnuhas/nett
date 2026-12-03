@@ -47,6 +47,7 @@ private struct UndoSnackbar: View {
     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.palette.border, lineWidth: 0.5))
     .padding(.horizontal, 12)
     .accessibilityElement(children: .combine)
+    .speakingAmounts(of: item.message)
     .accessibilityAction(named: Text(item.actionLabel)) { Task { await center.perform(item) } }
   }
 }

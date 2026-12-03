@@ -342,6 +342,7 @@ private struct CapRow: View {
           .tint(use.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
         Text(use.text)
+          .speakingAmounts(of: use.text)
           .font(.subheadline)
           .fontWeight(use.over ? .semibold : .regular)
           .foregroundStyle(use.over ? Color.palette.warning : Color.palette.textMuted)

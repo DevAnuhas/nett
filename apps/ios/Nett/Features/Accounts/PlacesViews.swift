@@ -111,6 +111,7 @@ struct PlacesPrimaryButton: View {
     }
     .buttonStyle(.borderedProminent)
     .disabled(working || !enabled)
+    .speakingAmounts(of: title)
   }
 }
 
