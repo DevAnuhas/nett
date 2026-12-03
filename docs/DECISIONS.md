@@ -359,7 +359,7 @@ What is in place now:
 
 ## D-047 The iPhone Shortcut ships prebuilt and filters on content
 
-The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett**.
+The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett** (iOS 26; on iOS 27 the shortcut carries that trigger itself, v4 below).
 
 - **Token by import question.** The token's Text action is wired to an Import Question, so Shortcuts asks for it once, when the shortcut is added. One signed file serves every user, and no token is ever embedded in a file.
 - **Content, not sender.** Message automations cannot pick bank senders, and some pass no usable sender (an empty one, or a contact's name). The shortcut stops unless the text matches the **bank alert pattern**: the union of the content signatures each bank plug-in declares per alert type, next to its templates. A parser can only return declared types, so a new template without a signature fails the type check and `shortcut-patterns.test.ts`.
@@ -369,6 +369,9 @@ The owner tried the hand-built Shortcut on a real iPhone and gave up: about twen
 - **Drift.** `shortcut/manifest.json` records the patterns, URL, version and file hashes. A test fails when the parsers or the generator change without a rebuild, re-sign and version bump.
 - **Serving.** The Shortcuts app declares `com.apple.shortcut` by the `.shortcut` extension only, with no MIME type. So the file is served as `application/octet-stream`, as an attachment named `nett.shortcut` (which also names the shortcut "nett"), and cached for a year as immutable at a versioned path. The proxy does not ask for a session there.
 - **Test alert.** "Send a test" runs the shortcut with a ComBank-format alert carrying `NETT-TEST`. Ingest answers `202 test` after the token check and rate limit, audits `ingest.test` and stores nothing; the token lookup marks the device as heard from, so the live check turns green.
+- **The trigger ships inside the shortcut (v4, iOS 27).** iOS 27 has no Automation tab and no Run Immediately: an automation is a shortcut whose first line is its trigger. The owner, on iOS 27, could not follow step 2. v4 is v3's actions unchanged plus a Message trigger, "Message contains" a single space, in the root key `WFWorkflowTriggers` (format in `docs/shortcut.md`). It is learnt from macOS 27.2's WorkflowKit, exported iOS and macOS 27 automation shortcuts, and the owner's import of the candidate, which Shortcuts showed as "Message contains ' '". `shortcuts sign` signs any plist, so signing proves nothing about a trigger; the import did. Whether a trigger runs is not in the file: an imported one arrives with **Automation off and Confirm Before Run on**, so step 2 is now "Turn it on" (Library → nett → Edit → › → Automation on, Confirm Before Run off, Allow Running When Locked).
+- **iOS 26 behind a disclosure, not by user agent.** Safari has frozen the iOS version in its user agent at 18.x since iOS 26 (18_6, then 18_7), other iOS browsers report it differently, and the Home Screen app is a third case. The version cannot be told reliably, so the iOS 27 steps show and the iOS 26 automation sits under a collapsed "On iOS 26?".
+- **One test by hand first.** A newly added shortcut asks once ("Allow … to connect to …?") before its first request; on a Mac the run waits for that answer. An automated first run could wait the same way, so the check step asks for **Send a test** once by hand and **Always Allow**.
 
 Cost: rebuilding the file needs a Mac (`plutil`, `shortcuts sign`), and every change ships as a new version. Phones that added an older version keep running it until they add the new one.
 
@@ -545,6 +548,23 @@ The owner's rules after real use, applied to every action. `docs/ACTIONS.md` is 
 
 **Labels.** Every label this run changed is marked _proposed: owner to confirm_ in ACTIONS.md. A connected app now says "Disconnect <name>" on its row, in its sheet and in its toast; before, it read "Disconnect" but was named "Revoke <name>".
 
+## D-056 A setup makes exactly one device
+
+The owner typed "iPhone 14 Pro" in Settings → **Create device token**, followed **Set up the Shortcut**, and **Add the nett Shortcut** silently made a second device, "iPhone", whose token his shortcut then used. Two devices, and no way to tell which token the shortcut had.
+
+- **The guide sets up the device its link names.** Settings → **Set up the Shortcut** opens the guide with `?device=<id>`. When no shortcut has used that device yet, "Add the nett Shortcut" re-issues its token (`reissueDeviceToken`), copies it, and the step names the device. Without a link, or for a linked device a shortcut already uses, it makes a new device ("iPhone", "iPhone 2", …) and the step says that name (`guideDevices`).
+- **Only the link, never a guess.** A first version also re-issued, without a link, the newest device no shortcut had used. Review showed that kills a token another phone is about to use (a second phone, a hand-built setup), and the shortcut shows nothing when it gets 401: alerts would stop silently. A device made on the page, by step 1 or by hand, never becomes the device a later tap re-issues either.
+- **Why re-issue.** A token is shown once and stored as a hash, so the guide cannot copy the one Settings showed. Re-issuing gives the same device a token to copy; the one Settings showed stops working.
+- **Why it is safe enough.** Only a device never heard from (`last_used_at is null`) is re-issued, in one `update`, so a device heard from in between keeps its token (`conflict`), and the guide then makes a new device instead of asking again. Revoked, unknown and other people's devices are `not_found`; the demo is refused.
+- **Not chosen.** Carrying the Settings token to the guide would hold a secret in the page or browser storage, and a reload loses it anyway. A name field in the guide would make the one tap two; the name typed in Settings is kept instead. The owner decides both (the guide's wording is listed for him).
+- **Which device the shortcut uses.** Settings → Devices says it from each device's own `last_used_at`, which the token lookup sets on every accepted request (test alerts included): "Used by your shortcut · last seen <local date, time>", or "Not used by your shortcut yet". Nothing is guessed. The date is the owner's local one (it used to be the UTC date).
+- **Tidying a setup that already made two.** `renameDevice` and `revokeDevice`: keep the device the shortcut uses, give it the typed name, revoke the other. A DB test runs exactly that merge.
+
+Cost, in the linked flow only:
+
+- The token Settings showed stops working when the guide re-issues that device. If it was already pasted into a hand-built shortcut and nothing was sent yet, that shortcut gets 401 and fails silently. Step 1 says it replaces the token shown when the device was added.
+- Reloading the guide on `?device=X` and tapping again re-issues X again while nothing has been sent with it: a shortcut that already took the first token and has not sent yet then fails silently on 401. Fixing it needs a one-time re-issue flag on the device (a migration); the owner decides whether it is worth it.
+
 ## D-057 Start over, and nett counts from a chosen day
 
 The owner's four-month history import buried him in questions about spending he cannot remember. He wants nett to count from 1 Nov 2026, and a way to start again. His words decide: the wipe and keep lists, "Track from" defaulting to the 1st of the current month, statement rows, SMS and questions before it left out, the opening balance as the running balance at the end of the day before, Start over in Settings confirmed by typing "start over", and "nett starts counting from 1 Nov". Everything else below is engineering, or a proposal marked for him.
@@ -570,3 +590,21 @@ The owner's four-month history import buried him in questions about spending he 
   - MCP: `get_import_status` returns `trackFrom`; `import_statement`'s description says what happens to earlier rows.
 
 **Proposed, for the owner to decide:** a later edit to the date applies to statements and SMS that arrive afterwards, and nothing already recorded moves. Also the Settings and onboarding copy beyond his words (including the line when no day is set: "nett counts everything you've added. Pick a day to start counting from."), Start over's place (before Sign out) and its lists' wording, and whether the script should restore the accounts or leave them for onboarding.
+
+## D-058 One rule for reading typed numbers: a comma only between thousands
+
+Typed prices, quantities and profile numbers used to strip every comma before reading digits. "35,4554" as an MMF unit price became 354554, and "2,5" as a goal quantity became 25: a decimal comma, as some keypads type it, silently scaled the value by 10ⁿ. Amounts were already safe, because `parseAmount` checked the shape first.
+
+- **One rule, in core:** `readDecimal` (`packages/core/src/money.ts`) accepts a comma only between groups of three digits, and the first group can't start with 0. Anything else with a comma is refused as `misplaced-comma`, never guessed: "2,5", "35,4554", "1,00,000", ",5", "1,", "0,500". `parseAmount`, the Plan `parseScaled` and the profile number parser all use it.
+- **`parseAmount` reads exactly what it read before,** except for a zero-led group like "0,123", which it now refuses. Review-12 compared old and new over 2.1M generated strings, 9.77M exhaustive short strings and every amount token in the bank fixtures, and found no other difference.
+- **Forms say how to write it:** "Use a dot for decimals, like 2.5, and commas only between thousands, like 1,250". This is a proposal; the owner confirms the wording.
+- **Not solved by parsing:** "35,455" is three digits after a comma, so it reads as thirty-five thousand. Showing what nett read before saving is the owner's product call.
+
+## D-059 MCP answers 503, not invalid_token, when the key set is down
+
+`packages/mcp/src/auth.ts` treated every jose error as a bad token. When Auth's key-set endpoint answered 5xx/429 or junk, or timed out, jose 6 threw a bare `JOSEError` (`ERR_JOSE_GENERIC`), `JWKSTimeout` or `JWKSInvalid`. So an Auth blip became `invalid_token`, and MCP clients may then drop or re-authorise their OAuth connection.
+
+- **Only errors raised while fetching the key set count as an outage** (those three jose codes, and a failed fetch). The answer is 503 with `Retry-After: 5`, `Cache-Control: no-store`, no `WWW-Authenticate`, and `{ "error": "temporarily_unavailable" }`. `Retry-After` is exposed to browsers (CORS).
+- **Everything about the token itself stays `invalid_token` (401):** an unknown key id against a healthy set, signature, issuer, audience, expiry, `alg: none`, or HS256. Review-12 found no way for a crafted token to produce a 503 unless the key-set fetch really fails.
+- **A warm cache keeps working during an outage:** valid tokens pass, bad ones get 401. Only an unknown `kid` (a possible key rotation) gets 503.
+- **Not done:** keeping a stale key set when a refetch fails (jose's cooldown counts from the last successful fetch), and the same treatment for the web's session check, which redirects to sign-in on a key-set outage without clearing cookies. Both are follow-ups.

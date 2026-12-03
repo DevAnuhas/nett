@@ -1,4 +1,5 @@
 /** Profile form parsing. Pure. */
+import { readDecimal } from '@nett/core/money.ts';
 
 export const PROFILE_WEEKDAYS = [
   'Sunday',
@@ -28,9 +29,11 @@ function text(data: FormData, key: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+/** '10,000' -> 10000. Commas only between thousands (`readDecimal`): '2,5' is refused, not 25. */
 function wholeNumber(value: string, min: number, max: number): number | null {
-  if (!/^\d+$/u.test(value.replaceAll(',', ''))) return null;
-  const n = Number(value.replaceAll(',', ''));
+  const read = readDecimal(value);
+  if (!read.ok || read.fraction !== '') return null;
+  const n = Number(read.whole);
   return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 }
 

@@ -170,7 +170,7 @@ Rules:
 
 ### 5.1 SMS capture (`ingest.ingestSms`)
 
-0. **On the phone** (the prebuilt "nett" Shortcut, `docs/shortcut.md`, D-047): Replace Text removes invisible characters and the banks' do-not-share footers; a text that mentions a one-time code stops there (the server's `isOtp`, step for step, from the shared sources in `packages/core/src/parsers/otp.ts`), and so does any text the bank alert pattern does not match. The alert pattern is the union of the content signatures every bank plug-in declares per alert type, each spanning its whole template. The shortcut only sends texts that look like a bank alert; the steps below keep only real ones.
+0. **On the phone** (the prebuilt "nett" Shortcut, `docs/shortcut.md`, D-047): its first line is iOS 27's Message trigger, "Message contains" a single space, so practically every text runs it and becomes its input (on iOS 26 a Message automation runs it instead). Replace Text removes invisible characters and the banks' do-not-share footers; a text that mentions a one-time code stops there (the server's `isOtp`, step for step, from the shared sources in `packages/core/src/parsers/otp.ts`), and so does any text the bank alert pattern does not match. The alert pattern is the union of the content signatures every bank plug-in declares per alert type, each spanning its whole template. The shortcut only sends texts that look like a bank alert; the steps below keep only real ones.
 1. Edge function authenticates the device token first (§8.2; unknown → 401) and enforces limits (atomic per-device per-minute counter in `nett.ingest_rate`). The Shortcut's **test alert** (marker `NETT-TEST`) is answered `202 test` here: the token lookup has marked the device as heard from, `ingest.test` is audited, nothing is stored. Then OTPs (`isOtp`) are dropped before anything else touches the DB: the drop is audited against the device, never with the text.
    An SMS about a day before the first day nett counts (`profiles.track_from`; the alert's own time, else when it arrived, in the owner's zone) is dropped here too, unstored, with outcome `before_start` (D-057).
 2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second), with the sender step 3 decides. Insert into `originals` (`kind sms`, `via shortcut`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens.
@@ -362,21 +362,21 @@ Content-Type: application/json
 { "text": "<sms text>", "sender": "COMBANK", "received_at": "2026-11-17T14:36:02+05:30" }
 ```
 
-- Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail).
+- Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail). The lookup sets the device's `last_used_at`, which Settings → Devices shows as "Used by your shortcut · last seen …". A device no request has used yet can get a new token (`access.reissueDeviceToken`; the old one stops working): the Shortcut guide sets up the device its link names (Settings → Set up the Shortcut) that way, so one setup makes one device; without a link it makes a new device (D-056). `access.renameDevice` keeps the token.
 - Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, ≤ 30 requests/minute/device (429, atomic counter: holds under bursts), `received_at` within 7 days.
 - `sender` is optional. Missing, null, blank or a name longer than 32 chars counts as no sender: the text is then stored only when it is an alert of a bank the user has (§5.1 step 3). A number-shaped sender is never routed by content, whatever its length.
 - The Shortcut's test alert (`NETT-TEST`, after the token check and rate limit) → `202 {"status":"test"}`, audited as `ingest.test`, nothing stored.
 - OTP → `202 {"status":"dropped"}`: nothing is stored or logged except an audit row without the text. A text no bank of the user's reads is likewise never stored (D-030, D-048).
 - Success → `202 {"status":"accepted"}` or `200 {"status":"duplicate"}`. **The response never contains ledger data.**
 - Audit row per call (`ingest.sms`), with outcome but never the SMS text. Its `sender` is a bank sender id, `none` or `other`: never a contact's name or number.
-- The signed Shortcut that calls this endpoint is served publicly at `/shortcuts/nett-v<version>.shortcut` (`docs/shortcut.md`).
+- The signed Shortcut that calls this endpoint is served publicly at `/shortcuts/nett-v<version>.shortcut` (`docs/shortcut.md`). Since v4 it carries its own Message trigger (iOS 27), which arrives switched off until the person turns it on. Its first request asks once whether it may connect to this host; "Send a test" is where the guide has that answered.
 
 ### 8.3 MCP server (`supabase/functions/mcp`)
 
 Remote MCP, streamable HTTP, stateless (`@modelcontextprotocol/server` v2 `createMcpHandler`). URL: `https://<ref>.supabase.co/functions/v1/mcp`. Two bearer types:
 
 1. **Personal access tokens** `nett_pat_…` (Settings → Agents): scope `read` or `read_write`, revocable, `last_used_at`, optional expiry; sha256 lookup via `nett.resolve_agent_token`.
-2. **OAuth 2.1** via Supabase Auth's OAuth server (dynamic client registration, PKCE). The function serves RFC 9728 protected-resource metadata and a `WWW-Authenticate` challenge; access tokens are Supabase JWTs verified against the project JWKS (issuer, audience `authenticated`, expiry), carrying `client_id`. Nett's consent page `/oauth/consent` lets the user pick `read` or `read_write` and records it in `oauth_grants`; a client without an active grant is denied.
+2. **OAuth 2.1** via Supabase Auth's OAuth server (dynamic client registration, PKCE). The function serves RFC 9728 protected-resource metadata and a `WWW-Authenticate` challenge; access tokens are Supabase JWTs verified against the project JWKS (issuer, audience `authenticated`, expiry), carrying `client_id`. Nett's consent page `/oauth/consent` lets the user pick `read` or `read_write` and records it in `oauth_grants`; a client without an active grant is denied. When the JWKS cannot be read (Auth down or slow, a non-200, junk, a malformed set, unreachable), the token is checked neither way: `503` with `Retry-After` and no challenge, never `401 invalid_token`, so a client retries instead of dropping or re-authorising its connection. A bad signature, issuer, audience, expiry or unknown key is still `invalid_token`.
 
 Every tool call → `audited(..., { action: 'mcp.<tool>' })`. Write tools with a read scope → `permission_denied` before running (and the read-only transaction would refuse anyway).
 
