@@ -8,6 +8,7 @@ const TODAY = '2026-12-02';
 const ZERO: ImportSummary = {
   rows: 0,
   skippedDuplicates: 0,
+  beforeStart: 0,
   matchedEstimates: 0,
   created: 0,
   feesSplit: 0,

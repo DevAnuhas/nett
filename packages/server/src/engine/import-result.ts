@@ -142,8 +142,9 @@ export function heldReasonOf(
   }
 }
 
-export function summaryOf(counts: ImportCounts): ImportSummary {
-  return { ...counts };
+/** The import's counts, and how many rows before the first day nett counts were left out. */
+export function summaryOf(counts: ImportCounts, beforeStart = 0): ImportSummary {
+  return { ...counts, beforeStart };
 }
 
 /** Verification per statement place: verified to, estimated since, pending lines. */
