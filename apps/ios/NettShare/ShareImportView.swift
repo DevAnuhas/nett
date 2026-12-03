@@ -176,7 +176,7 @@ private struct ShareImportResultView: View {
       }
       if handedOff {
         Section {
-          Label("nett opens on this import next time you open it.", systemImage: "arrow.up.forward.app")
+          Label(ShareImportModel.handedOffText, systemImage: "arrow.up.forward.app")
             .font(.subheadline)
         }
       }

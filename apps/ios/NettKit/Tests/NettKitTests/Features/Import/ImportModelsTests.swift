@@ -195,11 +195,12 @@ struct ImportModelsTests {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("nett-handoff-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: directory) }
     try ImportHandoff.writePendingRoute(importId: "i-123", directory: directory, now: SampleData.now)
-    let stored = SharedFileStore<ImportHandoff.PendingRoute>(directory: directory, fileName: "pending-route.json").read()
-    #expect(stored == ImportHandoff.PendingRoute(route: "import/i-123", at: SampleData.now))
     let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("pending-route.json"))) as? [String: Any]
     #expect(raw?["route"] as? String == "import/i-123")
     #expect(raw?["at"] is String)
+    // The app's reader (`PendingRoute.take`) gets it once.
+    #expect(PendingRoute.take(directory: directory, now: SampleData.now) == PendingRoute(route: "import/i-123", at: SampleData.now))
+    #expect(PendingRoute.take(directory: directory, now: SampleData.now) == nil)
     #expect(ImportHandoff.deepLink(importId: "i-123", scheme: "nett")?.absoluteString == "nett://open/import/i-123")
   }
 }

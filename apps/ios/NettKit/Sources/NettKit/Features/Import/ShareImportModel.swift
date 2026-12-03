@@ -18,10 +18,14 @@ public final class ShareImportModel {
   public static let signedOutTitle = "Open nett and sign in first"
   public static let signedOutText = "The share sheet uses the account you're signed in to in nett. Sign in there, then share the statement again."
   public static let openInNettLabel = "Open in nett"
+  /// Shown when iOS kept the share sheet open after "Open in nett" (the pending route expires after
+  /// `PendingRoute.expiresAfter`, 10 minutes).
+  public static let handedOffText = "Open nett in the next few minutes and it starts on this import."
 
   public private(set) var phase: Phase = .checking
   public let statement: StatementImportModel
-  /// After "Open in nett" when iOS did not open the app: it opens on this import next time.
+  /// After "Open in nett" when iOS did not open the app: it opens on this import if opened within
+  /// `PendingRoute.expiresAfter`.
   public private(set) var handedOff = false
 
   private let authState: @Sendable () async -> AuthState

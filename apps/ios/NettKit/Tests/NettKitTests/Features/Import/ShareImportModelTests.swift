@@ -61,8 +61,7 @@ struct ShareImportModelTests {
     let url = try #require(model.openInNett())
     #expect(url.absoluteString == "nett://open/import/\(id)")
     #expect(model.handedOff)
-    let stored = SharedFileStore<ImportHandoff.PendingRoute>(directory: group, fileName: SharedFileName.pendingRoute).read()
-    #expect(stored?.route == "import/\(id)")
+    #expect(PendingRoute.take(directory: group, now: SampleData.now)?.route == "import/\(id)")
   }
 
   @Test("without the App Group the deep link still comes back")

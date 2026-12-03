@@ -257,14 +257,10 @@ public final class ImportResultModel {
 }
 
 /// Hands an import to the app from the share extension: `pending-route.json` in the App Group
-/// (docs/ios/ARCHITECTURE.md §6: `{ route: "import/<id>", at }`) and the `nett://open/import/<id>`
+/// (docs/ios/ARCHITECTURE.md §6: `{ route: "import/<id>", at }`, written through `PendingRoute`,
+/// which the app reads once within `PendingRoute.expiresAfter`) and the `nett://open/import/<id>`
 /// link (§10.1).
 public enum ImportHandoff {
-  struct PendingRoute: Codable, Equatable, Sendable {
-    var route: String
-    var at: Date
-  }
-
   public static func route(importId: String) -> String { "import/\(importId)" }
 
   /// `nett://open/import/<id>`, or nil when the scheme or id cannot make a URL.
@@ -278,7 +274,6 @@ public enum ImportHandoff {
 
   /// Writes the pending route the app opens on its next launch or activation.
   public static func writePendingRoute(importId: String, directory: URL, now: Date) throws {
-    try SharedFileStore<PendingRoute>(directory: directory, fileName: SharedFileName.pendingRoute)
-      .write(PendingRoute(route: route(importId: importId), at: now))
+    try PendingRoute.save(route(importId: importId), directory: directory, now: now)
   }
 }
