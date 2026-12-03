@@ -128,3 +128,46 @@ public struct PendingRoute: Codable, Sendable, Equatable {
     SharedFileStore(directory: directory, fileName: SharedFileName.pendingRoute)
   }
 }
+
+/// The widget's words (proposed wording; the web has no widget). Pure.
+public enum WidgetText {
+  public static let title = "Safe to spend"
+  public static let signedOut = "Open nett and sign in to see what’s safe to spend."
+  public static let noBasis = "Add an account in nett to see what’s safe to spend."
+  public static let staleHint = "Open nett to update"
+
+  /// "22 days left", "Last day", "No payday yet" (the cycle line under the figure).
+  public static func cycleLine(_ snapshot: WidgetSnapshot) -> String {
+    guard let daysLeft = snapshot.daysLeft, !snapshot.provisional else { return "No payday yet" }
+    return daysLeft <= 1 ? "Last day of the cycle" : "\(daysLeft) days left"
+  }
+
+  /// "3 questions", "1 question", "No questions".
+  public static func questions(_ count: Int) -> String {
+    switch count {
+    case ...0: "No questions"
+    case 1: "1 question"
+    default: "\(count) questions"
+    }
+  }
+
+  /// "Counted 3 days ago" / "Not counted yet", as Home's cash chip says it.
+  public static func cashCounted(_ lastCountedOn: String?, today: LocalDate) -> String {
+    guard let lastCountedOn else { return "Not counted yet" }
+    return HomeAccounts.counted(lastCountedOn, today: today).label
+  }
+
+  /// A figure for the smallest widget: whole units, never rounded up (it must never overstate
+  /// what is safe): "6,658", then "146k", then "14m". No currency symbol.
+  public static func compactWhole(_ money: Money) -> String {
+    var unit: UInt64 = 1
+    for _ in 0..<max(0, MoneyFormatter.exponent(money.currency)) { unit *= 10 }
+    let whole = money.minor.magnitude / unit
+    let sign = money.minor < 0 ? MoneyFormatter.minus : ""
+    switch whole {
+    case ..<10_000: return sign + MoneyFormatter.grouped(whole)
+    case ..<1_000_000: return "\(sign)\(whole / 1_000)k"
+    default: return "\(sign)\(whole / 1_000_000)m"
+    }
+  }
+}

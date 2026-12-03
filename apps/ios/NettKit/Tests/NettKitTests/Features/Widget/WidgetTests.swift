@@ -196,3 +196,43 @@ struct PendingRouteTests {
     #expect(PendingRoute.take(directory: directory, now: now.addingTimeInterval(-60)) == nil)
   }
 }
+
+@Suite("Widget: wording")
+struct WidgetTextTests {
+  private func snapshot(daysLeft: Int?, provisional: Bool) -> WidgetSnapshot {
+    WidgetSnapshot(
+      updatedAt: .distantPast, safeToday: Today.lkr(0), overBy: nil, daysLeft: daysLeft, provisional: provisional,
+      openQuestions: 0, cashLastCountedOn: nil)
+  }
+
+  @Test("the cycle line", arguments: [
+    (22, false, "22 days left"), (2, false, "2 days left"), (1, false, "Last day of the cycle"),
+    (nil, true, "No payday yet"), (5, true, "No payday yet"),
+  ] as [(Int?, Bool, String)])
+  func cycleLine(daysLeft: Int?, provisional: Bool, expected: String) {
+    #expect(WidgetText.cycleLine(snapshot(daysLeft: daysLeft, provisional: provisional)) == expected)
+  }
+
+  @Test("questions and the cash count")
+  func counts() {
+    #expect(WidgetText.questions(0) == "No questions")
+    #expect(WidgetText.questions(1) == "1 question")
+    #expect(WidgetText.questions(12) == "12 questions")
+    #expect(WidgetText.cashCounted(nil, today: Today.day("2026-12-04")) == "Not counted yet")
+    #expect(WidgetText.cashCounted("2026-12-01", today: Today.day("2026-12-04")) == "Counted 3 days ago")
+  }
+
+  @Test("compact figures floor, never overstate", arguments: [
+    (Int64(665_877), "6,658"), (Int64(999_999), "9,999"), (Int64(1_000_000), "10k"), (Int64(14_649_399), "146k"),
+    (Int64(99_999_999), "999k"), (Int64(100_000_000), "1m"), (Int64(1_465_000_000), "14m"), (Int64(0), "0"),
+    (Int64(-120_000), "−1,200"),
+  ])
+  func compact(minor: Int64, expected: String) {
+    #expect(WidgetText.compactWhole(Today.lkr(minor)) == expected)
+  }
+
+  @Test("a currency without cents compacts on whole units")
+  func zeroDecimals() {
+    #expect(WidgetText.compactWhole(Money(minor: 12_345, currency: "JPY")) == "12k")
+  }
+}
