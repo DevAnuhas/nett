@@ -256,10 +256,14 @@ export async function reissueDeviceToken(ctx: Ctx, id: string): Promise<CreatedS
   );
 }
 
-/** Renames an active device; its token is unchanged. Revoked, unknown and others' are not_found. */
+/**
+ * Renames an active device; its token is unchanged. Revoked, unknown and others' are not_found; the
+ * demo refuses it, as it refuses adding a device.
+ */
 export async function renameDevice(ctx: Ctx, id: string, name: string): Promise<DeviceView> {
   const deviceId = requireId(id, 'device');
   const label = requireLabel(name, 'Device name', 60);
+  await assertNotDemo(ctx, 'Devices');
   const rows = await ctx.tx<DeviceRow[]>`
     update nett.devices d set name = ${label}
     where d.id = ${deviceId} and d.revoked_at is null

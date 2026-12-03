@@ -166,13 +166,32 @@ describe('re-issuing a device token', () => {
 describe('renaming a device', () => {
   let carol: TestUser;
   let dave: TestUser;
+  let demo: TestUser;
 
   beforeAll(async () => {
-    [carol, dave] = await Promise.all([createTestUser('rename-carol'), createTestUser('rename-dave')]);
+    [carol, dave, demo] = await Promise.all([
+      createTestUser('rename-carol'),
+      createTestUser('rename-dave'),
+      createTestUser('rename-demo'),
+    ]);
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
   });
 
   afterAll(async () => {
-    await deleteTestUsers(carol, dave);
+    await deleteTestUsers(carol, dave, demo);
+  });
+
+  // The demo is one shared workspace: like adding a device or re-issuing a token, renaming is refused.
+  it('refuses to rename a device in the demo', async () => {
+    const [phone] = await testSql()<{ id: string }[]>`
+      insert into nett.devices (owner_id, name, token_hash, token_prefix)
+      values (${demo.userId}, 'Demo phone', ${await sha256Hex(crypto.randomUUID())}, 'nett_dev_dem')
+      returning id`;
+    await expect(
+      outcomes([asUser(demo, async (ctx) => renameDevice(ctx, String(phone?.id), 'Renamed'))]),
+    ).resolves.toStrictEqual(['permission_denied']);
+    const [after] = await asUser(demo, async (ctx) => listDevices(ctx));
+    expect(after?.name).toBe('Demo phone');
   });
 
   it('renames an active device and keeps its token', async () => {
