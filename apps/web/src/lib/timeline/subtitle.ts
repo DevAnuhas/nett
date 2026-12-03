@@ -34,3 +34,14 @@ export function rowSubtitle(title: string, parts: readonly (string | null)[]): s
   }
   return kept.length === 0 ? null : kept.join(', ');
 }
+
+/**
+ * The row's place as a subtitle part: left out on that place's own timeline (?account=), whose page
+ * heading is already its name, so "ComBank Everyday" is not said again under every row.
+ */
+export function placePart(
+  account: { id: string; name: string } | null,
+  scopedTo: string | null,
+): string | null {
+  return account === null || account.id === scopedTo ? null : account.name;
+}
