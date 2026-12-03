@@ -1,5 +1,8 @@
+import { workspace } from '@nett/server';
 import { ErrorState } from '@/components/nett/error-state';
+import { TrackFromForm } from '@/components/settings/track-from-form';
 import { loadProfile } from '@/lib/data/settings';
+import { getViewer } from '@/lib/data/viewer';
 import { currentStep, ONBOARDING_STEPS } from '@/lib/onboarding/steps';
 import type { OnboardingStep } from '@/lib/onboarding/steps';
 import { OnboardingFooter } from './onboarding-footer';
@@ -20,9 +23,11 @@ const INTRO: Record<OnboardingStep, string> = {
 };
 
 export async function OnboardingContent({ searchParams }: { searchParams: Promise<Params> }) {
-  const [params, profile] = await Promise.all([searchParams, loadProfile()]);
+  const [params, profile, viewer] = await Promise.all([searchParams, loadProfile(), getViewer()]);
   if (!profile.ok) return <ErrorState error={profile.error} />;
-  const { onboarding } = profile.data;
+  const { onboarding, trackFrom } = profile.data;
+  // The first day nett counts, chosen on the first step: the first of this month unless changed.
+  const startDefault = workspace.trackFromDefault(viewer.today);
   const step = currentStep(params.step, onboarding);
   const index = ONBOARDING_STEPS.findIndex((s) => s.key === step);
   const title = ONBOARDING_STEPS[index]?.title ?? '';
@@ -36,8 +41,19 @@ export async function OnboardingContent({ searchParams }: { searchParams: Promis
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
         <p className="max-w-prose text-muted-foreground">{INTRO[step]}</p>
       </header>
+      {step === 'accounts' ? (
+        <TrackFromForm
+          trackFrom={trackFrom}
+          suggested={startDefault}
+          today={viewer.today}
+          countingFrom={trackFrom ?? startDefault}
+        />
+      ) : null}
       <OnboardingStepBody step={step} searchParams={searchParams} />
-      <OnboardingFooter step={step} />
+      <OnboardingFooter
+        step={step}
+        trackFromDefault={step === 'accounts' && trackFrom === null ? startDefault : null}
+      />
     </div>
   );
 }

@@ -27,6 +27,7 @@ export const profile: ProfileView = {
     continued: { accountsDone: true, shortcutDone: false, firstImportDone: false, agentDone: false },
   },
   isDemo: false,
+  trackFrom: '2026-12-01',
 };
 
 /** The shared demo workspace (the 'demo' scenario): it never offers setup (D-034). */

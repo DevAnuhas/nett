@@ -16,6 +16,7 @@ const JUMPS = [
   { id: 'notifications', label: 'Notifications' },
   { id: 'passkeys', label: 'Passkeys' },
   { id: 'activity', label: 'Activity log' },
+  { id: 'start-over', label: 'Start over' },
   { id: 'sign-out', label: 'Sign out' },
 ] as const;
 

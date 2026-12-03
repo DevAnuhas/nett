@@ -3,7 +3,7 @@ import type { SmsPlan } from '@nett/core/reconcile/index.ts';
 import type { Ctx } from '../db.ts';
 import type { IngestSmsResult } from '../contracts.ts';
 import type { Places } from './places.ts';
-import { closeQuestions, persistQuestion } from '../questions-store.ts';
+import { asked, closeQuestions, persistQuestion } from '../questions-store.ts';
 import { jsonValue } from './rows.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence } from './write.ts';
 
@@ -34,7 +34,7 @@ async function writeUnrouted(
     set context = jsonb_set(context, '{originalIds}',
                             coalesce(context->'originalIds', '[]'::jsonb) || ${ctx.tx.json(jsonValue([originalId]))})
     where id = ${id} and not (coalesce(context->'originalIds', '[]'::jsonb) @> ${ctx.tx.json(jsonValue([originalId]))})`;
-  return { outcome: 'unrouted', transactionId: null, questionIds: [id] };
+  return { outcome: 'unrouted', transactionId: null, questionIds: asked([id]) };
 }
 
 async function writeEvent(
@@ -57,7 +57,7 @@ async function writeEvent(
     await closeQuestions(ctx, { transactionIds: [plan.voidTransactionId] }, 'superseded');
   }
   const questionIds = plan.question
-    ? [await persistQuestion(ctx, plan.question.draft, { context: { eventId } })]
+    ? asked([await persistQuestion(ctx, plan.question.draft, { context: { eventId } })])
     : [];
   return { outcome: 'event', transactionId: plan.voidTransactionId ?? e.linkedTransactionId, questionIds };
 }
@@ -74,8 +74,10 @@ export async function writeSmsPlan(
       await insertDrafts(ctx, places, [
         { id, draft: plan.txn.draft, evidence: [{ role: 'sms', originalId: original.id }] },
       ]);
-      const questionIds = await Promise.all(
-        plan.txn.questions.map(async (q) => persistQuestion(ctx, q.draft, { transactionId: id })),
+      const questionIds = asked(
+        await Promise.all(
+          plan.txn.questions.map(async (q) => persistQuestion(ctx, q.draft, { transactionId: id })),
+        ),
       );
       await bumpRuleHits(ctx, plan.txn.appliedRuleIds);
       await bumpTemplateHits(ctx, plan.txn.templateId === null ? [] : [plan.txn.templateId]);

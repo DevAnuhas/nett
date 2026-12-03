@@ -23,6 +23,10 @@ const PROFILE = z.object({
   pushThresholdMajor: z.number().int().min(0).max(100_000_000).optional(),
   digestHour: z.number().int().min(0).max(23).optional(),
   cashCheckWeekday: z.number().int().min(0).max(6).optional(),
+  trackFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/u)
+    .optional(),
   onboarding: z
     .object({
       accountsDone: z.boolean().optional(),
