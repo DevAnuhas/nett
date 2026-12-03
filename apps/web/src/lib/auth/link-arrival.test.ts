@@ -13,12 +13,17 @@ const ACCESS = accessTokenWith({ sub: 'u-1', email: 'owner@gmail.com' });
 const TOKENS = `#access_token=${ACCESS}&expires_at=1796000000&expires_in=3600&refresh_token=r3fr3sh&token_type=bearer&type=magiclink`;
 
 describe('linkArrival (what the email link brought to /auth/continue)', () => {
-  it('keeps only the access token, and whose account it is, masked', () => {
+  it('keeps only the access token, and the full address of the account it signs into', () => {
     expect(linkArrival(TOKENS)).toStrictEqual({
       kind: 'tokens',
       accessToken: ACCESS,
-      account: 'o•••@gmail.com',
+      account: 'owner@gmail.com',
     });
+  });
+
+  it('reads a token whose email claim is not an address as a spent link', () => {
+    const hash = `#access_token=${accessTokenWith({ sub: 'u-1', email: 'not an address' })}&refresh_token=r`;
+    expect(linkArrival(hash)).toStrictEqual({ kind: 'failed', reason: 'spent' });
   });
 
   it('reads a token naming no email address as a spent link: there is no account to show', () => {

@@ -13,7 +13,7 @@ export async function signIn(page: Page, user: E2eUser, next = '/'): Promise<voi
   await page.goto(
     await emailActionLink(user, `${e2eEnv.baseUrl}/auth/continue?next=${encodeURIComponent(next)}`),
   );
-  const go = page.getByRole('button', { name: /^Continue as /u });
+  const go = page.getByRole('button', { name: `Continue as ${user.email}`, exact: true });
   await expect(go).toBeVisible();
   await go.click();
   await page.waitForURL((url) => !url.pathname.startsWith('/auth') && !url.pathname.startsWith('/sign-in'));

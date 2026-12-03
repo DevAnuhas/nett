@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  LINK_SIGN_IN_MAX_AGE_SECONDS,
-  freshEmailSignIn,
-  maskEmail,
-  unverifiedClaims,
-} from './link-account.ts';
+import { LINK_SIGN_IN_MAX_AGE_SECONDS, freshEmailSignIn, unverifiedClaims } from './link-account.ts';
 
 function base64Url(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -37,20 +32,6 @@ describe('unverifiedClaims', () => {
     ['a payload that is not an object', tokenWith(['a'])],
   ])('gives null for %s, never throwing', (_label, token) => {
     expect(unverifiedClaims(token)).toBeNull();
-  });
-});
-
-describe('maskEmail', () => {
-  it.each([
-    ['owner@gmail.com', 'o•••@gmail.com'],
-    ['o@example.com', 'o•••@example.com'],
-    ['Zoë.Perera@mail.example', 'Z•••@mail.example'],
-  ])("shows %s as %s: enough to know your own, not enough to read someone else's", (email, masked) => {
-    expect(maskEmail(email)).toBe(masked);
-  });
-
-  it.each(['', 'no-at-sign', '@example.com', 'someone@'])('gives null for %j', (email) => {
-    expect(maskEmail(email)).toBeNull();
   });
 });
 

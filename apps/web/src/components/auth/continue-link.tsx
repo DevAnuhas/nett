@@ -60,8 +60,11 @@ export function ContinueLink() {
     <form method="post" action="/auth/continue/session" className="flex flex-col gap-4">
       <input type="hidden" name="access_token" value={arrival.accessToken} />
       <input type="hidden" name="next" value={arrival.next} />
-      <Button type="submit" size="lg">
-        Continue as {arrival.account}
+      {/* The address is the point of the button (login CSRF): it wraps rather than overflow. */}
+      <Button type="submit" size="lg" className="h-auto min-h-13 py-3 whitespace-normal">
+        <span>
+          Continue as <span className="break-all">{arrival.account}</span>
+        </span>
       </Button>
     </form>
   );
