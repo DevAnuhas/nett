@@ -15,19 +15,39 @@ const clock = (instant: Date) =>
 
 describe('signInErrorMessage', () => {
   it('stays quiet without an error', () => {
-    expect(signInErrorMessage(null, true)).toBeNull();
-    expect(signInErrorMessage('', false)).toBeNull();
+    expect(signInErrorMessage(null)).toBeNull();
+    expect(signInErrorMessage('')).toBeNull();
   });
 
-  it('explains expired links, and asks for what the email brings', () => {
-    expect([signInErrorMessage('link', true), signInErrorMessage('link', false)]).toStrictEqual([
-      'That sign-in link has expired or was already used. Ask for a new code.',
-      'That sign-in link has expired or was already used. Ask for a new link.',
-    ]);
+  it('says a link that cannot work in this browser should open in Safari, or a passkey will do', () => {
+    expect(signInErrorMessage('link-here')).toBe(
+      "This link didn't work here. Open it in Safari, or sign in with a passkey. Links work once, for 15 minutes.",
+    );
+  });
+
+  it('says plainly when a link was spent, likely by a scanner, before suggesting anything else', () => {
+    expect(signInErrorMessage('link-spent')).toBe(
+      'This link was already used or has expired: mail apps and link scanners sometimes open a link before you do. Sign in with a passkey, or open your next link in Safari. Links work once, for 15 minutes.',
+    );
+  });
+
+  it.each(['link', 'link-here', 'link-spent'])(
+    '%s never sends people for a new link first (each one spends the hourly limit)',
+    (code) => {
+      const words = String(signInErrorMessage(code));
+      expect([/ask for a new/iu.test(words), /sign in with a passkey/iu.test(words)]).toStrictEqual([
+        false,
+        true,
+      ]);
+    },
+  );
+
+  it('reads the old ?error=link as a spent link', () => {
+    expect(signInErrorMessage('link')).toBe(signInErrorMessage('link-spent'));
   });
 
   it('never reflects arbitrary query text', () => {
-    expect(signInErrorMessage('<script>alert(1)</script>', true)).toBe('Sign-in did not work. Try again.');
+    expect(signInErrorMessage('<script>alert(1)</script>')).toBe('Sign-in did not work. Try again.');
   });
 });
 

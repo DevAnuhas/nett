@@ -5,18 +5,33 @@ import { isProduction, serverEnv, uiFixturesEnabled } from '@/env';
 import { getSessionUser } from '@/lib/server/session';
 import { PASSKEY_OFFER_COOKIE, PASSKEY_OFFER_SECONDS, sessionIdOf } from './passkey-offer.ts';
 
+/** The passkey offer cookie for the session this access token belongs to (null: none to offer). */
+export function passkeyOfferCookie(accessToken: string | null | undefined): {
+  name: string;
+  value: string;
+  options: { httpOnly: true; sameSite: 'lax'; secure: boolean; path: '/'; maxAge: number };
+} | null {
+  const sessionId = uiFixturesEnabled() ? 'fixture' : sessionIdOf(accessToken);
+  if (sessionId === null) return null;
+  return {
+    name: PASSKEY_OFFER_COOKIE,
+    value: sessionId,
+    options: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isProduction(),
+      path: '/',
+      maxAge: PASSKEY_OFFER_SECONDS,
+    },
+  };
+}
+
 /** After a code or link sign-in: offer a passkey to this session (and no other). */
 export async function offerPasskey(accessToken: string | null | undefined): Promise<void> {
-  const sessionId = uiFixturesEnabled() ? 'fixture' : sessionIdOf(accessToken);
-  if (sessionId === null) return;
+  const offer = passkeyOfferCookie(accessToken);
+  if (offer === null) return;
   const store = await cookies();
-  store.set(PASSKEY_OFFER_COOKIE, sessionId, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isProduction(),
-    path: '/',
-    maxAge: PASSKEY_OFFER_SECONDS,
-  });
+  store.set(offer.name, offer.value, offer.options);
 }
 
 export async function clearPasskeyOffer(): Promise<void> {
