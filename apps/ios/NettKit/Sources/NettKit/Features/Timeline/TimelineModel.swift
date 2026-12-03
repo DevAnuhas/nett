@@ -1,0 +1,268 @@
+import Foundation
+import Observation
+
+/// The timeline (docs/ios/ARCHITECTURE.md §10.2; the web's /timeline): transactions newest first,
+/// in sections by purchase day in the owner's time zone, with search, filters and paging by cursor.
+///
+/// - Nothing loads until `load()` (the screen's `.task`).
+/// - Search waits `debounce` after the last keystroke (the web waits 250 ms), trimmed, at most 100
+///   characters; filters reload at once. A response for an older query is dropped.
+/// - `refresh()` keeps the rows on screen while it runs and reports a failure apart.
+@MainActor
+@Observable
+public final class TimelineModel {
+  public enum Phase: Equatable, Sendable {
+    case idle
+    case loading
+    case loaded
+    case failed(String)
+  }
+
+  /// What the rows are narrowed to. `kind` has no control on the web (contract only).
+  public struct Filters: Equatable, Sendable {
+    public var accountId: String?
+    public var categoryId: String?
+    public var state: TxnState?
+    public var kind: TxnKind?
+
+    public init(accountId: String? = nil, categoryId: String? = nil, state: TxnState? = nil, kind: TxnKind? = nil) {
+      self.accountId = accountId
+      self.categoryId = categoryId
+      self.state = state
+      self.kind = kind
+    }
+
+    public var isActive: Bool { self != Filters() }
+  }
+
+  public struct Row: Identifiable, Equatable, Sendable {
+    public var item: TransactionListItem
+    public var title: String
+    public var subtitle: String?
+    public var id: String { item.id }
+  }
+
+  public struct Section: Identifiable, Equatable, Sendable {
+    /// The purchase date, `YYYY-MM-DD`.
+    public var id: String
+    public var heading: String
+    public var rows: [Row]
+  }
+
+  public static let pageSize = 50
+  public static let maxSearchLength = 100
+
+  public private(set) var phase: Phase = .idle
+  public private(set) var sections: [Section] = []
+  public private(set) var nextCursor: String?
+  public private(set) var isLoadingMore = false
+  /// A failed "load older" page; the rows already shown stay.
+  public private(set) var loadMoreError: String?
+  /// A failed pull-to-refresh; the rows already shown stay.
+  public private(set) var refreshError: String?
+  /// Places to filter by (bank, card, cash, wallet, investment), and categories.
+  public private(set) var accountOptions: [NamedRef] = []
+  public private(set) var categoryOptions: [NamedRef] = []
+  public private(set) var timeZone: TimeZone
+
+  /// Typed into `.searchable`; reloads `debounce` after the last change.
+  public var searchText = "" {
+    didSet { if searchText != oldValue { scheduleSearch() } }
+  }
+
+  public var filters = Filters() {
+    didSet { if filters != oldValue { reloadNow() } }
+  }
+
+  /// The search or filter reload in flight (tests await it).
+  private(set) var pendingReload: Task<Void, Never>?
+
+  private let api: any NettAPI
+  private let now: @Sendable () -> Date
+  private let debounce: Duration
+  private let sleep: @Sendable (Duration) async throws -> Void
+  private var items: [TransactionListItem] = []
+  private var ownPlaces: [String]?
+  /// Bumped by every new query, so an older query's response is dropped.
+  private var generation = 0
+  private var appliedSearch: String?
+
+  public init(
+    api: any NettAPI,
+    now: @escaping @Sendable () -> Date = { Date() },
+    debounce: Duration = .milliseconds(250),
+    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+  ) {
+    self.api = api
+    self.now = now
+    self.debounce = debounce
+    self.sleep = sleep
+    timeZone = .current  // until the profile says the owner's
+  }
+
+  public var today: LocalDate { LocalDate(containing: now(), in: timeZone) }
+  public var isEmpty: Bool { phase == .loaded && sections.isEmpty }
+  public var isFiltered: Bool { filters.isActive || appliedSearch != nil }
+  public var hasMore: Bool { nextCursor != nil }
+
+  // MARK: - Loading
+
+  /// The first load: the owner's time zone, the filter options and the first page. Again after a
+  /// failure; a no-op once loaded (pull to refresh instead).
+  public func load() async {
+    switch phase {
+    case .loading, .loaded: return
+    case .idle, .failed: break
+    }
+    phase = .loading
+    async let profile = try? api.me()
+    async let accounts = try? api.accounts()
+    if let zone = await profile.flatMap({ TimeZone(identifier: $0.timeZone) }) { timeZone = zone }
+    applyOptions(await accounts)
+    await fetchFirstPage(showLoading: true)
+  }
+
+  /// Pull to refresh: the first page again, keeping what is shown until it arrives.
+  public func refresh() async {
+    pendingReload?.cancel()
+    if case .loaded = phase {
+      await fetchFirstPage(showLoading: false)
+    } else {
+      phase = .idle
+      await load()
+    }
+  }
+
+  /// The next page, when there is one and none is loading.
+  public func loadMore() async {
+    guard phase == .loaded, let cursor = nextCursor, !isLoadingMore else { return }
+    let token = generation
+    isLoadingMore = true
+    loadMoreError = nil
+    defer { if token == generation { isLoadingMore = false } }
+    do {
+      let page = try await api.transactions(query(cursor: cursor))
+      guard token == generation else { return }
+      let known = Set(items.map(\.id))
+      items += page.items.filter { !known.contains($0.id) }
+      nextCursor = page.nextCursor
+      rebuild()
+    } catch {
+      guard token == generation else { return }
+      loadMoreError = MoneyFeatures.message(error)
+    }
+  }
+
+  /// Puts the filters and search back to none.
+  public func clearFilters() {
+    searchText = ""
+    filters = Filters()
+  }
+
+  // MARK: - Queries
+
+  func query(cursor: String?) -> TransactionFilter {
+    TransactionFilter(
+      accountId: filters.accountId, categoryId: filters.categoryId, state: filters.state.map { [$0] },
+      kind: filters.kind.map { [$0] }, search: appliedSearch, limit: Self.pageSize, cursor: cursor)
+  }
+
+  /// The search as sent: trimmed, at most 100 characters, nil when empty.
+  static func normalisedSearch(_ text: String) -> String? {
+    let trimmed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxSearchLength))
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  private func scheduleSearch() {
+    pendingReload?.cancel()
+    let delay = debounce
+    let sleep = sleep
+    pendingReload = Task { [weak self] in
+      do { try await sleep(delay) } catch { return }
+      guard !Task.isCancelled, let self else { return }
+      await self.applySearchAndFetch()
+    }
+  }
+
+  private func applySearchAndFetch() async {
+    guard Self.normalisedSearch(searchText) != appliedSearch || phase != .loaded else { return }
+    await fetchFirstPage(showLoading: phase != .loaded)
+  }
+
+  private func reloadNow() {
+    pendingReload?.cancel()
+    pendingReload = Task { [weak self] in
+      await self?.fetchFirstPage(showLoading: false)
+    }
+  }
+
+  /// Every first-page fetch sends the search as typed now (a filter change or refresh replaces a
+  /// search still waiting for its debounce).
+  private func fetchFirstPage(showLoading: Bool) async {
+    generation += 1
+    let token = generation
+    appliedSearch = Self.normalisedSearch(searchText)
+    if showLoading { phase = .loading }
+    refreshError = nil
+    loadMoreError = nil
+    isLoadingMore = false
+    do {
+      let page = try await api.transactions(query(cursor: nil))
+      guard token == generation else { return }
+      items = page.items
+      nextCursor = page.nextCursor
+      rebuild()
+      phase = .loaded
+    } catch {
+      guard token == generation else { return }
+      guard let message = MoneyFeatures.message(error) else {
+        // Cancelled (the screen went away): a first load runs again when it comes back.
+        if phase == .loading { phase = .idle }
+        return
+      }
+      if case .loaded = phase {
+        refreshError = message
+      } else {
+        phase = .failed(message)
+      }
+    }
+  }
+
+  // MARK: - Sections
+
+  private func applyOptions(_ view: AccountsView?) {
+    guard let view else {
+      ownPlaces = nil
+      return
+    }
+    ownPlaces = view.accounts.map(\.name)
+    let moneyKinds: Set<AccountKind> = [.bank, .creditCard, .cash, .wallet, .investment]
+    accountOptions = view.accounts.filter { moneyKinds.contains($0.kind) && !$0.archived }
+      .map { NamedRef(id: $0.id, name: $0.name) }
+    categoryOptions = view.categories
+  }
+
+  private func rebuild() {
+    sections = Self.sections(items, today: today, ownPlaces: ownPlaces, scopedTo: filters.accountId)
+  }
+
+  /// Rows grouped by purchase day in the order they arrive (newest first); a day that comes back
+  /// later in the list joins its section, so section ids never repeat.
+  static func sections(
+    _ items: [TransactionListItem], today: LocalDate, ownPlaces: [String]?, scopedTo: String?
+  ) -> [Section] {
+    var order: [String] = []
+    var rows: [String: [Row]] = [:]
+    for item in items {
+      let title = TimelineText.title(for: item, ownPlaces: ownPlaces)
+      let row = Row(item: item, title: title, subtitle: TimelineText.subtitle(for: item, title: title, scopedTo: scopedTo))
+      if rows[item.purchaseDate] == nil { order.append(item.purchaseDate) }
+      rows[item.purchaseDate, default: []].append(row)
+    }
+    return order.map { date in
+      Section(
+        id: date, heading: LocalDate(date).map { TimelineText.dayHeading($0, today: today) } ?? date,
+        rows: rows[date] ?? [])
+    }
+  }
+}

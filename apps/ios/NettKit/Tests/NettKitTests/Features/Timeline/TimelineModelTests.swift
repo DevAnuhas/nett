@@ -1,0 +1,241 @@
+import Foundation
+import Testing
+@testable import NettKit
+
+@MainActor
+@Suite("Timeline: the view model")
+struct TimelineModelTests {
+  /// Search waits for nothing in tests, but a superseded search still sees its cancellation.
+  private func model(_ api: MockNettAPI) -> TimelineModel {
+    TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in try Task.checkCancellation() })
+  }
+
+  private func rows(_ model: TimelineModel) -> [TimelineModel.Row] { model.sections.flatMap(\.rows) }
+
+  @Test("nothing loads until the screen asks")
+  func nothingOnInit() async {
+    let api = MockNettAPI()
+    let model = model(api)
+    #expect(model.phase == .idle)
+    #expect(await api.calls.isEmpty)
+  }
+
+  @Test("the first load groups rows by purchase day in the owner's time zone, newest first")
+  func firstLoad() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    #expect(model.phase == .loaded)
+    #expect(model.timeZone.identifier == "Asia/Colombo")
+    #expect(model.today == LocalDate("2026-12-03"))
+    #expect(model.sections.first?.heading == "Today")
+    #expect(model.sections.dropFirst().first?.heading == "Yesterday")
+    #expect(model.sections.map(\.id) == model.sections.map(\.id).sorted(by: >))
+    #expect(Set(model.sections.map(\.id)).count == model.sections.count)
+    #expect(rows(model).count == TimelineModel.pageSize)
+    #expect(model.hasMore)
+    #expect(Set(await api.calls) == ["me", "accounts", "transactions"])
+    // Filter options: money places only, and the categories.
+    #expect(model.accountOptions.contains { $0.id == SampleData.Ids.cash })
+    #expect(!model.accountOptions.contains { $0.id == SampleData.Ids.unassigned })
+    #expect(model.categoryOptions.contains { $0.id == SampleData.Ids.groceries })
+  }
+
+  @Test("a second load is a no-op once loaded")
+  func loadOnce() async {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    await model.load()
+    #expect(await api.calls.filter { $0 == "transactions" }.count == 1)
+  }
+
+  @Test("rows carry the plain title and a subtitle that says each thing once")
+  func rowWords() async throws {
+    let model = model(MockNettAPI())
+    await model.load()
+    let bakery = try #require(rows(model).first { $0.item.merchant == "SAMPLE BAKERY" })
+    #expect(bakery.title == "SAMPLE BAKERY")
+    #expect(bakery.subtitle == "Eating out, ComBank debit")
+  }
+
+  @Test("paging appends the next page by cursor until there is none")
+  func paging() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    let firstIds = rows(model).map(\.id)
+    while model.hasMore { await model.loadMore() }
+    let all = rows(model).map(\.id)
+    #expect(Array(all.prefix(firstIds.count)) == firstIds)
+    #expect(all.count == SampleData.transactionDetails.count)
+    #expect(Set(all).count == all.count)
+    let calls = await api.calls.count
+    await model.loadMore()
+    #expect(await api.calls.count == calls)
+  }
+
+  @Test("a state filter reloads at once with only those rows")
+  func stateFilter() async throws {
+    let model = model(MockNettAPI())
+    await model.load()
+    model.filters.state = .estimated
+    await model.pendingReload?.value
+    #expect(!rows(model).isEmpty)
+    #expect(rows(model).allSatisfy { $0.item.state == .estimated })
+    #expect(model.isFiltered)
+  }
+
+  @Test("a kind filter narrows to that kind")
+  func kindFilter() async throws {
+    let model = model(MockNettAPI())
+    await model.load()
+    model.filters.kind = .transfer
+    await model.pendingReload?.value
+    #expect(!rows(model).isEmpty && rows(model).allSatisfy { $0.item.kind == .transfer })
+  }
+
+  @Test("on one place's rows the place's own name leaves the subtitle")
+  func accountScope() async throws {
+    let model = model(MockNettAPI())
+    await model.load()
+    model.filters.accountId = SampleData.Ids.cash
+    await model.pendingReload?.value
+    let cashRows = rows(model)
+    #expect(!cashRows.isEmpty)
+    #expect(cashRows.allSatisfy { !($0.subtitle ?? "").hasSuffix("Cash") })
+  }
+
+  @Test("search waits for the last keystroke and sends only that")
+  func debouncedSearch() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    model.searchText = "s"
+    model.searchText = "sa"
+    model.searchText = "  sample bakery "
+    await model.pendingReload?.value
+    #expect(await api.calls.filter { $0 == "transactions" }.count == 2)
+    #expect(!rows(model).isEmpty)
+    #expect(rows(model).allSatisfy { ($0.item.merchant ?? $0.item.description).localizedCaseInsensitiveContains("sample bakery") })
+    #expect(model.isFiltered)
+  }
+
+  @Test("a filter change while a search waits sends the search as typed")
+  func filterDuringSearch() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    model.searchText = "sample taxi"
+    model.filters.state = .confirmed
+    await model.pendingReload?.value
+    #expect(model.query(cursor: nil).search == "sample taxi")
+    #expect(!rows(model).isEmpty && rows(model).allSatisfy { $0.item.description == "SAMPLE TAXI" })
+  }
+
+  @Test("the same search again does not reload")
+  func sameSearch() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    model.searchText = "bus"
+    await model.pendingReload?.value
+    model.searchText = "bus "
+    await model.pendingReload?.value
+    #expect(await api.calls.filter { $0 == "transactions" }.count == 2)
+  }
+
+  @Test("searches are trimmed, capped at 100 characters, and blank means none")
+  func normalisedSearch() {
+    #expect(TimelineModel.normalisedSearch("   ") == nil)
+    #expect(TimelineModel.normalisedSearch(" cafe \n") == "cafe")
+    #expect(TimelineModel.normalisedSearch(String(repeating: "a", count: 150))?.count == 100)
+  }
+
+  @Test("the query carries filters, search, page size and cursor")
+  func query() async {
+    let model = model(MockNettAPI())
+    model.filters = .init(accountId: "a", categoryId: "c", state: .void, kind: .fee)
+    await model.pendingReload?.value
+    let query = model.query(cursor: "offset:50")
+    #expect(query.accountId == "a" && query.categoryId == "c")
+    #expect(query.state == [.void] && query.kind == [.fee])
+    #expect(query.limit == 50 && query.cursor == "offset:50")
+  }
+
+  @Test("clearing filters brings every row back")
+  func clear() async throws {
+    let model = model(MockNettAPI())
+    await model.load()
+    model.filters.state = .void
+    model.searchText = "nothing matches this"
+    await model.pendingReload?.value
+    #expect(model.isEmpty && model.isFiltered)
+    model.clearFilters()
+    await model.pendingReload?.value
+    #expect(!model.isFiltered)
+    #expect(rows(model).count == TimelineModel.pageSize)
+  }
+
+  @Test("a failed first load says why, and loading again recovers")
+  func firstLoadFails() async throws {
+    let api = MockNettAPI()
+    for _ in 0..<3 { await api.failNext(with: .offline) }
+    let model = model(api)
+    await model.load()
+    #expect(model.phase == .failed(APIError.offline.userMessage))
+    await model.load()
+    #expect(model.phase == .loaded && !model.sections.isEmpty)
+  }
+
+  @Test("a failed refresh keeps the rows and says so apart")
+  func refreshFails() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    let before = model.sections
+    await api.failNext(with: .offline)
+    await model.refresh()
+    #expect(model.phase == .loaded && model.sections == before)
+    #expect(model.refreshError == APIError.offline.userMessage)
+    await model.refresh()
+    #expect(model.refreshError == nil)
+  }
+
+  @Test("a failed page keeps the rows, and trying again appends it")
+  func loadMoreFails() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    await api.failNext(with: .rateLimited(retryAfter: 30))
+    await model.loadMore()
+    #expect(model.loadMoreError == "Too many requests at once. Try again in 30 seconds.")
+    #expect(rows(model).count == TimelineModel.pageSize && model.hasMore)
+    await model.loadMore()
+    #expect(model.loadMoreError == nil && rows(model).count > TimelineModel.pageSize)
+  }
+
+  @Test("refresh shows writes made elsewhere")
+  func refreshSeesWrites() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    let added = try await api.addTransaction(
+      AddTransactionInput(amount: TimelineFixture.lkr(42_000), direction: .out, description: "Sample lunch"))
+    await model.refresh()
+    #expect(rows(model).first?.id == added.id)
+  }
+
+  @Test("a day that comes back later in the list joins its own section")
+  func sectionsNeverRepeat() throws {
+    let today = try #require(LocalDate("2026-12-03"))
+    let items = [
+      TimelineFixture.item(id: "1", date: "2026-12-03"), TimelineFixture.item(id: "2", date: "2026-12-02"),
+      TimelineFixture.item(id: "3", date: "2026-12-03"), TimelineFixture.item(id: "4", date: "bad"),
+    ]
+    let sections = TimelineModel.sections(items, today: today, ownPlaces: nil, scopedTo: nil)
+    #expect(sections.map(\.id) == ["2026-12-03", "2026-12-02", "bad"])
+    #expect(sections.map(\.heading) == ["Today", "Yesterday", "bad"])
+    #expect(sections[0].rows.map(\.id) == ["1", "3"])
+  }
+}
