@@ -53,6 +53,13 @@ async function walk(config: StorageConfig, prefix: string, depth = 0): Promise<s
   return nested.flat();
 }
 
+/** How many objects are stored under `<userId>/` (a dry run's count; no names leave this module). */
+export async function countOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
+  if (!isUuid(userId)) throw new RangeError('countOwnerObjects: invalid user id');
+  const paths = await walk(config, `${userId}/`);
+  return paths.length;
+}
+
 /** Deletes every object under `<userId>/`. Returns how many were removed. */
 export async function removeOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
   if (!isUuid(userId)) throw new RangeError('removeOwnerObjects: invalid user id');
