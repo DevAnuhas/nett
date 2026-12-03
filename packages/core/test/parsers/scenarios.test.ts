@@ -18,6 +18,7 @@ const NAMES = [
   'two-bank-dec-2026',
   'broken-row-nov-2026',
   'gap-jan-2027',
+  'history-aug-nov-2026',
   'demo-3-months',
 ];
 const WITH_SMS = ['two-bank-nov-2026', 'two-bank-dec-2026', 'demo-3-months'];

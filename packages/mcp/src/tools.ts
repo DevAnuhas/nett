@@ -17,7 +17,7 @@ export interface UseCases {
   accounts: Pick<typeof accounts, 'getBalances' | 'getPeopleBalances' | 'listAccounts'>;
   transactions: Pick<typeof transactions, 'listTransactions'>;
   planning: Pick<typeof planning, 'getSpending' | 'getSafeToSpend' | 'setPlan'>;
-  review: Pick<typeof review, 'getReviewQueue' | 'answerQuestion' | 'addRule' | 'undoRule'>;
+  review: Pick<typeof review, 'getReviewQueue' | 'answerQuestion' | 'answerGroup' | 'addRule' | 'undoRule'>;
   goals: Pick<typeof goals, 'getGoals' | 'getHoldings'>;
   imports: Pick<typeof imports, 'getImportStatus' | 'getImport' | 'importStatement'>;
   entries: Pick<typeof entries, 'addTransaction' | 'recordCashCount' | 'attachReceipt' | 'settlePerson'>;
@@ -53,6 +53,8 @@ export interface ToolDef<N extends ToolName> {
   run: (ctx: Ctx, input: ToolInput<N>, uc: UseCases) => Promise<ToolOutput>;
   /** Audit target derived from the output. */
   target?: (output: ToolOutput) => { type: string; id: string } | undefined;
+  /** Audit detail derived from the output (counts only: never names, amounts or text). */
+  detail?: (output: ToolOutput) => Record<string, unknown>;
 }
 
 /** Max decoded size of files sent through MCP (base64 is limited to 7,000,000 chars by the schema). */
@@ -79,6 +81,12 @@ function idOf(output: ToolOutput, key: string, type: string): { type: string; id
     if (typeof id === 'string') return { type, id };
   }
   return undefined;
+}
+
+/** The length of an array field of the output (0 when it is not an array). */
+function countOf(output: ToolOutput, key: string): number {
+  const value: unknown = output[key];
+  return Array.isArray(value) ? value.length : 0;
 }
 
 const NAMED_KINDS: readonly AccountKind[] = ['expense', 'income', 'person'];
@@ -119,9 +127,7 @@ export const TOOLS: Registry = {
     name: 'get_review_queue',
     scope: TOOL_SCOPES.get_review_queue,
     input: effectiveSchemas.get_review_queue,
-    run: async (ctx, input, uc) => ({
-      questions: await uc.review.getReviewQueue(ctx, { limit: input.limit }),
-    }),
+    run: async (ctx, input, uc) => ({ ...(await uc.review.getReviewQueue(ctx, { limit: input.limit })) }),
   },
   get_people_balances: {
     name: 'get_people_balances',
@@ -181,6 +187,19 @@ export const TOOLS: Registry = {
       return { ...(await uc.review.answerQuestion(ctx, { questionId: input.questionId, answer })) };
     },
     target: (output) => idOf(output, 'questionId', 'question'),
+  },
+  resolve_group: {
+    name: 'resolve_group',
+    scope: TOOL_SCOPES.resolve_group,
+    input: effectiveSchemas.resolve_group,
+    run: async (ctx, input, uc) => {
+      // A group answer always saves its rule; there is no saveAsRule to send.
+      const answer: QuestionAnswer =
+        input.custom === undefined ? { optionId: input.optionId ?? '' } : { custom: input.custom };
+      return { ...(await uc.review.answerGroup(ctx, { groupKey: input.groupKey, answer })) };
+    },
+    target: (output) => idOf(output, 'rule', 'rule'),
+    detail: (output) => ({ count: countOf(output, 'resolvedQuestionIds') }),
   },
   add_rule: {
     name: 'add_rule',
@@ -261,6 +280,7 @@ export interface PreparedTool {
   name: ToolName;
   scope: 'read' | 'read_write';
   target?: (output: ToolOutput) => { type: string; id: string } | undefined;
+  detail?: (output: ToolOutput) => Record<string, unknown>;
   prepare: (
     raw: unknown,
   ) =>
@@ -273,6 +293,7 @@ function erase<N extends ToolName>(def: ToolDef<N>): PreparedTool {
     name: def.name,
     scope: def.scope,
     target: def.target,
+    detail: def.detail,
     prepare: (raw) => {
       const parsed = def.input.safeParse(raw ?? {});
       if (!parsed.success) return { ok: false, issues: parsed.error.issues };
@@ -294,6 +315,7 @@ const PREPARED: Record<ToolName, PreparedTool> = {
   get_import_status: erase(TOOLS.get_import_status),
   add_transaction: erase(TOOLS.add_transaction),
   resolve_question: erase(TOOLS.resolve_question),
+  resolve_group: erase(TOOLS.resolve_group),
   add_rule: erase(TOOLS.add_rule),
   undo_rule: erase(TOOLS.undo_rule),
   import_statement: erase(TOOLS.import_statement),
