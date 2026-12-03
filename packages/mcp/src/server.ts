@@ -13,7 +13,7 @@ import { Server, createMcpHandler } from '@modelcontextprotocol/server';
 import type { McpRequestContext, Tool } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { authenticate } from './auth.ts';
-import type { AuthConfig, AuthResult } from './auth.ts';
+import type { AuthConfig, AuthRefused, AuthUnavailable } from './auth.ts';
 import { AgentPrincipal, callTool } from './call.ts';
 import type { CallDeps } from './call.ts';
 import { SERVER_INSTRUCTIONS, TOOL_TEXT } from './descriptions.ts';
@@ -39,7 +39,7 @@ const CORS = {
   'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
   'access-control-allow-headers':
     'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, mcp-method, mcp-name, last-event-id',
-  'access-control-expose-headers': 'www-authenticate, mcp-session-id, mcp-protocol-version',
+  'access-control-expose-headers': 'www-authenticate, retry-after, mcp-session-id, mcp-protocol-version',
   'access-control-max-age': '86400',
 } as const;
 
@@ -78,7 +78,7 @@ function quote(value: string): string {
   return value.replaceAll('\\', String.raw`\\`).replaceAll('"', String.raw`\"`);
 }
 
-export function unauthorized(result: Extract<AuthResult, { ok: false }>, resourceUrl: string): Response {
+export function unauthorized(result: AuthRefused, resourceUrl: string): Response {
   const parts = [`resource_metadata="${quote(metadataUrl(resourceUrl))}"`];
   if (result.error !== null) {
     parts.push(`error="${result.error}"`, `error_description="${quote(result.description)}"`);
@@ -88,6 +88,20 @@ export function unauthorized(result: Extract<AuthResult, { ok: false }>, resourc
     {
       status: 401,
       headers: { 'www-authenticate': `Bearer ${parts.join(', ')}`, 'cache-control': 'no-store' },
+    },
+  );
+}
+
+/**
+ * The key set could not be read, so the token was checked neither way: 503 with Retry-After and no
+ * challenge, so an MCP client retries instead of dropping or re-authorising its connection.
+ */
+export function unavailable(result: AuthUnavailable): Response {
+  return Response.json(
+    { error: 'temporarily_unavailable', error_description: result.description },
+    {
+      status: 503,
+      headers: { 'retry-after': String(result.retryAfterSeconds), 'cache-control': 'no-store' },
     },
   );
 }
@@ -169,7 +183,11 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     const header = req.headers.get('authorization');
     const token = /^Bearer[ ]+(?<token>\S+)[ ]*$/iu.exec(header ?? '')?.groups?.token ?? null;
     const auth = await authenticate(token, { sql: opts.sql, oauth: opts.oauth });
-    if (!auth.ok) return withCors(unauthorized(auth, opts.resourceUrl));
+    if (!auth.ok) {
+      return withCors(
+        auth.error === 'unavailable' ? unavailable(auth) : unauthorized(auth, opts.resourceUrl),
+      );
+    }
     const response = await mcp.fetch(req, {
       authInfo: {
         token: '[redacted]',
