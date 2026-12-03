@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Hands out a valid access token for app API calls (`SessionManager` in the app).
 public protocol AccessTokenProviding: Sendable {
@@ -12,6 +13,7 @@ extension SessionManager: AccessTokenProviding {}
 /// The app's composition root: one place that builds every service from `NettConfig`. Views and
 /// view models receive what they need from here (or from `preview()` in previews and tests).
 @MainActor
+@Observable
 public final class AppServices {
   public let config: NettConfig
   public let api: any NettAPI
