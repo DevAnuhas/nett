@@ -44,8 +44,11 @@ function isSelfCheck(value: unknown): value is SelfCheckResult {
   return isRecord(value) && typeof value.ok === 'boolean' && typeof value.rowsChecked === 'number';
 }
 
+/** A stored summary. Imports stored before profiles.track_from existed have no beforeStart. */
+type StoredSummary = Omit<ImportSummary, 'beforeStart'> & { beforeStart?: number };
+
 /** Stored summary is an ImportSummary, or {} for failed / unrouted imports. */
-function isSummary(value: unknown): value is ImportSummary {
+function isSummary(value: unknown): value is StoredSummary {
   return isRecord(value) && typeof value.rows === 'number' && typeof value.created === 'number';
 }
 
@@ -69,7 +72,7 @@ export function resultFromRow(r: ImportDbRow): ImportResult {
     difference: money(r.difference_minor),
     selfCheck: isSelfCheck(r.self_check) ? r.self_check : null,
     heldReason: r.held_reason,
-    summary: isSummary(r.summary) ? r.summary : null,
+    summary: isSummary(r.summary) ? { ...r.summary, beforeStart: r.summary.beforeStart ?? 0 } : null,
     verifiedAsOf: r.status === 'reconciled' ? toDateOrNull(r.period_end) : null,
     createdAt: toInstant(r.created_at),
   };
