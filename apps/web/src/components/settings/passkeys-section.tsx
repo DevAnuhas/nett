@@ -5,11 +5,22 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePasskeys } from '@/lib/auth/use-passkeys';
 import { formatShortDate } from '@/lib/format/dates';
+import { sectionActions } from '@/lib/settings/demo';
+import { DemoNote } from './demo-note';
 import { PasskeyRemove } from './passkey-remove';
 
 /** Sign in with Face ID, Touch ID or a security key instead of an email link. */
-export function PasskeysSection({ fixture, today }: { fixture: boolean; today: string }) {
-  const { items, error, pending, add, remove } = usePasskeys(fixture);
+interface PasskeysSectionProps {
+  fixture: boolean;
+  today: string;
+  /** The shared demo: no new passkeys (they would sign strangers into it). */
+  demo: boolean;
+}
+
+export function PasskeysSection({ fixture, today, demo }: PasskeysSectionProps) {
+  const { items, error, pending, ready, add, remove } = usePasskeys(fixture);
+  // Until the list has loaded there is nothing to judge "empty" by.
+  const actions = sectionActions(demo, items?.length ?? 1);
   return (
     <section id="passkeys" aria-labelledby="passkeys-title" className="flex scroll-mt-6 flex-col gap-3">
       <SectionHeader id="passkeys-title" title="Passkeys" />
@@ -40,10 +51,19 @@ export function PasskeysSection({ fixture, today }: { fixture: boolean; today: s
           {error}
         </p>
       )}
-      <Button variant="outline" onClick={add} disabled={pending} className="self-start">
-        <KeyRound aria-hidden="true" />
-        Add a passkey
-      </Button>
+      {actions.canAdd ? (
+        <Button
+          variant="outline"
+          onClick={add}
+          disabled={pending || !ready}
+          aria-busy={pending || !ready}
+          className="self-start"
+        >
+          <KeyRound aria-hidden="true" />
+          Add a passkey
+        </Button>
+      ) : null}
+      <DemoNote note={actions.note} />
     </section>
   );
 }

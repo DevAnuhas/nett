@@ -27,7 +27,7 @@ import {
   withUser,
 } from '../packages/server/src/index.ts';
 import type { Sql } from '../packages/server/src/index.ts';
-import { demoLastDay, resetDemoWorkspace } from '../packages/server/src/platform/demo.ts';
+import { DEMO_DISPLAY_NAME, demoLastDay, resetDemoWorkspace } from '../packages/server/src/platform/demo.ts';
 import { removeOwnerObjects } from '../packages/server/src/platform/demo-storage.ts';
 import { createAuthAdmin } from '../packages/server/src/platform/auth-admin.ts';
 import { findOrCreateUser } from './lib/demo/admin.ts';
@@ -67,7 +67,7 @@ async function claimDemo(sql: Sql, userId: string, created: boolean): Promise<vo
     if (!created) {
       throw new Error('refusing: DEMO_USER_EMAIL belongs to a user that is not the demo workspace');
     }
-    await tx`update nett.profiles set is_demo = true, display_name = 'Demo'`;
+    await tx`update nett.profiles set is_demo = true, display_name = ${DEMO_DISPLAY_NAME}`;
   });
 }
 

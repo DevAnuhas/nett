@@ -40,6 +40,10 @@
   --nett-positive: #16703f; /* 6.1:1 */
   --nett-attention: #8a5300; /* 6.3:1 */
   --nett-attention-tint: #fbefd9;
+  /* Warning: a figure that may be out of date (stale freshness chips). Yellower than attention
+     (ochre = "does not add up"), never red. 5.9:1 on its tint, 6.7:1 on surface. */
+  --nett-warning: #7a5600;
+  --nett-warning-tint: #fdf1cc;
   --nett-focus: #16703f;
   --nett-inverse-accent: #86e3a8; /* toast action: mint on the ink slab, 11.5:1 */
   /* Toast: an ink slab in light, so it stands out on the pale canvas. */
@@ -71,6 +75,8 @@
   --nett-positive: #86e3a8;
   --nett-attention: #e9b860;
   --nett-attention-tint: #2e2410;
+  --nett-warning: #f0c45c; /* 9.0:1 on its tint, 10.6:1 on surface */
+  --nett-warning-tint: #2e2710;
   --nett-focus: #86e3a8;
   --nett-inverse-accent: #86e3a8; /* toast action: mint on the raised dark toast, 10.2:1 */
   /* Toast: a raised dark surface with a hairline, not a bright inverted slab (the loudest thing
@@ -114,6 +120,8 @@
   --positive: var(--nett-positive);
   --attention: var(--nett-attention);
   --attention-tint: var(--nett-attention-tint);
+  --warning: var(--nett-warning);
+  --warning-tint: var(--nett-warning-tint);
   --inverse-accent: var(--nett-inverse-accent);
   --toast-bg: var(--nett-toast-bg);
   --toast-text: var(--nett-toast-text);
@@ -170,6 +178,8 @@
   --color-positive: var(--positive);
   --color-attention: var(--attention);
   --color-attention-tint: var(--attention-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
   --color-inverse-accent: var(--inverse-accent);
   --color-black: #000;
   --color-white: #fff;

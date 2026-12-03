@@ -1,6 +1,6 @@
 /**
  * Plain words for every audit action the code emits (UX review S12): the activity log's headline.
- * The raw action stays visible as secondary text (and agents and the e2e journeys read it).
+ * The raw action is never shown (design review 2); the row keeps it only as a data-action attribute.
  *
  * One table. The MCP tools and scheduled jobs are typed against their registries, so a new tool or
  * job does not compile without a label; activity-labels.test.ts scans the source for every other
@@ -34,7 +34,7 @@ const SCHEDULED: Record<JobName, string> = {
   digest: 'Evening digest sent',
   cash_check: 'Weekly cash count asked',
   review_sweep: 'Daily check of your ledger',
-  demo_reset: 'Demo workspace reset',
+  demo_reset: 'Demo data reset automatically',
 };
 
 const YOU: Record<string, string> = {
