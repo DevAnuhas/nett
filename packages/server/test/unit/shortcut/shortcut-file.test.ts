@@ -58,4 +58,35 @@ describe('the committed nett Shortcut', () => {
       magic: [true, true],
     });
   });
+
+  it('calls an https ingest URL', async () => {
+    const manifest = await readManifest();
+    expect(new URL(manifest.ingestUrl).protocol).toBe('https:');
+  });
+
+  // Deliberately on the wall clock: this test starts failing 90 days before the signing certificate
+  // expires, so the re-sign (docs/shortcut.md) is never a surprise.
+  it('is signed with a certificate that has more than 90 days left', async () => {
+    const manifest = await readManifest();
+    const daysLeft = (Date.parse(manifest.signingCertificate.expiresAt) - Date.now()) / 86_400_000;
+    expect({
+      daysLeft: Math.floor(daysLeft) > 90,
+      expiresAt: manifest.signingCertificate.expiresAt,
+    }).toStrictEqual({
+      daysLeft: true,
+      expiresAt: manifest.signingCertificate.expiresAt,
+    });
+  });
+
+  it('states that expiry in docs/shortcut.md', async () => {
+    const manifest = await readManifest();
+    const docs = new TextDecoder().decode(await readRepoFile('docs/shortcut.md'));
+    const day = new Date(manifest.signingCertificate.expiresAt).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    expect(docs).toContain(`expires on ${day}`);
+  });
 });

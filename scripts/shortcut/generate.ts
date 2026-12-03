@@ -17,7 +17,8 @@ import { SHORTCUT_PATTERNS } from '../../packages/core/src/parsers/shortcut.ts';
 import { MANIFEST_PATH, REPO_ROOT, UNSIGNED_PATH, canonicalJson, sha256Hex, signedPath } from './files.ts';
 import type { ShortcutManifest } from './files.ts';
 import { run } from './run.ts';
-import { buildNettShortcut } from './workflow.ts';
+import { openSignedShortcut } from './signing.ts';
+import { buildNettShortcut, shippedUrlProblem } from './workflow.ts';
 import type { ShortcutInputs } from './workflow.ts';
 
 interface Build {
@@ -50,6 +51,14 @@ async function build(inputs: ShortcutInputs, target: Build): Promise<string> {
   return sha256Hex(new TextEncoder().encode(canonicalJson(workflow)));
 }
 
+/** The leaf certificate the signed file was signed with. */
+async function leafCertificate(signed: string): Promise<{ subject: string; expiresAt: string }> {
+  const { chain } = await openSignedShortcut(signed);
+  const [leaf] = chain;
+  if (leaf === undefined) throw new Error('the signed file has no signing certificate');
+  return { subject: leaf.subject, expiresAt: leaf.expiresAt };
+}
+
 function inputsFrom(values: { url?: string; version?: string }): ShortcutInputs {
   if (values.url === undefined || values.version === undefined) {
     throw new Error('usage: generate.ts --url <ingest URL> --version <n> [--out <dir>]');
@@ -71,6 +80,8 @@ async function main(): Promise<void> {
     process.stdout.write(`nett v${inputs.version} for ${inputs.ingestUrl} -> ${dir}/nett.shortcut\n`);
     return;
   }
+  const refused = shippedUrlProblem(inputs.ingestUrl);
+  if (refused !== null) throw new Error(refused);
   const target = {
     unsigned: path.join(REPO_ROOT, UNSIGNED_PATH),
     signed: path.join(REPO_ROOT, signedPath(inputs.version)),
@@ -80,6 +91,7 @@ async function main(): Promise<void> {
     version: inputs.version,
     ingestUrl: inputs.ingestUrl,
     patterns: { ...SHORTCUT_PATTERNS },
+    signingCertificate: await leafCertificate(target.signed),
     workflowSha256,
     unsigned: {
       path: UNSIGNED_PATH,

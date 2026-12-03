@@ -61,6 +61,19 @@ Then:
 
 The path is versioned because the file is cached as immutable for a year.
 
+The generator refuses an `http:` ingest URL for the shipped file; only a local `--out` build may use one.
+
+## Proof and lifetime of the signed file
+
+`bun scripts/shortcut/verify-signed.ts` (macOS) proves the served file is the committed one:
+
+- it reads the signing certificate chain from the AEA auth data
+- it verifies the signature and unwraps the payload with `aea decrypt -sign-pub <leaf key>`
+- it diffs the payload's `Shortcut.wflow` against `shortcut/nett.unsigned.shortcut`; only `WFWorkflowClientVersion` may differ (signing rewrites it)
+- it checks that the chain ends at Apple Root CA - G3, and that the leaf's expiry is the manifest's
+
+The current file's signing certificate expires on 22 Dec 2027. It is issued through Apple System Integration CA 4 and Apple Root CA - G3. Every `shortcuts sign` fetches a fresh leaf, so the date moves with each re-sign; the manifest records it (`signingCertificate`). A test fails 90 days before it, so rebuild and re-sign before then. Phones that already added the shortcut keep it; only adding it from the site needs a valid signature.
+
 **Local verification builds** never touch the repo: `--out <dir>` writes `<dir>/nett.unsigned.shortcut` and `<dir>/nett.shortcut` only. Example: `--url http://127.0.0.1:54321/functions/v1/ingest --version 1 --out /tmp/nett-local`.
 
 ## How it is served
