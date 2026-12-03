@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import type { DeviceView } from '@nett/server/contracts.ts';
+import { ChevronLink } from '@/components/nett/chevron-link';
 import { SectionHeader } from '@/components/nett/section-header';
 import { sectionActions } from '@/lib/settings/demo';
 import { deviceUsage } from '@/lib/settings/device-usage';
@@ -26,12 +26,9 @@ export function DevicesSection({ devices, today, timeZone, demo }: DevicesSectio
   return (
     <section id="devices" aria-labelledby="devices-title" className="flex scroll-mt-6 flex-col gap-3">
       <SectionHeader id="devices-title" title="Devices">
-        <Link
-          href="/settings/shortcut"
-          className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
+        <ChevronLink href="/settings/shortcut" className="-my-3">
           Connect your iPhone
-        </Link>
+        </ChevronLink>
       </SectionHeader>
       <p className="-mt-2 text-sm text-muted-foreground">
         Each phone gets a token that can only send bank SMS. It can never read your ledger.
