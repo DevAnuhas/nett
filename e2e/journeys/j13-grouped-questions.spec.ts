@@ -20,7 +20,9 @@ test('J13 one answer per merchant files a four-month history', async ({ page, ma
   );
 
   await gotoApp(page, '/questions');
-  await expect(page.getByText(`Teach nett: 0 of ${groups.length} merchants`)).toBeVisible();
+  const progress = (taught: number) =>
+    page.getByRole('heading', { name: `Teach nett: ${taught} of ${groups.length} merchants` });
+  await expect(progress(0)).toBeVisible();
   for (const group of groups) {
     const card = page
       .getByRole('article')
@@ -30,7 +32,10 @@ test('J13 one answer per merchant files a four-month history', async ({ page, ma
     await card.getByRole('button').first().click(); // the best guess: one tap files the group
     await expectToast(page, new RegExp(`^Filed ${group.count}$`, 'u'));
   }
-  await expect(page.getByText(`Teach nett: ${groups.length} of ${groups.length} merchants`)).toBeVisible();
+  // The last answer refreshes the page, which then has no groups and no progress from the server:
+  // the heading must still say all taught once that refresh has landed (D-053).
+  await page.waitForLoadState('networkidle');
+  await expect(progress(groups.length)).toBeVisible();
 
   // Every grouped transaction is filed: none still asks a question.
   for (const group of groups) {
