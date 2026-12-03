@@ -30,9 +30,11 @@ public final class StatementImportModel {
   private let api: any NettAPI
   private let now: @Sendable () -> Date
 
-  public init(api: any NettAPI, now: @escaping @Sendable () -> Date = { Date() }) {
+  /// `accountId`: Import statement from that account's screen, so the hint starts on it.
+  public init(api: any NettAPI, accountId: String? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
     self.api = api
     self.now = now
+    accountHintId = accountId
     timeZone = .current
   }
 
@@ -49,6 +51,8 @@ public final class StatementImportModel {
     if let accounts = try? await api.accounts() {
       accountOptions = accounts.accounts.filter { ($0.kind == .bank || $0.kind == .creditCard) && !$0.archived }
         .map { NamedRef(id: $0.id, name: $0.name) }
+      // A preselected place that takes no statements (or is gone) is not offered: no hint.
+      if let hint = accountHintId, !accountOptions.contains(where: { $0.id == hint }) { accountHintId = nil }
     }
     if let zone = await profile.flatMap({ TimeZone(identifier: $0.timeZone) }) { timeZone = zone }
   }

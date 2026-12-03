@@ -50,14 +50,28 @@ public enum CashCountWording {
   }
 
   /// The Undo snackbar's message after a count that posted a transaction (proposed: Undo voids
-  /// that transaction; the count itself stays in the history).
+  /// that transaction; the count itself stays in the history, and the toast says so).
   public static func undoMessage(_ result: CashCountResult) -> String {
     let counted = MoneyFormatter.format(result.counted)
     switch summary(result).tone {
     case .match: return "Counted \(counted)"
-    case .short: return "Counted \(counted) · \(MoneyFormatter.format(result.gap)) untracked"
-    case .over: return "Counted \(counted) · \(MoneyFormatter.format(result.gap.negated)) found"
+    case .short: return "Counted \(counted) · \(MoneyFormatter.format(result.gap)) untracked\(keptNote)"
+    case .over: return "Counted \(counted) · \(MoneyFormatter.format(result.gap.negated)) found\(keptNote)"
     }
+  }
+
+  /// A count answered from Questions that posted a gap (the answer names no gap amount).
+  public static func undoMessage(counted: Money) -> String {
+    "Counted \(MoneyFormatter.format(counted))\(keptNote)"
+  }
+
+  /// What Undo leaves: it voids the gap's transaction, not the count.
+  static let keptNote = " · Undo keeps the count in history"
+
+  /// What nett expects in the wallet: the cash wallet's balance in `currency` (zero when none).
+  public static func expectedCash(in accounts: [AccountSummary], currency: String) -> Money {
+    let place = CashCountModel.cashPlace(in: accounts, id: nil)
+    return place?.balances.first { $0.currency == currency } ?? Money(minor: 0, currency: currency)
   }
 
   /// The reason sent when Undo voids the count's transaction.
@@ -105,7 +119,7 @@ public final class CashCountModel {
   }
 
   /// The requested place when it is cash, else the cash wallet, else the first cash place.
-  public static func cashPlace(in accounts: [AccountSummary], id: String?) -> AccountSummary? {
+  nonisolated public static func cashPlace(in accounts: [AccountSummary], id: String?) -> AccountSummary? {
     let cash = accounts.filter { $0.kind == .cash && !$0.archived }
     if let id { return cash.first { $0.id == id } }
     return cash.first { $0.systemRole == .cashWallet } ?? cash.first

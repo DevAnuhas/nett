@@ -142,7 +142,7 @@ private struct VerifiedAccountRow: View {
 
   private var chipColour: Color {
     if !account.chips.isVerified { return Color.palette.textMuted }
-    return account.chips.isStale ? .orange : Color.palette.accent
+    return account.chips.isStale ? Color.palette.warning : Color.palette.accent
   }
 }
 
@@ -177,7 +177,7 @@ private struct ImportHistoryRow: View {
   private var statusColour: Color {
     switch row.tone {
     case .reconciled: Color.palette.accent
-    case .held, .failed: .orange
+    case .held, .failed: Color.palette.warning
     }
   }
 }

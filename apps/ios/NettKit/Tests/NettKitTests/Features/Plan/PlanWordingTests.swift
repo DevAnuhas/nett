@@ -45,6 +45,29 @@ struct PlanWordingTests {
     #expect(PlanWording.formatScaled(5, scale: 3) == "0.005")
   }
 
+  @Test("decimals as the region types them: its mark is the decimal, the other only grouping in threes")
+  func regionDecimals() {
+    #expect(PlanWording.parseScaled("35,4554", scale: 6, decimalSeparator: ",") == 35_455_400)
+    #expect(PlanWording.parseScaled("1.234,5", scale: 3, decimalSeparator: ",") == 1_234_500)
+    #expect(PlanWording.parseScaled("1 234,5", scale: 3, decimalSeparator: ",") == 1_234_500)
+    #expect(PlanWording.parseScaled("1\u{202F}234,5", scale: 3, decimalSeparator: ",") == 1_234_500)
+    #expect(PlanWording.parseScaled("2,5", scale: 3, decimalSeparator: ",") == 2_500)
+    #expect(PlanWording.parseScaled("35.4554", scale: 6, decimalSeparator: ",") == nil)
+    #expect(PlanWording.parseScaled("35,4554", scale: 6) == nil, "never 354554")
+    #expect(PlanWording.parseScaled("2,5", scale: 3) == nil, "never 25")
+    #expect(PlanWording.parseScaled("1,23,456", scale: 3) == nil)
+    #expect(PlanWording.parseScaled("1,234.5,6", scale: 3) == nil)
+    #expect(PlanWording.parseScaled("1.2.3", scale: 3) == nil)
+    #expect(PlanWording.parseScaled("12,", scale: 3, decimalSeparator: ",") == nil)
+    #expect(PlanWording.parsePercent("12,5", decimalSeparator: ",") == 1_250)
+    #expect(PlanWording.parsePercent("12,5 %", decimalSeparator: ",") == 1_250)
+    #expect(PlanWording.parsePercent("12.5", decimalSeparator: ",") == nil)
+    #expect(DecimalText.separator(for: Locale(identifier: "de_DE")) == ",")
+    #expect(DecimalText.separator(for: Locale(identifier: "en_LK")) == ".")
+    #expect(DecimalText.localized("2.5", decimalSeparator: ",") == "2,5")
+    #expect(DecimalText.localized("2.5", decimalSeparator: ".") == "2.5")
+  }
+
   @Test("savings sentences (web savingsSentence)")
   func savings() {
     let names = ["a": "ComBank debit", "b": "Sampath savings"]
@@ -121,6 +144,8 @@ struct PlanWordingTests {
     #expect(proposal.confirmLabel == "Move Rs 50,000.00 to Sampath savings")
     #expect(proposal.skipLabel == "Skip this payday")
     #expect(proposal.confirmMessage.contains("estimated transfer of Rs 50,000.00 from ComBank debit to Sampath savings"))
+    #expect(proposal.confirmMessage.hasSuffix("If it doesn't happen, void it from its transaction in Timeline."))
+    #expect(!proposal.confirmMessage.contains("can't be changed"), "it can: voided from its transaction")
     #expect(PlanWording.savingsProposal(screen, names: [:])?.sentence == "Payday savings: move Rs 50,000.00 to savings.")
     screen.safeToSpend.cycle?.savings?.status = .confirmed
     #expect(PlanWording.savingsProposal(screen, names: names) == nil)

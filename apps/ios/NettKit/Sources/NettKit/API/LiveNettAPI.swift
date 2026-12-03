@@ -100,6 +100,10 @@ public struct LiveNettAPI: NettAPI {
     return try await send(.get("questions", query: query))
   }
 
+  public func question(id: String) async throws -> QuestionCard {
+    try await send(.get("questions", id))
+  }
+
   public func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult {
     try await send(try .post("questions", id, "answer", json: answer))
   }
@@ -208,7 +212,7 @@ public struct LiveNettAPI: NettAPI {
     try await sendExpectingNoContent(.delete("oauth-grants", id))
   }
 
-  public func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  public func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     var query = Query()
     query.add("limit", limit)
     query.add("before", before)

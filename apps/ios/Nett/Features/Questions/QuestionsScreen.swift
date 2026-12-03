@@ -165,7 +165,7 @@ private struct QuestionsList: View {
     return SingleQuestionView(question: question, isPending: model.isPending(question.id), actions: actions)
       .id(question.id)
       .listRowBackground(rowBackground(highlighted: highlighted == question.id))
-      .swipeActions(edge: .leading, allowsFullSwipe: true) {
+      .swipeActions(edge: .leading, allowsFullSwipe: QuestionChoices.allowsFullSwipe(question)) {
         if let best {
           Button(best.label) { actions.choose(question, best) }.tint(Color.palette.accent)
         }

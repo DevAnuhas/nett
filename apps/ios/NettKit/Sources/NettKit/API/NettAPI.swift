@@ -41,10 +41,13 @@ public protocol NettAPI: Sendable {
   func createAgentToken(_ input: CreateAgentTokenInput) async throws -> CreatedSecret<AgentTokenView>
   func revokeAgentToken(id: String) async throws
   func revokeOAuthGrant(id: String) async throws
-  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView]
+  func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView]
   func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary
   func archiveAccount(id: String) async throws
   func addAlias(accountId: String, _ alias: AccountAliasInput) async throws
   func voidTransaction(id: String, reason: String) async throws
   func dismissQuestion(id: String) async throws
+  // Follow-up (app-api f469569): one open question by id, for `?q=` links to any group member.
+  // A closed, missing or someone else's question is `.notFound` (B-008).
+  func question(id: String) async throws -> QuestionCard
 }

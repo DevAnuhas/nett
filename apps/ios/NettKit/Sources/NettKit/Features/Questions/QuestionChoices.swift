@@ -35,6 +35,14 @@ public enum QuestionChoices {
     return best
   }
 
+  /// Whether a full leading swipe may answer at once: only when the best guess can be undone (a
+  /// rulable answer saves a rule, and the Undo toast undoes it). A savings transfer, a fee split,
+  /// routing or a new account has no Undo, so it needs the visible button (the trust rules: nothing
+  /// that writes fires on one ambiguous gesture without Undo).
+  public static func allowsFullSwipe(_ question: QuestionCard) -> Bool {
+    swipeAnswer(question)?.rulable == true
+  }
+
   /// The classification an option files, when it files the payment (categorize, person, split,
   /// transfer, income): the only answers a group takes.
   public static func filingClassification(_ action: OptionAction) -> Classification? {
@@ -191,24 +199,13 @@ public struct PickerData: Hashable, Sendable {
   /// Own money places for a transfer.
   public var accounts: [PickerPlace]
 
-  /// Places whose purpose is "we don't know yet": filing a question under them answers nothing.
-  static let notAnAnswer: Set<SystemRole> = [.uncategorised, .unidentified, .cashUntracked]
-  static let moneyKinds: Set<AccountKind> = [.bank, .creditCard, .cash, .wallet, .investment]
-
+  /// The shared `PickerLists` (the web's `toPickerData`), as the sheet's places.
   public init(_ view: AccountsView) {
-    func sorted(_ places: [PickerPlace]) -> [PickerPlace] {
-      places.sorted {
-        $0.name.compare($1.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedAscending
-      }
-    }
-    categories = sorted(view.categories.map { PickerPlace(id: $0.id, name: $0.name) })
-    incomeSources = sorted(view.incomeSources.map { PickerPlace(id: $0.id, name: $0.name) })
-    people = sorted(view.people.map { PickerPlace(id: $0.id, name: $0.name) })
-    accounts = sorted(
-      view.accounts
-        .filter { !$0.archived && Self.moneyKinds.contains($0.kind) }
-        .filter { account in account.systemRole.map { !Self.notAnAnswer.contains($0) } ?? true }
-        .map { PickerPlace(id: $0.id, name: $0.name) })
+    let lists = PickerLists(view)
+    categories = lists.categories.map { PickerPlace(id: $0.id, name: $0.name) }
+    incomeSources = lists.incomeSources.map { PickerPlace(id: $0.id, name: $0.name) }
+    people = lists.people.map { PickerPlace(id: $0.id, name: $0.name) }
+    accounts = lists.accounts.map { PickerPlace(id: $0.id, name: $0.name) }
   }
 
   public func places(for tab: PickerTab) -> [PickerPlace] {

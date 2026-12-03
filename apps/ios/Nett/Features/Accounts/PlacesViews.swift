@@ -111,6 +111,7 @@ struct PlacesPrimaryButton: View {
     }
     .buttonStyle(.borderedProminent)
     .disabled(working || !enabled)
+    .speakingAmounts(of: title)
   }
 }
 
@@ -127,7 +128,7 @@ struct PlacesSheetFooter: View {
       if let problem {
         Text(problem)
           .font(.subheadline)
-          .foregroundStyle(.red)
+          .foregroundStyle(Color.palette.danger)
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityLabel("Problem: \(problem)")
       }
@@ -275,7 +276,7 @@ extension UndoCenter {
         try await undo()
       } catch {
         guard let shown = placesShown(error) else { return }
-        self?.show("Couldn't undo: \(shown.userMessage)", actionLabel: "OK") {}
+        self?.notify("Couldn't undo: \(shown.userMessage)")
       }
     }
   }

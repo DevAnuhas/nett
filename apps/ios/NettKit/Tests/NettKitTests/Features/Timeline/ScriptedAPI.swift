@@ -199,7 +199,7 @@ actor ScriptedAPI: NettAPI {
     try await base.revokeOAuthGrant(id: id)
   }
 
-  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try check("audit")
     return try await base.audit(limit: limit, before: before)
   }
@@ -227,5 +227,10 @@ actor ScriptedAPI: NettAPI {
   func dismissQuestion(id: String) async throws {
     try check("dismissQuestion")
     try await base.dismissQuestion(id: id)
+  }
+
+  func question(id: String) async throws -> QuestionCard {
+    try check("question")
+    return try await base.question(id: id)
   }
 }

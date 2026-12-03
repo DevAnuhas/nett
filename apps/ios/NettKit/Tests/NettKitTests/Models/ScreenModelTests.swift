@@ -17,6 +17,8 @@ struct ScreenModelTests {
     #expect(cycle.remaining == lkr(5_149_950))
 
     #expect(home.accounts.map(\.kind) == [.bank, .cash, .investment])
+    #expect(home.holdings.map(\.accountId) == [home.accounts[2].id], "an investment place's holding (D-038)")
+    #expect(home.holdings.first?.value == lkr(12_500_000) && home.holdings.first?.kind == .mmf)
     let bank = home.accounts[0]
     #expect(bank.verification?.verifiedAsOf == "2026-11-28")
     #expect(bank.verification?.pendingCount == 7)
@@ -149,7 +151,9 @@ struct ScreenModelTests {
     #expect(view.accounts[0].systemRole == .unknown("brand_new_role"))
     #expect(view.accounts[1].balances == [lkr(-4_567_800), Money(minor: -1_299, currency: "USD")])
     #expect(view.accounts[1].verification?.balanceKnown == false)
-    #expect(view.people == [NamedRef(id: "p1000000-0000-4000-8000-000000000001", name: "Ama")])
+    #expect(view.people == [NamedPlace(id: "p1000000-0000-4000-8000-000000000001", name: "Ama")])
+    #expect(view.categories.map(\.systemRole) == [nil, .uncategorised])
+    #expect(view.incomeSources.map(\.systemRole) == [nil, .interest])
     let encoded = try ModelFixture.encodedObject(view)
     let accounts = try #require(encoded["accounts"] as? [[String: Any]])
     #expect(accounts[0]["kind"] as? String == "crypto_wallet")

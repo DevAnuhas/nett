@@ -136,7 +136,7 @@ private struct AddEntryFormContent: View {
       } label: {
         HStack {
           if model.isSaving { ProgressView() }
-          Text(model.primaryLabel).monospacedDigit()
+          Text(model.primaryLabel).monospacedDigit().speakingAmounts(of: model.primaryLabel)
         }
         .frame(maxWidth: .infinity)
       }

@@ -43,6 +43,12 @@ public actor MockNettAPI: NettAPI {
     state.now = now
   }
 
+  /// Every open question's id, group members too (the queue lists only a group's representative):
+  /// for links to any open question in tests and previews.
+  public func openQuestionIds() -> [String] {
+    state.questions.map(\.card.id)
+  }
+
   /// Makes the profile a demo account (devices and push tokens are then refused, as on the server).
   public func setDemo(_ isDemo: Bool) {
     state.profile.isDemo = isDemo
@@ -96,6 +102,10 @@ public actor MockNettAPI: NettAPI {
 
   public func reviewQueue(limit: Int?) async throws -> ReviewQueue {
     try await call("reviewQueue") { try $0.reviewQueue(limit: MockState.limit(limit, default: 50, max: 200)) }
+  }
+
+  public func question(id: String) async throws -> QuestionCard {
+    try await call("question") { try $0.question(id: id) }
   }
 
   public func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult {
@@ -190,7 +200,7 @@ public actor MockNettAPI: NettAPI {
     try await call("revokeOAuthGrant") { try $0.revokeOAuthGrant(id: id) }
   }
 
-  public func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  public func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try await call("audit") { try $0.auditEntries(limit: limit, before: before) }
   }
 

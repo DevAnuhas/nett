@@ -28,8 +28,16 @@
       "icon": null,
       "archived": false,
       "balances": [
-        { "minor": -4567800, "currency": "LKR", "formatted": "−Rs 45,678.00" },
-        { "minor": -1299, "currency": "USD", "formatted": "−$12.99" }
+        {
+          "minor": -4567800,
+          "currency": "LKR",
+          "formatted": "−Rs 45,678.00"
+        },
+        {
+          "minor": -1299,
+          "currency": "USD",
+          "formatted": "−$12.99"
+        }
       ],
       "verification": {
         "verifiedAsOf": null,
@@ -42,7 +50,35 @@
       "valueAsOf": null
     }
   ],
-  "categories": [{ "id": "b1000000-0000-4000-8000-000000000001", "name": "Groceries" }],
-  "incomeSources": [{ "id": "b1000000-0000-4000-8000-000000000010", "name": "Salary" }],
-  "people": [{ "id": "p1000000-0000-4000-8000-000000000001", "name": "Ama" }]
+  "categories": [
+    {
+      "id": "b1000000-0000-4000-8000-000000000001",
+      "name": "Groceries",
+      "systemRole": null
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000002",
+      "name": "Uncategorised",
+      "systemRole": "uncategorised"
+    }
+  ],
+  "incomeSources": [
+    {
+      "id": "b1000000-0000-4000-8000-000000000010",
+      "name": "Salary",
+      "systemRole": null
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000011",
+      "name": "Interest",
+      "systemRole": "interest"
+    }
+  ],
+  "people": [
+    {
+      "id": "p1000000-0000-4000-8000-000000000001",
+      "name": "Ama",
+      "systemRole": null
+    }
+  ]
 }

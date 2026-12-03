@@ -78,6 +78,8 @@ public final class AgentsModel {
   public static let maxName = 60
   public static let shownOnce = "Shown once: nett keeps only a fingerprint of it."
   public static let copyWarning = "Copy it now. Anyone with this token can use your ledger as your agent."
+  /// A copied token leaves the clipboard after this long (the security review: 2 minutes).
+  public static let secretClipboardSeconds: TimeInterval = 120
 
   /// The demo refuses new tokens (the server's assertNotDemo), so it is not offered there.
   public var canCreate: Bool { !isDemo }

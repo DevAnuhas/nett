@@ -1,5 +1,6 @@
 import NettKit
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 /// Settings → Agents and tokens (the web's AgentsSection): the MCP URL, agent tokens (create with
@@ -57,7 +58,7 @@ struct AgentsScreen: View {
         Text("Agent tokens")
       } footer: {
         if let error = model.loadError ?? model.actionError {
-          Text(error).foregroundStyle(.red)
+          Text(error).foregroundStyle(Color.palette.danger)
         } else if let note = model.demoNote {
           Text(note)
         }
@@ -159,7 +160,7 @@ private struct CreatedTokenSection: View {
       Label {
         Text("\(AgentsModel.shownOnce) \(AgentsModel.copyWarning)")
       } icon: {
-        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.palette.warning)
       }
     }
   }
@@ -201,7 +202,7 @@ private struct CreateTokenSection: View {
       Text("Create an agent token")
     } footer: {
       if let problem = model.nameProblem ?? model.createError {
-        Text(problem).foregroundStyle(.red)
+        Text(problem).foregroundStyle(Color.palette.danger)
       } else {
         Text("A token lets your own AI agent use nett as you. Read-only access runs in a read-only database transaction.")
       }
@@ -226,7 +227,7 @@ struct CopyRow: View {
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
       Button {
-        UIPasteboard.general.string = value
+        copy()
         copied += 1
       } label: {
         Label(copied > 0 ? "Copied" : "Copy", systemImage: copied > 0 ? "checkmark" : "doc.on.doc")
@@ -236,6 +237,18 @@ struct CopyRow: View {
     }
     .padding(.vertical, 4)
     .sensoryFeedback(.success, trigger: copied)
+  }
+
+  /// A secret leaves the clipboard after two minutes (Universal Clipboard stays: pasting into a
+  /// Mac is the point).
+  private func copy() {
+    if secret {
+      UIPasteboard.general.setItems(
+        [[UTType.utf8PlainText.identifier: value]],
+        options: [.expirationDate: Date.now.addingTimeInterval(AgentsModel.secretClipboardSeconds)])
+    } else {
+      UIPasteboard.general.string = value
+    }
   }
 }
 

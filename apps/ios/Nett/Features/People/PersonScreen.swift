@@ -57,6 +57,13 @@ private struct Person: View {
           if model.hasMoreRecent {
             PlacesShowOlderButton(loading: model.isLoadingMore, load: model.loadMoreRecent, error: $error)
           }
+          if let person = model.person, !model.recent.isEmpty {
+            PlacesRowButton {
+              router.open(.timelineFiltered(TimelineScope(.person, id: person.personId, name: person.name)))
+            } label: {
+              Label("See all", systemImage: "list.bullet.rectangle").foregroundStyle(Color.palette.accent)
+            }
+          }
         }
       }
     }

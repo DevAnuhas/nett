@@ -20,19 +20,6 @@ struct SafeToSpendView: View {
   }
 }
 
-/// An amount as the app shows it (the app's `MoneyText` is not compiled into the extension): the
-/// web's formatting, monospaced digits, spoken in words, hidden on a locked phone.
-private struct WidgetAmount: View {
-  let money: Money
-
-  var body: some View {
-    Text(MoneyFormatter.format(money))
-      .monospacedDigit()
-      .privacySensitive()
-      .accessibilityLabel(MoneyFormatter.spokenDescription(money))
-  }
-}
-
 /// "Safe to spend" with the brand mark.
 private struct WidgetTitle: View {
   var body: some View {
@@ -60,7 +47,7 @@ private struct UpdatedLine: View {
           if state.isStale { Image(systemName: "clock") }
         }
         .labelStyle(.titleAndIcon)
-        .foregroundStyle(state.isStale ? Color.orange : Color.palette.textMuted)
+        .foregroundStyle(state.isStale ? Color.palette.warning : Color.palette.textMuted)
         if state.isStale, showsHint {
           Text(WidgetText.staleHint).foregroundStyle(Color.palette.textMuted)
         }
@@ -82,16 +69,17 @@ private struct FigureBlock: View {
       Text(WidgetText.noBasis).font(.footnote).foregroundStyle(Color.palette.textPrimary)
     case .figure(let snapshot):
       VStack(alignment: .leading, spacing: 2) {
-        WidgetAmount(money: snapshot.safeToday)
+        MoneyText(money: snapshot.safeToday).privacySensitive()
           .font(.system(.title2, design: .rounded, weight: .bold))
           .minimumScaleFactor(0.5)
           .lineLimit(1)
           .foregroundStyle(state.isStale ? Color.palette.textMuted : Color.palette.textPrimary)
         if let overBy = snapshot.overBy {
           Text(HeroText.overBy(overBy))
+            .speakingAmounts(of: HeroText.overBy(overBy))
             .font(.caption2.weight(.medium))
             .monospacedDigit()
-            .foregroundStyle(.red)
+            .foregroundStyle(Color.palette.danger)
             .privacySensitive()
         }
         Text(WidgetText.cycleLine(snapshot)).font(.caption).foregroundStyle(Color.palette.textMuted)
@@ -181,7 +169,7 @@ private struct RectangularFace: View {
       case .noBasis:
         Text("Add an account in nett").font(.headline)
       case .figure(let snapshot):
-        WidgetAmount(money: snapshot.safeToday).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
+        MoneyText(money: snapshot.safeToday).privacySensitive().font(.headline).minimumScaleFactor(0.6).lineLimit(1)
         Text(state.isStale ? (state.updatedText ?? "") : WidgetText.cycleLine(snapshot)).font(.caption2)
       }
     }
@@ -189,7 +177,8 @@ private struct RectangularFace: View {
   }
 }
 
-/// Lock Screen, one line above the clock: the figure in whole units (D-039) and "safe today".
+/// Lock Screen, one line above the clock: the figure in whole units rounded down (D-039) and
+/// "safe today"; once stale, "nett: open to update".
 private struct InlineFace: View {
   let state: WidgetEntryState
 
@@ -200,15 +189,17 @@ private struct InlineFace: View {
     case .noBasis:
       Text("nett: add an account")
     case .figure(let snapshot):
-      Text("\(MoneyFormatter.formatWhole(snapshot.safeToday)) safe today")
+      let line = WidgetText.inlineLine(snapshot, isStale: state.isStale)
+      Text(line.text)
         .monospacedDigit()
         .privacySensitive()
-        .accessibilityLabel("\(MoneyFormatter.spokenDescription(MoneyFormatter.roundedToWholeMajor(snapshot.safeToday))) safe to spend today")
+        .accessibilityLabel(line.spoken)
     }
   }
 }
 
-/// Lock Screen, round: the currency and a compact figure that never overstates (6,658 / 146k).
+/// Lock Screen, round: the currency and a compact figure that never overstates (6,658 / 146k);
+/// once stale, the glyph (an old figure must not keep saying it is safe today).
 private struct CircularFace: View {
   let state: WidgetEntryState
 
@@ -216,6 +207,8 @@ private struct CircularFace: View {
     ZStack {
       AccessoryWidgetBackground()
       switch state.content {
+      case .figure where state.isStale:
+        Image(systemName: "equal.circle").font(.title2).accessibilityLabel(WidgetText.staleHint)
       case .figure(let snapshot):
         VStack(spacing: 0) {
           Text(MoneyFormatter.prefix(snapshot.safeToday.currency).trimmingCharacters(in: .whitespaces))

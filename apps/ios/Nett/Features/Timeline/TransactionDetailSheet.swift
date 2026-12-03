@@ -269,7 +269,7 @@ private struct TransactionDetailContent: View {
           HStack(spacing: 6) {
             TimelineStateMark(state: detail.state)
             Text(state.text).font(.subheadline.weight(.medium))
-              .foregroundStyle(state.tone == .attention ? Color.orange : Color.palette.textPrimary)
+              .foregroundStyle(state.tone == .attention ? Color.palette.warning : Color.palette.textPrimary)
           }
           .accessibilityElement(children: .combine)
         }
@@ -485,6 +485,6 @@ struct ChangeCategorySheet: View {
 #Preview("Change category") {
   ChangeCategorySheet(
     current: NamedRef(id: "1", name: "Eating out"),
-    choices: SampleData.accountsView.categories, isWorking: false
+    choices: SampleData.accountsView.categories.map(\.ref), isWorking: false
   ) { _ in true }
 }

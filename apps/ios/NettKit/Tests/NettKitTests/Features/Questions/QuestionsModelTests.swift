@@ -252,7 +252,7 @@ struct QuestionsModelTests {
     #expect(feedback.message == "Answered: \(skip.label)")
     switch feedback.action {
     case .view, .none: break
-    case .undoRule: Issue.record("no rule was saved")
+    case .undoRule, .voidCount: Issue.record("no rule was saved and no count posted")
     }
   }
 
@@ -287,9 +287,17 @@ struct QuestionsModelTests {
     let (model, api) = await loaded()
     let question = try #require(model.singles.first { $0.kind == .cashCount })
     let option = try #require(question.options.first { QuestionChoices.needsCount($0.action) })
-    let feedback = try #require(await model.countCash(question, option: option, counted: Today.lkr(450_000)))
-    #expect(feedback.message.hasPrefix("Answered: Rs 4,500.00"))
-    #expect(await api.answers.last?.answer == .option(id: option.id, saveAsRule: nil, cashCountedMinor: 450_000))
+    let expected = try #require(try await api.mock.accounts().accounts.first { $0.id == SampleData.Ids.cash }?.balances.first)
+    let counted = Today.lkr(expected.minor - 50_000)
+    let feedback = try #require(await model.countCash(question, option: option, counted: counted))
+    #expect(feedback.message == "Counted \(MoneyFormatter.format(counted)) · Undo keeps the count in history")
+    guard case .voidCount(let gapId) = feedback.action else {
+      Issue.record("a gap was posted: Undo voids it, got \(feedback.action)")
+      return
+    }
+    #expect(await api.answers.last?.answer == .option(id: option.id, saveAsRule: nil, cashCountedMinor: counted.minor))
+    #expect(await model.undoCount(transactionId: gapId) != nil)
+    #expect(try await api.mock.transaction(id: gapId).state == .void)
     #expect(!model.singles.contains { $0.id == question.id })
     let keep = QuestionOption(id: "k", label: "Keep", action: .keep, rulable: false)
     #expect(await model.countCash(question, option: keep, counted: Today.lkr(1)) == nil)
@@ -310,40 +318,40 @@ struct QuestionsModelTests {
 
   @Test("a link lands on the single, or on the group it represents, case-insensitively")
   func locate() async throws {
-    let (model, _) = await loaded()
+    let (model, api) = await loaded()
     let single = try #require(model.singles.last)
     #expect(await model.locate(single.id.uppercased()) == .single(id: single.id))
     let group = try #require(model.groups.first)
     #expect(await model.locate(group.representativeQuestionId) == .group(key: group.key))
-    #expect(await model.locate("e1000000-0000-4000-8000-00000000dead") == .missed(message: QuestionText.linkInGroup))
+    #expect(!(await api.calls.contains(.question)), "listed: no extra read")
   }
 
-  @Test("a link beyond a full first page reads the widest queue once")
-  func locateWidens() async throws {
-    let api = GatedAPI()
-    let model = QuestionsModel(api: api)
-    await model.load(limit: 2)
-    let all = try await api.mock.reviewQueue(limit: 200)
-    let far = try #require(all.singles.last)
-    #expect(!model.singles.contains { $0.id == far.id })
-    #expect(await model.locate(far.id) == .single(id: far.id))
-    #expect(await api.calls.filter { $0 == .reviewQueue }.count == 2)
+  @Test("a group's member is read on its own, shown first, and goes once answered")
+  func locateMember() async throws {
+    let (model, api) = await loaded()
+    let group = try #require(model.groups.first { $0.count > 1 })
+    let open = try await api.mock.reviewQueue(limit: 200)
+    let listed = Set(open.singles.map(\.id) + open.groups.map(\.representativeQuestionId))
+    let member = try #require(await api.mock.openQuestionIds().first { !listed.contains($0) })
+    #expect(await model.locate(member) == .single(id: member), "group \(group.key)")
+    #expect(model.singles.first?.id == member)
+    let card = try #require(model.singles.first)
+    let option = try #require(QuestionChoices.singleChoices(card).choices.first)
+    _ = try #require(await model.answer(card, option: option))
+    #expect(!model.singles.contains { $0.id == member })
   }
 
-  @Test("a link before any read reads first; unreadable, it lands nowhere")
-  func locateUnread() async {
-    let api = GatedAPI()
-    let model = QuestionsModel(api: api)
-    await api.fail(.reviewQueue, with: .offline)
-    #expect(await model.locate("anything") == nil)
-  }
+  @Test("a closed question says so; an unreadable one says why; an unread queue lands nowhere")
+  func locateMissed() async throws {
+    let (model, api) = await loaded()
+    #expect(await model.locate("e1000000-0000-4000-8000-00000000dead") == .missed(message: QuestionText.linkClosed))
+    #expect(QuestionText.linkClosed == "This question is no longer open.")
+    await api.fail(.question, with: .offline)
+    #expect(await model.locate("e1000000-0000-4000-8000-00000000beef") == .missed(message: QuestionText.linkUnreadable))
 
-  @Test("with no groups left, a missed link says it was answered")
-  func missedNoGroups() async throws {
-    let (model, _) = await loaded()
-    while let group = model.groups.first {
-      _ = try #require(await model.answer(group, option: try best(group)))
-    }
-    #expect(await model.locate("e1000000-0000-4000-8000-00000000dead") == .missed(message: QuestionText.linkMissed))
+    let unread = GatedAPI()
+    let fresh = QuestionsModel(api: unread)
+    await unread.fail(.reviewQueue, with: .offline)
+    #expect(await fresh.locate("anything") == nil)
   }
 }

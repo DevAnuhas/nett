@@ -18,7 +18,11 @@ public final class AppServices {
   public let config: NettConfig
   public let api: any NettAPI
   public let sessions: SessionManager
+  /// The GoTrue client sign-in uses (signed-in passkey calls use it too).
+  public let goTrue: GoTrueClient
   public let signIn: SignInService
+  /// The email link on its way; sign-out clears it.
+  public let pendingSignIn: PendingPKCEStore
   public let ingest: IngestGate
   public let deviceStore: DeviceTokenStore
   public let registrar: DeviceRegistrar
@@ -26,13 +30,16 @@ public final class AppServices {
   public let appGroupURL: URL?
 
   public init(
-    config: NettConfig, api: any NettAPI, sessions: SessionManager, signIn: SignInService,
-    ingest: IngestGate, deviceStore: DeviceTokenStore, registrar: DeviceRegistrar, appGroupURL: URL?
+    config: NettConfig, api: any NettAPI, sessions: SessionManager, goTrue: GoTrueClient, signIn: SignInService,
+    pendingSignIn: PendingPKCEStore, ingest: IngestGate, deviceStore: DeviceTokenStore, registrar: DeviceRegistrar,
+    appGroupURL: URL?
   ) {
     self.config = config
     self.api = api
     self.sessions = sessions
+    self.goTrue = goTrue
     self.signIn = signIn
+    self.pendingSignIn = pendingSignIn
     self.ingest = ingest
     self.deviceStore = deviceStore
     self.registrar = registrar
@@ -56,7 +63,9 @@ public final class AppServices {
       config: config,
       api: api,
       sessions: sessions,
+      goTrue: goTrue,
       signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: config.emailLinkMode),
+      pendingSignIn: pending,
       // Saving a text runs inside an App Intent with a hard deadline: short timeouts.
       ingest: IngestGate(
         client: IngestClient(url: config.ingestURL, transport: URLSessionTransport(timeouts: .short))),
@@ -78,13 +87,14 @@ public final class AppServices {
     let sessions = SessionManager(
       refresher: goTrue, store: KeychainSessionStore(keychain: InMemoryKeychain()))
     let deviceStore = DeviceTokenStore(keychain: InMemoryKeychain())
+    let pending = PendingPKCEStore(keychain: InMemoryKeychain())
     return AppServices(
       config: config,
       api: api,
       sessions: sessions,
-      signIn: SignInService(
-        client: goTrue, sessions: sessions, pending: PendingPKCEStore(keychain: InMemoryKeychain()),
-        mode: .pkce),
+      goTrue: goTrue,
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: .pkce),
+      pendingSignIn: pending,
       ingest: IngestGate(client: IngestClient(url: config.ingestURL, transport: offline)),
       deviceStore: deviceStore,
       registrar: registrar(store: deviceStore, api: api),

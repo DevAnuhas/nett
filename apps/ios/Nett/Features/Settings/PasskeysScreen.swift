@@ -40,7 +40,7 @@ struct PasskeysScreen: View {
         }
       } footer: {
         if let error = model.error {
-          Text(error).foregroundStyle(.red)
+          Text(error).foregroundStyle(Color.palette.danger)
         } else if let note = model.demoNote {
           Text(note)
         } else {

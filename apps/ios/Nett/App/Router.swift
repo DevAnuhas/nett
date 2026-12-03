@@ -17,9 +17,13 @@ enum AppRoute: Hashable, Sendable {
   case addAccount
   case cashCount(accountId: String?)
   case importFile
+  /// Import statement from an account: the import sheet with that account chosen.
+  case importFileFor(accountId: String)
   /// A statement opened in nett from Files or Mail ("Open in nett"): the import sheet on that file.
   case importFileAt(URL)
   // Pushed screens
+  /// The timeline narrowed to one account, person or category, with a clearable chip.
+  case timelineFiltered(TimelineScope)
   case account(id: String)
   case accounts
   case importList
@@ -33,6 +37,7 @@ enum AppRoute: Hashable, Sendable {
   case textCapture
   // Pushed screens inside Settings (shell)
   case passkeys
+  case devices
   case agents
   case activityLog
   case notifications
@@ -43,9 +48,9 @@ enum AppRoute: Hashable, Sendable {
   var kind: Kind {
     switch self {
     case .home, .timeline, .questions, .more: .tab
-    case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileAt: .sheet
-    case .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
-      .textCapture, .passkeys, .agents, .activityLog, .notifications:
+    case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileFor, .importFileAt: .sheet
+    case .timelineFiltered, .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
+      .textCapture, .passkeys, .devices, .agents, .activityLog, .notifications:
       .push
     }
   }

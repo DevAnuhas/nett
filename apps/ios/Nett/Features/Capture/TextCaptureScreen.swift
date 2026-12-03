@@ -50,7 +50,7 @@ struct TextCaptureList: View {
         Label {
           Text(AutomationGuide.duplicateWarning)
         } icon: {
-          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.palette.warning)
         }
       } footer: {
         Text(AutomationGuide.filterNote)
@@ -88,14 +88,14 @@ struct TextCaptureList: View {
       case .demo:
         Text("Not available in the demo.").foregroundStyle(Color.palette.textMuted)
       case .failed(let message):
-        Text(message).foregroundStyle(.red)
+        Text(message).foregroundStyle(Color.palette.danger)
         Button("Try again") { Task { await model.load() } }
       }
     } header: {
       Text("This iPhone")
     } footer: {
       if let error = model.actionError {
-        Text(error).foregroundStyle(.red)
+        Text(error).foregroundStyle(Color.palette.danger)
       } else {
         Text(TextCaptureModel.intro)
       }
@@ -137,14 +137,14 @@ struct TextCaptureList: View {
         Label {
           Text(line)
         } icon: {
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+          Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.palette.moneyIn)
         }
       }
     case .failed(let message):
       Label {
         Text(message)
       } icon: {
-        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.palette.warning)
       }
     case .idle, .testing:
       EmptyView()

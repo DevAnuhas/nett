@@ -31,48 +31,69 @@ public actor SignInService {
     return request
   }
 
+  /// True when `url` is a sign-in link of this build (either shape, or an error redirect).
+  public nonisolated func isSignInLink(_ url: URL) -> Bool {
+    callback(for: url) != nil
+  }
+
   /// Handles a URL the app was opened with. Returns false when it is not a sign-in link (the
   /// caller routes it elsewhere); throws when it is one that did not work.
   @discardableResult
   public func handle(_ url: URL) async throws(AuthError) -> Bool {
-    guard let callback = AuthCallback(url: url, appCallback: client.config.appCallbackURL,
-      webConfirm: client.config.webConfirmURL)
-    else { return false }
+    guard let callback = callback(for: url) else { return false }
     try await complete(callback)
     return true
   }
 
-  /// Finishes an email sign-in. Whatever the configured mode, both link shapes work.
+  private nonisolated func callback(for url: URL) -> AuthCallback? {
+    AuthCallback(url: url, appCallback: client.config.appCallbackURL, webConfirm: client.config.webConfirmURL)
+  }
+
+  /// Finishes an email sign-in. Any app can open a `nett://` URL or a universal link, so a link is
+  /// completed only when this iPhone asked for it:
+  /// - nobody is signed in (another account goes through Sign out; a link never switches accounts),
+  /// - it has the configured mode's shape (the other shape was never asked for here),
+  /// - a link to an address is pending (15 minutes, used once), and
+  /// - the session it gives is for that address. Otherwise that session is signed out at once.
+  /// The same link opened twice (a tap and its universal-link continuation) completes once, quietly.
   public func complete(_ callback: AuthCallback) async throws(AuthError) {
+    let key: String
     switch callback {
-    case .failure(let failure):
-      throw failure.error
-    case .code(let code):
-      guard seen.insert("code:\(code)").inserted else { return }
-      let verifier: String
-      do {
-        verifier = try await pending.current().verifier
-      } catch {
-        seen.remove("code:\(code)")
-        throw error
-      }
-      do {
-        let session = try await client.exchangeCode(code, verifier: verifier)
-        try await store(session)
-        await pending.clear()
-      } catch {
-        seen.remove("code:\(code)")
-        throw error
-      }
-    case .tokenHash(let hash, let type):
-      guard seen.insert("hash:\(hash)").inserted else { return }
-      do {
-        try await store(try await client.verifyTokenHash(hash, type: type))
-      } catch {
-        seen.remove("hash:\(hash)")
-        throw error
-      }
+    case .failure(let failure): throw failure.error
+    case .code(let code): key = "code:\(code)"
+    case .tokenHash(let hash, _): key = "hash:\(hash)"
     }
+    guard seen.insert(key).inserted else { return }
+    do {
+      try await finish(callback)
+    } catch {
+      seen.remove(key)
+      throw error
+    }
+  }
+
+  private func finish(_ callback: AuthCallback) async throws(AuthError) {
+    guard await sessions.currentSession == nil else { throw .alreadySignedIn }
+    let session: AuthSession
+    let link: PendingPKCE
+    switch (callback, mode) {
+    case (.code(let code), .pkce):
+      link = try await pending.current()
+      guard let verifier = link.verifier else { throw .linkFromAnotherDevice }
+      session = try await client.exchangeCode(code, verifier: verifier)
+    case (.tokenHash(let hash, let type), .tokenHash):
+      link = try await pending.current()
+      session = try await client.verifyTokenHash(hash, type: type)
+    default:
+      throw .linkFromAnotherDevice
+    }
+    guard let email = session.email, PendingPKCEStore.sameAddress(email, link.email) else {
+      // Someone else's link: their session must not stay alive on this iPhone, even unstored.
+      try? await client.signOut(accessToken: session.accessToken)
+      throw .linkFromAnotherDevice
+    }
+    try await store(session)
+    await pending.clear()
   }
 
   // MARK: Passkeys

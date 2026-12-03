@@ -41,7 +41,7 @@ private struct AccountDetail: View {
       if let account = model.account {
         header(account)
         findSection(account)
-        recentSection(today: model.today)
+        recentSection(account, today: model.today)
         if model.canArchive { archiveSection(account) }
       }
     }
@@ -122,7 +122,7 @@ private struct AccountDetail: View {
       .accessibilityElement(children: .combine)
       if model.offersImport {
         PlacesRowButton {
-          router.open(.importFile)
+          router.open(.importFileFor(accountId: account.id))
         } label: {
           Label("Import a statement to see the balance", systemImage: "doc.badge.plus")
             .foregroundStyle(Color.palette.accent)
@@ -157,7 +157,7 @@ private struct AccountDetail: View {
     }
   }
 
-  @ViewBuilder private func recentSection(today: LocalDate) -> some View {
+  @ViewBuilder private func recentSection(_ account: AccountSummary, today: LocalDate) -> some View {
     Section("Recent") {
       if model.recent.isEmpty {
         Text("Nothing here yet.").foregroundStyle(Color.palette.textMuted)
@@ -167,6 +167,13 @@ private struct AccountDetail: View {
       }
       if model.hasMoreRecent {
         PlacesShowOlderButton(loading: model.isLoadingMore, load: model.loadMoreRecent, error: $error)
+      }
+      if !model.recent.isEmpty {
+        PlacesRowButton {
+          router.open(.timelineFiltered(TimelineScope(.account, id: account.id, name: account.name)))
+        } label: {
+          Label("See all in Timeline", systemImage: "list.bullet.rectangle").foregroundStyle(Color.palette.accent)
+        }
       }
     }
   }
@@ -191,7 +198,9 @@ private struct AccountDetail: View {
   /// The screen's one primary action: Import statement for bank places, Count cash for cash.
   @ViewBuilder private var primaryAction: some View {
     if model.canImportStatement {
-      PlacesPrimaryButton(title: "Import statement") { router.open(.importFile) }
+      PlacesPrimaryButton(title: "Import statement") {
+        router.open(model.account.map { .importFileFor(accountId: $0.id) } ?? .importFile)
+      }
         .padding(16)
         .background(.bar)
     } else if model.isCashPlace {

@@ -1,8 +1,7 @@
 import Foundation
 
-/// The signed-in passkey calls (list, rename, delete, add) with this phone's access token.
-/// `GoTrueClient` is stateless, so the shell builds its own from `NettConfig` (AppServices does not
-/// expose the one it made: noted in the shell report). A 401 refreshes once and retries.
+/// The signed-in passkey calls (list, rename, delete, add) with this phone's access token, over the
+/// GoTrue client sign-in uses (`AppServices.goTrue`). A 401 refreshes once and retries.
 public struct PasskeyAccount: Sendable {
   /// The system's add-a-passkey sheet (the app's `AuthorizationController`); tests pass a fake.
   public typealias PresentRegistration =
@@ -17,15 +16,6 @@ public struct PasskeyAccount: Sendable {
   public init(client: GoTrueClient, sessions: SessionManager) {
     self.client = client
     self.sessions = sessions
-  }
-
-  /// Production: the configured project over URLSession.
-  public static func live(config: NettConfig, sessions: SessionManager) -> PasskeyAccount {
-    PasskeyAccount(
-      client: GoTrueClient(
-        config: GoTrueConfig(supabaseURL: config.supabaseURL, publishableKey: config.publishableKey),
-        transport: URLSessionTransport()),
-      sessions: sessions)
   }
 
   /// Previews: every call fails as if offline.

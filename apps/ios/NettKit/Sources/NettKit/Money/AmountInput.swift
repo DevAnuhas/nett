@@ -140,14 +140,35 @@ public struct AmountInput: Hashable, Sendable {
     return true
   }
 
-  /// Currency marks a pasted amount may start or end with (case-insensitive).
-  private static let marks = ["rs.", "rs", "lkr", "usd", "eur", "gbp", "inr", "a$", "s$", "$", "€", "£", "₹"]
+  /// The typed amount in another currency: the same digits, or nothing when they don't fit it
+  /// (`12.50` into yen). A form whose place changes currency keeps what was typed (Add, Receipt).
+  public func moved(to currency: String) -> AmountInput {
+    guard currency != self.currency else { return self }
+    var moved = AmountInput(currency: currency)
+    if !isEmpty, !moved.paste(display) { moved = AmountInput(currency: currency) }
+    return moved
+  }
+
+  /// Currency marks a pasted amount may start or end with (case-insensitive), longest first, with
+  /// the currencies each one can mean. A mark of another currency refuses the paste: `$3.50` is not
+  /// Rs 3.50.
+  private static let marks: [(mark: String, currencies: Set<String>)] = [
+    ("rs.", ["LKR", "INR"]), ("rs", ["LKR", "INR"]), ("lkr", ["LKR"]), ("usd", ["USD"]), ("eur", ["EUR"]),
+    ("gbp", ["GBP"]), ("inr", ["INR"]), ("a$", ["AUD"]), ("s$", ["SGD"]), ("$", ["USD"]), ("€", ["EUR"]),
+    ("£", ["GBP"]), ("₹", ["INR"]),
+  ]
 
   private static func parse(_ text: String, currency: String) -> AmountInput? {
     var body = Substring(text.lowercased()).trimmingSpaces()
-    for mark in marks + [currency.lowercased()] {
-      if body.hasPrefix(mark) { body = body.dropFirst(mark.count).trimmingSpaces() }
-      if body.hasSuffix(mark) { body = body.dropLast(mark.count).trimmingSpaces() }
+    for (mark, currencies) in marks + [(currency.lowercased(), Set([currency]))] {
+      if body.hasPrefix(mark) {
+        guard currencies.contains(currency) else { return nil }
+        body = body.dropFirst(mark.count).trimmingSpaces()
+      }
+      if body.hasSuffix(mark) {
+        guard currencies.contains(currency) else { return nil }
+        body = body.dropLast(mark.count).trimmingSpaces()
+      }
     }
     guard !body.isEmpty else { return nil }
 

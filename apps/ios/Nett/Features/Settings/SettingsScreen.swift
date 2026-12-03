@@ -20,7 +20,7 @@ struct SettingsScreen: View {
       accessSection
       if gate.canReopenOnboarding {
         Section {
-          Button("Finish setting up nett") { gate.reopenOnboarding() }
+          Button("Finish setting up nett") { Task { await gate.reopenOnboarding() } }
         } footer: {
           Text("Pick up the setup steps you skipped.")
         }
@@ -117,7 +117,7 @@ struct SettingsScreen: View {
       Text("This iPhone")
     } footer: {
       if let message = shell.lock.message {
-        Text(message).foregroundStyle(.red)
+        Text(message).foregroundStyle(Color.palette.danger)
       } else {
         Text("The lock asks for \(shell.lock.method.name) when nett opens and when you come back to it.")
       }
@@ -130,6 +130,9 @@ struct SettingsScreen: View {
     Section("Sign-in and access") {
       NavigationLink(value: AppRoute.passkeys) {
         Label("Passkeys", systemImage: "person.badge.key")
+      }
+      NavigationLink(value: AppRoute.devices) {
+        Label("Devices", systemImage: "iphone.gen3")
       }
       NavigationLink(value: AppRoute.agents) {
         Label("Agents and tokens", systemImage: "cpu")
@@ -219,7 +222,7 @@ private struct ProfileSection: View {
       Text("Profile")
     } footer: {
       if let problem = form.nameProblem ?? form.message {
-        Text(problem).foregroundStyle(.red)
+        Text(problem).foregroundStyle(Color.palette.danger)
       } else {
         Text("Base currency and time zone are set on the web.")
       }

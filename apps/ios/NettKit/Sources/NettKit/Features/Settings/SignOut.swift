@@ -29,25 +29,28 @@ public struct SignOutReport: Equatable, Sendable {
 ///    clears its Keychain item before it calls the network;
 /// 4. delete the device Keychain item (whether or not step 1 reached the server: the Save to nett
 ///    intent must never send with it again);
-/// 5. delete the widget snapshot (`WidgetSnapshotWriter.delete`, which reloads the widgets).
+/// 5. forget an email link still on its way (its Keychain item), so it cannot sign anyone in later;
+/// 6. delete the widget snapshot (`WidgetSnapshotWriter.delete`, which reloads the widgets).
 ///
 /// Every step runs even when an earlier one failed; nothing here can leave the phone signed in.
 public struct SignOutSequence: Sendable {
   private let api: any NettAPI
   private let sessions: SessionManager
   private let deviceStore: DeviceTokenStore
+  private let pendingSignIn: PendingPKCEStore
   private let preferences: Preferences
   private let snapshots: WidgetSnapshotWriter
 
   /// `snapshots` is the app's writer (`WidgetSnapshotWriter.app(services)`: the App Group and a
   /// WidgetKit reload).
   public init(
-    api: any NettAPI, sessions: SessionManager, deviceStore: DeviceTokenStore, preferences: Preferences,
-    snapshots: WidgetSnapshotWriter
+    api: any NettAPI, sessions: SessionManager, deviceStore: DeviceTokenStore, pendingSignIn: PendingPKCEStore,
+    preferences: Preferences, snapshots: WidgetSnapshotWriter
   ) {
     self.api = api
     self.sessions = sessions
     self.deviceStore = deviceStore
+    self.pendingSignIn = pendingSignIn
     self.preferences = preferences
     self.snapshots = snapshots
   }
@@ -67,6 +70,7 @@ public struct SignOutSequence: Sendable {
     let pushRemoved = await PushRegistrar.unregister(api: api, preferences: preferences)
     await sessions.signOut()
     try? deviceStore.clear()
+    await pendingSignIn.clear()
     try? snapshots.delete()
     return SignOutReport(deviceRevoked: deviceRevoked, pushRemoved: pushRemoved)
   }

@@ -36,8 +36,17 @@ struct CashCountTests {
 
   @Test("the Undo message says what was counted and what was posted")
   func undoMessages() {
-    #expect(CashCountWording.undoMessage(result(expected: 500_000, counted: 450_000)) == "Counted Rs 4,500.00 · Rs 500.00 untracked")
-    #expect(CashCountWording.undoMessage(result(expected: 450_000, counted: 500_000)) == "Counted Rs 5,000.00 · Rs 500.00 found")
+    #expect(
+      CashCountWording.undoMessage(result(expected: 500_000, counted: 450_000))
+        == "Counted Rs 4,500.00 · Rs 500.00 untracked · Undo keeps the count in history")
+    #expect(
+      CashCountWording.undoMessage(result(expected: 450_000, counted: 500_000))
+        == "Counted Rs 5,000.00 · Rs 500.00 found · Undo keeps the count in history")
+    #expect(CashCountWording.undoMessage(counted: Today.lkr(450_000)) == "Counted Rs 4,500.00 · Undo keeps the count in history")
+    let accounts = SampleData.accountsView.accounts
+    let cash = accounts.first { $0.id == SampleData.Ids.cash }
+    #expect(CashCountWording.expectedCash(in: accounts, currency: "LKR") == cash?.balances.first)
+    #expect(CashCountWording.expectedCash(in: [], currency: "LKR") == Today.lkr(0))
     #expect(CashCountWording.undoMessage(result(expected: 1, counted: 1)) == "Counted Rs 0.01")
   }
 

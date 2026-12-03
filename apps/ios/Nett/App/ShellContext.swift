@@ -19,7 +19,7 @@ final class ShellContext {
   let captureSetup: TextCaptureSetup
   let sessionGuard: SessionGuard
   let router = Router()
-  let undo = UndoCenter()
+  let undo = UndoCenter.app()
   /// One per signed-in session, shared by Home's card, the Questions tab and its badge (the today
   /// builder's model); nil while signed out.
   private(set) var questions: QuestionsModel?
@@ -58,12 +58,12 @@ final class ShellContext {
     let sessionGuard = SessionGuard(sessions: base.sessions, snapshots: snapshots)
     let services = base.guarded(by: sessionGuard)
     let preferences = Preferences(store: UserDefaultsPreferenceStore())
-    let passkeys = PasskeyAccount.live(config: config, sessions: services.sessions)
+    let passkeys = PasskeyAccount(client: services.goTrue, sessions: services.sessions)
     let lock = AppLockModel(preferences: preferences, authenticator: LocalDeviceOwnerAuthenticator())
     // Sign-out talks to the unguarded API: its own 401s must not look like a session that ended.
     let signOut = SignOutSequence(
-      api: base.api, sessions: services.sessions, deviceStore: services.deviceStore, preferences: preferences,
-      snapshots: snapshots)
+      api: base.api, sessions: services.sessions, deviceStore: services.deviceStore,
+      pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: snapshots)
     return assemble(
       services: services, preferences: preferences, passkeys: passkeys, lock: lock, signOut: signOut,
       permissions: SystemPushPermissions(), sessionGuard: sessionGuard, mode: config.emailLinkMode,
@@ -81,8 +81,8 @@ final class ShellContext {
       services: services, preferences: preferences, passkeys: .offline(sessions: services.sessions),
       lock: AppLockModel(preferences: preferences, authenticator: PreviewAuthenticator()),
       signOut: SignOutSequence(
-        api: api, sessions: services.sessions, deviceStore: services.deviceStore, preferences: preferences,
-        snapshots: noWidgets),
+        api: api, sessions: services.sessions, deviceStore: services.deviceStore,
+        pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: noWidgets),
       permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: .pkce, deviceName: "iPhone 14 Pro")
   }
 
@@ -94,11 +94,11 @@ final class ShellContext {
     let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
     let api = services.api
     let gate = AppGateModel(
-      sessions: services.sessions, fetchProfile: { try await api.me() },
+      sessions: services.sessions, fetchProfile: { try await api.me() }, updateProfile: { try await api.updateMe($0) },
       signIn: SignInModel(service: services.signIn, mode: mode),
       passkeyOffer: PasskeyOfferModel(account: passkeys, preferences: preferences),
       capture: capture, preferences: preferences, signOut: signOut,
-      canMakePasskeys: { lock.method != .unavailable })
+      canMakePasskeys: { lock.method != .unavailable }, isLocked: { lock.isLocked })
     #if DEBUG
       let environment = PushEnvironment.development
     #else
@@ -147,6 +147,18 @@ final class ShellContext {
   func received(pushToken token: Data) async {
     pushToken = token
     await registerPushToken()
+  }
+
+  /// Retries a push-token removal an earlier sign-out could not finish (at launch, signed in).
+  func removePendingPushToken() async {
+    guard gate.phase == .ready || gate.phase == .onboarding else { return }
+    await push.removePending()
+  }
+
+  /// Sign-out: the APNs token stops working (a push to it answers 410 and the server drops it), so
+  /// the last person's alerts cannot reach this iPhone even when the server missed the removal.
+  func stopRemoteNotifications() {
+    UIApplication.shared.unregisterForRemoteNotifications()
   }
 
   /// Sends this launch's token for the person signed in now (also after a later sign-in: iOS hands

@@ -88,9 +88,10 @@ public enum QuestionText {
   public static let homeEmptyTitle = "Nothing to ask"
   public static let homeEmpty = "Questions appear here when an SMS or a statement needs you."
   /// A link to a question that is not listed: answered, or (proposed) a member of a group.
-  public static let linkMissed = "The question you opened is already answered. Nothing more is needed there."
-  public static let linkInGroup =
-    "The question you opened is already answered, or it is one of the payments in a group below."
+  /// A link to a question that is answered, dismissed or gone (the server's 404, B-008).
+  public static let linkClosed = "This question is no longer open."
+  /// A link whose question could not be read (offline, a server error).
+  public static let linkUnreadable = "nett couldn't open that question. Check you're online and try again."
 
   /// Home's section title: a group counts once, because it is one answer.
   public static func homeTitle(count: Int) -> String {

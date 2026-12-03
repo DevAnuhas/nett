@@ -85,6 +85,33 @@ public struct ProfileView: Codable, Hashable, Sendable {
   }
 }
 
+/// `PATCH /v1/me` `onboarding`: the setup flags the web's onboarding writes (docs/ios/API.md). A nil
+/// flag is left as it is; the ones sent merge into the stored flags, so a step finished on the
+/// phone is finished on the web. `continued` is derived by the server and never sent.
+public struct OnboardingPatch: Codable, Hashable, Sendable {
+  public var accountsDone: Bool?
+  public var shortcutDone: Bool?
+  public var firstImportDone: Bool?
+  public var agentDone: Bool?
+  public var dismissed: Bool?
+
+  public init(
+    accountsDone: Bool? = nil, shortcutDone: Bool? = nil, firstImportDone: Bool? = nil, agentDone: Bool? = nil,
+    dismissed: Bool? = nil
+  ) {
+    self.accountsDone = accountsDone
+    self.shortcutDone = shortcutDone
+    self.firstImportDone = firstImportDone
+    self.agentDone = agentDone
+    self.dismissed = dismissed
+  }
+
+  /// True when no flag is set: the server refuses such a patch (400), so it is never sent.
+  public var isEmpty: Bool {
+    accountsDone == nil && shortcutDone == nil && firstImportDone == nil && agentDone == nil && dismissed == nil
+  }
+}
+
 /// `PATCH /v1/me` (§4.2). A nil field is left as it is.
 public struct ProfilePatch: Codable, Hashable, Sendable {
   /// `.null` (or blank) clears the name.
@@ -92,15 +119,17 @@ public struct ProfilePatch: Codable, Hashable, Sendable {
   public var pushThresholdMajor: Int?
   public var digestHour: Int?
   public var cashCheckWeekday: Int?
+  public var onboarding: OnboardingPatch?
 
   public init(
     displayName: Nullable<String>? = nil, pushThresholdMajor: Int? = nil, digestHour: Int? = nil,
-    cashCheckWeekday: Int? = nil
+    cashCheckWeekday: Int? = nil, onboarding: OnboardingPatch? = nil
   ) {
     self.displayName = displayName
     self.pushThresholdMajor = pushThresholdMajor
     self.digestHour = digestHour
     self.cashCheckWeekday = cashCheckWeekday
+    self.onboarding = onboarding
   }
 }
 
@@ -123,17 +152,21 @@ public struct HomeView: Codable, Hashable, Sendable {
   public var safeToSpend: SafeToSpend
   /// The app splits them into Everyday and Savings & investments.
   public var accounts: [AccountSummary]
+  /// `goals.getHoldings`, the same as `PlanScreen.holdings`: an investment place is shown at its
+  /// value, not its cost (D-038).
+  public var holdings: [HoldingView]
   public var queue: ReviewQueue
   /// Spending by category for the current cycle.
   public var cycleSpending: SpendingReport?
   public var profile: Profile
 
   public init(
-    safeToSpend: SafeToSpend, accounts: [AccountSummary], queue: ReviewQueue, cycleSpending: SpendingReport?,
-    profile: Profile
+    safeToSpend: SafeToSpend, accounts: [AccountSummary], holdings: [HoldingView], queue: ReviewQueue,
+    cycleSpending: SpendingReport?, profile: Profile
   ) {
     self.safeToSpend = safeToSpend
     self.accounts = accounts
+    self.holdings = holdings
     self.queue = queue
     self.cycleSpending = cycleSpending
     self.profile = profile

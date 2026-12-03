@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 /// nett (`onOpenURL` with a file URL): the file is read and shown, never uploaded until the tap.
 struct ImportFileSheet: View {
   var fileURL: URL? = nil
+  /// Opened from an account's screen: the account the statement is for, chosen already.
+  var accountId: String? = nil
   @Environment(AppServices.self) private var services
   @Environment(\.dismiss) private var dismiss
   @State private var model: StatementImportModel?
@@ -38,7 +40,7 @@ struct ImportFileSheet: View {
     .interactiveDismissDisabled(model?.isImporting == true)
     .task {
       guard model == nil else { return }
-      let model = StatementImportModel(api: services.api)
+      let model = StatementImportModel(api: services.api, accountId: accountId)
       self.model = model
       if let fileURL {
         model.choose(fileURL)
@@ -132,7 +134,7 @@ private struct ImportFileContent: View {
             Text(StatementFileError.title).font(.headline)
             Text(error.message).font(.subheadline)
           }
-          .foregroundStyle(.orange)
+          .foregroundStyle(Color.palette.warning)
           .accessibilityElement(children: .combine)
         }
         .listRowBackground(Color.palette.card)
@@ -163,7 +165,7 @@ private struct ImportFileContent: View {
 
       if let error = model.importError {
         Section {
-          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.palette.warning)
         }
         .listRowBackground(Color.palette.card)
       }

@@ -13,7 +13,7 @@ import Testing
 /// It also records the requests the view models send.
 actor GatedAPI: NettAPI {
   enum Method: Hashable, Sendable {
-    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule
+    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question
   }
 
   let mock: MockNettAPI
@@ -128,7 +128,7 @@ actor GatedAPI: NettAPI {
   }
   func revokeAgentToken(id: String) async throws { try await mock.revokeAgentToken(id: id) }
   func revokeOAuthGrant(id: String) async throws { try await mock.revokeOAuthGrant(id: id) }
-  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try await mock.audit(limit: limit, before: before)
   }
   func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary {
@@ -140,6 +140,10 @@ actor GatedAPI: NettAPI {
   }
   func voidTransaction(id: String, reason: String) async throws { try await mock.voidTransaction(id: id, reason: reason) }
   func dismissQuestion(id: String) async throws { try await mock.dismissQuestion(id: id) }
+  func question(id: String) async throws -> QuestionCard {
+    try await enter(.question)
+    return try await mock.question(id: id)
+  }
 }
 
 /// Builders for hand-made values (synthetic, docs/bank-formats.md style).
@@ -190,11 +194,13 @@ enum Today {
         estimatedSince: estimatedSince, balanceKnown: known))
   }
 
-  static func home(safe: SafeToSpend = Today.safe(), accounts: [AccountSummary], spending: SpendingReport? = nil)
-    -> HomeView
-  {
+  static func home(
+    safe: SafeToSpend = Today.safe(), accounts: [AccountSummary], holdings: [HoldingView] = [],
+    spending: SpendingReport? = nil
+  ) -> HomeView {
     HomeView(
-      safeToSpend: safe, accounts: accounts, queue: ReviewQueue(groups: [], singles: [], progress: nil),
+      safeToSpend: safe, accounts: accounts, holdings: holdings,
+      queue: ReviewQueue(groups: [], singles: [], progress: nil),
       cycleSpending: spending,
       profile: .init(displayName: "Dilan", baseCurrency: "LKR", timeZone: "Asia/Colombo", isDemo: false))
   }

@@ -136,7 +136,9 @@ struct AccountsModelTests {
   @Test("detail: saving an edit, adding an alias and archiving go to the API")
   func detailWrites() async throws {
     let api = MockNettAPI()
-    let model = AccountDetailModel(accountId: SampleData.Ids.genie, api: api, today: today)
+    // An empty wallet: the server archives only places at zero.
+    let wallet = try await api.createAccount(CreateAccountInput(kind: .wallet, name: "Genie", currency: "LKR"))
+    let model = AccountDetailModel(accountId: wallet.id, api: api, today: today)
     await model.load()
     let updated = try await model.save(UpdateAccountInput(name: "Genie wallet"))
     #expect(updated.name == "Genie wallet" && model.account?.name == "Genie wallet")

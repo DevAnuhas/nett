@@ -148,10 +148,15 @@ public final class SignInModel {
     }
   }
 
+  /// True when `url` is a sign-in link of this build (the configured callback and confirm URLs).
+  public func isSignInLink(_ url: URL) -> Bool {
+    service.isSignInLink(url)
+  }
+
   /// Handles a URL the app was opened with. False when it is not a sign-in link (the shell routes
   /// it elsewhere); true when it was one, whether or not it worked.
   public func handle(url: URL) async -> Bool {
-    guard AuthCallback(url: url) != nil else { return false }
+    guard isSignInLink(url) else { return false }
     isCompletingLink = true
     defer { isCompletingLink = false }
     do {

@@ -376,12 +376,65 @@ struct MockNettAPITests {
     #expect(renamed.name == "HNB salary" && !renamed.isSpendable)
     try await api.addAlias(accountId: created.id, AccountAliasInput(kind: .cardLast4, value: "4321"))
     await MockCheck.fails("invalidInput") { try await api.addAlias(accountId: created.id, AccountAliasInput(kind: .cardLast4, value: "12")) }
-    try await api.archiveAccount(id: created.id)
-    #expect(try await api.accounts().accounts.first { $0.id == created.id }?.archived == true)
-    #expect(!(try await api.home(queueLimit: nil).accounts.contains { $0.id == created.id }))
+    await MockCheck.fails("invalidInput") { try await api.archiveAccount(id: created.id) }  // still holds Rs 10,000
+    let empty = try await api.createAccount(CreateAccountInput(kind: .bank, name: "HNB old", currency: "LKR", bankCode: "hnb"))
+    try await api.archiveAccount(id: empty.id)
+    #expect(try await api.accounts().accounts.first { $0.id == empty.id }?.archived == true)
+    #expect(!(try await api.home(queueLimit: nil).accounts.contains { $0.id == empty.id }))
     await MockCheck.fails("invalidInput") { try await api.archiveAccount(id: SampleData.Ids.cash) }
     let person = try await api.createAccount(CreateAccountInput(kind: .person, name: "Sunil"))
     #expect(try await api.people().contains { $0.personId == person.id })
+  }
+
+  @Test("as strict as the server: spendable kinds, settled archives, statement-backed voids, names, savings")
+  func serverRules() async throws {
+    let api = MockNettAPI()
+    // Credit cards never count toward Safe to spend; a new one is not spendable.
+    await MockCheck.fails("invalidInput") {
+      try await api.createAccount(CreateAccountInput(kind: .creditCard, name: "Card", currency: "LKR", isSpendable: true))
+    }
+    let card = try await api.createAccount(CreateAccountInput(kind: .creditCard, name: "Sample card", currency: "LKR"))
+    #expect(!card.isSpendable)
+    await MockCheck.fails("invalidInput") { try await api.updateAccount(id: card.id, UpdateAccountInput(isSpendable: true)) }
+    #expect(try await api.accounts().accounts.first { $0.id == SampleData.Ids.comBankCredit }?.isSpendable == false)
+    // Names up to 80 characters, as the server.
+    let long = String(repeating: "n", count: 80)
+    #expect(try await api.updateAccount(id: card.id, UpdateAccountInput(name: long)).name == long)
+    await MockCheck.fails("invalidInput") { try await api.updateAccount(id: card.id, UpdateAccountInput(name: long + "n")) }
+    // A person who still owes, or is owed, is settled before archiving.
+    await MockCheck.fails("invalidInput") { try await api.archiveAccount(id: SampleData.Ids.ama) }
+    // A transaction the statement confirms cannot be voided.
+    let confirmed = try #require(
+      try await MockCheck.allTransactions(api).first { $0.lines.contains { $0.clearState == .cleared } && $0.state != .void })
+    await MockCheck.fails("conflict") { try await api.voidTransaction(id: confirmed.id, reason: "Not mine") }
+    // A fixed savings amount of zero is refused (stop saving with mode none).
+    await MockCheck.fails("invalidInput") {
+      try await api.setPlan(.savings(.init(mode: .fixed, value: 0, fromAccountId: nil, toAccountId: nil)))
+    }
+  }
+
+  @Test("voiding an entry with a person on it gives back what they owed")
+  func voidRestoresPerson() async throws {
+    let api = MockNettAPI()
+    let before = try #require(try await api.people().first { $0.personId == SampleData.Ids.ama }).balances
+    let lent = try await api.addTransaction(
+      AddTransactionInput(
+        amount: lkr(200_000), direction: .out, description: "Lunch for Ama", accountId: SampleData.Ids.cash,
+        personId: SampleData.Ids.ama))
+    let owed = try #require(try await api.people().first { $0.personId == SampleData.Ids.ama }).balances
+    #expect(owed != before)
+    try await api.voidTransaction(id: lent.id, reason: "added by mistake")
+    #expect(try #require(try await api.people().first { $0.personId == SampleData.Ids.ama }).balances == before)
+  }
+
+  @Test("an answer saves its rule unless told not to, as the server")
+  func saveAsRuleDefault() async throws {
+    let api = MockNettAPI()
+    let queue = try await api.reviewQueue(limit: nil)
+    let question = try #require(queue.singles.first { $0.options.contains { $0.rulable } })
+    let option = try #require(question.options.first { $0.rulable })
+    let result = try await api.answerQuestion(id: question.id, .option(id: option.id, saveAsRule: nil, cashCountedMinor: nil))
+    #expect(result.rule != nil)
   }
 
   @Test("profile patches validate and clear the name with null")
@@ -392,6 +445,31 @@ struct MockNettAPITests {
     #expect(try await api.updateMe(ProfilePatch(displayName: .null)).displayName == nil)
     await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch(digestHour: 24)) }
     await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch(cashCheckWeekday: 7)) }
+    await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch()) }  // an empty patch, as the server
+    await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch(onboarding: OnboardingPatch())) }
+  }
+
+  @Test("setup flags merge in: continued as sent, done when continued or the thing exists")
+  func onboardingFlags() async throws {
+    let api = MockNettAPI()
+    let reopened = try await api.updateMe(
+      ProfilePatch(onboarding: OnboardingPatch(shortcutDone: false, agentDone: true, dismissed: false)))
+    #expect(!reopened.onboarding.dismissed)
+    #expect(!reopened.onboarding.continued.shortcutDone && reopened.onboarding.shortcutDone, "a device exists")
+    #expect(reopened.onboarding.continued.agentDone && reopened.onboarding.agentDone)
+    #expect(reopened.onboarding.continued.accountsDone, "a flag not sent is left as it was")
+    #expect(try await api.me().onboarding == reopened.onboarding)
+  }
+
+  @Test("one open question by id, a group member too; a closed one is not found")
+  func questionById() async throws {
+    let api = MockNettAPI()
+    let queue = try await api.reviewQueue(limit: nil)
+    let single = try #require(queue.singles.first)
+    #expect(try await api.question(id: single.id) == single)
+    try await api.dismissQuestion(id: single.id)
+    await MockCheck.fails("notFound") { try await api.question(id: single.id) }
+    await MockCheck.fails("notFound") { try await api.question(id: "00000000-0000-4000-8000-0000000000ff") }
   }
 
   @Test("devices and push tokens: created once with a token, revoked, refused in the demo")
@@ -428,7 +506,7 @@ struct MockNettAPITests {
     let audit = try await api.audit(limit: 3, before: nil)
     #expect(audit.map(\.action) == ["app.revoke_grant", "app.revoke_agent_token", "app.create_agent_token"])
     #expect(audit.allSatisfy { $0.actorLabel == "nett for iPhone" })
-    let older = try await api.audit(limit: 50, before: Int(audit[2].id))
+    let older = try await api.audit(limit: 50, before: audit[2].id)
     #expect(older.first?.id == 1_006 && older.count == 7)
     await MockCheck.fails("invalidInput") { try await api.audit(limit: 500, before: nil) }
   }

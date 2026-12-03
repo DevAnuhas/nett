@@ -143,7 +143,7 @@ public struct GuardedNettAPI: NettAPI {
   }
   public func revokeAgentToken(id: String) async throws { try await guarded { try await base.revokeAgentToken(id: id) } }
   public func revokeOAuthGrant(id: String) async throws { try await guarded { try await base.revokeOAuthGrant(id: id) } }
-  public func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  public func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try await guarded { try await base.audit(limit: limit, before: before) }
   }
   public func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary {
@@ -157,6 +157,7 @@ public struct GuardedNettAPI: NettAPI {
     try await guarded { try await base.voidTransaction(id: id, reason: reason) }
   }
   public func dismissQuestion(id: String) async throws { try await guarded { try await base.dismissQuestion(id: id) } }
+  public func question(id: String) async throws -> QuestionCard { try await guarded { try await base.question(id: id) } }
 }
 
 extension AppServices {
@@ -166,6 +167,7 @@ extension AppServices {
   public func guarded(by sessionGuard: SessionGuard) -> AppServices {
     AppServices(
       config: config, api: GuardedNettAPI(base: api, sessions: sessions, guard: sessionGuard), sessions: sessions,
-      signIn: signIn, ingest: ingest, deviceStore: deviceStore, registrar: registrar, appGroupURL: appGroupURL)
+      goTrue: goTrue, signIn: signIn, pendingSignIn: pendingSignIn, ingest: ingest, deviceStore: deviceStore,
+      registrar: registrar, appGroupURL: appGroupURL)
   }
 }

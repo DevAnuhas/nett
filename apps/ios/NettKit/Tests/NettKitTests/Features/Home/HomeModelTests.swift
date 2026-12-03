@@ -27,39 +27,23 @@ struct HomeModelTests {
     #expect(content.accountGroups.map(\.key) == [.everyday, .savings])
     // Archived places never show.
     #expect(!content.accountGroups.flatMap(\.rows).contains { $0.id == SampleData.Ids.oldSavings })
-    // D-038: the fund shows its holdings' value, not the ledger figure.
-    let holdings = try await api.mock.plan().holdings
-    let fundValue = holdings.filter { $0.accountId == SampleData.Ids.moneyMarket }.map(\.value)
+    // D-038: the fund shows its holdings' value (from the same read), not the ledger figure.
+    let fundValue = home.holdings.filter { $0.accountId == SampleData.Ids.moneyMarket }.map(\.value)
+    #expect(!fundValue.isEmpty)
     let fundRow = try #require(content.accountGroups[1].rows.first { $0.id == SampleData.Ids.moneyMarket })
     #expect(fundRow.figure == .balance(HomeAccounts.sumByCurrency(fundValue), estimated: false))
-    #expect(content.investmentsValued)
     #expect(content.cycle != nil)
-    #expect(await api.calls == [.home, .plan])
+    #expect(await api.calls == [.home], "one read: no Plan read for the investments")
   }
 
-  @Test("when the investments' values fail to load, Home still shows, with the ledger figure")
-  func investmentsFallBack() async throws {
-    let api = GatedAPI()
-    await api.fail(.plan, with: .offline)
-    let model = HomeModel(api: api, now: { SampleData.now })
-    await model.load()
-    let content = try #require(model.content)
-    #expect(model.phase == .loaded && !content.investmentsValued)
+  @Test("a place with no holding shows its ledger figure")
+  func noHoldingLedgerFigure() async throws {
+    var home = try await MockNettAPI().home(queueLimit: nil)
+    home.holdings = []
+    let content = HomeContent(home: home, now: now)
     let fund = try #require(content.accountGroups[1].rows.first { $0.id == SampleData.Ids.moneyMarket })
-    let ledger = try #require(try await api.mock.home(queueLimit: nil).accounts.first { $0.id == SampleData.Ids.moneyMarket })
+    let ledger = try #require(home.accounts.first { $0.id == SampleData.Ids.moneyMarket })
     #expect(fund.figure == .balance(ledger.balances, estimated: false))
-  }
-
-  @Test("no investment places, no plan read")
-  func noPlanRead() async throws {
-    let home = Today.home(accounts: [Today.bank()])
-    let content = HomeContent(home: home, holdings: [], now: now)
-    #expect(content.accountGroups.map(\.key) == [.everyday] && content.investmentsValued)
-    let api = GatedAPI()
-    try await api.mock.archiveAccount(id: SampleData.Ids.moneyMarket)
-    try await api.mock.archiveAccount(id: SampleData.Ids.fixedDeposit)
-    await HomeModel(api: api, now: { SampleData.now }).load()
-    #expect(await api.calls == [.home])
   }
 
   @Test("a failed first read shows the error; a retry recovers")
@@ -130,7 +114,7 @@ struct HomeContentTests {
   @Test("no cycle and no known balance: no figure, a calm explanation instead")
   func noBasis() {
     let home = Today.home(safe: Today.safe(today: 0, cycle: nil, spendable: 0), accounts: [Today.bank(verifiedAsOf: nil, known: false)])
-    let content = HomeContent(home: home, holdings: [], now: now)
+    let content = HomeContent(home: home, now: now)
     #expect(content.hero == .noBasis)
     #expect(content.today == Today.day("2026-12-04"))
   }
@@ -138,7 +122,7 @@ struct HomeContentTests {
   @Test("no cycle but a known balance: the provisional figure and its explanation")
   func provisional() {
     let safe = Today.safe(today: 61_333, cycle: nil, spendable: 1_840_000)
-    let content = HomeContent(home: Today.home(safe: safe, accounts: [Today.bank()]), holdings: [], now: now)
+    let content = HomeContent(home: Today.home(safe: safe, accounts: [Today.bank()]), now: now)
     guard case .figure(let today, let overBy, let subline, let provisional) = content.hero else {
       Issue.record("expected a figure")
       return
@@ -151,7 +135,7 @@ struct HomeContentTests {
   @Test("over budget carries the amount over")
   func over() {
     let safe = Today.safe(today: 0, overBy: Today.lkr(120_000))
-    let content = HomeContent(home: Today.home(safe: safe, accounts: []), holdings: [], now: now)
+    let content = HomeContent(home: Today.home(safe: safe, accounts: []), now: now)
     guard case .figure(_, let overBy, _, _) = content.hero else {
       Issue.record("expected a figure")
       return
@@ -164,8 +148,7 @@ struct HomeContentTests {
   func badTimeZone() {
     var home = Today.home(accounts: [])
     home.profile.timeZone = "Mars/Olympus"
-    let content = HomeContent(home: home, holdings: nil, now: now)
+    let content = HomeContent(home: home, now: now)
     #expect(content.today == LocalDate(containing: now, in: .current))
-    #expect(!content.investmentsValued)
   }
 }

@@ -1,60 +1,16 @@
+import NettKit
 import SwiftUI
 
-/// Reversible writes offer Undo for at least 8 seconds (the owner's trust rule 2). One center per
-/// window, injected with `.undoSnackbarHost(center)`; screens call `center.show(...)` after a write.
-@MainActor
-@Observable
-final class UndoCenter {
-  struct Item: Identifiable, Equatable {
-    let id = UUID()
-    /// What happened, e.g. "Filed 12 as Groceries · Saved as a rule".
-    let message: String
-    /// The outcome of the button, e.g. "Undo".
-    let actionLabel: String
-    static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
-  }
+// The snackbars for `UndoCenter` (NettKit): up to three toasts, each with its own 8 s (20 s with
+// VoiceOver) and its own button. One center per window, injected with `.undoSnackbarHost(center)`;
+// screens call `center.show(...)` after a write, `center.notify(...)` when there is nothing to undo.
 
-  /// Minimum time on screen; longer while VoiceOver runs (it must be read out and reached).
-  static let seconds: Double = 8
-  static let voiceOverSeconds: Double = 20
-
-  private(set) var current: Item?
-  private(set) var isUndoing = false
-  private var action: (@MainActor () async -> Void)?
-  private var timer: Task<Void, Never>?
-
-  func show(_ message: String, actionLabel: String = "Undo", undo: @escaping @MainActor () async -> Void) {
-    timer?.cancel()
-    let item = Item(message: message, actionLabel: actionLabel)
-    current = item
-    action = undo
-    isUndoing = false
-    AccessibilityNotification.Announcement("\(message). \(actionLabel) available.").post()
-    let seconds = UIAccessibility.isVoiceOverRunning ? Self.voiceOverSeconds : Self.seconds
-    timer = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(seconds))
-      guard !Task.isCancelled else { return }
-      self?.dismiss(item)
-    }
-  }
-
-  func undo() async {
-    guard let action, let started = current, !isUndoing else { return }
-    isUndoing = true
-    timer?.cancel()
-    await action()
-    isUndoing = false
-    // The action may have shown a new item (e.g. "Couldn't undo that"): keep it.
-    guard current == started else { return }
-    current = nil
-    self.action = nil
-  }
-
-  func dismiss(_ item: Item? = nil) {
-    if let item, item != current { return }
-    timer?.cancel()
-    current = nil
-    action = nil
+extension UndoCenter {
+  /// The app's center: VoiceOver's state sets how long a toast stays, and each is announced.
+  static func app() -> UndoCenter {
+    UndoCenter(
+      isVoiceOverRunning: { UIAccessibility.isVoiceOverRunning },
+      announce: { AccessibilityNotification.Announcement($0).post() })
   }
 }
 
@@ -69,38 +25,63 @@ private struct UndoSnackbar: View {
         .foregroundStyle(Color.palette.textPrimary)
         .frame(maxWidth: .infinity, alignment: .leading)
       Button {
-        Task { await center.undo() }
+        Task { await center.perform(item) }
       } label: {
-        if center.isUndoing {
-          ProgressView()
-        } else {
-          Text(item.actionLabel).fontWeight(.semibold)
+        Group {
+          if center.isRunning(item) {
+            ProgressView()
+          } else {
+            Text(item.actionLabel).fontWeight(.semibold)
+          }
         }
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
       }
       .buttonStyle(.borderless)
-      .disabled(center.isUndoing)
+      .disabled(center.running != nil)
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 12)
+    .padding(.leading, 16)
+    .padding(.trailing, 8)
+    .padding(.vertical, 4)
     .background(Color.palette.raised, in: .rect(cornerRadius: 14))
     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.palette.border, lineWidth: 0.5))
     .padding(.horizontal, 12)
     .accessibilityElement(children: .combine)
-    .accessibilityAction(named: Text(item.actionLabel)) { Task { await center.undo() } }
+    .speakingAmounts(of: item.message)
+    .accessibilityAction(named: Text(item.actionLabel)) { Task { await center.perform(item) } }
+  }
+}
+
+private struct UndoSnackbarStack: View {
+  let center: UndoCenter
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    VStack(spacing: 8) {
+      ForEach(center.items) { item in
+        UndoSnackbar(center: center, item: item)
+          // Reduce Motion: a fade, no slide.
+          .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+      }
+    }
+    .padding(.bottom, 8)
+    .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: center.items)
+    .task(id: center.nextDeadline) {
+      guard let deadline = center.nextDeadline else { return }
+      let wait = deadline.timeIntervalSinceNow
+      if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+      guard !Task.isCancelled else { return }
+      center.expire()
+    }
   }
 }
 
 extension View {
-  /// Shows the center's snackbar above the bottom edge (and the tab bar) of this view.
+  /// Shows the center's snackbars above the bottom edge (and the tab bar) of this view.
   func undoSnackbarHost(_ center: UndoCenter) -> some View {
     overlay(alignment: .bottom) {
-      if let item = center.current {
-        UndoSnackbar(center: center, item: item)
-          .padding(.bottom, 8)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-      }
+      UndoSnackbarStack(center: center)
     }
-    .animation(.snappy, value: center.current)
     .environment(center)
   }
 }

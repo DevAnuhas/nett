@@ -2,7 +2,8 @@ import NettKit
 import SwiftUI
 
 /// Every amount on screen goes through this view (docs/ios/BUILDER-RULES.md §3): the web's
-/// formatting (`Rs 12,450.00`), monospaced digits, and VoiceOver reads it in words.
+/// formatting (`Rs 12,450.00`), monospaced digits, and VoiceOver reads it in words. In `Shared/`,
+/// so the widgets use the same view (with `.privacySensitive()` on the Lock Screen).
 ///
 /// `byDirection` applies the money-in/out colouring in ONE place. Proposed (owner question C3,
 /// recommendation a): money out in the normal text colour with a minus sign, money in green with a
@@ -16,7 +17,7 @@ struct MoneyText: View {
   /// out a void amount with `.foregroundStyle(...)`).
   var byDirection = false
 
-  static let inColour = Color.green
+  static let inColour = Color.palette.moneyIn
 
   var body: some View {
     Text(text)

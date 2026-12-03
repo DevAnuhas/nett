@@ -118,8 +118,14 @@ struct QuestionActions {
       undo.show(feedback.message, actionLabel: "View") { [router] in
         router.open(.transaction(id: transactionId))
       }
+    case .voidCount(let transactionId):
+      undo.show(feedback.message) { [model] in
+        if let said = await model.undoCount(transactionId: transactionId) {
+          AccessibilityNotification.Announcement(said).post()
+        }
+      }
     case .none:
-      undo.show(feedback.message, actionLabel: "OK") {}
+      undo.notify(feedback.message)
     }
   }
 }

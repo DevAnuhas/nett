@@ -5,6 +5,8 @@ import SwiftUI
 /// newest first, in sections by purchase day, with search, filters and infinite scroll. Tapping a
 /// row opens its detail sheet. The shell puts this in the tab's `NavigationStack`.
 struct TimelineScreen: View {
+  /// Set when opened for one account, person or category (`AppRoute.timelineFiltered`).
+  var scope: TimelineScope?
   @Environment(AppServices.self) private var services
   @State private var model: TimelineModel?
 
@@ -19,7 +21,7 @@ struct TimelineScreen: View {
     .background(Color.palette.page)
     .navigationTitle("Timeline")
     .task {
-      if model == nil { model = TimelineModel(api: services.api) }
+      if model == nil { model = TimelineModel(api: services.api, scope: scope) }
       await model?.load()
     }
   }
@@ -31,6 +33,11 @@ private struct TimelineList: View {
 
   var body: some View {
     List {
+      if !model.chips.isEmpty {
+        Section { TimelineChips(model: model) }
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+      }
       if let error = model.refreshError {
         Section {
           Label(error, systemImage: "exclamationmark.triangle")
@@ -125,6 +132,36 @@ private struct TimelineList: View {
   }
 }
 
+/// The active filters as chips ("Account: ComBank savings ×"), each one tap to clear: what the rows
+/// are narrowed to is always in view (a Timeline opened from a place starts with one).
+private struct TimelineChips: View {
+  let model: TimelineModel
+
+  var body: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 8) {
+        ForEach(model.chips) { chip in
+          Button {
+            model.clear(chip.field)
+          } label: {
+            HStack(spacing: 4) {
+              Text(chip.label).lineLimit(1)
+              Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            .frame(minHeight: 44)
+          }
+          .buttonStyle(.bordered)
+          .buttonBorderShape(.capsule)
+          .tint(Color.palette.accent)
+          .accessibilityLabel(chip.accessibilityLabel)
+          .accessibilityHint("Clears this filter")
+        }
+      }
+    }
+  }
+}
+
 /// Account, category, state and kind, each a submenu showing its current value.
 private struct TimelineFilterMenu: View {
   @Bindable var model: TimelineModel
@@ -194,7 +231,7 @@ struct TimelineRowView: View {
             if item.hasOpenQuestion {
               Label("Question open", systemImage: "questionmark.bubble")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.palette.warning)
             }
           }
         }
@@ -246,7 +283,7 @@ struct TimelineStateMark: View {
   private var colour: Color {
     switch state {
     case .confirmed: Color.palette.accent
-    case .needsReview: .orange
+    case .needsReview: Color.palette.warning
     case .estimated, .void, .unknown: Color.palette.textMuted
     }
   }

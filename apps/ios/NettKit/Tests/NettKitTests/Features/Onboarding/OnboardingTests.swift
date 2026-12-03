@@ -66,10 +66,10 @@ struct OnboardingModelTests {
   }
 
   @Test("Continue marks the step done here and moves on; the eyebrow counts")
-  func continueStep() {
+  func continueStep() async {
     let (model, preferences) = model()
     #expect(model.eyebrow == "Set up nett · Step 1 of 4")
-    model.continueStep()
+    await model.continueStep()
     #expect(model.step == .textCapture)
     #expect(model.isDone(.accounts))
     #expect(preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))?.continued == [.accounts])
@@ -86,11 +86,11 @@ struct OnboardingModelTests {
   }
 
   @Test("Finish on the last step leaves setup for good, even with skipped steps")
-  func finish() {
+  func finish() async {
     let (model, preferences) = model()
     model.select(.agent)
     #expect(model.isLastStep)
-    model.continueStep()
+    await model.continueStep()
     #expect(model.isFinished)
     let local = preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))
     #expect(local?.dismissed == true)
@@ -98,15 +98,43 @@ struct OnboardingModelTests {
   }
 
   @Test("Finish setup later is remembered for this account; Settings can reopen it")
-  func later() {
+  func later() async {
     let (model, preferences) = model()
-    model.finishLater()
+    await model.finishLater()
     #expect(model.isFinished)
     let progress = OnboardingModel.progress(for: Shell.profile(), preferences: preferences)
     #expect(!progress.shouldOffer(isDemo: false))
     OnboardingModel.reopen(userId: Shell.userId, preferences: preferences)
     #expect(OnboardingModel.progress(for: Shell.profile(), preferences: preferences).shouldOffer(isDemo: false))
     #expect(!OnboardingModel.progress(for: Shell.profile(userId: Shell.otherUser), preferences: preferences).local.dismissed)
+  }
+
+  @Test("each choice is written to the server; once there it is no longer kept here")
+  func writes() async throws {
+    let source = ProfileSource(Shell.profile())
+    let preferences = Preferences.inMemory()
+    let model = OnboardingModel(profile: Shell.profile(), preferences: preferences) { patch in
+      try source.update(ProfilePatch(onboarding: patch))
+    }
+    await model.continueStep()
+    #expect(source.patches == [OnboardingPatch(accountsDone: true)])
+    #expect(preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState())
+    #expect(model.isDone(.accounts) && model.step == .textCapture)
+    await model.finishLater()
+    #expect(source.patches.last == OnboardingPatch(dismissed: true))
+    #expect(model.progress.server.dismissed)
+  }
+
+  @Test("a failed write keeps the choice here, as the patch to send later")
+  func failedWrite() async {
+    let preferences = Preferences.inMemory()
+    let model = OnboardingModel(profile: Shell.profile(), preferences: preferences) { _ in throw APIError.offline }
+    await model.continueStep()
+    await model.continueStep()
+    let local = preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))
+    #expect(local == OnboardingLocalState(continued: [.accounts, .textCapture]))
+    #expect(local?.patch(against: Shell.freshOnboarding) == OnboardingPatch(accountsDone: true, shortcutDone: true))
+    #expect(OnboardingLocalState().patch(against: Shell.freshOnboarding) == nil)
   }
 
   @Test("progress from the server (an account was added) shows as done without moving the step")

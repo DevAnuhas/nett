@@ -103,7 +103,7 @@ struct AmountInputTests {
     "pasted amounts in the shapes people copy",
     arguments: [
       ("Rs 1,250.50", 125_050), ("Rs. 1,250.50", 125_050), ("LKR 1,250", 125_000), ("1250.5", 125_050),
-      ("1 250", 125_000), ("1\u{00A0}250.00", 125_000), ("$3.50", 350), ("12.500", 1_250), ("  850  ", 85_000),
+      ("1 250", 125_000), ("1\u{00A0}250.00", 125_000), ("12.500", 1_250), ("  850  ", 85_000),
       ("1,25,000", 12_500_000), (".5", 50), ("0", 0), ("1250 LKR", 125_000), ("rs1250", 125_000),
       ("9999999999.99", 999_999_999_999),
     ])
@@ -118,13 +118,30 @@ struct AmountInputTests {
     "pastes that are not a positive amount are refused and change nothing",
     arguments: [
       "", "Rs", "-850", "−850", "(1,000.00)", "12.345", "1,2,5", "1,2500", "12,50", "abc", "1.2.3", ".", "8 5 0",
-      "1,250 000", "99999999999.99", "1e5", "Rs 1,250.50 refund",
+      "1,250 000", "99999999999.99", "1e5", "Rs 1,250.50 refund", "$3.50", "USD 3.50", "3.50 €", "£12", "A$5",
     ])
   func pasteRefused(text: String) {
     var input = typed("42")
     let accepted = input.paste(text)
     #expect(!accepted, "\(text)")
     #expect(input == typed("42"))
+  }
+
+  @Test("a mark of the keypad's own currency is accepted: $ into dollars, € into euros")
+  func pasteOwnMark() {
+    var dollars = AmountInput(currency: "USD")
+    let dollarsAccepted = dollars.paste("$3.50")
+    #expect(dollarsAccepted && dollars.minor == 350)
+    var euros = AmountInput(currency: "EUR")
+    let eurosAccepted = euros.paste("3.50 €")
+    #expect(eurosAccepted && euros.minor == 350)
+    let rupeesIntoEuros = euros.paste("Rs 3.50")
+    #expect(!rupeesIntoEuros, "another currency's mark")
+    var aud = AmountInput(currency: "AUD")
+    let audAccepted = aud.paste("A$5")
+    #expect(audAccepted && aud.minor == 500)
+    let plainDollar = aud.paste("$5")
+    #expect(!plainDollar, "plain $ is US dollars")
   }
 
   @Test("pasting into JPY drops zero decimals and refuses real ones")

@@ -339,12 +339,13 @@ private struct CapRow: View {
       }
       if let use {
         ProgressView(value: Double(use.percent), total: 100)
-          .tint(use.over ? Color.orange : Color.palette.accent)
+          .tint(use.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
         Text(use.text)
+          .speakingAmounts(of: use.text)
           .font(.subheadline)
           .fontWeight(use.over ? .semibold : .regular)
-          .foregroundStyle(use.over ? Color.orange : Color.palette.textMuted)
+          .foregroundStyle(use.over ? Color.palette.warning : Color.palette.textMuted)
       }
     }
     .accessibilityElement(children: .combine)

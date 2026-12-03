@@ -93,6 +93,9 @@ public enum PreferenceKeys {
   public static let passkeyOfferNotNowUntil = PreferenceKey<Date>("nett.passkeyOffer.notNowUntil")
   /// The APNs token this iPhone last registered, so sign-out can remove it.
   public static let registeredPushToken = PreferenceKey<String>("nett.push.registeredToken")
+  /// A token sign-out could not remove from the server: tried again at launch and before the next
+  /// registration, and kept until the server confirms.
+  public static let pendingPushRemoval = PreferenceKey<String>("nett.push.pendingRemoval")
 
   public static func onboarding(userId: String) -> PreferenceKey<OnboardingLocalState> {
     .perUser("nett.onboarding", userId)

@@ -37,14 +37,20 @@ public struct PushRegistrar: Sendable {
   }
 
   /// Registers this phone's token (every launch: the server upserts and the token may change).
+  /// A removal sign-out left unfinished is tried first, so it can never delete this registration.
   /// A token the server refuses (the demo, a malformed one) is not remembered.
   @discardableResult
   public func register(deviceToken: Data, deviceId: String?) async -> Bool {
     let token = Self.hex(deviceToken)
+    await Self.removePending(api: api, preferences: preferences)
     do {
       try await api.registerPushToken(PushTokenInput(token: token, environment: environment, deviceId: deviceId))
       let previous = preferences.value(PreferenceKeys.registeredPushToken)
       preferences.set(token, for: PreferenceKeys.registeredPushToken)
+      if preferences.value(PreferenceKeys.pendingPushRemoval) == token {
+        // The server moved the row to the person signed in now: nothing is left to remove.
+        preferences.remove(PreferenceKeys.pendingPushRemoval)
+      }
       if let previous, previous != token {
         // APNs rotated the token: the old one is dead weight on the server.
         try? await api.unregisterPushToken(previous)
@@ -55,20 +61,36 @@ public struct PushRegistrar: Sendable {
     }
   }
 
+  /// Retries a removal sign-out could not finish (at launch, signed in).
+  @discardableResult
+  public func removePending() async -> Bool {
+    await Self.removePending(api: api, preferences: preferences)
+  }
+
   /// Sign-out: removes the remembered token from the server, best effort. True when there was none
-  /// or it was removed (or already gone).
+  /// or it was removed (or already gone). A failed removal is kept for a retry: dropping it would
+  /// leave the last person's alerts arriving on this iPhone once push is on.
   @discardableResult
   public static func unregister(api: any NettAPI, preferences: Preferences) async -> Bool {
-    guard let token = preferences.value(PreferenceKeys.registeredPushToken) else { return true }
-    preferences.remove(PreferenceKeys.registeredPushToken)
+    if let token = preferences.value(PreferenceKeys.registeredPushToken) {
+      preferences.set(token, for: PreferenceKeys.pendingPushRemoval)
+      preferences.remove(PreferenceKeys.registeredPushToken)
+    }
+    return await removePending(api: api, preferences: preferences)
+  }
+
+  @discardableResult
+  static func removePending(api: any NettAPI, preferences: Preferences) async -> Bool {
+    guard let token = preferences.value(PreferenceKeys.pendingPushRemoval) else { return true }
     do {
       try await api.unregisterPushToken(token)
-      return true
     } catch APIError.notFound {
-      return true
+      // Already gone.
     } catch {
       return false
     }
+    preferences.remove(PreferenceKeys.pendingPushRemoval)
+    return true
   }
 }
 

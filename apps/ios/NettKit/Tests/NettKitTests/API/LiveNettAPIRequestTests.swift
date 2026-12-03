@@ -131,8 +131,8 @@ struct LiveNettAPIRequestTests {
     arguments: [
       (nil, nil, [:]), (20, nil, ["limit": "20"]), (nil, 7, ["before": "7"]),
       (50, 4321, ["limit": "50", "before": "4321"]),
-    ] as [(Int?, Int?, [String: String])])
-  func auditPaging(limit: Int?, before: Int?, expected: [String: String]) async throws {
+    ] as [(Int?, Int64?, [String: String])])
+  func auditPaging(limit: Int?, before: Int64?, expected: [String: String]) async throws {
     let request = try await Self.request(reply: .json(200, #"{"entries":[]}"#)) {
       _ = try await $0.audit(limit: limit, before: before)
     }

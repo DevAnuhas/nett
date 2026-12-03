@@ -44,7 +44,7 @@ extension MockState {
 
   func categoryRef(_ id: String) throws(APIError) -> NamedRef {
     guard let category = categories.first(where: { $0.id == id }) else { throw .notFound("No category \(id).") }
-    return category
+    return category.ref
   }
 
   // MARK: - Lines and balances
@@ -90,6 +90,26 @@ extension MockState {
       left -= 1
     }
     return total < 0 ? parts.map { -$0 } : parts
+  }
+
+  /// What the server allows: `SPENDABLE_KINDS` (accounts.ts; credit cards never count toward Safe to
+  /// spend), `MUST_BE_SETTLED` (archiving), and the place name limit.
+  static let spendableKinds: Set<AccountKind> = [.bank, .cash, .wallet]
+  static let mustBeSettled: Set<AccountKind> = [.bank, .creditCard, .cash, .wallet, .investment, .person]
+  static let maxPlaceName = 80
+  static let notSpendable = "Only bank accounts, cash and wallets count toward Safe to spend."
+
+  /// A person's balance moves by a ledger line on them (+ they owe me).
+  mutating func adjustPerson(_ personId: String, by minor: Int64, currency: String, on date: String? = nil) {
+    guard let index = people.firstIndex(where: { $0.personId == personId }) else { return }
+    var balances = people[index].balances
+    if let money = balances.firstIndex(where: { $0.currency == currency }) {
+      balances[money].minor += minor
+    } else {
+      balances.append(Money(minor: minor, currency: currency))
+    }
+    people[index].balances = balances.filter { $0.minor != 0 }
+    if let date { people[index].lastActivity = date }
   }
 
   mutating func adjustBalance(_ accountId: String, by minor: Int64, currency: String) {
@@ -186,8 +206,12 @@ extension MockState {
     return (rule, otherIds)
   }
 
-  /// The effect of a non-classifying option.
-  mutating func apply(_ action: OptionAction, to question: MockQuestion, countedMinor: Int64?) throws(APIError) {
+  /// The effect of a non-classifying option. Returns a transaction it posted (a cash count's gap),
+  /// which the answer reports when the question had none, as the server does.
+  @discardableResult
+  mutating func apply(_ action: OptionAction, to question: MockQuestion, countedMinor: Int64?) throws(APIError)
+    -> String?
+  {
     let index = transactions.firstIndex { $0.id == question.card.transaction?.id }
     switch action {
     case .classify(let classification):
@@ -234,12 +258,13 @@ extension MockState {
       savingsStatus = .skipped
     case .cashCount:
       guard let countedMinor else { throw .invalidInput("Say how much cash you counted.") }
-      _ = try recordCashCount(RecordCashCountInput(countedMinor: countedMinor))
+      return try recordCashCount(RecordCashCountInput(countedMinor: countedMinor)).transactionId
     case .somethingElse:
       throw .invalidInput("Choose a category, person or transfer for \u{201C}Something else\u{201D}.")
     case .unknown:
       throw .invalidInput("This app version can't apply that answer.")
     }
+    return nil
   }
 
   /// Moves the transaction's money line to `account` (a routed card text).
@@ -263,6 +288,10 @@ extension MockState {
     transactions[index].voidReason = reason
     let place = transactions[index].lines[0]
     adjustBalance(place.accountId, by: -place.amount.minor, currency: place.amount.currency)
+    // What a person owed or was owed on it goes back too.
+    for line in transactions[index].lines where line.accountKind == .person {
+      adjustPerson(line.accountId, by: -line.amount.minor, currency: line.amount.currency)
+    }
     let id = transactions[index].id
     resolve(questions.filter { $0.card.transaction?.id == id }.map(\.card.id))
     refreshPendingCounts()

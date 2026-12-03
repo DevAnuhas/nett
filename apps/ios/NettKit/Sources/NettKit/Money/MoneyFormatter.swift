@@ -1,3 +1,5 @@
+import Foundation
+
 /// Formats `Money` exactly like core's `formatMoney` / `formatMoneyWhole`
 /// (packages/core/src/money.ts): proven by the vectors `apps/ios/scripts/export-money-vectors.ts`
 /// exports from the real functions. Integer maths only; no locale (the web shows `Rs 1,250.00`
@@ -93,6 +95,65 @@ public enum MoneyFormatter {
     if sign == .never || money.minor == 0 { return words }
     if money.minor < 0 { return "minus " + words }
     return sign == .always ? "plus " + words : words
+  }
+
+  /// `text` with every amount this formatter wrote (`Rs 850.00`, `−Rs 1,250`, `+$3.50`,
+  /// `USD 3.50`) replaced by its words, for VoiceOver: "Add Rs 850.00 spend" → "Add 850 rupees
+  /// spend". Wording builders put amounts into sentences; this makes each sentence speak them as
+  /// `MoneyText` does. Anything that is not exactly such an amount (a wrong number of decimals, an
+  /// unknown code) is left as it is.
+  public static func speakingAmounts(in text: String) -> String {
+    guard !text.isEmpty else { return text }
+    let range = NSRange(text.startIndex..., in: text)
+    var result = ""
+    var cursor = text.startIndex
+    for match in amountPattern.matches(in: text, range: range) {
+      guard let whole = Range(match.range, in: text), let money = amount(match, in: text) else { continue }
+      result += text[cursor..<whole.lowerBound]
+      result += spokenDescription(money.money, sign: money.plus ? .always : .auto)
+      cursor = whole.upperBound
+    }
+    result += text[cursor...]
+    return result
+  }
+
+  /// Prefix → currency, for reading amounts back (the reverse of `symbols`, plus known codes).
+  private static let prefixCurrencies: [String: String] = {
+    var map: [String: String] = [:]
+    for (code, symbol) in symbols { map[symbol] = code }
+    for code in exponents.keys where map["\(code) "] == nil { map["\(code) "] = code }
+    return map
+  }()
+
+  /// An optional sign, a known prefix (longest first, so `A$` wins over `$`), grouped digits and
+  /// optional decimals.
+  private static let amountPattern: NSRegularExpression = {
+    let prefixes = prefixCurrencies.keys.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern(for:))
+    let pattern =
+      "(?<![\\p{L}\\p{N}])([\(minus)+-]?)(\(prefixes.joined(separator: "|")))(\\d{1,3}(?:,\\d{3})*|\\d+)(?:\\.(\\d+))?(?![\\d.,]\\d)"
+    // Built from fixed strings only, so it always compiles (a test reads amounts through it).
+    return try! NSRegularExpression(pattern: pattern)
+  }()
+
+  private static func amount(_ match: NSTextCheckingResult, in text: String) -> (money: Money, plus: Bool)? {
+    func group(_ index: Int) -> String? {
+      Range(match.range(at: index), in: text).map { String(text[$0]) }
+    }
+    guard let prefix = group(2), let currency = prefixCurrencies[prefix], let integerText = group(3) else {
+      return nil
+    }
+    let exp = exponent(currency)
+    let fraction = group(4) ?? ""
+    guard fraction.isEmpty || fraction.count == exp,
+      let integer = UInt64(integerText.replacingOccurrences(of: ",", with: "")),
+      let fractionValue = fraction.isEmpty ? 0 : UInt64(fraction)
+    else { return nil }
+    let (scaled, overflow) = integer.multipliedReportingOverflow(by: power(10, exp))
+    let (magnitude, overflowSum) = scaled.addingReportingOverflow(fractionValue)
+    guard !overflow, !overflowSum, magnitude <= UInt64(Int64.max) else { return nil }
+    let sign = group(1) ?? ""
+    let negative = sign == minus || sign == "-"
+    return (Money(minor: negative ? -Int64(magnitude) : Int64(magnitude), currency: currency), sign == "+")
   }
 
   // MARK: - Internals

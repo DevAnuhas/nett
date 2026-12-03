@@ -55,10 +55,10 @@ apps/ios/
     App/                         NettApp, RootView, AppModel, app lock, deep links
     Features/<Feature>/          SwiftUI screens (Home, Questions, Timeline, Accounts, Add, People,
                                  Plan, Rules, Settings, SignIn, Capture)
-    Components/                  MoneyText, UndoSnackbar, FreshnessLabel, InstitutionLogo, ...
+    Components/                  UndoSnackbar, AmountKeypad, InstitutionLogo, ...
     Intents/                     SaveToNettIntent, TestSaveToNettIntent, AppShortcuts
     Resources/                   Assets.xcassets (AppIcon, Institutions/)
-  Shared/                        sources compiled into the app AND the widget extension (CountCashIntent, deep-link URLs)
+  Shared/                        sources compiled into the app AND the widget extension (Palette, MoneyText, CountCashIntent)
   NettWidgets/                   widget extension (Safe to spend: Home + Lock Screen; Count cash button)
   NettShare/                     share extension (CSV/XLSX statements -> import result)
   NettKit/                       Swift package: all logic, `swift test` on macOS (no simulator)
@@ -138,19 +138,29 @@ Safari does not reliably open a universal link, so the app has two modes (`NettE
   when `{{ .RedirectTo }}` is that URL; the universal link opens the app (not Safari) and the app
   calls `POST /verify`. SETUP.md carries the exact template.
 
-The app handles both URL shapes whatever the mode. Email codes stay off, as on the web (D-046).
+Any app can open a `nett://` URL or the universal link, so the app completes a link only when this
+iPhone asked for it (security review, 4 Dec): only the configured mode's shape (the other is refused);
+only with a link pending on this iPhone (`PendingPKCEStore`: the address, the time and in `pkce` mode
+the verifier; 15 minutes, used once, cleared by sign-out); only when the session it gives is for that
+address (otherwise that session is logged out at once and the link refused with "Open the link on
+the iPhone that asked for it"); never while someone is signed in (switching accounts goes through
+Sign out; a link that arrives then is dropped); and never while the app lock is up (it waits for the
+unlock). Email codes stay off, as on the web (D-046).
 
 ### 3.3 Session storage
 
 - Session = `{ accessToken, refreshToken, expiresAt (unix s), userId, email }`, JSON in the Keychain:
   service `com.arnoandco.nett.session`, account `supabase`, access group above,
   `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (never synced, never restored to another
-  phone). The share extension and widgets read it through the shared access group.
+  phone). The share extension reads it through the shared access group; the widgets have no Keychain
+  group at all (they read the App Group snapshot, I-008).
 - `SessionManager` (actor) hands out a valid access token: refreshes when < 60 s remain, one refresh
   in flight at a time, and signs out locally when the refresh token is rejected (400/401).
 - **Sign out** (Settings, `.confirmationDialog`, destructive): revokes this phone's device token
-  (`DELETE /v1/devices/:id`, so texts stop flowing), calls `/logout?scope=local`, deletes both
-  Keychain items and the App Group snapshot, reloads widgets.
+  (`DELETE /v1/devices/:id`, so texts stop flowing), removes the push token (kept and retried at the
+  next launch or registration when the server cannot be reached; the app also unregisters from APNs,
+  so the old token stops working), calls `/logout?scope=local`, deletes the Keychain items (session,
+  device, a pending email link) and the App Group snapshot, reloads widgets.
 - **App lock** (Settings, off by default): Face ID / Touch ID / passcode through
   `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` when the app returns after 60 s or more in the
   background, and at launch. A privacy cover hides content in the app switcher whenever lock is on.
@@ -327,7 +337,10 @@ tests read them from the repo at test time (path relative to `#filePath`), so th
   `{ text, sender, received_at }` with the device token; `received_at` = now in ISO 8601 with offset.
   Responses: 202 accepted / 200 duplicate / 202 dropped / 202 test -> success; 401 -> "This iPhone is
   no longer connected. Open nett to reconnect."; 429 -> "Too many texts at once, try later". The
-  intent never shows ledger data (the device token is write-only).
+  intent never shows ledger data (the device token is write-only). It keeps the default
+  authentication policy because the automation must run in the background, so Siri can run it on a
+  locked iPhone too: anyone holding the phone could send a text-shaped string. That is accepted:
+  the server's routing (D-048) still refuses anything that is not a bank alert, and nothing comes back.
 - **Test it** (Settings -> Text capture, and the onboarding): runs the same intent code path with
   `SHORTCUT_TEST_ALERT` (packages/core/src/parsers/shortcut.ts); the server answers `202 test`, marks the
   device heard and stores nothing. The screen then shows "Connected" with the time.
@@ -375,13 +388,14 @@ struct WidgetSnapshot: Codable, Sendable, Equatable {
   var provisional: Bool
   var openQuestions: Int      // groups + singles
   var cashLastCountedOn: String?
+  var hasBasis: Bool = true   // false: no cycle and no known balance ("Add an account in nett"); absent in older files = true
 }
 ```
 
 Widgets: **Safe to spend** (`systemSmall`, `systemMedium`, `accessoryRectangular`,
 `accessoryInline`, `accessoryCircular`), amount `.privacySensitive()` (redacted on a locked screen),
 "Updated <relative time>", stale state after 6 hours. **Count cash** is an interactive `Button(intent:
-CountCashIntent())` in `systemMedium`; `CountCashIntent` (in `apps/ios/Shared/`) opens the app on the
+CountCashIntent())` in `systemMedium`; amounts use the app's `MoneyText` (in `apps/ios/Shared/`) with `.privacySensitive()`; `CountCashIntent` (in `apps/ios/Shared/`) opens the app on the
 cash-count sheet (`openAppWhenRun = true`, sets the pending route). Widgets never call the network.
 
 ## 7. Share extension (statements)
@@ -451,7 +465,7 @@ public protocol NettAPI: Sendable {
   func createAgentToken(_ input: CreateAgentTokenInput) async throws -> CreatedSecret<AgentTokenView>
   func revokeAgentToken(id: String) async throws
   func revokeOAuthGrant(id: String) async throws
-  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView]
+  func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView]
   func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary
   func archiveAccount(id: String) async throws
   func addAlias(accountId: String, _ alias: AccountAliasInput) async throws
@@ -513,7 +527,7 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
   countdown. Errors in words (rate limits per D-046 wording).
 - **Home:** large title greeting; hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
   subline "Rs 18,400 left this cycle · 12 days" (whole rupees, D-039) or the provisional explanation;
-  over budget shows "Over by Rs …" in `.red` text (not a tinted surface). Sections: **Everyday**
+  over budget shows "Over by Rs …" in `Color.palette.danger` text (not a tinted surface). Sections: **Everyday**
   (bank, card, cash, wallet), **Savings & investments**, each row = logo, name, balance, freshness
   ("Verified to 28 Nov", "Counted 3 days ago", amber after 7 days, D-040); balance unknown shows
   movement with "SMS movement since …". **Questions** card stack (top group first, "File 12 as
@@ -527,7 +541,7 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
 - **Timeline:** `List` with sections by purchase day ("Today", "Yesterday", "Mon 1 Dec"), `.searchable`
   (merchant/description), toolbar `Menu` filters (account `Picker`, state: All/Estimated/Confirmed/
   Needs review, kind). Row: merchant/description, counterpart label, amount (money out "−Rs 850.00" in primary
-  text, never red; money in "+Rs …" in `.green`), state glyph (estimated = `clock.badge.questionmark`). Infinite scroll by cursor. Tap -> detail sheet (`.presentationDetents([.medium, .large])`):
+  text, never red; money in "+Rs …" in `Color.palette.moneyIn`), state glyph (estimated = `clock.badge.questionmark`). Infinite scroll by cursor. Tap -> detail sheet (`.presentationDetents([.medium, .large])`):
   header amount, state with plain explanation, evidence cards (SMS text in a message bubble, statement
   row as a key-value table, receipt photo `AsyncImage` from the signed URL), ledger lines table (place,
   amount, cleared state), links, rule ("Filed by rule … · Undo"), "Change category" (edit).

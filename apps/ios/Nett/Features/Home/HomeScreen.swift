@@ -74,8 +74,7 @@ private struct HomeList: View {
   }
 
   /// Sample content under a placeholder while the first read runs (synthetic data, never shown).
-  private static let placeholder = HomeContent(
-    home: SampleData.home, holdings: SampleData.planScreen.holdings, now: SampleData.now)
+  private static let placeholder = HomeContent(home: SampleData.home, now: SampleData.now)
 
   @ViewBuilder private func sections(_ content: HomeContent) -> some View {
     hero(content)
@@ -145,12 +144,14 @@ private struct HomeList: View {
           .accessibilityAddTraits(.isHeader)
           if let overBy {
             Text(HeroText.overBy(overBy))
+              .speakingAmounts(of: HeroText.overBy(overBy))
               .font(.subheadline.weight(.medium))
               .monospacedDigit()
-              .foregroundStyle(.red)
+              .foregroundStyle(Color.palette.danger)
           }
           HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(subline.facts)
+              .speakingAmounts(of: subline.facts)
               .font(.subheadline)
               .monospacedDigit()
               .foregroundStyle(Color.palette.textMuted)
@@ -167,6 +168,7 @@ private struct HomeList: View {
           }
           if showsHeroDetail {
             Text(subline.detail).font(.footnote).foregroundStyle(Color.palette.textMuted)
+              .speakingAmounts(of: subline.detail)
           }
         }
       }
@@ -297,7 +299,8 @@ private struct HomeList: View {
       }
       ForEach(cycle.rows) { row in
         Button {
-          router.open(.spending)
+          // A category row opens its payments; anything else (none here today) the Spending screen.
+          router.open(.timelineFiltered(TimelineScope(.category, id: row.id, name: row.label)))
         } label: {
           HomeLinkLabel { CycleRowView(row: row) }
         }

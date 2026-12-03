@@ -66,16 +66,28 @@ struct ContractFixture: Sendable {
   }
 
   /// `<kind>` or `<kind:name>` (lower case, digits, dashes), as fixtures/README.md lists them.
+  /// Two stand for something other than an id: `<audit:…>` is an audit entry's number (`before`
+  /// is a number), and `<oversized>` is 65,537 characters (one over the 64 KB body limit).
   static func substitutingPlaceholders(in text: String) -> (String, [String: String]) {
     let placeholder = /<[a-z][a-z-]*(?::[a-z0-9-]+)?>/
     var ids: [String: String] = [:]
     for match in text.matches(of: placeholder) {
       let key = String(match.output)
-      if ids[key] == nil { ids[key] = syntheticID(ids.count + 1) }
+      guard ids[key] == nil else { continue }
+      if key.hasPrefix("<audit:") {
+        ids[key] = String(9_000 + ids.count + 1)
+      } else if key == "<oversized>" {
+        ids[key] = String(repeating: "x", count: oversizedLength)
+      } else {
+        ids[key] = syntheticID(ids.count + 1)
+      }
     }
     let replaced = text.replacing(placeholder) { match in ids[String(match.output)] ?? "" }
     return (replaced, ids)
   }
+
+  /// `<oversized>`'s length: one character over the server's 64 KB JSON body limit.
+  static let oversizedLength = 65_537
 
   /// `00000000-0000-4000-8000-000000000007`: a valid v4-shaped UUID that names nothing real.
   static func syntheticID(_ n: Int) -> String {

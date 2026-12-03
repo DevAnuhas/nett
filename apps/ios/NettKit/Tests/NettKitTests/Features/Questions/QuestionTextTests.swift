@@ -178,6 +178,20 @@ struct QuestionChoicesTests {
     #expect(QuestionChoices.swipeAnswer(card([other], best: "other")) == nil)
   }
 
+  @Test("a full swipe answers only when the answer has an Undo (a rule); otherwise the button must be tapped")
+  func fullSwipe() {
+    #expect(QuestionChoices.allowsFullSwipe(card([groceries, ama, other])))
+    let savings = QuestionOption(
+      id: "a", label: "Move Rs 50,000.00 to savings", action: .confirmSavings(amountMinor: 5_000_000), rulable: false)
+    #expect(QuestionChoices.swipeAnswer(card([savings])) == savings, "still offered as a swipe button")
+    #expect(!QuestionChoices.allowsFullSwipe(card([savings])))
+    let fee = QuestionOption(id: "a", label: "Yes, Rs 25.00 was a fee", action: .feeSplit(feeMinor: 2_500), rulable: false)
+    #expect(!QuestionChoices.allowsFullSwipe(card([fee])))
+    #expect(!QuestionChoices.allowsFullSwipe(card([keep])))
+    let count = QuestionOption(id: "a", label: "Count my cash", action: .cashCount, rulable: false)
+    #expect(!QuestionChoices.allowsFullSwipe(card([count])))
+  }
+
   @Test("voids need a confirmation; counts need the amount")
   func kinds() {
     #expect(QuestionChoices.isDestructive(.void(reason: "x")))
@@ -220,8 +234,8 @@ struct QuestionChoicesTests {
         AccountSummary(
           id: "a5", kind: .cash, name: "Cash", currency: "LKR", systemRole: .cashWallet, isSpendable: true, balances: []),
       ],
-      categories: [NamedRef(id: "c2", name: "Rent"), NamedRef(id: "c1", name: "Éating out")],
-      incomeSources: [NamedRef(id: "i1", name: "Salary")], people: [NamedRef(id: "p1", name: "Ama")])
+      categories: [NamedPlace(id: "c2", name: "Rent"), NamedPlace(id: "c1", name: "Éating out")],
+      incomeSources: [NamedPlace(id: "i1", name: "Salary")], people: [NamedPlace(id: "p1", name: "Ama")])
     let data = PickerData(view)
     #expect(data.accounts.map(\.id) == ["a2", "a5", "a1"])
     #expect(data.categories.map(\.name) == ["Éating out", "Rent"])

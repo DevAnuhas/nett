@@ -505,12 +505,6 @@ public enum MoneyDirection: String, Codable, Hashable, Sendable, CaseIterable {
   case `in`
 }
 
-/// `AddTransactionInput.source` (the app API forces `manual`).
-public enum EntrySource: String, Codable, Hashable, Sendable, CaseIterable {
-  case manual
-  case agent
-}
-
 /// `SettlePersonInput.direction`.
 public enum SettleDirection: String, Codable, Hashable, Sendable, CaseIterable {
   case theyPaidMe = "they_paid_me"
