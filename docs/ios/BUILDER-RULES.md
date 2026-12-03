@@ -12,8 +12,13 @@ from the owner; they are not suggestions.
 - **No dependencies:** no Swift packages, no Homebrew installs. Apple frameworks only.
 - **No deploys, pushes, PRs or merges** by builders. Commit on your branch; the orchestrator
   integrates.
-- **Commits:** one per completed task, direct messages ("Add the Questions screen"), no AI
-  attribution or Co-Authored-By lines.
+- **Commits:** one per completed task, `type(scope): subject` messages (`feat(ios): add the Questions
+  screen`, `test(nettkit): …`, `fix(app-api): …`, `docs(ios): …`), no AI attribution or
+  Co-Authored-By lines. The repo is squash-merge only.
+- **History freeze:** if the orchestrator relays a push/merge freeze for the history rewrite, commit
+  your work at once (a checkpoint commit is fine), report your branch and HEAD SHA, and do not
+  commit again until told; afterwards you continue on the rewritten branch the orchestrator gives
+  you. Never rewrite history yourself, never reset a dirty checkout.
 - **Data:** synthetic only (merchants, names, numbers in the style of `docs/bank-formats.md`); OTPs
   only as `000000`. Never log tokens, sessions, emails or SMS text.
 
