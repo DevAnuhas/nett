@@ -42,11 +42,8 @@ public final class PlanModel {
   /// Own money places for "Move from / to", by name.
   public var moneyPlaces: [AccountSummary] { PersonModel.settlePlaces(lists.accounts) }
 
-  /// Categories a cap or a shared bill can use, by name. (`AccountsView.categories` carries no
-  /// system role, so the web's "not an answer" filter can't be applied here.)
-  public var categories: [NamedRef] {
-    lists.categories.map(\.ref).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-  }
+  /// Categories a cap or a shared bill can use, by name (`PickerLists`: never "Uncategorised").
+  public var categories: [NamedRef] { PickerLists(lists).categories }
 
   /// Categories without a cap yet, for "Add cap".
   public var uncappedCategories: [NamedRef] {
@@ -54,9 +51,7 @@ public final class PlanModel {
     return categories.filter { !capped.contains($0.id) }
   }
 
-  public var people: [NamedRef] {
-    lists.people.map(\.ref).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-  }
+  public var people: [NamedRef] { PickerLists(lists).people }
 
   /// Every id → name the plan's sentences need (places and people).
   public var names: [String: String] {

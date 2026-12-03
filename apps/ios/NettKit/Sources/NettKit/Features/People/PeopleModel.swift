@@ -241,9 +241,7 @@ public final class PersonModel {
 
   /// Money places a settlement can move through, by name (web picker `MONEY_KINDS`).
   public static func settlePlaces(_ accounts: [AccountSummary]) -> [AccountSummary] {
-    let kinds: Set<AccountKind> = [.bank, .creditCard, .cash, .wallet, .investment]
-    return accounts.filter { kinds.contains($0.kind) && !$0.archived }
-      .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    PickerLists.moneyPlaces(accounts)
   }
 
   /// Places in `currency` (a line on a money place must be in its currency).

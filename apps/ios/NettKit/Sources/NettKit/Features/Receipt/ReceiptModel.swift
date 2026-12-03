@@ -85,7 +85,7 @@ public final class ReceiptModel {
         if let zone = TimeZone(identifier: profile.timeZone) { timeZone = zone }
         if total.isEmpty { total = AmountInput(currency: profile.baseCurrency) }
       }
-      categories = accounts.categories.map(\.ref)
+      categories = PickerLists(accounts).categories
       places = accounts.accounts.filter { Self.payingKinds.contains($0.kind) && !$0.archived }
       date = today
       phase = .ready

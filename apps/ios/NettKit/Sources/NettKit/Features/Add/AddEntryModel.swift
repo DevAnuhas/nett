@@ -97,10 +97,10 @@ public final class AddEntryModel {
         if let zone = TimeZone(identifier: profile.timeZone) { timeZone = zone }
       }
       let projects = (await plan)?.plan.projects.filter { $0.status == .active }.map { NamedRef(id: $0.id, name: $0.name) }
+      let lists = PickerLists(accounts)
       options = Options(
         places: accounts.accounts.filter { Self.placeKinds(for: direction).contains($0.kind) && !$0.archived },
-        categories: accounts.categories.map(\.ref), incomeSources: accounts.incomeSources.map(\.ref),
-        people: accounts.people.map(\.ref),
+        categories: lists.categories, incomeSources: lists.incomeSources, people: lists.people,
         projects: projects ?? [])
       date = today
       if accountId == nil, direction == .out {

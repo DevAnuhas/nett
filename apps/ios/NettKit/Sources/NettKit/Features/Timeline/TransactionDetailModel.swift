@@ -81,7 +81,7 @@ public final class TransactionDetailModel {
       if let zone = await profile.flatMap({ TimeZone(identifier: $0.timeZone) }) { timeZone = zone }
       if let accounts = await accounts {
         ownPlaces = accounts.accounts.map(\.name)
-        categories = accounts.categories.map(\.ref)
+        categories = PickerLists(accounts).categories
       }
       self.detail = detail
       phase = .loaded
