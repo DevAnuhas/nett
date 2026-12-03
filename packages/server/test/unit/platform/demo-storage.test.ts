@@ -1,83 +1,25 @@
 /**
  * Removing an owner's stored files (Start over, the demo reset, the reset script) against a fake
- * Storage REST API that answers like the real one: at most 1000 entries per list call, at most 1000
- * paths per delete. An owner with more files must still lose every one of them, and no one else's.
+ * Storage REST API that answers as storage-api does (test/support/fake-storage.ts): listings in
+ * pages, folders matched in any case, deletes by exact name. An owner with more files than one
+ * page must still lose every one of them, and no one else's.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { countOwnerObjects, removeOwnerObjects } from '../../../src/platform/demo-storage.ts';
-import type { StorageConfig } from '../../../src/platform/demo-storage.ts';
+import { fakeStorage, STORAGE_CONFIG as CONFIG } from '../../support/fake-storage.ts';
 
 const OWNER = '6b1f0c2e-0000-4000-8000-000000000001';
 const OTHER = '6b1f0c2e-0000-4000-8000-000000000002';
-const MAX = 1000;
-const CONFIG: StorageConfig = { url: 'http://storage.test/', secretKey: 'synthetic-secret' };
 
-interface FakeStorage {
-  objects: Set<string>;
-  deletes: number[];
-}
+/** Files that are not the owner's: another owner's, and a folder whose name only starts with the owner id. */
+const NOT_OWNERS = [`${OTHER}/statements/2026/00000.csv`, `${OWNER}x/receipts/0.jpg`];
 
-const json = (body: unknown, status = 200): Response => Response.json(body, { status });
-
-const field = (body: unknown, key: string): unknown =>
-  typeof body === 'object' && body !== null ? Reflect.get(body, key) : undefined;
-
-/** The names directly under `prefix`, sorted as Storage sorts them: files with an id, folders with a null id. */
-function entriesUnder(objects: ReadonlySet<string>, prefix: string): { name: string; id: string | null }[] {
-  const names = new Map<string, boolean>();
-  for (const path of objects) {
-    if (!path.startsWith(prefix)) continue;
-    const rest = path.slice(prefix.length);
-    const slash = rest.indexOf('/');
-    if (slash === -1) names.set(rest, true);
-    else names.set(rest.slice(0, slash), false);
-  }
-  return [...names.keys()]
-    .toSorted((a, b) => (a < b ? -1 : 1))
-    .map((name) => ({ name, id: names.get(name) === true ? `id-${name}` : null }));
-}
-
-interface Faults {
-  /** The delete call (1 = the first) that fails with a 500. */
-  failDelete?: number;
-  /** A broken listing: every page is full, whatever the offset. */
-  endless?: boolean;
-}
-
-/** Installs an in-memory `originals` bucket as the global fetch. */
-function fakeStorage(paths: readonly string[], faults?: Faults): FakeStorage {
-  const store: FakeStorage = { objects: new Set(paths), deletes: [] };
-  let deleteCalls = 0;
-  vi.stubGlobal('fetch', async (input: string, init?: RequestInit): Promise<Response> => {
-    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
-    if (input === 'http://storage.test/storage/v1/object/list/originals' && init?.method === 'POST') {
-      const limit = Math.min(Number(field(body, 'limit') ?? 100), MAX);
-      const offset = Number(field(body, 'offset') ?? 0);
-      const entries = entriesUnder(store.objects, String(field(body, 'prefix')));
-      return json(faults?.endless === true ? entries.slice(0, limit) : entries.slice(offset, offset + limit));
-    }
-    if (input === 'http://storage.test/storage/v1/object/originals' && init?.method === 'DELETE') {
-      deleteCalls += 1;
-      const prefixes = field(body, 'prefixes');
-      if (!Array.isArray(prefixes) || prefixes.length === 0 || prefixes.length > MAX) {
-        return json({ error: 'prefixes must hold 1 to 1000 paths' }, 400);
-      }
-      if (deleteCalls === faults?.failDelete) return json({ error: 'unavailable' }, 500);
-      store.deletes.push(prefixes.length);
-      for (const p of prefixes) store.objects.delete(String(p));
-      return json([]);
-    }
-    return json({ error: 'not found' }, 404);
-  });
-  return store;
-}
-
-/** 2,500 statement files in one folder, three photos in another, and another owner's file. */
+/** 2,500 statement files in one folder, three photos in another, and files that are not the owner's. */
 function manyFiles(): string[] {
   return [
     ...Array.from({ length: 2500 }, (_, i) => `${OWNER}/statements/2026/${String(i).padStart(5, '0')}.csv`),
     ...Array.from({ length: 3 }, (_, i) => `${OWNER}/receipts/${String(i)}.jpg`),
-    `${OTHER}/statements/2026/00000.csv`,
+    ...NOT_OWNERS,
   ];
 }
 
@@ -96,7 +38,7 @@ describe('owner files in storage', () => {
     const removed = await removeOwnerObjects(CONFIG, OWNER);
     expect({ removed, left: [...store.objects], deletes: store.deletes }).toStrictEqual({
       removed: 2503,
-      left: [`${OTHER}/statements/2026/00000.csv`],
+      left: NOT_OWNERS,
       deletes: [1000, 1000, 503],
     });
   });
@@ -126,12 +68,25 @@ describe('owner files in storage', () => {
     await expect(removeOwnerObjects(CONFIG, OWNER)).rejects.toThrow('storage delete failed: 500');
     const afterFailure = store.objects.size;
     await expect(removeOwnerObjects(CONFIG, OWNER)).resolves.toBe(1503);
-    expect([afterFailure, [...store.objects]]).toStrictEqual([1504, [`${OTHER}/statements/2026/00000.csv`]]);
+    expect([afterFailure, [...store.objects]]).toStrictEqual([1505, NOT_OWNERS]);
   });
 
   it('refuses a user id that is not a uuid before calling storage', async () => {
     const store = fakeStorage(manyFiles());
     await expect(removeOwnerObjects(CONFIG, '../')).rejects.toThrow(RangeError);
+    await expect(countOwnerObjects(CONFIG, '../')).rejects.toThrow(RangeError);
     expect(store.deletes).toStrictEqual([]);
+  });
+
+  it('removes the owner’s files when the id comes in capitals (paths hold it in lower case)', async () => {
+    // Storage lists a folder in any case but deletes exact names: capitals would list every file
+    // and delete none of them.
+    const store = fakeStorage(manyFiles());
+    const id = OWNER.toUpperCase();
+    expect({
+      counted: await countOwnerObjects(CONFIG, id),
+      removed: await removeOwnerObjects(CONFIG, id),
+      left: [...store.objects],
+    }).toStrictEqual({ counted: 2503, removed: 2503, left: NOT_OWNERS });
   });
 });

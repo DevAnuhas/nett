@@ -71,6 +71,16 @@ async function list(config: StorageConfig, prefix: string): Promise<ListedObject
   throw new Error(`storage list: more than ${MAX_PAGES} pages under one folder`);
 }
 
+/**
+ * The owner's folder, `<userId>/`. Paths hold the id in lower case (Postgres's text form of a uuid,
+ * as `ctx.userId` carries it). Storage lists a folder in any case but deletes exact names, so an id
+ * in capitals would list every file and delete none: it is lowered first.
+ */
+function ownerFolder(userId: string, caller: string): string {
+  if (!isUuid(userId)) throw new RangeError(`${caller}: invalid user id`);
+  return `${userId.toLowerCase()}/`;
+}
+
 /** Every object path under `<userId>/`, depth first (folders have a null id). */
 async function walk(config: StorageConfig, prefix: string, depth = 0): Promise<string[]> {
   if (depth > 6) return [];
@@ -85,8 +95,7 @@ async function walk(config: StorageConfig, prefix: string, depth = 0): Promise<s
 
 /** How many objects are stored under `<userId>/` (a dry run's count; no names leave this module). */
 export async function countOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
-  if (!isUuid(userId)) throw new RangeError('countOwnerObjects: invalid user id');
-  const paths = await walk(config, `${userId}/`);
+  const paths = await walk(config, ownerFolder(userId, 'countOwnerObjects'));
   return paths.length;
 }
 
@@ -96,8 +105,7 @@ export async function countOwnerObjects(config: StorageConfig, userId: string): 
  * removes the rest.
  */
 export async function removeOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
-  if (!isUuid(userId)) throw new RangeError('removeOwnerObjects: invalid user id');
-  const paths = await walk(config, `${userId}/`);
+  const paths = await walk(config, ownerFolder(userId, 'removeOwnerObjects'));
   for (let start = 0; start < paths.length; start += PAGE) {
     // oxlint-disable-next-line no-await-in-loop -- one delete at a time keeps the load on Storage flat
     const res = await fetch(bucketUrl(config, 'objects'), {
