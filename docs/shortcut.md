@@ -92,15 +92,21 @@ The current file's signing certificate expires on 22 Dec 2027. It is issued thro
 
 ## Verified on a Mac, and what still needs an iPhone
 
-Checked on macOS 27.2 (3 Dec 2026) with a local build (`--out`, ingest URL `http://127.0.0.1:54329/ingest`). That endpoint ran the same `createIngestHandler` the edge function wraps, on a test database:
+Checked on macOS 27.2 (3 Dec 2026) with local builds (`--out`, ingest URL `http://127.0.0.1:54329/ingest`), run by identifier (`shortcuts run <id>`). That endpoint ran the same `createIngestHandler` the edge function wraps, on a test database:
 
-- **Signing and import.** The signed file imported into Shortcuts. The import question wrote the pasted token into the Text action the `Authorization` header reads.
-- **Filtering.** `shortcuts run` on four samples sent exactly two requests, for a ComBank purchase and a Sampath debit. An OTP and a personal message sent nothing: no request, no audit row, no original.
+- **Signing and import.** The signed file imported into Shortcuts. The import question wrote the pasted token into the Text action the `Authorization` header reads; the server confirmed the request carried exactly the test device's token. Paste the token straight after copying it: once, another token on the clipboard was pasted and every request got 401.
+- **Filtering (v3).** On eight samples, exactly three requests left the phone: a ComBank purchase, a Sampath debit (with its "Do not Share OTP" footer) and the `NETT-TEST` alert. Five sent nothing, so there was no request, no audit row and no original for any of them:
+  - `000000 is the OTP for LKR 5,000.00 txn from your card ending 1234`
+  - `OTP for your purchase … card ending 1234 : 000000`
+  - the same kind of OTP with a zero-width space inside "OTP"
+  - a personal message
+  - `I took 5000 from your card ending 1234 lol`
+- **Proof.** `scripts/shortcut/verify-signed.ts` verified each local build's AEA signature, and its payload differed from the committed plist only in the ingest URL and the client version.
 - **Request shape.**
   - `POST` with `Content-Type: application/json`
   - `Authorization: Bearer <41-character token>`
   - body `{ text, sender, received_at }`, with `received_at` like `2026-12-03T17:10:15+05:30` and `sender: ""` for text or file input
-- **Ingest.** Both alerts were stored under `COMBANK` and `SAMPATHTXN` (routed by content, D-048) and became estimated purchases on the right places. The same alerts sent again were `duplicate`.
+- **Ingest.** Both alerts were stored under `COMBANK` and `SAMPATHTXN` (sender empty, routed by content, D-048) and became estimated purchases on the right places. The audit shows two `ingest.sms` accepted and the `ingest.test` rows. (Earlier v2 runs: the same alerts sent again were `duplicate`.)
 - **Test alert.** `shortcuts run` with the test alert, and the `shortcuts://run-shortcut?name=nett&input=text&text=…` link itself, both answered `202 test`. The device was marked heard, `ingest.test` was audited, and nothing was stored.
 - **ICU.** `scripts/shortcut/check-icu.ts` found ICU and JavaScript identical on every pattern and text.
 
