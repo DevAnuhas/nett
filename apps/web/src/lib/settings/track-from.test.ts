@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthDays, monthLabel, shiftMonth } from './track-from';
+import { monthDays, monthLabel, shiftMonth, trackFromLine } from './track-from';
 
 describe('monthDays (the picker grid, Monday first)', () => {
   it('pads to the Monday before the 1st and lists every day of the month', () => {
@@ -35,5 +35,17 @@ describe('shiftMonth and monthLabel', () => {
 
   it('names a month for the picker heading', () => {
     expect(monthLabel('2026-11')).toBe('November 2026');
+  });
+});
+
+describe('trackFromLine', () => {
+  it("says the day nett starts counting from (the owner's words)", () => {
+    expect(trackFromLine('2026-11-01', '2026-12-04')).toBe('nett starts counting from 1 Nov');
+  });
+
+  it('says plainly that everything counts when no day was chosen (existing owners, the demo)', () => {
+    expect(trackFromLine(null, '2026-12-04')).toBe(
+      "nett counts everything you've added. Pick a day to start counting from.",
+    );
   });
 });

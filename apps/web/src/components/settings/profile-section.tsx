@@ -9,7 +9,11 @@ export function ProfileSection({ profile, today }: { profile: ProfileView; today
     <section id="profile" aria-labelledby="profile-title" className="flex scroll-mt-6 flex-col gap-3">
       <SectionHeader id="profile-title" title="Profile" />
       <ProfileForm profile={profile} />
-      <TrackFromForm value={profile.trackFrom ?? workspace.trackFromDefault(today)} today={today} />
+      <TrackFromForm
+        trackFrom={profile.trackFrom}
+        suggested={workspace.trackFromDefault(today)}
+        today={today}
+      />
     </section>
   );
 }
