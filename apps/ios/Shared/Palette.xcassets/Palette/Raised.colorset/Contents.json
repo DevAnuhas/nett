@@ -2,13 +2,8 @@
   "colors": [
     {
       "color": {
-        "color-space": "srgb",
-        "components": {
-          "alpha": "1.000",
-          "blue": "0x00",
-          "green": "0x95",
-          "red": "0xFF"
-        }
+        "platform": "ios",
+        "reference": "tertiarySystemGroupedBackgroundColor"
       },
       "idiom": "universal"
     },
@@ -23,9 +18,9 @@
         "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "blue": "0x0A",
-          "green": "0x9F",
-          "red": "0xFF"
+          "blue": "0x19",
+          "green": "0x1D",
+          "red": "0x14"
         }
       },
       "idiom": "universal"

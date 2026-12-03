@@ -2,13 +2,8 @@
   "colors": [
     {
       "color": {
-        "color-space": "srgb",
-        "components": {
-          "alpha": "0.600",
-          "blue": "0x43",
-          "green": "0x3C",
-          "red": "0x3C"
-        }
+        "platform": "ios",
+        "reference": "secondaryLabelColor"
       },
       "idiom": "universal"
     },
@@ -22,10 +17,10 @@
       "color": {
         "color-space": "srgb",
         "components": {
-          "alpha": "0.600",
-          "blue": "0xF5",
-          "green": "0xEB",
-          "red": "0xEB"
+          "alpha": "1.000",
+          "blue": "0xAE",
+          "green": "0xB6",
+          "red": "0xA9"
         }
       },
       "idiom": "universal"

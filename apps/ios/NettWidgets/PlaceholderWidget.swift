@@ -33,9 +33,9 @@ struct PlaceholderWidgetView: View {
         .font(.headline)
       Text("v\(NettKit.storageVersion)")
         .font(.caption)
-        .foregroundStyle(Color.palette.textSecondary)
+        .foregroundStyle(Color.palette.textMuted)
     }
-    .containerBackground(Color.palette.background, for: .widget)
+    .containerBackground(Color.palette.page, for: .widget)
   }
 }
 

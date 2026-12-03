@@ -88,12 +88,26 @@ Public by design (the web bundle has it) but kept out of git until the owner con
 
 ## Colours
 
-`Shared/Palette.xcassets` holds `AccentColor` (light `#1F8A4C`, dark `#86E3A8`) and a `Palette/`
-folder of semantic roles, each with an "any" and a "dark" value: `Background`, `GroupedBackground`,
-`Surface`, `SurfaceRaised`, `Separator`, `TextPrimary`, `TextSecondary`, `Positive`, `Warning`,
-`Negative`. **All values are placeholders** (light = the system defaults; dark = a greenish near-black
-harmonised with the mint). Code uses `Color.palette.<role>` (`Shared/Palette.swift`); where there is no
-role, use the system's semantic colours. To restyle the app, edit the colour sets, never the code.
+The **"Deep forest"** palette is the owner's choice (4 Dec 2026). `Shared/Palette.xcassets` holds
+`AccentColor` (the app tint: dark `#86E3A8`, light `#1F8A4C`, the light value still a placeholder)
+and a `Palette/` folder of roles:
+
+| Role (`Color.palette.…`) | Dark      | Light (live iOS system colour)     |
+| ------------------------ | --------- | ---------------------------------- |
+| `page`                   | `#070C0A` | `systemGroupedBackground`          |
+| `card`                   | `#0E1512` | `secondarySystemGroupedBackground` |
+| `raised`                 | `#141D19` | `tertiarySystemGroupedBackground`  |
+| `border`                 | `#1E2923` | `separator`                        |
+| `textPrimary`            | `#E8EFEA` | `label`                            |
+| `textMuted`              | `#A9B6AE` | `secondaryLabel`                   |
+| `accent`                 | `#86E3A8` | `#1F8A4C` (placeholder)            |
+| `onAccent`               | `#06130C` | white                              |
+
+Code uses `Color.palette.<role>` (`Shared/Palette.swift`): dark values come from the colour sets, light
+values are the system colours resolved live (so Increase Contrast works). The sets' light appearances
+reference the same system colours, but the asset compiler bakes those to fixed values, so do not use
+Xcode's generated `Color.Palette.<role>`. No success/warning/danger roles yet: use the system
+`.green` / `.orange` / `.red` until the owner decides. To change dark mode, edit the colour sets.
 
 ## Scripts
 

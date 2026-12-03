@@ -9,7 +9,7 @@ struct PlaceholderRootView: View {
       Label("nett", systemImage: "equal.circle.fill")
     } description: {
       Text("The iPhone app is being built. Storage format v\(NettKit.storageVersion).")
-        .foregroundStyle(Color.palette.textSecondary)
+        .foregroundStyle(Color.palette.textMuted)
     }
   }
 }
