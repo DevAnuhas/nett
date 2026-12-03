@@ -126,7 +126,13 @@ export async function callTool(
     const output = await audited(
       sql,
       actor,
-      { action, readOnly: tool.scope === 'read', now: deps.now?.(), target: tool.target },
+      {
+        action,
+        readOnly: tool.scope === 'read',
+        now: deps.now?.(),
+        target: tool.target,
+        resultDetail: tool.detail,
+      },
       async (ctx) => prepared.run(ctx, deps.useCases ?? defaultUseCases),
     );
     return successResult(withLinks(output, deps.appUrl));

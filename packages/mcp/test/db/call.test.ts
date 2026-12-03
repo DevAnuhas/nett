@@ -1,7 +1,7 @@
 /**
  * The audited tool-call path against Postgres (ARCHITECTURE.md §8.3): one audit row per call with
  * its outcome, scope enforcement before anything runs, read tools in read-only transactions,
- * input validation, error mapping, and output shapes (formatted money) for all 18 tools.
+ * input validation, error mapping, and output shapes (formatted money) for all 19 tools.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NettError } from '@nett/server';
@@ -45,7 +45,7 @@ const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
   get_balances: ['accounts', 'categories', 'incomeSources', 'people'],
   list_transactions: ['items', 'nextCursor'],
   get_spending: ['from', 'to', 'currency', 'total', 'groups'],
-  get_review_queue: ['questions'],
+  get_review_queue: ['groups', 'singles', 'progress'],
   get_people_balances: ['people'],
   get_safe_to_spend: ['today', 'overBy', 'cycle', 'provisional', 'spendableBalance', 'explanation'],
   get_goals: ['goals'],
@@ -53,6 +53,7 @@ const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
   get_import_status: ['imports', 'accounts'],
   add_transaction: ['transaction'],
   resolve_question: ['questionId', 'transactionId', 'rule', 'autoResolvedQuestionIds'],
+  resolve_group: ['groupKey', 'rule', 'resolvedQuestionIds', 'transactionIds'],
   add_rule: ['rule'],
   undo_rule: ['ruleId', 'revertedTransactionIds'],
   import_statement: ['import'],
@@ -209,6 +210,56 @@ describe('callTool', () => {
     await expect(auditRows(user, agent.actor.id!)).resolves.toMatchObject([
       { action: 'mcp.add_transaction', outcome: 'ok', target_type: 'transaction', target_id: IDS.txn },
     ]);
+  });
+
+  it('answers a group: one call, the answer without saveAsRule, one audit row with the count', async () => {
+    const agent = principal(user, 'read_write');
+    const answerGroup = vi.fn<UseCases['review']['answerGroup']>(sampleUseCases().review.answerGroup);
+    const useCases = { ...sampleUseCases(), review: { ...sampleUseCases().review, answerGroup } };
+    const result = await callTool({ sql: testSql(), useCases }, agent, 'resolve_group', {
+      groupKey: 'm:debit:SAMPLE CAFE',
+      custom: { type: 'categorize', categoryId: IDS.category },
+    });
+    expect([result.isError, answerGroup.mock.calls.map((c) => c[1])]).toStrictEqual([
+      undefined,
+      [
+        {
+          groupKey: 'm:debit:SAMPLE CAFE',
+          answer: { custom: { type: 'categorize', categoryId: IDS.category } },
+        },
+      ],
+    ]);
+    await expect(auditRows(user, agent.actor.id!)).resolves.toMatchObject([
+      {
+        action: 'mcp.resolve_group',
+        outcome: 'ok',
+        target_type: 'rule',
+        target_id: IDS.rule,
+        detail: { count: 2 },
+      },
+    ]);
+  });
+
+  it('lists groups first in the review queue, totals formatted, with progress', async () => {
+    const agent = principal(user, 'read');
+    const result = await callTool(
+      { sql: testSql(), useCases: sampleUseCases() },
+      agent,
+      'get_review_queue',
+      {},
+    );
+    expect(result.structuredContent).toMatchObject({
+      groups: [
+        {
+          key: 'm:debit:SAMPLE CAFE',
+          count: 2,
+          total: { minor: 170_000, currency: 'LKR', formatted: 'Rs 1,700.00' },
+          sample: [{ id: IDS.txn }],
+        },
+      ],
+      singles: [{ id: IDS.question }],
+      progress: { taught: 1, total: 2 },
+    });
   });
 
   it('maps use-case errors to plain messages and audits them as errors', async () => {
