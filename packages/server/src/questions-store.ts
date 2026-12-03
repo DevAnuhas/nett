@@ -32,17 +32,32 @@ export interface PersistOptions {
 }
 
 /**
- * Inserts the question unless an open one with the same dedupe key exists (returns that id).
+ * Inserts the question unless an open one with the same dedupe key exists (returns that id), or
+ * the question is about a payment before the first day nett counts (null: not asked).
  * Urgent questions enqueue a push notification whose body never carries SMS text or account numbers
  * (unless `push` is false).
  */
+/**
+ * Whether the transaction is dated before the first day nett counts (profiles.track_from): nett
+ * never asks about those (docs/DECISIONS.md).
+ */
+async function beforeStart(ctx: Ctx, transactionId: string): Promise<boolean> {
+  const [row] = await ctx.tx<{ before: boolean }[]>`
+    select exists (
+      select 1 from nett.transactions t join nett.profiles p on p.owner_id = t.owner_id
+      where t.id = ${transactionId} and p.track_from is not null and t.purchase_date < p.track_from
+    ) as before`;
+  return row?.before === true;
+}
+
 export async function persistQuestion(
   ctx: Ctx,
   draft: QuestionDraft,
   opts: PersistOptions = {},
-): Promise<string> {
+): Promise<string | null> {
   const transactionId =
     opts.transactionId ?? (draft.subject?.kind === 'existing' ? draft.subject.transactionId : null);
+  if (transactionId !== null && (await beforeStart(ctx, transactionId))) return null;
   const dedupeKey =
     transactionId === null ? draft.dedupeKey : withTransactionId(draft.dedupeKey, transactionId);
   const context = { ...draft.context, ...opts.context };
@@ -77,6 +92,11 @@ export async function persistQuestion(
   return inserted.id;
 }
 
+/** The questions that were asked (persistQuestion is null for one about a payment before the start). */
+export function asked(ids: readonly (string | null)[]): string[] {
+  return ids.filter((id): id is string => id !== null);
+}
+
 /** Closes open questions (auto_resolved when the engine settled them, superseded when moot). */
 export async function closeQuestions(
   ctx: Ctx,
@@ -98,14 +118,15 @@ export async function closeQuestions(
 
 /**
  * Persists a question (dedupe by draft.dedupeKey among open questions; returns the existing id
- * on conflict) and enqueues an instant notification when draft.urgent. A transaction id from the
+ * on conflict; null when it is about a payment before the first day nett counts) and enqueues an
+ * instant notification when draft.urgent. A transaction id from the
  * caller is read through RLS first: not_found, never a foreign-key error.
  */
 export async function raiseQuestion(
   ctx: Ctx,
   draft: QuestionDraft,
   opts?: { transactionId?: string | null },
-): Promise<string> {
+): Promise<string | null> {
   const transactionId = opts?.transactionId ?? null;
   const subject = transactionId ?? (draft.subject?.kind === 'existing' ? draft.subject.transactionId : null);
   if (subject !== null) {

@@ -24,6 +24,7 @@ import type {
   TxnState,
   ClearState,
 } from '@nett/core/types.ts';
+import type { HeldReason } from './contracts-held.ts';
 
 // ------------------------------------------------------------------------------------------
 // Accounts / places
@@ -236,7 +237,8 @@ export interface IngestSmsResult {
       | 'unrouted'
       | 'failed'
       | 'otp'
-      | 'sender_not_allowed';
+      | 'sender_not_allowed'
+      | 'before_start';
     transactionId?: string;
     questionIds?: string[];
   };
@@ -271,33 +273,10 @@ export interface SelfCheckResult {
     | { kind: 'closing'; expected: Money; printed: Money; difference: Money };
 }
 
-export type HeldReason =
-  | { kind: 'self_check_failed'; message: string } // file does not add up with itself
-  | {
-      kind: 'opening_mismatch'; // gap between statements / prior data
-      message: string;
-      statementOpening: Money;
-      ledgerVerifiedBalance: Money;
-      ledgerVerifiedAsOf: string;
-      difference: Money;
-    }
-  | {
-      kind: 'closing_mismatch';
-      message: string;
-      statementClosing: Money;
-      ledgerClosing: Money;
-      difference: Money;
-      suspects: string[];
-    }
-  | { kind: 'older_than_verified'; message: string; verifiedAsOf: string; lastRowDate: string }
-  | { kind: 'unknown_account'; message: string; accountRef: string }
-  | { kind: 'currency_mismatch'; message: string }
-  /** status 'failed': the file is not a statement any registered bank plug-in can read. */
-  | { kind: 'unsupported'; message: string };
-
 export interface ImportSummary {
   rows: number;
   skippedDuplicates: number; // rows already imported by an overlapping statement
+  beforeStart: number; // rows dated before the first day nett counts (profiles.track_from), left out
   matchedEstimates: number; // SMS/manual estimates confirmed
   created: number; // rows with no estimate (missed SMS, fees, interest, tax)
   feesSplit: number; // folded fees split onto fee lines
@@ -364,8 +343,8 @@ export interface AnswerQuestionResult {
 
 /** Question groups (contracts-5 §A) live in contracts-groups.ts; the pinned names are exported here. */
 export type * from './contracts-groups.ts';
-/** Start over and the first day nett counts live in contracts-workspace.ts. */
 export type * from './contracts-workspace.ts';
+export type * from './contracts-held.ts';
 
 export interface RuleView {
   id: string;
@@ -718,9 +697,11 @@ export interface ProfileView {
    */
   onboarding: SetupSteps & { dismissed: boolean; continued: SetupSteps };
   isDemo: boolean;
+  trackFrom: string | null; // YYYY-MM-DD: the first day nett counts (null: everything counts)
 }
 
 export interface ImportStatusView {
+  trackFrom: string | null; // the first day nett counts: statement rows and SMS before it are left out
   imports: ImportResult[];
   accounts: {
     id: string;
