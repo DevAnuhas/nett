@@ -108,7 +108,7 @@ private struct SavingsSheet: View {
     _draft = State(
       initialValue: SavingsDraft(
         model.screen?.plan.savings ?? .init(mode: .none, value: 0, fromAccountId: nil, toAccountId: nil),
-        currency: model.currency))
+        currency: model.currency, decimalSeparator: DecimalText.currentSeparator))
   }
 
   var body: some View {
@@ -269,7 +269,9 @@ private struct GoalSheet: View {
 
   init(goal: GoalView?, model: PlanModel) {
     self.model = model
-    _draft = State(initialValue: GoalDraft(goal, currency: model.currency, today: model.today))
+    _draft = State(
+      initialValue: GoalDraft(
+        goal, currency: model.currency, today: model.today, decimalSeparator: DecimalText.currentSeparator))
   }
 
   var body: some View {
@@ -297,7 +299,12 @@ private struct GoalSheet: View {
       } header: {
         Text("Target")
       } footer: {
-        if draft.mode == .perUnit { Text("The target moves with the price: update it when the price changes.") }
+        if draft.mode == .perUnit {
+          VStack(alignment: .leading, spacing: 4) {
+            if let summary = draft.perUnitSummary { Text(summary).monospacedDigit() }
+            Text("The target moves with the price: update it when the price changes.")
+          }
+        }
       }
       Section {
         LabeledContent("Deposit share") {
@@ -331,16 +338,21 @@ private struct PriceSheet: View {
   init(holding: HoldingView, model: PlanModel) {
     self.holding = holding
     self.model = model
-    _draft = State(initialValue: PriceDraft(holdingId: holding.id))
+    _draft = State(
+      initialValue: PriceDraft(
+        holdingId: holding.id, holdingName: holding.name, currency: holding.value.currency,
+        decimalSeparator: DecimalText.currentSeparator))
   }
 
   var body: some View {
     PlanForm(
-      title: "Price for \(holding.name)", primaryLabel: PriceDraft.primaryLabel, savedMessage: PriceDraft.savedMessage,
+      title: "Price for \(holding.name)", primaryLabel: draft.primaryLabel, savedMessage: PriceDraft.savedMessage,
       model: model, validate: { draft.validate(today: model.today) }
     ) {
       Section {
-        TextField("Price per unit, in rupees", text: $draft.text, prompt: Text("35.4554"))
+        TextField(
+          "Price per unit, in rupees", text: $draft.text,
+          prompt: Text(DecimalText.localized("35.4554", decimalSeparator: draft.decimalSeparator)))
           .keyboardType(.decimalPad)
           .monospacedDigit()
       } header: {

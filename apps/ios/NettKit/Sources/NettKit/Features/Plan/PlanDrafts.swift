@@ -7,26 +7,34 @@ import Foundation
 public struct SavingsDraft: Hashable, Sendable {
   public var mode: SavingsMode
   public var fixed: AmountInput
-  /// A percent as typed: `20`, `25.5`.
+  /// A percent as typed: `20`, `25.5` (`25,5` where the region writes a decimal comma).
   public var percentText: String
   public var fromAccountId: String?
   public var toAccountId: String?
+  /// The region's decimal mark (`DecimalText.currentSeparator` in the app).
+  public let decimalSeparator: Character
 
-  public init(_ savings: PlanView.Savings, currency: String) {
+  public init(_ savings: PlanView.Savings, currency: String, decimalSeparator: Character) {
     mode = savings.mode
     fixed = savings.mode == .fixed && savings.value > 0
       ? AmountInput(minor: savings.value, currency: currency) : AmountInput(currency: currency)
     percentText = savings.mode == .percent
-      ? PlanWording.formatBps(Int(savings.value)).replacingOccurrences(of: "%", with: "") : "20"
+      ? DecimalText.localized(
+        PlanWording.formatBps(Int(savings.value)).replacingOccurrences(of: "%", with: ""),
+        decimalSeparator: decimalSeparator)
+      : "20"
     fromAccountId = savings.fromAccountId
     toAccountId = savings.toAccountId
+    self.decimalSeparator = decimalSeparator
   }
+
+  private var percent: Int? { PlanWording.parsePercent(percentText, decimalSeparator: decimalSeparator) }
 
   /// `Save Rs 50,000.00 each payday`, `Save 20% of each payday`, `Stop saving on payday`.
   public var primaryLabel: String {
     switch mode {
     case .fixed: fixed.minor > 0 ? "Save \(MoneyFormatter.format(fixed.money)) each payday" : "Save savings plan"
-    case .percent: PlanWording.parsePercent(percentText).map { "Save \(PlanWording.formatBps($0)) of each payday" } ?? "Save savings plan"
+    case .percent: percent.map { "Save \(PlanWording.formatBps($0)) of each payday" } ?? "Save savings plan"
     default: "Stop saving on payday"
     }
   }
@@ -40,7 +48,7 @@ public struct SavingsDraft: Hashable, Sendable {
       guard fixed.minor > 0 else { return .failure(PlacesProblem("Type the amount to save each payday.")) }
       value = fixed.minor
     case .percent:
-      guard let bps = PlanWording.parsePercent(percentText), bps >= 1 else {
+      guard let bps = percent, bps >= 1 else {
         return .failure(PlacesProblem("Type a percent from 0.01 to 100, like 20 or 12.5."))
       }
       value = Int64(bps)
@@ -176,11 +184,14 @@ public struct GoalDraft: Hashable, Sendable {
   public var depositText: String
   public var hasTargetDate: Bool
   public var targetDate: LocalDate
+  /// The region's decimal mark (`DecimalText.currentSeparator` in the app).
+  public let decimalSeparator: Character
   /// What the goal had, so clearing a field sends an explicit null.
   private let hadDeposit: Bool
   private let hadTargetDate: Bool
 
-  public init(_ goal: GoalView?, currency: String, today: LocalDate) {
+  public init(_ goal: GoalView?, currency: String, today: LocalDate, decimalSeparator: Character) {
+    self.decimalSeparator = decimalSeparator
     id = goal?.id
     name = goal?.name ?? ""
     let perUnit = goal?.unitPrice != nil && goal?.quantityMilli != nil
@@ -190,8 +201,13 @@ public struct GoalDraft: Hashable, Sendable {
       ?? AmountInput(currency: goalCurrency)
     unitLabel = goal?.unitLabel ?? ""
     unitPrice = goal?.unitPrice.map { AmountInput(minor: $0.minor, currency: $0.currency) } ?? AmountInput(currency: goalCurrency)
-    quantityText = goal?.quantityMilli.map { PlanWording.formatScaled($0, scale: 3) } ?? ""
-    depositText = goal?.depositBps.map { PlanWording.formatBps($0).replacingOccurrences(of: "%", with: "") } ?? ""
+    quantityText = goal?.quantityMilli.map {
+      DecimalText.localized(PlanWording.formatScaled($0, scale: 3), decimalSeparator: decimalSeparator)
+    } ?? ""
+    depositText = goal?.depositBps.map {
+      DecimalText.localized(
+        PlanWording.formatBps($0).replacingOccurrences(of: "%", with: ""), decimalSeparator: decimalSeparator)
+    } ?? ""
     hasTargetDate = goal?.targetDate != nil
     targetDate = goal?.targetDate.flatMap(LocalDate.init) ?? today.adding(days: 365)
     hadDeposit = goal?.depositBps != nil
@@ -209,6 +225,19 @@ public struct GoalDraft: Hashable, Sendable {
     return id == nil ? "Added \(trimmed)" : "Saved \(trimmed)"
   }
 
+  /// The units as nett reads them, for the form to echo (`2.5 perch at Rs 1,500,000.00 each`), so a
+  /// misread quantity shows before saving. Nil until the quantity and the price are both readable.
+  public var perUnitSummary: String? {
+    let unit = unitLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard mode == .perUnit, !unit.isEmpty, let quantity = self.quantity, quantity > 0, unitPrice.minor > 0
+    else { return nil }
+    return "\(PlanWording.formatScaled(quantity, scale: 3)) \(unit) at \(MoneyFormatter.format(unitPrice.money)) each"
+  }
+
+  private var quantity: Int64? {
+    PlanWording.parseScaled(quantityText, scale: 3, decimalSeparator: decimalSeparator)
+  }
+
   public func validate() -> Result<SetPlanInput, PlacesProblem> {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.isEmpty { return .failure(PlacesProblem("Give the goal a name.")) }
@@ -216,7 +245,7 @@ public struct GoalDraft: Hashable, Sendable {
     let deposit = depositText.trimmingCharacters(in: .whitespaces)
     var depositBps: Nullable<Int>? = hadDeposit ? .null : nil
     if !deposit.isEmpty {
-      guard let bps = PlanWording.parsePercent(deposit), bps >= 1 else {
+      guard let bps = PlanWording.parsePercent(deposit, decimalSeparator: decimalSeparator), bps >= 1 else {
         return .failure(PlacesProblem("The deposit share is a percent from 0.01 to 100, like 25."))
       }
       depositBps = .value(bps)
@@ -233,7 +262,7 @@ public struct GoalDraft: Hashable, Sendable {
       guard (1...20).contains(unit.count) else {
         return .failure(PlacesProblem("Name the unit in up to 20 characters, like perch."))
       }
-      guard let quantity = PlanWording.parseScaled(quantityText, scale: 3), quantity > 0 else {
+      guard let quantity, quantity > 0 else {
         return .failure(PlacesProblem("Type how many units, like 15 or 2.5."))
       }
       guard unitPrice.minor > 0 else { return .failure(PlacesProblem("Type the price per unit.")) }
@@ -248,19 +277,36 @@ public struct GoalDraft: Hashable, Sendable {
 /// Today's unit price for a money-market fund.
 public struct PriceDraft: Hashable, Sendable {
   public let holdingId: String
-  /// The price as the fund publishes it, up to six decimals: `35.4554`.
+  public let holdingName: String
+  public let currency: String
+  /// The price as the fund publishes it, up to six decimals: `35.4554` (`35,4554` where the region
+  /// writes a decimal comma).
   public var text: String
+  /// The region's decimal mark (`DecimalText.currentSeparator` in the app).
+  public let decimalSeparator: Character
 
-  public init(holdingId: String, text: String = "") {
+  public init(
+    holdingId: String, holdingName: String, currency: String, decimalSeparator: Character, text: String = ""
+  ) {
     self.holdingId = holdingId
+    self.holdingName = holdingName
+    self.currency = currency
+    self.decimalSeparator = decimalSeparator
     self.text = text
   }
 
-  public static let primaryLabel = "Save price"
+  /// `Set SAMPLE MMF to Rs 35.4554 a unit` once the price reads, so the button says what is saved.
+  public var primaryLabel: String {
+    guard let micro, micro > 0 else { return "Save price" }
+    return "Set \(holdingName) to \(MoneyFormatter.prefix(currency))\(PlanWording.formatScaled(micro, scale: 6)) a unit"
+  }
+
   public static let savedMessage = "Price saved"
 
+  private var micro: Int64? { PlanWording.parseScaled(text, scale: 6, decimalSeparator: decimalSeparator) }
+
   public func validate(today: LocalDate) -> Result<SetPlanInput, PlacesProblem> {
-    guard let micro = PlanWording.parseScaled(text, scale: 6), micro > 0 else {
+    guard let micro, micro > 0 else {
       return .failure(PlacesProblem("Type the price per unit, up to six decimals, like 35.4554."))
     }
     return .success(.holdingPrice(.init(holdingId: holdingId, priceMicro: micro, asOf: today.description, source: .manual)))

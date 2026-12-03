@@ -14,10 +14,12 @@ public enum PlanWording {
   }
 
   /// `20`, `25.5`, `12.34`, `20%` → basis points; nil unless it is a percent from 0 to 100 with at
-  /// most two decimals (web `parsePercent`).
-  public static func parsePercent(_ text: String) -> Int? {
-    var body = text.trimmingCharacters(in: .whitespaces)
-    if body.hasSuffix("%") { body = String(body.dropLast()).trimmingCharacters(in: .whitespaces) }
+  /// most two decimals (web `parsePercent`). `decimalSeparator` is the region's (`DecimalText`):
+  /// with ",", `25,5` is 25.5%.
+  public static func parsePercent(_ text: String, decimalSeparator: Character = ".") -> Int? {
+    var raw = text.trimmingCharacters(in: .whitespaces)
+    if raw.hasSuffix("%") { raw = String(raw.dropLast()) }
+    guard let body = DecimalText.normalized(raw, decimalSeparator: decimalSeparator) else { return nil }
     let parts = body.split(separator: ".", omittingEmptySubsequences: false)
     guard (1...2).contains(parts.count), let wholeText = parts.first,
       (1...3).contains(wholeText.count), wholeText.allSatisfy(\.isASCIIDigitForPlan),
@@ -35,10 +37,11 @@ public enum PlanWording {
     return bps > 10_000 ? nil : bps
   }
 
-  /// `35.4554` at scale 6 → 35455400; commas allowed; nil for anything else or more decimals than
-  /// the scale (web `parseScaled`).
-  public static func parseScaled(_ text: String, scale: Int) -> Int64? {
-    let body = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
+  /// `35.4554` at scale 6 → 35455400; grouping in threes allowed; nil for anything else or more
+  /// decimals than the scale (web `parseScaled`). `decimalSeparator` is the region's
+  /// (`DecimalText`): with ",", `35,4554` is 35.4554, and with "." it is refused, never 354554.
+  public static func parseScaled(_ text: String, scale: Int, decimalSeparator: Character = ".") -> Int64? {
+    guard let body = DecimalText.normalized(text, decimalSeparator: decimalSeparator) else { return nil }
     let parts = body.split(separator: ".", omittingEmptySubsequences: false)
     guard (1...2).contains(parts.count), let wholeText = parts.first,
       (1...12).contains(wholeText.count), wholeText.allSatisfy(\.isASCIIDigitForPlan),

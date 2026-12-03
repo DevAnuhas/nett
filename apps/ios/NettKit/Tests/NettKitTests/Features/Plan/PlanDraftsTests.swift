@@ -22,7 +22,7 @@ struct PlanDraftsTests {
 
   @Test("savings: none, fixed or percent, with the outcome in the label")
   func savings() {
-    var draft = SavingsDraft(.init(mode: .fixed, value: 5_000_000, fromAccountId: "a", toAccountId: "b"), currency: "LKR")
+    var draft = SavingsDraft(.init(mode: .fixed, value: 5_000_000, fromAccountId: "a", toAccountId: "b"), currency: "LKR", decimalSeparator: ".")
     #expect(draft.primaryLabel == "Save Rs 50,000.00 each payday")
     #expect(draft.validate() == .success(.savings(.init(mode: .fixed, value: 5_000_000, fromAccountId: "a", toAccountId: "b"))))
     draft.mode = .percent
@@ -43,7 +43,7 @@ struct PlanDraftsTests {
     draft.mode = .none
     #expect(draft.primaryLabel == "Stop saving on payday")
     #expect(draft.validate() == .success(.savings(.init(mode: .none, value: 0, fromAccountId: "a", toAccountId: "a"))))
-    let percent = SavingsDraft(.init(mode: .percent, value: 2_550, fromAccountId: nil, toAccountId: nil), currency: "LKR")
+    let percent = SavingsDraft(.init(mode: .percent, value: 2_550, fromAccountId: nil, toAccountId: nil), currency: "LKR", decimalSeparator: ".")
     #expect(percent.percentText == "25.5" && percent.fixed.isEmpty)
   }
 
@@ -105,7 +105,7 @@ struct PlanDraftsTests {
 
   @Test("goals: fixed or per unit, deposit share and target date")
   func newGoals() {
-    var draft = GoalDraft(nil, currency: "LKR", today: today)
+    var draft = GoalDraft(nil, currency: "LKR", today: today, decimalSeparator: ".")
     #expect(draft.primaryLabel == "Add goal")
     #expect(problem(draft.validate()) == "Give the goal a name.")
     draft.name = "Laptop"
@@ -138,7 +138,7 @@ struct PlanDraftsTests {
   func editGoals() throws {
     var gold = try #require(SampleData.planScreen.goals.first { $0.id == SampleData.Ids.goldGoal })
     gold.depositBps = 2_500
-    var draft = GoalDraft(gold, currency: "LKR", today: today)
+    var draft = GoalDraft(gold, currency: "LKR", today: today, decimalSeparator: ".")
     #expect(draft.mode == .perUnit && draft.unitLabel == "sovereign" && draft.quantityText == "2" && draft.depositText == "25")
     #expect(draft.hasTargetDate && draft.targetDate.description == "2027-04-30")
     #expect(draft.primaryLabel == "Save changes" && draft.savedMessage == "Saved Gold")
@@ -150,7 +150,7 @@ struct PlanDraftsTests {
     }
     #expect(input.id == SampleData.Ids.goldGoal && input.depositBps == .null && input.targetDate == .null)
     let laptop = try #require(SampleData.planScreen.goals.first { $0.id == SampleData.Ids.laptopGoal })
-    let fixed = GoalDraft(laptop, currency: "LKR", today: today)
+    let fixed = GoalDraft(laptop, currency: "LKR", today: today, decimalSeparator: ".")
     #expect(fixed.mode == .fixed && fixed.target.minor == 45_000_000)
     guard case .success(.goal(let unchanged)) = fixed.validate() else {
       Issue.record("expected a goal")
@@ -159,14 +159,67 @@ struct PlanDraftsTests {
     #expect(unchanged.depositBps == nil, "no deposit before, none sent")
   }
 
-  @Test("prices: up to six decimals, today's date, manual")
+  @Test("prices: up to six decimals, today's date, manual; the button names the price")
   func prices() {
-    var draft = PriceDraft(holdingId: "h")
+    var draft = PriceDraft(holdingId: "h", holdingName: "SAMPLE MMF", currency: "LKR", decimalSeparator: ".")
     #expect(problem(draft.validate(today: today)) == "Type the price per unit, up to six decimals, like 35.4554.")
+    #expect(draft.primaryLabel == "Save price")
     draft.text = "0"
     #expect(problem(draft.validate(today: today)) != nil)
     draft.text = "35.4554"
     #expect(draft.validate(today: today) == .success(.holdingPrice(.init(holdingId: "h", priceMicro: 35_455_400, asOf: "2026-12-04", source: .manual))))
+    #expect(draft.primaryLabel == "Set SAMPLE MMF to Rs 35.4554 a unit")
+  }
+
+  @Test("a decimal comma region: the comma is the decimal mark, never grouping (×10,000)")
+  func commaRegion() {
+    var price = PriceDraft(holdingId: "h", holdingName: "SAMPLE MMF", currency: "LKR", decimalSeparator: ",")
+    price.text = "35,4554"
+    #expect(price.validate(today: today) == .success(.holdingPrice(.init(holdingId: "h", priceMicro: 35_455_400, asOf: "2026-12-04", source: .manual))))
+    #expect(price.primaryLabel == "Set SAMPLE MMF to Rs 35.4554 a unit")
+    price.text = "1.234,5"
+    #expect(price.primaryLabel == "Set SAMPLE MMF to Rs 1234.5 a unit")
+    price.text = "35.4554"
+    #expect(problem(price.validate(today: today)) != nil, "a point here is grouping, and 4554 is not a group")
+    #expect(price.primaryLabel == "Save price")
+
+    var dot = PriceDraft(holdingId: "h", holdingName: "SAMPLE MMF", currency: "LKR", decimalSeparator: ".")
+    dot.text = "35,4554"
+    #expect(problem(dot.validate(today: today)) != nil, "refused, never read as 354554")
+
+    var goal = GoalDraft(nil, currency: "LKR", today: today, decimalSeparator: ",")
+    goal.name = "Land"
+    goal.mode = .perUnit
+    goal.unitLabel = "perch"
+    goal.quantityText = "2,5"
+    goal.unitPrice = typed("1,500,000")
+    goal.depositText = "12,5"
+    guard case .success(.goal(let input)) = goal.validate() else {
+      Issue.record("expected a goal")
+      return
+    }
+    #expect(input.quantityMilli == 2_500 && input.depositBps == .value(1_250))
+    #expect(goal.perUnitSummary == "2.5 perch at Rs 1,500,000.00 each")
+
+    var savings = SavingsDraft(.init(mode: .percent, value: 2_550, fromAccountId: nil, toAccountId: nil), currency: "LKR", decimalSeparator: ",")
+    #expect(savings.percentText == "25,5", "an existing value is shown as the region writes it")
+    #expect(savings.primaryLabel == "Save 25.5% of each payday")
+    savings.percentText = "12,5"
+    #expect(savings.validate() == .success(.savings(.init(mode: .percent, value: 1_250, fromAccountId: nil, toAccountId: nil))))
+  }
+
+  @Test("an existing goal in a comma region saves back unchanged")
+  func commaRegionRoundTrip() throws {
+    var gold = try #require(SampleData.planScreen.goals.first { $0.id == SampleData.Ids.goldGoal })
+    gold.quantityMilli = 2_500
+    gold.depositBps = 1_250
+    let draft = GoalDraft(gold, currency: "LKR", today: today, decimalSeparator: ",")
+    #expect(draft.quantityText == "2,5" && draft.depositText == "12,5")
+    guard case .success(.goal(let input)) = draft.validate() else {
+      Issue.record("expected a goal")
+      return
+    }
+    #expect(input.quantityMilli == 2_500 && input.depositBps == .value(1_250))
   }
 
   @Test("projects: a name and an optional budget; editing can clear the budget")
