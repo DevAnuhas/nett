@@ -1,8 +1,8 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useTransition } from 'react';
+import { useCallback, useMemo, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select } from '@/components/nett/select';
 import type { PickerData } from '@/lib/data/types';
 import { isFiltered, timelineHref } from '@/lib/timeline/query';
 import type { TimelineQuery } from '@/lib/timeline/query';
@@ -15,15 +15,24 @@ const STATES = [
   { value: 'needs_review', label: 'Needs a look' },
   { value: 'void', label: 'Void' },
 ] as const;
+const STATE_OPTIONS = [{ value: ALL, label: 'Any state' }, ...STATES];
+
+/** "All accounts" first, then each place. */
+function withAll(all: string, places: readonly { id: string; name: string }[] | undefined) {
+  return [{ value: ALL, label: all }, ...(places ?? []).map((p) => ({ value: p.id, label: p.name }))];
+}
 
 interface TimelineFiltersProps {
   query: TimelineQuery;
   picker: PickerData | null;
+  today: string;
 }
 
 /** Account, category, state and dates. Each change replaces the URL; nothing is hidden state. */
-export function TimelineFilters({ query, picker }: TimelineFiltersProps) {
+export function TimelineFilters({ query, picker, today }: TimelineFiltersProps) {
   const router = useRouter();
+  const accounts = useMemo(() => withAll('All accounts', picker?.accounts), [picker]);
+  const categories = useMemo(() => withAll('All categories', picker?.categories), [picker]);
   const [, startTransition] = useTransition();
   const go = useCallback(
     (changes: Partial<TimelineQuery>) => {
@@ -57,46 +66,28 @@ export function TimelineFilters({ query, picker }: TimelineFiltersProps) {
 
   return (
     <div className="-mx-[var(--nett-gutter)] flex gap-2 overflow-x-auto px-[var(--nett-gutter)] pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
-      <Select value={query.account ?? ALL} onValueChange={handleAccount}>
-        <SelectTrigger aria-label="Account" className="shrink-0">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>All accounts</SelectItem>
-          {picker?.accounts.map((a) => (
-            <SelectItem key={a.id} value={a.id}>
-              {a.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={query.category ?? ALL} onValueChange={handleCategory}>
-        <SelectTrigger aria-label="Category" className="shrink-0">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>All categories</SelectItem>
-          {picker?.categories.map((c) => (
-            <SelectItem key={c.id} value={c.id}>
-              {c.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={query.state ?? ALL} onValueChange={handleState}>
-        <SelectTrigger aria-label="State" className="shrink-0">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>Any state</SelectItem>
-          {STATES.map((s) => (
-            <SelectItem key={s.value} value={s.value}>
-              {s.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <DateRangeFilter from={query.from} to={query.to} onChange={go} />
+      <Select
+        label="Account"
+        variant="chip"
+        options={accounts}
+        value={query.account ?? ALL}
+        onValueChange={handleAccount}
+      />
+      <Select
+        label="Category"
+        variant="chip"
+        options={categories}
+        value={query.category ?? ALL}
+        onValueChange={handleCategory}
+      />
+      <Select
+        label="State"
+        variant="chip"
+        options={STATE_OPTIONS}
+        value={query.state ?? ALL}
+        onValueChange={handleState}
+      />
+      <DateRangeFilter from={query.from} to={query.to} today={today} onChange={go} />
       {isFiltered(query) ? (
         <Button variant="ghost" onClick={handleClear} className="shrink-0">
           Clear

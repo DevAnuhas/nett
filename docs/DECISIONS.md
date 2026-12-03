@@ -435,3 +435,21 @@ The rate and start date are only inside `HoldingView.detail`. Parsing them out o
 - **Counting:** Home's card shows the top group. A group counts once in Home's title and the nav badges, because it is one answer.
 
 **Cost to the journeys:** group cards are `[article]`s (contracts §C), so "the first article" is no longer the singles' front card. The `questionOnTop` helper (J3) must look inside the `One at a time` region.
+
+## D-054 No native form controls, and a test that keeps it that way
+
+The owner's rule after real use: nothing in the web app may look like the operating system drew it. A native `<select>` or date input looks different on every OS, ignores the theme, and on a phone opens a system picker nett cannot style, label or test.
+
+**The primitives** (`components/nett/`, all keyboard and screen-reader complete):
+
+- **Select**: a `[combobox]` named by its label that opens a bottom sheet on phones and a popover from 768 px, over an ARIA listbox (`ChoiceList`: arrows, Page Up/Down, Home/End, Enter, optional search). The bank and wallet picker is the same list. A `chip` variant serves filter rows; a `name` submits the value as a hidden field.
+- **DatePicker**: the same trigger and popup around a month grid (WAI-ARIA date-grid keys, min/max, Clear). Dates stay `YYYY-MM-DD` strings computed in UTC, so no time zone can shift a day.
+- **Switch** (`SwitchField`, 50 × 30, label and consequence beside it) and **Segmented** (the existing toggle group). Segmented keeps its name; there is one segmented control.
+- **ConfirmSheet**, **ActionButton** and the toast helpers (`lib/feedback/`) are D-055.
+
+**The guard is a unit test, not a lint rule** (`lib/guards/native-controls.test.ts`). oxlint can forbid an element but not an attribute value such as `type="date"`, and a JS plugin would put a second lint engine on the pre-push path. The test globs every non-test `.tsx`/`.jsx` under `apps/web/src`, blanks comments (keeping line numbers), and fails on `<select>`, `<option>`, `<datalist>`, `<progress>`, `<meter>`, an input of type date, datetime-local, time, month, week, checkbox, radio, range or color in any quoting, and the retired Radix Select import. The failure names the file, line and what to use instead. Its matcher has its own tests, including what it must allow.
+
+- **Allowed:** text, number, search, file and hidden inputs, which nett styles itself. Number fields keep `[spinbutton]` (J05 types shares) but lose the browser's spinner; search fields lose the browser's clear button (`globals.css`). File inputs are `sr-only` behind a nett button (statement import, receipt photo).
+- **Radix Select is gone** (`components/ui/select.tsx` deleted): one Select, one look, the same sheet on phones.
+
+**Code owned by other streams.** The Shortcut guide's device steps (`components/shortcut/*`) used `NativeSelect`. Rather than edit their files, `NativeSelect` keeps its props over Select and calls `onChange` with an event whose `currentTarget.value` and `target.value` carry the choice, which is all those callers read. New code uses Select directly; the adapter can go once those files move over.
