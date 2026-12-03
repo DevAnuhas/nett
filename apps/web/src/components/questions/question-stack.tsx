@@ -29,7 +29,17 @@ const LINK_MISSED = (
 export function QuestionStack({ questions, picker, variant, focusId = null }: QuestionStackProps) {
   const stack = useQuestionStack(questions, focusId);
   const missed = stack.missedLink ? LINK_MISSED : null;
-  const { current, visible, position, handleCommand, go, skip, cashCount: handleCashCount } = stack;
+  const {
+    current,
+    visible,
+    position,
+    handleCommand,
+    go,
+    skip,
+    cashCount: handleCashCount,
+    confirmVoid: handleConfirmVoid,
+    cancelVoid: handleCancelVoid,
+  } = stack;
   const page = variant === 'page';
   const container = useRef<HTMLDivElement>(null);
   const focusNext = useRef(false);
@@ -87,7 +97,9 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
         question={current}
         depth={visible.length}
         selectedIndex={stack.shownSelection}
-        armedOptionId={stack.armedOptionId}
+        confirmingVoid={stack.confirmingVoid}
+        onConfirmVoid={handleConfirmVoid}
+        onCancelVoid={handleCancelVoid}
         interactive={page}
         onGo={go}
         onChoose={handleChoose}

@@ -3,13 +3,17 @@ import type { QuestionCard as QuestionCardData } from '@nett/server/contracts.ts
 import { useSwipe } from '@/lib/questions/use-swipe';
 import { cn } from '@/lib/utils';
 import { QuestionCard } from './question-card';
+import { VoidConfirm } from './void-confirm';
 
 interface StackCardProps {
   question: QuestionCardData;
   /** How many questions are left, including this one: draws the cards peeking behind. */
   depth: number;
   selectedIndex: number;
-  armedOptionId: string | null;
+  /** The reason of a void option waiting for its ConfirmSheet, or null. */
+  confirmingVoid: string | null;
+  onConfirmVoid: () => void;
+  onCancelVoid: () => void;
   interactive: boolean;
   onGo: (direction: -1 | 1) => void;
   onChoose: (optionId: string) => void;
@@ -22,7 +26,9 @@ export function StackCard({
   question,
   depth,
   selectedIndex,
-  armedOptionId,
+  confirmingVoid,
+  onConfirmVoid,
+  onCancelVoid,
   interactive,
   onGo,
   onChoose,
@@ -49,7 +55,6 @@ export function StackCard({
           key={question.id}
           question={question}
           selectedIndex={selectedIndex}
-          armedOptionId={armedOptionId}
           showShortcuts={interactive}
           disabled={false}
           onChoose={onChoose}
@@ -58,6 +63,7 @@ export function StackCard({
           className="animate-rise"
         />
       </div>
+      <VoidConfirm reason={confirmingVoid} onConfirm={onConfirmVoid} onCancel={onCancelVoid} />
     </div>
   );
 }

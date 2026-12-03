@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ChevronLink } from '@/components/nett/chevron-link';
 import type { PlanView } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { SectionHeader } from '@/components/nett/section-header';
@@ -8,12 +8,9 @@ export function ProjectTotals({ projects }: { projects: PlanView['projects'] }) 
   return (
     <section aria-labelledby="projects-apart">
       <SectionHeader id="projects-apart" title="Projects, kept separate">
-        <Link
-          href="/spending?by=project"
-          className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
+        <ChevronLink href="/spending?by=project" className="-my-3">
           By project
-        </Link>
+        </ChevronLink>
       </SectionHeader>
       <p className="mb-3 text-sm text-muted-foreground">
         Not counted in the totals above or in Safe to spend.

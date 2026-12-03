@@ -16,9 +16,6 @@ export function OptionSection() {
         <Specimen label="Other choice" className="[&>div]:w-full">
           <OptionButton label="Eating out" shortcut={2} />
         </Specimen>
-        <Specimen label="Destructive, armed" className="[&>div]:w-full">
-          <OptionButton label="It was cancelled" armed shortcut={1} />
-        </Specimen>
         <Specimen label="Something else" className="[&>div]:w-full">
           <OptionButton label="Something else" variant="other" />
         </Specimen>

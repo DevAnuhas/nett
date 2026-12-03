@@ -1,15 +1,14 @@
 'use client';
 import { FileUp } from 'lucide-react';
-import { useActionState, useCallback, useRef, useState, useTransition } from 'react';
-import type { ChangeEvent } from 'react';
-import { Button } from '@/components/ui/button';
+import { useActionState, useCallback, useState, useTransition } from 'react';
+import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { importStatementAction } from '@/lib/actions/imports';
-import { checkStatementFile, STATEMENT_ACCEPT } from '@/lib/import/statement-file';
+import { checkStatementFile } from '@/lib/import/statement-file';
 import { useFileDrop } from '@/lib/import/use-file-drop';
 import { cn } from '@/lib/utils';
 import { ImportProblem } from './import-problem';
 import { ImportProgress } from './import-progress';
-import { useHydrated } from '@/lib/use-hydrated';
+import { StatementFileButton } from './statement-file-button';
 
 type Problem = { title: string; message: string } | null;
 
@@ -19,46 +18,44 @@ async function upload(_previous: Problem, formData: FormData): Promise<Problem> 
   return result.ok ? null : { title: result.error.title, message: result.error.message };
 }
 
-/** Drop a statement anywhere, or choose one. The file is checked here first, then on the server. */
+/**
+ * Drop a statement anywhere, or choose one. The file is checked here first, then the ConfirmSheet
+ * names it and says the import cannot be taken back (UI run 6), then the server checks it again.
+ */
 export function StatementDropzone({ initialProblem }: { initialProblem: Problem }) {
-  const hydrated = useHydrated();
-  const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  /** A checked file waiting for the person to confirm the import. */
+  const [confirming, setConfirming] = useState(false);
   const [localProblem, setLocalProblem] = useState<Problem>(initialProblem);
   const [serverProblem, send, uploading] = useActionState(upload, null);
   const [, startTransition] = useTransition();
 
-  const start = useCallback(
-    (picked: File) => {
-      const check = checkStatementFile(picked.name, picked.size);
-      if (!check.ok) {
-        setFile(null);
-        setLocalProblem({ title: 'Not a statement export', message: check.message });
-        return;
-      }
-      setLocalProblem(null);
-      setFile(picked);
-      const data = new FormData();
-      data.set('statement', picked);
-      startTransition(() => {
-        send(data);
-      });
-    },
-    [send],
-  );
+  const start = useCallback((picked: File) => {
+    const check = checkStatementFile(picked.name, picked.size);
+    if (!check.ok) {
+      setFile(null);
+      setLocalProblem({ title: 'Not a statement export', message: check.message });
+      return;
+    }
+    setLocalProblem(null);
+    setFile(picked);
+    setConfirming(true);
+  }, []);
+  const handleConfirm = useCallback(async () => {
+    if (file === null) return;
+    const data = new FormData();
+    data.set('statement', file);
+    startTransition(() => {
+      send(data);
+    });
+    await Promise.resolve();
+  }, [file, send]);
+  const handleConfirmOpen = useCallback((open: boolean) => {
+    setConfirming(open);
+    if (!open) setFile(null);
+  }, []);
 
   const dragging = useFileDrop(!uploading, start);
-  const handleChoose = useCallback(() => {
-    input.current?.click();
-  }, []);
-  const handleChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      const picked = event.currentTarget.files?.[0];
-      event.currentTarget.value = '';
-      if (picked !== undefined) start(picked);
-    },
-    [start],
-  );
 
   const problem = localProblem ?? (uploading ? null : serverProblem);
 
@@ -89,27 +86,17 @@ export function StatementDropzone({ initialProblem }: { initialProblem: Problem 
             ComBank CSV or Sampath XLSX, up to 5 MB. One account per file.
           </p>
         </div>
-        <Button
-          onClick={handleChoose}
-          variant={dragging ? 'outline' : 'default'}
-          disabled={!hydrated}
-          aria-busy={!hydrated}
-        >
-          Choose a file
-        </Button>
-        <input
-          ref={input}
-          type="file"
-          name="statement"
-          accept={STATEMENT_ACCEPT}
-          onChange={handleChange}
-          disabled={!hydrated}
-          aria-label="Statement file"
-          className="sr-only"
-          tabIndex={-1}
-        />
+        <StatementFileButton dragging={dragging} onFile={start} />
       </div>
       {problem === null ? null : <ImportProblem title={problem.title} message={problem.message} />}
+      <ConfirmSheet
+        open={confirming && file !== null}
+        onOpenChange={handleConfirmOpen}
+        title="Import this statement?"
+        consequence={`${file?.name ?? 'The file'}: nett adds every transaction in it that it does not have yet, and checks the balance to the cent. An import cannot be taken back.`}
+        confirmLabel="Import statement"
+        onConfirm={handleConfirm}
+      />
     </div>
   );
 }

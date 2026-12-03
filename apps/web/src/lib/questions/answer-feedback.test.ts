@@ -1,6 +1,6 @@
 import { formatMoney } from '@nett/core/money.ts';
 import { describe, expect, it } from 'vitest';
-import { answerFeedback, cashCountLabel, undoFeedback } from './answer-feedback.ts';
+import { answerFeedback, cashCountLabel, undoFeedback, undoRuleConsequence } from './answer-feedback.ts';
 
 const BASE = { questionId: 'q', transactionId: 't', rule: null, autoResolvedQuestionIds: [] };
 
@@ -57,6 +57,23 @@ describe('cashCountLabel', () => {
   it('falls back to rupees when the question carries no amount', () => {
     expect(cashCountLabel({ amount: null, transaction: null }, 100_000)).toBe(
       formatMoney({ minor: 100_000, currency: 'LKR' }),
+    );
+  });
+});
+
+describe('undoRuleConsequence', () => {
+  it('says the rule has filed nothing yet when it has not', () => {
+    expect(undoRuleConsequence('SAMPLE CAFE is Eating out', 0)).toBe(
+      'SAMPLE CAFE is Eating out. It has not filed anything yet.',
+    );
+  });
+
+  it('says what goes back to Questions, in the singular and the plural, and that it cannot be redone', () => {
+    expect(undoRuleConsequence('SAMPLE CAFE is Eating out', 1)).toBe(
+      'SAMPLE CAFE is Eating out. The transaction it filed goes back to Questions. This cannot be redone.',
+    );
+    expect(undoRuleConsequence('SAMPLE CAFE is Eating out', 3)).toBe(
+      'SAMPLE CAFE is Eating out. The 3 transactions it filed go back to Questions. This cannot be redone.',
     );
   });
 });
