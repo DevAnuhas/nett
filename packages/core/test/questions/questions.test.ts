@@ -7,6 +7,7 @@ import {
   cashCountQuestion,
   categorizeQuestion,
   feePatternQuestion,
+  importMayPush,
   isUrgent,
   movementLine,
   neverPostedQuestion,
@@ -89,6 +90,28 @@ describe('buildOptions', () => {
   it('refuses an empty choice list', () => {
     expect(() => buildOptions([])).toThrow(RangeError);
     expect(() => buildOptions([{ label: 'x', action: { type: 'something_else' } }])).toThrow(RangeError);
+  });
+});
+
+describe('instant pushes from a statement import (contracts-5 §A)', () => {
+  const at = '2026-12-02T10:00:00+05:30';
+
+  it.each([
+    ['2026-11-18', true], // 14 days before the import's day: still pushes
+    ['2026-11-17', false], // 15 days: history, the queue and the digest only
+    ['2026-08-01', false],
+    ['2026-12-02', true],
+    ['2026-12-05', true], // a date after the import (a bank's posting quirk) is not history
+  ])('a payment on %s may push: %s', (date, expected) => {
+    expect(importMayPush(date, at, 'Asia/Colombo')).toBe(expected);
+  });
+
+  it('counts days in the owner’s zone, not UTC', () => {
+    // 20:00 UTC on 1 Dec is already 2 Dec in Colombo.
+    expect([
+      importMayPush('2026-11-17', '2026-12-01T20:00:00Z', 'Asia/Colombo'),
+      importMayPush('2026-11-17', '2026-12-01T20:00:00Z', 'UTC'),
+    ]).toStrictEqual([false, true]);
   });
 });
 
