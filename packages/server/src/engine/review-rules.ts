@@ -1,4 +1,5 @@
 /** listRules / addRule / undoRule (ARCHITECTURE.md §6.3). */
+import { normalizePattern } from '@nett/core/rules/index.ts';
 import type { Ctx } from '../db.ts';
 import { maybeOne } from '../db.ts';
 import type { AddRuleInput, RuleView, UndoRuleResult } from '../contracts.ts';
@@ -35,7 +36,12 @@ async function validateRule(ctx: Ctx, places: Places, input: AddRuleInput): Prom
   }
 }
 
-export async function addRuleImpl(ctx: Ctx, input: AddRuleInput): Promise<RuleView> {
+export async function addRuleImpl(ctx: Ctx, given: AddRuleInput): Promise<RuleView> {
+  const pattern = normalizePattern(given.pattern);
+  if (pattern.length < 2 || pattern.length > 120) {
+    throw new NettError('invalid_input', 'the pattern must be 2-120 characters');
+  }
+  const input = { ...given, pattern };
   const places = await loadPlaces(ctx);
   await validateRule(ctx, places, input);
   const min = input.amountMinMinor ?? null;
@@ -72,18 +78,23 @@ export async function undoRuleImpl(ctx: Ctx, ruleId: string): Promise<UndoRuleRe
         match_field: string;
         source_kind: string | null;
         source_txn: string | null;
+        source_group_key: string | null;
       }[]
     >`
-      select r.id, r.active, r.match_field, q.kind as source_kind, q.transaction_id as source_txn
+      select r.id, r.active, r.match_field, q.kind as source_kind, q.transaction_id as source_txn,
+             r.source_group_key
       from nett.rules r left join nett.questions q on q.id = r.source_question_id
       where r.id = ${ruleId} for update of r`,
   );
   if (!row) throw new NettError('not_found', 'rule not found');
   if (!row.active) return { ruleId, revertedTransactionIds: [] };
   await ctx.tx`update nett.rules set active = false, undone_at = ${ctx.now} where id = ${ruleId}`;
+  // The answer that created a rule stays answered, unless it was for a whole group: then every
+  // member goes back, the one whose question carried the answer included.
+  const keep = row.source_group_key === null ? row.source_txn : null;
   const filed = await ctx.tx<{ id: string }[]>`
     select id from nett.transactions where rule_id = ${ruleId} and state <> 'void'
-      and (${row.source_txn}::uuid is null or id <> ${row.source_txn}::uuid)`;
+      and (${keep}::uuid is null or id <> ${keep}::uuid)`;
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   const loaded = await loadSnapshots(
     ctx,

@@ -11,6 +11,7 @@ import {
   questions,
   questionsWithEarlierAnswers,
 } from './expected-questions.ts';
+import { questionGroups } from './expected-groups.ts';
 import type { Refs } from './index-refs.ts';
 import { appliedRow, buildRefs, rowRef, smsHere, smsRef } from './index-refs.ts';
 import type { ExpectedJson, ExpectedStatement, Fact } from './model.ts';
@@ -263,6 +264,7 @@ export function buildExpected(sc: SlicedScenario, all: readonly SlicedScenario[]
     return f.smsId === undefined && row !== null ? [row] : [];
   });
   const gapOnly = sc.def.sms === null && sc.def.held.some((h) => h.reason === 'opening_mismatch');
+  const raisedQuestions = gapOnly ? null : questions(r);
   return {
     schemaVersion: 1,
     scenario: sc.def.name,
@@ -288,8 +290,10 @@ export function buildExpected(sc: SlicedScenario, all: readonly SlicedScenario[]
     cancelled: cancelled(r),
     declinedThenRetried: declined(r),
     heldImports: heldImports(r, all),
-    questions: gapOnly ? null : questions(r),
+    questions: raisedQuestions,
     questionsWithEarlierAnswers: sc.def.continuesFrom.length === 0 ? null : questionsWithEarlierAnswers(r),
+    questionGroups:
+      sc.def.groups === true && raisedQuestions !== null ? questionGroups(sc, raisedQuestions) : null,
     peopleBalances: peopleBalances(r),
   };
 }

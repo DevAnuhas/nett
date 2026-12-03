@@ -21,7 +21,7 @@ import {
 } from './scenario-checks.ts';
 import { chain, loadExpected, replay, scenarioLedger, smsTransaction } from './scenario-kit.ts';
 
-const RECONCILED = ['two-bank-nov-2026', 'two-bank-dec-2026', 'demo-3-months'];
+const RECONCILED = ['two-bank-nov-2026', 'two-bank-dec-2026', 'demo-3-months', 'history-aug-nov-2026'];
 const HELD = ['broken-row-nov-2026', 'gap-jan-2027'];
 
 /** Open questions by kind over the replayed chain, with no answers given. */

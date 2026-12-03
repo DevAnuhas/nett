@@ -5,7 +5,7 @@ import { getHoldings } from '../goals.ts';
 import { importStatement } from '../imports.ts';
 import { ingestSms } from '../ingest.ts';
 import { setPlan } from '../planning.ts';
-import { answerQuestion, dismissQuestion, getReviewQueue } from '../review.ts';
+import { answerQuestion, dismissQuestion, listOpenQuestions } from '../review.ts';
 
 export interface DemoUseCases {
   createAccount: typeof createAccount;
@@ -14,7 +14,7 @@ export interface DemoUseCases {
   getHoldings: typeof getHoldings;
   ingestSms: typeof ingestSms;
   importStatement: typeof importStatement;
-  getReviewQueue: typeof getReviewQueue;
+  listOpenQuestions: typeof listOpenQuestions;
   answerQuestion: typeof answerQuestion;
   dismissQuestion: typeof dismissQuestion;
   recordCashCount: typeof recordCashCount;
@@ -27,7 +27,7 @@ export const DEMO_USE_CASES: DemoUseCases = {
   getHoldings,
   ingestSms,
   importStatement,
-  getReviewQueue,
+  listOpenQuestions,
   answerQuestion,
   dismissQuestion,
   recordCashCount,

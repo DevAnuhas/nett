@@ -1,5 +1,6 @@
 /** Question options: best guess first, 2–4 choices plus 'other' (ARCHITECTURE.md §6.1). */
 import { exponent } from '../money.ts';
+import { dateInZone, daysBetween } from '../ledger/dates.ts';
 import type { Money, OptionAction, QuestionKind, QuestionOption } from '../types.ts';
 
 export interface Choice {
@@ -86,6 +87,18 @@ export function isUrgent(
   if (!amount || !Number.isSafeInteger(thresholdMajor) || thresholdMajor < 0) return false;
   const threshold = BigInt(thresholdMajor) * 10n ** BigInt(exponent(amount.currency));
   return BigInt(Math.abs(amount.minor)) >= threshold;
+}
+
+/** Payments more than this many days before a statement import are history (contracts-5 §A). */
+export const IMPORT_PUSH_DAYS = 14;
+
+/**
+ * Whether a question a statement import raises about a payment on `purchaseDate` may send an
+ * instant push: not when the payment is history (more than 14 days before the import's day in the
+ * owner's zone). Those wait in the queue and the digest. SMS questions are not affected.
+ */
+export function importMayPush(purchaseDate: string, importedAt: Date | string, timeZone: string): boolean {
+  return daysBetween(purchaseDate, dateInZone(importedAt, timeZone)) <= IMPORT_PUSH_DAYS;
 }
 
 /** Dedupe key for a question about a transaction ('new' until the transaction id is known). */
