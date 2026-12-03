@@ -184,3 +184,13 @@ Two layers:
 2. **Database:** `nett_app` gets `idle_in_transaction_session_timeout = 30s`, so anything that still freezes (an edge function at its wall clock) is ended within 30 s. That is far above any real pause inside our transactions; the longest is a same-region Storage upload.
 
 The stuck sessions were terminated by hand once, which only rolled back work that could not finish.
+
+## D-036 Paid add-ons declined for now; post-deploy e2e waits on the owner
+
+The owner declined three items for now (3 Dec 2026):
+
+- **GitHub Pro ($4/mo):** no branch protection, and no merge queue (not available on a personal private repo anyway). "Only green CI reaches main" stays a working rule: every change lands through a PR whose checks pass before merging.
+- **Blacksmith runners:** CI stays on free GitHub-hosted runners. The `CI_RUNNER` repo variable stays unset, so switching later is still one setting.
+- **Custom email sending (SMTP):** the Supabase default mailer stays (D-017). Magic links only reach members of the owner's Supabase org, at about 2 per hour, so inviting other users needs SMTP first.
+
+A CI job that runs the ten journeys against production after each deploy is designed but **not added**. It needs the production e2e credentials (including the Supabase secret key) as GitHub secrets, which widens where secrets live beyond Supabase, Vercel and the untracked local env file. That is the owner's call. Until then the journeys run by hand after every deploy (`bunx playwright test` with `.env.production.local` loaded).
