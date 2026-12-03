@@ -160,7 +160,48 @@ async function scrollToActivity(page: Page): Promise<void> {
   await settle(page);
 }
 
+async function openCategoryFilter(page: Page): Promise<void> {
+  await page.getByRole('combobox', { name: 'Category' }).click();
+  await page.getByRole('listbox', { name: 'Category' }).waitFor();
+  await settle(page);
+}
+
+async function openDatePicker(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Any date' }).click();
+  await page.getByRole('combobox', { name: 'From' }).click();
+  await page.getByRole('grid').waitFor();
+  await settle(page);
+}
+
+/** A synthetic statement from the parser fixtures (invented merchants and numbers). */
+const SAMPLE_STATEMENT = 'packages/core/test/fixtures/scenarios/two-bank-nov-2026/combank.csv';
+
+async function openImportConfirm(page: Page): Promise<void> {
+  const input = page.getByLabel('Statement file');
+  await input.waitFor({ state: 'attached' });
+  await page.waitForFunction(
+    () => document.querySelector<HTMLInputElement>('input[type=file]')?.disabled === false,
+  );
+  await input.setInputFiles(SAMPLE_STATEMENT);
+  await page.getByRole('alertdialog', { name: 'Import this statement?' }).waitFor();
+  await settle(page);
+}
+
+async function openTypedConfirm(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await page.getByRole('textbox', { name: 'Type start over to confirm' }).fill('start over');
+  await settle(page);
+}
+
+async function openSharedBillCategory(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add shared bill' }).click();
+  await page.getByRole('combobox', { name: 'My share category' }).click();
+  await page.getByRole('listbox', { name: 'My share category' }).waitFor();
+  await settle(page);
+}
+
 const PHONE: readonly Variant[] = ['390-light', '390-dark'];
+const DARK: readonly Variant[] = ['390-dark', '1440-dark'];
 
 const CHECKPOINTS: Record<string, Screen[]> = {
   'checkpoint-1': [
@@ -314,6 +355,88 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'home-demo-viewport', path: '/', scenario: 'demo', viewportOnly: true, variants: ['1440-dark'] },
     { name: 'home-setup-viewport', path: '/', viewportOnly: true, variants: ['1440-dark'] },
     { name: 'questions-grouped', path: '/questions', variants: ['390-light'] },
+  ],
+  // UI run 6: the shared primitives and the Deep forest dark palette (D-051, D-054, D-055).
+  'ui-6': [
+    { name: 'home', path: '/', variants: ['390-dark'] },
+    {
+      name: 'settings-devices',
+      path: '/settings',
+      prepare: scrollToDevices,
+      viewportOnly: true,
+      variants: ['390-dark'],
+    },
+    {
+      name: 'select-open',
+      path: '/timeline',
+      prepare: openCategoryFilter,
+      viewportOnly: true,
+      variants: ['390-dark'],
+    },
+    {
+      name: 'date-picker-open',
+      path: '/timeline',
+      prepare: openDatePicker,
+      viewportOnly: true,
+      variants: ['390-dark'],
+    },
+    {
+      name: 'confirm-sheet',
+      path: '/import',
+      prepare: openImportConfirm,
+      viewportOnly: true,
+      variants: ['390-dark'],
+    },
+    {
+      name: 'confirm-destructive-typed',
+      // Without the demo toast the design page shows on load, which would cover the sheet's buttons.
+      path: '/dev/design?toast=0',
+      prepare: openTypedConfirm,
+      viewportOnly: true,
+      variants: ['390-dark'],
+    },
+  ],
+  // Every screen in the dark palette at both widths, for looking at, not for committing.
+  'ui-6-sweep': [
+    { name: 'home', path: '/', variants: DARK },
+    { name: 'questions', path: '/questions', variants: DARK },
+    { name: 'timeline', path: '/timeline', variants: DARK },
+    { name: 'spending', path: '/spending', variants: DARK },
+    { name: 'plan', path: '/plan', variants: DARK },
+    { name: 'people', path: '/people', variants: DARK },
+    { name: 'rules', path: '/rules', variants: DARK },
+    { name: 'import', path: '/import', variants: DARK },
+    { name: 'settings', path: '/settings', variants: DARK },
+    { name: 'onboarding', path: '/onboarding', scenario: 'empty', variants: DARK },
+    { name: 'sign-in', path: '/sign-in', variants: DARK },
+    {
+      name: 'something-else',
+      path: '/questions',
+      prepare: openSomethingElse,
+      viewportOnly: true,
+      variants: DARK,
+    },
+    {
+      name: 'select-in-sheet',
+      path: '/plan',
+      prepare: openSharedBillCategory,
+      viewportOnly: true,
+      variants: DARK,
+    },
+    {
+      name: 'date-picker',
+      path: '/timeline',
+      prepare: openDatePicker,
+      viewportOnly: true,
+      variants: ['1440-dark'],
+    },
+    {
+      name: 'confirm',
+      path: '/import',
+      prepare: openImportConfirm,
+      viewportOnly: true,
+      variants: ['1440-dark'],
+    },
   ],
   final: [
     { name: 'timeline', path: '/timeline' },

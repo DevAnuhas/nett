@@ -1,6 +1,6 @@
 # AGENTS.md — working in the Nett repo
 
-Read `docs/ARCHITECTURE.md` first. It is the contract. `docs/DECISIONS.md` explains why things are the way they are.
+Read `docs/ARCHITECTURE.md` first. It is the contract. `docs/DECISIONS.md` explains why things are the way they are. How work moves (setup, the loop and its sizing, testing, pull requests, releases) is in [`docs/workflows/`](docs/workflows/README.md). `CLAUDE.md` only points here.
 
 ## Toolchain (bun only)
 
@@ -49,4 +49,4 @@ This is Next.js 16 with `cacheComponents`. APIs differ from older versions: read
 
 ## Commits
 
-One commit per completed task, direct messages ("Add ComBank SMS parser"), no AI attribution lines.
+One commit per completed task, no AI attribution lines. PRs are squash-merged, so the PR title becomes the commit subject on `main` and must read `type(scope): description` (the `pr-title` check; types and scopes in `scripts/ci/commit-scopes.ts`). Example: `fix(parsers): read ComBank alerts that carry two amounts`. Commits on your branch are not checked; the same format is preferred. See [`docs/workflows/pull-requests.md`](docs/workflows/pull-requests.md).

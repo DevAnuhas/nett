@@ -1,12 +1,13 @@
 /**
  * "Email me a code" / "Send a new code": one email with the 6-digit code and, under it, the
- * sign-in link (which still lands on /auth/callback). Refusals come back with the real time to try
- * again (limits.ts). Server only.
+ * sign-in link. The link uses the implicit flow and lands on /auth/continue, so it works in any
+ * browser that opens it (D-046 as amended). Refusals come back with the real time to try again
+ * (limits.ts). Server only.
  */
 import 'server-only';
 import { headers } from 'next/headers';
 import { serverEnv, uiFixturesEnabled } from '@/env';
-import { createSupabaseServer } from '@/lib/supabase/server';
+import { createEmailLinkSender } from '@/lib/supabase/email-link';
 import { logServerError } from '@/lib/server/log';
 import { hourlyLimit, logEmailSent } from './email-log.ts';
 import { isEmailAddress } from './inputs.ts';
@@ -28,7 +29,7 @@ async function emailRedirectTo(next: string): Promise<string> {
     incoming.get('x-forwarded-host') ?? incoming.get('host'),
     incoming.get('x-forwarded-proto'),
   );
-  return `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
+  return `${origin}/auth/continue?next=${encodeURIComponent(next)}`;
 }
 
 /**
@@ -57,8 +58,7 @@ export async function sendSignInCode(email: string, next: string): Promise<CodeR
   const now = new Date();
   if (uiFixturesEnabled()) return fixtureSend(email, now);
 
-  const supabase = await createSupabaseServer();
-  const { error } = await supabase.auth.signInWithOtp({
+  const { error } = await createEmailLinkSender().auth.signInWithOtp({
     email,
     options: { emailRedirectTo: await emailRedirectTo(next) },
   });

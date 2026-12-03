@@ -8,8 +8,9 @@ import { hiddenByHomeNotice, loadBalances, loadInvestments } from '@/lib/data/ho
 import { getViewer } from '@/lib/data/viewer';
 import { AccountGroups } from './account-groups';
 
+// Outline, not filled: Home's one primary is "Continue setup" while setup is unfinished (UI run 6).
 const IMPORT_ACTION = (
-  <Button asChild>
+  <Button asChild variant="outline">
     <Link href="/import">
       <ArrowDownToLine aria-hidden="true" />
       Import a statement

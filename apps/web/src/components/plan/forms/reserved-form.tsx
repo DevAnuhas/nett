@@ -20,7 +20,7 @@ export function ReservedForm({ reserved }: { reserved: Money }) {
         hint="Rent, school fees and other bills. Set aside on payday, before Safe to spend."
       />
       <Button type="submit" size="lg" disabled={pending || minor === null} aria-busy={pending}>
-        Save
+        Save reserved amount
       </Button>
     </form>
   );

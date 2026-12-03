@@ -28,7 +28,7 @@ const COPY = {
   },
 } as const;
 
-/** "Revoke <name>" with a confirmation; the action matches the kind. */
+/** "Revoke <name>" (or "Disconnect <name>" for an app) behind the ConfirmSheet. */
 export function RevokeButton({ kind, id, name }: RevokeProps) {
   const handleConfirm = useCallback(async () => {
     if (kind === 'device') return revokeDeviceAction(id);
@@ -36,10 +36,12 @@ export function RevokeButton({ kind, id, name }: RevokeProps) {
     return revokeGrantAction(id);
   }, [id, kind]);
   const copy = COPY[kind];
+  // One verb through the whole flow: the row button, the sheet's button and the toast.
+  const verb = kind === 'grant' ? 'Disconnect' : 'Revoke';
   return (
     <ConfirmButton
-      label={`Revoke ${name}`}
-      visibleLabel={kind === 'grant' ? 'Disconnect' : 'Revoke'}
+      label={`${verb} ${name}`}
+      visibleLabel={verb}
       title={copy.title}
       description={copy.description}
       done={copy.done}

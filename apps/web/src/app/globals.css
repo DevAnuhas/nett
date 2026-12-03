@@ -57,6 +57,20 @@
   kbd {
     font-family: inherit;
   }
+
+  /* No OS-drawn controls inside fields (UI run 6): number fields step with the arrow keys and
+     search fields clear with Escape, without the browser's own spinner and clear buttons. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-decoration {
+    appearance: none;
+    margin: 0;
+  }
 }
 
 @layer components {

@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { MintedSignIn } from '../../../src/platform/auth-admin.ts';
-import { demoSignIn } from '../../../src/platform/demo-auth.ts';
+import { demoSignIn, isDemoWorkspace } from '../../../src/platform/demo-auth.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { outcomes } from './outcomes.ts';
@@ -62,6 +62,17 @@ describe('demo sign-in', () => {
     await expect(outcomes([demoSignIn(testSql(), fake, 'demo@example.test')])).resolves.toStrictEqual([
       'permission_denied',
     ]);
+  });
+
+  it('tells the demo workspace from a real account (email links never sign into the demo)', async () => {
+    await expect(
+      Promise.all([isDemoWorkspace(testSql(), demo.userId), isDemoWorkspace(testSql(), real.userId)]),
+    ).resolves.toStrictEqual([true, false]);
+  });
+
+  it('reads an account with no profile as not the demo, and refuses an id that is not one', async () => {
+    await expect(isDemoWorkspace(testSql(), crypto.randomUUID())).resolves.toBe(false);
+    await expect(isDemoWorkspace(testSql(), 'not-a-user-id')).rejects.toThrow(RangeError);
   });
 
   it('passes an Admin API failure on', async () => {
