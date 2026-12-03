@@ -50,7 +50,7 @@ private struct AddAccountForm_: View {
           } label: {
             HStack(spacing: 12) {
               if let chosen = model.chosen {
-                InstitutionLogo(code: chosen.code, name: chosen.name)
+                InstitutionLogo(code: chosen.code, name: chosen.name, shortCode: chosen.shortCode)
                 Text(chosen.name)
               } else {
                 Text(copy.label)
@@ -167,7 +167,7 @@ struct InstitutionPicker: View {
         dismiss()
       } label: {
         HStack(spacing: 12) {
-          InstitutionLogo(code: institution.code, name: institution.name)
+          InstitutionLogo(code: institution.code, name: institution.name, shortCode: institution.shortCode)
           VStack(alignment: .leading, spacing: 2) {
             Text(institution.name).foregroundStyle(Color.palette.textPrimary)
             Text("\(institution.shortCode) · \(InstitutionSearch.badge(institution.support))")

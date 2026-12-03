@@ -96,7 +96,9 @@ private struct AccountDetail: View {
     Section {
       VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 12) {
-          InstitutionLogo(code: account.bankCode, name: model.institution?.name ?? account.name)
+          InstitutionLogo(
+            code: account.bankCode, name: model.institution?.name ?? account.name,
+            shortCode: model.institution?.shortCode)
           Text(model.detailLine)
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
