@@ -4,17 +4,20 @@
  * looks signed in to it and would be sent away from /sign-in, in a loop. This clears that
  * session's cookies (a local sign-out), then goes to /sign-in.
  *
- * A browser whose session is alive is left alone and sent home: a link to this page cannot sign
- * anyone out.
+ * Only a session known to have ended is signed out (sessionEndedStep). A live one is left alone and
+ * sent home, so a link to this page cannot sign anyone out; so is one nobody could check (Auth or
+ * the database not answering), so an outage never ends a live session.
  */
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { getSessionUser } from '@/lib/server/session';
+import { getSessionCheck, sessionEndedStep } from '@/lib/server/session';
 import { createSupabaseServer } from '@/lib/supabase/server';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { origin } = request.nextUrl;
-  if ((await getSessionUser()) !== null) return NextResponse.redirect(new URL('/', origin));
+  if (sessionEndedStep(await getSessionCheck()) === 'home') {
+    return NextResponse.redirect(new URL('/', origin));
+  }
   const supabase = await createSupabaseServer();
   // Auth answers an ended session with 401/403/404, which supabase-js takes as signed out and
   // removes the cookies anyway.
