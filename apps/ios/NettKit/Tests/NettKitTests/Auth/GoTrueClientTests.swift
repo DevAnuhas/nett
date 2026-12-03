@@ -40,7 +40,7 @@ struct GoTrueClientTests {
       KitJSON.object(request.httpBody)
         == [
           "email": "person@example.com", "create_user": true,
-          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuWd-79A-cM",
+          "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
           "code_challenge_method": "s256",
         ])
     #expect(sent == EmailLinkRequest(email: "person@example.com", mode: .pkce, pkce: pair))

@@ -23,6 +23,8 @@ public actor SessionManager {
   private var inFlight: (id: UUID, task: Task<Result<AuthSession, AuthError>, Never>)?
   private var observers: [UUID: AsyncStream<AuthState>.Continuation] = [:]
   private var published: AuthState
+  /// Callers waiting for the refresh in flight (tests use it to line up a race without sleeping).
+  private(set) var refreshWaiters = 0
 
   public init(
     refresher: any SessionRefreshing,
@@ -118,7 +120,10 @@ public actor SessionManager {
     -> AuthSession
   {
     let task = inFlight?.task ?? startRefresh(from: current)
-    switch await task.value {
+    refreshWaiters += 1
+    let result = await task.value
+    refreshWaiters -= 1
+    switch result {
     case .success(let fresh):
       return fresh
     case .failure(let error):

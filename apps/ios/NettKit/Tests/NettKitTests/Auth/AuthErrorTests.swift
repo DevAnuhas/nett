@@ -122,8 +122,10 @@ struct AuthErrorTests {
       .server(status: 500, code: "x"), .invalidResponse,
     ]
     for error in all {
-      let message = try? #require(error.message)
-      #expect(message?.lowercased().contains("code") == false, "\(error)")
+      let message = error.message ?? ""
+      #expect(!message.isEmpty, "\(error) has no words")
+      // "passcode" (the iPhone's) is fine; "code" as a word would promise an email code.
+      #expect(message.lowercased().firstMatch(of: /\bcodes?\b/) == nil, "\(error)")
     }
   }
 
