@@ -3,6 +3,8 @@
  * check in scripts/ci/pr-title.ts holds every title to `type(scope): description`. Its types and
  * scopes come from scripts/ci/commit-scopes.ts, the one list.
  */
+// oxlint-disable-next-line import/no-nodejs-modules -- runs the script in a child process, as the workflow does
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { COMMIT_SCOPES, COMMIT_TYPES } from '../../../../scripts/ci/commit-scopes.ts';
 import {
@@ -17,6 +19,19 @@ function reasonFor(title: string): string {
   const result = validatePrTitle(title);
   if (result.ok) throw new Error(`expected ${JSON.stringify(title)} to fail`);
   return result.reason;
+}
+
+/** Runs the script as .github/workflows/pr-title.yml does: bun, from the repo root, title in PR_TITLE only. */
+function runCheck(title: string | null): { status: number | null; lines: string[] } {
+  const env: Record<string, string> = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' };
+  if (title !== null) env.PR_TITLE = title;
+  // oxlint-disable-next-line node/no-sync -- one short child process per test; the exit code is the point
+  const result = spawnSync('bun', ['scripts/ci/pr-title.ts'], {
+    cwd: new URL('../../../../', import.meta.url),
+    env,
+    encoding: 'utf8',
+  });
+  return { status: result.status, lines: result.stdout.split('\n').filter((line) => line !== '') };
 }
 
 describe('the commit types and scopes', () => {
@@ -45,6 +60,7 @@ describe('validatePrTitle', () => {
     'feat(app-api)!: drop the unversioned endpoints',
     'test(e2e): J14 covers a fresh browser',
     'fix(ui): show රු amounts with tabular numerals',
+    'docs(decisions): say what (#12) changed and why',
   ])('passes %j', (title) => {
     expect(validatePrTitle(title)).toStrictEqual({ ok: true });
   });
@@ -111,6 +127,7 @@ describe('validatePrTitle', () => {
       'feat(web/ui): add a thing',
       'feat(web|ui): add a thing',
       'feat(web+ui): add a thing',
+      'feat(web&ui): add a thing',
       'feat(web ui): add a thing',
       'feat(web)(ui): add a thing',
     ]) {
@@ -215,6 +232,37 @@ describe('errorAnnotation', () => {
   it('keeps title text inside the message, after the command', () => {
     const line = errorAnnotation(reasonFor('feat(::warning::x): add a thing'));
     expect(line.startsWith('::error title=PR title::unknown scope "::warning::x"')).toBe(true);
+  });
+});
+
+describe('the PR title script', () => {
+  it('exits 0 for a conforming title', () => {
+    const { status, lines } = runCheck('docs(workflows): add pull request guide');
+    expect(status).toBe(0);
+    expect(lines).toStrictEqual([
+      'PR title "docs(workflows): add pull request guide"',
+      'ok: type(scope): description',
+    ]);
+  });
+
+  it('exits 1 and annotates the PR for a title that does not conform', () => {
+    const { status, lines } = runCheck('feat: add a thing');
+    expect(status).toBe(1);
+    expect(lines.at(-1)).toMatch(/^::error title=PR title::missing scope/u);
+  });
+
+  it('exits 1 when PR_TITLE is not set, so a broken workflow fails closed', () => {
+    const { status, lines } = runCheck(null);
+    expect(status).toBe(1);
+    expect(lines.at(-1)).toBe('::error title=PR title::the title is empty');
+  });
+
+  it('never lets a crafted title start a workflow command', () => {
+    const { status, lines } = runCheck('feat(web): a\n::warning::forged\n::add-mask::x');
+    expect(status).toBe(1);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(String.raw`PR title "feat(web): a\n::warning::forged\n::add-mask::x"`);
+    expect(lines[1]).toMatch(/^::error title=PR title::the title contains a control character/u);
   });
 });
 
