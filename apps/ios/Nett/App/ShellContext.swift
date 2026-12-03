@@ -1,0 +1,224 @@
+import NettKit
+import Observation
+import SwiftUI
+import UserNotifications
+
+/// The shell's composition: the guarded services, the gate (sign-in → setup → tabs), the lock,
+/// the router, the Undo center and the small services Settings needs. Built once per launch
+/// (`live`) or for a preview (`preview`). No logic of its own beyond wiring and the badge.
+@MainActor
+@Observable
+final class ShellContext {
+  let services: AppServices
+  let gate: AppGateModel
+  let lock: AppLockModel
+  let preferences: Preferences
+  let passkeys: PasskeyAccount
+  let push: PushRegistrar
+  let permissions: any PushPermissionProviding
+  let captureSetup: TextCaptureSetup
+  let sessionGuard: SessionGuard
+  let router = Router()
+  let undo = UndoCenter()
+  /// One per signed-in session, shared by Home's card, the Questions tab and its badge (the today
+  /// builder's model); nil while signed out.
+  private(set) var questions: QuestionsModel?
+  private var questionsUser: String?
+  /// A link that arrived while signed out, in setup or locked: followed once the tabs show.
+  var pendingLink: DeepLink?
+  /// A statement opened in nett before the tabs could show it.
+  private var pendingFileImport = false
+
+  init(
+    services: AppServices, gate: AppGateModel, lock: AppLockModel, preferences: Preferences,
+    passkeys: PasskeyAccount, push: PushRegistrar, permissions: any PushPermissionProviding,
+    captureSetup: TextCaptureSetup, sessionGuard: SessionGuard
+  ) {
+    self.services = services
+    self.gate = gate
+    self.lock = lock
+    self.preferences = preferences
+    self.passkeys = passkeys
+    self.push = push
+    self.permissions = permissions
+    self.captureSetup = captureSetup
+    self.sessionGuard = sessionGuard
+    sessionGuard.onEnded = { [weak gate, router] in
+      router.reset()
+      gate?.sessionEnded()
+    }
+  }
+
+  /// Production wiring over `AppServices.live`.
+  static func live(config: NettConfig) -> ShellContext {
+    let base = AppServices.live(config: config)
+    let snapshots = WidgetSnapshotWriter.app(base)
+    let sessionGuard = SessionGuard(sessions: base.sessions, snapshots: snapshots)
+    let services = base.guarded(by: sessionGuard)
+    let preferences = Preferences(store: UserDefaultsPreferenceStore())
+    let passkeys = PasskeyAccount.live(config: config, sessions: services.sessions)
+    let lock = AppLockModel(preferences: preferences, authenticator: LocalDeviceOwnerAuthenticator())
+    // Sign-out talks to the unguarded API: its own 401s must not look like a session that ended.
+    let signOut = SignOutSequence(
+      api: base.api, sessions: services.sessions, deviceStore: services.deviceStore, preferences: preferences,
+      snapshots: snapshots)
+    return assemble(
+      services: services, preferences: preferences, passkeys: passkeys, lock: lock, signOut: signOut,
+      permissions: SystemPushPermissions(), sessionGuard: sessionGuard, mode: config.emailLinkMode,
+      deviceName: DeviceModelName.current)
+  }
+
+  /// Previews: the mock API, in-memory stores, a lock that always opens, nothing on the network.
+  static func preview(api: MockNettAPI = .preview(), lockEnabled: Bool = false) -> ShellContext {
+    let services = AppServices.preview(api: api)
+    let preferences = Preferences.inMemory()
+    if lockEnabled { preferences.set(AppLockSettings(isEnabled: true), for: PreferenceKeys.appLock) }
+    let noWidgets = WidgetSnapshotWriter(directory: nil, reload: {})
+    let sessionGuard = SessionGuard(sessions: services.sessions, snapshots: noWidgets)
+    return assemble(
+      services: services, preferences: preferences, passkeys: .offline(sessions: services.sessions),
+      lock: AppLockModel(preferences: preferences, authenticator: PreviewAuthenticator()),
+      signOut: SignOutSequence(
+        api: api, sessions: services.sessions, deviceStore: services.deviceStore, preferences: preferences,
+        snapshots: noWidgets),
+      permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: .pkce, deviceName: "iPhone 14 Pro")
+  }
+
+  private static func assemble(
+    services: AppServices, preferences: Preferences, passkeys: PasskeyAccount, lock: AppLockModel,
+    signOut: SignOutSequence, permissions: any PushPermissionProviding, sessionGuard: SessionGuard,
+    mode: EmailLinkMode, deviceName: String
+  ) -> ShellContext {
+    let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
+    let api = services.api
+    let gate = AppGateModel(
+      sessions: services.sessions, fetchProfile: { try await api.me() },
+      signIn: SignInModel(service: services.signIn, mode: mode),
+      passkeyOffer: PasskeyOfferModel(account: passkeys, preferences: preferences),
+      capture: capture, preferences: preferences, signOut: signOut,
+      canMakePasskeys: { lock.method != .unavailable })
+    #if DEBUG
+      let environment = PushEnvironment.development
+    #else
+      let environment = PushEnvironment.production
+    #endif
+    return ShellContext(
+      services: services, gate: gate, lock: lock, preferences: preferences, passkeys: passkeys,
+      push: PushRegistrar(api: api, preferences: preferences, environment: environment), permissions: permissions,
+      captureSetup: capture, sessionGuard: sessionGuard)
+  }
+
+  /// Previews: signed in as the mock's owner (the gate loads the mock profile).
+  func signInForPreview() async {
+    let profile = try? await services.api.me()
+    await gate.apply(.signedIn(userId: profile?.userId ?? "preview-user", email: profile?.email))
+  }
+
+  // MARK: Questions
+
+  /// Makes the session's QuestionsModel when someone signs in, drops it when they sign out.
+  func syncQuestions() {
+    let user = gate.phase == .signedOut || gate.phase == .starting ? nil : gate.userId
+    guard user != questionsUser else { return }
+    questionsUser = user
+    questions = user == nil ? nil : QuestionsModel(api: services.api)
+  }
+
+  /// Re-reads the open questions (foreground, after a sheet closed): the badge follows.
+  func refreshQuestions() async {
+    guard gate.phase == .ready, let questions else { return }
+    await questions.load()
+  }
+
+  /// Groups + singles, as the web's nav badge counts them.
+  var questionsBadge: Int { questions?.badgeCount ?? 0 }
+
+  // MARK: Push
+
+  /// Asks iOS for the APNs token when notifications are already allowed (never asks permission).
+  func registerForPushIfAllowed() async {
+    guard gate.phase == .ready || gate.phase == .onboarding else { return }
+    if await permissions.current() == .allowed { UIApplication.shared.registerForRemoteNotifications() }
+  }
+
+  /// The APNs token arrived (AppDelegate): send it with this phone's ingest device.
+  func register(pushToken: Data) async {
+    guard gate.userId != nil else { return }
+    let deviceId = (try? services.deviceStore.load())?.deviceId
+    await push.register(deviceToken: pushToken, deviceId: deviceId)
+  }
+
+  // MARK: Links
+
+  /// Follows a link now when the tabs are showing and unlocked, else keeps it for then.
+  func follow(_ link: DeepLink) {
+    if gate.phase == .ready, !lock.isLocked {
+      router.follow(link)
+    } else {
+      pendingLink = link
+    }
+  }
+
+  func followPendingLink() {
+    guard gate.phase == .ready, !lock.isLocked else { return }
+    if let link = pendingLink {
+      pendingLink = nil
+      router.follow(link)
+    }
+    if pendingFileImport, router.openedFile != nil {
+      pendingFileImport = false
+      router.open(.importFile)
+    }
+  }
+
+  /// A statement opened in nett from Files or Mail: the import sheet takes `router.openedFile`.
+  func openFile(_ url: URL) {
+    router.openedFile = url
+    if gate.phase == .ready, !lock.isLocked {
+      router.open(.importFile)
+    } else {
+      pendingFileImport = true
+    }
+  }
+}
+
+/// `UNUserNotificationCenter`, reduced to what Settings needs.
+struct SystemPushPermissions: PushPermissionProviding {
+  func current() async -> PushPermission {
+    let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    switch status {
+    case .notDetermined: return .notDetermined
+    case .denied: return .denied
+    case .authorized, .provisional, .ephemeral: return .allowed
+    @unknown default: return .denied
+    }
+  }
+
+  func request() async -> PushPermission {
+    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+    return await current()
+  }
+}
+
+/// Previews: the lock always opens.
+struct PreviewAuthenticator: DeviceOwnerAuthenticating {
+  func method() -> DeviceOwnerMethod { .faceID }
+  func authenticate(reason: String) async -> DeviceOwnerOutcome { .success }
+}
+
+/// Previews: notifications not asked yet; asking allows.
+struct PreviewPermissions: PushPermissionProviding {
+  func current() async -> PushPermission { .notDetermined }
+  func request() async -> PushPermission { .allowed }
+}
+
+extension View {
+  /// Everything a screen may read from the environment: the services, the router, the Undo
+  /// center, the shell.
+  func shellEnvironment(_ shell: ShellContext) -> some View {
+    environment(shell.services)
+      .environment(shell.router)
+      .environment(shell.undo)
+      .environment(shell)
+  }
+}

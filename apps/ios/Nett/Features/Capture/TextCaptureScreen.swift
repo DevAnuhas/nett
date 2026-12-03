@@ -1,10 +1,219 @@
 import NettKit
 import SwiftUI
 
-/// STUB pinned by the orchestrator so every builder compiles; the owner (shell) replaces this file.
+/// Settings → Text capture (§5): this iPhone's device row (name, last heard, texts saved), "Test
+/// it", "Stop saving texts" (confirmed), and the guide to turning on the automation.
 struct TextCaptureScreen: View {
+  @Environment(ShellContext.self) private var shell
+  @State private var model: TextCaptureModel?
 
   var body: some View {
-    ContentUnavailableView("Text capture", systemImage: "hammer", description: Text("Being built."))
+    Group {
+      if let model {
+        TextCaptureList(model: model)
+      } else if shell.gate.userId == nil {
+        ContentUnavailableView("Sign in first", systemImage: "person.crop.circle.badge.questionmark")
+      } else {
+        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+    .navigationTitle("Text capture")
+    .background(Color.palette.page)
+    .task(id: shell.gate.userId) {
+      guard let userId = shell.gate.userId else {
+        model = nil
+        return
+      }
+      let made = TextCaptureModel(
+        api: shell.services.api, setup: shell.captureSetup, deviceStore: shell.services.deviceStore,
+        gate: shell.services.ingest, userId: userId, isDemo: shell.gate.isDemo)
+      model = made
+      // The device may still be on its way from the sign-in's setup.
+      await shell.gate.waitForDeviceSetup()
+      await made.load()
+    }
   }
+}
+
+/// The screen's content, once there is a model (also used inside setup).
+struct TextCaptureList: View {
+  let model: TextCaptureModel
+  @Environment(ShellContext.self) private var shell
+  @State private var confirmStop = false
+  @State private var showIOS26 = false
+
+  var body: some View {
+    List {
+      deviceSection
+      guideSection
+      Section {
+        Label {
+          Text(AutomationGuide.duplicateWarning)
+        } icon: {
+          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+      } footer: {
+        Text(AutomationGuide.filterNote)
+      }
+    }
+    .scrollContentBackground(.hidden)
+    .refreshable { await model.load() }
+    .sensoryFeedback(.success, trigger: model.successes)
+    .confirmationDialog(TextCaptureModel.stopTitle, isPresented: $confirmStop, titleVisibility: .visible) {
+      Button("Stop saving texts", role: .destructive) { Task { await model.stop() } }
+    } message: {
+      Text(TextCaptureModel.stopMessage)
+    }
+  }
+
+  // MARK: This iPhone
+
+  private var deviceSection: some View {
+    Section {
+      switch model.status {
+      case .loading:
+        ProgressView().frame(maxWidth: .infinity)
+      case .connected(let device):
+        connected(device)
+      case .off(let stoppedHere):
+        Text(
+          stoppedHere
+            ? "You stopped saving texts on this iPhone."
+            : "This iPhone is not saving bank texts to nett yet."
+        )
+        .foregroundStyle(Color.palette.textMuted)
+        actionButton("Start saving texts", systemImage: "message.badge.filled.fill", busy: model.isStarting) {
+          Task { await model.start() }
+        }
+      case .demo:
+        Text("Not available in the demo.").foregroundStyle(Color.palette.textMuted)
+      case .failed(let message):
+        Text(message).foregroundStyle(.red)
+        Button("Try again") { Task { await model.load() } }
+      }
+    } header: {
+      Text("This iPhone")
+    } footer: {
+      if let error = model.actionError {
+        Text(error).foregroundStyle(.red)
+      } else {
+        Text(TextCaptureModel.intro)
+      }
+    }
+  }
+
+  @ViewBuilder private func connected(_ device: DeviceView) -> some View {
+    let dates = SettingsDates(now: Date())
+    VStack(alignment: .leading, spacing: 4) {
+      Text(device.name).font(.headline).foregroundStyle(Color.palette.textPrimary)
+      Text(TextCaptureModel.lastHeard(device, dates: dates)).foregroundStyle(Color.palette.textMuted)
+      Text(TextCaptureModel.textsSaved(device)).monospacedDigit().foregroundStyle(Color.palette.textMuted)
+    }
+    .accessibilityElement(children: .combine)
+    TimelineView(.periodic(from: .now, by: 30)) { context in
+      testLine(at: context.date)
+    }
+    actionButton("Test it", systemImage: "paperplane", busy: model.test == .testing) {
+      Task { await model.runTest() }
+    }
+    Button(role: .destructive) {
+      confirmStop = true
+    } label: {
+      HStack {
+        Text("Stop saving texts")
+        if model.isStopping {
+          Spacer()
+          ProgressView()
+        }
+      }
+    }
+    .disabled(model.isStopping)
+  }
+
+  @ViewBuilder private func testLine(at date: Date) -> some View {
+    switch model.test {
+    case .passed:
+      if let line = model.testLine(at: date) {
+        Label {
+          Text(line)
+        } icon: {
+          Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        }
+      }
+    case .failed(let message):
+      Label {
+        Text(message)
+      } icon: {
+        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+      }
+    case .idle, .testing:
+      EmptyView()
+    }
+  }
+
+  private func actionButton(_ title: String, systemImage: String, busy: Bool, action: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: action) {
+      HStack {
+        if busy { ProgressView() } else { Image(systemName: systemImage) }
+        Text(title)
+      }
+      .frame(maxWidth: .infinity)
+    }
+    .buttonStyle(.borderedProminent)
+    .disabled(busy)
+  }
+
+  // MARK: The automation
+
+  private var guideSection: some View {
+    Section {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(LocalizedStringKey(AutomationGuide.addShortcut))
+        Link(destination: AutomationGuide.shortcutURL(webURL: shell.services.config.webURL)) {
+          Label("Get the nett automation", systemImage: "square.and.arrow.down")
+        }
+        .buttonStyle(.bordered)
+      }
+      ForEach(AutomationGuide.iOS27) { step in GuideStepRow(step: step) }
+      DisclosureGroup("On iOS 26?", isExpanded: $showIOS26) {
+        ForEach(AutomationGuide.iOS26) { step in GuideStepRow(step: step) }
+      }
+    } header: {
+      Text("Turn on the automation")
+    } footer: {
+      Text("The automation arrives switched off. These steps turn it on once.")
+    }
+  }
+}
+
+/// One guide line beside its drawing.
+private struct GuideStepRow: View {
+  let step: AutomationGuideStep
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 14) {
+      AutomationSketchView(sketch: step.sketch)
+      Text(LocalizedStringKey(step.text))
+        .foregroundStyle(Color.palette.textPrimary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(.vertical, 4)
+  }
+}
+
+#Preview("Text capture") {
+  let shell = ShellContext.preview()
+  NavigationStack { TextCaptureScreen() }.shellEnvironment(shell).task { await shell.signInForPreview() }
+}
+#Preview("Text capture, dark") {
+  let shell = ShellContext.preview()
+  NavigationStack { TextCaptureScreen() }.shellEnvironment(shell).task { await shell.signInForPreview() }
+    .preferredColorScheme(.dark)
+}
+#Preview("Text capture, large text") {
+  let shell = ShellContext.preview()
+  NavigationStack { TextCaptureScreen() }.shellEnvironment(shell).task { await shell.signInForPreview() }
+    .dynamicTypeSize(.accessibility3)
 }
