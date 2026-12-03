@@ -556,3 +556,12 @@ Typed prices, quantities and profile numbers used to strip every comma before re
 - **`parseAmount` reads exactly what it read before,** except for a zero-led group like "0,123", which it now refuses. Review-12 compared old and new over 2.1M generated strings, 9.77M exhaustive short strings and every amount token in the bank fixtures, and found no other difference.
 - **Forms say how to write it:** "Use a dot for decimals, like 2.5, and commas only between thousands, like 1,250". This is a proposal; the owner confirms the wording.
 - **Not solved by parsing:** "35,455" is three digits after a comma, so it reads as thirty-five thousand. Showing what nett read before saving is the owner's product call.
+
+## D-059 MCP answers 503, not invalid_token, when the key set is down
+
+`packages/mcp/src/auth.ts` treated every jose error as a bad token. When Auth's key-set endpoint answered 5xx/429 or junk, or timed out, jose 6 threw a bare `JOSEError` (`ERR_JOSE_GENERIC`), `JWKSTimeout` or `JWKSInvalid`. So an Auth blip became `invalid_token`, and MCP clients may then drop or re-authorise their OAuth connection.
+
+- **Only errors raised while fetching the key set count as an outage** (those three jose codes, and a failed fetch). The answer is 503 with `Retry-After: 5`, `Cache-Control: no-store`, no `WWW-Authenticate`, and `{ "error": "temporarily_unavailable" }`. `Retry-After` is exposed to browsers (CORS).
+- **Everything about the token itself stays `invalid_token` (401):** an unknown key id against a healthy set, signature, issuer, audience, expiry, `alg: none`, or HS256. Review-12 found no way for a crafted token to produce a 503 unless the key-set fetch really fails.
+- **A warm cache keeps working during an outage:** valid tokens pass, bad ones get 401. Only an unknown `kid` (a possible key rotation) gets 503.
+- **Not done:** keeping a stale key set when a refetch fails (jose's cooldown counts from the last successful fetch), and the same treatment for the web's session check, which redirects to sign-in on a key-set outage without clearing cookies. Both are follow-ups.
