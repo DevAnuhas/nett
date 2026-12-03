@@ -349,7 +349,7 @@ Content-Type: application/json
 { "text": "<sms text>", "sender": "COMBANK", "received_at": "2026-11-17T14:36:02+05:30" }
 ```
 
-- Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail). The lookup sets the device's `last_used_at`, which Settings → Devices shows as "Used by your shortcut · last seen …". A device no request has used yet can get a new token (`access.reissueDeviceToken`; the old one stops working): the Shortcut guide sets up the device its setup made that way, so one setup makes one device (D-054). `access.renameDevice` keeps the token.
+- Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail). The lookup sets the device's `last_used_at`, which Settings → Devices shows as "Used by your shortcut · last seen …". A device no request has used yet can get a new token (`access.reissueDeviceToken`; the old one stops working): the Shortcut guide sets up the device its link names (Settings → Set up the Shortcut) that way, so one setup makes one device; without a link it makes a new device (D-056). `access.renameDevice` keeps the token.
 - Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, ≤ 30 requests/minute/device (429, atomic counter: holds under bursts), `received_at` within 7 days.
 - `sender` is optional. Missing, null, blank or a name longer than 32 chars counts as no sender: the text is then stored only when it is an alert of a bank the user has (§5.1 step 3). A number-shaped sender is never routed by content, whatever its length.
 - The Shortcut's test alert (`NETT-TEST`, after the token check and rate limit) → `202 {"status":"test"}`, audited as `ingest.test`, nothing stored.

@@ -80,7 +80,7 @@ export async function createDeviceAction(name: unknown): Promise<ActionResult<Cr
 
 /**
  * A new token for a device that has never sent anything: the Shortcut guide sets up the device its
- * setup made instead of making a second one (D-054). The old token stops working.
+ * setup made instead of making a second one (D-056). The old token stops working.
  */
 export async function reissueDeviceTokenAction(
   id: unknown,

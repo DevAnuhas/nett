@@ -10,7 +10,7 @@ import { MessageAutomation } from './message-automation';
 export interface ShortcutGuideProps {
   devices: readonly GuideDevice[];
   initialDeviceId: string | null;
-  /** The device step 1 sets up instead of making a new one (`guideDevices`, D-054). */
+  /** The device step 1 sets up instead of making a new one (`guideDevices`, D-056). */
   setupDeviceId: string | null;
   timeZone: string;
   /** The shared demo workspace refuses new devices: the steps show without the button. */

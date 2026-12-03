@@ -267,7 +267,7 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'connect-manual', path: '/settings/shortcut', prepare: openManualSetup, variants: PHONE },
     { name: 'onboarding-connect', path: '/onboarding?step=shortcut', variants: PHONE },
   ],
-  // Devices fix (D-054): Settings → Devices says which device the shortcut uses; the guide's step 1
+  // Devices fix (D-056): Settings → Devices says which device the shortcut uses; the guide's step 1
   // names the device it sets up or makes.
   'devices-one-per-setup': [
     {

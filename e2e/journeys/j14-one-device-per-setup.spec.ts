@@ -1,4 +1,4 @@
-/** J14: one device per setup (D-054). Settings → Add device ("iPhone 14 Pro") → Set up the
+/** J14: one device per setup (D-056). Settings → Add device ("iPhone 14 Pro") → Set up the
  *  Shortcut → Add the nett Shortcut makes no second device: it gives that same device the
  *  shortcut's token (the one shown in Settings stops working), and Settings then shows it as the
  *  device the shortcut uses. */

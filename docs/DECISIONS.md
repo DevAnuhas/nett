@@ -436,15 +436,19 @@ The rate and start date are only inside `HoldingView.detail`. Parsing them out o
 
 **Cost to the journeys:** group cards are `[article]`s (contracts §C), so "the first article" is no longer the singles' front card. The `questionOnTop` helper (J3) must look inside the `One at a time` region.
 
-## D-054 A setup makes exactly one device
+## D-056 A setup makes exactly one device
 
 The owner typed "iPhone 14 Pro" in Settings → **Create device token**, followed **Set up the Shortcut**, and **Add the nett Shortcut** silently made a second device, "iPhone", whose token his shortcut then used. Two devices, and no way to tell which token the shortcut had.
 
-- **The guide sets up the setup's device.** "Add the nett Shortcut" sets up an existing device when no shortcut has used it yet: the one the link names (`?device=`), otherwise the newest active device never heard from (`guideDevices`). It re-issues that device's token (`reissueDeviceToken`) and copies it, and the step names the device. Only when every active device is in use does it make a new one ("iPhone", "iPhone 2", …), and the step says that name.
+- **The guide sets up the device its link names.** Settings → **Set up the Shortcut** opens the guide with `?device=<id>`. When no shortcut has used that device yet, "Add the nett Shortcut" re-issues its token (`reissueDeviceToken`), copies it, and the step names the device. Without a link, or for a linked device a shortcut already uses, it makes a new device ("iPhone", "iPhone 2", …) and the step says that name (`guideDevices`).
+- **Only the link, never a guess.** A first version also re-issued, without a link, the newest device no shortcut had used. Review showed that kills a token another phone is about to use (a second phone, a hand-built setup), and the shortcut shows nothing when it gets 401: alerts would stop silently. A device made on the page, by step 1 or by hand, never becomes the device a later tap re-issues either.
 - **Why re-issue.** A token is shown once and stored as a hash, so the guide cannot copy the one Settings showed. Re-issuing gives the same device a token to copy; the one Settings showed stops working.
-- **Why it is safe.** Only a device never heard from (`last_used_at is null`) is re-issued, so no phone that sends with it is cut off. It is one `update`, so a device heard from in between keeps its token (`conflict`); revoked, unknown and other people's devices are `not_found`.
+- **Why it is safe enough.** Only a device never heard from (`last_used_at is null`) is re-issued, in one `update`, so a device heard from in between keeps its token (`conflict`), and the guide then makes a new device instead of asking again. Revoked, unknown and other people's devices are `not_found`; the demo is refused.
 - **Not chosen.** Carrying the Settings token to the guide would hold a secret in the page or browser storage, and a reload loses it anyway. A name field in the guide would make the one tap two; the name typed in Settings is kept instead. The owner decides both (the guide's wording is listed for him).
 - **Which device the shortcut uses.** Settings → Devices says it from each device's own `last_used_at`, which the token lookup sets on every accepted request (test alerts included): "Used by your shortcut · last seen <local date, time>", or "Not used by your shortcut yet". Nothing is guessed. The date is the owner's local one (it used to be the UTC date).
 - **Tidying a setup that already made two.** `renameDevice` and `revokeDevice`: keep the device the shortcut uses, give it the typed name, revoke the other. A DB test runs exactly that merge.
 
-Cost: a token copied from Settings into a hand-built shortcut stops working if the guide sets up that same device before anything was sent with it. The guide's step says it replaces the token shown before.
+Cost, in the linked flow only:
+
+- The token Settings showed stops working when the guide re-issues that device. If it was already pasted into a hand-built shortcut and nothing was sent yet, that shortcut gets 401 and fails silently. Step 1 says it replaces the token shown when the device was added.
+- Reloading the guide on `?device=X` and tapping again re-issues X again while nothing has been sent with it: a shortcut that already took the first token and has not sent yet then fails silently on 401. Fixing it needs a one-time re-issue flag on the device (a migration); the owner decides whether it is worth it.

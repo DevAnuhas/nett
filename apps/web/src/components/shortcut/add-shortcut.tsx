@@ -19,7 +19,7 @@ type Phase =
 interface AddShortcutProps {
   /**
    * The device this setup already made, which no shortcut has used yet: the button re-issues its
-   * token instead of making a second device (D-054). Null: the button makes a new device. If a
+   * token instead of making a second device (D-056). Null: the button makes a new device. If a
    * shortcut uses it before the tap, the server keeps its token (conflict) and the button makes a
    * new device from then on.
    */

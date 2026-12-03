@@ -229,8 +229,9 @@ export async function createDevice(ctx: Ctx, name: string): Promise<CreatedSecre
 }
 
 /**
- * A new token for a device that has never sent anything (D-054): "Add the nett Shortcut" sets up
- * the device its setup just made, instead of making a second one. The old token stops working.
+ * A new token for a device that has never sent anything (D-056): "Add the nett Shortcut" sets up
+ * the device the guide's link names (Settings → Set up the Shortcut), instead of making a second
+ * one. The old token stops working.
  * Once a device has been heard from its token stays (`conflict`): a phone may be using it. Revoked,
  * unknown and other people's devices are not_found.
  */

@@ -116,7 +116,7 @@ describe('<AddShortcut>', () => {
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Open the shortcut' }));
   });
 
-  // One device per setup (D-054): the device Settings just made gets the shortcut's token.
+  // One device per setup (D-056): the device Settings just made gets the shortcut's token.
   it('sets up the device its setup made: re-issues that device’s token and makes no new device', async () => {
     clipboard(false);
     vi.spyOn(globalThis.location, 'assign').mockImplementation(stayOnPage);
