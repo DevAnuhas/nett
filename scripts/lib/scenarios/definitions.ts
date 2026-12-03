@@ -142,8 +142,8 @@ export const SCENARIOS: readonly ScenarioDef[] = [
     replay: [{ statement: 'combank.csv' }],
     held: [],
     notes: [
-      'Every purchase is more than 14 days before an import in December: none of its questions sends an instant push.',
-      'Answering each group (its `answer` below) files every purchase in it and saves one rule; only the two singles stay open.',
+      'Imported on or after 10 Dec 2026 (the DB tests import on 1 Feb 2027), every purchase is more than 14 days old, so none of its questions sends an instant push.',
+      "Answering each group with its purchases' `answer` (expected.json `questions`) files every purchase in it and saves one rule; only the two singles stay open.",
     ],
     groups: true,
   },
