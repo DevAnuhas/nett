@@ -1,53 +1,52 @@
 'use server';
-/** Sign-in by email link and the demo workspace. Passkeys run in the browser (sign-in form). */
-import { headers } from 'next/headers';
+/**
+ * Sign-in by emailed 6-digit code (the link in the same email still works through /auth/callback),
+ * the demo workspace, and the passkey offer after a code sign-in. Passkey sign-in itself runs in
+ * the browser (sign-in form). Codes are verified here, so the session cookies are set on this
+ * origin: it works inside the installed PWA with no hop through Safari.
+ */
 import { redirect } from 'next/navigation';
-import { z } from 'zod';
 import { demoConfigured, serverEnv, uiFixturesEnabled } from '@/env';
-import { magicLinkFailure } from '@/lib/auth/messages';
-import { requestOrigin, safeNextPath } from '@/lib/auth/paths';
+import { clearPasskeyOffer } from '@/lib/auth/passkey-offer-server';
+import { safeNextPath } from '@/lib/auth/paths';
+import { sendSignInCode } from '@/lib/auth/send-code';
+import type { CodeRequestState } from '@/lib/auth/send-code';
+import { verifySignInCode } from '@/lib/auth/verify-code';
+import type { CodeCheckState } from '@/lib/auth/verify-code';
 import { createSupabaseServer } from '@/lib/supabase/server';
 import { getSql, keepAlive } from '@/lib/server/db';
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 import { demoSignIn } from '@nett/server/platform/demo-auth.ts';
 
-export interface MagicLinkState {
-  status: 'idle' | 'sent' | 'error';
-  email: string;
-  message: string | null;
-}
+export type { CodeCheckState } from '@/lib/auth/verify-code';
+export type { CodeRequestState } from '@/lib/auth/send-code';
 
 function formText(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === 'string' ? value.trim() : '';
 }
 
-const EMAIL = z.email();
-
-export async function sendMagicLinkAction(
-  _previous: MagicLinkState,
+/** "Email me a code" and "Send a new code". */
+export async function sendSignInCodeAction(
+  _previous: CodeRequestState,
   formData: FormData,
-): Promise<MagicLinkState> {
-  const email = formText(formData, 'email');
-  const next = safeNextPath(formText(formData, 'next'));
-  if (!EMAIL.safeParse(email).success) {
-    return { status: 'error', email, message: 'Enter an email address, like you@example.com.' };
-  }
-  if (uiFixturesEnabled()) return { status: 'sent', email, message: null };
+): Promise<CodeRequestState> {
+  return sendSignInCode(formText(formData, 'email'), safeNextPath(formText(formData, 'next')));
+}
 
-  const incoming = await headers();
-  const origin = requestOrigin(
-    serverEnv().NETT_APP_URL,
-    incoming.get('x-forwarded-host') ?? incoming.get('host'),
-    incoming.get('x-forwarded-proto'),
-  );
-  const supabase = await createSupabaseServer();
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}` },
-  });
-  if (error !== null) return { status: 'error', email, message: magicLinkFailure(error.status, error.code) };
-  return { status: 'sent', email, message: null };
+/** Checks the code; once signed in, goes to `next` with the session cookies set. */
+export async function verifySignInCodeAction(
+  _previous: CodeCheckState,
+  formData: FormData,
+): Promise<CodeCheckState> {
+  const checked = await verifySignInCode(formText(formData, 'email'), formText(formData, 'code'));
+  if (checked.status !== 'signed_in') return checked;
+  return redirect(safeNextPath(formText(formData, 'next')));
+}
+
+/** "Not now", or a passkey added: the offer goes away for this session. */
+export async function dismissPasskeyOfferAction(): Promise<void> {
+  await clearPasskeyOffer();
 }
 
 /**

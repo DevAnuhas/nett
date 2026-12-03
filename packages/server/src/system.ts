@@ -3,7 +3,7 @@
  * Token resolution (before the owner is known) and job enumeration. Nothing here reads user data
  * beyond ids.
  */
-import type { Sql } from './db.ts';
+import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { isTokenShape, sha256Hex } from './platform/tokens.ts';
 import { isUuid } from './platform/validate.ts';
@@ -111,4 +111,19 @@ export async function wipeDemoOwner(sql: Sql, userId: string): Promise<number> {
   if (!isUuid(userId)) throw new RangeError('wipeDemoOwner: invalid user id');
   const rows = await sql<{ deleted: number }[]>`select nett.wipe_demo_owner(${userId}) as deleted`;
   return rows[0]?.deleted ?? 0;
+}
+
+/**
+ * Logs that nett asked Supabase Auth to send a sign-in email (nett.record_auth_email_send): when
+ * only, never an address or a user, because the built-in mailer's limit is project-wide. Rows older
+ * than a day are pruned in the same call.
+ */
+export async function recordAuthEmailSend(sql: Sql | TxSql, at: Date): Promise<void> {
+  await sql`select nett.record_auth_email_send(${at})`;
+}
+
+/** The oldest logged sign-in email sent after `since`, or null when there was none. */
+export async function oldestAuthEmailSendSince(sql: Sql | TxSql, since: Date): Promise<Date | null> {
+  const rows = await sql<{ oldest: Date | null }[]>`select nett.oldest_auth_email_send(${since}) as oldest`;
+  return rows[0]?.oldest ?? null;
 }

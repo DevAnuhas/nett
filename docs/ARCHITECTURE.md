@@ -304,7 +304,13 @@ Use-cases throw `NettError(code)` (`errors.ts`): `not_found`, `invalid_input`, `
 
 ### 8.1 Web auth
 
-Supabase Auth via `@supabase/ssr` cookies. Sign-in: email magic link (OTP link) and **passkeys** (Supabase native, experimental: `auth.experimental.passkey`, register after first sign-in in Settings, sign in with `signInWithPasskey`). Server components/actions resolve the user with `supabase.auth.getClaims()` (verifies the JWT against JWKS), then call use-cases with `withUser`. Demo workspace: a seeded user (`profiles.is_demo`); "Explore the demo" mints the session server-side (Admin `generate_link` → `verifyOtp`, only for an account that is the demo workspace), so no shared password exists; device/token creation and push subscriptions are refused in the demo; the nightly reset re-asserts the demo account and re-anchors its story to end yesterday.
+Supabase Auth via `@supabase/ssr` cookies.
+
+- **Sign-in is a 6-digit code by email** (D-046), because a link opens Safari and leaves the installed PWA signed out. "Email me a code" calls `signInWithOtp`; the same email carries the one-tap link (`/auth/callback`). The code is checked in a server action (`verifyOtp`, type `email`), which sets the cookies on this origin. "I have a code" takes a code asked for on another device. Codes are 6 digits and live 15 minutes; templates and settings come from `supabase/templates/` and `supabase/config.jsonc`, pushed to the hosted project by `scripts/auth/push-email-config.ts` (`docs/email.md`).
+- **Refusals say which limit and when** (`apps/web/src/lib/auth/limits.ts`, from Supabase's `status`, `code` and `message`): the same address within 60 s (the real seconds, counted down), the project-wide hourly mailer limit (the oldest send in the last hour + 1 hour, from `nett.auth_email_sends`: when only, no address or user, written through `system.ts`, pruned after a day), and too many requests from one IP.
+- **Passkeys** (Supabase native, `signInWithPasskey`) are discoverable: GoTrue asks for `residentKey: required`, so "Sign in with a passkey" needs no email. Add one in Settings, or from the card the shell shows once after a code or link sign-in (a short-lived cookie bound to the new session's id; never in the demo, never without a platform authenticator; "Not now" kept on the device for 30 days).
+
+Server components/actions resolve the user with `supabase.auth.getClaims()` (verifies the JWT against JWKS), then call use-cases with `withUser`. Demo workspace: a seeded user (`profiles.is_demo`); "Explore the demo" mints the session server-side (Admin `generate_link` → `verifyOtp`, only for an account that is the demo workspace), so no shared password exists; device/token creation and push subscriptions are refused in the demo; the nightly reset re-asserts the demo account and re-anchors its story to end yesterday.
 
 ### 8.2 Ingest endpoint (`supabase/functions/ingest`)
 

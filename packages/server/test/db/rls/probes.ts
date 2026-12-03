@@ -17,14 +17,22 @@ const COPY_FILTER: Record<string, string> = {
   ledger_lines: 'clear_state is null',
 };
 
+/**
+ * Project-wide tables with no owner (no owner_id): RLS forced and no policies, so no user role can
+ * reach them at all; only security-definer functions for the runtime role do, and each has its own
+ * test (auth_email_sends: platform/auth-email-sends.test.ts). Every other table is per owner.
+ */
+export const SYSTEM_TABLES: ReadonlySet<string> = new Set(['auth_email_sends']);
+
 /** 'ok' = statement succeeded, 42501 = insufficient privilege / RLS violation. */
 const OK_OR_NO_PRIVILEGE = new Set(['ok', '42501']);
 
+/** The per-owner tables (or views) in nett: SYSTEM_TABLES are checked by rlsFlagViolations alone. */
 export async function catalog(kind: 'BASE TABLE' | 'VIEW'): Promise<string[]> {
   const rows = await testSql()<{ name: string }[]>`
     select table_name as name from information_schema.tables
     where table_schema = 'nett' and table_type = ${kind} order by 1`;
-  return rows.map((r) => r.name);
+  return rows.map((r) => r.name).filter((name) => !SYSTEM_TABLES.has(name));
 }
 
 /** Runs `fn` as the user in its own transaction; returns 'ok' or the error code. */
@@ -59,7 +67,10 @@ export async function rowCounts(owner: TestUser, tables: readonly string[]): Pro
   return Object.fromEntries(entries);
 }
 
-/** Tables without RLS, FORCE RLS, an owner_id column, or select+insert policies. */
+/**
+ * Tables without RLS, FORCE RLS, an owner_id column, or select+insert policies. A system table must
+ * instead have no owner_id and no policies at all.
+ */
 export async function rlsFlagViolations(): Promise<string[]> {
   const rows = await testSql()<
     { name: string; rls: boolean; forced: boolean; owner_col: boolean; policies: number }[]
@@ -70,7 +81,13 @@ export async function rlsFlagViolations(): Promise<string[]> {
            (select count(*)::integer from pg_policies p where p.schemaname = 'nett' and p.tablename = c.relname) as policies
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'nett' and c.relkind in ('r', 'p') order by 1`;
-  return rows.filter((r) => !r.rls || !r.forced || !r.owner_col || r.policies < 2).map((r) => r.name);
+  return rows
+    .filter((r) =>
+      SYSTEM_TABLES.has(r.name)
+        ? !r.rls || !r.forced || r.owner_col || r.policies !== 0
+        : !r.rls || !r.forced || !r.owner_col || r.policies < 2,
+    )
+    .map((r) => r.name);
 }
 
 /** Tables where either user has no fixture row (the probes would be vacuous there). */
