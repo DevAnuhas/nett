@@ -7,7 +7,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createAgentToken, createDevice } from '../../../src/access.ts';
 import { NettError } from '../../../src/errors.ts';
 import { resolveAgentToken, resolveDeviceToken } from '../../../src/system.ts';
-import { resetWorkspace, workspaceCounts, WORKSPACE_TABLES } from '../../../src/workspace.ts';
+import {
+  resetWorkspace,
+  workspaceCounts,
+  WORKSPACE_TABLES,
+  WORKSPACE_UNOWNED_TABLES,
+} from '../../../src/workspace.ts';
 import { asUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
@@ -27,6 +32,14 @@ async function ownerTables(): Promise<string[]> {
     where s.nspname = 'nett' and c.relkind in ('r', 'p')
       and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'owner_id' and not a.attisdropped)
     order by c.relname`;
+  return rows.map((r) => r.relname);
+}
+
+/** Every nett table, owned or not. */
+async function allTables(): Promise<string[]> {
+  const rows = await testSql()<{ relname: string }[]>`
+    select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
+    where s.nspname = 'nett' and c.relkind in ('r', 'p') order by c.relname`;
   return rows.map((r) => r.relname);
 }
 
@@ -176,6 +189,16 @@ describe('workspace reset', () => {
         .map(([table]) => table)
         .toSorted(),
     }).toStrictEqual({ tables: await ownerTables(), kept: await keptInDatabase() });
+  });
+
+  it('accounts for every nett table: wiped, kept, or listed as belonging to no owner', async () => {
+    const owned = Object.keys(WORKSPACE_TABLES);
+    const unowned = Object.keys(WORKSPACE_UNOWNED_TABLES);
+    const listed = [...owned, ...unowned];
+    expect({
+      everyTableListedOnce: listed.toSorted(),
+      noTableInTwoLists: owned.filter((t) => unowned.includes(t)),
+    }).toStrictEqual({ everyTableListedOnce: await allTables(), noTableInTwoLists: [] });
   });
 
   it('wipes the ledger, keeps the owner, their phones, tokens and settings, and logs it', async () => {

@@ -69,6 +69,15 @@ export const WORKSPACE_TABLES: Record<string, { reset: Reset; what: string }> = 
   audit_log: { reset: 'kept', what: 'The activity log' },
 };
 
+/**
+ * nett tables that belong to no owner: no workspace holds them, so a reset neither wipes nor keeps
+ * them. A table added without an owner_id must be listed here, with why (a DB test fails until it
+ * is): one keyed by something else would otherwise slip past every list.
+ */
+export const WORKSPACE_UNOWNED_TABLES: Readonly<Record<string, string>> = {
+  auth_email_sends: 'when sign-in emails were sent, project-wide: no address, no user (D-046)',
+};
+
 /** What Start over deletes or keeps, in plain words, each once (the confirmation screen's lists). */
 export function startOverList(reset: Reset): string[] {
   return [
