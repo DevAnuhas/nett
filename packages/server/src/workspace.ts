@@ -80,9 +80,14 @@ export function startOverList(reset: Reset): string[] {
   ];
 }
 
-/** The first of the month that `now` falls in, in the owner's zone: the default first day. */
+/** The default first day nett counts: the first of the month `today` (YYYY-MM-DD, owner's zone) is in. */
+export function trackFromDefault(today: string): string {
+  return `${today.slice(0, 7)}-01`;
+}
+
+/** The default first day for an instant, in the owner's zone. */
 export function defaultTrackFrom(now: Date, timeZone: string): string {
-  return `${dateInZone(now, timeZone).slice(0, 7)}-01`;
+  return trackFromDefault(dateInZone(now, timeZone));
 }
 
 /** Whether a reset keeps this table. One the list does not know is wiped, as the database does. */
