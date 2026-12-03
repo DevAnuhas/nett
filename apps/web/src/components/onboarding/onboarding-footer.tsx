@@ -8,8 +8,14 @@ import { updateProfileAction } from '@/lib/actions/settings';
 import { nextStep, ONBOARDING_STEPS, stepHref } from '@/lib/onboarding/steps';
 import type { OnboardingStep } from '@/lib/onboarding/steps';
 
+interface OnboardingFooterProps {
+  step: OnboardingStep;
+  /** Saved with Continue when no start date was chosen yet: the default first day nett counts. */
+  trackFromDefault: string | null;
+}
+
 /** Continue (marks this step done), skip it, or leave setup for later. */
-export function OnboardingFooter({ step }: { step: OnboardingStep }) {
+export function OnboardingFooter({ step, trackFromDefault }: OnboardingFooterProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const next = nextStep(step);
@@ -18,12 +24,13 @@ export function OnboardingFooter({ step }: { step: OnboardingStep }) {
   const save = useCallback(
     (onboarding: Record<string, boolean>, to: string) => {
       startTransition(async () => {
-        const result = await updateProfileAction({ onboarding });
+        const start = trackFromDefault === null ? {} : { trackFrom: trackFromDefault };
+        const result = await updateProfileAction({ onboarding, ...start });
         if (result.ok) router.push(to);
         else toast(result.error.title, { description: result.error.message });
       });
     },
-    [router],
+    [router, trackFromDefault],
   );
   const handleContinue = useCallback(() => {
     save({ [flag]: true }, next === null ? '/' : stepHref(next));
