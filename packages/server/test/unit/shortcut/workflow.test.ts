@@ -11,7 +11,26 @@ import {
 import { PHONE_GAPS, SHORTCUT_CORPUS } from './corpus.ts';
 import { runWorkflow } from './run-workflow.ts';
 
-const INPUTS = { ingestUrl: 'https://project.example.test/functions/v1/ingest', version: 3 };
+const INPUTS = { ingestUrl: 'https://project.example.test/functions/v1/ingest', version: 4 };
+
+/** An uppercase version-4 UUID, as Shortcuts writes a trigger's. */
+const TRIGGER_UUID = /^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/u;
+
+/** The root keys v3 had: v4 adds only the trigger. */
+const V3_ROOT_KEYS = [
+  'WFQuickActionSurfaces',
+  'WFWorkflowActions',
+  'WFWorkflowClientVersion',
+  'WFWorkflowHasOutputFallback',
+  'WFWorkflowHasShortcutInputVariables',
+  'WFWorkflowIcon',
+  'WFWorkflowImportQuestions',
+  'WFWorkflowInputContentItemClasses',
+  'WFWorkflowMinimumClientVersion',
+  'WFWorkflowMinimumClientVersionString',
+  'WFWorkflowOutputContentItemClasses',
+  'WFWorkflowTypes',
+] as const;
 
 type Obj = Record<string, unknown>;
 
@@ -123,7 +142,77 @@ function corpusRun(): { disagree: string[]; altered: string[]; otpsSent: string[
   };
 }
 
+/**
+ * The corpus run as Messages from `sender` (what the Message trigger hands the shortcut on an
+ * iPhone): texts whose call differs from the plain-text run, and sent bodies that are not the
+ * Message's Content and Sender.
+ */
+function messageRun(sender: string): { differ: string[]; wrongBody: string[]; sent: number } {
+  const { wf } = workflow();
+  const results = SHORTCUT_CORPUS.map((text) => ({
+    text,
+    plain: runWorkflow(wf, text).sent,
+    message: runWorkflow(wf, { message: text, sender }),
+  }));
+  const sent = results.flatMap(({ text, message }) => (message.sent ? [{ text, body: message.body }] : []));
+  return {
+    differ: results.filter((r) => r.plain !== r.message.sent).map((r) => r.text),
+    wrongBody: sent
+      .filter(({ text, body }) => body.text !== text || body.sender !== sender)
+      .map((r) => r.text),
+    sent: sent.length,
+  };
+}
+
 describe('the nett Shortcut workflow', () => {
+  it('starts with a Message trigger: when I receive a message where Message contains a single space', () => {
+    const { wf } = workflow();
+    const trigger = obj(only(list(wf.WFWorkflowTriggers), 'trigger'));
+    const conditions = obj(at(trigger, 'WFTriggerSerializedParameters', 'WFMessageConditions'));
+    expect({
+      identifier: trigger.WFTriggerIdentifier,
+      parameters: Object.keys(obj(trigger.WFTriggerSerializedParameters)),
+      serialization: conditions.WFSerializationType,
+      table: conditions.Value,
+      uuid: TRIGGER_UUID.test(String(trigger.WFTriggerUUID)),
+    }).toStrictEqual({
+      identifier: 'WFMessageTrigger',
+      parameters: ['WFMessageConditions'],
+      serialization: 'WFContentPredicateTableTemplate',
+      table: {
+        WFActionParameterFilterPrefix: 1,
+        WFActionParameterFilterTemplates: [
+          { Operator: 1, Property: 'Message', Removable: false, Values: { Text: ' ' } },
+        ],
+        WFContentPredicateBoundedDate: false,
+      },
+      uuid: true,
+    });
+  });
+
+  it('keeps the trigger beside the actions: v3’s root plus the trigger, and no new step', () => {
+    const { wf, actions } = workflow();
+    expect({
+      keys: Object.keys(wf).toSorted(),
+      first: actions[0]?.id,
+      triggerSteps: actions.filter((a) => a.id.toLowerCase().includes('trigger')).length,
+    }).toStrictEqual({
+      keys: [...V3_ROOT_KEYS, 'WFWorkflowTriggers'].toSorted(),
+      first: 'comment',
+      triggerSteps: 0,
+    });
+  });
+
+  it('makes the same call on a Message from the trigger as on plain text, and sends its Content and Sender', () => {
+    const fromBank = messageRun('COMBANK');
+    const noSender = messageRun('');
+    expect({
+      fromBank: [fromBank.differ, fromBank.wrongBody],
+      noSender: [noSender.differ, noSender.wrongBody],
+    }).toStrictEqual({ fromBank: [[], []], noSender: [[], []] });
+    expect([fromBank.sent, noSender.sent]).toStrictEqual([corpusRun().sent, corpusRun().sent]);
+  });
+
   it('runs the flow in order: text, sender, clean, OTP stop, non-alert stop, date, token, POST, nothing', () => {
     // prettier-ignore
     const expected = [
