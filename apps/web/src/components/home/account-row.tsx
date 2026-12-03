@@ -1,14 +1,18 @@
 import Link from 'next/link';
+import type { Money } from '@nett/core/types.ts';
 import type { AccountSummary } from '@nett/server/contracts.ts';
 import { Chip } from '@/components/nett/chip';
 import { ImportForBalance } from '@/components/nett/import-for-balance';
 import { PlaceFigure } from '@/components/nett/place-figure';
 import { accountDetail, balanceIsKnown } from '@/lib/format/account';
+import { asShown } from '@/lib/home/account-groups';
 import { verificationChips } from '@/lib/format/verification';
 
 interface AccountRowProps {
   account: AccountSummary;
   today: string;
+  /** The figure to show when not the ledger balance (an investment's valued figure). */
+  shown?: (account: AccountSummary) => readonly Money[];
 }
 
 /**
@@ -17,7 +21,7 @@ interface AccountRowProps {
  * (the rest is its description), and leads to the account's own timeline. A place known only from
  * SMS shows its movement, not a balance, and offers the statement import that gives the real one.
  */
-export function AccountRow({ account, today }: AccountRowProps) {
+export function AccountRow({ account, today, shown }: AccountRowProps) {
   const nameId = `account-${account.id}`;
   const descId = `account-${account.id}-desc`;
   const chips = verificationChips(account.verification, today);
@@ -31,10 +35,10 @@ export function AccountRow({ account, today }: AccountRowProps) {
         className="flex flex-col gap-1 px-4 py-3 transition-colors duration-[var(--nett-dur-fast)] hover:bg-muted focus-visible:-outline-offset-2"
       >
         <span className="flex items-baseline justify-between gap-3">
-          <span id={nameId} className="truncate font-medium">
+          <span id={nameId} className="min-w-0 font-medium break-words">
             {account.name}
           </span>
-          <PlaceFigure account={account} today={today} size="lg" />
+          <PlaceFigure account={asShown(account, shown)} today={today} size="lg" />
         </span>
         <span id={descId} className="flex flex-col gap-1.5">
           {/* "Cash" under an account named "Cash" says nothing twice. */}

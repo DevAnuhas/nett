@@ -6,7 +6,7 @@ import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
 import { hiddenByHomeNotice, loadBalances } from '@/lib/data/home';
 import { getViewer } from '@/lib/data/viewer';
-import { AccountList } from './account-list';
+import { AccountGroups } from './account-groups';
 
 const IMPORT_ACTION = (
   <Button asChild>
@@ -29,9 +29,7 @@ export async function AccountsSection() {
           Import a bank statement. nett sets up the account and verifies every balance to the cent.
         </EmptyState>
       )}
-      {result.ok && result.data.length > 0 && (
-        <AccountList accounts={result.data} today={viewer.today} labelledBy="accounts" />
-      )}
+      {result.ok && result.data.length > 0 && <AccountGroups accounts={result.data} today={viewer.today} />}
     </section>
   );
 }
