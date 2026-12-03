@@ -12,9 +12,16 @@ from the owner; they are not suggestions.
 - **No dependencies:** no Swift packages, no Homebrew installs. Apple frameworks only.
 - **No deploys, pushes, PRs or merges** by builders. Commit on your branch; the orchestrator
   integrates.
-- **Commits:** one per completed task, `type(scope): subject` messages (`feat(ios): add the Questions
-  screen`, `test(nettkit): …`, `fix(app-api): …`, `docs(ios): …`), no AI attribution or
-  Co-Authored-By lines. The repo is squash-merge only.
+- **Commits:** one per completed task, no AI attribution or Co-Authored-By lines. The repo is
+  squash-merge only. Subjects (the repo's history rules):
+  1. `type(scope): imperative description`, **at most 72 characters** in total, starting with a
+     lowercase verb ("add", "fix", "match", "keep"); detail goes in the body.
+  2. Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `revert` (no
+     `style`: formatting is `chore`).
+  3. Scopes: `ios` (apps/ios outside NettKit, docs/ios), `nettkit`, `app-api`, `aasa`; `db` only for
+     shared migrations.
+  4. Merges never keep git's default message: `git merge --no-ff -m "feat(ios): merge native/ios-x
+     into native/ios"`, or `chore(ios): merge native/ios into native/ios-x` for a sync.
 - **History freeze:** if the orchestrator relays a push/merge freeze for the history rewrite, commit
   your work at once (a checkpoint commit is fine), report your branch and HEAD SHA, and do not
   commit again until told; afterwards you continue on the rewritten branch the orchestrator gives

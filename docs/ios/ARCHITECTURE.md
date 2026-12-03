@@ -457,6 +457,8 @@ public protocol NettAPI: Sendable {
   func addAlias(accountId: String, _ alias: AccountAliasInput) async throws
   func voidTransaction(id: String, reason: String) async throws
   func dismissQuestion(id: String) async throws
+  // Follow-up (app-api f469569): one open question by id, for `?q=` links to any group member
+  func question(id: String) async throws -> QuestionCard
 }
 
 public enum APIError: Error, Equatable, Sendable {
