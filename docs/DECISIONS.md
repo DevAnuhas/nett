@@ -202,5 +202,5 @@ Caught by hand twice on 3 Dec: a pool-starving outage (D-035) and an onboarding 
 - **Configuration:**
   - Repo variables: `E2E_BASE_URL`, `E2E_SUPABASE_URL`, `E2E_SUPABASE_PUBLISHABLE_KEY`.
   - Repo secret: `E2E_SUPABASE_SECRET_KEY`, the production Supabase secret key, with admin rights over the database.
-  - Setting that secret widens where secrets live beyond Supabase, Vercel and the untracked local env file, so it waits for the owner's explicit yes.
-  - Until then the deploy script says the job is not configured and does not start it, and the journeys run by hand after every deploy. A run started without configuration fails loudly; it never skips.
+  - Setting that secret widens where secrets live beyond Supabase, Vercel and the untracked local env file. The owner approved it on 3 Dec 2026. The values were set with `gh secret set` / `gh variable set` from the local env file and never printed.
+  - If the secret is ever removed, the deploy script says the job is not configured and does not start it. A run started without configuration fails loudly; it never skips.

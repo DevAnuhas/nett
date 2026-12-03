@@ -6,7 +6,7 @@ name: E2E (production)
 # also be started from the Actions tab. Every journey creates and deletes its own users through the
 # Auth Admin API.
 #
-# Configuration (never in the repo; set by the owner's decision, see D-037):
+# Configuration (never in the repo; set 3 Dec 2026 with the owner's approval, D-037):
 #   repo variables  E2E_BASE_URL, E2E_SUPABASE_URL, E2E_SUPABASE_PUBLISHABLE_KEY
 #   repo secret     E2E_SUPABASE_SECRET_KEY
 on:
