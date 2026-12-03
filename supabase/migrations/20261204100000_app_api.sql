@@ -31,9 +31,10 @@ grant all on nett.app_rate to service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- APNs device tokens (§8, prepared and off): the iPhone app's push token per install. Like
--- nett.push_subscriptions: owner-only rows, at most 10 per user, none for the shared demo
--- workspace, and a token moves to whoever registered it last (another account signed in on the
--- same phone must not get the previous owner's notifications).
+-- nett.push_subscriptions: owner-only rows, at most 10 per user, and a token moves to whoever
+-- registered it last (another account signed in on the same phone must not get the previous
+-- owner's notifications). The demo workspace is refused by the server before it writes, as the
+-- web's claim_push_subscription refuses it (packages/app-api/src/push-tokens.ts).
 -- ---------------------------------------------------------------------------------------------
 create table nett.apns_tokens (
   id uuid primary key default gen_random_uuid(),
@@ -62,18 +63,13 @@ create policy owner_delete on nett.apns_tokens for delete to authenticated
 grant select, insert, update, delete on nett.apns_tokens to authenticated;
 grant all on nett.apns_tokens to service_role;
 
--- Before a new token row (an upsert of a token the owner already has passes too): refuse the demo
--- workspace and an 11th token. Runs as the caller, under RLS. The owner's profile row is locked
--- first so concurrent registrations cannot both pass the count (as claim_push_subscription does).
+-- Before a new token row (an upsert of a token the owner already has passes too): refuse an 11th
+-- token. Runs as the caller, under RLS. The owner's profile row is locked first so concurrent
+-- registrations cannot both pass the count (as claim_push_subscription does).
 create or replace function nett.apns_tokens_guard() returns trigger
 language plpgsql set search_path = '' as $$
-declare
-  demo boolean;
 begin
-  select p.is_demo into demo from nett.profiles p where p.owner_id = new.owner_id for update;
-  if demo is distinct from false then
-    raise exception 'push notifications are not available for this workspace' using errcode = '42501';
-  end if;
+  perform 1 from nett.profiles p where p.owner_id = new.owner_id for update;
   if (select count(*) from nett.apns_tokens t
       where t.owner_id = new.owner_id and t.token <> new.token) >= 10 then
     raise exception 'too many push tokens' using errcode = '54000';

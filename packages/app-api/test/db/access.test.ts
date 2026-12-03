@@ -196,7 +196,7 @@ describe('push tokens and the demo workspace', () => {
                      values (${other.userId}, ${apnsToken(4)}, 'production')`;
       }),
     );
-    // The guard trigger refuses first (it cannot see the other owner's profile); RLS would too.
+    // Row level security: the row's owner must be the caller.
     expect(outcome).toBe('42501');
     await expect(tokenRows(other)).resolves.toStrictEqual([]);
   });

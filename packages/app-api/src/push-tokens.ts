@@ -1,8 +1,9 @@
 /**
  * APNs device tokens of the iPhone app (docs/ios/ARCHITECTURE.md §8), stored in nett.apns_tokens
- * (migration 20261204100000). The table's guard trigger refuses the demo workspace and an 11th
- * token; its take-over trigger removes the same token from any other owner. Nothing is sent from
- * here: apns.ts sends, behind NETT_APNS=on, once the dispatcher is wired (docs/ios/PUSH.md).
+ * (migration 20261204100000). The demo workspace is refused here, before any write, as the web's
+ * claim_push_subscription refuses it. The table's guard trigger refuses an 11th token; its
+ * take-over trigger removes the same token from any other owner. Nothing is sent from here:
+ * apns.ts sends, behind NETT_APNS=on, once the dispatcher is wired (docs/ios/PUSH.md).
  */
 import { maybeOne, one } from '@nett/server/db.ts';
 import type { Ctx } from '@nett/server/db.ts';
@@ -14,13 +15,11 @@ import type { PushTokenInput } from './schemas.ts';
 /** Push tokens one user may hold (enforced atomically by the guard trigger). */
 export const MAX_PUSH_TOKENS = 10;
 
-/** The guard trigger's refusals as NettErrors; anything else unchanged. */
+const DEMO_REFUSAL = 'Notifications are not available in the demo workspace.';
+
+/** The guard trigger's refusal as a NettError; anything else unchanged. */
 function claimError(error: unknown): unknown {
-  const state = sqlState(error);
-  if (state === '42501') {
-    return new NettError('permission_denied', 'Notifications are not available in the demo workspace.');
-  }
-  if (state === '54000') {
+  if (sqlState(error) === '54000') {
     return new NettError(
       'conflict',
       `Notifications are on for ${MAX_PUSH_TOKENS} iPhones already. Turn them off on one you no longer use.`,
@@ -32,6 +31,15 @@ function claimError(error: unknown): unknown {
 /** Tokens are stored in lower-case hex, as APNs prints them. */
 export function normalizePushToken(token: string): string | null {
   return PUSH_TOKEN.test(token) ? token.toLowerCase() : null;
+}
+
+/** The demo workspace never stores push tokens. Locks the profile row for the count check. */
+async function assertNotDemo(ctx: Ctx): Promise<void> {
+  const row = maybeOne(
+    await ctx.tx<{ is_demo: boolean }[]>`
+      select is_demo from nett.profiles where owner_id = ${ctx.userId} for update`,
+  );
+  if (row === null || row.is_demo) throw new NettError('permission_denied', DEMO_REFUSAL);
 }
 
 async function assertOwnDevice(ctx: Ctx, deviceId: string): Promise<void> {
@@ -46,6 +54,7 @@ async function assertOwnDevice(ctx: Ctx, deviceId: string): Promise<void> {
 export async function registerPushToken(ctx: Ctx, input: PushTokenInput): Promise<{ id: string }> {
   const token = normalizePushToken(input.token);
   if (token === null) throw new NettError('invalid_input', 'token must be an APNs device token in hex');
+  await assertNotDemo(ctx);
   const deviceId = input.deviceId?.toLowerCase() ?? null;
   if (deviceId !== null) await assertOwnDevice(ctx, deviceId);
   try {
