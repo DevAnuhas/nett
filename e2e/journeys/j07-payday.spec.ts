@@ -56,5 +56,8 @@ test('J7 payday proposes savings first, then Safe to spend resets', async ({ pag
   await expect(hero).toBeVisible();
   const after = await page.getByRole('main').textContent();
   expect(after).not.toBe(before);
-  await expect(page.getByRole('main')).toContainText(/until|payday/iu);
+  // The hero names the run to the next payday: "Rs 190,132 left · 22 days to 24 Dec" (D-039).
+  await expect(page.getByRole('region', { name: 'Safe to spend today' })).toContainText(
+    /\d+ days? to \d{1,2} [A-Z][a-z]{2}|ends today/u,
+  );
 });
