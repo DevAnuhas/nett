@@ -24,8 +24,10 @@ const ECOM = /^for\s+e-?com\s+(?<merchant>.+)$/iu;
 const ATM = /^via\s+atm\s+at\s+(?<location>.+)$/iu;
 const FUNDS = /^for\s+funds?\b\s*(?:transfer|trf|tfr)?\b\s*(?:to\s+)?(?<reference>.*)$/iu;
 
-/** 'debited from AC **0001 ', the head of every Sampath alert. */
-const DEBITED = String.raw`debited\s+from\s+a/?c\s*[*x]*[0-9]{3,}\s+`;
+/** 'LKR 500.00 debited from AC **0001 ', the head of every Sampath alert. */
+const DEBITED = String.raw`(rs\.?|[a-z]{3})\s*[0-9][0-9,]*(\.[0-9]+)?\s+debited\s+from\s+a/?c\s*[*x]*[0-9]{3,}\s+`;
+/** The rest of the line, then the date and time the alert always ends with. */
+const STAMPED = String.raw`.{0,120}?\s+[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}\s+[0-9]{1,2}:[0-9]{2}`;
 
 /**
  * The text every alert template above always contains, one signature per alert type: the iPhone
@@ -33,9 +35,9 @@ const DEBITED = String.raw`debited\s+from\s+a/?c\s*[*x]*[0-9]{3,}\s+`;
  * `parseSampathSms` can only return these types, so a new template needs its signature here.
  */
 export const SAMPATH_ALERT_SIGNATURES = {
-  card_purchase: [String.raw`${DEBITED}(via\s+pos\s+at|for\s+e-?com)\s`],
-  atm_withdrawal: [String.raw`${DEBITED}via\s+atm\s+at\s`],
-  transfer_out: [String.raw`${DEBITED}for\s+funds?\b`],
+  card_purchase: [String.raw`${DEBITED}(via\s+pos\s+at|for\s+e-?com)\s${STAMPED}`],
+  atm_withdrawal: [String.raw`${DEBITED}via\s+atm\s+at\s${STAMPED}`],
+  transfer_out: [String.raw`${DEBITED}for\s+funds?\b${STAMPED}`],
 } as const satisfies SmsAlertSignatures;
 
 /** What this parser returns: one of its signed alert types, an OTP or unrecognised. */

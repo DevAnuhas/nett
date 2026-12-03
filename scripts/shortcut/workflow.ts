@@ -8,7 +8,7 @@
  *   3. visible = Text without zero-width characters and soft hyphens; checked = visible without
  *      the banks' do-not-share footers (Replace Text, ICU).
  *   4. Stop on a one-time code: visible mentions one, unless it is a money alert with nothing
- *      code-like left in checked (the server's isOtp, step for step; codes never leave the phone).
+ *      code-like left in checked (the server's isOtp, step for step).
  *   5. Stop unless visible matches a bank alert signature.
  *   6. received_at = Current Date as ISO 8601 with time.
  *   7. Token = a Text action filled by an Import Question when the shortcut is added.
@@ -251,7 +251,7 @@ const VISIBLE = actionOutput(ID.visible, 'Updated Text');
 function actions(inputs: ShortcutInputs): Dict[] {
   return [
     comment(
-      `nett v${inputs.version}: sends bank alerts to nett. One-time codes never leave this phone, and it only sends texts that look like a bank alert; nett keeps only real alerts.`,
+      `nett v${inputs.version}: sends bank alerts to nett. It stops on one-time codes and only sends texts that look like a bank alert; nett keeps only real alerts.`,
     ),
     // 1. The text: a Message's Content, or the input itself as text (a test run, a shared text).
     action('conditional', {

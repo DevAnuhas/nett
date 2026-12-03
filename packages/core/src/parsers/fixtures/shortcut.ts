@@ -115,6 +115,13 @@ export const PERSONAL_TEXTS = [
   'Paid 2,500.00 for the tickets, transfer me your share',
   'Reminder: dentist appointment tomorrow at 10:30',
   'Call me when you are free',
+  // Found by the independent review: personal texts that carry a fragment of an alert template.
+  'I took 5000 from your card ending 1234 lol',
+  'the card ending 1234 has been cancelled',
+  'It has been authorised on your credit card ending 1234 apparently',
+  'LKR 500 debited from AC 1234 via POS at the cafe, can you pay me back?',
+  'Rs 2000 debited from a/c 0001 for funds, sorry',
+  'so the attempted transaction amount was LKR 5,000.00 at the shop',
 ] as const;
 
 export const PROMO_TEXTS = [
