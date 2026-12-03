@@ -1,11 +1,31 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrackFromForm } from './track-from-form';
 
+/** matchMedia answering the 768 px query: true for the desktop popover. */
+function viewport(wide: boolean): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: wide,
+    media: query,
+    addEventListener: vi.fn<() => void>(),
+    removeEventListener: vi.fn<() => void>(),
+  }));
+}
+
+async function openPicker(): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('combobox', { name: 'Start counting from' }));
+  });
+}
+
 describe('the Track from form', () => {
+  beforeEach(() => {
+    viewport(true);
+  });
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it('says everything counts when no day was chosen, and offers the first of this month', () => {
@@ -13,15 +33,42 @@ describe('the Track from form', () => {
     expect([
       screen.queryByText("nett counts everything you've added. Pick a day to start counting from.") !== null,
       screen.queryByText(/^nett starts counting from/u),
+      screen.getByRole('combobox', { name: 'Start counting from' }).textContent,
       screen.getByRole('button', { name: 'Count from 1 Dec' }).hasAttribute('disabled'),
-    ]).toStrictEqual([true, null, false]);
+    ]).toStrictEqual([true, null, '1 Dec', false]);
   });
 
   it('says the chosen day, with nothing to save until another is picked', () => {
     render(<TrackFromForm trackFrom="2026-11-01" suggested="2026-12-01" today="2026-12-04" />);
     expect([
       screen.queryByText('nett starts counting from 1 Nov') !== null,
+      screen.getByRole('combobox', { name: 'Start counting from' }).textContent,
       screen.getByRole('button', { name: 'Count from 1 Nov' }).hasAttribute('disabled'),
-    ]).toStrictEqual([true, true]);
+    ]).toStrictEqual([true, '1 Nov', true]);
+  });
+
+  it('picks the day in the shared month grid, where days after today cannot be chosen', async () => {
+    render(<TrackFromForm trackFrom="2026-11-01" suggested="2026-12-01" today="2026-12-04" />);
+    await openPicker();
+    expect([
+      screen.getByRole('grid', { name: 'November 2026' }) !== null,
+      screen.getByRole('button', { name: 'Friday 4 December 2026' }).hasAttribute('disabled'),
+      screen.getByRole('button', { name: 'Saturday 5 December 2026' }).hasAttribute('disabled'),
+    ]).toStrictEqual([true, false, true]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Friday 20 November 2026' }));
+    });
+    expect([
+      screen.queryByRole('grid'),
+      screen.getByRole('combobox', { name: 'Start counting from' }).textContent,
+      screen.getByRole('button', { name: 'Count from 20 Nov' }).hasAttribute('disabled'),
+    ]).toStrictEqual([null, '20 Nov', false]);
+  });
+
+  it('has no native date input', () => {
+    const { container } = render(
+      <TrackFromForm trackFrom="2026-11-01" suggested="2026-12-01" today="2026-12-04" />,
+    );
+    expect(container.querySelector('input[type="date"]')).toBeNull();
   });
 });
