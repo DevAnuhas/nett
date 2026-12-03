@@ -386,25 +386,40 @@ Cost: a group answer rewrites each member's lines in one transaction (fine for t
 - **No default bank:** the old select pre-chose ComBank, which quietly filed accounts under the wrong bank.
 - **Wallets:** they have no card or account number, because nothing reads them from SMS or statements. They hold rupees or US dollars (PayPal).
 
-## D-051 Dark mode is near-black with hairlines, and disabled stays readable
+## D-051 Dark mode is the owner's "Deep forest", told apart by hairlines, and disabled stays readable
 
-**Dark palette:**
+**Dark palette: "Deep forest", the owner's pick (UI run 6).** A deep green-black harmonised with the mint, chosen by him from options shown to him. It replaces the design-review-2 near-black (`#070b09`, `#0d1310`, `#121a16`, text `#e6ede9`, muted `#a2b3a9`).
 
-- **Page:** `#070b09`, near-black with a faint green tint.
-- **Surfaces:** `#0d1310` for cards and sheets; `#121a16` for fills, chips and toasts.
-- **Separation:** layers are told apart by hairlines (`#1e2a24`, strong `#2c3b33`), not by lighter fills.
-- **Text:** off-white `#e6ede9`, never pure white.
+| Role                         | Token                                                 | Value     |
+| ---------------------------- | ----------------------------------------------------- | --------- |
+| Page                         | `--nett-canvas` (and the browser chrome)              | `#070C0A` |
+| Card, sheet                  | `--nett-surface`                                      | `#0E1512` |
+| Raised: fills, chips, toasts | `--nett-sunken`, `--nett-toast-bg`                    | `#141D19` |
+| Border (hairline)            | `--nett-line`                                         | `#1E2923` |
+| Primary text                 | `--nett-text`, `--nett-toast-text`                    | `#E8EFEA` |
+| Muted text                   | `--nett-text-2`, `--nett-toast-muted`                 | `#A9B6AE` |
+| Accent                       | `--nett-mint`, primary, positive, focus, toast action | `#86E3A8` |
+| Text on mint                 | `--nett-on-mint`, `--nett-on-primary`                 | `#06130C` |
 
-On the lightest dark surface the ratios are 14.9:1 for text, 8.1:1 for secondary text, 5.9:1 for subtle text, and 9.0:1 for the amber warning chip on its tint. `lib/theme/tokens.test.ts` reads `tokens.css` and fails when any of these drops below AA in either theme:
+Layers are told apart by hairlines (`#1E2923`, strong `#2C3B33`), not by lighter fills. These eight values are his: `tokens.test.ts` pins them, so no contrast fix can move them. Only the shades around them (subtle text, strong and control lines, tints, chip colours) may change, and only to keep AA, each logged here with the pair, old and new value and ratio.
+
+**No adjustment was needed.** With his values, every pair passes with the existing shades. On the raised surface, the lightest:
+
+- text 14.7:1; muted text 8.2:1; subtle text (`#879990`) 5.7:1, and 4.7:1 on the mint tint, its lowest ground;
+- mint 11.1:1; text on mint 12.3:1; the amber warning chip 9.0:1 on its tint, 11.2:1 on a card; attention 8.4:1 on its tint;
+- toasts: text 14.7:1, muted 8.2:1, the mint action 11.1:1; control borders (`#647769`) 3.6:1.
+
+`lib/theme/tokens.test.ts` reads `tokens.css` and fails when any of these drops below AA in either theme:
 
 - text, secondary or subtle text on any ground: page, surface, fill, or the mint, attention or warning tint;
 - an accent on the plain grounds or on its own tint;
 - a toast;
-- a control border.
+- a control border;
+- the translucent pairs the components paint: text on mint at 70% (a chosen answer), the alert's attention text at 90% on its card, and the destructive badge on its 10% (light) or 20% (dark) tint over any ground. The worst of these in dark is 5.8:1.
 
 The tints were added after a review found dark subtle text on the mint tint at 4.38:1; subtle text is now `#879990` (4.7:1 there, its lowest). That covers the browser-chrome colour too, which must match the page.
 
-**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.9:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
+**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.7:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
 
 ## D-052 Home is proven at a real 1440×900 viewport, and a fixed deposit dates its value by its terms
 
