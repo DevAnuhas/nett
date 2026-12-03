@@ -4,6 +4,7 @@ import { dayHeading } from '@/lib/format/dates';
 import { groupByDay } from '@/lib/timeline/group';
 import { timelineHref } from '@/lib/timeline/query';
 import { rowTitle } from '@/lib/timeline/row-title';
+import { placePart } from '@/lib/timeline/subtitle';
 import type { TimelineQuery } from '@/lib/timeline/query';
 import { TransactionRow } from './transaction-row';
 
@@ -29,6 +30,7 @@ export function TimelineList({ items, query, today, ownPlaces }: TimelineListPro
                 key={item.id}
                 item={item}
                 title={rowTitle(item, ownPlaces)}
+                place={placePart(item.account, query.account)}
                 href={timelineHref(query, { open: item.id })}
               />
             ))}

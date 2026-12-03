@@ -248,7 +248,7 @@ In the demo workspace, Settings does not offer Add device, Create agent token or
 ## D-043 The timeline says each thing once
 
 - **Account title:** a timeline scoped to one account takes the account's name as its page heading and tab title. The name sits on its own line, free to wrap above the balance card, and the card is labelled by it. At 390 px neither the name nor the balance is cut, and no type was shrunk. The unscoped page keeps "Timeline".
-- **Row subtitles:** a subtitle is built from its parts (category or counterpart, then place) by `rowSubtitle`. A part is dropped when every word in it was already said by the title or an earlier part, after Unicode normalisation, lower-casing, and folding a plural into its singular. A part that adds a word is kept whole: parts are names, and cutting words out of "ComBank Everyday" would misname it. If no part is left, there is no subtitle line. So "Cash, untracked" over the Cash wallet has none, and "Bank fee" is not followed by "Bank fees".
+- **Row subtitles:** a subtitle is built from its parts (category or counterpart, then place) by `rowSubtitle`. A part is dropped when every word in it was already said by the title or an earlier part, after Unicode normalisation, lower-casing, and folding a plural into its singular. A part that adds a word is kept whole: parts are names, and cutting words out of "ComBank Everyday" would misname it. If no part is left, there is no subtitle line. So "Cash, untracked" over the Cash wallet has none, and "Bank fee" is not followed by "Bank fees". On an account's own timeline, rows leave out that account's name (`placePart`), because it is the page heading.
 
 ## D-044 Bare bank references get plain-words titles, in the display only
 

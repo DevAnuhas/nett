@@ -9,17 +9,16 @@ interface TransactionRowProps {
   item: TransactionListItem;
   /** What the row is called: rowTitle, so a bare bank reference reads as plain words. */
   title: string;
+  /** The place for the subtitle (placePart): null on that place's own timeline. */
+  place: string | null;
   href: string;
 }
 
 /** One movement: who, where it was filed, and the signed amount in ink or pencil. */
-export function TransactionRow({ item, title, href }: TransactionRowProps) {
+export function TransactionRow({ item, title, place, href }: TransactionRowProps) {
   return (
     <ListRow href={href} scroll={false} density="compact">
-      <ListRowText
-        title={title}
-        detail={rowSubtitle(title, [item.counterpartLabel, item.account?.name ?? null])}
-      >
+      <ListRowText title={title} detail={rowSubtitle(title, [item.counterpartLabel, place])}>
         {item.hasOpenQuestion ? <Chip kind="attention">Question open</Chip> : null}
         {item.state === 'void' ? <Chip>Void</Chip> : null}
       </ListRowText>
