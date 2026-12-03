@@ -55,7 +55,7 @@ describe('freshEmailSignIn (the session an email link made, minutes ago)', () =>
 
   it.each([
     ['a password sign-in', { amr: [{ method: 'password', timestamp: nowSeconds }] }],
-    ['a passkey sign-in', { amr: [{ method: 'webauthn', timestamp: nowSeconds }] }],
+    ['a passkey sign-in', { amr: [{ method: 'passkey', timestamp: nowSeconds }] }],
     ['no amr at all', {}],
     ['an amr that is not a list', { amr: 'otp' }],
     ['a timestamp that is not a number', { amr: [{ method: 'otp', timestamp: 'now' }] }],

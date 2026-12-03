@@ -38,7 +38,10 @@ export function signInPath(next: string): string {
 }
 
 /** /sign-in?error=…, keeping where the person was going (a failed link says what to do there). */
-export function signInErrorPath(error: 'link-here' | 'link-spent', next: string): string {
+export function signInErrorPath(
+  error: 'link-here' | 'link-spent' | 'link-unavailable',
+  next: string,
+): string {
   const back = signInPath(next);
   return `${back}${back.includes('?') ? '&' : '?'}error=${error}`;
 }

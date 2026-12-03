@@ -31,7 +31,13 @@ describe('signInErrorMessage', () => {
     );
   });
 
-  it.each(['link', 'link-here', 'link-spent'])(
+  it('says plainly when sign-in could not be reached, so the link did not sign anyone in', () => {
+    expect(signInErrorMessage('link-unavailable')).toBe(
+      "nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
+    );
+  });
+
+  it.each(['link', 'link-here', 'link-spent', 'link-unavailable'])(
     '%s offers a passkey before one new link, and never sends anyone to Safari',
     (code) => {
       const words = String(signInErrorMessage(code));

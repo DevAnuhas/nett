@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { continueWithLink } from './continue-session.ts';
 import type { LinkSignIn, LinkUser } from './continue-session.ts';
+import { AuthUnavailableError } from './link-post.ts';
 import { PASSKEY_OFFER_COOKIE } from './passkey-offer.ts';
 
 const SITE = 'https://nett.example';
@@ -47,13 +48,16 @@ interface FakeOptions {
   starts?: boolean;
   /** A step that throws (as supabase-js does on a token whose parts are not JSON). */
   throwsAt?: Step;
+  /** A step at which Auth cannot be reached. */
+  unavailableAt?: Step;
 }
 
 /** Supabase Auth, recording each step in order. Starting a session writes its cookie first. */
 function fakeSignIn(steps: Step[], options: FakeOptions = {}): LinkSignIn {
-  const { good = LINK, revokes = true, demo = false, starts = true, throwsAt } = options;
+  const { good = LINK, revokes = true, demo = false, starts = true, throwsAt, unavailableAt } = options;
   const step = (name: Step): void => {
     steps.push(name);
+    if (unavailableAt === name) throw new AuthUnavailableError();
     if (throwsAt === name) {
       throw new SyntaxError('JSON Parse error: Unexpected identifier "decoded-token-text"');
     }
@@ -182,7 +186,7 @@ describe('continueWithLink', () => {
   describe('login CSRF: a link carrying a session someone else chose', () => {
     it.each([
       ['a password sign-in', { amr: [{ method: 'password', timestamp: minutesAgo(1) }] }],
-      ['a passkey sign-in', { amr: [{ method: 'webauthn', timestamp: minutesAgo(1) }] }],
+      ['a passkey sign-in', { amr: [{ method: 'passkey', timestamp: minutesAgo(1) }] }],
       ['an email link used over 15 minutes ago', { amr: [{ method: 'otp', timestamp: minutesAgo(16) }] }],
       ['a token for another user than Auth reports', { sub: '00000000-0000-4000-8000-000000000000' }],
     ])('refuses %s: ends that session, signs nobody in', async (_label, claims) => {
@@ -202,6 +206,18 @@ describe('continueWithLink', () => {
       expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke', 'isDemo'] });
     });
   });
+
+  it.each(['userOf', 'revoke', 'isDemo', 'startSession'] as const)(
+    'says sign-in could not be reached when Auth is down at %s, keeping next, setting no cookie',
+    async (unavailableAt) => {
+      const result = await run(post({ access_token: LINK, next: '/plan' }, FROM_SITE), { unavailableAt });
+      expect([result.status, result.location, result.cookies]).toStrictEqual([
+        303,
+        `${SITE}/sign-in?next=%2Fplan&error=link-unavailable`,
+        [],
+      ]);
+    },
+  );
 
   it.each(['//evil.example', 'https://evil.example/', String.raw`/\evil.example`, '/auth/continue'])(
     'never continues to an unsafe next (%s): home instead',

@@ -4,6 +4,7 @@
  * says so. New links land on /auth/continue instead.
  */
 import { isAuthPKCECodeVerifierMissingError } from '@supabase/supabase-js';
+import { isAuthOutage } from './auth-outage.ts';
 import { safeNextPath, signInErrorPath } from './paths.ts';
 
 export type CallbackOutcome =
@@ -13,12 +14,15 @@ export type CallbackOutcome =
   /** This browser never asked for the link (no verifier): another browser, a mail app's own. */
   | 'verifier-missing'
   /** Supabase refused the code: used, expired, or not this browser's latest. */
-  | 'refused';
+  | 'refused'
+  /** Supabase could not be reached or failed: nothing was refused. */
+  | 'unavailable';
 
 /** How exchangeCodeForSession ended (`null`: no error). */
 export function exchangeOutcome(error: unknown): Exclude<CallbackOutcome, 'no-code'> {
   if (error === null) return 'signed-in';
-  return isAuthPKCECodeVerifierMissingError(error) ? 'verifier-missing' : 'refused';
+  if (isAuthPKCECodeVerifierMissingError(error)) return 'verifier-missing';
+  return isAuthOutage(error) ? 'unavailable' : 'refused';
 }
 
 /** Where the browser goes next: `next` once signed in, otherwise sign-in with what to do. */
@@ -29,6 +33,9 @@ export function callbackDestination(outcome: CallbackOutcome, next: string): str
     }
     case 'verifier-missing': {
       return signInErrorPath('link-here', next);
+    }
+    case 'unavailable': {
+      return signInErrorPath('link-unavailable', next);
     }
     case 'no-code':
     case 'refused': {

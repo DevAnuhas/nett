@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AuthApiError, AuthPKCECodeVerifierMissingError } from '@supabase/supabase-js';
+import {
+  AuthApiError,
+  AuthPKCECodeVerifierMissingError,
+  AuthRetryableFetchError,
+} from '@supabase/supabase-js';
 import { callbackDestination, exchangeOutcome } from './callback.ts';
 
 describe('exchangeOutcome (/auth/callback, PKCE links sent before D-046 was amended)', () => {
@@ -9,6 +13,13 @@ describe('exchangeOutcome (/auth/callback, PKCE links sent before D-046 was amen
 
   it('reads a missing code verifier as a link opened in another browser', () => {
     expect(exchangeOutcome(new AuthPKCECodeVerifierMissingError())).toBe('verifier-missing');
+  });
+
+  it('reads Auth that could not be reached, or failed, as unavailable: nothing was refused', () => {
+    expect([
+      exchangeOutcome(new AuthRetryableFetchError('fetch failed', 0)),
+      exchangeOutcome(new AuthApiError('upstream', 503, 'unexpected_failure')),
+    ]).toStrictEqual(['unavailable', 'unavailable']);
   });
 
   it('reads any other refusal (code used, expired, or not this one) as spent', () => {
@@ -27,6 +38,7 @@ describe('callbackDestination', () => {
     ['verifier-missing', '/sign-in?next=%2Ftimeline&error=link-here'],
     ['refused', '/sign-in?next=%2Ftimeline&error=link-spent'],
     ['no-code', '/sign-in?next=%2Ftimeline&error=link-spent'],
+    ['unavailable', '/sign-in?next=%2Ftimeline&error=link-unavailable'],
   ] as const)('sends %s to sign-in with its message, keeping next', (outcome, path) => {
     expect(callbackDestination(outcome, '/timeline')).toBe(path);
   });

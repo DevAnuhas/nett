@@ -30,6 +30,11 @@ const LINK_MESSAGES = new Map<string, string>([
     'link-spent',
     'This link was already used or has expired. Links work once, for 15 minutes, and a mail app or link scanner may have opened this one before you. Sign in with a passkey, or ask for one new link: sign-in emails are limited each hour.',
   ],
+  [
+    // Auth (or the database behind a check) could not be reached: nothing was refused.
+    'link-unavailable',
+    "nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
+  ],
 ]);
 
 /**
