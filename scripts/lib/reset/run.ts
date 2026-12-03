@@ -3,15 +3,27 @@
  * workspace.resetWorkspace the app's Start over runs, plus what only an operator does. Everything
  * it reports is a count; SMS text, names and numbers never leave memory.
  *
- * With --keep-sms-since, the owner's SMS that arrived since then are read into memory before the
- * wipe and replayed afterwards through the real ingest use-case, as their phone. Ingest stores an
- * SMS only for a bank the owner has (D-030), so the replay needs the owner's money accounts back:
+ * With --keep-sms-since, the owner's SMS that arrived since then are read into memory and replayed
+ * after the wipe through the real ingest use-case, as their phone. Ingest stores an SMS only for a
+ * bank the owner has (D-030), so the replay needs the owner's money accounts back:
  * --restore-accounts re-creates them from a snapshot also held in memory (kind, name, bank,
  * currency, mask and card or account aliases; no balance, no ledger).
+ *
+ * All or nothing: the read, the wipe, the restore and the replay are one transaction, so a failure
+ * anywhere (a refused account, a crash, a lost connection) leaves the workspace as it was, SMS
+ * included. The owner's phones are locked first, so an SMS the shortcut sends meanwhile waits for
+ * the commit and then lands in the new workspace instead of being wiped unread. A dry run is the
+ * same transaction rolled back: it reports exactly what --apply would do. --apply also rolls back,
+ * and says so, when the wipe left more than a new user has or a kept SMS would not come back.
+ * Stored files go only after the commit.
  */
-import { createAccount } from '../../../packages/server/src/accounts.ts';
-import type { CreateAccountInput, IngestSmsInput } from '../../../packages/server/src/contracts.ts';
-import { audited, withUser } from '../../../packages/server/src/db.ts';
+import { addAlias, createAccount } from '../../../packages/server/src/accounts.ts';
+import type {
+  CreateAccountInput,
+  IngestSmsInput,
+  IngestSmsResult,
+} from '../../../packages/server/src/contracts.ts';
+import { withUser } from '../../../packages/server/src/db.ts';
 import type { Actor, Ctx, Sql } from '../../../packages/server/src/db.ts';
 import { ingestSms } from '../../../packages/server/src/ingest.ts';
 import { countOwnerObjects, removeOwnerObjects } from '../../../packages/server/src/platform/demo-storage.ts';
@@ -22,7 +34,7 @@ import { resetWorkspace, workspaceCounts } from '../../../packages/server/src/wo
 export interface ResetOptions {
   owner: string;
   apply: boolean;
-  /** The first day nett counts after the reset (required to apply). */
+  /** The first day nett counts after the reset (required to apply, and to rehearse). */
   trackFrom?: string;
   /** Replay the owner's SMS that arrived at or after this instant. */
   keepSmsSince?: string;
@@ -30,21 +42,37 @@ export interface ResetOptions {
   restoreAccounts: boolean;
 }
 
-/** Counts only: what a reset would do, and what it did. */
+/** Test seams. Production passes none. */
+export interface ResetHooks {
+  /** Runs inside the reset's transaction, right after the wipe and before the restore. */
+  afterWipe?: (ctx: Ctx) => Promise<void>;
+}
+
+/** Counts only: what a reset would do (dry run), did (applied), or would have done (refused). */
 export interface ResetReport {
-  mode: 'dry-run' | 'applied';
+  /** dry-run: rehearsed and rolled back. refused: --apply rolled back; see notEmpty and notReplayed. */
+  mode: 'dry-run' | 'applied' | 'refused';
   trackFrom: string | null;
   before: { wiped: Record<string, number>; kept: Record<string, number> };
   smsToReplay: number;
   moneyAccounts: number;
+  moneyAccountAliases: number;
   storageObjects: number | null;
+  /** From here on, only with a trackFrom: what the transaction did before its commit or rollback. */
   deletedRows?: number;
-  storageDeleted?: number | null;
   /** Wiped tables that still hold more than a new user's rows after the wipe (should be none). */
   notEmpty?: string[];
   restoredAccounts?: number;
+  restoredAliases?: number;
+  /** Replayed SMS per `status:outcome`. */
   replay?: Record<string, number>;
+  /** Kept SMS the replay did not store again, other than those before the start (should be 0). */
+  notReplayed?: number;
   after?: { moneyAccounts: number; moneyAccountsWithAliases: number };
+  /** Applied only: stored files removed after the commit (null without storage settings). */
+  storageDeleted?: number | null;
+  /** Applied only: the ledger reset committed, but removing the stored files failed. */
+  storageFailed?: true;
 }
 
 interface KeptSms {
@@ -55,7 +83,10 @@ interface KeptSms {
   deviceId: string | null;
 }
 
-type MoneyAccount = CreateAccountInput;
+interface MoneyAccount {
+  account: Omit<CreateAccountInput, 'aliases'>;
+  aliases: NonNullable<CreateAccountInput['aliases']>;
+}
 
 const MONEY_KINDS = ['bank', 'credit_card', 'wallet'] as const;
 const VIAS: readonly IngestSmsInput['via'][] = ['shortcut', 'web', 'seed', 'test'];
@@ -68,6 +99,15 @@ function operator(owner: string): Actor {
 
 function byTable(rows: readonly { table: string; rows: number }[]): Record<string, number> {
   return Object.fromEntries(rows.map((r) => [r.table, r.rows]));
+}
+
+/**
+ * Locks the owner's phones until the commit. The token lookup updates the device row, so an SMS
+ * the shortcut sends now waits; one already being stored holds a key-share lock on its device, so
+ * this waits for it, and the read below sees it.
+ */
+async function lockPhones(ctx: Ctx): Promise<void> {
+  await ctx.tx`select id from nett.devices order by id for update`;
 }
 
 async function readSms(ctx: Ctx, since: string): Promise<KeptSms[]> {
@@ -105,20 +145,38 @@ async function readMoneyAccounts(ctx: Ctx): Promise<MoneyAccount[]> {
     { account_id: string; kind: 'card_last4' | 'account_number' | 'account_suffix'; value: string }[]
   >`
     select account_id, kind, value from nett.account_aliases
-    where kind in ('card_last4', 'account_number', 'account_suffix')`;
+    where kind in ('card_last4', 'account_number', 'account_suffix') order by created_at, id`;
   return rows.map((r) => {
-    const account: MoneyAccount = {
+    const account: MoneyAccount['account'] = {
       kind: r.kind,
       name: r.name,
       currency: r.currency.trim(),
       isSpendable: r.is_spendable,
-      aliases: aliases.filter((a) => a.account_id === r.id).map((a) => ({ kind: a.kind, value: a.value })),
     };
     if (r.bank_code !== null) account.bankCode = r.bank_code;
     if (r.number_masked !== null) account.numberMasked = r.number_masked;
     if (r.icon !== null) account.icon = r.icon;
-    return account;
+    const own = aliases.filter((a) => a.account_id === r.id).map((a) => ({ kind: a.kind, value: a.value }));
+    return { account, aliases: own };
   });
+}
+
+/**
+ * Re-creates the accounts through the real use-cases. Aliases go one at a time (addAlias), as
+ * Settings adds them: createAccount takes at most ten, and an owner may have more.
+ */
+async function restore(ctx: Ctx, accounts: readonly MoneyAccount[]): Promise<number> {
+  let aliases = 0;
+  for (const { account, aliases: own } of accounts) {
+    // oxlint-disable-next-line no-await-in-loop -- one account at a time, in their old order
+    const created = await createAccount(ctx, account);
+    for (const alias of own) {
+      // oxlint-disable-next-line no-await-in-loop -- addAlias checks each against the ones before it
+      await addAlias(ctx, created.id, alias);
+      aliases += 1;
+    }
+  }
+  return aliases;
 }
 
 async function setupState(ctx: Ctx): Promise<NonNullable<ResetReport['after']>> {
@@ -129,36 +187,45 @@ async function setupState(ctx: Ctx): Promise<NonNullable<ResetReport['after']>> 
   return { moneyAccounts: row?.accounts ?? 0, moneyAccountsWithAliases: row?.with_aliases ?? 0 };
 }
 
-/** Replays the kept SMS as their phone, through the real ingest use-case; counts by result. */
-async function replay(
-  sql: Sql,
-  owner: string,
-  messages: readonly KeptSms[],
-): Promise<Record<string, number>> {
+/** The replay's audit entry, as the live ingest writes it: the phone, the outcome, never the text. */
+async function auditReplayed(ctx: Ctx, m: KeptSms, result: IngestSmsResult): Promise<void> {
+  const actor =
+    m.deviceId === null
+      ? { type: 'system', id: 'script.reset-workspace', label: 'Reset script' }
+      : { type: 'device', id: m.deviceId, label: 'Replayed after reset' };
+  const originalId = result.detail?.originalId ?? null;
+  await ctx.tx`
+    insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
+    values (${ctx.userId}, ${actor.type}, ${actor.id}, ${actor.label}, 'ingest.sms',
+            ${originalId === null ? null : 'original'}, ${originalId}, 'ok',
+            ${ctx.tx.json({ via: 'reset-replay', ...resultAudit(result) })})`;
+}
+
+/** Replays the kept SMS in arrival order through the real ingest use-case; counts by result. */
+async function replay(ctx: Ctx, messages: readonly KeptSms[]): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   for (const m of messages) {
-    const actor: Actor =
-      m.deviceId === null
-        ? operator(owner)
-        : { type: 'device', userId: owner, id: m.deviceId, label: 'Replayed after reset' };
     // oxlint-disable-next-line no-await-in-loop -- in arrival order, as the phone sent them
-    const result = await audited(
-      sql,
-      actor,
-      { action: 'ingest.sms', detail: { via: 'reset-replay' }, resultDetail: resultAudit },
-      async (ctx) =>
-        ingestSms(ctx, {
-          text: m.text,
-          sender: m.sender,
-          receivedAt: m.receivedAt,
-          via: m.via,
-          ...(m.deviceId === null ? {} : { deviceId: m.deviceId }),
-        }),
-    );
+    const result = await ingestSms(ctx, {
+      text: m.text,
+      sender: m.sender,
+      receivedAt: m.receivedAt,
+      via: m.via,
+      ...(m.deviceId === null ? {} : { deviceId: m.deviceId }),
+    });
+    // oxlint-disable-next-line no-await-in-loop -- its audit entry, in the same transaction
+    await auditReplayed(ctx, m, result);
     const key = `${result.status}:${result.detail?.outcome ?? '-'}`;
     counts[key] = (counts[key] ?? 0) + 1;
   }
   return counts;
+}
+
+/** Kept SMS that did not come back: anything but stored again, or dropped as before the start. */
+function notReplayed(replayed: Record<string, number>): number {
+  return Object.entries(replayed)
+    .filter(([key]) => !key.startsWith('accepted:') && key !== 'dropped:before_start')
+    .reduce((sum, [, n]) => sum + n, 0);
 }
 
 /** Wiped tables that hold more than a new user's rows. */
@@ -168,48 +235,100 @@ function leftOver(wiped: Record<string, number>): string[] {
     .map(([table]) => table);
 }
 
+/** Thrown inside the transaction to roll it back while keeping the report. */
+class RolledBackError extends Error {
+  readonly report: ResetReport;
+  constructor(report: ResetReport) {
+    super(`reset rolled back (${report.mode})`);
+    this.name = 'RolledBackError';
+    this.report = report;
+  }
+}
+
+/** Without a start date: counts only, as before anything is rehearsed. */
+type Counted = Omit<ResetReport, 'mode' | 'storageObjects'>;
+
+async function rehearseOrApply(
+  ctx: Ctx,
+  options: ResetOptions,
+  hooks: ResetHooks,
+): Promise<{ counted: Counted; done: boolean }> {
+  await lockPhones(ctx);
+  const counts = await workspaceCounts(ctx);
+  const sms = options.keepSmsSince === undefined ? [] : await readSms(ctx, options.keepSmsSince);
+  const accounts = options.restoreAccounts ? await readMoneyAccounts(ctx) : [];
+  const counted: Counted = {
+    trackFrom: options.trackFrom ?? null,
+    before: { wiped: byTable(counts.wiped), kept: byTable(counts.kept) },
+    smsToReplay: sms.length,
+    moneyAccounts: accounts.length,
+    moneyAccountAliases: accounts.reduce((sum, a) => sum + a.aliases.length, 0),
+  };
+  if (options.trackFrom === undefined) return { counted, done: false };
+  const reset = await resetWorkspace(ctx, { trackFrom: options.trackFrom });
+  // The wipe ran its ledger checks at once (nett.reset_my_workspace); writes from here on are
+  // checked at the commit again, as in every other use-case.
+  await ctx.tx`set constraints all deferred`;
+  const wiped = await workspaceCounts(ctx);
+  await hooks.afterWipe?.(ctx);
+  const restoredAliases = await restore(ctx, accounts);
+  const replayed = await replay(ctx, sms);
+  return {
+    counted: {
+      ...counted,
+      deletedRows: reset.deletedTotal,
+      notEmpty: leftOver(byTable(wiped.wiped)),
+      restoredAccounts: accounts.length,
+      restoredAliases,
+      replay: replayed,
+      notReplayed: notReplayed(replayed),
+      after: await setupState(ctx),
+    },
+    done: true,
+  };
+}
+
+function mustCommit(counted: Counted): boolean {
+  return (counted.notEmpty?.length ?? 0) === 0 && (counted.notReplayed ?? 0) === 0;
+}
+
 export async function runWorkspaceReset(
   sql: Sql,
   options: ResetOptions,
   storage: StorageConfig | null,
+  hooks: ResetHooks = {},
 ): Promise<ResetReport> {
-  const actor = operator(options.owner);
   if (options.apply && options.trackFrom === undefined) throw new Error('--apply needs --track-from');
   if (options.keepSmsSince !== undefined && !options.restoreAccounts) {
     throw new Error('replaying SMS needs their accounts: add --restore-accounts');
   }
-  const before = await withUser(sql, actor, async (ctx) => ({
-    counts: await workspaceCounts(ctx),
-    sms: options.keepSmsSince === undefined ? [] : await readSms(ctx, options.keepSmsSince),
-    accounts: options.restoreAccounts ? await readMoneyAccounts(ctx) : [],
-  }));
-  const report: ResetReport = {
-    mode: options.apply ? 'applied' : 'dry-run',
-    trackFrom: options.trackFrom ?? null,
-    before: { wiped: byTable(before.counts.wiped), kept: byTable(before.counts.kept) },
-    smsToReplay: before.sms.length,
-    moneyAccounts: before.accounts.length,
-    storageObjects: storage === null ? null : await countOwnerObjects(storage, options.owner),
-  };
-  if (!options.apply || options.trackFrom === undefined) return report;
-  const { trackFrom } = options;
-
-  const reset = await withUser(sql, actor, async (ctx) => resetWorkspace(ctx, { trackFrom }));
+  const storageObjects = storage === null ? null : await countOwnerObjects(storage, options.owner);
+  const report = await withUser(sql, operator(options.owner), async (ctx): Promise<ResetReport> => {
+    const { counted, done } = await rehearseOrApply(ctx, options, hooks);
+    if (!done || !options.apply) throw new RolledBackError({ mode: 'dry-run', storageObjects, ...counted });
+    if (!mustCommit(counted)) throw new RolledBackError({ mode: 'refused', storageObjects, ...counted });
+    return { mode: 'applied', storageObjects, ...counted };
+  }).catch((error: unknown) => {
+    if (error instanceof RolledBackError) return error.report;
+    throw error;
+  });
+  if (report.mode !== 'applied') return report;
   // Files go after the commit: a failed wipe leaves them in place, and deleting twice is harmless.
-  const storageDeleted = storage === null ? null : await removeOwnerObjects(storage, options.owner);
-  const wiped = await withUser(sql, actor, async (ctx) => workspaceCounts(ctx));
-  for (const account of before.accounts) {
-    // oxlint-disable-next-line no-await-in-loop -- one account at a time, in their old order
-    await withUser(sql, actor, async (ctx) => createAccount(ctx, account));
+  // The ledger is already reset here, so a storage failure is reported, not thrown.
+  if (storage === null) return { ...report, storageDeleted: null };
+  try {
+    return { ...report, storageDeleted: await removeOwnerObjects(storage, options.owner) };
+  } catch {
+    return { ...report, storageDeleted: null, storageFailed: true };
   }
-  const replayed = await replay(sql, options.owner, before.sms);
-  return {
-    ...report,
-    deletedRows: reset.deletedTotal,
-    storageDeleted,
-    notEmpty: leftOver(byTable(wiped.wiped)),
-    restoredAccounts: before.accounts.length,
-    replay: replayed,
-    after: await withUser(sql, actor, async (ctx) => setupState(ctx)),
-  };
+}
+
+/** Whether the run needs the operator: refused, or a rehearsal --apply would refuse, or files left. */
+export function needsAttention(report: ResetReport): boolean {
+  return (
+    report.mode === 'refused' ||
+    (report.notEmpty?.length ?? 0) > 0 ||
+    (report.notReplayed ?? 0) > 0 ||
+    report.storageFailed === true
+  );
 }
