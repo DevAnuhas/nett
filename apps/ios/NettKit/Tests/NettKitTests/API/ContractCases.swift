@@ -22,8 +22,10 @@ enum ContractCases {
   static let all: [String: ContractCase] = [
     // Home, profile
     "get-home": ContractCase { api, f in try await api.home(queueLimit: try f.queryInt("queueLimit")) },
+    "get-home-queue-limit": ContractCase { api, f in try await api.home(queueLimit: try f.queryInt("queueLimit")) },
     "get-me": ContractCase { api, _ in try await api.me() },
     "patch-me": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
+    "patch-me-onboarding": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
 
     // Places
     "get-accounts": ContractCase { api, _ in try await api.accounts() },
@@ -44,9 +46,17 @@ enum ContractCases {
 
     // Transactions
     "get-transactions": ContractCase { api, f in try await api.transactions(try transactionFilter(f)) },
+    "get-transactions-next-page": ContractCase { api, f in try await api.transactions(try transactionFilter(f)) },
+    "get-transactions-by-account": ContractCase { api, f in try await api.transactions(try transactionFilter(f)) },
+    "get-transactions-by-category": ContractCase { api, f in try await api.transactions(try transactionFilter(f)) },
+    "get-transactions-by-person": ContractCase { api, f in try await api.transactions(try transactionFilter(f)) },
+    "get-transactions-by-project": ContractCase { api, f in try await api.transactions(try transactionFilter(f)) },
     "get-transaction": ContractCase { api, f in try await api.transaction(id: try f.segment(2)) },
     "post-transaction": ContractCase { api, f in try await api.addTransaction(try f.body(AddTransactionInput.self)) },
     "patch-transaction": ContractCase { api, f in
+      try await api.editTransaction(id: try f.segment(2), try f.body(EditTransactionInput.self))
+    },
+    "patch-transaction-project": ContractCase { api, f in
       try await api.editTransaction(id: try f.segment(2), try f.body(EditTransactionInput.self))
     },
     "post-transaction-void": ContractCase { api, f in
@@ -56,6 +66,7 @@ enum ContractCases {
 
     // Questions and rules
     "get-questions": ContractCase { api, f in try await api.reviewQueue(limit: try f.queryInt("limit")) },
+    "get-question": ContractCase { api, f in try await api.question(id: try f.segment(2)) },
     "post-question-answer": ContractCase { api, f in
       try await api.answerQuestion(id: try f.segment(2), try f.body(QuestionAnswer.self))
     },
@@ -73,6 +84,7 @@ enum ContractCases {
     "get-imports": ContractCase { api, f in try await api.imports(limit: try f.queryInt("limit")) },
     "get-import": ContractCase { api, f in try await api.importResult(id: try f.segment(2)) },
     "post-import": ContractCase { api, f in try await api.importStatement(try f.body(StatementUpload.self)) },
+    "post-import-unreadable": ContractCase { api, f in try await api.importStatement(try f.body(StatementUpload.self)) },
     "post-receipt": ContractCase { api, f in try await api.attachReceipt(try f.body(ReceiptUpload.self)) },
 
     // Cash, people, plan, spending
@@ -83,7 +95,9 @@ enum ContractCases {
     "post-people-settle": ContractCase { api, f in try await api.settlePerson(try f.body(SettlePersonInput.self)) },
     "get-plan": ContractCase { api, _ in try await api.plan() },
     "post-plan": ContractCase { api, f in try await api.setPlan(try f.body(SetPlanInput.self)) },
+    "post-plan-project": ContractCase { api, f in try await api.setPlan(try f.body(SetPlanInput.self)) },
     "get-spending": ContractCase { api, f in try await api.spending(try spendingQuery(f)) },
+    "get-spending-projects": ContractCase { api, f in try await api.spending(try spendingQuery(f)) },
 
     // Devices and push
     "get-devices": ContractCase(call: { api, _ in try await api.devices() }, wrapperKey: "devices"),
@@ -117,6 +131,9 @@ enum ContractCases {
     "get-audit": ContractCase(
       call: { api, f in try await api.audit(limit: try f.queryInt("limit"), before: try f.queryInt("before")) },
       wrapperKey: "entries"),
+    "get-audit-before": ContractCase(
+      call: { api, f in try await api.audit(limit: try f.queryInt("limit"), before: try f.queryInt("before")) },
+      wrapperKey: "entries"),
 
     // Errors: the same calls, answered with the server's error envelopes.
     "error-400-invalid-input": ContractCase { api, f in
@@ -131,7 +148,11 @@ enum ContractCases {
       call: { api, _ in try await api.me() },
       differentRequest: "the app never sends PUT: no NettAPI method can; the fixture pins the 405 envelope"),
     "error-409-conflict": ContractCase { api, f in try await api.createAccount(try f.body(CreateAccountInput.self)) },
+    "error-413-payload-too-large": ContractCase { api, f in
+      try await api.addTransaction(try f.body(AddTransactionInput.self))
+    },
     "error-429-rate-limited": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
+    "error-500-internal": ContractCase { api, f in try await api.home(queueLimit: try f.queryInt("queueLimit")) },
   ]
 
   /// Every case name, sorted (the parameterised tests run over these).

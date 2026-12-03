@@ -228,4 +228,9 @@ actor ScriptedAPI: NettAPI {
     try check("dismissQuestion")
     try await base.dismissQuestion(id: id)
   }
+
+  func question(id: String) async throws -> QuestionCard {
+    try check("question")
+    return try await base.question(id: id)
+  }
 }

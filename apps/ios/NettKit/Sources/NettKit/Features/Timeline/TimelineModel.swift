@@ -239,7 +239,7 @@ public final class TimelineModel {
     let moneyKinds: Set<AccountKind> = [.bank, .creditCard, .cash, .wallet, .investment]
     accountOptions = view.accounts.filter { moneyKinds.contains($0.kind) && !$0.archived }
       .map { NamedRef(id: $0.id, name: $0.name) }
-    categoryOptions = view.categories
+    categoryOptions = view.categories.map(\.ref)
   }
 
   private func rebuild() {

@@ -44,7 +44,7 @@ extension MockState {
 
   func categoryRef(_ id: String) throws(APIError) -> NamedRef {
     guard let category = categories.first(where: { $0.id == id }) else { throw .notFound("No category \(id).") }
-    return category
+    return category.ref
   }
 
   // MARK: - Lines and balances

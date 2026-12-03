@@ -485,6 +485,6 @@ struct ChangeCategorySheet: View {
 #Preview("Change category") {
   ChangeCategorySheet(
     current: NamedRef(id: "1", name: "Eating out"),
-    choices: SampleData.accountsView.categories, isWorking: false
+    choices: SampleData.accountsView.categories.map(\.ref), isWorking: false
   ) { _ in true }
 }

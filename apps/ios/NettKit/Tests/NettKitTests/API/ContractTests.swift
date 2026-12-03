@@ -43,7 +43,7 @@ struct ContractTests {
     #expect(uncovered.isEmpty, "fixtures without a Swift case: \(uncovered)")
     let stale = cases.subtracting(files).sorted()
     #expect(stale.isEmpty, "Swift cases without a fixture: \(stale)")
-    #expect(cases.count >= 48)
+    #expect(cases.count >= 63)
   }
 
   @Test("the client sends the recorded request", arguments: ContractCases.names)

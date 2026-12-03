@@ -140,6 +140,7 @@ actor GatedAPI: NettAPI {
   }
   func voidTransaction(id: String, reason: String) async throws { try await mock.voidTransaction(id: id, reason: reason) }
   func dismissQuestion(id: String) async throws { try await mock.dismissQuestion(id: id) }
+  func question(id: String) async throws -> QuestionCard { try await mock.question(id: id) }
 }
 
 /// Builders for hand-made values (synthetic, docs/bank-formats.md style).
@@ -190,11 +191,13 @@ enum Today {
         estimatedSince: estimatedSince, balanceKnown: known))
   }
 
-  static func home(safe: SafeToSpend = Today.safe(), accounts: [AccountSummary], spending: SpendingReport? = nil)
-    -> HomeView
-  {
+  static func home(
+    safe: SafeToSpend = Today.safe(), accounts: [AccountSummary], holdings: [HoldingView] = [],
+    spending: SpendingReport? = nil
+  ) -> HomeView {
     HomeView(
-      safeToSpend: safe, accounts: accounts, queue: ReviewQueue(groups: [], singles: [], progress: nil),
+      safeToSpend: safe, accounts: accounts, holdings: holdings,
+      queue: ReviewQueue(groups: [], singles: [], progress: nil),
       cycleSpending: spending,
       profile: .init(displayName: "Dilan", baseCurrency: "LKR", timeZone: "Asia/Colombo", isDemo: false))
   }

@@ -99,7 +99,8 @@ public final class AddEntryModel {
       let projects = (await plan)?.plan.projects.filter { $0.status == .active }.map { NamedRef(id: $0.id, name: $0.name) }
       options = Options(
         places: accounts.accounts.filter { Self.placeKinds(for: direction).contains($0.kind) && !$0.archived },
-        categories: accounts.categories, incomeSources: accounts.incomeSources, people: accounts.people,
+        categories: accounts.categories.map(\.ref), incomeSources: accounts.incomeSources.map(\.ref),
+        people: accounts.people.map(\.ref),
         projects: projects ?? [])
       date = today
       if accountId == nil, direction == .out {

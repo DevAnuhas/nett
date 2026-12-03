@@ -85,3 +85,16 @@ struct ContractModelTests {
     }
   }
 }
+
+@Suite("API: fixture placeholders")
+struct ContractPlaceholderTests {
+  @Test("ids become UUIDs, an audit entry a number, <oversized> one character over 64 KB")
+  func placeholders() {
+    let (text, ids) = ContractFixture.substitutingPlaceholders(
+      in: #"{"a":"<account:cash>","b":"<audit:last>","c":"<oversized>","d":"<account:cash>"}"#)
+    #expect(ids["<account:cash>"] == ContractFixture.syntheticID(1))
+    #expect(ids["<audit:last>"].flatMap { Int($0) } != nil)
+    #expect(ids["<oversized>"]?.count == 65_537)
+    #expect(text.contains(#""d":"\#(ContractFixture.syntheticID(1))""#))
+  }
+}

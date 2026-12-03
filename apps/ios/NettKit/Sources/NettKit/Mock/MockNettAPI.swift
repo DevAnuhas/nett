@@ -98,6 +98,10 @@ public actor MockNettAPI: NettAPI {
     try await call("reviewQueue") { try $0.reviewQueue(limit: MockState.limit(limit, default: 50, max: 200)) }
   }
 
+  public func question(id: String) async throws -> QuestionCard {
+    try await call("question") { try $0.question(id: id) }
+  }
+
   public func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult {
     try await call("answerQuestion") { try $0.answerQuestion(id: id, answer) }
   }

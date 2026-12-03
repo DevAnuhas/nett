@@ -93,25 +93,27 @@ public enum SampleData {
 
   // MARK: - Categories, income sources, people
 
-  static let categories: [NamedRef] = [
-    NamedRef(id: Ids.groceries, name: "Groceries"),
-    NamedRef(id: Ids.eatingOut, name: "Eating out"),
-    NamedRef(id: Ids.transport, name: "Transport"),
-    NamedRef(id: Ids.utilities, name: "Utilities"),
-    NamedRef(id: Ids.rent, name: "Rent"),
-    NamedRef(id: Ids.subscriptions, name: "Subscriptions"),
-    NamedRef(id: Ids.health, name: "Health"),
-    NamedRef(id: Ids.shopping, name: "Shopping"),
-    NamedRef(id: Ids.gifts, name: "Gifts"),
-    NamedRef(id: Ids.bankFees, name: "Bank fees"),
-    NamedRef(id: Ids.cashUntracked, name: "Cash, untracked"),
-    NamedRef(id: Ids.uncategorised, name: "Uncategorised"),
+  /// As the server lists them (`GET /v1/accounts`): the owner's own (`systemRole` nil) and the ones
+  /// nett makes. Pickers leave out "Cash, untracked" and "Uncategorised" (`PickerLists`).
+  static let categories: [NamedPlace] = [
+    NamedPlace(id: Ids.groceries, name: "Groceries"),
+    NamedPlace(id: Ids.eatingOut, name: "Eating out"),
+    NamedPlace(id: Ids.transport, name: "Transport"),
+    NamedPlace(id: Ids.utilities, name: "Utilities"),
+    NamedPlace(id: Ids.rent, name: "Rent"),
+    NamedPlace(id: Ids.subscriptions, name: "Subscriptions"),
+    NamedPlace(id: Ids.health, name: "Health"),
+    NamedPlace(id: Ids.shopping, name: "Shopping"),
+    NamedPlace(id: Ids.gifts, name: "Gifts"),
+    NamedPlace(id: Ids.bankFees, name: "Bank fees", systemRole: .bankFees),
+    NamedPlace(id: Ids.cashUntracked, name: "Cash, untracked", systemRole: .cashUntracked),
+    NamedPlace(id: Ids.uncategorised, name: "Uncategorised", systemRole: .uncategorised),
   ]
 
-  static let incomeSources: [NamedRef] = [
-    NamedRef(id: Ids.salary, name: "Salary"),
-    NamedRef(id: Ids.interest, name: "Interest"),
-    NamedRef(id: Ids.otherIncome, name: "Other income"),
+  static let incomeSources: [NamedPlace] = [
+    NamedPlace(id: Ids.salary, name: "Salary"),
+    NamedPlace(id: Ids.interest, name: "Interest", systemRole: .interest),
+    NamedPlace(id: Ids.otherIncome, name: "Other income", systemRole: .otherIncome),
   ]
 
   static let personRefs: [NamedRef] = [
@@ -122,7 +124,7 @@ public enum SampleData {
 
   /// Any category, income source or person by id.
   static func name(of id: String) -> String? {
-    (categories + incomeSources + personRefs).first { $0.id == id }?.name
+    (categories.map(\.ref) + incomeSources.map(\.ref) + personRefs).first { $0.id == id }?.name
   }
 
   // MARK: - Places

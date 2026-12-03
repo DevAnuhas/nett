@@ -157,6 +157,7 @@ public struct GuardedNettAPI: NettAPI {
     try await guarded { try await base.voidTransaction(id: id, reason: reason) }
   }
   public func dismissQuestion(id: String) async throws { try await guarded { try await base.dismissQuestion(id: id) } }
+  public func question(id: String) async throws -> QuestionCard { try await guarded { try await base.question(id: id) } }
 }
 
 extension AppServices {

@@ -165,14 +165,34 @@ public struct PersonBalance: Codable, Hashable, Sendable, Identifiable {
   }
 }
 
-/// `GET /v1/accounts` (§4.3, exactly MCP `get_balances`).
+/// A category, income source or person in `AccountsView` (§4.3 `NamedPlace`): `NamedRef` plus the
+/// place's `SystemRole`, nil for one the owner made. Pickers offer them through
+/// `AccountsView.pickerLists`, which leaves out the places that answer nothing.
+public struct NamedPlace: Codable, Hashable, Sendable, Identifiable {
+  public var id: String
+  public var name: String
+  public var systemRole: SystemRole?
+
+  public init(id: String, name: String, systemRole: SystemRole? = nil) {
+    self.id = id
+    self.name = name
+    self.systemRole = systemRole
+  }
+
+  /// The id and name, for places that only need those.
+  public var ref: NamedRef { NamedRef(id: id, name: name) }
+}
+
+/// `GET /v1/accounts` (§4.3: MCP `get_balances` plus `systemRole` on the named lists).
 public struct AccountsView: Codable, Hashable, Sendable {
   public var accounts: [AccountSummary]
-  public var categories: [NamedRef]
-  public var incomeSources: [NamedRef]
-  public var people: [NamedRef]
+  public var categories: [NamedPlace]
+  public var incomeSources: [NamedPlace]
+  public var people: [NamedPlace]
 
-  public init(accounts: [AccountSummary], categories: [NamedRef], incomeSources: [NamedRef], people: [NamedRef]) {
+  public init(
+    accounts: [AccountSummary], categories: [NamedPlace], incomeSources: [NamedPlace], people: [NamedPlace]
+  ) {
     self.accounts = accounts
     self.categories = categories
     self.incomeSources = incomeSources

@@ -392,6 +392,31 @@ struct MockNettAPITests {
     #expect(try await api.updateMe(ProfilePatch(displayName: .null)).displayName == nil)
     await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch(digestHour: 24)) }
     await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch(cashCheckWeekday: 7)) }
+    await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch()) }  // an empty patch, as the server
+    await MockCheck.fails("invalidInput") { try await api.updateMe(ProfilePatch(onboarding: OnboardingPatch())) }
+  }
+
+  @Test("setup flags merge in: continued as sent, done when continued or the thing exists")
+  func onboardingFlags() async throws {
+    let api = MockNettAPI()
+    let reopened = try await api.updateMe(
+      ProfilePatch(onboarding: OnboardingPatch(shortcutDone: false, agentDone: true, dismissed: false)))
+    #expect(!reopened.onboarding.dismissed)
+    #expect(!reopened.onboarding.continued.shortcutDone && reopened.onboarding.shortcutDone, "a device exists")
+    #expect(reopened.onboarding.continued.agentDone && reopened.onboarding.agentDone)
+    #expect(reopened.onboarding.continued.accountsDone, "a flag not sent is left as it was")
+    #expect(try await api.me().onboarding == reopened.onboarding)
+  }
+
+  @Test("one open question by id, a group member too; a closed one is not found")
+  func questionById() async throws {
+    let api = MockNettAPI()
+    let queue = try await api.reviewQueue(limit: nil)
+    let single = try #require(queue.singles.first)
+    #expect(try await api.question(id: single.id) == single)
+    try await api.dismissQuestion(id: single.id)
+    await MockCheck.fails("notFound") { try await api.question(id: single.id) }
+    await MockCheck.fails("notFound") { try await api.question(id: "00000000-0000-4000-8000-0000000000ff") }
   }
 
   @Test("devices and push tokens: created once with a token, revoked, refused in the demo")

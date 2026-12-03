@@ -7,6 +7,11 @@ extension MockState {
   // MARK: - Profile and places
 
   mutating func updateMe(_ patch: ProfilePatch) throws(APIError) -> ProfileView {
+    let sendsProfile = patch.displayName != nil || patch.pushThresholdMajor != nil || patch.digestHour != nil
+      || patch.cashCheckWeekday != nil
+    if !sendsProfile, patch.onboarding?.isEmpty ?? true {
+      throw .invalidInput("Send at least one setting to change.")
+    }
     if let threshold = patch.pushThresholdMajor, !(0...1_000_000_000).contains(threshold) {
       throw .invalidInput("The notification threshold must be between 0 and 1,000,000,000.")
     }
@@ -23,8 +28,33 @@ extension MockState {
     profile.pushThresholdMajor = patch.pushThresholdMajor ?? profile.pushThresholdMajor
     profile.digestHour = patch.digestHour ?? profile.digestHour
     profile.cashCheckWeekday = patch.cashCheckWeekday ?? profile.cashCheckWeekday
+    if let onboarding = patch.onboarding { applyOnboarding(onboarding) }
     record("update_profile", target: "profile", id: profile.userId)
     return profile
+  }
+
+  /// The setup flags merge into the stored ones, as the server's `updateProfile` does: a step sent
+  /// as continued is continued; it is done when continued or when the thing it sets up exists.
+  private mutating func applyOnboarding(_ patch: OnboardingPatch) {
+    var state = profile.onboarding
+    if let value = patch.accountsDone {
+      state.continued.accountsDone = value
+      state.accountsDone = value || accounts.contains { $0.systemRole == nil && !$0.archived && $0.kind != .person }
+    }
+    if let value = patch.shortcutDone {
+      state.continued.shortcutDone = value
+      state.shortcutDone = value || devices.contains { $0.revokedAt == nil }
+    }
+    if let value = patch.firstImportDone {
+      state.continued.firstImportDone = value
+      state.firstImportDone = value || !imports.isEmpty
+    }
+    if let value = patch.agentDone {
+      state.continued.agentDone = value
+      state.agentDone = value || tokens.contains { $0.revokedAt == nil } || grants.contains { $0.revokedAt == nil }
+    }
+    if let dismissed = patch.dismissed { state.dismissed = dismissed }
+    profile.onboarding = state
   }
 
   mutating func createAccount(_ input: CreateAccountInput) throws(APIError) -> AccountSummary {
@@ -45,9 +75,9 @@ extension MockState {
     case .person:
       people.append(PersonBalance(personId: id, name: name, balances: [], lastActivity: nil))
     case .income:
-      incomeSources.append(NamedRef(id: id, name: name))
+      incomeSources.append(NamedPlace(id: id, name: name))
     case .expense:
-      categories.append(NamedRef(id: id, name: name))
+      categories.append(NamedPlace(id: id, name: name))
     default:
       break
     }
@@ -444,7 +474,7 @@ extension MockState {
     }
     let place = upload.accountId.flatMap { id in accounts.first { $0.id == id } }
     let placeRef = (id: place?.id ?? SampleData.Ids.unassigned, name: place?.name ?? SampleData.unassignedName, kind: place?.kind ?? .clearing)
-    let category = upload.extracted?.categoryId.flatMap { id in categories.first { $0.id == id } }
+    let category = upload.extracted?.categoryId.flatMap { id in categories.first { $0.id == id }?.ref }
       ?? NamedRef(id: SampleData.Ids.uncategorised, name: "Uncategorised")
     let id = nextId("d1")
     let item = TransactionListItem(

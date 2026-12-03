@@ -47,4 +47,7 @@ public protocol NettAPI: Sendable {
   func addAlias(accountId: String, _ alias: AccountAliasInput) async throws
   func voidTransaction(id: String, reason: String) async throws
   func dismissQuestion(id: String) async throws
+  // Follow-up (app-api f469569): one open question by id, for `?q=` links to any group member.
+  // A closed, missing or someone else's question is `.notFound` (B-008).
+  func question(id: String) async throws -> QuestionCard
 }

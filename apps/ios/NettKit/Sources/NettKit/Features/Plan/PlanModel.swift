@@ -45,7 +45,7 @@ public final class PlanModel {
   /// Categories a cap or a shared bill can use, by name. (`AccountsView.categories` carries no
   /// system role, so the web's "not an answer" filter can't be applied here.)
   public var categories: [NamedRef] {
-    lists.categories.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    lists.categories.map(\.ref).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
   }
 
   /// Categories without a cap yet, for "Add cap".
@@ -55,7 +55,7 @@ public final class PlanModel {
   }
 
   public var people: [NamedRef] {
-    lists.people.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    lists.people.map(\.ref).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
   }
 
   /// Every id → name the plan's sentences need (places and people).

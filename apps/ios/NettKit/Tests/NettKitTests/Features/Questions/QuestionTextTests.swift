@@ -234,8 +234,8 @@ struct QuestionChoicesTests {
         AccountSummary(
           id: "a5", kind: .cash, name: "Cash", currency: "LKR", systemRole: .cashWallet, isSpendable: true, balances: []),
       ],
-      categories: [NamedRef(id: "c2", name: "Rent"), NamedRef(id: "c1", name: "Éating out")],
-      incomeSources: [NamedRef(id: "i1", name: "Salary")], people: [NamedRef(id: "p1", name: "Ama")])
+      categories: [NamedPlace(id: "c2", name: "Rent"), NamedPlace(id: "c1", name: "Éating out")],
+      incomeSources: [NamedPlace(id: "i1", name: "Salary")], people: [NamedPlace(id: "p1", name: "Ama")])
     let data = PickerData(view)
     #expect(data.accounts.map(\.id) == ["a2", "a5", "a1"])
     #expect(data.categories.map(\.name) == ["Éating out", "Rent"])

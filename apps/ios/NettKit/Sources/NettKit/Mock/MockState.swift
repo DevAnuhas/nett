@@ -10,8 +10,8 @@ struct MockState: Sendable {
   var profile: ProfileView
   var accounts: [AccountSummary]
   var aliases: [String: [AccountAliasInput]] = [:]
-  var categories: [NamedRef]
-  var incomeSources: [NamedRef]
+  var categories: [NamedPlace]
+  var incomeSources: [NamedPlace]
   var people: [PersonBalance]
   /// Newest first.
   var transactions: [TransactionDetail]
@@ -65,7 +65,8 @@ struct MockState: Sendable {
   func home(queueLimit: Int?) throws(APIError) -> HomeView {
     let limit = try Self.limit(queueLimit, default: 6, max: 20)
     return HomeView(
-      safeToSpend: safeToSpend(), accounts: accounts.filter { !$0.archived }, queue: reviewQueue(limit: limit),
+      safeToSpend: safeToSpend(), accounts: accounts.filter { !$0.archived }, holdings: holdings,
+      queue: reviewQueue(limit: limit),
       cycleSpending: try spending(SpendingQuery(groupBy: .category)),
       profile: .init(
         displayName: profile.displayName, baseCurrency: profile.baseCurrency, timeZone: profile.timeZone,
@@ -75,7 +76,15 @@ struct MockState: Sendable {
   func accountsView() -> AccountsView {
     AccountsView(
       accounts: accounts, categories: categories, incomeSources: incomeSources,
-      people: people.map { NamedRef(id: $0.personId, name: $0.name) })
+      people: people.map { NamedPlace(id: $0.personId, name: $0.name, systemRole: nil) })
+  }
+
+  /// `GET /v1/questions/:id`: an open question (a group member too); anything else is 404 (B-008).
+  func question(id: String) throws(APIError) -> QuestionCard {
+    guard let open = questions.first(where: { $0.card.id == id }) else {
+      throw .notFound("This question is no longer open.")
+    }
+    return open.card
   }
 
   func account(id: String) throws(APIError) -> AccountDetail {
