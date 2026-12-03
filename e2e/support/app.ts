@@ -31,8 +31,10 @@ const BANK_LABELS = { ComBank: 'Commercial Bank of Ceylon', Sampath: 'Sampath Ba
 export async function addBankAccount(page: Page, account: BankAccountInput): Promise<void> {
   await gotoApp(page, '/onboarding');
   await page.getByRole('button', { name: 'Add account' }).first().click();
-  // Native <select>: options are the parser plug-ins' display names.
-  await page.getByRole('combobox', { name: 'Bank' }).selectOption({ label: BANK_LABELS[account.bank] });
+  // The searchable bank picker (contracts-5 §C): open it, filter, choose the institution by name.
+  await page.getByRole('combobox', { name: 'Bank' }).click();
+  await page.getByRole('searchbox', { name: 'Search banks' }).fill(BANK_LABELS[account.bank]);
+  await page.getByRole('option', { name: new RegExp(`^${BANK_LABELS[account.bank]}`, 'u') }).click();
   await page.getByRole('textbox', { name: 'Account name' }).fill(account.name);
   await page.getByRole('textbox', { name: 'Account number' }).fill(account.accountNumber);
   if (account.cardEnding !== undefined) {
@@ -131,7 +133,8 @@ export async function revokeAgentToken(page: Page, tokenName: string): Promise<v
 export async function questionOnTop(page: Page, subject: string | RegExp): Promise<Locator> {
   await gotoApp(page, '/questions');
   for (let i = 0; i < 40; i += 1) {
-    const top = page.getByRole('article').first();
+    // Group cards are articles too (contracts-5 §C); the one-at-a-time stack has its own region.
+    const top = page.getByRole('region', { name: 'One at a time' }).getByRole('article').first();
     await expect(top).toBeVisible();
     const text = (await top.textContent()) ?? '';
     if (typeof subject === 'string' ? text.includes(subject) : subject.test(text)) return top;
