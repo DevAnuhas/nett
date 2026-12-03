@@ -185,7 +185,7 @@ Two layers:
 
 The stuck sessions were terminated by hand once, which only rolled back work that could not finish.
 
-## D-036 Paid add-ons declined for now; post-deploy e2e waits on the owner
+## D-036 Paid add-ons declined for now
 
 The owner declined three items for now (3 Dec 2026):
 
@@ -193,4 +193,14 @@ The owner declined three items for now (3 Dec 2026):
 - **Blacksmith runners:** CI stays on free GitHub-hosted runners. The `CI_RUNNER` repo variable stays unset, so switching later is still one setting.
 - **Custom email sending (SMTP):** the Supabase default mailer stays (D-017). Magic links only reach members of the owner's Supabase org, at about 2 per hour, so inviting other users needs SMTP first.
 
-A CI job that runs the ten journeys against production after each deploy is designed but **not added**. It needs the production e2e credentials (including the Supabase secret key) as GitHub secrets, which widens where secrets live beyond Supabase, Vercel and the untracked local env file. That is the owner's call. Until then the journeys run by hand after every deploy (`bunx playwright test` with `.env.production.local` loaded).
+## D-037 Post-deploy acceptance run in CI
+
+Caught by hand twice on 3 Dec: a pool-starving outage (D-035) and an onboarding regression (D-034) passed unit, DB and build checks, and only the journeys against production found them. `.github/workflows/e2e-production.yml` runs the ten journeys on mobile (WebKit, 390 px) and desktop (Chromium, 1440 px) against production, with no retries.
+
+- **Trigger:** `scripts/deploy-web.sh` starts it after every successful production deploy, passing the deployed commit. It can also be started from the Actions tab (`workflow_dispatch`).
+- **Cost:** free GitHub-hosted runners only, about 6 minutes a run against the free plan's monthly minutes. One run at a time, never cancelled by a newer deploy. Browsers are cached; traces are kept 7 days on failure.
+- **Configuration:**
+  - Repo variables: `E2E_BASE_URL`, `E2E_SUPABASE_URL`, `E2E_SUPABASE_PUBLISHABLE_KEY`.
+  - Repo secret: `E2E_SUPABASE_SECRET_KEY`, the production Supabase secret key, with admin rights over the database.
+  - Setting that secret widens where secrets live beyond Supabase, Vercel and the untracked local env file, so it waits for the owner's explicit yes.
+  - Until then the deploy script says the job is not configured and does not start it, and the journeys run by hand after every deploy. A run started without configuration fails loudly; it never skips.

@@ -1,0 +1,76 @@
+name: E2E (production)
+
+# The ten acceptance journeys on mobile (iPhone 15 profile: WebKit, 390 px) and desktop (Chromium,
+# 1440 px) against the production deployment (docs/DECISIONS.md D-037). scripts/deploy-web.sh starts
+# it after every successful production deploy, with the deployed commit, once it is configured; it can
+# also be started from the Actions tab. Every journey creates and deletes its own users through the
+# Auth Admin API.
+#
+# Configuration (never in the repo; set by the owner's decision, see D-037):
+#   repo variables  E2E_BASE_URL, E2E_SUPABASE_URL, E2E_SUPABASE_PUBLISHABLE_KEY
+#   repo secret     E2E_SUPABASE_SECRET_KEY
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Deployed commit (defaults to the head of the chosen branch)
+        required: false
+        type: string
+
+# One run at a time against production; a newer deploy's run waits instead of cancelling.
+concurrency:
+  group: e2e-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
+      E2E_SUPABASE_URL: ${{ vars.E2E_SUPABASE_URL }}
+      E2E_SUPABASE_PUBLISHABLE_KEY: ${{ vars.E2E_SUPABASE_PUBLISHABLE_KEY }}
+      E2E_SUPABASE_SECRET_KEY: ${{ secrets.E2E_SUPABASE_SECRET_KEY }}
+      E2E_WORKERS: '2'
+    steps:
+      - name: Configuration present (fails, never skips)
+        run: |
+          missing=""
+          for name in E2E_BASE_URL E2E_SUPABASE_URL E2E_SUPABASE_PUBLISHABLE_KEY E2E_SUPABASE_SECRET_KEY; do
+            if [ -z "$(printenv "$name" || true)" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::not configured:$missing (repo variables and secret, see D-037)"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          filter: 'blob:none'
+      - uses: ./.github/actions/setup
+      - name: Restore Playwright browsers
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+      - name: Install Chromium and WebKit
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: bunx playwright install --with-deps chromium webkit
+      - name: Install browser system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: bunx playwright install-deps chromium webkit
+      - name: Journeys (10 x mobile + desktop, no retries)
+        run: bunx playwright test
+      - name: Keep the report and traces of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-production-${{ github.run_id }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
