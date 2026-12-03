@@ -132,6 +132,26 @@ describe('continueWithLink', () => {
     },
   );
 
+  it('answers no-store whether it signs in, refuses the origin or finds the link spent', async () => {
+    const token = accessToken('s-1');
+    const auth = fakeAuth(token, { tokens: [] });
+    const answers = await Promise.all([
+      continueWithLink(post({ access_token: token, refresh_token: 'r' }, FROM_SITE), auth),
+      continueWithLink(
+        post({ access_token: token, refresh_token: 'r' }, { origin: 'https://evil.example' }),
+        auth,
+      ),
+      continueWithLink(post({}, FROM_SITE), auth),
+      continueWithLink(post({ access_token: accessToken('forged'), refresh_token: 'r' }, FROM_SITE), auth),
+    ]);
+    expect(answers.map((r) => [r.status, r.headers.get('cache-control')])).toStrictEqual([
+      [303, 'no-store'],
+      [403, 'no-store'],
+      [303, 'no-store'],
+      [303, 'no-store'],
+    ]);
+  });
+
   it('accepts the forwarded host a proxy reports as the site', async () => {
     const token = accessToken('s-1');
     const request = new NextRequest('http://internal:3000/auth/continue/session', {
