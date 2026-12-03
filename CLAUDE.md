@@ -1,6 +1,10 @@
 # Nett
 
+@AGENTS.md
+
 [AGENTS.md](AGENTS.md) is the canonical rulebook for agents working in this repo. Read it first. This file only exists for tools that look for `CLAUDE.md`, and holds no rules of its own: change rules in `AGENTS.md`.
+
+Keep the `@AGENTS.md` line above. It imports the rulebook. Claude Code loads `AGENTS.md` by itself only where a project has no `CLAUDE.md`, so without the import this file would hide the rules instead of pointing to them.
 
 ## Map
 
