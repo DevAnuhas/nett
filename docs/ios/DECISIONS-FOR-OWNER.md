@@ -4,10 +4,21 @@ These are product and design choices that are yours to make. Each one has the op
 costs, my recommendation, and what is in the code today until you answer. Nothing here is built
 beyond a placeholder. Answer inline (write your choice under **Your call**) or in the thread.
 
-What is already being built regardless (foundations): the Swift package NettKit (models, money
-formatting proven equal to the web's, the API client, sign-in plumbing, Keychain storage, the
-on-device SMS filter, the "Save to nett" intent), the app API on the server, and their tests. A
-minimal app shell lets you run it: sign in, connect this iPhone for texts, "Test it", sign out.
+## Decided by you (4 Dec 2026)
+
+| #   | Decision                                                                                       |
+| --- | ---------------------------------------------------------------------------------------------- |
+| C1  | Dark palette "Deep forest": page `#070C0A`, card `#0E1512`, raised `#141D19`, border `#1E2923`, text `#E8EFEA`, muted `#A9B6AE`, mint `#86E3A8`, text on mint `#06130C` |
+| C2  | Light mode stays system                                                                         |
+| B1  | Navigation = the web's phone navigation: Home, Timeline, centre +, Questions, More (Import, Spending, People, Plan, Rules, Settings), built natively |
+| B3  | Everything in the first TestFlight build (full parity)                                         |
+| D2  | Face ID / Touch ID lock is a user choice in Settings                                           |
+| D1  | Safe to spend widget on the Home Screen and the Lock Screen in the first build                 |
+
+Everything below that is still a question stays open for you. Where a builder needed an answer to
+keep going, it built my recommendation and listed it under **Proposed in the build** at the end, so
+you can overrule it. Answers Anik gives overnight are under **Provisional answers (Anik)**, also for
+your review.
 
 ---
 
@@ -73,11 +84,8 @@ Today: **a**.
 - **d) iOS 26 tab bar with a Search tab:** a: but Timeline's search becomes the system Search tab
   (`Tab(role: .search)`) that floats apart on the right.
 
-Recommendation: **d** (a with the system search tab): it is what Apple's own apps do on iOS 26/27,
-and searching transactions is the most common Timeline job. Questions shows a badge (groups +
-singles, counted like the web).
-
-**Your call:**
+**Decided (4 Dec):** the web's phone navigation, natively: Home · Timeline · centre + · Questions ·
+More. Search lives in Timeline (`.searchable`).
 
 ### B2. Where Add lives
 
@@ -86,9 +94,10 @@ singles, counted like the web).
 - **b) A floating button** (Material-style; not first-party on iOS).
 - **c) Long-press the app icon / Home Screen quick actions** in addition to a.
 
-Recommendation: **a + c** (quick actions "Add a spend", "Count cash" cost little).
+**Decided (4 Dec):** the centre + of the tab bar (as on the web). Still open: Home Screen quick
+actions ("Add a spend", "Count cash" on a long press of the icon) in addition? Recommendation: yes.
 
-**Your call:**
+**Your call (quick actions):**
 
 ### B3. What ships in the first TestFlight build
 
@@ -98,10 +107,7 @@ Recommendation: **a + c** (quick actions "Add a spend", "Count cash" cost little
 - **c) Everything** in the web's phone scope: also Accounts, Add (cash, receipt, statement import),
   People, Plan, Rules.
 
-Recommendation: **b** first (a few days of build and review), then Accounts + Add, then
-People / Plan / Rules. Every screen reads the same API, so each later step is UI only.
-
-**Your call:**
+**Decided (4 Dec):** **c**, everything in the first TestFlight build.
 
 ## C. Look and feel
 
@@ -115,20 +121,20 @@ You asked for a darker background than the web (`#070b09`), harmonised with the 
   dark, no brand tint.
 - **c) System dark defaults** (black base, system elevated greys), mint only as the tint.
 
-Recommendation: **a** if nett should feel like the same product as the web; **c** if the iPhone app
-should feel fully first-party. Whatever you pick is one asset-catalog change (`Palette/*` colour
-sets, read through `Shared/Palette.swift`). Today: placeholder values close to **a**.
-
-**Your call:**
+**Decided (4 Dec):** "Deep forest" (see the table at the top), in the asset catalog's `Palette/`
+colour sets.
 
 ### C2. Light mode
 
 - **a) System defaults** (white / system grouped greys), mint darkened for contrast (`#1F8A4C`).
 - **b) A warm off-white** like the web's light theme.
 
-Recommendation: **a**.
+**Decided (4 Dec):** system. Still open: **the accent in light mode.** Mint `#86E3A8` on white is
+too light for text and small icons (contrast about 1.6:1). Options: a) a darker green `#1F8A4C` for
+the light-mode tint (today's placeholder, 4.6:1); b) mint everywhere, with tinted text replaced by
+`label`; c) system blue in light mode. Recommendation: **a**.
 
-**Your call:**
+**Your call (light-mode accent):**
 
 ### C3. Money colours
 
@@ -161,9 +167,13 @@ Recommendation: **a**.
 - **b) a without the Lock Screen** (amounts never on a locked phone).
 - **c) No widgets in v1.**
 
-Recommendation: **a**, with the Lock Screen amount hidden while the phone is locked
-(`privacySensitive`, shown after Face ID unlock). The widget never calls the network; it shows what
-the app last saw, with "Updated 10 min ago". The widget target exists today as an empty skeleton.
+**Decided (4 Dec):** Safe to spend on the Home Screen and the Lock Screen, in the first build.
+Still open:
+
+- **Lock Screen privacy:** a) hide the amount while the phone is locked (`privacySensitive`; shown
+  once unlocked); b) always show it. Recommendation: **a** (built as proposed).
+- **The Count cash button** (a medium widget whose button opens the cash count): a) include; b) not
+  now. Recommendation: **a**.
 
 **Your call:**
 
@@ -174,9 +184,11 @@ the app last saw, with "Updated 10 min ago". The widget target exists today as a
 - **b) On by default.**
 - **c) None** (the phone's own lock is enough).
 
-Recommendation: **a**, with the delay choosable (immediately, 1 min, 15 min).
+**Decided (4 Dec):** a user choice in Settings. Still open: off or on by default, and how soon it
+asks again. Recommendation: off by default; delay choosable (immediately, after 1 minute, after 15
+minutes), default 1 minute (built as proposed).
 
-**Your call:**
+**Your call (default and delay):**
 
 ### D3. Notifications
 
@@ -304,3 +316,34 @@ The app needs the project's publishable key (it is public: the web sends it to e
 Recommendation: **a** (it is not a secret, and CI can then build a working app). Today: **b**.
 
 **Your call:**
+
+### D14. Onboarding on the iPhone
+
+The web shows `/onboarding` (accounts, the Shortcut, the first import, an agent) until it is done or
+dismissed, and the profile records the steps.
+
+- **a) Same steps natively**, with "Connect this iPhone" using the native Save to nett action and the
+  automation guide instead of the v3 Shortcut, and the agent step linking to Settings → Agents.
+- **b) No onboarding in the app** (set up on the web first).
+
+Recommendation: **a** (built as proposed: it reads and writes the same profile flags, so finishing
+on either device finishes both).
+
+**Your call:**
+
+---
+
+## Proposed in the build
+
+Builders list here every product or design choice they had to make to keep going (wording, defaults,
+layout details), each with what they chose and the alternative. Overrule any of them.
+
+| Where | What was chosen (proposed) | Alternative |
+| ----- | -------------------------- | ----------- |
+
+## Provisional answers (Anik)
+
+Answers given overnight by Anik, built where needed, for your review in the morning.
+
+| Question | Anik's answer | Built? |
+| -------- | ------------- | ------ |
