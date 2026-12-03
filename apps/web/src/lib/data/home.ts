@@ -4,9 +4,12 @@ import { cache } from 'react';
 import { accounts, planning } from '@nett/server';
 import type { AccountSummary, SafeToSpend, SpendingReport } from '@nett/server/contracts.ts';
 import { homeFailures } from '@/lib/home/failures';
+import { investmentViews } from '@/lib/home/investments';
+import type { InvestmentView } from '@/lib/home/investments';
 import type { HomeFailure } from '@/lib/home/failures';
 import { load } from './load';
 import type { Loaded } from './load';
+import { loadHoldings } from './plan';
 import { loadReviewQueue } from './questions';
 
 /** Cached per request: the hero and the failure check share one read. */
@@ -57,3 +60,12 @@ export async function hiddenByHomeNotice(result: Loaded<unknown>): Promise<boole
   const health = await loadHomeHealth();
   return health.collapse;
 }
+
+/**
+ * Investment places' holdings, by place id (D-038), for Home and the account header. Undefined when
+ * holdings cannot be read: those places then show their ledger figure and plain label.
+ */
+export const loadInvestments = cache(async (): Promise<ReadonlyMap<string, InvestmentView> | undefined> => {
+  const holdings = await loadHoldings();
+  return holdings.ok ? investmentViews(holdings.data) : undefined;
+});

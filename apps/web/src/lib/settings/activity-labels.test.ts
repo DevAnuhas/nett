@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TOOL_SCOPES } from '@nett/mcp/schemas.ts';
+import type { AuditEntryView } from '@nett/server/contracts.ts';
 import { JOB_NAMES } from '@nett/server/platform/cron.ts';
 import { activityLabel, ACTIVITY_LABELS } from './activity-labels';
+import { activityRow } from './activity-row';
 
 /** Keeps the entries a raw glob gave as text. */
 function texts(found: Record<string, unknown>): [string, string][] {
@@ -85,7 +87,143 @@ describe('activity log labels', () => {
     expect(activityLabel('web.answer_question')).toBe('You answered a question');
   });
 
-  it('falls back to nothing for an action it does not know, so the row shows the raw name', () => {
+  it('falls back to nothing for an action it does not know (the row then says it in general words)', () => {
     expect(activityLabel('web.something_new')).toBeNull();
+  });
+});
+
+/**
+ * What a user must never read in the activity log (design review 2): action ids, snake_case,
+ * cron./web./mcp./ingest. names, ids, actor-type codes. Kept here, apart from the code under test.
+ */
+const INTERNAL: readonly RegExp[] = [
+  /\b(?:web|mcp|cron|ingest)\.\w+/u,
+  /\b[a-z0-9]+(?:_[a-z0-9]+)+\b/u,
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/iu,
+  /\b(?:oauth|system|agent_token)\b/u,
+];
+
+/** The names nett gives its own actors in code ('Scheduler', 'Demo seed', …), scraped from the source. */
+function builtInActorLabels(): [AuditEntryView['actorType'], string][] {
+  return Object.values(SOURCES)
+    .flatMap((text) => text.split('\n'))
+    .flatMap((line) => {
+      const m = /type: '(?<type>system|web)'.*label: '(?<label>[^']+)'/u.exec(line)?.groups;
+      return m?.type === 'system' || m?.type === 'web'
+        ? [[m.type, m.label ?? ''] as [AuditEntryView['actorType'], string]]
+        : [];
+    });
+}
+
+const PEOPLES_NAMES: Actor[] = [
+  { actorType: 'web', actorLabel: null },
+  { actorType: 'device', actorLabel: 'Sample phone' },
+  { actorType: 'device', actorLabel: null },
+  { actorType: 'agent_token', actorLabel: 'Sample agent' },
+  { actorType: 'agent_token', actorLabel: null },
+  { actorType: 'oauth', actorLabel: 'Sample app' },
+  // An unnamed OAuth client is labelled with its client id.
+  { actorType: 'oauth', actorLabel: '0b3f1c2e-00aa-4000-8000-000000000001' },
+  { actorType: 'system', actorLabel: null },
+];
+
+type Actor = Pick<AuditEntryView, 'actorType' | 'actorLabel'>;
+
+/** The row's text when it would show something internal, else nothing. */
+function leakOf(action: string, actor: Actor, outcome: AuditEntryView['outcome']): string[] {
+  const row = activityRow({ action, outcome, ...actor });
+  const text = [row.what, row.who, row.outcome].join(' | ');
+  return INTERNAL.some((re) => re.test(text)) ? [`${action} by ${actor.actorType}: ${text}`] : [];
+}
+
+function whoFor(actor: Actor): string {
+  return activityRow({ action: 'mcp.get_balances', outcome: 'ok', ...actor }).who;
+}
+
+function whatFor(action: string): string {
+  return activityRow({ action, outcome: 'ok', actorType: 'web', actorLabel: null }).what;
+}
+
+function outcomeFor(outcome: AuditEntryView['outcome']): string {
+  return activityRow({ action: 'web.create_device', outcome, actorType: 'web', actorLabel: null }).outcome;
+}
+
+describe('activity log rows', () => {
+  it('finds the names nett gives its own actors, so a new one is checked too', () => {
+    const labels = new Set(builtInActorLabels().map(([, label]) => label));
+    expect(['Scheduler', 'Demo seed', 'Push dispatcher', 'Demo sign-in'].every((l) => labels.has(l))).toBe(
+      true,
+    );
+  });
+
+  it('never renders an internal identifier, for any action, actor or outcome', () => {
+    const actors: Actor[] = [
+      ...PEOPLES_NAMES,
+      ...builtInActorLabels().map(([actorType, actorLabel]) => ({ actorType, actorLabel })),
+    ];
+    const actions = [
+      ...emittedActions(),
+      'web.something_new',
+      'mcp.new_tool',
+      'cron.new_job',
+      'ingest.email',
+      'odd',
+    ];
+    const outcomes: AuditEntryView['outcome'][] = ['ok', 'denied', 'error'];
+    const leaks = actions.flatMap((action) =>
+      actors.flatMap((actor) => outcomes.flatMap((outcome) => leakOf(action, actor, outcome))),
+    );
+    expect(leaks).toStrictEqual([]);
+  });
+
+  it("never names nett's own parts: a scheduled job is by nett, not by its Scheduler", () => {
+    const named = builtInActorLabels().filter(([actorType, actorLabel]) =>
+      whoFor({ actorType, actorLabel }).includes(actorLabel),
+    );
+    expect(named).toStrictEqual([]);
+  });
+
+  it('says a scheduled demo reset in plain words', () => {
+    expect(
+      activityRow({ action: 'cron.demo_reset', outcome: 'ok', actorType: 'system', actorLabel: 'Scheduler' }),
+    ).toStrictEqual({ what: 'Demo data reset automatically', who: 'nett', outcome: 'Done' });
+  });
+
+  it("names people's own devices, tokens and apps, and nothing nett generated", () => {
+    expect([
+      whoFor({ actorType: 'agent_token', actorLabel: 'Sample agent' }),
+      whoFor({ actorType: 'agent_token', actorLabel: null }),
+      whoFor({ actorType: 'device', actorLabel: 'Sample phone' }),
+      whoFor({ actorType: 'oauth', actorLabel: 'Sample app' }),
+      whoFor({ actorType: 'oauth', actorLabel: '0b3f1c2e-00aa-4000-8000-000000000001' }),
+      whoFor({ actorType: 'web', actorLabel: 'Demo sign-in' }),
+    ]).toStrictEqual([
+      'Agent token: Sample agent',
+      'An agent token',
+      'Device: Sample phone',
+      'Connected app: Sample app',
+      'A connected app',
+      'You, on the web',
+    ]);
+  });
+
+  it('says an action it has no label for in general words, by family', () => {
+    expect(
+      ['web.something_new', 'mcp.new_tool', 'cron.new_job', 'ingest.email', 'odd'].map((a) => whatFor(a)),
+    ).toStrictEqual([
+      'You made a change',
+      'Your agent made a request',
+      'nett ran a scheduled task',
+      'A device sent nett something',
+      'Something changed',
+    ]);
+  });
+
+  it('says whether it was allowed', () => {
+    expect([outcomeFor('ok'), outcomeFor('denied'), outcomeFor('error')]).toStrictEqual([
+      'Done',
+      'Refused',
+      'Failed',
+    ]);
   });
 });

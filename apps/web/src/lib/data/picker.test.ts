@@ -15,6 +15,8 @@ function place(
     archived: false,
     balances: [],
     verification: null,
+    lastCountedOn: null,
+    valueAsOf: null,
     ...partial,
   };
 }

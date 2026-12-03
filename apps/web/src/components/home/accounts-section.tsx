@@ -4,9 +4,9 @@ import { EmptyState } from '@/components/nett/empty-state';
 import { ErrorState } from '@/components/nett/error-state';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
-import { hiddenByHomeNotice, loadBalances } from '@/lib/data/home';
+import { hiddenByHomeNotice, loadBalances, loadInvestments } from '@/lib/data/home';
 import { getViewer } from '@/lib/data/viewer';
-import { AccountList } from './account-list';
+import { AccountGroups } from './account-groups';
 
 const IMPORT_ACTION = (
   <Button asChild>
@@ -18,7 +18,7 @@ const IMPORT_ACTION = (
 );
 
 export async function AccountsSection() {
-  const [result, viewer] = await Promise.all([loadBalances(), getViewer()]);
+  const [result, viewer, investments] = await Promise.all([loadBalances(), getViewer(), loadInvestments()]);
   if (await hiddenByHomeNotice(result)) return null;
   return (
     <section aria-labelledby="accounts">
@@ -30,7 +30,7 @@ export async function AccountsSection() {
         </EmptyState>
       )}
       {result.ok && result.data.length > 0 && (
-        <AccountList accounts={result.data} today={viewer.today} labelledBy="accounts" />
+        <AccountGroups accounts={result.data} today={viewer.today} investments={investments} />
       )}
     </section>
   );

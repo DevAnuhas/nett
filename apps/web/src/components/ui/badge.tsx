@@ -20,6 +20,7 @@ const badgeVariants = cva(
         estimated: 'border-dashed border-input text-muted-foreground',
         unverified: 'border-border-strong text-muted-foreground',
         attention: 'bg-attention-tint text-attention',
+        stale: 'bg-warning-tint text-warning',
         neutral: 'bg-muted text-muted-foreground',
       },
     },
