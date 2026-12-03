@@ -12,8 +12,7 @@ import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
 import { getViewer } from '@/lib/data/viewer';
 import { logServerError } from '@/lib/server/log';
-import { uiError } from '@/lib/ui-error';
-import { isStartOverConfirmation } from '@/lib/settings/start-over';
+import { startOver } from '@/lib/settings/start-over';
 
 /** After the wipe committed: the owner's stored files. A failure is logged; the ledger is already reset. */
 async function removeFiles(userId: string): Promise<void> {
@@ -28,18 +27,24 @@ async function removeFiles(userId: string): Promise<void> {
 }
 
 export async function startOverAction(typed: unknown): Promise<ActionResult<ResetWorkspaceResult>> {
-  if (!isStartOverConfirmation(typed)) return { ok: false, error: uiError('invalid_input') };
-  const viewer = await getViewer();
-  const result = await mutate({
-    action: 'start_over',
-    real: async (ctx) => {
-      const profile = await access.getProfile(ctx);
-      return workspace.resetWorkspace(ctx, {
-        trackFrom: workspace.defaultTrackFrom(ctx.now, profile.timeZone),
+  let userId: string | null = null;
+  return startOver(typed, {
+    reset: async () => {
+      const viewer = await getViewer();
+      userId = viewer.kind === 'user' ? viewer.actor.userId : null;
+      return mutate({
+        action: 'start_over',
+        real: async (ctx) => {
+          const profile = await access.getProfile(ctx);
+          return workspace.resetWorkspace(ctx, {
+            trackFrom: workspace.defaultTrackFrom(ctx.now, profile.timeZone),
+          });
+        },
+        fixture: () => ({ trackFrom: `${viewer.today.slice(0, 7)}-01`, deleted: {}, deletedTotal: 0 }),
       });
     },
-    fixture: () => ({ trackFrom: `${viewer.today.slice(0, 7)}-01`, deleted: {}, deletedTotal: 0 }),
+    afterReset: async () => {
+      if (userId !== null) await removeFiles(userId);
+    },
   });
-  if (result.ok && viewer.kind === 'user') await removeFiles(viewer.actor.userId);
-  return result;
 }
