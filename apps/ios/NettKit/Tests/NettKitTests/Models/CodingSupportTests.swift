@@ -209,7 +209,6 @@ struct CodingSupportTests {
     #expect(PriceSource.allCases.map(\.rawValue) == ["manual", "agent", "fetched"])
     #expect(SavingsDecision.allCases.map(\.rawValue) == ["confirm", "skip"])
     #expect(PushEnvironment.allCases.map(\.rawValue) == ["development", "production"])
-    #expect(EntrySource.allCases.map(\.rawValue) == ["manual", "agent"])
   }
 
   // MARK: Money

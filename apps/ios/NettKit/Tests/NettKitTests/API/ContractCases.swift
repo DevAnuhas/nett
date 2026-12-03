@@ -129,10 +129,10 @@ enum ContractCases {
       return nil
     },
     "get-audit": ContractCase(
-      call: { api, f in try await api.audit(limit: try f.queryInt("limit"), before: try f.queryInt("before")) },
+      call: { api, f in try await api.audit(limit: try f.queryInt("limit"), before: try f.queryInt64("before")) },
       wrapperKey: "entries"),
     "get-audit-before": ContractCase(
-      call: { api, f in try await api.audit(limit: try f.queryInt("limit"), before: try f.queryInt("before")) },
+      call: { api, f in try await api.audit(limit: try f.queryInt("limit"), before: try f.queryInt64("before")) },
       wrapperKey: "entries"),
 
     // Errors: the same calls, answered with the server's error envelopes.

@@ -176,7 +176,7 @@ public final class AddEntryModel {
     var input = AddTransactionInput(
       amount: amount.money, direction: direction,
       description: trimmedDescription.isEmpty ? (direction == .out ? "Payment" : "Money in") : trimmedDescription,
-      date: date.description, accountId: accountId, projectId: projectId, source: .manual)
+      date: date.description, accountId: accountId, projectId: projectId)
     switch direction {
     case .out:
       if let personId, splitsWithPerson, let categoryId {

@@ -342,7 +342,8 @@ public struct TransactionDetail: Codable, Hashable, Sendable, Identifiable {
   }
 }
 
-/// `POST /v1/transactions` (`AddTransactionInput`; the app API forces `source: manual`).
+/// `POST /v1/transactions` (`AddTransactionInput`). No `source`: the app API records every entry as
+/// `manual` and strips one sent (docs/ios/API.md), so the app never sends it.
 public struct AddTransactionInput: Codable, Hashable, Sendable {
   /// Positive; `direction` says which way.
   public var amount: Money
@@ -362,12 +363,11 @@ public struct AddTransactionInput: Codable, Hashable, Sendable {
   public var projectId: String?
   public var merchant: String?
   public var note: String?
-  public var source: EntrySource?
 
   public init(
     amount: Money, direction: MoneyDirection, description: String, date: String? = nil, accountId: String? = nil,
     categoryId: String? = nil, incomeAccountId: String? = nil, personId: String? = nil, split: Split? = nil,
-    projectId: String? = nil, merchant: String? = nil, note: String? = nil, source: EntrySource? = nil
+    projectId: String? = nil, merchant: String? = nil, note: String? = nil
   ) {
     self.amount = amount
     self.direction = direction
@@ -381,7 +381,6 @@ public struct AddTransactionInput: Codable, Hashable, Sendable {
     self.projectId = projectId
     self.merchant = merchant
     self.note = note
-    self.source = source
   }
 }
 

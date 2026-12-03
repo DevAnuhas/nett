@@ -128,7 +128,7 @@ actor GatedAPI: NettAPI {
   }
   func revokeAgentToken(id: String) async throws { try await mock.revokeAgentToken(id: id) }
   func revokeOAuthGrant(id: String) async throws { try await mock.revokeOAuthGrant(id: id) }
-  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try await mock.audit(limit: limit, before: before)
   }
   func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary {

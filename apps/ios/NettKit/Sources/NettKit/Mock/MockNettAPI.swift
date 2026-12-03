@@ -200,7 +200,7 @@ public actor MockNettAPI: NettAPI {
     try await call("revokeOAuthGrant") { try $0.revokeOAuthGrant(id: id) }
   }
 
-  public func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  public func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try await call("audit") { try $0.auditEntries(limit: limit, before: before) }
   }
 

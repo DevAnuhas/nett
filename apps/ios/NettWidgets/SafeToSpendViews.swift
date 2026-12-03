@@ -20,19 +20,6 @@ struct SafeToSpendView: View {
   }
 }
 
-/// An amount as the app shows it (the app's `MoneyText` is not compiled into the extension): the
-/// web's formatting, monospaced digits, spoken in words, hidden on a locked phone.
-private struct WidgetAmount: View {
-  let money: Money
-
-  var body: some View {
-    Text(MoneyFormatter.format(money))
-      .monospacedDigit()
-      .privacySensitive()
-      .accessibilityLabel(MoneyFormatter.spokenDescription(money))
-  }
-}
-
 /// "Safe to spend" with the brand mark.
 private struct WidgetTitle: View {
   var body: some View {
@@ -82,13 +69,14 @@ private struct FigureBlock: View {
       Text(WidgetText.noBasis).font(.footnote).foregroundStyle(Color.palette.textPrimary)
     case .figure(let snapshot):
       VStack(alignment: .leading, spacing: 2) {
-        WidgetAmount(money: snapshot.safeToday)
+        MoneyText(money: snapshot.safeToday).privacySensitive()
           .font(.system(.title2, design: .rounded, weight: .bold))
           .minimumScaleFactor(0.5)
           .lineLimit(1)
           .foregroundStyle(state.isStale ? Color.palette.textMuted : Color.palette.textPrimary)
         if let overBy = snapshot.overBy {
           Text(HeroText.overBy(overBy))
+            .speakingAmounts(of: HeroText.overBy(overBy))
             .font(.caption2.weight(.medium))
             .monospacedDigit()
             .foregroundStyle(Color.palette.danger)
@@ -181,7 +169,7 @@ private struct RectangularFace: View {
       case .noBasis:
         Text("Add an account in nett").font(.headline)
       case .figure(let snapshot):
-        WidgetAmount(money: snapshot.safeToday).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
+        MoneyText(money: snapshot.safeToday).privacySensitive().font(.headline).minimumScaleFactor(0.6).lineLimit(1)
         Text(state.isStale ? (state.updatedText ?? "") : WidgetText.cycleLine(snapshot)).font(.caption2)
       }
     }

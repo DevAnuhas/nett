@@ -199,7 +199,7 @@ actor ScriptedAPI: NettAPI {
     try await base.revokeOAuthGrant(id: id)
   }
 
-  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try check("audit")
     return try await base.audit(limit: limit, before: before)
   }

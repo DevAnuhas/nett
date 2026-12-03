@@ -143,7 +143,7 @@ public struct GuardedNettAPI: NettAPI {
   }
   public func revokeAgentToken(id: String) async throws { try await guarded { try await base.revokeAgentToken(id: id) } }
   public func revokeOAuthGrant(id: String) async throws { try await guarded { try await base.revokeOAuthGrant(id: id) } }
-  public func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  public func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     try await guarded { try await base.audit(limit: limit, before: before) }
   }
   public func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary {

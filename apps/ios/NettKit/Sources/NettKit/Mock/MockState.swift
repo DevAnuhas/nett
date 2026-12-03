@@ -268,11 +268,11 @@ struct MockState: Sendable {
       provisional: false, spendableBalance: money(spendable), explanation: explanation)
   }
 
-  func auditEntries(limit: Int?, before: Int?) throws(APIError) -> [AuditEntryView] {
+  func auditEntries(limit: Int?, before: Int64?) throws(APIError) -> [AuditEntryView] {
     let limit = try Self.limit(limit, default: 50, max: 200)
     if let before, before < 1 { throw .invalidInput("before must be an audit id.") }
     let newestFirst = auditLog.sorted { $0.id > $1.id }
-    return Array(newestFirst.filter { before == nil || $0.id < Int64(before ?? 0) }.prefix(limit))
+    return Array(newestFirst.filter { entry in before.map { entry.id < $0 } ?? true }.prefix(limit))
   }
 
   // MARK: - Helpers

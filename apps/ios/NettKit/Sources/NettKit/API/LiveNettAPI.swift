@@ -212,7 +212,7 @@ public struct LiveNettAPI: NettAPI {
     try await sendExpectingNoContent(.delete("oauth-grants", id))
   }
 
-  public func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView] {
+  public func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView] {
     var query = Query()
     query.add("limit", limit)
     query.add("before", before)

@@ -188,7 +188,7 @@ public final class ActivityModel {
     isLoadingMore = true
     defer { isLoadingMore = false }
     do {
-      let page = try await api.audit(limit: Self.pageSize, before: Int(last.id))
+      let page = try await api.audit(limit: Self.pageSize, before: last.id)
       let known = Set(entries.map(\.id))
       entries += page.filter { !known.contains($0.id) }
       hasMore = page.count == Self.pageSize

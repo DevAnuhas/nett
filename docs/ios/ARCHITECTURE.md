@@ -55,10 +55,10 @@ apps/ios/
     App/                         NettApp, RootView, AppModel, app lock, deep links
     Features/<Feature>/          SwiftUI screens (Home, Questions, Timeline, Accounts, Add, People,
                                  Plan, Rules, Settings, SignIn, Capture)
-    Components/                  MoneyText, UndoSnackbar, FreshnessLabel, InstitutionLogo, ...
+    Components/                  UndoSnackbar, AmountKeypad, InstitutionLogo, ...
     Intents/                     SaveToNettIntent, TestSaveToNettIntent, AppShortcuts
     Resources/                   Assets.xcassets (AppIcon, Institutions/)
-  Shared/                        sources compiled into the app AND the widget extension (CountCashIntent, deep-link URLs)
+  Shared/                        sources compiled into the app AND the widget extension (Palette, MoneyText, CountCashIntent)
   NettWidgets/                   widget extension (Safe to spend: Home + Lock Screen; Count cash button)
   NettShare/                     share extension (CSV/XLSX statements -> import result)
   NettKit/                       Swift package: all logic, `swift test` on macOS (no simulator)
@@ -388,13 +388,14 @@ struct WidgetSnapshot: Codable, Sendable, Equatable {
   var provisional: Bool
   var openQuestions: Int      // groups + singles
   var cashLastCountedOn: String?
+  var hasBasis: Bool = true   // false: no cycle and no known balance ("Add an account in nett"); absent in older files = true
 }
 ```
 
 Widgets: **Safe to spend** (`systemSmall`, `systemMedium`, `accessoryRectangular`,
 `accessoryInline`, `accessoryCircular`), amount `.privacySensitive()` (redacted on a locked screen),
 "Updated <relative time>", stale state after 6 hours. **Count cash** is an interactive `Button(intent:
-CountCashIntent())` in `systemMedium`; `CountCashIntent` (in `apps/ios/Shared/`) opens the app on the
+CountCashIntent())` in `systemMedium`; amounts use the app's `MoneyText` (in `apps/ios/Shared/`) with `.privacySensitive()`; `CountCashIntent` (in `apps/ios/Shared/`) opens the app on the
 cash-count sheet (`openAppWhenRun = true`, sets the pending route). Widgets never call the network.
 
 ## 7. Share extension (statements)
@@ -464,7 +465,7 @@ public protocol NettAPI: Sendable {
   func createAgentToken(_ input: CreateAgentTokenInput) async throws -> CreatedSecret<AgentTokenView>
   func revokeAgentToken(id: String) async throws
   func revokeOAuthGrant(id: String) async throws
-  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView]
+  func audit(limit: Int?, before: Int64?) async throws -> [AuditEntryView]
   func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary
   func archiveAccount(id: String) async throws
   func addAlias(accountId: String, _ alias: AccountAliasInput) async throws
