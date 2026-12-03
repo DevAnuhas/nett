@@ -1,0 +1,85 @@
+name: iOS
+
+# The iPhone app (docs/ios/ARCHITECTURE.md §12). The repo is private, so macOS minutes count ten
+# times against the free quota: this workflow runs only when the app, its fixtures or the sources
+# they are generated from change, and keeps everything that needs a Mac in one job.
+on:
+  pull_request:
+    paths:
+      - 'apps/ios/**'
+      - 'packages/app-api/fixtures/**'
+      - 'packages/core/src/money.ts'
+      - 'packages/core/src/institutions.ts'
+      - 'packages/core/src/parsers/**'
+      - 'packages/core/test/parsers/shortcut-corpus.ts'
+      - 'shortcut/manifest.json'
+      - 'apps/web/public/institutions/**'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/ios/**'
+      - 'packages/app-api/fixtures/**'
+      - 'packages/core/src/money.ts'
+      - 'packages/core/src/institutions.ts'
+      - 'packages/core/src/parsers/**'
+      - 'packages/core/test/parsers/shortcut-corpus.ts'
+      - 'shortcut/manifest.json'
+      - 'apps/web/public/institutions/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Generated Swift sources and fixtures must match the TypeScript they come from. Cheap: Linux.
+  generated:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with: { filter: 'blob:none' }
+      - uses: ./.github/actions/setup
+      - name: Money vectors match core formatMoney
+        run: bun apps/ios/scripts/export-money-vectors.ts --check
+      - name: SMS patterns and corpus match the shortcut manifest
+        run: bun apps/ios/scripts/export-fixtures.ts --check
+      - name: Bundled bank logos match the web's
+        run: bun apps/ios/scripts/copy-logos.ts --check
+
+  # swift test (NettKit) + the unsigned device build of the app and its extensions.
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { filter: 'blob:none' }
+      - name: Select Xcode 27
+        run: |
+          xc=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$xc" ]; then
+            echo "::error::No Xcode 27 on this runner image. Available:"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$xc"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+      - name: NettKit tests (swift test, macOS, no simulator)
+        working-directory: apps/ios/NettKit
+        run: swift test 2>&1 | tee ../swift-test.log
+      - name: Unsigned build (generic iOS device)
+        run: |
+          set -o pipefail
+          xcodebuild -project apps/ios/Nett.xcodeproj -scheme Nett \
+            -destination 'generic/platform=iOS' -derivedDataPath apps/ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee apps/ios/build.log
+      - name: Zero warnings
+        run: |
+          if grep -E '(: warning: |^warning: )' apps/ios/build.log apps/ios/swift-test.log; then
+            echo "::error::The build or tests printed warnings (see above)"; exit 1
+          fi
