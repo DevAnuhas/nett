@@ -1,0 +1,39 @@
+name: PR title
+
+# The PR title becomes the squash commit subject on main, so it must read type(scope): description
+# (docs/workflows/pull-requests.md; types and scopes in scripts/ci/commit-scopes.ts).
+# Security: the title is text anyone opening a PR controls. It reaches the script only through the
+# PR_TITLE env var and is never interpolated into a run: line.
+# Budget (docs/DECISIONS.md D-019): the job fails past 30 s. No dependencies are installed: the check
+# is plain TypeScript that bun runs as is, from a sparse checkout of scripts/ci.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          filter: 'blob:none'
+          sparse-checkout: scripts/ci
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Title reads type(scope) description
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: bun scripts/ci/pr-title.ts
+      - name: Budget (30 s)
+        run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 30
