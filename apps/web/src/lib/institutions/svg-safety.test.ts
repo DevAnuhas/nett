@@ -36,6 +36,29 @@ describe('svgProblems', () => {
     ['an entity declaration', `<!DOCTYPE svg [<!ENTITY a "b">]>${CLEAN}`, 'entity'],
     ['an iframe', svg('<iframe src="x"></iframe>'), 'embedded document'],
     ['an animation that can swap links', svg('<set attributeName="href" to="javascript:x()"/>'), 'animation'],
+    // XML lets any prefix name the SVG namespace: <x:script> runs as a script when the file is
+    // opened on its own (it is served from the app's origin).
+    [
+      'a script behind a namespace prefix',
+      svg('<x:script xmlns:x="http://www.w3.org/2000/svg">alert(1)</x:script>'),
+      'script',
+    ],
+    [
+      'foreign HTML behind a prefix',
+      svg('<s:foreignObject xmlns:s="http://www.w3.org/2000/svg"><p>x</p></s:foreignObject>'),
+      'foreignObject',
+    ],
+    ['an image behind a prefix', svg('<s:image xmlns:s="http://www.w3.org/2000/svg" href="#x"/>'), 'image'],
+    [
+      'an animation behind a prefix',
+      svg('<s:set xmlns:s="http://www.w3.org/2000/svg" attributeName="fill" to="red"/>'),
+      'animation',
+    ],
+    [
+      'HTML elements by namespace',
+      svg('<h:script xmlns:h="http://www.w3.org/1999/xhtml">alert(1)</h:script>'),
+      'XHTML',
+    ],
   ])('flags %s', (_name, text, problem) => {
     expect(svgProblems(text).some((p) => p.includes(problem))).toBe(true);
   });
