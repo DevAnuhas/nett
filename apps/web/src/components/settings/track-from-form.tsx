@@ -4,11 +4,14 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { updateProfileAction } from '@/lib/actions/settings';
 import { formatShortDate } from '@/lib/format/dates';
+import { trackFromLine } from '@/lib/settings/track-from';
 import { TrackFromPicker } from './track-from-picker';
 
 interface TrackFromFormProps {
-  /** The first day nett counts, or the default to save (the first of this month). */
-  value: string;
+  /** The first day nett counts; null: none chosen, everything counts. */
+  trackFrom: string | null;
+  /** The day the picker starts on when none is chosen (the first of this month). */
+  suggested: string;
   today: string;
 }
 
@@ -16,8 +19,8 @@ interface TrackFromFormProps {
  * "nett starts counting from 1 Nov" (the owner's words), and a date to change it. The rest of the
  * copy and where this sits are proposed: owner to confirm.
  */
-export function TrackFromForm({ value, today }: TrackFromFormProps) {
-  const [date, setDate] = useState(value);
+export function TrackFromForm({ trackFrom, suggested, today }: TrackFromFormProps) {
+  const [date, setDate] = useState(trackFrom ?? suggested);
   const [pending, startTransition] = useTransition();
   const handleSave = useCallback(() => {
     startTransition(async () => {
@@ -28,7 +31,7 @@ export function TrackFromForm({ value, today }: TrackFromFormProps) {
   }, [date, today]);
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-      <p className="font-medium">nett starts counting from {formatShortDate(value, today)}</p>
+      <p className="font-medium">{trackFromLine(trackFrom, today)}</p>
       <p className="text-sm text-muted-foreground">
         Statements and SMS from before this day are left out. A new date applies to what arrives from now on.
       </p>
@@ -36,7 +39,7 @@ export function TrackFromForm({ value, today }: TrackFromFormProps) {
         <TrackFromPicker value={date} today={today} onChange={setDate} />
         <Button
           onClick={handleSave}
-          disabled={pending || date === value}
+          disabled={pending || date === trackFrom}
           aria-busy={pending}
           className="self-start"
         >
