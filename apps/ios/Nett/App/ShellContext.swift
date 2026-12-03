@@ -98,7 +98,7 @@ final class ShellContext {
       signIn: SignInModel(service: services.signIn, mode: mode),
       passkeyOffer: PasskeyOfferModel(account: passkeys, preferences: preferences),
       capture: capture, preferences: preferences, signOut: signOut,
-      canMakePasskeys: { lock.method != .unavailable })
+      canMakePasskeys: { lock.method != .unavailable }, isLocked: { lock.isLocked })
     #if DEBUG
       let environment = PushEnvironment.development
     #else

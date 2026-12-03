@@ -15,8 +15,11 @@ public enum AuthError: Error, Equatable, Sendable {
   case emailNotSent
   /// The link (code or token hash) was wrong, expired or already used: GoTrue does not say which.
   case linkExpired
-  /// A `nett://auth/callback?code=…` arrived with no pending sign-in on this iPhone.
+  /// An email link this iPhone did not ask for: nothing pending, the other mode's link shape, or a
+  /// link that signed in another address than the one it was sent to.
   case linkFromAnotherDevice
+  /// An email link arrived while someone is signed in: a link never switches accounts.
+  case alreadySignedIn
   /// The person closed the passkey sheet (or a background AutoFill request ended): stay quiet.
   case passkeyCancelled
   case noPasskey
@@ -57,6 +60,7 @@ public enum AuthError: Error, Equatable, Sendable {
     case .emailNotSent: "The email could not be sent. Try again in a moment."
     case .linkExpired: "That sign-in link has expired or was already used. Ask for a new link."
     case .linkFromAnotherDevice: "Open the link on the iPhone that asked for it."
+    case .alreadySignedIn: "You're already signed in. To use another account, sign out first."
     case .passkeyCancelled, .cancelled: nil
     case .noPasskey: "No passkey worked for nett. Sign in with an email link, then add a passkey."
     case .passkeyChallengeExpired: "That took too long. Try the passkey again."

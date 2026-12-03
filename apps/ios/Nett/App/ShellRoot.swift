@@ -32,7 +32,9 @@ struct ShellRoot: View {
       .onChange(of: scenePhase) { _, phase in sceneChanged(phase) }
       .onChange(of: shell.gate.phase) { _, phase in phaseChanged(phase) }
       .onChange(of: shell.lock.isLocked) { _, locked in
-        if !locked { shell.followPendingLink() }
+        guard !locked else { return }
+        shell.followPendingLink()
+        Task { await shell.gate.completeKeptSignInLink() }
       }
       .onChange(of: appDelegate.pushToken) { _, token in
         guard let token else { return }

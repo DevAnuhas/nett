@@ -92,21 +92,108 @@ struct SignInServiceTests {
     #expect(await h.sessions.state != .signedOut)
   }
 
-  @Test("the universal link works whatever the configured mode")
+  static let hashLink = URL(string: "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=h1&type=magiclink")!
+
+  @Test("PKCE mode refuses a token-hash link before any request, even with a link pending")
   func tokenHashInPKCEMode() async throws {
-    let h = harness([Self.session], mode: .pkce)
-    try await h.service.handle(URL(string: "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=h1&type=magiclink")!)
-    #expect(KitJSON.object(h.transport.requests.first?.httpBody) == ["type": "magiclink", "token_hash": "h1"])
-    #expect(await h.sessions.state != .signedOut)
+    let h = harness([.json(200)], mode: .pkce)
+    _ = try await h.service.sendEmailLink(to: "person@example.com")
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.hashLink) }
+    #expect(h.transport.requests.count == 1)
+    #expect(await h.sessions.state == .signedOut)
   }
 
-  @Test("token-hash mode sends to the universal link and keeps no verifier")
+  @Test("token-hash mode refuses a code link before any request")
+  func codeInTokenHashMode() async throws {
+    let h = harness([.json(200)], mode: .tokenHash)
+    _ = try await h.service.sendEmailLink(to: "person@example.com")
+    await #expect(throws: AuthError.linkFromAnotherDevice) {
+      try await h.service.handle(URL(string: "nett://auth/callback?code=abc")!)
+    }
+    #expect(h.transport.requests.count == 1)
+  }
+
+  @Test("token-hash mode sends to the universal link and keeps the address, with no verifier")
   func tokenHashMode() async throws {
     let h = harness([.json(200)], mode: .tokenHash)
     let sent = try await h.service.sendEmailLink(to: "person@example.com")
     #expect(sent.pkce == nil)
     #expect(h.transport.requests.first?.url?.query?.contains("auth%2Fapp%2Fconfirm") == true)
+    let pending = try await h.pending.current()
+    #expect(pending.verifier == nil && pending.email == "person@example.com")
+    #expect(await h.pending.reusable(for: "person@example.com") == nil)
+  }
+
+  @Test("token-hash mode: this iPhone's link signs in once, then it is spent")
+  func tokenHashRoundTrip() async throws {
+    let h = harness([.json(200), Self.session], mode: .tokenHash)
+    _ = try await h.service.sendEmailLink(to: "Person@Example.com")
+    try await h.service.handle(Self.hashLink)
+    #expect(KitJSON.object(h.transport.requests.last?.httpBody) == ["type": "magiclink", "token_hash": "h1"])
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
     await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.pending.current() }
+  }
+
+  @Test("token-hash mode: a link with nothing pending is refused before any request")
+  func tokenHashWithoutPending() async {
+    let h = harness([Self.session], mode: .tokenHash)
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.hashLink) }
+    #expect(h.transport.requests.isEmpty)
+    #expect(await h.sessions.state == .signedOut)
+  }
+
+  @Test("token-hash mode: a pending link expires after 15 minutes")
+  func tokenHashExpired() async throws {
+    let h = harness([.json(200), Self.session], mode: .tokenHash)
+    _ = try await h.service.sendEmailLink(to: "person@example.com")
+    clock.advance(by: PendingPKCEStore.lifetime + 1)
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.hashLink) }
+    #expect(h.transport.requests.count == 1)
+  }
+
+  @Test("someone else's link: their session is signed out at once, never stored; ours stays pending")
+  func emailMismatch() async throws {
+    let attacker = RecordingTransport.Reply.json(
+      200, GoTrueSamples.session(access: "attacker-access", email: "attacker@example.com"))
+    let h = harness([.json(200), attacker, .json(204), Self.session], mode: .tokenHash)
+    _ = try await h.service.sendEmailLink(to: "person@example.com")
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.hashLink) }
+    #expect(await h.sessions.state == .signedOut)
+    #expect(h.store.saves == 0)
+    let logout = try #require(h.transport.requests.last)
+    #expect(logout.url?.path().hasSuffix("/logout") == true)
+    #expect(logout.value(forHTTPHeaderField: "Authorization") == "Bearer attacker-access")
+    // The person's own link still works.
+    try await h.service.handle(URL(string: "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=h2&type=magiclink")!)
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+  }
+
+  @Test("PKCE mode: a code that signs in another address is signed out and refused too")
+  func pkceEmailMismatch() async throws {
+    let other = RecordingTransport.Reply.json(200, GoTrueSamples.session(email: "other@example.com"))
+    let h = harness([.json(200), other, .json(204)])
+    _ = try await h.service.sendEmailLink(to: "person@example.com")
+    await #expect(throws: AuthError.linkFromAnotherDevice) {
+      try await h.service.handle(URL(string: "nett://auth/callback?code=abc")!)
+    }
+    #expect(await h.sessions.state == .signedOut)
+    #expect(h.transport.requests.last?.url?.path().hasSuffix("/logout") == true)
+  }
+
+  @Test("signed in, no email link completes: a link never switches accounts")
+  func linkWhileSignedIn() async throws {
+    for mode in [EmailLinkMode.pkce, .tokenHash] {
+      let h = harness([.json(200), Self.session], mode: mode)
+      _ = try await h.service.sendEmailLink(to: "person@example.com")
+      try await h.sessions.signIn(
+        AuthSession(
+          accessToken: "mine", refreshToken: "mine-r", expiresAt: clock.unixSeconds + 3600, userId: "me",
+          email: "me@example.com"))
+      let link = mode == .pkce ? URL(string: "nett://auth/callback?code=abc")! : Self.hashLink
+      await #expect(throws: AuthError.alreadySignedIn) { try await h.service.handle(link) }
+      #expect(h.transport.requests.count == 1)
+      #expect(await h.sessions.currentSession?.userId == "me")
+    }
   }
 
   @Test("an error redirect is an error, other URLs are not ours")
@@ -134,10 +221,9 @@ struct SignInServiceTests {
 
   @Test("a Keychain that refuses the session is a plain storage error")
   func storageFailure() async throws {
-    let h = harness([Self.session])
+    let h = harness([.json(200), Self.session], mode: .tokenHash)
+    _ = try await h.service.sendEmailLink(to: "person@example.com")
     h.store.failSaves(true)
-    await #expect(throws: AuthError.storageFailed) {
-      try await h.service.handle(URL(string: "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=h&type=magiclink")!)
-    }
+    await #expect(throws: AuthError.storageFailed) { try await h.service.handle(Self.hashLink) }
   }
 }

@@ -138,7 +138,14 @@ Safari does not reliably open a universal link, so the app has two modes (`NettE
   when `{{ .RedirectTo }}` is that URL; the universal link opens the app (not Safari) and the app
   calls `POST /verify`. SETUP.md carries the exact template.
 
-The app handles both URL shapes whatever the mode. Email codes stay off, as on the web (D-046).
+Any app can open a `nett://` URL or the universal link, so the app completes a link only when this
+iPhone asked for it (security review, 4 Dec): only the configured mode's shape (the other is refused);
+only with a link pending on this iPhone (`PendingPKCEStore`: the address, the time and in `pkce` mode
+the verifier; 15 minutes, used once, cleared by sign-out); only when the session it gives is for that
+address (otherwise that session is logged out at once and the link refused with "Open the link on
+the iPhone that asked for it"); never while someone is signed in (switching accounts goes through
+Sign out; a link that arrives then is dropped); and never while the app lock is up (it waits for the
+unlock). Email codes stay off, as on the web (D-046).
 
 ### 3.3 Session storage
 

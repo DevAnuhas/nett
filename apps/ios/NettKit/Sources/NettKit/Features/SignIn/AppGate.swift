@@ -38,16 +38,20 @@ public final class AppGateModel {
   private let preferences: Preferences
   private let signOutSequence: SignOutSequence
   private let canMakePasskeys: @MainActor () -> Bool
+  private let isLocked: @MainActor () -> Bool
   private var deviceTask: Task<Void, Never>?
   private var deviceSetupUser: String?
   private var passkeyOfferPending = false
+  /// A sign-in link that arrived before the session was known, or while the app lock was up.
+  private var keptSignInLink: URL?
 
-  /// `fetchProfile` is `api.me()` in the app (a closure, so tests can serve any profile).
+  /// `fetchProfile` is `api.me()` in the app (a closure, so tests can serve any profile);
+  /// `isLocked` is the app lock's state.
   public init(
     sessions: SessionManager, fetchProfile: @escaping @Sendable () async throws -> ProfileView,
     signIn: SignInModel, passkeyOffer: PasskeyOfferModel,
     capture: TextCaptureSetup, preferences: Preferences, signOut: SignOutSequence,
-    canMakePasskeys: @escaping @MainActor () -> Bool
+    canMakePasskeys: @escaping @MainActor () -> Bool, isLocked: @escaping @MainActor () -> Bool
   ) {
     self.sessions = sessions
     self.fetchProfile = fetchProfile
@@ -57,6 +61,7 @@ public final class AppGateModel {
     self.preferences = preferences
     signOutSequence = signOut
     self.canMakePasskeys = canMakePasskeys
+    self.isLocked = isLocked
   }
 
   public var isDemo: Bool { profile?.isDemo ?? false }
@@ -81,7 +86,9 @@ public final class AppGateModel {
       deviceSetupUser = nil
       passkeyOffer.hide()
       phase = .signedOut
+      await completeKeptSignInLink()
     case .signedIn(let id, let address):
+      keptSignInLink = nil  // a link never switches accounts
       email = address
       // A refresh or a second sign-in as the same person changes nothing on screen.
       if id == userId, phase == .loading || phase == .onboarding || phase == .ready { return }
@@ -100,15 +107,33 @@ public final class AppGateModel {
 
   // MARK: Links
 
-  /// A URL the app was opened with: true when it was a sign-in link (handled, or said why not).
+  /// A URL the app was opened with: true when it is a sign-in link. Any app can open one, so it is
+  /// completed only while signed out and unlocked: before the session is known, or while the lock
+  /// is up, it waits for then; while someone is signed in it is dropped (another account goes
+  /// through Sign out). `SignInService` refuses it again if it gets that far.
   public func handle(url: URL) async -> Bool {
+    guard signIn.isSignInLink(url) else { return false }
+    switch phase {
+    case .loading, .onboarding, .ready:
+      keptSignInLink = nil
+    case .starting, .signedOut:
+      keptSignInLink = url
+      await completeKeptSignInLink()
+    }
+    return true
+  }
+
+  /// The lock came down or the session became known: completes the sign-in link kept for then.
+  public func completeKeptSignInLink() async {
+    guard !isLocked(), phase != .starting, let url = keptSignInLink else { return }
+    keptSignInLink = nil
+    guard phase == .signedOut else { return }
     let before = signIn.emailSignIns
-    let handled = await signIn.handle(url: url)
+    _ = await signIn.handle(url: url)
     if signIn.emailSignIns > before {
       passkeyOfferPending = true
       evaluatePasskeyOffer()
     }
-    return handled
   }
 
   // MARK: Profile

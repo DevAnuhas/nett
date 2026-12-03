@@ -94,12 +94,23 @@ struct PendingPKCETests {
     #expect(keychain.accounts.isEmpty)
   }
 
-  @Test("token-hash requests leave nothing pending")
-  func tokenHashKeepsNothing() async {
+  @Test("a token-hash request keeps its address and time (no verifier), also across a relaunch")
+  func tokenHashKeepsAddress() async throws {
     let keychain = InMemoryKeychain()
     let store = PendingPKCEStore(keychain: keychain, now: clock.now)
     await store.save(EmailLinkRequest(email: "person@example.com", mode: .tokenHash, pkce: nil))
-    #expect(keychain.accounts.isEmpty)
+    let relaunched = PendingPKCEStore(keychain: keychain, now: clock.now)
+    let pending = try await relaunched.current()
+    #expect(pending == PendingPKCE(verifier: nil, email: "person@example.com", createdAt: clock.date))
+    #expect(await relaunched.reusable(for: "person@example.com") == nil, "nothing to reuse without PKCE")
+  }
+
+  @Test("a pending item saved before token-hash links existed still reads")
+  func olderItemStillReads() async throws {
+    let json = #"{"verifier":"v","email":"person@example.com","createdAt":\#(clock.date.timeIntervalSinceReferenceDate)}"#
+    let keychain = InMemoryKeychain(["pkce": Data(json.utf8)])
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    #expect(try await store.current().verifier == "v")
   }
 
   @Test("the verifier never appears in a description")
