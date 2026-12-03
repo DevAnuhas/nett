@@ -51,13 +51,16 @@ test('J8 a second user sees none of the first user’s data', async ({ browser, 
     (m) => m.sender === 'COMBANK' && m.text.includes('Purchase at'),
   );
   if (sms === undefined) throw new Error('no ComBank purchase SMS');
-  const before = (await searchTimeline(a, 'SAMPLE')).count();
+  // count() does not wait: read Alice's list only once it has rendered (her import has SAMPLE rows).
+  const aliceBefore = await searchTimeline(a, 'SAMPLE');
+  await expect(aliceBefore.first()).toBeVisible();
+  const before = await aliceBefore.count();
   const bobDevice = await createDeviceToken(b, 'bob iPhone');
   expect(
     (await forwardSms(bobDevice, { text: sms.text, sender: sms.sender, received_at: sms.received_at }))
       .status,
   ).toBe(202);
-  await expect(await searchTimeline(a, 'SAMPLE')).toHaveCount(await before);
+  await expect(await searchTimeline(a, 'SAMPLE')).toHaveCount(before);
 
   // REST: the nett schema is not exposed through the Data API at all.
   const key = process.env.E2E_SUPABASE_PUBLISHABLE_KEY;
