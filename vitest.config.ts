@@ -24,7 +24,16 @@ export default defineConfig({
       { test: { ...db, name: 'mcp-db', include: ['packages/mcp/test/db/**/*.test.ts'] } },
       {
         // The web app imports through its tsconfig alias '@/…' (apps/web/tsconfig.json paths).
-        resolve: { alias: { '@/': decodeURIComponent(new URL('apps/web/src/', import.meta.url).pathname) } },
+        // 'server-only' resolves to its empty module, as Next resolves it on the server, so tests can
+        // load server modules; anything that needs a request (cookies(), headers()) still throws.
+        resolve: {
+          alias: {
+            '@/': decodeURIComponent(new URL('apps/web/src/', import.meta.url).pathname),
+            'server-only': decodeURIComponent(
+              new URL('apps/web/node_modules/server-only/empty.js', import.meta.url).pathname,
+            ),
+          },
+        },
         test: { ...shared, name: 'web', include: ['apps/web/src/**/*.test.{ts,tsx}'] },
       },
     ],
