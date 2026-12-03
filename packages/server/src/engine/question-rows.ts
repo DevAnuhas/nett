@@ -20,10 +20,11 @@ export interface QuestionDbRow {
   currency: string | null;
   urgent: boolean;
   created_at: Date;
+  group_key: string | null;
 }
 
 export const QUESTION_COLUMNS = `id, kind, status, prompt, detail, options, best_option_id, transaction_id, context,
-  amount_minor, currency, urgent, created_at`;
+  amount_minor, currency, urgent, created_at, group_key`;
 
 export async function loadQuestionRow(
   ctx: Ctx,

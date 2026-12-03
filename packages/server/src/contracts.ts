@@ -361,6 +361,9 @@ export interface AnswerQuestionResult {
   autoResolvedQuestionIds: string[];
 }
 
+/** Question groups (contracts-5 §A) live in contracts-groups.ts; the pinned names are exported here. */
+export type * from './contracts-groups.ts';
+
 export interface RuleView {
   id: string;
   summary: string; // 'Description contains "K PERERA" on ComBank -> Rent'
