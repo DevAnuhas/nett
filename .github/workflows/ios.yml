@@ -53,6 +53,10 @@ jobs:
         run: bun apps/ios/scripts/export-fixtures.ts --check
       - name: Bundled bank logos match the web's
         run: bun apps/ios/scripts/copy-logos.ts --check
+      - name: The app's institutions list matches core's
+        run: bun apps/ios/scripts/export-institutions.ts --check
+      - name: The automation shortcut matches its generator
+        run: bun apps/ios/Shortcut/generate.ts --check
 
   # swift test (NettKit) + the unsigned device build of the app and its extensions.
   build:
