@@ -95,6 +95,13 @@ export function steps(heldStatementBase64: string): Step[] {
       body: { digestHour: 21, pushThresholdMajor: 5000 },
       status: 200,
     },
+    {
+      name: 'patch-me-onboarding',
+      method: 'PATCH',
+      path: '/v1/me',
+      body: { onboarding: { accountsDone: true, shortcutDone: true, dismissed: false } },
+      status: 200,
+    },
     { name: 'get-accounts', method: 'GET', path: '/v1/accounts', status: 200 },
     { name: 'get-account', method: 'GET', path: '/v1/accounts/<account:combank>', status: 200 },
     {

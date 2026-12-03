@@ -1,6 +1,8 @@
 /** App-only input schemas, and the MCP schemas the app reuses as they apply to app bodies. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { z } from 'zod';
 import { INSTITUTIONS, institutionSupport } from '@nett/core/institutions.ts';
+import type { ProfilePatch } from '@nett/server/access.ts';
 import { normalizePushToken } from '../../src/push-tokens.ts';
 import {
   addTransactionBody,
@@ -44,6 +46,44 @@ describe('profilePatch', () => {
       { pushThresholdMajor: 1.5 },
     ];
     expect(refused.filter((patch) => profilePatch.safeParse(patch).success)).toStrictEqual([]);
+  });
+
+  it('takes setup flags as the web’s onboarding writes them, alone or with settings, true or false', () => {
+    const all = {
+      accountsDone: true,
+      shortcutDone: false,
+      firstImportDone: true,
+      agentDone: false,
+      dismissed: true,
+    };
+    expect(profilePatch.parse({ onboarding: all })).toStrictEqual({ onboarding: all });
+    expect(profilePatch.parse({ onboarding: { dismissed: false } })).toStrictEqual({
+      onboarding: { dismissed: false },
+    });
+    expect(profilePatch.parse({ digestHour: 7, onboarding: {} })).toStrictEqual({
+      digestHour: 7,
+      onboarding: {},
+    });
+  });
+
+  it('refuses an onboarding that changes nothing, derived or unknown flags and non-booleans', () => {
+    const refused = [
+      { onboarding: {} },
+      { onboarding: null },
+      { onboarding: true },
+      { onboarding: { continued: { accountsDone: true } } },
+      { onboarding: { setupDone: true } },
+      { onboarding: { accountsDone: 'yes' } },
+      { onboarding: { dismissed: 1 } },
+    ];
+    expect(refused.filter((patch) => profilePatch.safeParse(patch).success)).toStrictEqual([]);
+  });
+
+  it('has exactly the onboarding flags access.updateProfile takes', () => {
+    type AppFlags = NonNullable<z.infer<typeof profilePatch>['onboarding']>;
+    type ServerFlags = NonNullable<ProfilePatch['onboarding']>;
+    expectTypeOf<keyof AppFlags>().toEqualTypeOf<keyof ServerFlags>();
+    expectTypeOf<Required<AppFlags>>().toEqualTypeOf<Required<ServerFlags>>();
   });
 });
 

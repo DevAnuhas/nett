@@ -487,72 +487,6 @@
         "singles": [
           {
             "id": "<id:12>",
-            "kind": "never_posted",
-            "prompt": "Rs 1,875.00 at SAMPLE BOOKSHOP on 12 Nov never showed up on the ComBank savings statement. What happened?",
-            "detail": null,
-            "options": [
-              {
-                "id": "a",
-                "label": "It was cancelled",
-                "action": {
-                  "type": "void",
-                  "reason": "cancelled"
-                },
-                "rulable": false
-              },
-              {
-                "id": "b",
-                "label": "It's still pending",
-                "action": {
-                  "type": "keep"
-                },
-                "rulable": false
-              },
-              {
-                "id": "other",
-                "label": "Something else",
-                "action": {
-                  "type": "something_else"
-                },
-                "rulable": false
-              }
-            ],
-            "bestOptionId": "a",
-            "amount": {
-              "minor": 187500,
-              "currency": "LKR",
-              "formatted": "Rs 1,875.00"
-            },
-            "urgent": true,
-            "transaction": {
-              "id": "<id:13>",
-              "kind": "purchase",
-              "state": "needs_review",
-              "source": "sms",
-              "purchaseDate": "2026-11-12",
-              "postedDate": null,
-              "occurredAt": "2026-12-01T04:30:00.000Z",
-              "description": "SAMPLE BOOKSHOP COLOMBO 03 LK",
-              "merchant": "SAMPLE BOOKSHOP",
-              "account": {
-                "id": "<account:combank>",
-                "name": "ComBank savings"
-              },
-              "amount": {
-                "minor": -187500,
-                "currency": "LKR",
-                "formatted": "−Rs 1,875.00"
-              },
-              "counterpartLabel": "Uncategorised",
-              "projectId": null,
-              "confidence": 30,
-              "hasOpenQuestion": true,
-              "original": null
-            },
-            "createdAt": "2026-12-01T04:30:00.000Z"
-          },
-          {
-            "id": "<id:14>",
             "kind": "transfer_or_spend",
             "prompt": "Rs 15,000.00 to K PERERA on 23 Nov. What was it?",
             "detail": null,
@@ -601,7 +535,7 @@
             },
             "urgent": true,
             "transaction": {
-              "id": "<id:15>",
+              "id": "<id:13>",
               "kind": "transfer",
               "state": "confirmed",
               "source": "statement",
@@ -620,6 +554,72 @@
                 "formatted": "−Rs 15,000.00"
               },
               "counterpartLabel": "Unidentified money",
+              "projectId": null,
+              "confidence": 30,
+              "hasOpenQuestion": true,
+              "original": null
+            },
+            "createdAt": "2026-12-01T04:30:00.000Z"
+          },
+          {
+            "id": "<id:14>",
+            "kind": "never_posted",
+            "prompt": "Rs 1,875.00 at SAMPLE BOOKSHOP on 12 Nov never showed up on the ComBank savings statement. What happened?",
+            "detail": null,
+            "options": [
+              {
+                "id": "a",
+                "label": "It was cancelled",
+                "action": {
+                  "type": "void",
+                  "reason": "cancelled"
+                },
+                "rulable": false
+              },
+              {
+                "id": "b",
+                "label": "It's still pending",
+                "action": {
+                  "type": "keep"
+                },
+                "rulable": false
+              },
+              {
+                "id": "other",
+                "label": "Something else",
+                "action": {
+                  "type": "something_else"
+                },
+                "rulable": false
+              }
+            ],
+            "bestOptionId": "a",
+            "amount": {
+              "minor": 187500,
+              "currency": "LKR",
+              "formatted": "Rs 1,875.00"
+            },
+            "urgent": true,
+            "transaction": {
+              "id": "<id:15>",
+              "kind": "purchase",
+              "state": "needs_review",
+              "source": "sms",
+              "purchaseDate": "2026-11-12",
+              "postedDate": null,
+              "occurredAt": "2026-12-01T04:30:00.000Z",
+              "description": "SAMPLE BOOKSHOP COLOMBO 03 LK",
+              "merchant": "SAMPLE BOOKSHOP",
+              "account": {
+                "id": "<account:combank>",
+                "name": "ComBank savings"
+              },
+              "amount": {
+                "minor": -187500,
+                "currency": "LKR",
+                "formatted": "−Rs 1,875.00"
+              },
+              "counterpartLabel": "Uncategorised",
               "projectId": null,
               "confidence": 30,
               "hasOpenQuestion": true,
@@ -905,7 +905,7 @@
             },
             "urgent": false,
             "transaction": {
-              "id": "<id:13>",
+              "id": "<id:15>",
               "kind": "purchase",
               "state": "needs_review",
               "source": "sms",

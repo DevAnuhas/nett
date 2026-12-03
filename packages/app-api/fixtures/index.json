@@ -4,6 +4,7 @@
     "get-home-queue-limit",
     "get-me",
     "patch-me",
+    "patch-me-onboarding",
     "get-accounts",
     "get-account",
     "post-account",

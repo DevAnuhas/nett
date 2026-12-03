@@ -58,11 +58,11 @@ audit action.
 
 ### Home, profile
 
-| Call           | Request                                                                                                                                                    | →             | Audit                |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
-| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                              | `HomeView`    | —                    |
-| `GET /v1/me`   | —                                                                                                                                                          | `ProfileView` | —                    |
-| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6); other keys are 400 | `ProfileView` | `app.update_profile` |
+| Call           | Request                                                                                                                                                                          | →             | Audit                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
+| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                    | `HomeView`    | —                    |
+| `GET /v1/me`   | —                                                                                                                                                                                | `ProfileView` | —                    |
+| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
 
 `HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getHoldings` (the same
 `holdings` as `GET /v1/plan`, so Home shows an investment place at its value, not its cost: D-038),
@@ -71,10 +71,20 @@ audit action.
 it has ended); `null` when Safe to spend has no cycle (provisional).
 `ProfileView` has no `trackFrom` yet: it appears when the server's profile does (additive).
 
+`PATCH /v1/me` `onboarding` takes the setup flags the web's onboarding writes
+(`updateProfileAction`): some of `accountsDone`, `shortcutDone`, `firstImportDone`, `agentDone`,
+`dismissed`, each `true` or `false`. They merge into the stored flags, so finishing a step in the
+app finishes it on the web. `continued` (the server derives it) and any other key are 400, and so is
+an `onboarding` with no flag when nothing else is sent. The answer is the `ProfileView`, whose
+`onboarding` is derived as the web shows it: a step is done when it was continued or the thing it
+sets up exists; `continued` holds only the steps left with Continue (where `/onboarding` resumes).
+
 ```sh
 curl -s "$NETT_APP_API/v1/home?queueLimit=3" -H "authorization: Bearer $TOKEN"
 curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"digestHour":21,"pushThresholdMajor":5000}'
+curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"onboarding":{"accountsDone":true}}'
 ```
 
 ### Places

@@ -473,31 +473,6 @@
           },
           {
             "id": "<id:18>",
-            "kind": "transfer",
-            "state": "confirmed",
-            "source": "statement",
-            "purchaseDate": "2026-11-10",
-            "postedDate": "2026-11-10",
-            "occurredAt": null,
-            "description": "100000000001",
-            "merchant": null,
-            "account": {
-              "id": "<account:combank>",
-              "name": "ComBank savings"
-            },
-            "amount": {
-              "minor": -5000000,
-              "currency": "LKR",
-              "formatted": "−Rs 50,000.00"
-            },
-            "counterpartLabel": "To Sampath savings",
-            "projectId": null,
-            "confidence": 95,
-            "hasOpenQuestion": false,
-            "original": null
-          },
-          {
-            "id": "<id:19>",
             "kind": "fee",
             "state": "confirmed",
             "source": "statement",
@@ -518,6 +493,31 @@
             "counterpartLabel": "Bank fees",
             "projectId": null,
             "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:19>",
+            "kind": "transfer",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-10",
+            "postedDate": "2026-11-10",
+            "occurredAt": null,
+            "description": "100000000001",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -5000000,
+              "currency": "LKR",
+              "formatted": "−Rs 50,000.00"
+            },
+            "counterpartLabel": "To Sampath savings",
+            "projectId": null,
+            "confidence": 95,
             "hasOpenQuestion": false,
             "original": null
           },
@@ -547,7 +547,7 @@
             "original": null
           }
         ],
-        "nextCursor": "eyJkIjoiMjAyNi0xMS0wOCIsImMiOiIyMDI2LTEyLTAzIDIxOjExOjI0LjEzNTA4KzAwIiwiaSI6IjE4ODI1MThkLWFkYjEtNDU1YS1hNGJmLWNjMGNjN2RkN2Q4NSJ9"
+        "nextCursor": "eyJkIjoiMjAyNi0xMS0wOCIsImMiOiIyMDI2LTEyLTAzIDIxOjE0OjA5Ljg5MTkxOCswMCIsImkiOiJhMmJmOTg0Yy1mM2VhLTQ2ZWMtYWUyYS00MDYxYjViZmRmZDgifQ"
       }
     }
   }
