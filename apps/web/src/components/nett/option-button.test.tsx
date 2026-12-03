@@ -15,12 +15,6 @@ describe('<OptionButton> accessible name (e2e contract: the option label, exactl
     expect(screen.getByText('Best guess. Like your last 2 visits')).toBeDefined();
   });
 
-  it('keeps its name while armed, and says it needs a second tap', () => {
-    render(<OptionButton label="It was cancelled" armed />);
-    expect(screen.getByRole('button', { name: 'It was cancelled' })).toBeDefined();
-    expect(screen.getByText('Tap again to confirm.')).toBeDefined();
-  });
-
   it('has no description when there is nothing to add', () => {
     render(<OptionButton label="Shopping" />);
     expect(screen.getByRole('button', { name: 'Shopping' }).hasAttribute('aria-describedby')).toBe(false);

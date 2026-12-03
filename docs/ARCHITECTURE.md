@@ -442,7 +442,18 @@ Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import`
 - **Links.** A `?q=<id>` link opens the one-by-one list, because the question may be a member of a group.
 - **Home and badges.** Home's card shows the top group when there is one. Nav badges count one per group plus one per single.
 
-**Dark theme.** A near-black page (`#070b09`), surfaces `#0d1310` and `#121a16` told apart by hairlines, off-white text. Disabled controls use the muted fill and subtle text, not opacity. `lib/theme/tokens.test.ts` holds every text pair, chip, toast and control border to WCAG AA in both themes. Design system tokens in `apps/web/src/styles/tokens.css`; ink `#0E1A14`, mint `#86E3A8`. Tabular numerals for every amount (`formatMoney`).
+**Dark theme.** The owner's "Deep forest" (D-051): page `#070C0A`, surfaces `#0E1512` and `#141D19` told apart by `#1E2923` hairlines, text `#E8EFEA`, muted `#A9B6AE`, mint `#86E3A8` with `#06130C` on it. Disabled controls use the muted fill and subtle text, not opacity. `lib/theme/tokens.test.ts` holds every text pair, chip, toast and control border to WCAG AA in both themes. Design system tokens in `apps/web/src/styles/tokens.css`; ink `#0E1A14`, mint `#86E3A8`. Tabular numerals for every amount (`formatMoney`).
+
+**Controls and actions.** nett draws every control itself; the browser draws none (D-054).
+
+- **Primitives** in `components/nett/`: `Select` (and its searchable form), `DatePicker`, `SwitchField`, `Segmented`, `ConfirmSheet`, `ActionButton` and `ChevronLink`.
+  - The choosers open a bottom sheet on phones and a popover from 768 px.
+  - `lib/guards/native-controls.test.ts` fails the build on any native select, date, time, checkbox, radio, range or colour input in `apps/web/src`.
+- **Actions** (D-055, audited in `docs/ACTIONS.md`):
+  - labels say the outcome;
+  - what cannot be undone goes through the ConfirmSheet;
+  - toasts with Undo or View stay 10 s (`lib/feedback/toasts.ts`);
+  - navigation shows the accent and a chevron.
 
 ## 11. Testing
 

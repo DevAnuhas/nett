@@ -1,5 +1,6 @@
 /** What the toast says after an answer (pure, so every outcome is tested), and showing it. */
-import { toast } from 'sonner';
+import { problemToast, showToast } from '@/lib/feedback/toasts';
+import type { ToastAction } from '@/lib/feedback/toasts';
 import { formatMoney } from '@nett/core/money.ts';
 import type { AnswerQuestionResult, QuestionCard } from '@nett/server/contracts.ts';
 
@@ -35,6 +36,13 @@ export function undoFeedback(revertedCount: number): string {
   return `Rule removed. ${revertedCount} ${revertedCount === 1 ? 'transaction is' : 'transactions are'} back in Questions.`;
 }
 
+/** What undoing a rule does to what it filed. Pure. */
+export function undoRuleConsequence(summary: string, hitCount: number): string {
+  if (hitCount === 0) return `${summary}. It has not filed anything yet.`;
+  const filed = hitCount === 1 ? 'The transaction' : `The ${hitCount} transactions`;
+  return `${summary}. ${filed} it filed ${hitCount === 1 ? 'goes' : 'go'} back to Questions. This cannot be redone.`;
+}
+
 /** The toast label for a cash count: the counted amount, in the question's currency. */
 export function cashCountLabel(
   question: Pick<QuestionCard, 'amount' | 'transaction'>,
@@ -48,7 +56,7 @@ function toastAction(
   feedback: AnswerFeedback,
   onUndo: (ruleId: string) => void,
   onView: (transactionId: string) => void,
-): { label: string; onClick: () => void } | undefined {
+): ToastAction | undefined {
   const { undoRuleId, viewTransactionId } = feedback;
   if (undoRuleId !== undefined) {
     return {
@@ -69,24 +77,24 @@ function toastAction(
   return undefined;
 }
 
-/** The toast after an answer, with Undo for a new rule or View for the transaction. */
+/**
+ * The toast after an answer, with Undo for a new rule or View for the transaction. A toast with
+ * an action stays up for ACTION_TOAST_MS (≥ 8 s, UI run 6).
+ */
 export function showAnswerToast(
   feedback: AnswerFeedback,
   onUndo: (ruleId: string) => void,
   onView: (transactionId: string) => void,
 ): void {
-  toast(feedback.message, {
-    description: feedback.description,
-    action: toastAction(feedback, onUndo, onView),
-  });
+  showToast(feedback.message, feedback.description, toastAction(feedback, onUndo, onView));
 }
 
 /** A refused answer or undo, in the error's own words. */
 export function showProblemToast(error: { title: string; message: string }): void {
-  toast(error.title, { description: error.message });
+  problemToast(error);
 }
 
-/** After a rule was undone. */
-export function showUndoToast(revertedCount: number): void {
-  toast(undoFeedback(revertedCount));
+/** After a rule was undone from a toast's Undo. */
+export function showRuleUndoneToast(revertedCount: number): void {
+  showToast(undoFeedback(revertedCount));
 }

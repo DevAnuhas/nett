@@ -66,7 +66,7 @@ export async function addPerson(page: Page, name: string, bankDescription?: stri
   await expect(page.getByText(name).first()).toBeVisible();
 }
 
-/** Uploads a statement and returns the result heading text. */
+/** Uploads a statement, confirms the import, and returns the result heading text. */
 export async function importStatement(page: Page, filePath: string): Promise<string> {
   await gotoApp(page, '/import');
   // The input stays disabled until its own component hydrates, which can be after the root marker
@@ -74,6 +74,9 @@ export async function importStatement(page: Page, filePath: string): Promise<str
   const input = page.getByLabel('Statement file');
   await expect(input).toBeEnabled({ timeout: 30_000 });
   await input.setInputFiles(filePath);
+  // An import cannot be taken back, so the app names the file and asks first (UI run 6).
+  const confirm = page.getByRole('alertdialog', { name: 'Import this statement?' });
+  await confirm.getByRole('button', { name: 'Import statement', exact: true }).click();
   const heading = page.getByRole('heading', { name: /^(?:Reconciled to the cent|Held:)/u });
   await expect(heading).toBeVisible({ timeout: 60_000 });
   return (await heading.textContent()) ?? '';

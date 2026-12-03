@@ -1,8 +1,10 @@
-import type { ChangeEventHandler } from 'react';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { cn } from '@/lib/utils';
+'use client';
+import { useCallback } from 'react';
+import type { ChangeEvent, ChangeEventHandler } from 'react';
+import { Select } from './select';
 
 interface NativeSelectProps {
+  /** Unused since UI run 6: the combobox is named by its label. Kept for existing callers. */
   id: string;
   name: string;
   label: string;
@@ -14,9 +16,20 @@ interface NativeSelectProps {
   className?: string;
 }
 
-/** A native <select> for long lists (time zones) and phone-native pickers; styled like an input. */
+/** The part of a change event the old native select's callers read: the chosen value. */
+function changeOf(value: string): ChangeEvent<HTMLSelectElement> {
+  const element = { value };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- callers read only currentTarget.value / target.value (see NativeSelect)
+  return { currentTarget: element, target: element } as unknown as ChangeEvent<HTMLSelectElement>;
+}
+
+/**
+ * Compatibility (UI run 6): the old native <select>'s props over nett's Select, so callers owned by
+ * other streams (the Shortcut guide's device steps) keep working unchanged. onChange gets an event
+ * whose currentTarget and target carry the chosen value, which is all those callers read. New code
+ * uses Select directly.
+ */
 export function NativeSelect({
-  id,
   name,
   label,
   options,
@@ -26,27 +39,22 @@ export function NativeSelect({
   hint,
   className,
 }: NativeSelectProps) {
+  const handleValue = useCallback(
+    (next: string) => {
+      onChange?.(changeOf(next));
+    },
+    [onChange],
+  );
   return (
-    <Field className={className}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <select
-        id={id}
-        name={name}
-        defaultValue={defaultValue}
-        value={value}
-        onChange={onChange}
-        className={cn(
-          'h-12 w-full rounded-md border border-input bg-card px-3.5 text-base text-foreground pointer-coarse:text-field',
-          'focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
-        )}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      {hint === undefined ? null : <FieldDescription>{hint}</FieldDescription>}
-    </Field>
+    <Select
+      label={label}
+      options={options}
+      value={value}
+      defaultValue={defaultValue ?? null}
+      onValueChange={handleValue}
+      name={name}
+      hint={hint}
+      className={className}
+    />
   );
 }

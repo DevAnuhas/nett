@@ -1,5 +1,4 @@
 'use client';
-import { useCallback, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +12,7 @@ import {
 } from '@/components/ui/drawer';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DESKTOP_SHEET_QUERY, useMediaQuery } from '@/lib/use-media-query';
+import { useSheetFocus } from '@/lib/use-sheet-focus';
 import { cn } from '@/lib/utils';
 
 interface ResponsiveSheetProps {
@@ -40,19 +40,8 @@ export function ResponsiveSheet({
   className,
 }: ResponsiveSheetProps) {
   const desktop = useMediaQuery(DESKTOP_SHEET_QUERY);
-  const returnTo = useRef<HTMLElement | null>(null);
-  // Before focus moves into the sheet: the control that opened it. Sheets here open from state,
-  // not from a Radix trigger, so Radix alone would leave focus on the page body when they close.
-  const handleOpenAutoFocus = useCallback(() => {
-    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  }, []);
-  const handleCloseAutoFocus = useCallback((event: Event) => {
-    const target = returnTo.current;
-    returnTo.current = null;
-    if (target === null || !target.isConnected) return;
-    event.preventDefault();
-    target.focus();
-  }, []);
+  // Sheets here open from state, not a Radix trigger: return focus to the control that opened them.
+  const { handleOpenAutoFocus, handleCloseAutoFocus } = useSheetFocus();
   const titleClass = cn('text-xl font-semibold tracking-tight', hideTitle && 'sr-only');
   const body = cn(
     'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))] md:px-6 md:pb-6',

@@ -1,7 +1,9 @@
 'use client';
 import { useCallback, useState } from 'react';
+import { formatMoney } from '@nett/core/money.ts';
 import type { Money } from '@nett/core/types.ts';
 import { AmountField } from '@/components/nett/amount-field';
+import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { PlaceSelect } from '@/components/people/place-select';
 import { Button } from '@/components/ui/button';
 import type { PlaceOption } from '@/lib/data/types';
@@ -23,18 +25,18 @@ export function CapForm({ categories, existing }: CapFormProps) {
       save({ section: 'cap', categoryId, capMinor: minor }, 'Cap saved');
     }
   }, [categoryId, minor, save]);
-  const handleRemove = useCallback(() => {
+  const [removing, setRemoving] = useState(false);
+  const handleAskRemove = useCallback(() => {
+    setRemoving(true);
+  }, []);
+  const handleRemove = useCallback(async () => {
     if (categoryId !== null) save({ section: 'cap', categoryId, capMinor: null }, 'Cap removed');
+    await Promise.resolve();
   }, [categoryId, save]);
+  const capName = categories.find((c) => c.id === existing?.categoryId)?.name ?? 'this category';
   return (
     <form action={handleSave} className="flex flex-col gap-5">
-      <PlaceSelect
-        id="cap-category"
-        label="Category"
-        places={categories}
-        value={categoryId}
-        onChange={setCategoryId}
-      />
+      <PlaceSelect label="Category" places={categories} value={categoryId} onChange={setCategoryId} />
       <AmountField
         label="Cap per cycle"
         defaultMinor={existing?.cap.minor ?? null}
@@ -50,11 +52,22 @@ export function CapForm({ categories, existing }: CapFormProps) {
           Save cap
         </Button>
         {existing === undefined ? null : (
-          <Button type="button" variant="ghost" size="lg" onClick={handleRemove} disabled={pending}>
+          <Button type="button" variant="destructive" size="lg" onClick={handleAskRemove} disabled={pending}>
             Remove cap
           </Button>
         )}
       </div>
+      {existing === undefined ? null : (
+        <ConfirmSheet
+          open={removing}
+          onOpenChange={setRemoving}
+          title={`Remove the cap on ${capName}?`}
+          consequence={`Home stops showing its bar, and nothing says when spending passes ${formatMoney(existing.cap)}. You can set a cap again later.`}
+          confirmLabel="Remove cap"
+          tone="destructive"
+          onConfirm={handleRemove}
+        />
+      )}
     </form>
   );
 }

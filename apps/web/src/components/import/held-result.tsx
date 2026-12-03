@@ -70,7 +70,7 @@ export function HeldResult({ result, today }: { result: ImportResult; today: str
         <Button asChild>
           <Link href="/import">{e.action}</Link>
         </Button>
-        <Button asChild variant="ghost">
+        <Button asChild variant="outline">
           <Link href="/">Back to Home</Link>
         </Button>
       </div>

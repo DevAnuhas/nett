@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { AccountSummary } from '@nett/server/contracts.ts';
 import { Chip } from '@/components/nett/chip';
@@ -32,23 +33,26 @@ export function AccountRow({ account, today, investment }: AccountRowProps) {
         href={`/timeline?account=${account.id}`}
         aria-labelledby={nameId}
         aria-describedby={descId}
-        className="flex flex-col gap-1 px-4 py-3 transition-colors duration-[var(--nett-dur-fast)] hover:bg-muted focus-visible:-outline-offset-2"
+        className="flex items-center gap-2 px-4 py-3 transition-colors duration-[var(--nett-dur-fast)] hover:bg-muted active:bg-muted focus-visible:-outline-offset-2"
       >
-        <span className="flex items-baseline justify-between gap-3">
-          <span id={nameId} className="min-w-0 font-medium break-words">
-            {account.name}
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex items-baseline justify-between gap-3">
+            <span id={nameId} className="min-w-0 font-medium break-words">
+              {account.name}
+            </span>
+            <PlaceFigure account={asShown(account, investment?.value)} today={today} size="lg" />
           </span>
-          <PlaceFigure account={asShown(account, investment?.value)} today={today} size="lg" />
+          <span id={descId} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            {/* "Cash" under an account named "Cash" says nothing twice. */}
+            {detail === account.name ? null : <span className="text-sm text-subtle">{detail}</span>}
+            {chips.map((chip) => (
+              <Chip key={chip.label} kind={chip.kind}>
+                {chip.label}
+              </Chip>
+            ))}
+          </span>
         </span>
-        <span id={descId} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          {/* "Cash" under an account named "Cash" says nothing twice. */}
-          {detail === account.name ? null : <span className="text-sm text-subtle">{detail}</span>}
-          {chips.map((chip) => (
-            <Chip key={chip.label} kind={chip.kind}>
-              {chip.label}
-            </Chip>
-          ))}
-        </span>
+        <ChevronRight aria-hidden="true" className="-mr-1 size-4 shrink-0 text-subtle" />
       </Link>
       {/* A sibling, not inside the row link: links never nest. */}
       {balanceIsKnown(account) ? null : <ImportForBalance className="-mt-2 mb-1 px-4" />}
