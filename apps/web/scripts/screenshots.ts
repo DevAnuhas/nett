@@ -21,7 +21,11 @@ interface Screen {
   prepare?: (page: Page) => Promise<void>;
   /** Capture what is on screen only (sheets and dialogs), not the whole page. */
   viewportOnly?: boolean;
+  /** Only these width-theme pairs ('390-light'); all four when absent. */
+  variants?: readonly Variant[];
 }
+
+type Variant = `${390 | 1440}-${'light' | 'dark'}`;
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -101,6 +105,10 @@ async function scrollPastHero(page: Page): Promise<void> {
 }
 
 const CARD_ACCOUNT = '/timeline?account=0b3f1c2e-0001-4000-8000-000000000003';
+const COMBANK_ACCOUNT = '/timeline?account=0b3f1c2e-0001-4000-8000-000000000001';
+const MMF_ACCOUNT = '/timeline?account=0b3f1c2e-0001-4000-8000-000000000005';
+/** "100000000001:Int.Pd:…": a bare bank reference titled "Interest". */
+const INTEREST_ROW = '/timeline?t=0b3f1c2e-0006-4000-8000-000000000020';
 
 async function answerFirstQuestion(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Groceries' }).first().click();
@@ -205,6 +213,22 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'evidence', path: '/timeline?t=0b3f1c2e-0006-4000-8000-000000000012', viewportOnly: true },
     { name: 'error-screen', path: '/dev/broken' },
   ],
+  // UI run 4 (design review 2): shot as `after` on build/ui-4.
+  'design-review': [
+    { name: 'home', path: '/', variants: ['390-light', '1440-dark'] },
+    { name: 'questions', path: '/questions', variants: ['390-light'] },
+    { name: 'account-detail', path: COMBANK_ACCOUNT, variants: ['390-light', '390-dark'] },
+    { name: 'account-detail-long-name', path: MMF_ACCOUNT, variants: ['390-light'] },
+    { name: 'timeline', path: '/timeline', variants: ['390-light', '390-dark'] },
+    { name: 'reference-sheet', path: INTEREST_ROW, viewportOnly: true, variants: ['390-light'] },
+    {
+      name: 'settings-activity',
+      path: '/settings',
+      prepare: scrollToActivity,
+      viewportOnly: true,
+      variants: ['390-light'],
+    },
+  ],
   final: [
     { name: 'timeline', path: '/timeline' },
     { name: 'timeline-no-match', path: '/timeline?q=zzzz' },
@@ -295,6 +319,10 @@ async function runSequentially(tasks: (() => Promise<string>)[]): Promise<void> 
   await runSequentially(rest);
 }
 
+function wantedVariant(screen: Screen, width: 390 | 1440, theme: 'light' | 'dark'): boolean {
+  return screen.variants === undefined || screen.variants.includes(`${width}-${theme}`);
+}
+
 async function main(): Promise<void> {
   const [checkpoint = 'checkpoint-1', base = 'http://localhost:3217', only = '-', label] =
     process.argv.slice(2);
@@ -308,7 +336,7 @@ async function main(): Promise<void> {
     const shots = screens.flatMap((screen) =>
       VIEWPORTS.flatMap((viewport) =>
         THEMES.map((theme): Shot => ({ screen, viewport, theme, label: label ?? null })),
-      ),
+      ).filter((shot) => wantedVariant(shot.screen, shot.viewport.width, shot.theme)),
     );
     await runSequentially(shots.map((shot) => async () => shoot(browser, base, checkpoint, shot)));
   } finally {

@@ -116,6 +116,17 @@ export const audit: AuditEntryView[] = [
     targetId: null,
     outcome: 'ok',
   },
+  // The row design review 2 found reading "nett: Scheduler" over "cron.demo_reset".
+  {
+    id: 9007,
+    at: '2026-12-02T03:00:00+05:30',
+    actorType: 'system',
+    actorLabel: 'Scheduler',
+    action: 'cron.demo_reset',
+    targetType: null,
+    targetId: null,
+    outcome: 'ok',
+  },
   {
     id: 9005,
     at: '2026-12-01T22:04:51+05:30',
