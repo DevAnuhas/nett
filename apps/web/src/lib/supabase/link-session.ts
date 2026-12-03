@@ -9,7 +9,9 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { publicEnv, serverEnv } from '@/env';
 import type { LinkSignIn } from '@/lib/auth/continue-session';
+import { getSql, keepAlive } from '@/lib/server/db';
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
+import { isDemoWorkspace } from '@nett/server/platform/demo-auth.ts';
 
 /** Auth calls made with a token in hand: no session is kept or stored, nothing is shared. */
 function statelessAuth() {
@@ -32,6 +34,7 @@ export function supabaseLinkSignIn(): LinkSignIn {
       const { error } = await statelessAuth().admin.signOut(accessToken, 'local');
       return error === null;
     },
+    isDemo: async (userId) => keepAlive(isDemoWorkspace(getSql(), userId)),
     startSession: async (user, jar) => {
       const env = serverEnv();
       const admin = createAuthAdmin({

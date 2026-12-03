@@ -61,7 +61,7 @@ export function ContinueLink() {
       <input type="hidden" name="access_token" value={arrival.accessToken} />
       <input type="hidden" name="next" value={arrival.next} />
       <Button type="submit" size="lg">
-        Continue to nett
+        Continue as {arrival.account}
       </Button>
     </form>
   );

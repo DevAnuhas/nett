@@ -8,15 +8,22 @@
  * scanner.
  */
 
+import { maskEmail, unverifiedClaims } from './link-account.ts';
+
 export type LinkFailure =
   /** The link cannot finish in this browser (a PKCE link opened away from where it was asked). */
   | 'here'
   /** The one-time token was used or expired before this visit. */
   | 'spent';
 
+/**
+ * Only the access token is kept: the refresh token never leaves the fragment (it is not needed).
+ * `account` is whose account the tap signs into, masked, read from the token unverified: display
+ * only, so a link someone else sent cannot sign anyone into their account unnoticed.
+ */
 export type LinkArrival =
-  /** Only the access token is kept: the refresh token never leaves the fragment (it is not needed). */
-  { kind: 'tokens'; accessToken: string } | { kind: 'failed'; reason: LinkFailure };
+  | { kind: 'tokens'; accessToken: string; account: string }
+  | { kind: 'failed'; reason: LinkFailure };
 
 /** Longer than any real access or refresh token: refused rather than posted. */
 export const MAX_TOKEN_LENGTH = 8192;
@@ -37,8 +44,10 @@ export function linkArrival(hash: string): LinkArrival {
   const fragment = params(hash);
   const accessToken = fragment.get('access_token');
   const refreshToken = fragment.get('refresh_token');
-  if (usable(accessToken) && usable(refreshToken)) return { kind: 'tokens', accessToken };
-  return { kind: 'failed', reason: 'spent' };
+  if (!usable(accessToken) || !usable(refreshToken)) return { kind: 'failed', reason: 'spent' };
+  const email = unverifiedClaims(accessToken)?.email;
+  const account = typeof email === 'string' ? maskEmail(email) : null;
+  return account === null ? { kind: 'failed', reason: 'spent' } : { kind: 'tokens', accessToken, account };
 }
 
 /** The ?error= code on /sign-in for a failed link. */

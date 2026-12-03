@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { linkArrival, linkErrorCode } from './link-arrival.ts';
 
-const TOKENS =
-  '#access_token=eyJhbGciOi.payload.sig&expires_at=1796000000&expires_in=3600&refresh_token=r3fr3sh&token_type=bearer&type=magiclink';
+function base64Url(text: string): string {
+  return btoa(text).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+function accessTokenWith(claims: Record<string, unknown>): string {
+  return `${base64Url('{"alg":"ES256"}')}.${base64Url(JSON.stringify(claims))}.c2ln`;
+}
+
+const ACCESS = accessTokenWith({ sub: 'u-1', email: 'owner@gmail.com' });
+const TOKENS = `#access_token=${ACCESS}&expires_at=1796000000&expires_in=3600&refresh_token=r3fr3sh&token_type=bearer&type=magiclink`;
 
 describe('linkArrival (what the email link brought to /auth/continue)', () => {
-  it('keeps only the access token from a fragment that carries a whole session', () => {
-    expect(linkArrival(TOKENS)).toStrictEqual({ kind: 'tokens', accessToken: 'eyJhbGciOi.payload.sig' });
+  it('keeps only the access token, and whose account it is, masked', () => {
+    expect(linkArrival(TOKENS)).toStrictEqual({
+      kind: 'tokens',
+      accessToken: ACCESS,
+      account: 'o•••@gmail.com',
+    });
+  });
+
+  it('reads a token naming no email address as a spent link: there is no account to show', () => {
+    const hash = `#access_token=${accessTokenWith({ sub: 'u-1' })}&refresh_token=r`;
+    expect(linkArrival(hash)).toStrictEqual({ kind: 'failed', reason: 'spent' });
   });
 
   it.each([
