@@ -4,11 +4,13 @@ import {
   allocate,
   convertMinor,
   formatMoney,
+  formatMoneyWhole,
   formatPlain,
   impliedRatePpm,
   MINUS,
   MoneyError,
   parseAmount,
+  roundToWholeMajor,
 } from '../src/money.ts';
 
 describe('parseAmount', () => {
@@ -127,5 +129,56 @@ describe('allocate', () => {
     expect(() => allocate(100, [])).toThrow(MoneyError);
     expect(() => allocate(100, [0, 0])).toThrow(MoneyError);
     expect(() => allocate(100, [1.5])).toThrow(MoneyError);
+  });
+});
+
+describe('roundToWholeMajor / formatMoneyWhole (display only: whole rupees, half away from zero)', () => {
+  it('rounds x.50 away from zero and x.49 toward it', () => {
+    expect(roundToWholeMajor({ minor: 14_649_250, currency: 'LKR' })).toStrictEqual({
+      minor: 14_649_300,
+      currency: 'LKR',
+    });
+    expect(roundToWholeMajor({ minor: 14_649_249, currency: 'LKR' })).toStrictEqual({
+      minor: 14_649_200,
+      currency: 'LKR',
+    });
+    expect(formatMoneyWhole({ minor: 14_649_299, currency: 'LKR' })).toBe('Rs 146,493');
+  });
+
+  it('rounds negatives away from zero too, and keeps the true minus', () => {
+    expect(roundToWholeMajor({ minor: -150, currency: 'LKR' })).toStrictEqual({
+      minor: -200,
+      currency: 'LKR',
+    });
+    expect(roundToWholeMajor({ minor: -149, currency: 'LKR' })).toStrictEqual({
+      minor: -100,
+      currency: 'LKR',
+    });
+    expect(formatMoneyWhole({ minor: -1_240_050, currency: 'LKR' })).toBe(`${MINUS}Rs 12,401`);
+  });
+
+  it('formats zero, and a negative that rounds to zero, without a sign', () => {
+    expect(formatMoneyWhole({ minor: 0, currency: 'LKR' })).toBe('Rs 0');
+    expect(roundToWholeMajor({ minor: -40, currency: 'LKR' })).toStrictEqual({ minor: 0, currency: 'LKR' });
+    expect(formatMoneyWhole({ minor: -40, currency: 'LKR' })).toBe('Rs 0');
+  });
+
+  it('works for other currencies and exponents', () => {
+    expect(formatMoneyWhole({ minor: 350, currency: 'USD' })).toBe('$4');
+    expect(formatMoneyWhole({ minor: 1500, currency: 'JPY' })).toBe('JPY 1,500');
+    expect(roundToWholeMajor({ minor: 2500, currency: 'KWD' })).toStrictEqual({
+      minor: 3000,
+      currency: 'KWD',
+    });
+    expect(formatMoneyWhole({ minor: 2499, currency: 'KWD' })).toBe('KWD 2');
+  });
+
+  it('never drifts: the result is always a whole number of major units, within half a unit', () => {
+    assert(
+      property(integer({ min: -9_000_000_000_000, max: 9_000_000_000_000 }), (minor) => {
+        const rounded = roundToWholeMajor({ minor, currency: 'LKR' }).minor;
+        return rounded % 100 === 0 && Math.abs(rounded - minor) <= 50;
+      }),
+    );
   });
 });

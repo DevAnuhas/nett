@@ -167,6 +167,27 @@ export function formatMoney(m: Money, opts: FormatOptions = {}): string {
   return sign === 'always' ? `+${body}` : body;
 }
 
+/**
+ * Rounds to whole major units (Rs 146,492.99 -> Rs 146,493.00), half away from zero. Display only:
+ * never store or compute with the result. Integer maths on minor units: no floats, no division.
+ */
+export function roundToWholeMajor(m: Money): Money {
+  const unit = 10 ** exponent(m.currency);
+  const abs = Math.abs(assertSafe(m.minor));
+  const rest = abs % unit;
+  const rounded = abs - rest + (rest * 2 >= unit ? unit : 0);
+  return { minor: m.minor < 0 && rounded !== 0 ? -rounded : rounded, currency: m.currency };
+}
+
+/** 'Rs 146,493', '−Rs 12,401', '$4': whole major units, rounded half away from zero. Display only. */
+export function formatMoneyWhole(m: Money): string {
+  const rounded = roundToWholeMajor(m);
+  const plain = formatPlain(rounded.minor, m.currency);
+  const dot = plain.indexOf('.');
+  const body = `${currencyPrefix(m.currency)}${dot === -1 ? plain : plain.slice(0, dot)}`;
+  return rounded.minor < 0 ? `${MINUS}${body}` : body;
+}
+
 /** numerator / denominator rounded half to even (banker's rounding). Denominator must be positive. */
 export function roundHalfEven(numerator: bigint, denominator: bigint): bigint {
   if (denominator <= 0n) throw new MoneyError('denominator must be positive');
