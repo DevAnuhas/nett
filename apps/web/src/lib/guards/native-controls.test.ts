@@ -29,8 +29,66 @@ describe('findNativeControls', () => {
     expect(controlsIn(source)).toStrictEqual([1, 2, 3, 4, 5, 6]);
   });
 
-  it('finds the retired Radix Select import', () => {
-    expect(controlsIn("import { Select } from '@/components/ui/select';")).toStrictEqual([1]);
+  it('finds an element whose attributes the formatter wrapped onto the next lines', () => {
+    const source = [
+      '<select',
+      '  name="zone"',
+      '  value={zone}',
+      '>',
+      '  {zones.map((z) => (',
+      '    <option',
+      '      key={z}',
+      '      value={z}',
+      '    >',
+      '      {z}',
+      '    </option>',
+      '  ))}',
+      '</select>',
+      '<progress',
+      '  value={1}',
+      '/>',
+      '<input',
+      '  type="date"',
+      '/>',
+    ].join('\n');
+    expect(controlsIn(source)).toStrictEqual([1, 6, 14, 18]);
+  });
+
+  it('finds a native type chosen inside an expression, or with spaces around the =', () => {
+    const source = [
+      "<input type={isDate ? 'date' : 'text'} />",
+      '<Input type = "checkbox" />',
+      '<input',
+      '  type={',
+      "    wantsTime ? 'time' : 'text'",
+      '  }',
+      '/>',
+    ].join('\n');
+    expect(controlsIn(source)).toStrictEqual([1, 2, 4]);
+  });
+
+  it('finds the retired Radix Select import, however it is imported', () => {
+    const source = [
+      "import { Select } from '@/components/ui/select';",
+      "import { Select as SelectPrimitive } from 'radix-ui';",
+      'import {',
+      '  Popover,',
+      '  Select,',
+      "} from 'radix-ui';",
+      "import * as SelectPrimitive from '@radix-ui/react-select';",
+      "import { Popover as PopoverPrimitive } from 'radix-ui';",
+    ].join('\n');
+    expect(controlsIn(source)).toStrictEqual([1, 2, 3, 7]);
+  });
+
+  it('does not take a /* inside a string for a comment that hides what follows', () => {
+    const source = [
+      '<input type="file" accept="image/*,application/pdf" className="sr-only" />',
+      '<select name="zone">',
+      '/** A later doc comment. */',
+      'const pattern = \'//not a comment\'; <input type="date" />',
+    ].join('\n');
+    expect(controlsIn(source)).toStrictEqual([2, 4]);
   });
 
   it("allows nett's own components and the inputs nett styles (text, number, search, file, hidden)", () => {
