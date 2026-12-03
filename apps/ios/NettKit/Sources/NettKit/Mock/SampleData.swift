@@ -144,7 +144,7 @@ public enum SampleData {
         balanceKnown: false)),
     AccountSummary(
       id: Ids.comBankCredit, kind: .creditCard, name: "ComBank credit", currency: currency, bankCode: "combank",
-      numberMasked: "8000000001", isSpendable: true, balances: [lkr(-4_567_800)],
+      numberMasked: "8000000001", isSpendable: false, balances: [lkr(-4_567_800)],
       verification: AccountVerification(
         verifiedAsOf: date(daysAgo: 13), verifiedBalance: lkr(-3_200_000), pendingCount: 0,
         estimatedSince: date(daysAgo: 12), balanceKnown: true)),

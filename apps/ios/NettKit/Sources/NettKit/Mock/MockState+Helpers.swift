@@ -92,6 +92,26 @@ extension MockState {
     return total < 0 ? parts.map { -$0 } : parts
   }
 
+  /// What the server allows: `SPENDABLE_KINDS` (accounts.ts; credit cards never count toward Safe to
+  /// spend), `MUST_BE_SETTLED` (archiving), and the place name limit.
+  static let spendableKinds: Set<AccountKind> = [.bank, .cash, .wallet]
+  static let mustBeSettled: Set<AccountKind> = [.bank, .creditCard, .cash, .wallet, .investment, .person]
+  static let maxPlaceName = 80
+  static let notSpendable = "Only bank accounts, cash and wallets count toward Safe to spend."
+
+  /// A person's balance moves by a ledger line on them (+ they owe me).
+  mutating func adjustPerson(_ personId: String, by minor: Int64, currency: String, on date: String? = nil) {
+    guard let index = people.firstIndex(where: { $0.personId == personId }) else { return }
+    var balances = people[index].balances
+    if let money = balances.firstIndex(where: { $0.currency == currency }) {
+      balances[money].minor += minor
+    } else {
+      balances.append(Money(minor: minor, currency: currency))
+    }
+    people[index].balances = balances.filter { $0.minor != 0 }
+    if let date { people[index].lastActivity = date }
+  }
+
   mutating func adjustBalance(_ accountId: String, by minor: Int64, currency: String) {
     guard let index = accounts.firstIndex(where: { $0.id == accountId }) else { return }
     if let money = accounts[index].balances.firstIndex(where: { $0.currency == currency }) {
@@ -263,6 +283,10 @@ extension MockState {
     transactions[index].voidReason = reason
     let place = transactions[index].lines[0]
     adjustBalance(place.accountId, by: -place.amount.minor, currency: place.amount.currency)
+    // What a person owed or was owed on it goes back too.
+    for line in transactions[index].lines where line.accountKind == .person {
+      adjustPerson(line.accountId, by: -line.amount.minor, currency: line.amount.currency)
+    }
     let id = transactions[index].id
     resolve(questions.filter { $0.card.transaction?.id == id }.map(\.card.id))
     refreshPendingCounts()

@@ -61,7 +61,10 @@ extension MockState {
     let moneyKinds: Set<AccountKind> = [.bank, .creditCard, .cash, .wallet, .investment]
     let allowed = moneyKinds.union([.person, .income, .expense])
     guard allowed.contains(input.kind) else { throw .invalidInput("You can't add a \(input.kind.rawValue) place.") }
-    let name = try Self.label(input.name, what: "Name", max: 60)
+    let name = try Self.label(input.name, what: "Name", max: Self.maxPlaceName)
+    if input.isSpendable == true, !Self.spendableKinds.contains(input.kind) {
+      throw .invalidInput(Self.notSpendable)
+    }
     if moneyKinds.contains(input.kind) {
       guard let currency = input.currency, currency.count == 3, currency.allSatisfy({ $0.isUppercase && $0.isASCII })
       else { throw .invalidInput("Choose the account's currency (for example LKR).") }
@@ -84,7 +87,7 @@ extension MockState {
     let statementBacked = input.kind == .bank || input.kind == .creditCard
     let account = AccountSummary(
       id: id, kind: input.kind, name: name, currency: input.currency, bankCode: input.bankCode,
-      numberMasked: input.numberMasked, isSpendable: input.isSpendable ?? (moneyKinds.contains(input.kind) && input.kind != .investment),
+      numberMasked: input.numberMasked, isSpendable: input.isSpendable ?? Self.spendableKinds.contains(input.kind),
       icon: input.icon, balances: input.currency.map { [Money(minor: input.startingBalanceMinor ?? 0, currency: $0)] } ?? [],
       verification: statementBacked
         ? AccountVerification(
@@ -101,15 +104,13 @@ extension MockState {
   mutating func updateAccount(id: String, _ input: UpdateAccountInput) throws(APIError) -> AccountSummary {
     guard let index = accounts.firstIndex(where: { $0.id == id }) else { throw .notFound("No account \(id).") }
     let kind = accounts[index].kind
-    if let name = input.name { accounts[index].name = try Self.label(name, what: "Name", max: 60) }
+    if let name = input.name { accounts[index].name = try Self.label(name, what: "Name", max: Self.maxPlaceName) }
     if let bankCode = input.bankCode {
       try Self.checkInstitution(bankCode, for: kind)
       accounts[index].bankCode = bankCode
     }
     if let spendable = input.isSpendable {
-      guard !spendable || [.bank, .creditCard, .cash, .wallet].contains(kind) else {
-        throw .invalidInput("Only bank, card, cash and wallet places can be spendable.")
-      }
+      guard !spendable || Self.spendableKinds.contains(kind) else { throw .invalidInput(Self.notSpendable) }
       accounts[index].isSpendable = spendable
     }
     if let icon = input.icon { accounts[index].icon = icon }
@@ -119,10 +120,33 @@ extension MockState {
   }
 
   mutating func archiveAccount(id: String) throws(APIError) {
+    if !accounts.contains(where: { $0.id == id }), let person = people.first(where: { $0.personId == id }) {
+      // A sample person (people are places on the server): settled before archiving, then hidden.
+      let open = person.balances.filter { $0.minor != 0 }
+      guard open.isEmpty else {
+        let amounts = open.map { MoneyFormatter.format($0) }.joined(separator: " and ")
+        throw .invalidInput("\(person.name) still has a balance of \(amounts). Settle up first.")
+      }
+      people.removeAll { $0.personId == id }
+      record("archive_account", target: "account", id: id)
+      return
+    }
     guard let index = accounts.firstIndex(where: { $0.id == id }) else { throw .notFound("No account \(id).") }
     if accounts[index].archived { return }
     if accounts[index].systemRole != nil {
       throw .invalidInput("\(accounts[index].name) is built in and can't be archived.")
+    }
+    // The server's MUST_BE_SETTLED: money places and people archive only at zero everywhere.
+    let kind = accounts[index].kind
+    if Self.mustBeSettled.contains(kind) {
+      let balances = kind == .person
+        ? people.first { $0.personId == id }?.balances ?? [] : accounts[index].balances
+      let open = balances.filter { $0.minor != 0 }
+      if !open.isEmpty {
+        let amounts = open.map { MoneyFormatter.format($0) }.joined(separator: " and ")
+        let fix = kind == .person ? "Settle up first." : "Move the money out or record the real balance first."
+        throw .invalidInput("\(accounts[index].name) still has a balance of \(amounts). \(fix)")
+      }
     }
     accounts[index].archived = true
     accounts[index].isSpendable = false
@@ -207,6 +231,9 @@ extension MockState {
     }
     insert(detail)
     adjustBalance(place.id, by: signed, currency: input.amount.currency)
+    for line in counterpart where line.accountKind == .person {
+      adjustPerson(line.accountId, by: line.amount.minor, currency: line.amount.currency, on: date)
+    }
     refreshPendingCounts()
     record("add_transaction", target: "transaction", id: id)
     return detail
@@ -254,6 +281,10 @@ extension MockState {
     let reason = try Self.label(reason, what: "Reason", max: 200)
     guard let index = transactions.firstIndex(where: { $0.id == id }) else { throw .notFound("No transaction \(id).") }
     guard transactions[index].state != .void else { throw .conflict("That transaction is already void.") }
+    let confirmed = transactions[index].lines.contains { $0.clearState == .cleared || $0.clearState == .opening }
+    guard !confirmed, transactions[index].source != .statement else {
+      throw .conflict("a transaction the bank statement confirms cannot be voided")
+    }
     void(index, reason: reason)
     record("void_transaction", target: "transaction", id: id)
   }
@@ -273,14 +304,15 @@ extension MockState {
         throw .invalidInput("This question has no option \(optionId).")
       }
       if case .classify(let classification) = option.action {
-        (rule, autoResolved) = try classifyAnswer(question, classification, saveAsRule: saveAsRule == true && option.rulable)
+        // The server saves the rule unless told not to (`saveAsRule !== false`).
+        (rule, autoResolved) = try classifyAnswer(question, classification, saveAsRule: saveAsRule != false && option.rulable)
       } else {
         try apply(option.action, to: question, countedMinor: counted)
       }
     case .custom(let custom, let saveAsRule):
       switch custom {
       case .classify(let classification):
-        (rule, autoResolved) = try classifyAnswer(question, classification, saveAsRule: saveAsRule == true)
+        (rule, autoResolved) = try classifyAnswer(question, classification, saveAsRule: saveAsRule != false)
       case .assetSale:
         try apply(.assetSale, to: question, countedMinor: nil)
       case .void(let reason):
@@ -548,16 +580,7 @@ extension MockState {
       evidence: [EvidenceView(id: nextId("71"), role: .manual, note: input.note, createdAt: now)], note: input.note)
     insert(detail)
     adjustBalance(place.id, by: signed, currency: input.amount.currency)
-    if let index = people.firstIndex(where: { $0.personId == person.id }) {
-      var balances = people[index].balances
-      if let money = balances.firstIndex(where: { $0.currency == input.amount.currency }) {
-        balances[money].minor -= signed
-      } else {
-        balances.append(Money(minor: -signed, currency: input.amount.currency))
-      }
-      people[index].balances = balances.filter { $0.minor != 0 }
-      people[index].lastActivity = date
-    }
+    adjustPerson(person.id, by: -signed, currency: input.amount.currency, on: date)
     refreshPendingCounts()
     record("settle_person", target: "transaction", id: id)
     return detail

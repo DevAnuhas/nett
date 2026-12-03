@@ -9,6 +9,8 @@ extension MockState {
       guard savings.value >= 0, savings.mode != .percent || savings.value <= 10_000 else {
         throw .invalidInput("Savings must be zero or more (a percentage at most 100%).")
       }
+      // The server's validate.ts: a fixed amount must be more than 0 (stop saving with mode none).
+      guard savings.mode != .fixed || savings.value > 0 else { throw .invalidInput("value: must be more than 0") }
       for id in [savings.fromAccountId, savings.toAccountId].compactMap(\.self) { _ = try moneyPlace(id) }
       plan.savings = PlanView.Savings(
         mode: savings.mode, value: savings.value, fromAccountId: savings.fromAccountId, toAccountId: savings.toAccountId)
