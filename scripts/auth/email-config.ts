@@ -156,29 +156,74 @@ export function emailConfigPatch(
   };
 }
 
+/** The SMTP senders docs/email.md describes. Each fixes its own host, port and user. */
+export type SmtpProvider = 'resend' | 'zoho' | 'gmail';
+
+/** Zoho Mail's SMTP host per data centre: use the one your Zoho account lives in. */
+export const ZOHO_SMTP_HOSTS = [
+  'smtp.zoho.com',
+  'smtp.zoho.eu',
+  'smtp.zoho.in',
+  'smtp.zoho.com.au',
+  'smtp.zoho.jp',
+] as const;
+
 export interface SmtpInput {
-  apiKey: string;
+  provider: SmtpProvider;
+  /** Resend: the API key (re_…). Zoho or Gmail: the mailbox's app password, never its real password. */
+  secret: string;
   senderEmail: string;
   senderName: string;
   emailsPerHour: number;
+  /** Zoho only: the data centre's SMTP host (default smtp.zoho.com). */
+  host?: string;
 }
 
-/** Custom SMTP through Resend (docs/email.md). Prepared, not switched on. */
-export function smtpConfigPatch(input: SmtpInput): AuthConfigPatch {
-  if (!input.apiKey.startsWith('re_')) {
-    throw new Error('RESEND_API_KEY does not look like a Resend key (re_…)');
+function smtpServer(input: SmtpInput): { host: string; user: string; pass: string } {
+  switch (input.provider) {
+    case 'resend': {
+      if (!input.secret.startsWith('re_')) {
+        throw new Error('RESEND_API_KEY does not look like a Resend key (re_…)');
+      }
+      return { host: 'smtp.resend.com', user: 'resend', pass: input.secret };
+    }
+    case 'zoho': {
+      const host = input.host ?? 'smtp.zoho.com';
+      if (!(ZOHO_SMTP_HOSTS as readonly string[]).includes(host)) {
+        throw new Error(`NETT_SMTP_HOST must be one of ${ZOHO_SMTP_HOSTS.join(', ')}`);
+      }
+      if (input.secret.trim().length < 12) {
+        throw new Error('NETT_SMTP_APP_PASSWORD must be a Zoho app password');
+      }
+      return { host, user: input.senderEmail, pass: input.secret.trim() };
+    }
+    case 'gmail': {
+      const pass = input.secret.replaceAll(' ', '');
+      if (!/^[a-z]{16}$/iu.test(pass)) {
+        throw new Error('NETT_SMTP_APP_PASSWORD must be a 16-letter Google app password');
+      }
+      return { host: 'smtp.gmail.com', user: input.senderEmail, pass };
+    }
+    default: {
+      throw new Error('unknown SMTP provider');
+    }
   }
+}
+
+/** Custom SMTP (docs/email.md): Resend, Zoho Mail or Gmail over TLS on 465. Prepared, not switched on. */
+export function smtpConfigPatch(input: SmtpInput): AuthConfigPatch {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(input.senderEmail)) {
-    throw new Error('NETT_SMTP_SENDER must be an email address on your sending domain');
+    throw new Error('NETT_SMTP_SENDER must be the email address mail is sent from');
   }
   if (!Number.isSafeInteger(input.emailsPerHour) || input.emailsPerHour < 1) {
     throw new Error('NETT_SMTP_EMAILS_PER_HOUR must be a positive whole number');
   }
+  const server = smtpServer(input);
   return {
-    smtp_host: 'smtp.resend.com',
+    smtp_host: server.host,
     smtp_port: '465',
-    smtp_user: 'resend',
-    smtp_pass: input.apiKey,
+    smtp_user: server.user,
+    smtp_pass: server.pass,
     smtp_admin_email: input.senderEmail,
     smtp_sender_name: input.senderName,
     rate_limit_email_sent: input.emailsPerHour,
