@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moveActive } from './active';
 
-describe('moveActive (arrow keys in the picker search)', () => {
+describe('moveActive (arrow keys in a choice list)', () => {
   it('moves down and up one row, stopping at the ends', () => {
     expect(moveActive(0, 'ArrowDown', 5)).toBe(1);
     expect(moveActive(4, 'ArrowDown', 5)).toBe(4);

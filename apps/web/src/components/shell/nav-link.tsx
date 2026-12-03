@@ -20,7 +20,7 @@ export function NavLink({ item, variant, active, children }: NavLinkProps) {
         href={item.href}
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-md text-xs transition-colors duration-[var(--nett-dur-fast)]',
+          'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-md text-xs transition-colors duration-[var(--nett-dur-fast)] active:bg-muted',
           active ? 'font-semibold text-foreground' : 'font-medium text-subtle hover:text-foreground',
         )}
       >
@@ -38,7 +38,7 @@ export function NavLink({ item, variant, active, children }: NavLinkProps) {
       href={item.href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex min-h-10 items-center gap-3 rounded-md px-3 text-base transition-colors duration-[var(--nett-dur-fast)]',
+        'relative flex min-h-10 items-center gap-3 rounded-md px-3 text-base transition-colors duration-[var(--nett-dur-fast)] active:bg-muted',
         active
           ? 'bg-card font-medium text-foreground shadow-sm'
           : 'text-muted-foreground hover:bg-muted hover:text-foreground',
