@@ -8,17 +8,21 @@
  *   3. device token lookup (sha256)              -> 401 (unknown and revoked look identical)
  *   4. rate limit: an atomic per-device, per-minute counter, bumped before the call
  *                                                -> 429 (audited once per window)
- *   5. inside audited('ingest.sms'), so every call is audited against a real device, never with the text:
+ *   5. the Shortcut's test alert (docs/shortcut.md) -> 202 test: audited as ingest.test, nothing
+ *      stored; the token lookup already marked the device as heard from.
+ *   6. inside audited('ingest.sms'), so every call is audited against a real device, never with the text:
  *      a. OTP -> 202 dropped. The text never reaches the use-case or the database.
  *      b. received_at within [now - 7 days, now + 10 min]  -> 400
  *      c. ingest.ingestSms; the response says only accepted/duplicate/dropped.
  */
 import { isOtp } from '@nett/core/parsers/index.ts';
+import { isShortcutTestAlert } from '@nett/core/parsers/shortcut.ts';
 import type { IngestSmsInput, IngestSmsResult } from '../contracts.ts';
 import { audit, audited, one, withUser } from '../db.ts';
 import type { Actor, Ctx, Sql } from '../db.ts';
 import { NettError } from '../errors.ts';
 import type { NettErrorCode } from '../errors.ts';
+import { parserBySender } from '../engine/parsers.ts';
 import { ingestSms as defaultIngestSms } from '../ingest.ts';
 import { resolveDeviceToken } from '../system.ts';
 import { BodyTooLargeError, isJsonContentType, json, parseJsonBytes, readBodyLimited } from './http.ts';
@@ -65,14 +69,29 @@ export function parseIngestBody(value: unknown): IngestBody | string {
   if (text.length > INGEST_LIMITS.maxTextChars) {
     return `text must be at most ${INGEST_LIMITS.maxTextChars} characters`;
   }
-  if (typeof sender !== 'string' || sender.trim() === '') return 'sender is required';
-  if (sender.trim().length > INGEST_LIMITS.maxSenderChars) {
-    return `sender must be at most ${INGEST_LIMITS.maxSenderChars} characters`;
-  }
+  if (sender !== undefined && sender !== null && typeof sender !== 'string') return 'sender must be text';
   if (typeof receivedAt !== 'string' || !INSTANT.test(receivedAt) || Number.isNaN(Date.parse(receivedAt))) {
     return 'received_at must be an ISO 8601 date-time with offset';
   }
-  return { text, sender: sender.trim(), receivedAt };
+  return { text, sender: usableSender(sender), receivedAt };
+}
+
+/**
+ * The sender as ingest uses it. A Message automation may pass none, or a contact's name or number
+ * instead of the bank's sender id; anything longer than a sender id can be is a name and counts
+ * as unknown (''). An unknown sender's text is stored only when it parses as an alert of a bank
+ * the user has (ingest.ts, D-047).
+ */
+export function usableSender(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const sender = value.trim();
+  return sender.length > INGEST_LIMITS.maxSenderChars ? '' : sender;
+}
+
+/** What the audit records as the sender: a bank sender id, never a contact's name or number. */
+export function auditSender(sender: string): string {
+  if (sender === '') return 'none';
+  return parserBySender(sender) === null ? 'other' : sender;
 }
 
 /** received_at sanity: not older than 7 days, not more than 10 minutes in the future. */
@@ -176,7 +195,7 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
       id: device.deviceId,
       label: device.deviceName,
     };
-    const detail = { sender: body.sender, via: 'shortcut' };
+    const detail = { sender: auditSender(body.sender), via: 'shortcut' };
 
     const calls = await countCall(deps.sql, actor, device.deviceId, now);
     if (calls > INGEST_LIMITS.perDevicePerMinute) {
@@ -189,6 +208,11 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
         });
       }
       return json({ error: 'rate_limited' }, 429, { 'retry-after': '60' });
+    }
+
+    if (isShortcutTestAlert(body.text)) {
+      await audit(deps.sql, actor, { action: 'ingest.test', outcome: 'ok', detail: { via: 'shortcut' } });
+      return json({ status: 'test' }, 202);
     }
 
     try {

@@ -30,14 +30,16 @@ async function setStatus(
   await ctx.tx`update nett.originals set status = ${status}, parse = ${ctx.tx.json(jsonValue(parse))} where id = ${id}`;
 }
 
+/** Whether the user has a live statement place (bank account or card) at this bank. */
+export function hasStatementPlace(places: Places, bankCode: string): boolean {
+  return places.list.some((p) => STATEMENT_KINDS.has(p.kind) && !p.archived && p.bankCode === bankCode);
+}
+
 /** The bank's plug-in, but only when the user has a (live) statement place at that bank (§5.1 step 3). */
 export function allowedParser(sender: string, places: Places): BankParser | null {
   const parser = parserBySender(sender);
   if (!parser) return null;
-  const hasPlace = places.list.some(
-    (p) => STATEMENT_KINDS.has(p.kind) && !p.archived && p.bankCode === parser.bankCode,
-  );
-  return hasPlace ? parser : null;
+  return hasStatementPlace(places, parser.bankCode) ? parser : null;
 }
 
 /** Parses with the plug-in; plug-ins are total, but a throw is still treated as unrecognised. */
