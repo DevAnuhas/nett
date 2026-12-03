@@ -14,9 +14,9 @@ export interface TestCheckCopy {
 }
 
 const QUIET_TIPS = [
-  'The automation is set to Run Immediately.',
-  'The sender pattern covers the bank that sent the SMS.',
-  'The Authorization header is Bearer, one space, then the whole token.',
+  'The Message automation runs nett and is set to Run Immediately.',
+  'You pasted the whole token when Shortcuts asked for it.',
+  'The message was a bank alert: the shortcut sends nothing else, by design.',
 ] as const;
 
 export function testCheckCopy(state: TestCheck, deviceName: string, timeZone: string): TestCheckCopy {
@@ -25,9 +25,8 @@ export function testCheckCopy(state: TestCheck, deviceName: string, timeZone: st
     return {
       ...none,
       title: '',
-      detail:
-        'Tap Listen, then get your bank to send an SMS: move Rs 10 between your own accounts, or pay for something small by card.',
-      action: 'Listen for a test SMS',
+      detail: 'Tap Send a test below, or listen and wait for your next bank alert.',
+      action: 'Listen for an alert',
     };
   }
   if (state.kind === 'listening') {
@@ -43,14 +42,14 @@ export function testCheckCopy(state: TestCheck, deviceName: string, timeZone: st
       ...none,
       glyph: 'verified',
       title: `Heard from ${deviceName} at ${formatTime(state.at, timeZone)}`,
-      detail: 'The Shortcut works. Bank SMS now reach nett within seconds of arriving.',
+      detail: 'The shortcut works. Bank alerts now reach nett within seconds of arriving.',
     };
   }
   if (state.kind === 'quiet') {
     return {
       ...none,
       title: `Nothing from ${deviceName} yet`,
-      detail: 'That is fine if no SMS has arrived. If one has, check:',
+      detail: 'That is fine if no bank alert has arrived. If one has, check:',
       tips: QUIET_TIPS,
       action: 'Listen again',
     };
@@ -59,7 +58,7 @@ export function testCheckCopy(state: TestCheck, deviceName: string, timeZone: st
     ...none,
     glyph: 'mismatch',
     title: 'nett could not check just now',
-    detail: 'Your connection may have dropped. Nothing is lost: the Shortcut keeps sending either way.',
+    detail: 'Your connection may have dropped. Nothing is lost: the shortcut keeps sending either way.',
     action: 'Listen again',
   };
 }

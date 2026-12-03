@@ -17,9 +17,10 @@ function errorParts(error: unknown): { name: string | undefined; code: string | 
 
 /**
  * Passkey sign-in. Offers passkeys in the email field's autofill (conditional mediation) where
- * the browser supports it, and a button for the browser's passkey sheet everywhere else.
+ * the browser supports it, and a button for the browser's passkey sheet everywhere else. `codes`:
+ * whether the sign-in email carries a code (D-046), for the words of a failure.
  */
-export function usePasskeySignIn(next: string) {
+export function usePasskeySignIn(next: string, codes: boolean) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +34,9 @@ export function usePasskeySignIn(next: string) {
         return;
       }
       const { name, code } = errorParts(failure);
-      setError(passkeyFailure(name, code));
+      setError(passkeyFailure(name, code, codes));
     },
-    [next, router],
+    [next, router, codes],
   );
 
   useEffect(() => {

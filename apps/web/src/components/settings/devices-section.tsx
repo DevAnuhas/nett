@@ -31,7 +31,7 @@ export function DevicesSection({ devices, today, timeZone, demo }: DevicesSectio
           href="/settings/shortcut"
           className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          Shortcut setup
+          Connect your iPhone
         </Link>
       </SectionHeader>
       <p className="-mt-2 text-sm text-muted-foreground">
