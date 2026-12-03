@@ -21,23 +21,23 @@ proceed, it implements the recommendation and marks it **proposed** there.
 
 ## 1. Identifiers
 
-| What                        | Value                                                                  |
-| --------------------------- | ---------------------------------------------------------------------- |
-| Team                        | Arno & Co. LLC, `DEVELOPMENT_TEAM = FMS4W53T57`                        |
-| App bundle id               | `com.arnoandco.nett`                                                   |
-| Widget extension            | `com.arnoandco.nett.widgets`                                           |
-| Share extension             | `com.arnoandco.nett.share`                                             |
-| App Group                   | `group.com.arnoandco.nett`                                             |
-| Keychain access group       | `$(AppIdentifierPrefix)com.arnoandco.nett.shared` (= `FMS4W53T57.com.arnoandco.nett.shared`) |
-| URL scheme                  | `nett` (`nett://auth/callback`, `nett://open/...`)                     |
-| Associated domains          | `webcredentials:nett-ledger.vercel.app`, `applinks:nett-ledger.vercel.app` |
-| Push                        | `aps-environment = development` in the file (Xcode export switches it to production for TestFlight) |
-| Deployment target           | iOS 26.0 (Liquid Glass APIs; built with the iOS 27.2 SDK, Xcode 27.2)  |
-| Swift                       | Swift 6 language mode, strict concurrency, zero warnings               |
-| Display name                | `nett`                                                                 |
-| Supabase project            | `https://qvyiwmqswyertmqhqugc.supabase.co`                             |
-| App API base                | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app`            |
-| Ingest                      | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest` (existing, §8.2 of the main doc) |
+| What                  | Value                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| Team                  | Arno & Co. LLC, `DEVELOPMENT_TEAM = FMS4W53T57`                                                     |
+| App bundle id         | `com.arnoandco.nett`                                                                                |
+| Widget extension      | `com.arnoandco.nett.widgets`                                                                        |
+| Share extension       | `com.arnoandco.nett.share`                                                                          |
+| App Group             | `group.com.arnoandco.nett`                                                                          |
+| Keychain access group | `$(AppIdentifierPrefix)com.arnoandco.nett.shared` (= `FMS4W53T57.com.arnoandco.nett.shared`)        |
+| URL scheme            | `nett` (`nett://auth/callback`, `nett://open/...`)                                                  |
+| Associated domains    | `webcredentials:nett-ledger.vercel.app`, `applinks:nett-ledger.vercel.app`                          |
+| Push                  | `aps-environment = development` in the file (Xcode export switches it to production for TestFlight) |
+| Deployment target     | iOS 26.0 (Liquid Glass APIs; built with the iOS 27.2 SDK, Xcode 27.2)                               |
+| Swift                 | Swift 6 language mode, strict concurrency, zero warnings                                            |
+| Display name          | `nett`                                                                                              |
+| Supabase project      | `https://qvyiwmqswyertmqhqugc.supabase.co`                                                          |
+| App API base          | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app`                                         |
+| Ingest                | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest` (existing, §8.2 of the main doc)     |
 
 Configuration lives in `apps/ios/Config/*.xcconfig` and reaches code through `Info.plist` keys
 `NettSupabaseURL`, `NettSupabasePublishableKey` (public by design: it is in the web bundle),
@@ -89,20 +89,21 @@ after the foundation lands, `NettKit/Package.swift`, and the merge.
 
 ## 3. Sign-in and sessions
 
-All auth talks to Supabase Auth (GoTrue) directly over HTTPS with `apikey: <publishable key>`;
-there is no supabase-swift dependency. Endpoints (`<SUPABASE>/auth/v1`):
+All auth talks to Supabase Auth (GoTrue) directly over HTTPS with `apikey: <publishable key>`,
+`Content-Type: application/json;charset=UTF-8` and `X-Supabase-Api-Version: 2024-01-01` (as auth-js
+sends it; it makes error bodies carry a string `code`); there is no supabase-swift dependency. Endpoints (`<SUPABASE>/auth/v1`):
 
-| Purpose                    | Call                                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------- |
-| Passkey options            | `POST /passkeys/authentication/options` `{}` -> `{ challenge_id, options: PublicKeyCredentialRequestOptionsJSON }` |
-| Passkey verify             | `POST /passkeys/authentication/verify` `{ challenge_id, credential: AuthenticationResponseJSON }` -> session |
-| Add a passkey (signed in)  | `POST /passkeys/registration/options` `{}` (Bearer) -> `{ challenge_id, options: CreationOptionsJSON }`; `POST /passkeys/registration/verify` `{ challenge_id, credential: RegistrationResponseJSON }` |
-| List / rename / delete     | `GET /passkeys`, `PATCH /passkeys/:id { friendly_name }`, `DELETE /passkeys/:id` (Bearer)           |
-| Email link (PKCE)          | `POST /otp?redirect_to=nett://auth/callback` `{ email, create_user: true, code_challenge, code_challenge_method: "s256" }` |
-| Exchange code              | `POST /token?grant_type=pkce` `{ auth_code, code_verifier }` -> session                           |
-| Email link (token hash)    | `POST /otp?redirect_to=https://nett-ledger.vercel.app/auth/app/confirm` `{ email, create_user: true }`; then `POST /verify` `{ type: "magiclink", token_hash }` -> session |
-| Refresh                    | `POST /token?grant_type=refresh_token` `{ refresh_token }`                                        |
-| Sign out                   | `POST /logout?scope=local` (Bearer)                                                               |
+| Purpose                   | Call                                                                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Passkey options           | `POST /passkeys/authentication/options` `{}` -> `{ challenge_id, options: PublicKeyCredentialRequestOptionsJSON }`                                                                                     |
+| Passkey verify            | `POST /passkeys/authentication/verify` `{ challenge_id, credential: AuthenticationResponseJSON }` -> session                                                                                           |
+| Add a passkey (signed in) | `POST /passkeys/registration/options` `{}` (Bearer) -> `{ challenge_id, options: CreationOptionsJSON }`; `POST /passkeys/registration/verify` `{ challenge_id, credential: RegistrationResponseJSON }` |
+| List / rename / delete    | `GET /passkeys`, `PATCH /passkeys/:id { friendly_name }`, `DELETE /passkeys/:id` (Bearer)                                                                                                              |
+| Email link (PKCE)         | `POST /otp?redirect_to=nett://auth/callback` `{ email, create_user: true, code_challenge, code_challenge_method: "s256" }`                                                                             |
+| Exchange code             | `POST /token?grant_type=pkce` `{ auth_code, code_verifier }` -> session                                                                                                                                |
+| Email link (token hash)   | `POST /otp?redirect_to=https://nett-ledger.vercel.app/auth/app/confirm` `{ email, create_user: true }`; then `POST /verify` `{ type: "magiclink", token_hash }` -> session                             |
+| Refresh                   | `POST /token?grant_type=refresh_token` `{ refresh_token }`                                                                                                                                             |
+| Sign out                  | `POST /logout?scope=local` (Bearer)                                                                                                                                                                    |
 
 Credential JSON follows WebAuthn Level 3 `toJSON()` (what auth-js sends): base64url fields
 `id`, `rawId`, `response.{clientDataJSON, authenticatorData, signature, userHandle}` (assertion) or
@@ -187,49 +188,49 @@ The app handles both URL shapes whatever the mode. Email codes stay off, as on t
 
 Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
 
-| Method + path                          | Request                                            | Response                         | Server                                   | Audit                  |
-| -------------------------------------- | -------------------------------------------------- | -------------------------------- | ---------------------------------------- | ---------------------- |
-| `GET /v1/home`                         | `?queueLimit` (default 6, max 20)                  | `HomeView`                       | safe to spend, balances, review queue, cycle spending, profile | — |
-| `GET /v1/me`                           | —                                                  | `ProfileView` (+ `trackFrom?`)   | `access.getProfile`                      | —                      |
-| `PATCH /v1/me`                         | `ProfilePatch` (`pushThresholdMajor?`, `digestHour?`, `cashCheckWeekday?`, `displayName?`) | `ProfileView` | `access.updateProfile` | `app.update_profile` |
-| `GET /v1/accounts`                     | —                                                  | `AccountsView`                   | = MCP `get_balances`                     | —                      |
-| `POST /v1/accounts`                    | `CreateAccountInput`                               | `AccountSummary`                 | `accounts.createAccount`                 | `app.create_account`   |
-| `GET /v1/accounts/:id`                 | —                                                  | `AccountDetail`                  | balances + `listTransactions({accountId, limit: 20})` | — |
-| `GET /v1/institutions`                 | —                                                  | `{ institutions: InstitutionView[] }` | `INSTITUTIONS` + `institutionSupport` | —                     |
-| `GET /v1/transactions`                 | query = `TransactionFilter` (`state`/`kind` comma lists) | `Page<TransactionListItem>` | = MCP `list_transactions`                | —                      |
-| `GET /v1/transactions/:id`             | —                                                  | `TransactionDetail`              | `transactions.getTransaction`            | —                      |
-| `POST /v1/transactions`                | `AddTransactionInput` (source forced `manual`)     | `TransactionDetail`              | `entries.addTransaction`                 | `app.add_transaction`  |
-| `PATCH /v1/transactions/:id`           | `EditTransactionInput` minus `transactionId`       | `TransactionDetail`              | `entries.editTransaction`                | `app.edit_transaction` |
-| `GET /v1/questions`                    | `?limit` (default 50, max 200)                     | `ReviewQueue`                    | = MCP `get_review_queue`                 | —                      |
-| `POST /v1/questions/:id/answer`        | `QuestionAnswer` (`optionId` xor `custom`, `saveAsRule?`) | `AnswerQuestionResult`    | = MCP `resolve_question`                 | `app.resolve_question` |
-| `POST /v1/question-groups/answer`      | `AnswerGroupInput`                                 | `AnswerGroupResult`              | = MCP `resolve_group`                    | `app.resolve_group`    |
-| `GET /v1/rules`                        | —                                                  | `{ rules: RuleView[] }`          | `review.listRules`                       | —                      |
-| `POST /v1/rules/:id/undo`              | —                                                  | `UndoRuleResult`                 | = MCP `undo_rule`                        | `app.undo_rule`        |
-| `POST /v1/imports`                     | `{ fileName, mimeType?, contentBase64, accountId? }` | `ImportResult`                 | = MCP `import_statement` (via `web`)     | `app.import_statement` |
-| `GET /v1/imports/:id`                  | —                                                  | `ImportResult`                   | `imports.getImport`                      | —                      |
-| `POST /v1/receipts`                    | `{ fileName?, mimeType, contentBase64, transactionId?, accountId?, extracted? }` | `AttachReceiptResult` | `entries.attachReceipt` (via `web`) | `app.attach_receipt` |
-| `POST /v1/cash-counts`                 | `RecordCashCountInput`                             | `CashCountResult`                | = MCP `record_cash_count`                | `app.record_cash_count` |
-| `GET /v1/people`                       | —                                                  | `{ people: PersonBalance[] }`    | = MCP `get_people_balances`              | —                      |
-| `POST /v1/people/settle`               | `SettlePersonInput`                                | `TransactionDetail`              | = MCP `settle_person`                    | `app.settle_person`    |
-| `GET /v1/plan`                         | —                                                  | `PlanScreen`                     | `getPlan`, `getSafeToSpend`, `getGoals`, `getHoldings` | —          |
-| `POST /v1/plan`                        | `SetPlanInput`                                     | `PlanView`                       | = MCP `set_plan`                         | `app.set_plan`         |
-| `GET /v1/spending`                     | query = `SpendingQuery`                            | `SpendingReport`                 | = MCP `get_spending`                     | —                      |
-| `GET /v1/devices`                      | —                                                  | `{ devices: DeviceView[] }`      | `access.listDevices`                     | —                      |
-| `POST /v1/devices`                     | `{ name }` (1-60 chars)                            | `CreatedDevice`                  | `access.createDevice`                    | `app.create_device`    |
-| `DELETE /v1/devices/:id`               | —                                                  | `204`                            | `access.revokeDevice`                    | `app.revoke_device`    |
-| `POST /v1/push-tokens`                 | `PushTokenInput`                                   | `204`                            | new: `nett.apns_tokens` upsert           | `app.register_push`    |
-| `GET /v1/imports`                      | `?limit` (default 20, max 100)                     | `ImportStatusView`               | = MCP `get_import_status`                | —                      |
-| `GET /v1/agents`                       | —                                                  | `{ tokens: AgentTokenView[], grants: OAuthGrantView[] }` | `listAgentTokens`, `listOAuthGrants` | — |
-| `POST /v1/agent-tokens`                | `{ name, scope, expiresInDays? }`                  | `CreatedSecret<AgentTokenView>`  | `access.createAgentToken`                | `app.create_agent_token` |
-| `DELETE /v1/agent-tokens/:id`          | —                                                  | `204`                            | `access.revokeAgentToken`                | `app.revoke_agent_token` |
-| `DELETE /v1/oauth-grants/:id`          | —                                                  | `204`                            | `access.revokeOAuthGrant`                | `app.revoke_grant`     |
-| `GET /v1/audit`                        | `?limit&before=<audit id>`                         | `{ entries: AuditEntryView[] }`  | `access.listAudit`                       | —                      |
-| `PATCH /v1/accounts/:id`               | `Partial<{ name, icon, isSpendable, numberMasked, bankCode }>` | `AccountSummary`     | `accounts.updateAccount`                 | `app.update_account`   |
-| `POST /v1/accounts/:id/archive`        | —                                                  | `204`                            | `accounts.archiveAccount`                | `app.archive_account`  |
-| `POST /v1/accounts/:id/aliases`        | `{ kind, value }`                                  | `204`                            | `accounts.addAlias`                      | `app.add_alias`        |
-| `POST /v1/transactions/:id/void`       | `{ reason }`                                       | `204`                            | `entries.voidTransaction` (if implemented) | `app.void_transaction` |
-| `POST /v1/questions/:id/dismiss`       | —                                                  | `204`                            | `review.dismissQuestion` (if implemented) | `app.dismiss_question` |
-| `DELETE /v1/push-tokens/:token`        | —                                                  | `204`                            | delete own row                           | `app.unregister_push`  |
+| Method + path                     | Request                                                                                    | Response                                                 | Server                                                         | Audit                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ |
+| `GET /v1/home`                    | `?queueLimit` (default 6, max 20)                                                          | `HomeView`                                               | safe to spend, balances, review queue, cycle spending, profile | —                        |
+| `GET /v1/me`                      | —                                                                                          | `ProfileView` (+ `trackFrom?`)                           | `access.getProfile`                                            | —                        |
+| `PATCH /v1/me`                    | `ProfilePatch` (`pushThresholdMajor?`, `digestHour?`, `cashCheckWeekday?`, `displayName?`) | `ProfileView`                                            | `access.updateProfile`                                         | `app.update_profile`     |
+| `GET /v1/accounts`                | —                                                                                          | `AccountsView`                                           | = MCP `get_balances`                                           | —                        |
+| `POST /v1/accounts`               | `CreateAccountInput`                                                                       | `AccountSummary`                                         | `accounts.createAccount`                                       | `app.create_account`     |
+| `GET /v1/accounts/:id`            | —                                                                                          | `AccountDetail`                                          | balances + `listTransactions({accountId, limit: 20})`          | —                        |
+| `GET /v1/institutions`            | —                                                                                          | `{ institutions: InstitutionView[] }`                    | `INSTITUTIONS` + `institutionSupport`                          | —                        |
+| `GET /v1/transactions`            | query = `TransactionFilter` (`state`/`kind` comma lists)                                   | `Page<TransactionListItem>`                              | = MCP `list_transactions`                                      | —                        |
+| `GET /v1/transactions/:id`        | —                                                                                          | `TransactionDetail`                                      | `transactions.getTransaction`                                  | —                        |
+| `POST /v1/transactions`           | `AddTransactionInput` (source forced `manual`)                                             | `TransactionDetail`                                      | `entries.addTransaction`                                       | `app.add_transaction`    |
+| `PATCH /v1/transactions/:id`      | `EditTransactionInput` minus `transactionId`                                               | `TransactionDetail`                                      | `entries.editTransaction`                                      | `app.edit_transaction`   |
+| `GET /v1/questions`               | `?limit` (default 50, max 200)                                                             | `ReviewQueue`                                            | = MCP `get_review_queue`                                       | —                        |
+| `POST /v1/questions/:id/answer`   | `QuestionAnswer` (`optionId` xor `custom`, `saveAsRule?`)                                  | `AnswerQuestionResult`                                   | = MCP `resolve_question`                                       | `app.resolve_question`   |
+| `POST /v1/question-groups/answer` | `AnswerGroupInput`                                                                         | `AnswerGroupResult`                                      | = MCP `resolve_group`                                          | `app.resolve_group`      |
+| `GET /v1/rules`                   | —                                                                                          | `{ rules: RuleView[] }`                                  | `review.listRules`                                             | —                        |
+| `POST /v1/rules/:id/undo`         | —                                                                                          | `UndoRuleResult`                                         | = MCP `undo_rule`                                              | `app.undo_rule`          |
+| `POST /v1/imports`                | `{ fileName, mimeType?, contentBase64, accountId? }`                                       | `ImportResult`                                           | = MCP `import_statement` (via `web`)                           | `app.import_statement`   |
+| `GET /v1/imports/:id`             | —                                                                                          | `ImportResult`                                           | `imports.getImport`                                            | —                        |
+| `POST /v1/receipts`               | `{ fileName?, mimeType, contentBase64, transactionId?, accountId?, extracted? }`           | `AttachReceiptResult`                                    | `entries.attachReceipt` (via `web`)                            | `app.attach_receipt`     |
+| `POST /v1/cash-counts`            | `RecordCashCountInput`                                                                     | `CashCountResult`                                        | = MCP `record_cash_count`                                      | `app.record_cash_count`  |
+| `GET /v1/people`                  | —                                                                                          | `{ people: PersonBalance[] }`                            | = MCP `get_people_balances`                                    | —                        |
+| `POST /v1/people/settle`          | `SettlePersonInput`                                                                        | `TransactionDetail`                                      | = MCP `settle_person`                                          | `app.settle_person`      |
+| `GET /v1/plan`                    | —                                                                                          | `PlanScreen`                                             | `getPlan`, `getSafeToSpend`, `getGoals`, `getHoldings`         | —                        |
+| `POST /v1/plan`                   | `SetPlanInput`                                                                             | `PlanView`                                               | = MCP `set_plan`                                               | `app.set_plan`           |
+| `GET /v1/spending`                | query = `SpendingQuery`                                                                    | `SpendingReport`                                         | = MCP `get_spending`                                           | —                        |
+| `GET /v1/devices`                 | —                                                                                          | `{ devices: DeviceView[] }`                              | `access.listDevices`                                           | —                        |
+| `POST /v1/devices`                | `{ name }` (1-60 chars)                                                                    | `CreatedDevice`                                          | `access.createDevice`                                          | `app.create_device`      |
+| `DELETE /v1/devices/:id`          | —                                                                                          | `204`                                                    | `access.revokeDevice`                                          | `app.revoke_device`      |
+| `POST /v1/push-tokens`            | `PushTokenInput`                                                                           | `204`                                                    | new: `nett.apns_tokens` upsert                                 | `app.register_push`      |
+| `GET /v1/imports`                 | `?limit` (default 20, max 100; the use-case returns at most 50)                            | `ImportStatusView`                                       | = MCP `get_import_status`                                      | —                        |
+| `GET /v1/agents`                  | —                                                                                          | `{ tokens: AgentTokenView[], grants: OAuthGrantView[] }` | `listAgentTokens`, `listOAuthGrants`                           | —                        |
+| `POST /v1/agent-tokens`           | `{ name, scope, expiresInDays? }`                                                          | `CreatedSecret<AgentTokenView>`                          | `access.createAgentToken`                                      | `app.create_agent_token` |
+| `DELETE /v1/agent-tokens/:id`     | —                                                                                          | `204`                                                    | `access.revokeAgentToken`                                      | `app.revoke_agent_token` |
+| `DELETE /v1/oauth-grants/:id`     | —                                                                                          | `204`                                                    | `access.revokeOAuthGrant`                                      | `app.revoke_grant`       |
+| `GET /v1/audit`                   | `?limit&before=<audit id>`                                                                 | `{ entries: AuditEntryView[] }`                          | `access.listAudit`                                             | —                        |
+| `PATCH /v1/accounts/:id`          | `Partial<{ name, icon, isSpendable, numberMasked, bankCode }>`                             | `AccountSummary`                                         | `accounts.updateAccount`                                       | `app.update_account`     |
+| `POST /v1/accounts/:id/archive`   | —                                                                                          | `204`                                                    | `accounts.archiveAccount`                                      | `app.archive_account`    |
+| `POST /v1/accounts/:id/aliases`   | `{ kind, value }`                                                                          | `204`                                                    | `accounts.addAlias`                                            | `app.add_alias`          |
+| `POST /v1/transactions/:id/void`  | `{ reason }`                                                                               | `204`                                                    | `entries.voidTransaction` (if implemented)                     | `app.void_transaction`   |
+| `POST /v1/questions/:id/dismiss`  | —                                                                                          | `204`                                                    | `review.dismissQuestion` (if implemented)                      | `app.dismiss_question`   |
+| `DELETE /v1/push-tokens/:token`   | —                                                                                          | `204`                                                    | delete own row                                                 | `app.unregister_push`    |
 
 Files: decoded size <= 5,250,000 bytes (as MCP). Statement mime from the extension when absent
 (`guessStatementMime`). Receipts: `image/jpeg`, `image/png`, `image/heic`; the app re-encodes to JPEG
@@ -240,29 +241,45 @@ Files: decoded size <= 5,250,000 bytes (as MCP). Statement mime from the extensi
 ```ts
 interface HomeView {
   safeToSpend: SafeToSpend;
-  accounts: AccountSummary[];           // getBalances: the app splits Everyday / Savings & investments
-  queue: ReviewQueue;                   // getReviewQueue({ limit: queueLimit })
+  accounts: AccountSummary[]; // getBalances: the app splits Everyday / Savings & investments
+  queue: ReviewQueue; // getReviewQueue({ limit: queueLimit })
   cycleSpending: SpendingReport | null; // getSpending({ groupBy: 'category' }) for the current cycle
   profile: { displayName: string | null; baseCurrency: string; timeZone: string; isDemo: boolean };
 }
-interface AccountsView {                // exactly MCP get_balances
+interface AccountsView {
+  // exactly MCP get_balances
   accounts: AccountSummary[];
   categories: { id: string; name: string }[];
   incomeSources: { id: string; name: string }[];
   people: { id: string; name: string }[];
 }
-interface AccountDetail { account: AccountSummary; recent: Page<TransactionListItem> }
+interface AccountDetail {
+  account: AccountSummary;
+  recent: Page<TransactionListItem>;
+}
 interface InstitutionView {
-  code: string; name: string; shortCode: string; kind: 'bank' | 'wallet';
-  aliases: string[]; logo: string | null;   // file name; the app bundles the same files by code
+  code: string;
+  name: string;
+  shortCode: string;
+  kind: 'bank' | 'wallet';
+  aliases: string[];
+  logo: string | null; // file name; the app bundles the same files by code
   support: 'sms_and_statements' | 'statements' | 'manual';
 }
-interface PlanScreen { plan: PlanView; safeToSpend: SafeToSpend; goals: GoalView[]; holdings: HoldingView[] }
-interface CreatedDevice { item: DeviceView; token: string }   // token shown to the app once
+interface PlanScreen {
+  plan: PlanView;
+  safeToSpend: SafeToSpend;
+  goals: GoalView[];
+  holdings: HoldingView[];
+}
+interface CreatedDevice {
+  item: DeviceView;
+  token: string;
+} // token shown to the app once
 interface PushTokenInput {
-  token: string;                        // APNs device token, hex, 64-200 chars
+  token: string; // APNs device token, hex, 64-200 chars
   environment: 'development' | 'production';
-  deviceId?: string;                    // this phone's ingest device, for the Settings row
+  deviceId?: string; // this phone's ingest device, for the Settings row
 }
 ```
 
@@ -326,17 +343,17 @@ tests read them from the repo at test time (path relative to `#filePath`), so th
 `SMSPatterns.swift` is generated from `shortcut/manifest.json` by `apps/ios/scripts/export-fixtures.ts`.
 Swift tests prove (a) the generated constants equal the manifest (read from the repo at test time),
 and (b) the filter's decision equals `shortcutDecision` on the whole exported corpus
-(`Fixtures/sms-corpus.json`: every fixture, scenario and generated text from
+(`Fixtures/sms/corpus.json`: every fixture, scenario and generated text from
 `packages/core/test/parsers/shortcut-corpus.ts`). The server's `isOtp` stays the backstop.
 
 ## 6. App Group and widgets
 
 `group.com.arnoandco.nett` container:
 
-| File                         | Writer       | Readers          | Content                                                       |
-| ---------------------------- | ------------ | ---------------- | ------------------------------------------------------------- |
-| `snapshot-v1.json`           | app          | widgets          | `WidgetSnapshot` (below); written after every Home load and on sign-out (deleted) |
-| `pending-route.json`         | widget/share | app              | `{ route: "cash-count" | "questions" | "import/<id>", at }` handed to the app |
+| File                 | Writer       | Readers | Content                                                                           |
+| -------------------- | ------------ | ------- | --------------------------------------------------------------------------------- |
+| `snapshot-v1.json`   | app          | widgets | `WidgetSnapshot` (below); written after every Home load and on sign-out (deleted) |
+| `pending-route.json` | widget/share | app     | `{ route: "cash-count"                                                            | "questions" | "import/<id>", at }` handed to the app |
 
 ```swift
 struct WidgetSnapshot: Codable, Sendable, Equatable {
@@ -381,7 +398,7 @@ and "Open in nett". The app also imports through `.fileImporter` (Add -> Import 
   `api.push.apple.com` / `api.sandbox.push.apple.com`, 410 -> delete token. Everything is behind
   `NETT_APNS=on`; off, the endpoints still store tokens and nothing is sent. Hooking it into the
   outbox dispatcher (`packages/server/src/platform/dispatch.ts`, main thread) is a separate small PR
-  described in SETUP.md.
+  described in `docs/ios/PUSH.md`.
 - Threshold: Settings edits `profiles.push_threshold_major` (`PATCH /v1/me`).
 
 ## 9. NettKit public interface (pinned)
@@ -548,9 +565,17 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
 
 - `apps/web/public/.well-known/apple-app-site-association` (no extension):
   ```json
-  { "applinks": { "details": [ { "appIDs": ["FMS4W53T57.com.arnoandco.nett"],
-      "components": [ { "/": "/auth/app/*", "comment": "email sign-in for the iPhone app" } ] } ] },
-    "webcredentials": { "apps": ["FMS4W53T57.com.arnoandco.nett"] } }
+  {
+    "applinks": {
+      "details": [
+        {
+          "appIDs": ["FMS4W53T57.com.arnoandco.nett"],
+          "components": [{ "/": "/auth/app/*", "comment": "email sign-in for the iPhone app" }]
+        }
+      ]
+    },
+    "webcredentials": { "apps": ["FMS4W53T57.com.arnoandco.nett"] }
+  }
   ```
 - It is only served if the proxy skips `.well-known/` (today `apps/web/src/proxy.ts` would redirect
   Apple's signed-out fetch to `/sign-in`) and `next.config.ts` sends `Content-Type: application/json`
@@ -587,17 +612,17 @@ merging. SwiftUI screenshots.
 
 ## 15. Builders (tonight)
 
-| Builder        | Owns                                                                                                           |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
-| backend        | `packages/app-api/**` (incl. `fixtures/`), `supabase/functions/app/**`, new `supabase/migrations/*_app_*.sql`, one-line additions to root `package.json` scripts, `vitest.config.ts` projects, `scripts/bundle-functions.sh`, `supabase/config.jsonc` functions block; the AASA file and the web PR of §11 |
-| foundation     | `apps/ios/Nett.xcodeproj`, `Config/`, target skeletons, `Resources/` (icon, accent), `NettKit/Package.swift`, `Models/`, `Money/`, `API/NettAPI.swift` + `APIError`, `Mock/`, fixtures for models and money |
-| kit            | `API/LiveNettAPI*` (live client, endpoints), `Networking/`, `Auth/`, `Storage/`, `SMS/`, `Ingest/`, `Device/`, `scripts/export-fixtures.ts`, Swift contract tests over `packages/app-api/fixtures` |
-| live-api       | `API/LiveNettAPI*`, Swift contract tests over `packages/app-api/fixtures`                                      |
-| shell          | `Nett/App/` (root, tabs, More, deep links, app lock), `Components/`, `Features/{SignIn,Onboarding,Settings,Capture}`, `Nett/Intents/`, `Shortcut/`, push client |
-| ui-today       | `Features/{Home,Questions}`, `NettWidgets/` (Safe to spend + snapshot writer)                                   |
-| ui-money       | `Features/{Timeline,Add,Import}`, `NettShare/`                                                                  |
-| ui-places      | `Features/{Accounts,People,Plan,Spending,Rules}`                                                                |
-| (each ui builder also owns `NettKit/Sources/NettKit/Features/<its features>/` view models and their tests) |   |
+| Builder                                                                                                    | Owns                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| backend                                                                                                    | `packages/app-api/**` (incl. `fixtures/`), `supabase/functions/app/**`, new `supabase/migrations/*_app_*.sql`, one-line additions to root `package.json` scripts, `vitest.config.ts` projects, `scripts/bundle-functions.sh`, `supabase/config.jsonc` functions block; the AASA file and the web PR of §11 |
+| foundation                                                                                                 | `apps/ios/Nett.xcodeproj`, `Config/`, target skeletons, `Resources/` (icon, accent), `NettKit/Package.swift`, `Models/`, `Money/`, `API/NettAPI.swift` + `APIError`, `Mock/`, fixtures for models and money                                                                                                |
+| kit                                                                                                        | `API/LiveNettAPI*` (live client, endpoints), `Networking/`, `Auth/`, `Storage/`, `SMS/`, `Ingest/`, `Device/`, `scripts/export-fixtures.ts`, Swift contract tests over `packages/app-api/fixtures`                                                                                                         |
+| live-api                                                                                                   | `API/LiveNettAPI*`, Swift contract tests over `packages/app-api/fixtures`                                                                                                                                                                                                                                  |
+| shell                                                                                                      | `Nett/App/` (root, tabs, More, deep links, app lock), `Components/`, `Features/{SignIn,Onboarding,Settings,Capture}`, `Nett/Intents/`, `Shortcut/`, push client                                                                                                                                            |
+| ui-today                                                                                                   | `Features/{Home,Questions}`, `NettWidgets/` (Safe to spend + snapshot writer)                                                                                                                                                                                                                              |
+| ui-money                                                                                                   | `Features/{Timeline,Add,Import}`, `NettShare/`                                                                                                                                                                                                                                                             |
+| ui-places                                                                                                  | `Features/{Accounts,People,Plan,Spending,Rules}`                                                                                                                                                                                                                                                           |
+| (each ui builder also owns `NettKit/Sources/NettKit/Features/<its features>/` view models and their tests) |                                                                                                                                                                                                                                                                                                            |
 
 ## 16. iOS decisions
 
