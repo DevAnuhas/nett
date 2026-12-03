@@ -1,11 +1,19 @@
 /**
  * The signed-in user comes from a verified access token whose session still exists (D-046,
  * hardened): a token outlives its session by up to an hour, so its signature alone is not enough.
+ *
+ * Fail closed, but never destructively: when the check cannot be made (the database or Auth did not
+ * answer) nobody is signed in, and nothing may end the session either, because /auth/session-ended
+ * signs out what it is told is dead. Ending a live session on an outage (or on a web deploy that
+ * beat its migration) would sign everyone out for good.
  */
 import { describe, expect, it } from 'vitest';
-import { activeSessionUser } from './session.ts';
+import { AuthApiError, AuthInvalidJwtError, AuthRetryableFetchError } from '@supabase/supabase-js';
+import { sessionCheck, sessionEndedStep, signedInUser } from './session.ts';
+import type { SessionCheck } from './session.ts';
 
 const CLAIMS = { sub: 'user-1', email: 'someone@example.com', session_id: 'session-1' };
+const USER = { userId: 'user-1', email: 'someone@example.com', sessionId: 'session-1' };
 
 function checker(answer: boolean | Error) {
   const asked: string[] = [];
@@ -19,42 +27,86 @@ function checker(answer: boolean | Error) {
   };
 }
 
-describe('activeSessionUser', () => {
+const verified = (claims: Record<string, unknown>) => ({ data: { claims }, error: null });
+const refused = (error: unknown) => ({ data: null, error });
+
+describe('sessionCheck', () => {
   it('gives the user while their session exists, asking about that session', async () => {
     const live = checker(true);
-    await expect(activeSessionUser(CLAIMS, live.isActive)).resolves.toStrictEqual({
-      userId: 'user-1',
-      email: 'someone@example.com',
-      sessionId: 'session-1',
+    await expect(sessionCheck(verified(CLAIMS), live.isActive)).resolves.toStrictEqual({
+      kind: 'active',
+      user: USER,
     });
     expect(live.asked).toStrictEqual(['session-1']);
   });
 
-  it('signs out a token whose session was ended (a link tapped, Sign out)', async () => {
-    await expect(activeSessionUser(CLAIMS, checker(false).isActive)).resolves.toBeNull();
+  it('is signed out for a token whose session was ended (a link tapped, Sign out)', async () => {
+    await expect(sessionCheck(verified(CLAIMS), checker(false).isActive)).resolves.toStrictEqual({
+      kind: 'signed-out',
+    });
   });
 
-  it('signs out when the database cannot say: it fails closed', async () => {
-    await expect(
-      activeSessionUser(
-        CLAIMS,
-        checker(new Error('function nett.session_is_active does not exist')).isActive,
-      ),
-    ).resolves.toBeNull();
+  it('is unknown, not signed out, when the database cannot say', async () => {
+    const broken = checker(new Error('function nett.session_is_active(uuid) does not exist'));
+    await expect(sessionCheck(verified(CLAIMS), broken.isActive)).resolves.toStrictEqual({ kind: 'unknown' });
+  });
+
+  it.each<[string, unknown]>([
+    ['could not be reached', new AuthRetryableFetchError('fetch failed', 0)],
+    ['failed on its side', new AuthApiError('upstream', 503, 'unexpected_failure')],
+  ])('is unknown when Auth %s while verifying the token, without asking the database', async (_l, error) => {
+    const never = checker(true);
+    await expect(sessionCheck(refused(error), never.isActive)).resolves.toStrictEqual({ kind: 'unknown' });
+    expect(never.asked).toStrictEqual([]);
+  });
+
+  it.each<[string, unknown]>([
+    ['no token at all', null],
+    ['a token Auth refuses', new AuthInvalidJwtError('Invalid JWT signature')],
+    ['a session Auth says is gone', new AuthApiError('Session not found', 403, 'session_not_found')],
+  ])('is signed out for %s, without asking the database', async (_label, error) => {
+    const never = checker(true);
+    await expect(sessionCheck(refused(error), never.isActive)).resolves.toStrictEqual({ kind: 'signed-out' });
+    expect(never.asked).toStrictEqual([]);
   });
 
   it.each([
     ['no session id', { sub: 'user-1' }],
     ['an empty session id', { sub: 'user-1', session_id: '' }],
     ['no user', { session_id: 'session-1' }],
-  ])('signs out a token with %s, without asking', async (_label, claims) => {
+  ])('is signed out for a token with %s, without asking', async (_label, claims) => {
     const never = checker(true);
-    await expect(activeSessionUser(claims, never.isActive)).resolves.toBeNull();
+    await expect(sessionCheck(verified(claims), never.isActive)).resolves.toStrictEqual({
+      kind: 'signed-out',
+    });
     expect(never.asked).toStrictEqual([]);
   });
 
   it('reads a missing email as none', async () => {
-    const user = await activeSessionUser({ sub: 'user-1', session_id: 'session-1' }, checker(true).isActive);
-    expect(user?.email).toBeNull();
+    await expect(
+      sessionCheck(verified({ sub: 'user-1', session_id: 'session-1' }), checker(true).isActive),
+    ).resolves.toStrictEqual({ kind: 'active', user: { ...USER, email: null } });
+  });
+});
+
+describe('signedInUser (fails closed)', () => {
+  it('is the user only for a live session: an unknown check signs nobody in', () => {
+    const checks: SessionCheck[] = [
+      { kind: 'active', user: USER },
+      { kind: 'signed-out' },
+      { kind: 'unknown' },
+    ];
+    expect(checks.map((check) => signedInUser(check))).toStrictEqual([USER, null, null]);
+  });
+});
+
+describe('sessionEndedStep (/auth/session-ended)', () => {
+  it('signs out only a session known to have ended: a live one, or one nobody could check, goes home', () => {
+    const checks: SessionCheck[] = [
+      { kind: 'active', user: USER },
+      { kind: 'unknown' },
+      { kind: 'signed-out' },
+    ];
+    expect(checks.map((check) => sessionEndedStep(check))).toStrictEqual(['home', 'home', 'sign-out']);
   });
 });
