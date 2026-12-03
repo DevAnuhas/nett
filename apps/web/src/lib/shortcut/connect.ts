@@ -46,14 +46,18 @@ async function asTextBlob(token: Promise<string>): Promise<Blob> {
  * the tap, and a write after an awaited server action silently fails, so the write starts here,
  * synchronously, with a ClipboardItem holding the promise of the token. Resolves true once the
  * token is on the clipboard, false when the browser refuses or cannot (the caller shows it instead).
+ *
+ * The token is always waited for, even when nothing reads it (no clipboard, or a browser that
+ * refuses before reading): a token that never came is the caller's to show, never an unhandled
+ * rejection.
  */
 export async function copyWhenReady<Item>(token: Promise<string>, env: ClipboardEnv<Item>): Promise<boolean> {
   const { clipboard, ClipboardItem: MakeItem } = env;
-  if (clipboard === undefined || MakeItem === undefined) return false;
-  try {
-    await clipboard.write([new MakeItem({ 'text/plain': asTextBlob(token) })]);
-    return true;
-  } catch {
+  if (clipboard === undefined || MakeItem === undefined) {
+    await Promise.allSettled([token]);
     return false;
   }
+  const text = asTextBlob(token);
+  const [written] = await Promise.allSettled([clipboard.write([new MakeItem({ 'text/plain': text })]), text]);
+  return written.status === 'fulfilled';
 }

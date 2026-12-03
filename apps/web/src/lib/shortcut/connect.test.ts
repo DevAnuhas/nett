@@ -95,3 +95,38 @@ describe('copyWhenReady', () => {
     expect(results).toStrictEqual([false, false, false, false]);
   });
 });
+
+describe('copyWhenReady when the token never comes', () => {
+  /** A clipboard that refuses at once, before reading what it was given (as a browser may). */
+  const refusesUnread = {
+    clipboard: {
+      write: async (): Promise<void> => {
+        await Promise.resolve();
+        throw new DOMException('Document is not focused', 'NotAllowedError');
+      },
+    },
+    ClipboardItem: FakeItem,
+  };
+
+  it('leaves no unhandled rejection: the caller shows the failure, not the console', async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', record);
+    try {
+      const results = await Promise.all([
+        copyWhenReady(Promise.reject(new Error('not created')), {}),
+        copyWhenReady(Promise.reject(new Error('not created')), refusesUnread),
+      ]);
+      // Unhandled rejections are reported once the current task ends.
+      // oxlint-disable-next-line promise/avoid-new -- one macrotask, after which Node reports them
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect({ results, unhandled }).toStrictEqual({ results: [false, false], unhandled: [] });
+    } finally {
+      process.off('unhandledRejection', record);
+    }
+  });
+});
