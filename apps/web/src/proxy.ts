@@ -50,7 +50,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
 export const config = {
   matcher: [
-    // Everything except API routes (platform builder, own auth), static assets and PWA files.
-    '/((?!api/|_next/static|_next/image|icons/|sw.js|manifest.webmanifest|favicon.ico|icon.svg|apple-icon.png|dev/receipt.svg).*)',
+    // Everything except API routes (platform builder, own auth), static assets, PWA files and the
+    // signed iPhone Shortcut (public: it is added before the phone has a session).
+    '/((?!api/|_next/static|_next/image|icons/|shortcuts/|sw.js|manifest.webmanifest|favicon.ico|icon.svg|apple-icon.png|dev/receipt.svg).*)',
   ],
 };

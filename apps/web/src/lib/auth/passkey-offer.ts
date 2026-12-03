@@ -10,6 +10,9 @@
 export const PASSKEY_OFFER_COOKIE = 'nett-passkey-offer';
 /** The cookie outlives the moment of signing in by a little, then the offer is gone. */
 export const PASSKEY_OFFER_SECONDS = 15 * 60;
+/** The card's line under its title, true whether the email carried a code or only a link (D-046). */
+export const PASSKEY_OFFER_BODY =
+  'Use Face ID, Touch ID or your device lock instead of waiting for an email.';
 /** "Not now" on this device: remembered in localStorage until this instant (ISO). */
 export const NOT_NOW_KEY = 'nett:passkey-offer:not-now-until';
 export const NOT_NOW_DAYS = 30;

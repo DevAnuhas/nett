@@ -15,16 +15,19 @@ const clock = (instant: Date) =>
 
 describe('signInErrorMessage', () => {
   it('stays quiet without an error', () => {
-    expect(signInErrorMessage(null)).toBeNull();
-    expect(signInErrorMessage('')).toBeNull();
+    expect(signInErrorMessage(null, true)).toBeNull();
+    expect(signInErrorMessage('', false)).toBeNull();
   });
 
-  it('explains expired links', () => {
-    expect(signInErrorMessage('link')).toMatch(/expired or was already used/u);
+  it('explains expired links, and asks for what the email brings', () => {
+    expect([signInErrorMessage('link', true), signInErrorMessage('link', false)]).toStrictEqual([
+      'That sign-in link has expired or was already used. Ask for a new code.',
+      'That sign-in link has expired or was already used. Ask for a new link.',
+    ]);
   });
 
   it('never reflects arbitrary query text', () => {
-    expect(signInErrorMessage('<script>alert(1)</script>')).toBe('Sign-in did not work. Try again.');
+    expect(signInErrorMessage('<script>alert(1)</script>', true)).toBe('Sign-in did not work. Try again.');
   });
 });
 
@@ -32,9 +35,9 @@ describe('sendLimitMessage', () => {
   it('counts the real seconds down for the same address, then says it is time', () => {
     const limit = { kind: 'address', retryAt: '2026-12-03T10:00:42.000Z' } as const;
     expect([
-      sendLimitMessage(limit, NOW, clock),
-      sendLimitMessage(limit, new Date('2026-12-03T10:00:41.000Z'), clock),
-      sendLimitMessage(limit, new Date('2026-12-03T10:00:42.000Z'), clock),
+      sendLimitMessage(limit, NOW, clock, true),
+      sendLimitMessage(limit, new Date('2026-12-03T10:00:41.000Z'), clock, true),
+      sendLimitMessage(limit, new Date('2026-12-03T10:00:42.000Z'), clock, true),
     ]).toStrictEqual([
       'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 42 seconds.',
       'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 1 second.',
@@ -44,8 +47,18 @@ describe('sendLimitMessage', () => {
 
   it('names the time for the hourly limit, and says "within the hour" when the log knew nothing', () => {
     expect([
-      sendLimitMessage({ kind: 'hourly', retryAt: '2026-12-03T10:30:00.000Z', known: true }, NOW, clock),
-      sendLimitMessage({ kind: 'hourly', retryAt: '2026-12-03T11:00:00.000Z', known: false }, NOW, clock),
+      sendLimitMessage(
+        { kind: 'hourly', retryAt: '2026-12-03T10:30:00.000Z', known: true },
+        NOW,
+        clock,
+        true,
+      ),
+      sendLimitMessage(
+        { kind: 'hourly', retryAt: '2026-12-03T11:00:00.000Z', known: false },
+        NOW,
+        clock,
+        false,
+      ),
     ]).toStrictEqual([
       'nett can only send a few sign-in emails an hour right now. Try again after 10:30 UTC, or use a passkey.',
       'nett can only send a few sign-in emails an hour right now. Try again within the hour (by 11:00 UTC), or use a passkey.',
@@ -53,9 +66,9 @@ describe('sendLimitMessage', () => {
   });
 
   it('never says "wait a minute": too many requests counts its seconds', () => {
-    expect(sendLimitMessage({ kind: 'requests', retryAt: '2026-12-03T10:00:10.000Z' }, NOW, clock)).toBe(
-      'Too many tries from here just now. Try again in 10 seconds.',
-    );
+    expect(
+      sendLimitMessage({ kind: 'requests', retryAt: '2026-12-03T10:00:10.000Z' }, NOW, clock, true),
+    ).toBe('Too many tries from here just now. Try again in 10 seconds.');
   });
 });
 
@@ -94,12 +107,13 @@ describe('verifyLimitMessage', () => {
 
 describe('passkeyFailure', () => {
   it('says nothing when the person cancels', () => {
-    expect(passkeyFailure('NotAllowedError', 'unknown')).toBeNull();
-    expect(passkeyFailure(undefined, 'ERROR_CEREMONY_ABORTED')).toBeNull();
+    expect(passkeyFailure('NotAllowedError', 'unknown', true)).toBeNull();
+    expect(passkeyFailure(undefined, 'ERROR_CEREMONY_ABORTED', false)).toBeNull();
   });
 
-  it('explains an expired challenge and a missing passkey', () => {
-    expect(passkeyFailure('AuthError', 'webauthn_challenge_expired')).toMatch(/took too long/u);
-    expect(passkeyFailure('AuthError', 'webauthn_verification_failed')).toMatch(/email code/u);
+  it('explains an expired challenge and a missing passkey, naming the email sign-in there is', () => {
+    expect(passkeyFailure('AuthError', 'webauthn_challenge_expired', true)).toMatch(/took too long/u);
+    expect(passkeyFailure('AuthError', 'webauthn_verification_failed', true)).toMatch(/email code/u);
+    expect(passkeyFailure('AuthError', 'webauthn_verification_failed', false)).toMatch(/email link/u);
   });
 });

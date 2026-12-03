@@ -66,6 +66,29 @@ async function createDeviceToken(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: 'Device token' }).waitFor();
 }
 
+/** "Add the nett Shortcut" with the clipboard allowed: the token is copied and the file opens. */
+async function addShortcut(page: Page): Promise<void> {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Add the nett Shortcut' }).click();
+  await page.getByRole('status').filter({ hasText: 'Token copied' }).waitFor();
+}
+
+/** The same tap when the browser refuses the clipboard: the token is shown to copy by hand. */
+async function addShortcutWithoutClipboard(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    navigator.clipboard.write = async () => {
+      throw new DOMException('Write permission denied', 'NotAllowedError');
+    };
+  });
+  await page.getByRole('button', { name: 'Add the nett Shortcut' }).click();
+  await page.getByText('Copy this token, then add the shortcut').waitFor();
+}
+
+async function openManualSetup(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Set it up manually' }).click();
+  await page.getByRole('heading', { name: 'Only bank alerts' }).waitFor();
+}
+
 async function createAgentToken(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Create agent token' }).click();
   await page.getByRole('textbox', { name: 'Token name' }).fill('Claude Code laptop');
@@ -75,7 +98,7 @@ async function createAgentToken(page: Page): Promise<void> {
 }
 
 async function hearTestSms(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Listen for a test SMS' }).click();
+  await page.getByRole('button', { name: 'Listen for an alert' }).click();
   await page.getByText(/Heard from iPhone 15 at/u).waitFor({ timeout: 20_000 });
 }
 
@@ -122,6 +145,8 @@ async function scrollToActivity(page: Page): Promise<void> {
   });
   await settle(page);
 }
+
+const PHONE: readonly Variant[] = ['390-light', '390-dark'];
 
 const CHECKPOINTS: Record<string, Screen[]> = {
   'checkpoint-1': [
@@ -214,6 +239,20 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'error-screen', path: '/dev/broken' },
   ],
   // UI run 4 (design review 2): shot as `after` on build/ui-4.
+  // Platform run 3: "Connect your iPhone" in Settings and onboarding, 390 px only.
+  'connect-iphone': [
+    { name: 'connect', path: '/settings/shortcut', variants: PHONE },
+    { name: 'connect-token-copied', path: '/settings/shortcut', prepare: addShortcut, variants: PHONE },
+    {
+      name: 'connect-copy-fallback',
+      path: '/settings/shortcut',
+      prepare: addShortcutWithoutClipboard,
+      variants: PHONE,
+    },
+    { name: 'connect-heard', path: '/settings/shortcut', prepare: hearTestSms, variants: PHONE },
+    { name: 'connect-manual', path: '/settings/shortcut', prepare: openManualSetup, variants: PHONE },
+    { name: 'onboarding-connect', path: '/onboarding?step=shortcut', variants: PHONE },
+  ],
   'design-review': [
     { name: 'home', path: '/', variants: ['390-light', '1440-dark'] },
     { name: 'questions', path: '/questions', variants: ['390-light'] },

@@ -52,6 +52,8 @@ describe('isOtp: variants', () => {
     'Your Sampath Vishwa login code is 123456\nGet protected -Do not Share OTP',
     'LKR 4,000.00 debited from AC **0001. Your OTP is 123456. Do not share OTP',
     'LKR 4,000.00 debited from AC **0001 verification code 123456\nGet protected -Do not Share OTP',
+    'Enter 000000 to approve the payment of LKR 5,000.00 at SAMPLE STORE.',
+    'Use 000000 to confirm your new payee.',
   ])('flags %j', (text) => {
     expect(isOtp(text)).toBe(true);
   });
@@ -66,6 +68,8 @@ describe('isOtp: money alerts are not OTPs', () => {
     'Purchase at SAMPLE HOTPOT COLOMBO 03 LK for LKR 1,200.00',
     'Purchase at SAMPLE SPOT CAFE LK',
     'Purchase at NOTPAD STORE',
+    'Use 2 coupons to save at SAMPLE MART',
+    'Enter the draw to win LKR 5,000.00 at SAMPLE STORE',
   ])('passes %j', (text) => {
     expect(isOtp(text)).toBe(false);
   });

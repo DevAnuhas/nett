@@ -7,7 +7,7 @@ describe('testCheckCopy', () => {
   it('says nothing aloud before the first listen, and offers to listen', () => {
     const copy = testCheckCopy({ kind: 'idle' }, 'iPhone 15', ZONE);
     expect(copy.title).toBe('');
-    expect(copy.action).toBe('Listen for a test SMS');
+    expect(copy.action).toBe('Listen for an alert');
   });
 
   it('names the device while listening, with no button to press twice', () => {

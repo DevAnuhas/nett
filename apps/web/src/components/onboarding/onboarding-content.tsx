@@ -12,7 +12,7 @@ const INTRO: Record<OnboardingStep, string> = {
   accounts:
     'Add each bank account and credit card you want nett to follow. Cash is already here. The card ending matches SMS; the account number matches statements.',
   shortcut:
-    'An iPhone Shortcut forwards each bank SMS the moment it arrives, so spending shows up within seconds.',
+    'The nett shortcut sends each bank alert from your iPhone the moment it arrives, so spending shows up within seconds.',
   import:
     'Download a statement from internet banking and drop it here. nett checks every row and verifies the balance to the cent.',
   agent:
