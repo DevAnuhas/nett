@@ -34,11 +34,16 @@ function required(name: string, value: string | undefined): string {
  */
 export function failureLine(error: unknown): string {
   if (error instanceof NettError) return `refused by the use-case (${error.code}); nothing was changed`;
-  const code: unknown = typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : undefined;
-  if (typeof code === 'string') {
-    return `database error ${code}; check the state with a dry run before anything else`;
-  }
+  const state = sqlState(error);
+  if (state !== null) return `database error ${state}; check the state with a dry run before anything else`;
   return error instanceof Error ? error.message : 'unknown error';
+}
+
+/** A Postgres error's SQLSTATE (postgres.js names its errors PostgresError), or null. */
+function sqlState(error: unknown): string | null {
+  if (!(error instanceof Error) || error.name !== 'PostgresError') return null;
+  const code: unknown = Reflect.get(error, 'code');
+  return typeof code === 'string' ? code : null;
 }
 
 async function main(): Promise<void> {

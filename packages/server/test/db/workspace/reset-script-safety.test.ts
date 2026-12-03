@@ -4,6 +4,7 @@
  * replay it will do, an SMS sent meanwhile is not lost, and every kept SMS comes back where it was.
  * Each test owns its users.
  */
+import { PostgresError } from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runWorkspaceReset } from '../../../../../scripts/lib/reset/run.ts';
 import type { ResetHooks, ResetOptions } from '../../../../../scripts/lib/reset/run.ts';
@@ -151,7 +152,8 @@ describe('reset-workspace script: nothing kept is lost', () => {
 
   it('prints only codes for a refusal, never what a use-case or the database said', () => {
     const named = new NettError('conflict', 'You already have a bank place called ComBank savings');
-    const pg = Object.assign(new Error('invalid input syntax for type uuid: "8000000001"'), {
+    const pg = new PostgresError({
+      message: 'invalid input syntax for type uuid: "8000000001"',
       code: '22P02',
     });
     expect([failureLine(named), failureLine(pg)].join('\n')).not.toMatch(/ComBank|8000000001/u);
