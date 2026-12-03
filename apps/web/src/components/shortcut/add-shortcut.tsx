@@ -1,6 +1,6 @@
 'use client';
 import { Check, Plus } from 'lucide-react';
-import { useCallback, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
 import { CopyField } from '@/components/settings/copy-field';
 import { Button } from '@/components/ui/button';
@@ -20,20 +20,39 @@ interface AddShortcutProps {
   /** Names already used, so the new token gets a fresh one ("iPhone", "iPhone 2", …). */
   takenNames: readonly string[];
   onCreated: (created: CreatedSecret<DeviceView>) => void;
+  /** Makes the device and its token: the server action, or a stand-in in tests. */
+  createDevice?: typeof createDeviceAction;
 }
 
 /**
  * Step 1: one tap creates this iPhone's token, copies it, and opens the signed shortcut. Shortcuts
  * then asks for the token once ("Paste your nett device token"). When the clipboard refuses, the
  * token is shown to copy by hand, and the shortcut opens from a link instead.
+ *
+ * The button is disabled while the token is made (Chromium then drops its focus) and gone once it
+ * is, so focus is put on what comes next: the copy-by-hand instruction, the link to the shortcut,
+ * or the button again after a refusal. Keyboard and screen-reader users stay in place.
  */
-export function AddShortcut({ takenNames, onCreated }: AddShortcutProps) {
+export function AddShortcut({ takenNames, onCreated, createDevice = createDeviceAction }: AddShortcutProps) {
   const hydrated = useHydrated();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [pending, startTransition] = useTransition();
+  const addButton = useRef<HTMLButtonElement>(null);
+  const openLink = useRef<HTMLAnchorElement>(null);
+  const fallbackTitle = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    const next = {
+      idle: null,
+      copied: openLink,
+      'copy-failed': fallbackTitle,
+      failed: addButton,
+    }[phase.kind];
+    next?.current?.focus();
+  }, [phase]);
 
   const handleAdd = useCallback(() => {
-    const creating = createDeviceAction(nextDeviceName(takenNames));
+    const creating = createDevice(nextDeviceName(takenNames));
     const token = tokenOf(creating);
     // Inside the tap, before anything is awaited: iOS Safari drops a later clipboard write.
     const copying = copyWhenReady(token, {
@@ -54,7 +73,7 @@ export function AddShortcut({ takenNames, onCreated }: AddShortcutProps) {
         setPhase({ kind: 'copy-failed', token: result.data.token });
       }
     });
-  }, [takenNames, onCreated]);
+  }, [takenNames, onCreated, createDevice]);
 
   return (
     <>
@@ -64,6 +83,7 @@ export function AddShortcut({ takenNames, onCreated }: AddShortcutProps) {
       </p>
       {phase.kind === 'copy-failed' || phase.kind === 'copied' ? null : (
         <Button
+          ref={addButton}
           size="lg"
           onClick={handleAdd}
           disabled={!hydrated || pending}
@@ -93,7 +113,11 @@ export function AddShortcut({ takenNames, onCreated }: AddShortcutProps) {
         {phase.kind === 'copied' ? (
           <p className="text-sm text-muted-foreground">
             Paste it when Shortcuts asks for your nett device token. Nothing opened?{' '}
-            <a href={SHORTCUT_FILE_PATH} className="font-medium text-foreground underline underline-offset-4">
+            <a
+              ref={openLink}
+              href={SHORTCUT_FILE_PATH}
+              className="font-medium text-foreground underline underline-offset-4"
+            >
               Open the shortcut
             </a>
             .
@@ -102,7 +126,9 @@ export function AddShortcut({ takenNames, onCreated }: AddShortcutProps) {
       </div>
       {phase.kind === 'copy-failed' ? (
         <div className="flex flex-col gap-3 rounded-lg border border-mint bg-mint-tint/40 p-4">
-          <p className="font-semibold">Copy this token, then add the shortcut</p>
+          <p ref={fallbackTitle} tabIndex={-1} className="font-semibold outline-none">
+            Copy this token, then add the shortcut
+          </p>
           <CopyField
             id="shortcut-token"
             label="Your token"
