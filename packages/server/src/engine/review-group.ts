@@ -33,9 +33,12 @@ export async function answerGroupImpl(ctx: Ctx, input: AnswerGroupInput): Promis
   }
   const places = await loadPlaces(ctx);
   const otherIds = others.map((r) => r.id);
+  // Each member stores the action it was filed with: an option id means something else in each
+  // member's own list, so history and Undo would otherwise describe another answer.
+  const resolved = { custom: pick.action, saveAsRule: true };
   // Every other member first, exactly as answering it alone would (answered, filed at full
   // confidence), so the rule saved below files only payments outside the group.
-  await markAnswered(ctx, otherIds, input.answer);
+  await markAnswered(ctx, otherIds, resolved);
   const memberTxns: string[] = [];
   for (const row of others) {
     // oxlint-disable-next-line no-await-in-loop -- each member rewrites its own transaction's lines
@@ -43,7 +46,7 @@ export async function answerGroupImpl(ctx: Ctx, input: AnswerGroupInput): Promis
     if (applied.transactionId !== null) memberTxns.push(applied.transactionId);
   }
   const answered = await answerRow(ctx, places, representative, {
-    answer: input.answer,
+    answer: resolved,
     pick: { ...pick, saveAsRule: true },
     sourceGroupKey: representative.group_key,
   });
