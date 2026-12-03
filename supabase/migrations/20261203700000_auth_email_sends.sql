@@ -6,8 +6,9 @@
 -- never earlier than the truth for a sliding window or a token bucket.
 --
 -- Written before anyone is signed in, by the runtime role nett_app (D-021) through the two
--- security-definer functions below (packages/server/src/system.ts). RLS is on with no policies and
--- no role has table privileges, so no user can read or write the log.
+-- security-definer functions below (packages/server/src/system.ts). RLS is on and forced with no
+-- policies and no role has table privileges, so no user can read or write the log. The RLS suite
+-- lists it as a system table (packages/server/test/db/rls/probes.ts).
 
 create table nett.auth_email_sends (
   id uuid primary key default gen_random_uuid(),
@@ -15,6 +16,7 @@ create table nett.auth_email_sends (
 );
 create index auth_email_sends_sent_at_idx on nett.auth_email_sends (sent_at);
 alter table nett.auth_email_sends enable row level security;
+alter table nett.auth_email_sends force row level security;
 revoke all on nett.auth_email_sends from public, anon, authenticated;
 
 -- nett_app is created by 20261202400000_runtime_role.sql; create it the same idempotent way so the
