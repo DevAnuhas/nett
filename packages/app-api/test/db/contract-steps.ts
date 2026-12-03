@@ -157,6 +157,7 @@ export function steps(heldStatementBase64: string): Step[] {
         };
       },
     },
+    { name: 'get-question', method: 'GET', path: '/v1/questions/<question:member>', status: 200 },
     {
       name: 'post-question-answer',
       method: 'POST',

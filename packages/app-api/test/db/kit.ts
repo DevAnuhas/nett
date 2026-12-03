@@ -138,6 +138,26 @@ export function items(reply: unknown, ...path: (string | number)[]): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+/**
+ * An open question of the group labelled `label` that is NOT its representative, found as the app
+ * can: the group's sample transactions, then each one's open `questionId`. The queue never lists
+ * such a member on its own; a `?q=<id>` link can still name it.
+ */
+export async function groupMemberQuestion(api: Api, user: TestUser, label: string): Promise<string> {
+  const queue = await api.call(user, 'GET', '/v1/questions', { query: { limit: '200' } });
+  const group = items(queue, 'groups').find((g) => field(g, 'label') === label);
+  if (group === undefined) throw new Error(`no group ${label}`);
+  const representative = text(group, 'representativeQuestionId');
+  const details = await Promise.all(
+    items(group, 'sample').map(async (txn) => api.call(user, 'GET', `/v1/transactions/${text(txn, 'id')}`)),
+  );
+  const member = details
+    .map((detail) => field(detail, 'questionId'))
+    .find((id): id is string => typeof id === 'string' && id !== representative);
+  if (member === undefined) throw new Error(`group ${label} has no member besides its representative`);
+  return member;
+}
+
 /** The keys of an object value, sorted (none for anything else). */
 export function keysOf(value: unknown): string[] {
   return typeof value === 'object' && value !== null ? Object.keys(value).toSorted() : [];

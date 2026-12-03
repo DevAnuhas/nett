@@ -16,6 +16,7 @@
     "patch-transaction",
     "post-transaction-void",
     "get-questions",
+    "get-question",
     "post-question-answer",
     "post-question-dismiss",
     "post-question-group-answer",

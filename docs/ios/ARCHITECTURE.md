@@ -190,10 +190,10 @@ Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
 
 | Method + path                     | Request                                                                                    | Response                                                 | Server                                                         | Audit                    |
 | --------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ |
-| `GET /v1/home`                    | `?queueLimit` (default 6, max 20)                                                          | `HomeView`                                               | safe to spend, balances, review queue, cycle spending, profile | —                        |
+| `GET /v1/home`                    | `?queueLimit` (default 6, max 20)                                                          | `HomeView`                                               | safe to spend, places, holdings, queue, cycleSpending, profile | —                        |
 | `GET /v1/me`                      | —                                                                                          | `ProfileView` (+ `trackFrom?`)                           | `access.getProfile`                                            | —                        |
 | `PATCH /v1/me`                    | `ProfilePatch` (`pushThresholdMajor?`, `digestHour?`, `cashCheckWeekday?`, `displayName?`) | `ProfileView`                                            | `access.updateProfile`                                         | `app.update_profile`     |
-| `GET /v1/accounts`                | —                                                                                          | `AccountsView`                                           | = MCP `get_balances`                                           | —                        |
+| `GET /v1/accounts`                | —                                                                                          | `AccountsView`                                           | = MCP `get_balances` + `systemRole` (named lists)              | —                        |
 | `POST /v1/accounts`               | `CreateAccountInput`                                                                       | `AccountSummary`                                         | `accounts.createAccount`                                       | `app.create_account`     |
 | `GET /v1/accounts/:id`            | —                                                                                          | `AccountDetail`                                          | balances + `listTransactions({accountId, limit: 20})`          | —                        |
 | `GET /v1/institutions`            | —                                                                                          | `{ institutions: InstitutionView[] }`                    | `INSTITUTIONS` + `institutionSupport`                          | —                        |
@@ -202,6 +202,7 @@ Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
 | `POST /v1/transactions`           | `AddTransactionInput` (source forced `manual`)                                             | `TransactionDetail`                                      | `entries.addTransaction`                                       | `app.add_transaction`    |
 | `PATCH /v1/transactions/:id`      | `EditTransactionInput` minus `transactionId`                                               | `TransactionDetail`                                      | `entries.editTransaction`                                      | `app.edit_transaction`   |
 | `GET /v1/questions`               | `?limit` (default 50, max 200)                                                             | `ReviewQueue`                                            | = MCP `get_review_queue`                                       | —                        |
+| `GET /v1/questions/:id`           | —                                                                                          | `QuestionCard`                                           | `review.getQuestion`; open questions only, else 404            | —                        |
 | `POST /v1/questions/:id/answer`   | `QuestionAnswer` (`optionId` xor `custom`, `saveAsRule?`)                                  | `AnswerQuestionResult`                                   | = MCP `resolve_question`                                       | `app.resolve_question`   |
 | `POST /v1/question-groups/answer` | `AnswerGroupInput`                                                                         | `AnswerGroupResult`                                      | = MCP `resolve_group`                                          | `app.resolve_group`      |
 | `GET /v1/rules`                   | —                                                                                          | `{ rules: RuleView[] }`                                  | `review.listRules`                                             | —                        |
@@ -242,16 +243,24 @@ Files: decoded size <= 5,250,000 bytes (as MCP). Statement mime from the extensi
 interface HomeView {
   safeToSpend: SafeToSpend;
   accounts: AccountSummary[]; // getBalances: the app splits Everyday / Savings & investments
+  holdings: HoldingView[]; // goals.getHoldings: investment places shown at their value (D-038)
   queue: ReviewQueue; // getReviewQueue({ limit: queueLimit })
   cycleSpending: SpendingReport | null; // getSpending({ groupBy: 'category' }) for the current cycle
   profile: { displayName: string | null; baseCurrency: string; timeZone: string; isDemo: boolean };
 }
 interface AccountsView {
-  // exactly MCP get_balances
+  // MCP get_balances, plus systemRole on the named lists (app only; the MCP tool is unchanged)
   accounts: AccountSummary[];
-  categories: { id: string; name: string }[];
-  incomeSources: { id: string; name: string }[];
-  people: { id: string; name: string }[];
+  categories: NamedPlace[];
+  incomeSources: NamedPlace[];
+  people: NamedPlace[];
+}
+interface NamedPlace {
+  id: string;
+  name: string;
+  // SystemRole (core/types.ts) or null for the owner's own. Pickers hide 'uncategorised',
+  // 'unidentified' and 'cash_untracked', as the web does (apps/web/src/lib/data/picker.ts).
+  systemRole: string | null;
 }
 interface AccountDetail {
   account: AccountSummary;

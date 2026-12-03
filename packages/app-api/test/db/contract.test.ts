@@ -18,7 +18,7 @@ import type { Fixture } from './contract-kit.ts';
 import { steps } from './contract-steps.ts';
 import type { Caller, Step } from './contract-steps.ts';
 import { readFixture, readIndex, writeFixture, writeIndex } from './fixture-files.ts';
-import { appApi, tickingClock } from './kit.ts';
+import { appApi, groupMemberQuestion, tickingClock } from './kit.ts';
 import type { Api, Reply } from './kit.ts';
 import { API_START, seedRichUser } from './seed.ts';
 import type { Seeded } from './seed.ts';
@@ -58,7 +58,10 @@ function requestOf(step: Step): Fixture['request'] {
 async function send(run: Run, step: Step): Promise<Reply> {
   const refs = { ...run.refs, unknown: crypto.randomUUID() };
   const caller = step.caller ?? 'owner';
-  const opts = { query: step.query, body: step.body === undefined ? undefined : resolve(step.body, refs) };
+  const opts = {
+    query: step.query === undefined ? undefined : resolve(step.query, refs),
+    body: step.body === undefined ? undefined : resolve(step.body, refs),
+  };
   const path = resolve(step.path, refs);
   if (caller === 'none') return run.api.call(null, step.method, path, opts);
   if (caller !== 'burst') return run.api.call(run.users[caller], step.method, path, opts);
@@ -138,12 +141,18 @@ describe('contract fixtures', () => {
     const demo = await createTestUser('app-contract-demo');
     const burst = await createTestUser('app-contract-burst');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+    const api = await appApi({ now: tickingClock(API_START) });
     run = {
       owner,
       users: { owner: owner.user, demo, burst },
-      api: await appApi({ now: tickingClock(API_START) }),
+      api,
       burstApi: await appApi({ now: () => BURST_MINUTE }),
-      refs: { ...owner.refs, user: owner.user.userId },
+      refs: {
+        ...owner.refs,
+        user: owner.user.userId,
+        // The queue does not list it; a `?q=` link can (get-question).
+        'question:member': await groupMemberQuestion(api, owner.user, 'SAMPLE SUPERMARKET'),
+      },
     };
   });
 

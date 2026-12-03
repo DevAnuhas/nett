@@ -165,107 +165,132 @@
       "categories": [
         {
           "id": "<category:groceries>",
-          "name": "Groceries"
+          "name": "Groceries",
+          "systemRole": null
         },
         {
           "id": "<category:eating-out>",
-          "name": "Eating out"
+          "name": "Eating out",
+          "systemRole": null
         },
         {
           "id": "<category:transport>",
-          "name": "Transport"
+          "name": "Transport",
+          "systemRole": null
         },
         {
           "id": "<id:3>",
-          "name": "Utilities"
+          "name": "Utilities",
+          "systemRole": null
         },
         {
           "id": "<id:4>",
-          "name": "Rent"
+          "name": "Rent",
+          "systemRole": null
         },
         {
           "id": "<id:5>",
-          "name": "Phone & internet"
+          "name": "Phone & internet",
+          "systemRole": null
         },
         {
           "id": "<id:6>",
-          "name": "Shopping"
+          "name": "Shopping",
+          "systemRole": null
         },
         {
           "id": "<id:7>",
-          "name": "Health"
+          "name": "Health",
+          "systemRole": null
         },
         {
           "id": "<id:8>",
-          "name": "Subscriptions"
+          "name": "Subscriptions",
+          "systemRole": null
         },
         {
           "id": "<id:9>",
-          "name": "Entertainment"
+          "name": "Entertainment",
+          "systemRole": null
         },
         {
           "id": "<id:10>",
-          "name": "Travel"
+          "name": "Travel",
+          "systemRole": null
         },
         {
           "id": "<id:11>",
-          "name": "Education"
+          "name": "Education",
+          "systemRole": null
         },
         {
           "id": "<id:12>",
-          "name": "Gifts & giving"
+          "name": "Gifts & giving",
+          "systemRole": null
         },
         {
           "id": "<id:13>",
-          "name": "Personal care"
+          "name": "Personal care",
+          "systemRole": null
         },
         {
           "id": "<id:14>",
-          "name": "Household"
+          "name": "Household",
+          "systemRole": null
         },
         {
           "id": "<id:15>",
-          "name": "Uncategorised"
+          "name": "Uncategorised",
+          "systemRole": "uncategorised"
         },
         {
           "id": "<id:16>",
-          "name": "Bank fees"
+          "name": "Bank fees",
+          "systemRole": "bank_fees"
         },
         {
           "id": "<id:17>",
-          "name": "Tax"
+          "name": "Tax",
+          "systemRole": "tax"
         },
         {
           "id": "<id:18>",
-          "name": "Cash, untracked"
+          "name": "Cash, untracked",
+          "systemRole": "cash_untracked"
         }
       ],
       "incomeSources": [
         {
           "id": "<income:salary>",
-          "name": "Salary"
+          "name": "Salary",
+          "systemRole": null
         },
         {
           "id": "<id:19>",
-          "name": "Interest"
+          "name": "Interest",
+          "systemRole": "interest"
         },
         {
           "id": "<id:20>",
-          "name": "Other income"
+          "name": "Other income",
+          "systemRole": "other_income"
         }
       ],
       "people": [
         {
           "id": "<person:ama>",
-          "name": "Ama Perera"
+          "name": "Ama Perera",
+          "systemRole": null
         },
         {
           "id": "<person:kamal>",
-          "name": "Kamal Silva"
+          "name": "Kamal Silva",
+          "systemRole": null
         },
         {
           "id": "<person:nimal>",
-          "name": "Nimal Fernando"
+          "name": "Nimal Fernando",
+          "systemRole": null
         }
       ]
     }
