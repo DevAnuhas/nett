@@ -1,0 +1,25 @@
+{
+  "importId": "i1000000-0000-4000-8000-000000000002",
+  "status": "held",
+  "account": { "id": "a1000000-0000-4000-8000-000000000002", "name": "Sampath savings" },
+  "bankCode": "sampath",
+  "format": "sampath-xlsx-v1",
+  "periodStart": "2026-11-01",
+  "periodEnd": "2026-11-30",
+  "opening": { "minor": 15000, "currency": "LKR", "formatted": "Rs 150.00" },
+  "closing": { "minor": 9985000, "currency": "LKR", "formatted": "Rs 99,850.00" },
+  "ledgerClosing": { "minor": 10015000, "currency": "LKR", "formatted": "Rs 100,150.00" },
+  "difference": { "minor": -30000, "currency": "LKR", "formatted": "−Rs 300.00" },
+  "selfCheck": { "ok": true, "rowsChecked": 42 },
+  "heldReason": {
+    "kind": "closing_mismatch",
+    "message": "The statement closes at Rs 99,850.00 but nett has Rs 100,150.00: Rs 300.00 doesn't add up.",
+    "statementClosing": { "minor": 9985000, "currency": "LKR", "formatted": "Rs 99,850.00" },
+    "ledgerClosing": { "minor": 10015000, "currency": "LKR", "formatted": "Rs 100,150.00" },
+    "difference": { "minor": -30000, "currency": "LKR", "formatted": "−Rs 300.00" },
+    "suspects": ["t1000000-0000-4000-8000-000000000030"]
+  },
+  "summary": null,
+  "verifiedAsOf": null,
+  "createdAt": "2026-12-02T10:15:00.000Z"
+}

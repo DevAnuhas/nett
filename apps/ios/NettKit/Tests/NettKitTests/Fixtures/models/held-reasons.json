@@ -1,0 +1,37 @@
+[
+  { "kind": "self_check_failed", "message": "Row 12's balance doesn't follow from row 11." },
+  {
+    "kind": "opening_mismatch",
+    "message": "This statement opens at Rs 150.00 but nett verified Rs 200.00 on 31 Oct.",
+    "statementOpening": { "minor": 15000, "currency": "LKR", "formatted": "Rs 150.00" },
+    "ledgerVerifiedBalance": { "minor": 20000, "currency": "LKR", "formatted": "Rs 200.00" },
+    "ledgerVerifiedAsOf": "2026-10-31",
+    "difference": { "minor": -5000, "currency": "LKR", "formatted": "−Rs 50.00" }
+  },
+  {
+    "kind": "closing_mismatch",
+    "message": "Rs 300.00 doesn't add up.",
+    "statementClosing": { "minor": 9985000, "currency": "LKR" },
+    "ledgerClosing": { "minor": 10015000, "currency": "LKR" },
+    "difference": { "minor": -30000, "currency": "LKR" },
+    "suspects": []
+  },
+  {
+    "kind": "older_than_verified",
+    "message": "Already verified up to 30 Nov.",
+    "verifiedAsOf": "2026-11-30",
+    "lastRowDate": "2026-11-15"
+  },
+  {
+    "kind": "unknown_account",
+    "message": "No place has account 100000000001.",
+    "accountRef": "100000000001"
+  },
+  { "kind": "currency_mismatch", "message": "The statement is in USD; the place is in LKR." },
+  { "kind": "unsupported", "message": "No bank plug-in can read this file." },
+  {
+    "kind": "password_protected",
+    "message": "The file is locked with a password.",
+    "hint": "Export it again without one."
+  }
+]
