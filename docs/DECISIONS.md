@@ -193,6 +193,11 @@ The owner declined three items for now (3 Dec 2026):
 - **Blacksmith runners:** CI stays on free GitHub-hosted runners. The `CI_RUNNER` repo variable stays unset, so switching later is still one setting.
 - **Custom email sending (SMTP):** the Supabase default mailer stays (D-017). Magic links only reach members of the owner's Supabase org, at about 2 per hour, so inviting other users needs SMTP first.
 
+**Re-confirmed (3 Dec 2026, night):** the owner declined custom SMTP again, after the email-link failures and the 2-per-hour limit.
+
+- The built-in mailer stays, so links work through the implicit flow and passkeys are the everyday path (D-046).
+- `docs/email.md` keeps the ready steps for Gmail, Zoho Mail and Resend (`scripts/auth/push-email-config.ts --smtp` presets), for when that changes. Nothing is switched on.
+
 ## D-037 Post-deploy acceptance run in CI
 
 Caught by hand twice on 3 Dec: a pool-starving outage (D-035) and an onboarding regression (D-034) passed unit, DB and build checks, and only the journeys against production found them. `.github/workflows/e2e-production.yml` runs the ten journeys on mobile (WebKit, 390 px) and desktop (Chromium, 1440 px) against production, with no retries.
