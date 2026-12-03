@@ -166,6 +166,7 @@ extension AppServices {
   public func guarded(by sessionGuard: SessionGuard) -> AppServices {
     AppServices(
       config: config, api: GuardedNettAPI(base: api, sessions: sessions, guard: sessionGuard), sessions: sessions,
-      signIn: signIn, ingest: ingest, deviceStore: deviceStore, registrar: registrar, appGroupURL: appGroupURL)
+      goTrue: goTrue, signIn: signIn, pendingSignIn: pendingSignIn, ingest: ingest, deviceStore: deviceStore,
+      registrar: registrar, appGroupURL: appGroupURL)
   }
 }

@@ -1,5 +1,6 @@
 import NettKit
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 /// Settings → Agents and tokens (the web's AgentsSection): the MCP URL, agent tokens (create with
@@ -226,7 +227,7 @@ struct CopyRow: View {
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
       Button {
-        UIPasteboard.general.string = value
+        copy()
         copied += 1
       } label: {
         Label(copied > 0 ? "Copied" : "Copy", systemImage: copied > 0 ? "checkmark" : "doc.on.doc")
@@ -236,6 +237,18 @@ struct CopyRow: View {
     }
     .padding(.vertical, 4)
     .sensoryFeedback(.success, trigger: copied)
+  }
+
+  /// A secret leaves the clipboard after two minutes (Universal Clipboard stays: pasting into a
+  /// Mac is the point).
+  private func copy() {
+    if secret {
+      UIPasteboard.general.setItems(
+        [[UTType.utf8PlainText.identifier: value]],
+        options: [.expirationDate: Date.now.addingTimeInterval(AgentsModel.secretClipboardSeconds)])
+    } else {
+      UIPasteboard.general.string = value
+    }
   }
 }
 

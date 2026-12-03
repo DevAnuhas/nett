@@ -47,6 +47,7 @@ struct AppGateTests {
     let widgetReloads: Counter
     let transport: RecordingTransport
     let lock: Lock
+    let pending: PendingPKCEStore
   }
 
   func harness(
@@ -74,12 +75,12 @@ struct AppGateTests {
         registrar: Shell.registrar(api: api, store: deviceStore), preferences: preferences, deviceName: "iPhone 14 Pro"),
       preferences: preferences,
       signOut: SignOutSequence(
-        api: api, sessions: sessions, deviceStore: deviceStore, preferences: preferences,
+        api: api, sessions: sessions, deviceStore: deviceStore, pendingSignIn: pending, preferences: preferences,
         snapshots: WidgetSnapshotWriter(directory: appGroupURL, reload: { _ = reloads.next() })),
       canMakePasskeys: { canMakePasskeys }, isLocked: { lock.isLocked })
     return Harness(
       gate: gate, api: api, sessions: sessions, deviceStore: deviceStore, preferences: preferences, source: source,
-      widgetReloads: reloads, transport: transport, lock: lock)
+      widgetReloads: reloads, transport: transport, lock: lock, pending: pending)
   }
 
   @Test("signed out shows sign-in")
@@ -316,12 +317,15 @@ struct AppGateTests {
     await h.gate.apply(await h.sessions.state)
     await h.gate.waitForDeviceSetup()
     let device = try #require(try h.deviceStore.load())
+    await h.pending.save(EmailLinkRequest(email: "person@example.com", mode: .pkce, pkce: PKCE(verifier: "v")))
     await h.gate.signOut()
     #expect(h.gate.phase == .signedOut)
     #expect(h.gate.signOutNotice == nil)
     #expect(await h.sessions.state == .signedOut)
     #expect(try h.deviceStore.load() == nil)
-
+    await #expect(throws: AuthError.linkFromAnotherDevice, "an email link on its way is forgotten") {
+      try await h.pending.current()
+    }
     #expect(h.widgetReloads.next() == 2, "reloaded once by sign-out")
     let devices = try await h.api.devices()
     #expect(devices.first { $0.id == device.deviceId }?.revokedAt != nil)

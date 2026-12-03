@@ -179,14 +179,50 @@ struct NotificationsTests {
     #expect(!(await api.calls.contains("unregisterPushToken")))
   }
 
-  @Test("unregister offline reports it and still forgets the token")
+  @Test("unregister offline reports it and keeps the token until a retry reaches the server")
   func unregisterOffline() async {
     let api = MockNettAPI()
     let preferences = Preferences.inMemory()
+    let registrar = PushRegistrar(api: api, preferences: preferences, environment: .development)
     preferences.set("ab", for: PreferenceKeys.registeredPushToken)
     await api.failNext(with: .offline)
     #expect(!(await PushRegistrar.unregister(api: api, preferences: preferences)))
-    #expect(preferences.value(PreferenceKeys.registeredPushToken) == nil)
+    #expect(preferences.value(PreferenceKeys.registeredPushToken) == nil, "no longer this person's registration")
+    #expect(preferences.value(PreferenceKeys.pendingPushRemoval) == "ab")
+
+    await api.failNext(with: .offline)
+    #expect(!(await registrar.removePending()))
+    #expect(preferences.value(PreferenceKeys.pendingPushRemoval) == "ab", "still kept")
+    #expect(await registrar.removePending())
+    #expect(preferences.value(PreferenceKeys.pendingPushRemoval) == nil)
+    #expect(await api.calls.filter { $0 == "unregisterPushToken" }.count == 3)
+  }
+
+  @Test("the next registration retries a pending removal first, never deleting itself")
+  func registerRetriesRemoval() async {
+    let api = MockNettAPI()
+    let preferences = Preferences.inMemory()
+    let registrar = PushRegistrar(api: api, preferences: preferences, environment: .development)
+    let token = Data(repeating: 0xab, count: 32)
+    preferences.set(PushRegistrar.hex(token), for: PreferenceKeys.pendingPushRemoval)
+    #expect(await registrar.register(deviceToken: token, deviceId: nil))
+    #expect(await api.calls.suffix(2) == ["unregisterPushToken", "registerPushToken"])
+    #expect(preferences.value(PreferenceKeys.pendingPushRemoval) == nil)
+    #expect(preferences.value(PreferenceKeys.registeredPushToken) == PushRegistrar.hex(token))
+  }
+
+  @Test("a retry that fails before registering the same token: the registration moves it, nothing is deleted later")
+  func registerSameTokenAfterFailedRetry() async {
+    let api = MockNettAPI()
+    let preferences = Preferences.inMemory()
+    let registrar = PushRegistrar(api: api, preferences: preferences, environment: .development)
+    let token = Data(repeating: 0xcd, count: 32)
+    preferences.set(PushRegistrar.hex(token), for: PreferenceKeys.pendingPushRemoval)
+    await api.failNext(with: .offline)
+    #expect(await registrar.register(deviceToken: token, deviceId: nil))
+    #expect(preferences.value(PreferenceKeys.pendingPushRemoval) == nil)
+    #expect(await registrar.removePending())
+    #expect(await api.calls.filter { $0 == "unregisterPushToken" }.count == 1, "only the failed try")
   }
 }
 

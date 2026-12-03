@@ -30,7 +30,7 @@ struct ShellRoot: View {
         Task { await open(url) }
       }
       .onChange(of: scenePhase) { _, phase in sceneChanged(phase) }
-      .onChange(of: shell.gate.phase) { _, phase in phaseChanged(phase) }
+      .onChange(of: shell.gate.phase) { old, phase in phaseChanged(phase, from: old) }
       .onChange(of: shell.lock.isLocked) { _, locked in
         guard !locked else { return }
         shell.followPendingLink()
@@ -109,17 +109,19 @@ struct ShellRoot: View {
     }
   }
 
-  private func phaseChanged(_ phase: AppGateModel.Phase) {
+  private func phaseChanged(_ phase: AppGateModel.Phase, from old: AppGateModel.Phase) {
     shell.syncQuestions()
     switch phase {
     case .ready:
       shell.followPendingLink()
       // Home and Questions load the shared queue themselves when they appear.
       Task {
+        await shell.removePendingPushToken()
         await shell.registerForPushIfAllowed()
         await shell.registerPushToken()
       }
     case .signedOut:
+      if old != .starting { shell.stopRemoteNotifications() }
       shell.router.reset()
       shell.undo.dismiss()
       shell.forgetPending()
