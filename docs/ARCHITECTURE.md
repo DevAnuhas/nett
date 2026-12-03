@@ -133,6 +133,8 @@ Balances:
 - **current balance** = Σ non-void lines (view `nett.account_balances.balance_minor`).
 - **cleared total** = Σ non-void lines with clear_state `cleared` or `opening` (`cleared_minor`). After every successful import it equals the statement closing balance exactly.
 - **verified** = latest checkpoint (`nett.latest_checkpoints`): "Verified to the cent up to `as_of`". Anything after it, or still pending, is "estimated since <earliest pending purchase date after the checkpoint>".
+- **balance known** (`AccountVerification.balanceKnown`, bank accounts and cards) = a checkpoint, an `opening` line or a non-void `opening_balance` transaction anchors the place. Without one, the balance is only SMS movement since tracking began: shown as movement, left out of Safe to spend and of Home's group totals.
+- **freshness** (`AccountSummary`): `lastCountedOn` = the owner-time-zone date of a cash place's latest count; `valueAsOf` = how old an investment place's value is (per open holding, the latest MMF price `as_of` or a manual asset's `valued_on`; the oldest when there are several; fixed deposits have none, their value follows from their terms). The UI marks any of these, and "Verified to", stale when more than 7 days before today.
 
 ### 3.5 Invariants enforced by the database
 

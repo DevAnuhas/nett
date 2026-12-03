@@ -32,6 +32,8 @@ function place(
             balanceKnown: known,
           }
         : null,
+    lastCountedOn: null,
+    valueAsOf: null,
   };
 }
 

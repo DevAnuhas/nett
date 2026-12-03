@@ -15,6 +15,8 @@ function account(
     icon: null,
     archived: false,
     verification: null,
+    lastCountedOn: null,
+    valueAsOf: null,
     ...partial,
   };
 }
@@ -73,6 +75,7 @@ export const accounts: AccountSummary[] = [
     name: 'Cash',
     systemRole: 'cash_wallet',
     balances: [lkr('3,250.00')],
+    lastCountedOn: '2026-11-29',
   }),
   // Investment places: their ledger balance is what went in (cost); holdings value them (plan.ts).
   account({
@@ -81,6 +84,8 @@ export const accounts: AccountSummary[] = [
     name: 'Sample Money Market Fund',
     isSpendable: false,
     balances: [lkr('300,000.00')],
+    // The latest price is 12 days old: its chip is amber (stale).
+    valueAsOf: '2026-11-20',
   }),
   account({
     id: ACCOUNT_IDS.fd,

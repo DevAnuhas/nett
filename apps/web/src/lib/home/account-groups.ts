@@ -59,9 +59,6 @@ export function groupAccounts(
 }
 
 /** The account as a row shows it: its balances replaced by `shown` when given. */
-export function asShown(
-  account: AccountSummary,
-  shown: ((account: AccountSummary) => readonly Money[]) | undefined,
-): AccountSummary {
-  return shown === undefined ? account : { ...account, balances: [...shown(account)] };
+export function asShown(account: AccountSummary, shown: readonly Money[] | undefined): AccountSummary {
+  return shown === undefined ? account : { ...account, balances: [...shown] };
 }
