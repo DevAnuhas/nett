@@ -38,6 +38,18 @@ describe('the Track from form', () => {
     ]).toStrictEqual([true, null, '1 Dec', false]);
   });
 
+  it('in onboarding, names the day Continue will save even before one is chosen', () => {
+    // Onboarding's Continue saves the suggested day, so "everything counts" would be untrue there.
+    render(
+      <TrackFromForm trackFrom={null} suggested="2026-12-01" today="2026-12-04" countingFrom="2026-12-01" />,
+    );
+    expect([
+      screen.queryByText('nett starts counting from 1 Dec') !== null,
+      screen.queryByText(/counts everything/u),
+      screen.getByRole('button', { name: 'Count from 1 Dec' }).hasAttribute('disabled'),
+    ]).toStrictEqual([true, null, false]);
+  });
+
   it('says the chosen day, with nothing to save until another is picked', () => {
     render(<TrackFromForm trackFrom="2026-11-01" suggested="2026-12-01" today="2026-12-04" />);
     expect([

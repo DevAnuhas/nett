@@ -586,7 +586,7 @@ The owner's four-month history import buried him in questions about spending he 
   - `HeldReason` gains `{ kind: 'before_track_from'; message; trackFrom; lastRowDate }`: the statement ends before the start and nothing was imported.
   - `IngestSmsResult.detail.outcome` gains `'before_start'` (with status `dropped`): the SMS was about a day before the start and was not stored. Devices still only see `{"status":"dropped"}`.
   - `raiseQuestion` (and `persistQuestion`) return `string | null`: null when the question is about a payment before the start and was not raised.
-  - New use-cases: `workspace.resetWorkspace(ctx, { trackFrom })` and `workspace.workspaceCounts(ctx)` (counts only; refused in the demo).
+  - New use-cases: `workspace.resetWorkspace(ctx, { trackFrom })` (refused in the demo) and `workspace.workspaceCounts(ctx)` (counts only).
   - MCP: `get_import_status` returns `trackFrom`; `import_statement`'s description says what happens to earlier rows.
 
 **Proposed, for the owner to decide:** a later edit to the date applies to statements and SMS that arrive afterwards, and nothing already recorded moves. Also the Settings and onboarding copy beyond his words (including the line when no day is set: "nett counts everything you've added. Pick a day to start counting from."), Start over's place (before Sign out) and its lists' wording, and whether the script should restore the accounts or leave them for onboarding.

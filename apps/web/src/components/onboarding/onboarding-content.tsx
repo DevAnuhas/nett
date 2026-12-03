@@ -42,7 +42,12 @@ export async function OnboardingContent({ searchParams }: { searchParams: Promis
         <p className="max-w-prose text-muted-foreground">{INTRO[step]}</p>
       </header>
       {step === 'accounts' ? (
-        <TrackFromForm trackFrom={trackFrom} suggested={startDefault} today={viewer.today} />
+        <TrackFromForm
+          trackFrom={trackFrom}
+          suggested={startDefault}
+          today={viewer.today}
+          countingFrom={trackFrom ?? startDefault}
+        />
       ) : null}
       <OnboardingStepBody step={step} searchParams={searchParams} />
       <OnboardingFooter

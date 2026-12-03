@@ -12,6 +12,11 @@ interface TrackFromFormProps {
   trackFrom: string | null;
   /** The day the picker starts on when none is chosen (the first of this month). */
   suggested: string;
+  /**
+   * The day the line names when it differs from the saved one. Onboarding passes the day its Continue
+   * will save, so the line never says "everything counts" when moving on is about to cut earlier rows.
+   */
+  countingFrom?: string;
   today: string;
 }
 
@@ -19,7 +24,7 @@ interface TrackFromFormProps {
  * "nett starts counting from 1 Nov" (the owner's words), and the shared DatePicker to change it:
  * any day up to today. The rest of the copy and where this sits are proposed: owner to confirm.
  */
-export function TrackFromForm({ trackFrom, suggested, today }: TrackFromFormProps) {
+export function TrackFromForm({ trackFrom, suggested, today, countingFrom }: TrackFromFormProps) {
   const [date, setDate] = useState(trackFrom ?? suggested);
   const [pending, startTransition] = useTransition();
   const handleDate = useCallback((iso: string | null) => {
@@ -35,7 +40,7 @@ export function TrackFromForm({ trackFrom, suggested, today }: TrackFromFormProp
   }, [date, today]);
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-      <p className="font-medium">{trackFromLine(trackFrom, today)}</p>
+      <p className="font-medium">{trackFromLine(countingFrom ?? trackFrom, today)}</p>
       <p className="text-sm text-muted-foreground">
         Statements and SMS from before this day are left out. A new date applies to what arrives from now on.
       </p>
