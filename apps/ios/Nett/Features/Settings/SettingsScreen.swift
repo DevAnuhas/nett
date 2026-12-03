@@ -131,6 +131,9 @@ struct SettingsScreen: View {
       NavigationLink(value: AppRoute.passkeys) {
         Label("Passkeys", systemImage: "person.badge.key")
       }
+      NavigationLink(value: AppRoute.devices) {
+        Label("Devices", systemImage: "iphone.gen3")
+      }
       NavigationLink(value: AppRoute.agents) {
         Label("Agents and tokens", systemImage: "cpu")
       }

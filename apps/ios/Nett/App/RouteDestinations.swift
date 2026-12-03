@@ -19,6 +19,7 @@ struct RouteDestination: View {
     case .settings: SettingsScreen()
     case .textCapture: TextCaptureScreen()
     case .passkeys: PasskeysScreen()
+    case .devices: DevicesScreen()
     case .agents: AgentsScreen()
     case .activityLog: ActivityLogScreen()
     case .notifications: NotificationsScreen()

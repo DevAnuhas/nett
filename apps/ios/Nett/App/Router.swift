@@ -33,6 +33,7 @@ enum AppRoute: Hashable, Sendable {
   case textCapture
   // Pushed screens inside Settings (shell)
   case passkeys
+  case devices
   case agents
   case activityLog
   case notifications
@@ -45,7 +46,7 @@ enum AppRoute: Hashable, Sendable {
     case .home, .timeline, .questions, .more: .tab
     case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileAt: .sheet
     case .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
-      .textCapture, .passkeys, .agents, .activityLog, .notifications:
+      .textCapture, .passkeys, .devices, .agents, .activityLog, .notifications:
       .push
     }
   }
