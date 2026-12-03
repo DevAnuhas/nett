@@ -2,6 +2,7 @@
  * Start over (workspace.resetWorkspace): wipes the owner's ledger in one transaction, keeps who
  * they are and how they reach nett, and works the same the second time. Each test owns its users.
  */
+import { PostgresError } from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createAgentToken, createDevice } from '../../../src/access.ts';
 import { NettError } from '../../../src/errors.ts';
@@ -71,6 +72,70 @@ async function ownerOfDevice(token: string): Promise<string | undefined> {
 async function ownerOfAgent(token: string): Promise<string | undefined> {
   const found = await resolveAgentToken(testSql(), token);
   return found?.userId;
+}
+
+/** One digest of the owner's rows in a nett table, every column (read past RLS, as the owner sees nothing else). */
+async function tableDigest(table: string, owner: string, drop: readonly string[] = []): Promise<string> {
+  const row = `(to_jsonb(x) - ${drop.length === 0 ? `'{}'::text[]` : `array[${drop.map((c) => `'${c}'`).join(', ')}]`})::text`;
+  const [found] = await testSql().unsafe<{ d: string }[]>(
+    `select md5(coalesce(string_agg(${row}, E'\\n' order by ${row}), '')) as d
+     from nett."${table.replaceAll('"', '""')}" x where owner_id = $1`,
+    [owner],
+  );
+  return found?.d ?? '';
+}
+
+/** Every owner table of the owner, row for row, and their auth user. */
+async function digests(owner: string): Promise<Record<string, string>> {
+  const tables = await ownerTables();
+  const each = await Promise.all(tables.map(async (t) => [t, await tableDigest(t, owner)] as const));
+  return { ...Object.fromEntries(each), 'auth.users': await authDigest(owner) };
+}
+
+async function authDigest(owner: string): Promise<string> {
+  const [row] = await testSql()<
+    { d: string }[]
+  >`select md5(to_jsonb(u)::text) as d from auth.users u where id = ${owner}`;
+  return row?.d ?? '';
+}
+
+/**
+ * The kept tables, row for row. The profile may change only in what a reset sets (onboarding, the
+ * start date, the touch); the activity log only grows, so its earlier rows are compared.
+ */
+async function keptDigests(owner: string): Promise<Record<string, string>> {
+  const whole = ['devices', 'agent_tokens', 'oauth_grants', 'push_subscriptions', 'ingest_rate'];
+  const each = await Promise.all(whole.map(async (t) => [t, await tableDigest(t, owner)] as const));
+  const [log] = await testSql()<{ d: string }[]>`
+    select md5(coalesce(string_agg(to_jsonb(x)::text, E'\n' order by x.id), '')) as d
+    from nett.audit_log x where owner_id = ${owner} and action <> 'workspace.reset'`;
+  return {
+    ...Object.fromEntries(each),
+    profiles: await tableDigest('profiles', owner, ['onboarding', 'track_from', 'updated_at']),
+    audit_log: log?.d ?? '',
+  };
+}
+
+/** How the owner reaches nett, beyond a phone and a token: a connected app, alerts, a rate counter. */
+async function withReachRows(user: TestUser, device: string): Promise<void> {
+  const found = await resolveDeviceToken(testSql(), device);
+  await testSql()`
+    insert into nett.oauth_grants (owner_id, client_id, client_name, scope)
+    values (${user.userId}, ${`client-${user.userId.slice(0, 8)}`}, 'Sample agent app', 'read')`;
+  await testSql()`
+    insert into nett.push_subscriptions (owner_id, endpoint, p256dh, auth)
+    values (${user.userId}, ${`https://push.example.test/${user.userId}`}, 'sample-p256dh', 'sample-auth')`;
+  await testSql()`
+    insert into nett.ingest_rate (owner_id, device_id, minute, calls)
+    values (${user.userId}, ${found?.deviceId ?? null}, date_trunc('minute', now()), 3)`;
+  await testSql()`
+    insert into nett.audit_log (owner_id, actor_type, actor_id, action, outcome, detail)
+    values (${user.userId}, 'web', 'sample-session', 'web.update_profile', 'ok', '{}')`;
+}
+
+/** The SQLSTATE a statement failed with. */
+function sqlState(error: unknown): string {
+  return error instanceof PostgresError ? error.code : String(error);
 }
 
 /** Resets the user's workspace from this day: 'ok', or the error code it was refused with. */
@@ -169,12 +234,44 @@ describe('workspace reset', () => {
     expect([attempt, await counts(user)]).toStrictEqual(['permission_denied', before]);
   });
 
+  it('refuses the demo in the database too, whatever calls it', async () => {
+    const { user } = await busyOwner('reset-demo-sql');
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${user.userId}`;
+    const before = await counts(user);
+    const code = await asUser(user, async (ctx) => {
+      await ctx.tx`select nett.reset_my_workspace('2026-11-01'::date)`;
+      return 'ok';
+    }).catch(sqlState);
+    expect([code, await counts(user)]).toStrictEqual(['42501', before]);
+  });
+
   it('touches only the signed-in owner', async () => {
     const a = await busyOwner('reset-a');
     const b = await busyOwner('reset-b');
     const before = await counts(b.user);
     await asUser(a.user, async (ctx) => resetWorkspace(ctx, { trackFrom: '2026-11-01' }), { now: NOW });
     await expect(counts(b.user)).resolves.toStrictEqual(before);
+  });
+
+  it('leaves another owner and a demo row for row as they were, and keeps the owner’s kept rows exactly', async () => {
+    const a = await busyOwner('reset-rows-a');
+    const b = await busyOwner('reset-rows-b');
+    const demo = await busyOwner('reset-rows-demo');
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.user.userId}`;
+    await Promise.all([a, b].map(async ({ user, device }) => withReachRows(user, device)));
+    const before = {
+      b: await digests(b.user.userId),
+      aKept: await keptDigests(a.user.userId),
+      aAuth: await authDigest(a.user.userId),
+    };
+    await asUser(a.user, async (ctx) => resetWorkspace(ctx, { trackFrom: '2026-11-01' }), { now: NOW });
+    // The nightly demo wipe shares the same delete: it must not reach past its owner either.
+    await testSql()`select nett.wipe_demo_owner(${demo.user.userId})`;
+    expect({
+      b: await digests(b.user.userId),
+      aKept: await keptDigests(a.user.userId),
+      aAuth: await authDigest(a.user.userId),
+    }).toStrictEqual(before);
   });
 
   it('refuses a start date in the future or not a date', async () => {
