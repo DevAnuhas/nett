@@ -52,8 +52,12 @@ export async function fixtureGroupAnswer(
   const { questionGroups } = await import('@/dev/fixtures');
   const group = questionGroups.find((g) => g.key === groupKey);
   if (group === undefined) throw new NettError('not_found', 'no such fixture group');
+  // The card sends the action it showed (groupAnswer); name it by the option that carries it.
+  const shown = JSON.stringify('optionId' in answer ? null : answer.custom);
   const label =
-    'optionId' in answer ? group.options.find((o) => o.id === answer.optionId)?.label : 'your choice';
+    'optionId' in answer
+      ? group.options.find((o) => o.id === answer.optionId)?.label
+      : (group.options.find((o) => JSON.stringify(o.action) === shown)?.label ?? 'your choice');
   if (label === undefined) throw new NettError('invalid_input', 'no such option');
   const ids = Array.from({ length: group.count }, (_, i) => `${group.representativeQuestionId}-${i}`);
   return {

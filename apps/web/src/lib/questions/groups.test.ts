@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { QuestionOption } from '@nett/core/types.ts';
 import type { QuestionGroup } from '@nett/server/contracts.ts';
 import {
+  groupAnswer,
   groupChoices,
   groupFacts,
   groupFeedback,
@@ -79,6 +80,26 @@ describe('groupChoices', () => {
   it('has no best guess to lead with when the best guess cannot become a rule', () => {
     const options = [option('a', 'categorize', true), option('void', 'void_transaction', false)];
     expect(groupChoices(options, 'void').choices.map((o) => o.id)).toStrictEqual(['a']);
+  });
+});
+
+describe('groupAnswer', () => {
+  it('sends the action the card showed, not its position: the group’s newest member may have changed', () => {
+    // Option ids are positions ('a'..'d') in one member's list. A newer payment can become the
+    // representative with another order, so an id would file the group under another answer.
+    const options = [
+      option('a', 'categorize', true),
+      option('b', 'person', true),
+      option('c', 'void_transaction', false),
+      option('other', 'something_else', false),
+    ];
+    expect([
+      groupAnswer(options, 'a'),
+      groupAnswer(options, 'b'),
+      groupAnswer(options, 'c'),
+      groupAnswer(options, 'other'),
+      groupAnswer(options, 'z'),
+    ]).toStrictEqual([{ custom: ACTIONS.categorize }, { custom: ACTIONS.person }, null, null, null]);
   });
 });
 

@@ -3,7 +3,7 @@
  * tap files every open question in it and saves the rule. Pure, so every line is tested.
  */
 import { formatMoneyWhole } from '@nett/core/money.ts';
-import type { QuestionOption } from '@nett/core/types.ts';
+import type { OptionAction, QuestionOption } from '@nett/core/types.ts';
 import type {
   AnswerGroupResult,
   QuestionGroup,
@@ -11,6 +11,7 @@ import type {
   ReviewQueue,
 } from '@nett/server/contracts.ts';
 import type { AnswerFeedback } from './answer-feedback';
+import type { CustomAnswer } from './answers';
 import { splitOptions } from './options';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -49,6 +50,38 @@ export function groupChoices(
   const rulable = choices.filter((o) => o.rulable);
   const best = rulable.filter((o) => o.id === bestOptionId);
   return { choices: [...best, ...rulable.filter((o) => o.id !== bestOptionId)], other };
+}
+
+/** The answers that file a payment, so a rule can follow them: the only ones a group takes. */
+export type FilingAnswer = Extract<
+  CustomAnswer,
+  { type: 'categorize' | 'person' | 'split' | 'transfer' | 'income' }
+>;
+
+const FILING_TYPES: ReadonlySet<OptionAction['type']> = new Set([
+  'categorize',
+  'person',
+  'split',
+  'transfer',
+  'income',
+]);
+
+function isFiling(action: OptionAction): action is FilingAnswer {
+  return FILING_TYPES.has(action.type);
+}
+
+/**
+ * What a tap on a group's option sends: the action the card showed, never its option id. Ids are
+ * positions in one member's list ('a'..'d'), and the server reads them from the group's newest
+ * member at answer time; a payment that arrived since (or a member answered elsewhere) can put
+ * another answer at that position. Null for an option that cannot file the group.
+ */
+export function groupAnswer(
+  options: readonly QuestionOption[],
+  optionId: string,
+): { custom: FilingAnswer } | null {
+  const option = options.find((o) => o.id === optionId);
+  return option !== undefined && isFiling(option.action) ? { custom: option.action } : null;
 }
 
 /** One id per thing to answer: a group's representative question, then every other question. */
