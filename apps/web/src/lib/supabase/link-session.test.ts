@@ -40,6 +40,11 @@ describe('supabaseLinkSignIn', () => {
     },
   );
 
+  it('reads Auth throttling (429, its per-IP limit) as unavailable: the token was not refused', async () => {
+    await expect(stubbed(429).userOf(TOKEN)).rejects.toBeInstanceOf(AuthUnavailableError);
+    await expect(stubbed(429).revoke(TOKEN)).rejects.toBeInstanceOf(AuthUnavailableError);
+  });
+
   it('reads a refused sign-out as not ended, and Auth down while ending it as unavailable', async () => {
     await expect(stubbed(403).revoke(TOKEN)).resolves.toBe(false);
     await expect(stubbed(503).revoke(TOKEN)).rejects.toBeInstanceOf(AuthUnavailableError);
