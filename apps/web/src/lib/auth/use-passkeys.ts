@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, useTransition } from 'react';
 import type { ActionResult } from '@/lib/data/result';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { uiError } from '@/lib/ui-error';
+import { useHydrated } from '@/lib/use-hydrated';
 import { registerPasskey } from './register-passkey.ts';
 
 export interface PasskeyItem {
@@ -69,5 +70,6 @@ export function usePasskeys(fixture: boolean) {
     [fixture, load],
   );
 
-  return { items, error, pending, add, remove };
+  // ready: false until hydrated, so a tap on Add a passkey is never lost.
+  return { items, error, pending, ready: useHydrated(), add, remove };
 }
