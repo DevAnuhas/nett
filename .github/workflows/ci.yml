@@ -114,6 +114,8 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Migrate
         run: for f in supabase/migrations/*.sql; do PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: GoTrue's tables nett reads (the bare image has no GoTrue)
+        run: for f in packages/server/test/db/fixtures/*.sql; do PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -f "$f"; done
       - name: DB tests (RLS, use-cases, MCP contracts; random order)
         run: bun run test:db
       - name: Budget (150 s)
