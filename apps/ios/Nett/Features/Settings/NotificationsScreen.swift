@@ -72,7 +72,7 @@ struct NotificationsScreen: View {
       Label {
         Text("Notifications are allowed")
       } icon: {
-        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.palette.moneyIn)
       }
     }
   }
@@ -108,7 +108,7 @@ private struct ThresholdSection: View {
       Text(NotificationsModel.thresholdLabel)
     } footer: {
       if let message = model.message {
-        Text(message).foregroundStyle(.red)
+        Text(message).foregroundStyle(Color.palette.danger)
       } else {
         Text(NotificationsModel.thresholdHint)
       }

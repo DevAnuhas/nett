@@ -16,7 +16,7 @@ struct MoneyText: View {
   /// out a void amount with `.foregroundStyle(...)`).
   var byDirection = false
 
-  static let inColour = Color.green
+  static let inColour = Color.palette.moneyIn
 
   var body: some View {
     Text(text)

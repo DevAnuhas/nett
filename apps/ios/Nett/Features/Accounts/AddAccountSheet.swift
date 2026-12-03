@@ -61,7 +61,7 @@ private struct AddAccountForm_: View {
           }
           .accessibilityLabel(model.chosen.map { "\(copy.label), \($0.name)" } ?? "\(copy.label), \(copy.choose)")
         } footer: {
-          if let error = model.loadError { Text(error.userMessage).foregroundStyle(.red) }
+          if let error = model.loadError { Text(error.userMessage).foregroundStyle(Color.palette.danger) }
         }
         Section("Account name") {
           TextField("Account name", text: $model.form.name, prompt: Text(model.form.kind.namePlaceholder))

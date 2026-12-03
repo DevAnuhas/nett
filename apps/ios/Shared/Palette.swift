@@ -7,12 +7,13 @@
 // only the fallback for code that reads an asset directly. To restyle dark mode, edit the colour
 // sets; code names a role, never a hex value. Compiled into the app and the widget extension.
 //
-// No role yet for success / warning / danger: use `.green`, `.orange`, `.red` (system colours)
-// until the owner decides. The light-mode accent (#1F8A4C) is a placeholder, also open.
+// Status roles (`moneyIn`, `warning`, `danger`) come from NettKit's `StatusRole` (system colours in
+// dark mode, AA light values, proposed). The light-mode accent (#1F8A4C) is a placeholder, also open.
 //
 // Use `Color.palette.<role>`, not the generated `Color.Palette.<role>` (Xcode's asset symbols,
 // which carry the baked light values). This file is built on `ColorResource.Palette.<role>`, so a
 // renamed or deleted colour set fails the build instead of rendering clear.
+import NettKit
 import SwiftUI
 import UIKit
 
@@ -42,6 +43,12 @@ struct NettPalette: Sendable {
   let accent = Color(.Palette.accent)
   /// Text and icons on an `accent` fill. Dark #06130C; light white.
   let onAccent = Color(.Palette.onAccent)
+  /// Money in ("+Rs 5,000.00") and done marks. Dark: system green; light #187A42 (`StatusRole`).
+  let moneyIn = Color(uiColor: StatusRole.moneyIn.uiColor)
+  /// Attention: stale, held, over a cap, needs review. Dark: system orange; light #7A5600.
+  let warning = Color(uiColor: StatusRole.warning.uiColor)
+  /// Errors and "Over by". Dark: system red; light #C4221F.
+  let danger = Color(uiColor: StatusRole.danger.uiColor)
 
   /// Light (and unspecified): the live system colour. Dark: the owner's colour set.
   private static func role(dark: ColorResource, light: UIColor) -> Color {

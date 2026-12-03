@@ -526,7 +526,7 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
   countdown. Errors in words (rate limits per D-046 wording).
 - **Home:** large title greeting; hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
   subline "Rs 18,400 left this cycle · 12 days" (whole rupees, D-039) or the provisional explanation;
-  over budget shows "Over by Rs …" in `.red` text (not a tinted surface). Sections: **Everyday**
+  over budget shows "Over by Rs …" in `Color.palette.danger` text (not a tinted surface). Sections: **Everyday**
   (bank, card, cash, wallet), **Savings & investments**, each row = logo, name, balance, freshness
   ("Verified to 28 Nov", "Counted 3 days ago", amber after 7 days, D-040); balance unknown shows
   movement with "SMS movement since …". **Questions** card stack (top group first, "File 12 as
@@ -540,7 +540,7 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
 - **Timeline:** `List` with sections by purchase day ("Today", "Yesterday", "Mon 1 Dec"), `.searchable`
   (merchant/description), toolbar `Menu` filters (account `Picker`, state: All/Estimated/Confirmed/
   Needs review, kind). Row: merchant/description, counterpart label, amount (money out "−Rs 850.00" in primary
-  text, never red; money in "+Rs …" in `.green`), state glyph (estimated = `clock.badge.questionmark`). Infinite scroll by cursor. Tap -> detail sheet (`.presentationDetents([.medium, .large])`):
+  text, never red; money in "+Rs …" in `Color.palette.moneyIn`), state glyph (estimated = `clock.badge.questionmark`). Infinite scroll by cursor. Tap -> detail sheet (`.presentationDetents([.medium, .large])`):
   header amount, state with plain explanation, evidence cards (SMS text in a message bubble, statement
   row as a key-value table, receipt photo `AsyncImage` from the signed URL), ledger lines table (place,
   amount, cleared state), links, rule ("Filed by rule … · Undo"), "Change category" (edit).

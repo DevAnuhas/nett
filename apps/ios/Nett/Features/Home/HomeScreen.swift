@@ -147,7 +147,7 @@ private struct HomeList: View {
             Text(HeroText.overBy(overBy))
               .font(.subheadline.weight(.medium))
               .monospacedDigit()
-              .foregroundStyle(.red)
+              .foregroundStyle(Color.palette.danger)
           }
           HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(subline.facts)

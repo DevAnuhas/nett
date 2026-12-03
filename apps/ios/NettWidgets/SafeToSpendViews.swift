@@ -60,7 +60,7 @@ private struct UpdatedLine: View {
           if state.isStale { Image(systemName: "clock") }
         }
         .labelStyle(.titleAndIcon)
-        .foregroundStyle(state.isStale ? Color.orange : Color.palette.textMuted)
+        .foregroundStyle(state.isStale ? Color.palette.warning : Color.palette.textMuted)
         if state.isStale, showsHint {
           Text(WidgetText.staleHint).foregroundStyle(Color.palette.textMuted)
         }
@@ -91,7 +91,7 @@ private struct FigureBlock: View {
           Text(HeroText.overBy(overBy))
             .font(.caption2.weight(.medium))
             .monospacedDigit()
-            .foregroundStyle(.red)
+            .foregroundStyle(Color.palette.danger)
             .privacySensitive()
         }
         Text(WidgetText.cycleLine(snapshot)).font(.caption).foregroundStyle(Color.palette.textMuted)

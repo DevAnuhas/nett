@@ -194,7 +194,7 @@ struct TimelineRowView: View {
             if item.hasOpenQuestion {
               Label("Question open", systemImage: "questionmark.bubble")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.palette.warning)
             }
           }
         }
@@ -246,7 +246,7 @@ struct TimelineStateMark: View {
   private var colour: Color {
     switch state {
     case .confirmed: Color.palette.accent
-    case .needsReview: .orange
+    case .needsReview: Color.palette.warning
     case .estimated, .void, .unknown: Color.palette.textMuted
     }
   }

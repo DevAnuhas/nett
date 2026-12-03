@@ -75,7 +75,7 @@ private struct ReceiptFormContent: View {
         }
         .buttonStyle(.bordered)
         if let error = model.photoError {
-          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.palette.warning)
         }
       } footer: {
         Text("nett keeps the photo with the payment. Your AI agent can read it; nett never does.")

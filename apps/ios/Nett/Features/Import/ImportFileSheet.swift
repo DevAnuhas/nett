@@ -132,7 +132,7 @@ private struct ImportFileContent: View {
             Text(StatementFileError.title).font(.headline)
             Text(error.message).font(.subheadline)
           }
-          .foregroundStyle(.orange)
+          .foregroundStyle(Color.palette.warning)
           .accessibilityElement(children: .combine)
         }
         .listRowBackground(Color.palette.card)
@@ -163,7 +163,7 @@ private struct ImportFileContent: View {
 
       if let error = model.importError {
         Section {
-          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.palette.warning)
         }
         .listRowBackground(Color.palette.card)
       }

@@ -71,7 +71,7 @@ struct SignInScreen: View {
       Callout(text: notice, systemImage: "info.circle")
     }
     if let error = model.linkError {
-      Callout(text: error, systemImage: "exclamationmark.triangle", tint: .orange)
+      Callout(text: error, systemImage: "exclamationmark.triangle", tint: Color.palette.warning)
     }
   }
 
@@ -89,7 +89,7 @@ struct SignInScreen: View {
         .controlSize(.large)
         .disabled(model.isPasskeyPending)
         if let error = model.passkeyError {
-          Text(error).font(.callout).foregroundStyle(.red)
+          Text(error).font(.callout).foregroundStyle(Color.palette.danger)
         } else {
           Text(SignInModel.passkeyHint).font(.footnote).foregroundStyle(Color.palette.textMuted)
         }
@@ -118,7 +118,7 @@ struct SignInScreen: View {
           .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.palette.border))
           .accessibilityLabel("Email")
         if let message = model.message {
-          Text(message).font(.callout).foregroundStyle(.red)
+          Text(message).font(.callout).foregroundStyle(Color.palette.danger)
         }
         limitNotice
         Button(action: sendLink) {
@@ -171,7 +171,7 @@ struct SignInScreen: View {
       }
 
       if let message = model.message {
-        Text(message).font(.callout).foregroundStyle(.red)
+        Text(message).font(.callout).foregroundStyle(Color.palette.danger)
       }
       limitNotice
 
@@ -187,7 +187,7 @@ struct SignInScreen: View {
       if let notice = model.limitNotice(at: context.date) {
         Text(notice)
           .font(.callout)
-          .foregroundStyle(.orange)
+          .foregroundStyle(Color.palette.warning)
           .accessibilityAddTraits(.updatesFrequently)
       }
     }

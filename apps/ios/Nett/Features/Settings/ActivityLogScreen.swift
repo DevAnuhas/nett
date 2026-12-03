@@ -40,7 +40,7 @@ struct ActivityLogScreen: View {
       }
       if let error = model.error {
         Section {
-          Text(error).foregroundStyle(.red)
+          Text(error).foregroundStyle(Color.palette.danger)
           Button("Try again") {
             Task { if model.hasLoaded { await model.loadMore() } else { await model.load() } }
           }
@@ -88,7 +88,7 @@ private struct ActivityRowView: View {
       Text(when).font(.footnote).monospacedDigit().foregroundStyle(Color.palette.textMuted)
       Text(row.outcome)
         .font(.footnote.weight(row.isProblem ? .semibold : .regular))
-        .foregroundStyle(row.isProblem ? Color.orange : Color.palette.textMuted)
+        .foregroundStyle(row.isProblem ? Color.palette.warning : Color.palette.textMuted)
     }
   }
 }

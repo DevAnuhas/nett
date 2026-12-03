@@ -4,7 +4,7 @@ import SwiftUI
 /// The share sheet's screens: sign in first, the file and "Import statement", then the result.
 /// Words and decisions come from NettKit (`ShareImportModel`, `ImportResultPresentation`), shared
 /// with the app's import sheet; this target has no palette or app components, so it uses system
-/// colours.
+/// colours and NettKit's `StatusRole` for money in and warnings (AA in light mode).
 struct ShareImportView: View {
   let model: ShareImportModel
   let openInNett: (URL) -> Void
@@ -68,7 +68,7 @@ private struct ShareStatementForm: View {
             Text(StatementFileError.title).font(.headline)
             Text(error.message).font(.subheadline)
           }
-          .foregroundStyle(.orange)
+          .foregroundStyle(Color(uiColor: StatusRole.warning.uiColor))
           .accessibilityElement(children: .combine)
         }
       } footer: {
@@ -94,7 +94,7 @@ private struct ShareStatementForm: View {
         }
       }
       if let error = statement.importError {
-        Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color(uiColor: StatusRole.warning.uiColor)) }
       }
     }
     .safeAreaInset(edge: .bottom) {
@@ -133,13 +133,13 @@ private struct ShareImportResultView: View {
         VStack(alignment: .leading, spacing: 8) {
           Image(systemName: words.isSuccess ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
             .font(.largeTitle)
-            .foregroundStyle(words.isSuccess ? Color.green : Color.orange)
+            .foregroundStyle(words.isSuccess ? Color(uiColor: StatusRole.moneyIn.uiColor) : Color(uiColor: StatusRole.warning.uiColor))
             .accessibilityHidden(true)
           Text(words.title).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
           Text(words.lead).foregroundStyle(.secondary)
           if let context = words.context { Text(context).font(.subheadline).foregroundStyle(.secondary) }
           if let verifiedTo = words.verifiedTo {
-            Label(verifiedTo, systemImage: "equal.circle.fill").font(.subheadline.weight(.medium)).foregroundStyle(.green)
+            Label(verifiedTo, systemImage: "equal.circle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Color(uiColor: StatusRole.moneyIn.uiColor))
           }
         }
         .padding(.vertical, 4)
@@ -166,7 +166,7 @@ private struct ShareImportResultView: View {
         Section("What happened") {
           ForEach(words.happened, id: \.text) { line in
             Label(line.text, systemImage: line.attention ? "exclamationmark.circle" : "checkmark")
-              .foregroundStyle(line.attention ? Color.orange : Color.primary)
+              .foregroundStyle(line.attention ? Color(uiColor: StatusRole.warning.uiColor) : Color.primary)
           }
         }
       }

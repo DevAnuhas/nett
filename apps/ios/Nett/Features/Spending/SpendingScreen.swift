@@ -150,12 +150,12 @@ private struct SpendingRowView: View {
       Text(row.countText).font(.subheadline).foregroundStyle(Color.palette.textMuted)
       if let cap = row.cap {
         ProgressView(value: Double(cap.percent), total: 100)
-          .tint(cap.over ? Color.orange : Color.palette.accent)
+          .tint(cap.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
         Text(cap.text)
           .font(.subheadline)
           .fontWeight(cap.over ? .semibold : .regular)
-          .foregroundStyle(cap.over ? Color.orange : Color.palette.textMuted)
+          .foregroundStyle(cap.over ? Color.palette.warning : Color.palette.textMuted)
       }
     }
     .padding(.vertical, 4)

@@ -133,7 +133,7 @@ private struct Outcome: View {
         }
       } icon: {
         Image(systemName: summary.tone == .match ? "checkmark.seal.fill" : "exclamationmark.circle")
-          .foregroundStyle(summary.tone == .match ? Color.green : Color.orange)
+          .foregroundStyle(summary.tone == .match ? Color.palette.moneyIn : Color.palette.warning)
           .font(.title2)
       }
       .accessibilityElement(children: .combine)

@@ -127,7 +127,7 @@ struct PlacesSheetFooter: View {
       if let problem {
         Text(problem)
           .font(.subheadline)
-          .foregroundStyle(.red)
+          .foregroundStyle(Color.palette.danger)
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityLabel("Problem: \(problem)")
       }

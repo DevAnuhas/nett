@@ -33,7 +33,7 @@ struct FreshnessChipView: View {
   private var colour: Color {
     switch chip.kind {
     case .verified: Color.palette.accent
-    case .stale: .orange
+    case .stale: Color.palette.warning
     case .estimated, .unverified, .neutral: Color.palette.textMuted
     }
   }
@@ -160,11 +160,11 @@ struct CycleRowView: View {
       }
       if let cap = row.cap {
         ProgressView(value: Double(cap.percent), total: 100)
-          .tint(cap.over ? Color.orange : Color.palette.accent)
+          .tint(cap.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
         Text(cap.text)
           .font(.footnote.weight(cap.over ? .semibold : .regular))
-          .foregroundStyle(cap.over ? Color.orange : Color.palette.textMuted)
+          .foregroundStyle(cap.over ? Color.palette.warning : Color.palette.textMuted)
       }
     }
     .accessibilityElement(children: .combine)

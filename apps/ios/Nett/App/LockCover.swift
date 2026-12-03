@@ -38,7 +38,7 @@ struct LockCover: View {
           if let message = lock.message {
             Text(message)
               .font(.callout)
-              .foregroundStyle(.red)
+              .foregroundStyle(Color.palette.danger)
               .multilineTextAlignment(.center)
           }
         }

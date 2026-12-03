@@ -106,7 +106,7 @@ struct ImportResultContent: View {
         Section("What happened") {
           ForEach(words.happened, id: \.text) { line in
             Label(line.text, systemImage: line.attention ? "exclamationmark.circle" : "checkmark")
-              .foregroundStyle(line.attention ? Color.orange : Color.palette.textPrimary)
+              .foregroundStyle(line.attention ? Color.palette.warning : Color.palette.textPrimary)
           }
         }
         .listRowBackground(Color.palette.card)
@@ -180,8 +180,8 @@ struct ImportResultContent: View {
 
   private var colour: Color {
     switch words.tone {
-    case .reconciled: .green
-    case .held, .failed: .orange
+    case .reconciled: Color.palette.moneyIn
+    case .held, .failed: Color.palette.warning
     }
   }
 }

@@ -26,7 +26,7 @@ struct PasskeyOfferSheet: View {
         Text(PasskeyOfferPolicy.title)
           .font(.title3.weight(.semibold))
         if case .failed(let message) = model.phase {
-          Text(message).foregroundStyle(.red)
+          Text(message).foregroundStyle(Color.palette.danger)
         } else {
           Text(PasskeyOfferPolicy.body).foregroundStyle(Color.palette.textMuted)
         }

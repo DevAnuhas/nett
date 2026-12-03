@@ -117,7 +117,7 @@ struct SettingsScreen: View {
       Text("This iPhone")
     } footer: {
       if let message = shell.lock.message {
-        Text(message).foregroundStyle(.red)
+        Text(message).foregroundStyle(Color.palette.danger)
       } else {
         Text("The lock asks for \(shell.lock.method.name) when nett opens and when you come back to it.")
       }
@@ -219,7 +219,7 @@ private struct ProfileSection: View {
       Text("Profile")
     } footer: {
       if let problem = form.nameProblem ?? form.message {
-        Text(problem).foregroundStyle(.red)
+        Text(problem).foregroundStyle(Color.palette.danger)
       } else {
         Text("Base currency and time zone are set on the web.")
       }
