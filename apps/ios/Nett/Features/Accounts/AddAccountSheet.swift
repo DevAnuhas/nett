@@ -135,7 +135,7 @@ private struct AddAccountForm_: View {
         onAdded?(account)
         dismiss()
       } catch {
-        self.error = error
+        self.error = placesShown(error)
       }
     }
   }

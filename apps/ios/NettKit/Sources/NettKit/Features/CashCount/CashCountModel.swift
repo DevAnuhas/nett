@@ -90,7 +90,7 @@ public final class CashCountModel {
     defer { isLoading = false }
     let api = self.api
     do {
-      let accounts = try await placesCall { try await api.accounts() }.accounts
+      let accounts = try await api.accounts().accounts
       guard let found = Self.cashPlace(in: accounts, id: requestedAccountId) else {
         loadError = .notFound("There is no cash place to count.")
         return
@@ -99,7 +99,8 @@ public final class CashCountModel {
       if input.currency != currency { input = AmountInput(currency: currency) }
       loadError = nil
     } catch {
-      loadError = error
+      guard let failure = placesFailure(error) else { return }
+      loadError = failure
     }
   }
 

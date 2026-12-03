@@ -37,12 +37,11 @@ private struct AccountDetail: View {
   }
 
   var body: some View {
-    let today = PlacesFormat.today()
     List {
       if let account = model.account {
-        header(account, today: today)
+        header(account)
         findSection(account)
-        recentSection(today: today)
+        recentSection(today: model.today)
         if model.canArchive { archiveSection(account) }
       }
     }
@@ -93,34 +92,23 @@ private struct AccountDetail: View {
     .refreshable { await model.load() }
   }
 
-  @ViewBuilder private func header(_ account: AccountSummary, today: LocalDate) -> some View {
+  @ViewBuilder private func header(_ account: AccountSummary) -> some View {
     Section {
       VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 12) {
-          PlaceIcon(account: account, institution: model.institution)
-          VStack(alignment: .leading) {
-            Text(model.institution?.name ?? AccountWording.kindLabel(account.kind))
-              .font(.subheadline)
-              .foregroundStyle(Color.palette.textMuted)
-            Text(model.investment?.label ?? AccountWording.detail(kind: account.kind, numberMasked: account.numberMasked))
-              .font(.subheadline)
-              .foregroundStyle(Color.palette.textMuted)
+          InstitutionLogo(code: account.bankCode, name: model.institution?.name ?? account.name)
+          Text(model.detailLine)
+            .font(.subheadline)
+            .foregroundStyle(Color.palette.textMuted)
+        }
+        if let figure = model.figure { HeaderFigure(figure: figure) }
+        if !model.chips.isEmpty {
+          PlacesFlowLayout {
+            ForEach(model.chips, id: \.self) { FreshnessChipView(chip: $0) }
           }
         }
-        if let verification = account.verification, !verification.balanceKnown {
-          ForEach(model.shownBalances, id: \.currency) {
-            MoneyText(money: $0, sign: .always).font(.title2.weight(.semibold))
-          }
-        } else {
-          ForEach(model.shownBalances, id: \.currency) {
-            MoneyText(money: $0).font(.largeTitle.weight(.semibold))
-          }
-        }
-        PlacesChips(chips: PlaceFreshness.chips(for: account, investment: model.investment, today: today))
-        if let verification = account.verification {
-          ForEach(AccountWording.verificationLines(verification, today: today), id: \.self) { line in
-            Text(line).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-          }
+        ForEach(model.verificationLines, id: \.self) { line in
+          Text(line).font(.subheadline).foregroundStyle(Color.palette.textMuted)
         }
         if account.kind == .investment, model.investment != nil {
           Text("The value of its holdings today; what you paid in is in Plan.")
@@ -130,7 +118,7 @@ private struct AccountDetail: View {
       }
       .padding(.vertical, 4)
       .accessibilityElement(children: .combine)
-      if !AccountWording.balanceIsKnown(account) {
+      if model.offersImport {
         PlacesRowButton {
           router.open(.importFile)
         } label: {
@@ -220,7 +208,30 @@ private struct AccountDetail: View {
       AccessibilityNotification.Announcement("\(model.account?.name ?? "Account") archived").post()
       dismiss()
     } catch {
-      self.error = error
+      self.error = placesShown(error)
+    }
+  }
+}
+
+/// The header's figure, large: a balance (with "estimated" when it still includes estimates), or
+/// a place's SMS movement, smaller and signed, never posing as a balance (as Home's rows).
+private struct HeaderFigure: View {
+  let figure: PlaceFigure
+
+  var body: some View {
+    switch figure {
+    case .balance(let balances, let estimated):
+      VStack(alignment: .leading, spacing: 2) {
+        ForEach(balances, id: \.currency) { MoneyText(money: $0).font(.largeTitle.weight(.semibold)) }
+        if estimated { Text("Includes estimates").font(.footnote).foregroundStyle(Color.palette.textMuted) }
+      }
+    case .movement(let movements, let since):
+      VStack(alignment: .leading, spacing: 2) {
+        ForEach(movements, id: \.currency) { MoneyText(money: $0, sign: .always).font(.title2.weight(.semibold)) }
+        Text("Movement \(since)").font(.subheadline).foregroundStyle(Color.palette.textMuted)
+      }
+    case .nothingTracked:
+      Text("Nothing tracked yet").font(.title3).foregroundStyle(Color.palette.textMuted)
     }
   }
 }
@@ -314,7 +325,7 @@ private struct AccountEditSheet: View {
         saved += 1
         dismiss()
       } catch {
-        self.error = error
+        self.error = placesShown(error)
       }
     }
   }
@@ -385,7 +396,7 @@ private struct AddAliasSheet: View {
         AccessibilityNotification.Announcement(message).post()
         dismiss()
       } catch {
-        self.error = error
+        self.error = placesShown(error)
       }
     }
   }

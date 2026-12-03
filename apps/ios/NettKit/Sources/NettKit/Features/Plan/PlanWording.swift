@@ -95,12 +95,12 @@ public enum PlanWording {
   }
 
   /// The goal's chips (web `GoalsSection`).
-  public static func goalChips(_ goal: GoalView, today: LocalDate) -> [PlaceFreshnessChip] {
-    var chips: [PlaceFreshnessChip] = []
-    if goal.projectedDate == nil { chips.append(PlaceFreshnessChip(.stale, "Not on track at the current rate")) }
-    if goal.onTrack == true { chips.append(PlaceFreshnessChip(.verified, "On track")) }
+  public static func goalChips(_ goal: GoalView, today: LocalDate) -> [FreshnessChip] {
+    var chips: [FreshnessChip] = []
+    if goal.projectedDate == nil { chips.append(FreshnessChip(.stale, "Not on track at the current rate")) }
+    if goal.onTrack == true { chips.append(FreshnessChip(.verified, "On track")) }
     if goal.onTrack == false, let target = goal.targetDate {
-      chips.append(PlaceFreshnessChip(.stale, "Later than \(PlacesFormat.shortDate(target, today: today))"))
+      chips.append(FreshnessChip(.stale, "Later than \(DayText.shortDate(target, today: today))"))
     }
     return chips
   }
@@ -112,15 +112,15 @@ public enum PlanWording {
 
   /// A holding's chips: a stale price's age, and when a deposit matures (web `HoldingsSection`;
   /// the maturity date is the app's addition).
-  public static func holdingChips(_ holding: HoldingView, today: LocalDate) -> [PlaceFreshnessChip] {
-    var chips: [PlaceFreshnessChip] = []
+  public static func holdingChips(_ holding: HoldingView, today: LocalDate) -> [FreshnessChip] {
+    var chips: [FreshnessChip] = []
     if holding.priceStale, let asOf = holding.priceAsOf, let date = LocalDate(asOf) {
-      chips.append(PlaceFreshnessChip(.stale, "Price is \(date.days(until: today)) days old"))
+      chips.append(FreshnessChip(.stale, "Price is \(date.days(until: today)) days old"))
     }
     if let days = holding.daysToMaturity {
-      let when = holding.maturityDate.map { " (\(PlacesFormat.shortDate($0, today: today)))" } ?? ""
+      let when = holding.maturityDate.map { " (\(DayText.shortDate($0, today: today)))" } ?? ""
       let text = days < 0 ? "Matured\(when)" : days == 0 ? "Matures today" : "Matures in \(PlacesFormat.count(days, "day", "days"))\(when)"
-      chips.append(PlaceFreshnessChip(.neutral, text))
+      chips.append(FreshnessChip(.neutral, text))
     }
     return chips
   }

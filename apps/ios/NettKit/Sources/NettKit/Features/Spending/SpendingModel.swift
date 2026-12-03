@@ -33,34 +33,7 @@ public enum SpendingPeriod: Hashable, Sendable {
   }
 }
 
-/// How much of a cap a group used, for a bar and a line of text (web `spendingSummary`).
-public struct SpendingCapUse: Hashable, Sendable {
-  public let limit: Money
-  /// 0...100, rounded down and clamped.
-  public let fill: Int
-  public let over: Bool
-
-  /// `Of a Rs 40,000.00 cap` / `Over the Rs 40,000.00 cap`.
-  public var text: String { "\(over ? "Over the" : "Of a") \(MoneyFormatter.format(limit)) cap" }
-
-  public init?(spent: Money, cap: Money?) {
-    guard let cap, cap.minor > 0 else { return nil }
-    limit = cap
-    fill = min(100, PlaceMoney.percent(spent.minor, of: cap.minor))
-    over = spent.minor > cap.minor
-  }
-}
-
-/// One row of the report.
-public struct SpendingRow: Hashable, Sendable, Identifiable {
-  public let key: String
-  public let label: String
-  public let total: Money
-  public let count: Int
-  public let cap: SpendingCapUse?
-
-  public var id: String { key }
-
+extension CycleSummary.Row {
   /// `1 payment`, `3 payments`.
   public var countText: String { PlacesFormat.count(count, "payment", "payments") }
 }
@@ -120,17 +93,17 @@ public final class SpendingModel {
     let api = self.api
     isLoading = true
     defer { isLoading = false }
-    async let planCall = placesCall { try await api.plan() }
-    do throws(APIError) {
-      let loaded = try await placesCall { try await api.spending(asked) }
+    async let planCall = api.plan()
+    do {
+      let loaded = try await api.spending(asked)
       let plan = try? await planCall
       guard asked == query else { return }
       report = loaded
       projects = plan?.plan.projects ?? projects
       loadError = nil
     } catch {
-      guard asked == query else { return }
-      loadError = error
+      guard asked == query, let failure = placesFailure(error) else { return }
+      loadError = failure
     }
   }
 
@@ -142,25 +115,25 @@ public final class SpendingModel {
     report.map { PlacesFormat.period(from: $0.from, to: $0.to, today: today) }
   }
 
-  /// Every group with money spent, largest first; day groups read `Monday 30 Nov`.
-  public var rows: [SpendingRow] {
+  /// Every group with money spent, largest first, with its cap; day groups read `Monday 30 Nov`.
+  public var rows: [CycleSummary.Row] {
     guard let report else { return [] }
     return Self.rows(report, groupBy: groupBy, today: today)
   }
 
-  public static func rows(_ report: SpendingReport, groupBy: SpendingGroupBy, today: LocalDate) -> [SpendingRow] {
-    report.groups
-      .filter { $0.total.minor > 0 }
-      .enumerated()
-      .sorted { ($1.element.total.minor, $0.offset) < ($0.element.total.minor, $1.offset) }
-      .map(\.element)
-      .map { group in
-        let label = groupBy == .day && LocalDate(group.key) != nil
-          ? PlacesFormat.dayHeading(group.key, today: today) : group.label
-        return SpendingRow(
-          key: group.key, label: label, total: group.total, count: group.count,
-          cap: SpendingCapUse(spent: group.total, cap: group.cap))
-      }
+  /// Home's This-cycle rows (same order, same cap maths and words), every one of them.
+  public static func rows(_ report: SpendingReport, groupBy: SpendingGroupBy, today: LocalDate) -> [CycleSummary.Row] {
+    CycleSummary.make(report, cycle: nil, today: today, limit: .max).rows.map { row in
+      guard groupBy == .day, LocalDate(row.id) != nil else { return row }
+      var day = row
+      day.label = PlacesFormat.dayHeading(row.id, today: today)
+      return day
+    }
+  }
+
+  /// A cap's use for a bar and its words, from what was spent (Plan's caps; Home's maths).
+  public static func capUse(spent: Money, cap: Money?) -> CycleSummary.Row.Cap? {
+    CycleSummary.cap(SpendingReport.Group(key: "", label: "", total: spent, count: 0, cap: cap))
   }
 
   /// Projects are shown apart unless the report is already by project (web).

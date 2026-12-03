@@ -81,11 +81,12 @@ public final class RulesModel {
     defer { isLoading = false }
     let api = self.api
     do {
-      rules = try await placesCall { try await api.rules() }
+      rules = try await api.rules()
       loadError = nil
       hasLoaded = true
     } catch {
-      loadError = error
+      guard let failure = placesFailure(error) else { return }
+      loadError = failure
     }
   }
 

@@ -116,7 +116,7 @@ private struct RulesList: View {
       undone += 1
       if let result = model.lastResult { AccessibilityNotification.Announcement(result).post() }
     } catch {
-      self.error = error
+      self.error = placesShown(error)
     }
   }
 }

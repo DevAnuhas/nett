@@ -79,7 +79,7 @@ private struct PlanForm<Content: View>: View {
         AccessibilityNotification.Announcement(savedMessage).post()
         dismiss()
       } catch {
-        self.error = error
+        self.error = placesShown(error)
       }
     }
   }

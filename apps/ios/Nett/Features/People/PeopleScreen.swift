@@ -125,7 +125,7 @@ private struct PersonRow: View {
 
   private func subtitle(_ open: [Money]) -> String {
     let standing = PersonStanding(name: person.name, balance: open.first)
-    let last = person.lastActivity.map { ". Last activity \(PlacesFormat.shortDate($0, today: today))" } ?? ""
+    let last = person.lastActivity.map { ". Last activity \(DayText.shortDate($0, today: today))" } ?? ""
     return standing.text + last
   }
 }
@@ -187,7 +187,7 @@ private struct AddPersonSheet: View {
         AccessibilityNotification.Announcement("Added \(person.name)").post()
         dismiss()
       } catch {
-        self.error = error
+        self.error = placesShown(error)
       }
     }
   }

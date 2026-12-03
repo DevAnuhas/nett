@@ -138,7 +138,7 @@ private struct SpendingContent: View {
 
 /// A group: name, total, payments, and a cap bar only when it has a cap (web `SpendingRows`).
 private struct SpendingRowView: View {
-  let row: SpendingRow
+  let row: CycleSummary.Row
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -149,7 +149,7 @@ private struct SpendingRowView: View {
       }
       Text(row.countText).font(.subheadline).foregroundStyle(Color.palette.textMuted)
       if let cap = row.cap {
-        ProgressView(value: Double(cap.fill), total: 100)
+        ProgressView(value: Double(cap.percent), total: 100)
           .tint(cap.over ? Color.orange : Color.palette.accent)
           .accessibilityHidden(true)
         Text(cap.text)

@@ -44,7 +44,7 @@ private struct Person: View {
             .accessibilityElement(children: .combine)
           }
           if let last = model.person?.lastActivity {
-            LabeledContent("Last activity", value: PlacesFormat.shortDate(last, today: model.today))
+            LabeledContent("Last activity", value: DayText.shortDate(last, today: model.today))
           }
         }
         Section("Recent") {
@@ -186,7 +186,7 @@ private struct SettleSheet: View {
         done(detail, message)
         dismiss()
       } catch {
-        self.error = error
+        self.error = placesShown(error)
       }
     }
   }

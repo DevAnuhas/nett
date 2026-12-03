@@ -164,14 +164,15 @@ public final class PeopleModel {
     isLoading = true
     defer { isLoading = false }
     let api = self.api
-    async let planCall = placesCall { try await api.plan() }
-    do throws(APIError) {
-      people = try await placesCall { try await api.people() }
+    async let planCall = api.plan()
+    do {
+      people = try await api.people()
       sharedBills = (try? await planCall)?.plan.sharedBills ?? sharedBills
       loadError = nil
       hasLoaded = true
     } catch {
-      loadError = error
+      guard let failure = placesFailure(error) else { return }
+      loadError = failure
     }
   }
 
@@ -219,21 +220,22 @@ public final class PersonModel {
     defer { isLoading = false }
     let api = self.api
     let personId = self.personId
-    async let accountsCall = placesCall { try await api.accounts() }
-    do throws(APIError) {
-      let everyone = try await placesCall { try await api.people() }
+    async let accountsCall = api.accounts()
+    do {
+      let everyone = try await api.people()
       guard let found = everyone.first(where: { $0.personId == personId }) else {
         loadError = .notFound("This person isn't in your list any more.")
         return
       }
       person = found
-      let page = try await placesCall { try await api.transactions(TransactionFilter(personId: personId, limit: 20)) }
+      let page = try await api.transactions(TransactionFilter(personId: personId, limit: 20))
       recent = page.items
       nextCursor = page.nextCursor
       places = Self.settlePlaces((try? await accountsCall)?.accounts ?? [])
       loadError = nil
     } catch {
-      loadError = error
+      guard let failure = placesFailure(error) else { return }
+      loadError = failure
     }
   }
 

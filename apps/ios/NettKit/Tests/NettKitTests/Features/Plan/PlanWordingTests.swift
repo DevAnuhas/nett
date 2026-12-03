@@ -79,7 +79,7 @@ struct PlanWordingTests {
     #expect(PlanWording.goalChips(gold, today: today).map(\.label) == ["Not on track at the current rate", "Later than 30 Apr 2027"])
     let laptop = try #require(goals.first { $0.id == SampleData.Ids.laptopGoal })
     #expect(PlanWording.goalUnitLine(laptop) == nil)
-    #expect(PlanWording.goalChips(laptop, today: today) == [PlaceFreshnessChip(.verified, "On track")])
+    #expect(PlanWording.goalChips(laptop, today: today) == [FreshnessChip(.verified, "On track")])
     #expect(PlanWording.progress(2_666) == 0.2666)
     #expect(PlanWording.progress(12_000) == 1 && PlanWording.progress(-3) == 0)
   }

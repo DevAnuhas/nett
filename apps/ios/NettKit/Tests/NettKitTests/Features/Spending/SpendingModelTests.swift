@@ -28,15 +28,15 @@ struct SpendingModelTests {
     #expect(SpendingModel.query(period: .cycle, groupBy: .day, today: today).includeProjects == false)
   }
 
-  @Test("caps: a bar only with a cap, clamped, over when spent passes it")
+  @Test("caps: a bar only with a cap, clamped, over when spent passes it (Home's maths)")
   func caps() {
-    #expect(SpendingCapUse(spent: lkr(100), cap: nil) == nil)
-    #expect(SpendingCapUse(spent: lkr(100), cap: lkr(0)) == nil)
-    let under = SpendingCapUse(spent: lkr(3_000_000), cap: lkr(4_000_000))
-    #expect(under?.fill == 75 && under?.over == false && under?.text == "Of a Rs 40,000.00 cap")
-    let over = SpendingCapUse(spent: lkr(5_000_000), cap: lkr(4_000_000))
-    #expect(over?.fill == 100 && over?.over == true && over?.text == "Over the Rs 40,000.00 cap")
-    #expect(SpendingCapUse(spent: lkr(4_000_000), cap: lkr(4_000_000))?.over == false)
+    #expect(SpendingModel.capUse(spent: lkr(100), cap: nil) == nil)
+    #expect(SpendingModel.capUse(spent: lkr(100), cap: lkr(0)) == nil)
+    let under = SpendingModel.capUse(spent: lkr(3_000_000), cap: lkr(4_000_000))
+    #expect(under?.percent == 75 && under?.over == false && under?.text == "Of a Rs 40,000.00 cap")
+    let over = SpendingModel.capUse(spent: lkr(5_000_000), cap: lkr(4_000_000))
+    #expect(over?.percent == 100 && over?.over == true && over?.text == "Over the Rs 40,000.00 cap")
+    #expect(SpendingModel.capUse(spent: lkr(4_000_000), cap: lkr(4_000_000))?.over == false)
   }
 
   @Test("rows: largest first, ties in order, nothing spent left out, days in words")
@@ -51,7 +51,7 @@ struct SpendingModelTests {
         .init(key: "refunds", label: "Refunds", total: lkr(-50), count: 1),
       ])
     let rows = SpendingModel.rows(report, groupBy: .day, today: today)
-    #expect(rows.map(\.key) == ["2026-12-04", "2026-12-03", "2026-12-02"])
+    #expect(rows.map(\.id) == ["2026-12-04", "2026-12-03", "2026-12-02"])
     #expect(rows.map(\.label) == ["Today", "Yesterday", "Wednesday 2 Dec"])
     #expect(rows[0].cap?.over == true && rows[0].countText == "1 payment" && rows[2].countText == "3 payments")
     #expect(SpendingModel.rows(report, groupBy: .category, today: today).first?.label == "2026-12-04")
@@ -79,6 +79,15 @@ struct SpendingModelTests {
     await model.show(period: .cycle, groupBy: .merchant)
     #expect(model.period == .cycle && model.groupBy == .merchant && model.totalTitle == "Spent")
     #expect(model.query == SpendingQuery(groupBy: .merchant, includeProjects: false))
+  }
+
+  @Test("a load replaced by a newer one, or cancelled, shows no error")
+  func cancelledLoad() async {
+    let model = SpendingModel(api: MockNettAPI(latency: .seconds(30)), today: PlacesFormat.sampleToday)
+    let task = Task { await model.load() }
+    task.cancel()
+    await task.value
+    #expect(model.loadError == nil && model.report == nil && !model.isLoading)
   }
 
   @Test("a failed load reports the error")

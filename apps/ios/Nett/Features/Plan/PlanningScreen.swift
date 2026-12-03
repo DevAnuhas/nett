@@ -298,7 +298,7 @@ private struct PlanContent: View {
       decided += 1
       AccessibilityNotification.Announcement(decision == .confirm ? "Savings transfer recorded" : "Skipped this payday").post()
     } catch {
-      self.error = error
+      self.error = placesShown(error)
     }
   }
 
@@ -312,7 +312,7 @@ private struct PlanContent: View {
         try await model.save(CapDraft.restore(cap))
       }
     } catch {
-      self.error = error
+      self.error = placesShown(error)
     }
   }
 
@@ -330,7 +330,7 @@ private struct CapRow: View {
   let cap: PlanView.Cap
 
   var body: some View {
-    let use = SpendingCapUse(spent: cap.spent, cap: cap.cap)
+    let use = SpendingModel.capUse(spent: cap.spent, cap: cap.cap)
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline) {
         Text(cap.name)
@@ -338,7 +338,7 @@ private struct CapRow: View {
         MoneyText(money: cap.spent)
       }
       if let use {
-        ProgressView(value: Double(use.fill), total: 100)
+        ProgressView(value: Double(use.percent), total: 100)
           .tint(use.over ? Color.orange : Color.palette.accent)
           .accessibilityHidden(true)
         Text(use.text)

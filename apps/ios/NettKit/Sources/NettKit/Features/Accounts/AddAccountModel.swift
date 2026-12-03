@@ -22,10 +22,11 @@ public final class AddAccountModel {
     defer { isLoading = false }
     let api = self.api
     do {
-      institutions = try await placesCall { try await api.institutions() }
+      institutions = try await api.institutions()
       loadError = nil
     } catch {
-      loadError = error
+      guard let failure = placesFailure(error) else { return }
+      loadError = failure
     }
   }
 

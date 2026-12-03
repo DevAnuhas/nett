@@ -4,45 +4,6 @@ import SwiftUI
 // Small views shared by the Accounts, Cash count, Spending, People, Plan and Rules screens
 // (ui-places). Prefixed `Places` so they never clash with another builder's helpers.
 
-/// A freshness or status chip (D-040): verified in green, stale in amber with a clock (never red),
-/// the rest quiet. The label is the text; the icon is decoration.
-struct PlacesChipView: View {
-  let chip: PlaceFreshnessChip
-
-  var body: some View {
-    Label {
-      Text(chip.label)
-    } icon: {
-      Image(systemName: symbol).accessibilityHidden(true)
-    }
-    .font(.caption)
-    .labelStyle(.titleAndIcon)
-    .foregroundStyle(tint)
-    .padding(.horizontal, 8)
-    .padding(.vertical, 3)
-    .background(Color.palette.raised, in: .capsule)
-    .overlay(Capsule().strokeBorder(Color.palette.border, lineWidth: 0.5))
-  }
-
-  private var symbol: String {
-    switch chip.kind {
-    case .verified: "checkmark.seal"
-    case .estimated: "clock"
-    case .unverified: "questionmark.circle"
-    case .stale: "clock.badge.exclamationmark"
-    case .neutral: "calendar"
-    }
-  }
-
-  private var tint: Color {
-    switch chip.kind {
-    case .verified: .green
-    case .stale: .orange
-    default: Color.palette.textMuted
-    }
-  }
-}
-
 /// Lays children out left to right and wraps them onto new lines (chips at any text size).
 struct PlacesFlowLayout: Layout {
   var spacing: CGFloat = 6
@@ -92,17 +53,23 @@ struct PlacesFlowLayout: Layout {
   }
 }
 
-/// Chips in a wrapping row; nothing when there are none.
+/// Chips in a wrapping row, drawn by Home's `FreshnessChipView`; nothing when there are none.
 struct PlacesChips: View {
-  let chips: [PlaceFreshnessChip]
+  let chips: [FreshnessChip]
 
   var body: some View {
     if !chips.isEmpty {
       PlacesFlowLayout {
-        ForEach(chips, id: \.self) { PlacesChipView(chip: $0) }
+        ForEach(chips, id: \.self) { FreshnessChipView(chip: $0) }
       }
     }
   }
+}
+
+/// The failure to show for a write, or nil when its task was cancelled (cancellations are silent).
+@MainActor
+func placesShown(_ error: APIError) -> APIError? {
+  Task.isCancelled ? nil : error
 }
 
 /// A row that opens something: full-width tap target, a chevron, normal text colour (trust rule 7).
@@ -287,7 +254,7 @@ struct PlacesShowOlderButton: View {
   var body: some View {
     Button {
       Task {
-        do throws(APIError) { try await load() } catch { self.error = error }
+        do throws(APIError) { try await load() } catch { self.error = placesShown(error) }
       }
     } label: {
       HStack {
@@ -307,7 +274,8 @@ extension UndoCenter {
       do throws(APIError) {
         try await undo()
       } catch {
-        self?.show("Couldn't undo: \(error.userMessage)", actionLabel: "OK") {}
+        guard let shown = placesShown(error) else { return }
+        self?.show("Couldn't undo: \(shown.userMessage)", actionLabel: "OK") {}
       }
     }
   }

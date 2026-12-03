@@ -1,24 +1,15 @@
 import Foundation
 
-/// Words for dates and counts on the Accounts, Cash count, Spending, People, Plan and Rules screens:
-/// ports of the web's `apps/web/src/lib/format/dates.ts` and `stale.ts`. Fixed English month names
-/// and no time-zone maths on calendar dates, so the phone says exactly what the web says.
+/// Words for dates and counts on the Accounts, Cash count, Spending, People, Plan and Rules screens
+/// that Home's `DayText` does not already give: ports of the web's `apps/web/src/lib/format/dates.ts`
+/// (`dayHeading`, `formatPeriod`). Short dates and staleness come from `DayText`, so every screen
+/// says them identically. Fixed English month names, no time-zone maths on calendar dates.
 public enum PlacesFormat {
-  static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
   static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-  /// A freshness date turns stale (amber) when it is more than this many days before today (D-040).
-  public static let staleAfterDays = 7
-
-  /// `30 Nov` in today's year, `30 Dec 2025` otherwise (web `formatShortDate`).
+  /// `30 Nov` / `30 Dec 2025` for a date value (`DayText.shortDate` takes the API's strings).
   public static func shortDate(_ date: LocalDate, today: LocalDate) -> String {
-    let base = "\(date.day) \(months[date.month - 1])"
-    return date.year == today.year ? base : "\(base) \(date.year)"
-  }
-
-  /// `shortDate` for an API date string; a string that is not `YYYY-MM-DD` is shown as it is.
-  public static func shortDate(_ iso: String, today: LocalDate) -> String {
-    LocalDate(iso).map { shortDate($0, today: today) } ?? iso
+    DayText.shortDate(date.description, today: today)
   }
 
   /// `Today`, `Yesterday`, `Tomorrow`, else `Monday 30 Nov` (web `dayHeading`).
@@ -44,13 +35,13 @@ public enum PlacesFormat {
     guard let start = LocalDate(from), let end = LocalDate(to) else { return "\(from) – \(to)" }
     if start == end { return shortDate(start, today: today) }
     let showYear = start.year != today.year || end.year != start.year
+    let startMonth = DayText.monthName(start.month)
+    let endMonth = DayText.monthName(end.month)
     if start.year == end.year, start.month == end.month {
-      return "\(start.day)–\(end.day) \(months[end.month - 1])" + (showYear ? " \(end.year)" : "")
+      return "\(start.day)–\(end.day) \(endMonth)" + (showYear ? " \(end.year)" : "")
     }
-    if start.year == end.year, !showYear {
-      return "\(start.day) \(months[start.month - 1]) – \(end.day) \(months[end.month - 1])"
-    }
-    return "\(start.day) \(months[start.month - 1]) \(start.year) – \(end.day) \(months[end.month - 1]) \(end.year)"
+    if start.year == end.year, !showYear { return "\(start.day) \(startMonth) – \(end.day) \(endMonth)" }
+    return "\(start.day) \(startMonth) \(start.year) – \(end.day) \(endMonth) \(end.year)"
   }
 
   /// `1st`, `2nd`, `3rd`, `4th`, `11th`, `12th`, `13th`, `21st`, `22nd`, `23rd`.
@@ -70,15 +61,19 @@ public enum PlacesFormat {
     "\(number) \(number == 1 ? singular : plural)"
   }
 
-  /// True when `iso` is more than `staleAfterDays` days before today (web `isStale`).
-  public static func isStale(_ iso: String, today: LocalDate) -> Bool {
-    guard let date = LocalDate(iso) else { return false }
-    return date.days(until: today) > staleAfterDays
-  }
-
   /// The calendar date an instant falls on in `timeZone` (rules' last hit, an undo time).
   public static func localDate(_ instant: Date, in timeZone: TimeZone) -> LocalDate {
     LocalDate(containing: instant, in: timeZone)
+  }
+
+  /// Today on this phone (its time zone stands in for the owner's, which only Home loads).
+  public static func today(now: Date = Date(), timeZone: TimeZone = .current) -> LocalDate {
+    LocalDate(containing: now, in: timeZone)
+  }
+
+  /// The sample data's today (3 Dec 2026 in Colombo), for previews and tests.
+  public static var sampleToday: LocalDate {
+    today(now: SampleData.now, timeZone: TimeZone(identifier: SampleData.timeZoneIdentifier) ?? .gmt)
   }
 }
 
@@ -87,4 +82,26 @@ public struct PlacesProblem: Error, Hashable, Sendable {
   public let message: String
 
   public init(_ message: String) { self.message = message }
+}
+
+/// What to show for a failed call: nothing when the caller's own task was cancelled (a view went
+/// away, a newer read replaced this one: `LiveNettAPI` reports that as `CancellationError`), else
+/// the `APIError` (anything else is a client bug, reported as `.server`).
+func placesFailure(_ error: any Error) -> APIError? {
+  if error is CancellationError || Task.isCancelled { return nil }
+  return (error as? APIError) ?? .server(String(describing: error))
+}
+
+/// Runs a write and reports a failure as an `APIError` (the protocol's calls throw untyped). Runs
+/// on the caller's actor. A cancelled write still throws (`.offline`, the request may not have
+/// arrived); views drop errors caught in a cancelled task (`placesFailure` / `Task.isCancelled`),
+/// so a cancellation is never shown.
+func placesCall<Value>(
+  isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> Value
+) async throws(APIError) -> Value {
+  do {
+    return try await body()
+  } catch {
+    throw placesFailure(error) ?? .offline
+  }
 }

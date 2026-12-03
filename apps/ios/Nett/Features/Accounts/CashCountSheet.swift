@@ -97,7 +97,7 @@ private struct CashCount: View {
         onRecorded?(result)
       }
     } catch {
-      self.error = error
+      self.error = placesShown(error)
     }
   }
 

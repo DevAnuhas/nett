@@ -6,12 +6,10 @@ import Testing
 struct PlacesFormatTests {
   private let today = LocalDate("2026-12-04")!
 
-  @Test("short dates drop the year only in today's year")
+  @Test("short dates of date values match DayText")
   func shortDates() {
-    #expect(PlacesFormat.shortDate("2026-11-30", today: today) == "30 Nov")
-    #expect(PlacesFormat.shortDate("2025-12-30", today: today) == "30 Dec 2025")
-    #expect(PlacesFormat.shortDate("2027-01-02", today: today) == "2 Jan 2027")
-    #expect(PlacesFormat.shortDate("not a date", today: today) == "not a date")
+    #expect(PlacesFormat.shortDate(LocalDate("2026-11-30")!, today: today) == "30 Nov")
+    #expect(PlacesFormat.shortDate(LocalDate("2025-12-30")!, today: today) == DayText.shortDate("2025-12-30", today: today))
   }
 
   @Test("day headings say Today, Yesterday, Tomorrow, else the weekday and date")
@@ -54,12 +52,32 @@ struct PlacesFormatTests {
     #expect(PlacesFormat.count(12, "payment", "payments") == "12 payments")
   }
 
-  @Test("a date is stale only when more than 7 days old (D-040)")
-  func staleness() {
-    #expect(!PlacesFormat.isStale("2026-11-27", today: today))
-    #expect(PlacesFormat.isStale("2026-11-26", today: today))
-    #expect(!PlacesFormat.isStale("2026-12-10", today: today))
-    #expect(!PlacesFormat.isStale("garbage", today: today))
+  @Test("a cancelled call shows nothing; any other failure is an APIError")
+  func failures() async {
+    #expect(placesFailure(CancellationError()) == nil)
+    #expect(placesFailure(APIError.offline) == .offline)
+    #expect(placesFailure(URLError(.badURL))?.isRetryable == true, "a non-API error is reported as .server")
+    let task = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return placesFailure(APIError.offline)
+    }
+    #expect(await task.value == nil, "inside a cancelled task, nothing is shown")
+  }
+
+  @Test("writes report a failure as an APIError, and a cancellation as one too (views drop it)")
+  func placesCallErrors() async {
+    do {
+      _ = try await placesCall { () async throws -> Int in throw CancellationError() }
+      Issue.record("expected a throw")
+    } catch {
+      #expect(error == .offline)
+    }
+    do {
+      _ = try await placesCall { () async throws -> Int in throw APIError.conflict("x") }
+      Issue.record("expected a throw")
+    } catch {
+      #expect(error == .conflict("x"))
+    }
   }
 
   @Test("an instant's local date follows the time zone")

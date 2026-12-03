@@ -25,13 +25,14 @@ public final class PlanModel {
     isLoading = true
     defer { isLoading = false }
     let api = self.api
-    async let listsCall = placesCall { try await api.accounts() }
-    do throws(APIError) {
-      screen = try await placesCall { try await api.plan() }
+    async let listsCall = api.accounts()
+    do {
+      screen = try await api.plan()
       if let loaded = try? await listsCall { lists = loaded }
       loadError = nil
     } catch {
-      loadError = error
+      guard let failure = placesFailure(error) else { return }
+      loadError = failure
     }
   }
 

@@ -5,9 +5,9 @@ did not already make for the phone; the owner can overrule any of them.
 
 | Where | Chosen (proposed) | Alternative |
 | ----- | ----------------- | ----------- |
-| Accounts list | Every money place (bank, card, cash, wallet, investment) in Home's two groups, Everyday and Savings & investments, each with its total and the "not in this total" note | Mirror web Settings → Accounts exactly: bank accounts, cards and wallets only |
+| Accounts list | Every money place (bank, card, cash, wallet, investment) in Home's two groups with Home's own rows, totals and "not in this total" note (`HomeAccounts.groups`, `HomeAccountRowView`), so both screens say the same; plus "Import a statement to see the balance" under SMS-only places | Mirror web Settings → Accounts exactly: bank accounts, cards and wallets only |
 | Accounts list | Intro line "Bank accounts, cards, cash, wallets and investments. Open one to see how far it is verified." | No intro |
-| Account detail (no web page) | Header: logo, bank, kind and number, the balance large (an investment's holdings value, D-038), freshness chips, then "Verified to the cent up to 28 Nov", "Estimated since 30 Nov: 3 payments not on a statement yet", or "Known only from SMS: the figure is the movement since 3 Nov, not a balance." | Chips only, as on Home |
+| Account detail (no web page) | Header: logo, bank, kind and number, the balance large (an investment's holdings value, D-038; "Includes estimates" when it does), Home's freshness chips, then "Verified to the cent up to 28 Nov", "Estimated since 30 Nov: 3 payments not on a statement yet", or "Known only from SMS: the figure is the movement since 3 Nov, not a balance." | Chips only, as on Home |
 | Account detail | One primary button: "Import statement" for bank accounts and cards, "Count cash" for cash, none for wallets and investments | No primary; both as plain rows |
 | Account detail | Archive confirmation: "Archive <name>?" + "It leaves Accounts and Home and stops counting toward Safe to spend. Its history stays in the Timeline. You can't bring it back from the app. nett only archives an account with nothing left in it." / "Archive <name>" / "Keep it" | Shorter text; an Unarchive endpoint and Undo instead |
 | Account detail | Built-in places (the cash wallet) show no Archive (the server refuses it) | Show it and let the server refuse |
@@ -37,4 +37,4 @@ did not already make for the phone; the owner can overrule any of them.
 | Rules | After an undo, a row with the server's count and "Go to Questions" | A toast only |
 | Rules | One payment: "The transaction it filed goes back to Questions." (the web says "go back": a grammar slip there) | Keep the web's text |
 | Dates on these screens | "Today" is the phone's calendar day in its time zone (only Home loads the profile's zone); rule dates are the local day of the instant (the web takes the UTC date) | Load the profile on every screen |
-| Freshness chips | Verified green, stale orange with a clock, others muted (system colours until the owner picks roles) | Owner-picked success / warning roles |
+| Freshness chips | Home's `FreshnessChipView` everywhere (accent when verified, orange with a clock when stale), so Accounts, Plan and Home match | Owner-picked success / warning roles |
