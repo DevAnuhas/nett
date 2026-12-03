@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { linkArrival, linkErrorCode } from '@/lib/auth/link-arrival';
 import type { LinkArrival } from '@/lib/auth/link-arrival';
-import { safeNextPath, signInPath } from '@/lib/auth/paths';
+import { safeNextPath, signInErrorPath } from '@/lib/auth/paths';
 
 type Captured = LinkArrival & { next: string };
 
@@ -34,12 +34,6 @@ function nothingOnTheServer(): null {
   return null;
 }
 
-/** /sign-in?error=…, keeping where the person was going. */
-function failurePath(code: string, next: string): string {
-  const back = signInPath(next);
-  return `${back}${back.includes('?') ? '&' : '?'}error=${code}`;
-}
-
 /**
  * The email link's landing (D-046 as amended). The session tokens Supabase put in the URL
  * fragment are posted to this site when the person taps "Continue to nett". A link that brought no
@@ -50,7 +44,7 @@ export function ContinueLink() {
 
   useEffect(() => {
     if (arrival?.kind === 'failed') {
-      globalThis.location.replace(failurePath(linkErrorCode(arrival.reason), arrival.next));
+      globalThis.location.replace(signInErrorPath(linkErrorCode(arrival.reason), arrival.next));
     }
   }, [arrival]);
 
