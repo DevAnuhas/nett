@@ -1,16 +1,26 @@
-/** Plain-words messages for sign-in. Pure, so every path is tested. */
+/**
+ * Plain-words messages for sign-in. Pure, so every path is tested. `codes` is the sign-in mode
+ * (D-046): with codes off the email carries only a link, so no message may mention a code.
+ */
 import { codeExpired, secondsUntil } from './limits.ts';
 import type { SendFailure } from './limits.ts';
 
 const MESSAGES = new Map<string, string>([
-  ['link', 'That sign-in link has expired or was already used. Ask for a new code.'],
   ['demo', 'The demo is not available right now. Sign in with your email instead.'],
 ]);
 const UNKNOWN = 'Sign-in did not work. Try again.';
 
+/** What a new sign-in email brings: a code (and a link), or only a link. */
+function newEmail(codes: boolean): string {
+  return codes ? 'a new code' : 'a new link';
+}
+
 /** The ?error= code on /sign-in as a message. Unknown codes never echo query text. */
-export function signInErrorMessage(code: string | null | undefined): string | null {
+export function signInErrorMessage(code: string | null | undefined, codes: boolean): string | null {
   if (code === null || code === undefined || code === '') return null;
+  if (code === 'link') {
+    return `That sign-in link has expired or was already used. Ask for ${newEmail(codes)}.`;
+  }
   return MESSAGES.get(code) ?? UNKNOWN;
 }
 
@@ -27,15 +37,25 @@ function inSeconds(seconds: number): string {
   return `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
 }
 
+/** The same address asked again too soon: use the email already sent, or wait the seconds out. */
+function addressLimitMessage(seconds: number, codes: boolean): string {
+  if (seconds === 0) return `You can ask for ${newEmail(codes)} now.`;
+  return codes
+    ? `A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in ${inSeconds(seconds)}.`
+    : `A sign-in link was sent to this address a moment ago. Use it, or ask for another in ${inSeconds(seconds)}.`;
+}
+
 /** Why no email went out, with the real time to try again (counting down while it is near). */
-export function sendLimitMessage(limit: SendLimit, now: Date, formatTime: FormatTime): string {
+export function sendLimitMessage(
+  limit: SendLimit,
+  now: Date,
+  formatTime: FormatTime,
+  codes: boolean,
+): string {
   const retryAt = new Date(limit.retryAt);
   switch (limit.kind) {
     case 'address': {
-      const seconds = secondsUntil(retryAt, now);
-      return seconds === 0
-        ? 'You can ask for a new code now.'
-        : `A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in ${inSeconds(seconds)}.`;
+      return addressLimitMessage(secondsUntil(retryAt, now), codes);
     }
     case 'hourly': {
       const when = formatTime(retryAt);
@@ -86,9 +106,13 @@ export function verifyLimitMessage(retryAt: Date, now: Date): string {
     : `Too many tries. Try again in ${inSeconds(seconds)}.`;
 }
 
-export function passkeyFailure(name: string | undefined, code: string | undefined): string | null {
+export function passkeyFailure(
+  name: string | undefined,
+  code: string | undefined,
+  codes: boolean,
+): string | null {
   // The person closed the browser's passkey sheet: not an error worth a message.
   if (name === 'NotAllowedError' || name === 'AbortError' || code === 'ERROR_CEREMONY_ABORTED') return null;
   if (code === 'webauthn_challenge_expired') return 'That took too long. Try the passkey again.';
-  return 'No passkey worked for this site. Sign in with an email code, then add a passkey.';
+  return `No passkey worked for this site. Sign in with an email ${codes ? 'code' : 'link'}, then add a passkey.`;
 }

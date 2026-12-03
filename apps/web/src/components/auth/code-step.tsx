@@ -142,7 +142,7 @@ export function CodeStep(props: CodeStepProps) {
           </p>
         ) : null}
         {showSendResult && send.status === 'limited' ? (
-          <LiveNotice notice={sendNotice(send.limit, now)} />
+          <LiveNotice notice={sendNotice(send.limit, now, true)} />
         ) : null}
         {showSendResult && send.status === 'error' ? (
           <p role="alert" className="text-sm font-medium text-attention">

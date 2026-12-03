@@ -5,9 +5,9 @@ import { Suspense } from 'react';
 import { SectionSkeleton } from '@/components/home/section-skeleton';
 import { ShortcutGuideContent } from '@/components/shortcut/shortcut-guide-content';
 
-export const metadata: Metadata = { title: 'Shortcut setup' };
+export const metadata: Metadata = { title: 'Connect your iPhone' };
 
-const FALLBACK = <SectionSkeleton label="Loading the guide" rows={4} />;
+const FALLBACK = <SectionSkeleton label="Loading the steps" rows={4} />;
 
 export default function ShortcutPage({ searchParams }: PageProps<'/settings/shortcut'>) {
   return (
@@ -20,10 +20,10 @@ export default function ShortcutPage({ searchParams }: PageProps<'/settings/shor
           <ChevronLeft aria-hidden="true" className="size-4" />
           Settings
         </Link>
-        <h1 className="text-3xl font-semibold tracking-tight">Shortcut setup</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Connect your iPhone</h1>
         <p className="max-w-prose text-muted-foreground">
-          Your iPhone forwards each bank SMS to nett the moment it arrives, so spending shows up within
-          seconds. About ten minutes, once per iPhone.
+          Your iPhone sends each bank alert to nett the moment it arrives, so spending shows up within
+          seconds. About two minutes, once per iPhone.
         </p>
       </header>
       <Suspense fallback={FALLBACK}>

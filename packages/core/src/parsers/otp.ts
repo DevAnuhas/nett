@@ -1,36 +1,56 @@
 /**
- * One-time-password detection. Runs on the server before anything is stored (and the phone
- * Shortcut applies a cruder version). A false negative stores an OTP, which is unacceptable; a
- * rare false positive drops a message, which the statement later makes up for.
+ * One-time-password detection: on the server before anything is stored and, with these very
+ * patterns, on the phone (the nett Shortcut, parsers/shortcut.ts). A false negative stores an
+ * OTP, which is unacceptable; a rare false positive drops a message, which the statement later
+ * makes up for.
+ *
+ * The patterns are sources in the subset ICU (the Shortcuts app) and JavaScript read alike
+ * (parsers/shortcut.ts): capturing groups only, no lookbehind. The phone has no NFKC, so the OTP
+ * letters also accept their full-width forms, written as \u escapes: a literal non-ASCII character
+ * inside String.raw reads differently once Bun's transpiler escapes it.
  */
 import { cleanText } from './shared/text.ts';
 
 /**
  * Any OTP mention: 'OTP' not glued to a preceding letter (also 'O.T.P', 'O T P', 'OTPs',
- * 'OTP000000'), 'one time password/passcode/PIN/code' with any spacing or hyphens,
- * 'verification code', 'passcode'.
+ * 'OTP000000', full-width 'ＯＴＰ'), 'one time password/passcode/PIN/code' with any spacing or
+ * hyphens, 'verification code', 'passcode'.
  */
-const OTP_SIGNAL =
-  /(?<!\p{L})o[\s.-]?t[\s.-]?p|one[\s-]*time[\s-]*(?:pass(?:word|code)?|pin|code)|verification[\s-]*code|pass[\s-]?code/iu;
+export const OTP_SIGNAL_SOURCE = [
+  String.raw`(^|[^a-z])[o\uFF4F][\s.-]?[t\uFF54][\s.-]?[p\uFF50]`,
+  String.raw`one[\s-]*time[\s-]*(pass(word|code)?|pin|code)`,
+  String.raw`verification[\s-]*code`,
+  String.raw`pass[\s-]?code`,
+].join('|');
 
 /**
  * One-time codes that never say "OTP": '<n> is your security code', 'Your login code: <n>',
- * 'authentication code', 'TAN <n>', 'Never share this code'. Banks and card 3-D Secure pages use
- * all of these. Checked together with OTP_SIGNAL (a hit on either drops the message).
+ * 'authentication code', 'TAN <n>', 'Never share this code', 'Enter <n> to approve'. Banks and
+ * card 3-D Secure pages use all of these. Checked together with the OTP signal (a hit on either
+ * drops the message).
  */
-const CODE_SIGNAL =
-  /(?:authenti(?:cation|cate)|security|secure|login|log[\s-]?in|sign[\s-]?in|access|confirmation)[\s-]*(?:code|pin|password)|\bis\s+your\b[^.\n]{0,30}\b(?:code|pin|password)\b|(?:share|disclose|reveal|give)\s+(?:this|the|your)\s+(?:code|pin)\b|\btan\b\W{0,3}\d{4,8}\b/iu;
+export const CODE_SIGNAL_SOURCE = [
+  String.raw`(authenti(cation|cate)|security|secure|login|log[\s-]?in|sign[\s-]?in|access|confirmation)[\s-]*(code|pin|password)`,
+  String.raw`\bis\s+your\b[^.\n]{0,30}\b(code|pin|password)\b`,
+  String.raw`(share|disclose|reveal|give)\s+(this|the|your)\s+(code|pin)\b`,
+  String.raw`\btan\b\W{0,3}\d{4,8}\b`,
+  String.raw`\b(enter|use|type|key\s+in)\s+(the\s+)?(code\s+)?\d{4,8}\s+(to|as)\b`,
+].join('|');
 
 /** A message that reports money that already moved: '<CCY> <amount> debited from AC ...'. */
-const MONEY_ALERT =
-  /^(?:[a-z]{3}|rs\.?)\s?\d[\d,]*(?:\.\d+)?\s+(?:debited|credited)\s+(?:from|to)\s+(?:ac|a\/c|account)\b/iu;
+export const MONEY_ALERT_SOURCE = String.raw`^\s*([a-z]{3}|rs\.?)\s?[0-9][0-9,]*(\.[0-9]+)?\s+(debited|credited)\s+(from|to)\s+(ac|a/c|account)\b`;
 
 /** Security footers that mention OTPs without carrying one ('Get protected -Do not Share OTP'). */
-const OTP_WARNING =
-  /(?:get\s+protected\s*-?\s*)?(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\s+(?:your\s+|the\s+|this\s+|any\s+)?(?:otp|one[\s-]*time[\s-]*password)s?(?:\s+with\s+anyone)?/giu;
+export const OTP_WARNING_SOURCE = String.raw`(get\s+protected\s*-?\s*)?(do\s*not|don'?t|never)\s+(share|disclose|reveal|give)\s+(your\s+|the\s+|this\s+|any\s+)?(otp|one[\s-]*time[\s-]*password)s?(\s+with\s+anyone)?`;
 
 /** Words that suggest a code is present even when the OTP word itself is not. */
-const CODE_WORDS = /\b(?:code|password|passcode|pin)\b/iu;
+export const CODE_WORDS_SOURCE = String.raw`\b(code|password|passcode|pin)\b`;
+
+const OTP_SIGNAL = new RegExp(OTP_SIGNAL_SOURCE, 'iu');
+const CODE_SIGNAL = new RegExp(CODE_SIGNAL_SOURCE, 'iu');
+const MONEY_ALERT = new RegExp(MONEY_ALERT_SOURCE, 'iu');
+const OTP_WARNING = new RegExp(OTP_WARNING_SOURCE, 'giu');
+const CODE_WORDS = new RegExp(CODE_WORDS_SOURCE, 'iu');
 
 /**
  * The single exception to "mentions an OTP": a money-moved alert (Sampath debits) whose only OTP
@@ -44,8 +64,8 @@ export function isMoneyAlertWithOtpWarningOnly(text: string): boolean {
 }
 
 /**
- * True for one-time-password messages. Checked on the phone (Shortcut) AND on the server before
- * anything is stored. Errs on the side of dropping.
+ * True for one-time-password messages. Checked on the phone (the nett Shortcut runs the same
+ * steps) AND on the server before anything is stored. Errs on the side of dropping.
  */
 export function isOtp(text: string): boolean {
   const t = cleanText(text);

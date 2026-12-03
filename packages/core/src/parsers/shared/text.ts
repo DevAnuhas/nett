@@ -1,6 +1,11 @@
 /** Text helpers shared by every bank plug-in. Pure, runtime-agnostic, never throw. */
 
-const ZERO_WIDTH = /[​-‍⁠﻿­]/gu;
+/**
+ * Zero-width characters (U+200B-U+200D, U+2060, U+FEFF) and the soft hyphen (U+00AD), as a
+ * pattern source the phone's Replace Text runs too (parsers/shortcut.ts).
+ */
+export const INVISIBLE_SOURCE = String.raw`[\u200B-\u200D\u2060\uFEFF\u00AD]`;
+const ZERO_WIDTH = new RegExp(INVISIBLE_SOURCE, 'gu');
 const WHITESPACE_RUN = /\s+/gu;
 
 /** Trims and collapses every whitespace run (spaces, tabs, line breaks, NBSP) to one space. */
