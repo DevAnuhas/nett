@@ -6,8 +6,8 @@ import Foundation
 /// rules, devices, agents and the audit log. Merchants, names and numbers are invented in the style
 /// of docs/bank-formats.md; nothing here is real.
 ///
-/// The static values below are fresh copies of the mock's starting state; `MockNettAPI` serves and
-/// mutates the same state.
+/// `MockNettAPI` serves and mutates this data; `SampleData.home`, `.reviewQueue`, `.planScreen`
+/// and the other preview values (SamplePreviews.swift) are fresh copies of its starting state.
 public enum SampleData {
   /// The mock's "now": Thursday 3 Dec 2026, 10:30 in Colombo.
   public static let now = Date(timeIntervalSince1970: 1_796_274_000)

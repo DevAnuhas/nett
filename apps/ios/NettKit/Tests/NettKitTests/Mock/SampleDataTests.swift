@@ -101,6 +101,21 @@ struct SampleDataTests {
     #expect(try await api.me().displayName == "Dilani")
   }
 
+  @Test("preview values equal what the mock serves at the start")
+  func previewValues() async throws {
+    let api = MockNettAPI()
+    #expect(SampleData.home == (try await api.home(queueLimit: nil)))
+    #expect(SampleData.reviewQueue == (try await api.reviewQueue(limit: nil)))
+    #expect(SampleData.planScreen == (try await api.plan()))
+    #expect(SampleData.timeline == (try await api.transactions(TransactionFilter())))
+    #expect(SampleData.accountsView == (try await api.accounts()))
+    #expect(SampleData.importStatus == (try await api.imports(limit: nil)))
+    #expect(SampleData.auditLog == (try await api.audit(limit: nil, before: nil)))
+    #expect(SampleData.transactionDetails.count >= 55 && !SampleData.people.isEmpty && !SampleData.rules.isEmpty)
+    #expect(!SampleData.devices.isEmpty && !SampleData.agents.tokens.isEmpty && !SampleData.spending.groups.isEmpty)
+    #expect(SampleData.profile.displayName == "Dilani")
+  }
+
   @Test("every sample response survives the app's JSON coders")
   func samplesRoundTrip() async throws {
     let api = MockNettAPI()
