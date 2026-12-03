@@ -20,49 +20,49 @@ export const COMMIT_TYPES = [
 ] as const;
 
 export const COMMIT_SCOPES = [
-  // Domain (packages/core and the server use-cases over it)
-  'money', // Money, parsing, formatting, FX, splitting
-  'ledger', // double entry, balances, line clear state
-  'parsers', // bank SMS and statement plug-ins, merchant normaliser
-  'reconcile', // statement matching and holds
-  'rules', // rules learnt from answers
-  'questions', // questions and question groups
-  'planning', // payday, cycles, Safe to spend, goals, holdings
+  // Domain: packages/core and the server use-cases over it
+  'money', // packages/core/src/money.ts: Money, parsing, formatting, FX, splitting
+  'ledger', // packages/core/src/ledger: double entry, balances, invariants
+  'parsers', // packages/core/src/parsers: bank SMS and statement plug-ins, OTP filter, merchant normaliser
+  'reconcile', // packages/core/src/reconcile: statement and SMS planners, settlement
+  'rules', // packages/core/src/rules: rules learnt from answers
+  'questions', // questions and question groups, core to web
+  'planning', // payday cycles, savings, caps, Safe to spend, goals, holdings
   'institutions', // the bank and wallet registry and its logos
-  'core', // packages/core across several of the above
-  'engine', // the engine use-cases together
+  'scenarios', // synthetic bank scenarios and their generator
+  'engine', // packages/server/src/engine and the thin use-cases over it
   'import', // statement import
-  'ingest', // SMS ingest: endpoint and use-case
+  'ingest', // SMS ingest: endpoint, use-case, edge function
+  'accounts', // places, balances, routing aliases
   'server', // packages/server across several areas
-  'db', // migrations, RLS, roles
-  'auth', // sign-in: email codes, links, passkeys, sessions
+  'db', // supabase/migrations, RLS, roles, db.ts
+  'auth', // sign-in (email codes and links, passkeys, sessions) and the OAuth server
   'devices', // device tokens and their setup
-  'workspace', // the owner's workspace as a whole: bootstrap, reset
-  'mcp', // MCP tools and server
-  // Web app (apps/web)
-  'web', // routes, server actions, PWA, anything not a single screen
+  'push', // the notification outbox and web push
+  'workspace', // the owner's workspace as a whole: bootstrap, reset, Track from
+  'demo', // the demo workspace and its seed
+  'mcp', // packages/mcp and the mcp edge function
+  // Web app: apps/web
+  'web', // app shell, proxy, env, service worker, data layer, changes across screens
   'ui', // design system, tokens, shared components
-  'onboarding',
   'home',
   'timeline',
+  'onboarding',
   'settings',
-  'shortcut', // the iPhone Shortcut and its serving
-  'oauth', // the OAuth server and consent screen
-  'push', // web push notifications
-  // Tooling and delivery
-  'e2e', // Playwright journeys
-  'ci', // GitHub workflows and CI scripts
-  'deploy', // production deploys and their scripts
-  'scripts', // other scripts/
-  'demo', // the demo workspace and its seed
+  'shortcut', // the iPhone Shortcut: guide, signing, serving
+  'screenshots', // docs/screenshots and the screenshot script
   // Native app (owned by the native thread)
-  'ios', // apps/ios as a whole
-  'nettkit', // the shared Swift package
+  'ios', // apps/ios outside NettKit, docs/ios
+  'nettkit', // apps/ios/NettKit
   'app-api', // the versioned API the iPhone app calls
   'aasa', // the Apple app site association
-  // Repository, docs and process
+  // Tooling, delivery, repository and process
+  'e2e', // Playwright journeys and the post-deploy run
+  'github', // .github workflows (except production e2e) and .githooks
+  'deploy', // production deploy and bundling scripts
+  'scripts', // other scripts/
   'deps', // dependency updates
-  'repo', // root config and repository settings
-  'decisions', // docs/DECISIONS.md entries
+  'repo', // root config, and changes that truly span the repo
+  'decisions', // docs/DECISIONS.md records
   'workflows', // contributor workflow docs, PR template, PR-title check
 ] as const;

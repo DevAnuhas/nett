@@ -28,7 +28,7 @@ describe('the commit types and scopes', () => {
   });
 
   it('include the scopes this repo already needs', () => {
-    for (const scope of ['money', 'parsers', 'web', 'ios', 'app-api', 'aasa', 'workflows', 'ci']) {
+    for (const scope of ['money', 'parsers', 'web', 'ios', 'app-api', 'aasa', 'workflows', 'github']) {
       expect(COMMIT_SCOPES).toContain(scope);
     }
   });
