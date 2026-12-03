@@ -278,6 +278,13 @@ const CHECKPOINTS: Record<string, Screen[]> = {
       variants: PHONE,
     },
     { name: 'connect-step-1', path: '/settings/shortcut', viewportOnly: true, variants: PHONE },
+    // Linked from Settings → Set up the Shortcut to a device no shortcut has used: re-issue wording.
+    {
+      name: 'connect-step-1-reissue',
+      path: '/settings/shortcut?device=0b3f1c2e-0010-4000-8000-000000000002',
+      viewportOnly: true,
+      variants: ['390-dark'],
+    },
   ],
   'design-review': [
     { name: 'home', path: '/', variants: ['390-light', '1440-dark'] },
