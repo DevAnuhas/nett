@@ -488,6 +488,12 @@ async function applyAnswers(
   return { ...done, open: left.length };
 }
 
+/**
+ * The demo owner's name (synthetic, as in the UI fixtures). The wipe clears the profile, so every
+ * seed sets it again: Settings never shows the demo with an empty "Your name".
+ */
+export const DEMO_DISPLAY_NAME = 'Dilan';
+
 /** Loads the scenario into an empty demo workspace, every step at its moment in the story. */
 export async function seedDemoWorkspace(
   sql: Sql,
@@ -496,6 +502,9 @@ export async function seedDemoWorkspace(
   opts: { useCases?: DemoUseCases } = {},
 ): Promise<DemoSeedSummary> {
   const seeder: Seeder = { sql, userId, uc: opts.useCases ?? DEMO_USE_CASES, story: scenario.story };
+  await step(seeder, setupTime(seeder), async (ctx) => {
+    await ctx.tx`update nett.profiles set display_name = ${DEMO_DISPLAY_NAME} where owner_id = ${ctx.userId}`;
+  });
   const places = await seedPlaces(seeder);
   const sms = await seedSms(seeder, scenario);
   const imports = await seedStatements(seeder, scenario);

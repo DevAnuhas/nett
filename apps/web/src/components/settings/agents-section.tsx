@@ -4,13 +4,17 @@ import { SectionHeader } from '@/components/nett/section-header';
 import { formatShortDate } from '@/lib/format/dates';
 import { mcpServerUrl } from '@/lib/server/endpoints';
 import { CopyField } from './copy-field';
+import { sectionActions } from '@/lib/settings/demo';
 import { CreateAgentToken } from './create-agent-token';
+import { DemoNote } from './demo-note';
 import { RevokeButton } from './revoke-buttons';
 
 interface AgentsSectionProps {
   tokens: AgentTokenView[];
   grants: OAuthGrantView[];
   today: string;
+  /** The shared demo: no new agent tokens (the server refuses them). */
+  demo: boolean;
 }
 
 function used(at: string | null, today: string): string {
@@ -18,9 +22,10 @@ function used(at: string | null, today: string): string {
 }
 
 /** Your own AI agent reads and answers through nett's MCP server, with a token or an OAuth app. */
-export function AgentsSection({ tokens, grants, today }: AgentsSectionProps) {
+export function AgentsSection({ tokens, grants, today, demo }: AgentsSectionProps) {
   const mcpUrl = mcpServerUrl();
   const activeTokens = tokens.filter((t) => t.revokedAt === null);
+  const actions = sectionActions(demo, activeTokens.length);
   const activeGrants = grants.filter((g) => g.revokedAt === null);
   return (
     <section id="agents" aria-labelledby="agents-title" className="flex scroll-mt-6 flex-col gap-3">
@@ -47,7 +52,8 @@ export function AgentsSection({ tokens, grants, today }: AgentsSectionProps) {
           ))}
         </ul>
       )}
-      <CreateAgentToken mcpUrl={mcpUrl} />
+      {actions.canAdd ? <CreateAgentToken mcpUrl={mcpUrl} /> : null}
+      <DemoNote note={actions.note} />
       {activeGrants.length === 0 ? null : (
         <>
           <h3 className="mt-2 text-sm font-semibold text-muted-foreground">Connected apps</h3>

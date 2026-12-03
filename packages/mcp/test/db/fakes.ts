@@ -91,6 +91,8 @@ export const SAMPLE_ACCOUNT: AccountSummary = {
     estimatedSince: null,
     balanceKnown: true,
   },
+  lastCountedOn: null,
+  valueAsOf: null,
 };
 
 export const SAMPLE_ITEM: TransactionListItem = {

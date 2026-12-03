@@ -44,6 +44,10 @@ export interface AccountSummary {
   balances: Money[];
   /** Statement-backed places only. */
   verification: AccountVerification | null;
+  /** Cash places: the date (owner time zone) of the latest cash count. Null when never counted or not cash. */
+  lastCountedOn: string | null;
+  /** Investment places: the as-of date of the value shown (latest MMF price, or a manual asset's valued_on). Null otherwise. */
+  valueAsOf: string | null;
 }
 
 export interface AccountVerification {

@@ -137,7 +137,7 @@ export const goals: GoalView[] = [
 export const holdings: HoldingView[] = [
   {
     id: HOLDING_IDS.mmf,
-    accountId: '0b3f1c2e-0001-4000-8000-000000000005',
+    accountId: ACCOUNT_IDS.mmf,
     kind: 'mmf',
     name: 'Sample Money Market Fund',
     value: lkr('312,840.17'),
@@ -151,7 +151,7 @@ export const holdings: HoldingView[] = [
   },
   {
     id: HOLDING_IDS.fd,
-    accountId: '0b3f1c2e-0001-4000-8000-000000000006',
+    accountId: ACCOUNT_IDS.fd,
     kind: 'fixed_deposit',
     name: 'Sampath fixed deposit',
     value: lkr('207,397.26'),

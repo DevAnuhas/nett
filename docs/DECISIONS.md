@@ -204,3 +204,84 @@ Caught by hand twice on 3 Dec: a pool-starving outage (D-035) and an onboarding 
   - Repo secret: `E2E_SUPABASE_SECRET_KEY`, the production Supabase secret key, with admin rights over the database.
   - Setting that secret widens where secrets live beyond Supabase, Vercel and the untracked local env file. The owner approved it on 3 Dec 2026. The values were set with `gh secret set` / `gh variable set` from the local env file and never printed.
   - If the secret is ever removed, the deploy script says the job is not configured and does not start it. A run started without configuration fails loudly; it never skips.
+
+## D-038 Investment places on Home show their value, not their cost
+
+`AccountSummary.balances` for an investment place is its ledger balance: what was paid in. Home, the group totals and the account header show the holdings' current value instead (MMF units × latest price, a deposit's accrued value, an asset's valuation), the same figure Plan shows, read from `getHoldings` (`lib/home/investments.ts`). `AccountSummary` keeps its ledger meaning, so MCP's `get_balances` and Safe to spend are unchanged. Cost: an investment place has two figures, cost in the ledger and value on screen; when holdings fail to load, Home falls back to the ledger figure.
+
+## D-039 The hero subline is two facts in whole rupees
+
+The line under Safe to spend is `Rs 146,493 left · 24 days to 26 Dec`. It is rounded half away from zero to whole major units by `roundToWholeMajor`/`formatMoneyWhole` in core money (integer maths only), and only in this line. The hero figure stays exact. Edge wording:
+
+- **Last day:** "1 day, ends today".
+- **Past payday:** "payday is late".
+- **Overspent:** "Rs 0 left" (clamped).
+- **No payday seen yet:** "Rs X to spend · no payday yet".
+
+"After savings and set-asides" sits behind a 44 px info button (`aria-expanded`, works by keyboard and touch), not a hover tooltip.
+
+## D-040 One freshness chip on every balance, amber after 7 days
+
+Every place gets the chip style of "Verified to":
+
+- **Cash:** "Counted today / yesterday / n days ago" (`lastCountedOn`, the owner's time zone).
+- **MMF:** "Price as of".
+- **Manual asset:** "Value as of" (`valueAsOf`).
+- **Fixed deposits:** none, because their value follows from their terms.
+
+A place with several holdings is dated by the oldest, so the chip never claims more freshness than its weakest part. Every chip, "Verified to" included, turns stale when its date is more than 7 days before the viewer's today. Stale chips are amber with a clock, never red, because stale is not wrong. The warning token pair passes AA on both its tint and the surface:
+
+- **Light:** `#7a5600` on `#fdf1cc`, 5.9:1 (6.7:1 on the surface).
+- **Dark:** `#f0c45c` on `#2e2710`, 9.0:1 (10.6:1).
+
+## D-041 Desktop Home in two independent columns
+
+From 1024 px, Home is a grid. The left column holds the hero and accounts. The right column holds the questions and then This cycle, so the right side is no longer empty below one question. On phones, the order stays hero, questions, setup, accounts, This cycle.
+
+- **Why This cycle renders twice:** it is static, so it appears once per breakpoint slot (`slot="desktop"` / `"phone"`, separate heading ids) and only one is displayed. CSS `order` would have split the visual order from the reading and tab order. The interactive question stack is rendered once.
+- **Fitting 1440×900:** the compaction is `pointer-fine:` only, so touch targets stay 44 px on touch screens. A demo-shaped fixture (5 places, 1 question) measures `scrollHeight` 900. The fixture's default scenario still scrolls, because it adds a setup card and an SMS-only card row the demo does not have.
+
+## D-042 Demo Settings hide what the demo refuses; the demo is named Dilan
+
+In the demo workspace, Settings does not offer Add device, Create agent token or Add a passkey, which the server refuses there (`assertNotDemo`, unchanged). The controls are hidden rather than disabled, because a disabled control invites a tap that can never work. A section that would be empty says "Not available in the demo." The decision is one pure function, `sectionActions(isDemo, count)`. The demo profile is named "Dilan" (`DEMO_DISPLAY_NAME`) when it is seeded and on every reset, so "Your name" is never blank. A DB test covers the reset.
+
+## D-043 The timeline says each thing once
+
+- **Account title:** a timeline scoped to one account takes the account's name as its page heading and tab title. The name sits on its own line, free to wrap above the balance card, and the card is labelled by it. At 390 px neither the name nor the balance is cut, and no type was shrunk. The unscoped page keeps "Timeline".
+- **Row subtitles:** a subtitle is built from its parts (category or counterpart, then place) by `rowSubtitle`. A part is dropped when every word in it was already said by the title or an earlier part, after Unicode normalisation, lower-casing, and folding a plural into its singular. A part that adds a word is kept whole: parts are names, and cutting words out of "ComBank Everyday" would misname it. If no part is left, there is no subtitle line. So "Cash, untracked" over the Cash wallet has none, and "Bank fee" is not followed by "Bank fees". On an account's own timeline, rows leave out that account's name (`placePart`), because it is the page heading.
+
+## D-044 Bare bank references get plain-words titles, in the display only
+
+Statement rows such as "100000000001", "IB CEFT CHGS 100000000001" and "100000000001:Int.Pd:03-11-2026 to 02-12-2026" read as noise. A description counts as a bank reference (`isBankReference`) when, split at every character that is not a letter or digit, both hold:
+
+1. It has a reference number: a run of 6 or more digits.
+2. Every other piece is digits or a code from `docs/bank-formats.md`: IB, CEFT, CHG(S), INT, PD, TO, SET, QUA, CHRG.
+
+One other word ("SAMPLE", "PAYPAL", "Fee", "DIGITAL BANKING DIVISION") and it is not a reference.
+
+The new title comes only from what nett knows:
+
+- **Fee:** kind `fee` or category "Bank fees" → "Bank fee".
+- **Interest:** kind `interest` or category "Interest" → "Interest".
+- **Own transfer:** a `transfer` whose counterpart is "To/From <one of the owner's places>" → "Transfer to/from <place>".
+
+Anything else keeps the raw text. Nothing stored changes. Search still matches the raw text, and the detail sheet shows it as "Recorded as …" under the plain title.
+
+Follow-ups:
+
+- The code list grows only from documented formats.
+- Question cards still show the counterparty as printed.
+
+## D-045 The activity log never shows an internal identifier
+
+Rows come from one pure function, `activityRow`:
+
+- **What:** a label from the table, such as "Demo data reset automatically". An action the table does not know yet gets general words for its family, such as "You made a change", never its name.
+- **Who:**
+  - you on the web
+  - your device, agent token or connected app, by the name you gave it
+  - nett, for scheduled work
+- **Hidden:** the labels nett gives its own parts ("Scheduler", "Push dispatcher", "Demo seed", "Demo sign-in"), and an unnamed OAuth client's id.
+- **Kept for tools and tests:** the raw action, as `data-action` on the row only.
+
+The label test renders every emitted action with every actor (nett's own actor labels are scraped from the source) and every outcome. It fails on any action id, snake_case word, `cron.`/`web.`/`mcp.`/`ingest.` name, UUID or actor-type code. Cost: J10 asserted the raw `mcp.get_balances` / `mcp.resolve_question` text in the log. It must now assert the labels ("Agent read your balances", "Agent answered a question") or `[data-action="mcp.get_balances"]`.
