@@ -8,7 +8,8 @@
  * scanner.
  */
 
-import { maskEmail, unverifiedClaims } from './link-account.ts';
+import { isEmailAddress } from './inputs.ts';
+import { unverifiedClaims } from './link-account.ts';
 
 export type LinkFailure =
   /** The link cannot finish in this browser (a PKCE link opened away from where it was asked). */
@@ -18,8 +19,9 @@ export type LinkFailure =
 
 /**
  * Only the access token is kept: the refresh token never leaves the fragment (it is not needed).
- * `account` is whose account the tap signs into, masked, read from the token unverified: display
- * only, so a link someone else sent cannot sign anyone into their account unnoticed.
+ * `account` is the full email address of the account the tap signs into, read from the token
+ * unverified, for display only: a link someone else sent shows their address, so the person can
+ * refuse it. (A masked address, "o•••@gmail.com", was beaten by any same-letter address.)
  */
 export type LinkArrival =
   | { kind: 'tokens'; accessToken: string; account: string }
@@ -46,8 +48,8 @@ export function linkArrival(hash: string): LinkArrival {
   const refreshToken = fragment.get('refresh_token');
   if (!usable(accessToken) || !usable(refreshToken)) return { kind: 'failed', reason: 'spent' };
   const email = unverifiedClaims(accessToken)?.email;
-  const account = typeof email === 'string' ? maskEmail(email) : null;
-  return account === null ? { kind: 'failed', reason: 'spent' } : { kind: 'tokens', accessToken, account };
+  if (typeof email !== 'string' || !isEmailAddress(email)) return { kind: 'failed', reason: 'spent' };
+  return { kind: 'tokens', accessToken, account: email };
 }
 
 /** The ?error= code on /sign-in for a failed link. */

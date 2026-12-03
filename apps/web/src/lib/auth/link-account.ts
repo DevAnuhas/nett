@@ -3,8 +3,10 @@
  * (login CSRF, D-046 as amended). Pure, safe in the browser and on the server.
  *
  * Anyone can send someone a link to /auth/continue carrying a session for an account of their
- * own. The page therefore shows whose account the tap signs into (read from the token without
- * verifying it: display only), and the server accepts only a session an email link made recently.
+ * own. The page therefore shows the full address of the account the tap signs into (read from the
+ * token without verifying it: display only), and the server accepts only a session an email link
+ * made recently. Neither makes login CSRF impossible: a fresh email-link session for the sender's
+ * own account passes the server, and only the person reading the address can refuse it.
  */
 
 /** How long after Auth made the session (its /verify) the tap may come: a link's own lifetime. */
@@ -31,13 +33,6 @@ export function unverifiedClaims(token: string | null | undefined): Record<strin
   } catch {
     return null;
   }
-}
-
-/** "o•••@gmail.com": enough for someone to recognise their own address. Null when not an address. */
-export function maskEmail(email: string): string | null {
-  const at = email.lastIndexOf('@');
-  if (at <= 0 || at === email.length - 1) return null;
-  return `${email.slice(0, 1)}•••${email.slice(at)}`;
 }
 
 /**

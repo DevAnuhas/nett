@@ -33,12 +33,12 @@ const LINK_MESSAGES = new Map<string, string>([
 ]);
 
 /**
- * The line above "Continue as …" on an email link's landing (/auth/continue).
- * Anyone can send someone a link that signs into an account of their own (login CSRF): the button
- * names the account, and this says to check it.
+ * The line above "Continue as <address>" on an email link's landing (/auth/continue). Anyone can
+ * send someone a link that signs into an account of their own (login CSRF), and the server cannot
+ * always tell: the button shows the address in full, and this says why it matters.
  */
 export const CONTINUE_LEAD =
-  "Check the email address on the button is yours, then tap it. If it isn't, close this page.";
+  "Check the address on the button is yours. If it isn't, close this page: continuing would sign you into someone else's account.";
 
 /** The ?error= code on /sign-in as a message. Unknown codes never echo query text. */
 export function signInErrorMessage(code: string | null | undefined): string | null {
