@@ -1,7 +1,15 @@
 /** Route rules shared by the proxy and the auth pages. Pure. */
 
 /** Reachable without a session. Everything else redirects to /sign-in. */
-const PUBLIC_PREFIXES = ['/sign-in', '/auth/', '/offline', '/dev/', '/shortcuts/', '/institutions/'] as const;
+const PUBLIC_PREFIXES = [
+  '/sign-in',
+  '/auth/',
+  '/offline',
+  '/dev/',
+  '/shortcuts/',
+  '/institutions/',
+  '/.well-known/',
+] as const;
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((prefix) =>

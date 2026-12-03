@@ -1,4 +1,8 @@
 import type { NextConfig } from 'next';
+import {
+  APP_SITE_ASSOCIATION_HEADERS,
+  APP_SITE_ASSOCIATION_PATH,
+} from './src/lib/apple/app-site-association';
 import { LINK_PAGES } from './src/lib/auth/link-pages';
 import { INSTITUTION_FILES_SOURCE, INSTITUTION_FILE_HEADERS } from './src/lib/institutions/files';
 import { SHORTCUT_FILES_SOURCE, SHORTCUT_FILE_HEADERS } from './src/lib/shortcut/file';
@@ -46,6 +50,8 @@ const nextConfig: NextConfig = {
       { source: INSTITUTION_FILES_SOURCE, headers: [...INSTITUTION_FILE_HEADERS] },
       // The signed iPhone Shortcut: versioned, public, downloaded as nett.shortcut.
       { source: SHORTCUT_FILES_SOURCE, headers: [...SHORTCUT_FILE_HEADERS] },
+      // The iPhone app's passkeys and links: JSON without a file extension (docs/ios §11).
+      { source: APP_SITE_ASSOCIATION_PATH, headers: [...APP_SITE_ASSOCIATION_HEADERS] },
       {
         source: '/sw.js',
         headers: [
