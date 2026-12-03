@@ -37,7 +37,7 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
   const [created, setCreated] = useState<{ deviceId: string; token: string } | null>(null);
   // A new device, or a new token for one already listed: either way it is this setup's device.
   const handleCreated = useCallback((secret: CreatedSecret<DeviceView>) => {
-    const made = { id: secret.item.id, name: secret.item.name, used: false };
+    const made = { id: secret.item.id, name: secret.item.name };
     setDevices((list) => [made, ...list.filter((d) => d.id !== made.id)]);
     setSelectedId(made.id);
     setSetupId(made.id);

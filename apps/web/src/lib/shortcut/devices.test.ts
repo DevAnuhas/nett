@@ -27,11 +27,11 @@ const REVOKED = { revokedAt: '2026-11-20T10:00:00+05:30' };
 const HEARD = { lastUsedAt: '2026-11-21T10:00:00+05:30' };
 
 describe('guideDevices', () => {
-  it('lists active devices only, as id, name and whether a shortcut has used it', () => {
+  it('lists active devices only, as id and name', () => {
     const views = [device(A, 'iPhone 15', HEARD), device(GONE, 'Old phone', REVOKED), device(B, 'iPad')];
     expect(guideDevices(views).devices).toStrictEqual([
-      { id: A, name: 'iPhone 15', used: true },
-      { id: B, name: 'iPad', used: false },
+      { id: A, name: 'iPhone 15' },
+      { id: B, name: 'iPad' },
     ]);
   });
 

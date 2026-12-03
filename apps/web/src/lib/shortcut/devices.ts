@@ -3,8 +3,6 @@ import type { DeviceView } from '@nett/server/contracts.ts';
 export interface GuideDevice {
   id: string;
   name: string;
-  /** A shortcut has sent with its token: "Add the nett Shortcut" never replaces that token. */
-  used: boolean;
 }
 
 export interface GuideDevices {
@@ -36,7 +34,7 @@ export function guideDevices(views: readonly DeviceView[], wanted?: string | str
   const linked = typeof wanted === 'string' ? (active.find((d) => d.id === wanted) ?? null) : null;
   const setup = deviceToSetUp(active, linked);
   return {
-    devices: active.map((d) => ({ id: d.id, name: d.name, used: d.lastUsedAt !== null })),
+    devices: active.map((d) => ({ id: d.id, name: d.name })),
     initialDeviceId: linked?.id ?? null,
     setupDeviceId: setup?.id ?? null,
   };

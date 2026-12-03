@@ -19,7 +19,7 @@ type Created = ActionResult<CreatedSecret<DeviceView>>;
 
 const TOKEN = 'nett_dev_SYNTHETICtokenForAddShortcutTest';
 const NO_NAMES: readonly string[] = [];
-const TYPED: GuideDevice = { id: '0b3f1c2e-0010-4000-8000-0000000000a2', name: 'iPhone 14 Pro', used: false };
+const TYPED: GuideDevice = { id: '0b3f1c2e-0010-4000-8000-0000000000a2', name: 'iPhone 14 Pro' };
 
 function created(): Created {
   return {
