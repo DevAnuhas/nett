@@ -7,7 +7,7 @@ Where each institution logo in `apps/web/public/institutions/` came from. Every 
 1. Download it into its own fresh temp directory. Downloads are untrusted.
 2. Run `bun scripts/logos/import.ts <code> <file>`.
    - **SVGs** are optimised with svgo 4.0.0 (`scripts/logos/svgo.config.mjs`), then refused if anything can run, load or embed (`apps/web/src/lib/institutions/svg-safety.ts`). `assets.test.ts` checks every committed file again.
-   - **Rasters** become PNGs at most 80 px on the longest side: 2× the 40 px tile.
+   - **Rasters** become PNGs at most 80 px on the longest side: 2× the 40 px tile. Only the picture chunks are kept (the converter carries the source's EXIF and XMP over), then the file is refused if anything else is in it (`apps/web/src/lib/institutions/png-safety.ts`). `assets.test.ts` checks every committed PNG again.
 3. Logos render only through `<img>` on a white plate, never inline.
 
 **Choosing the mark:**
