@@ -1,6 +1,5 @@
 /** Builds every scenario in memory: stories -> slices -> files + expected.json, verified. */
 import { calendarEndingOn } from './calendar.ts';
-import type { StoryName } from './definitions.ts';
 import { SCENARIOS, demoDefinition } from './definitions.ts';
 import { buildExpected } from './expected.ts';
 import type { ExpectedJson } from './model.ts';
@@ -8,8 +7,7 @@ import { indexReadme, scenarioReadme } from './readme.ts';
 import type { SlicedScenario } from './slice.ts';
 import { sliceScenario } from './slice.ts';
 import { DEMO_STORY_DAYS, demoStory } from './stories/demo.ts';
-import { twoBankStory } from './stories/two-bank.ts';
-import type { Timeline } from './timeline.ts';
+import { allStories } from './stories/index.ts';
 import { verifyScenario, verifyStory } from './verify.ts';
 
 /** Where the generated scenarios live, relative to the repository root. */
@@ -27,7 +25,7 @@ export interface Generated {
 }
 
 export function generateScenarios(): Generated {
-  const stories: Record<StoryName, Timeline> = { 'two-bank': twoBankStory(), demo: demoStory() };
+  const stories = allStories();
   for (const story of Object.values(stories)) verifyStory(story);
   const sliced = SCENARIOS.map((def) => sliceScenario(def, stories[def.story]));
   for (const sc of sliced) verifyScenario(sc);

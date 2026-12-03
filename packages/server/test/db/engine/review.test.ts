@@ -7,7 +7,7 @@ import {
   answerQuestion,
   dismissQuestion,
   getQuestion,
-  getReviewQueue,
+  listOpenQuestions,
   listRules,
   raiseCashCheck,
   raiseQuestion,
@@ -88,7 +88,7 @@ describe('review', () => {
       ['2026-11-01', '2026-11-30'],
       [{ date: '2026-11-03', desc: 'TRANSFER K PERERA', amount: -1_500_000 }],
     );
-    const [question] = await asUser(user, async (ctx) => getReviewQueue(ctx));
+    const [question] = await asUser(user, async (ctx) => listOpenQuestions(ctx));
     const rent = await asUser(user, async (ctx) => placeId(ctx, 'Rent'));
     const answered = await asUser(user, async (ctx) =>
       answerQuestion(ctx, {

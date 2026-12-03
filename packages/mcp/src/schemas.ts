@@ -28,14 +28,21 @@ const splitAction = z.object({
 const transferAction = z.object({ type: z.literal('transfer'), toAccountId: uuid });
 const incomeAction = z.object({ type: z.literal('income'), incomeAccountId: uuid });
 const tagAction = z.object({ type: z.literal('tag'), projectId: uuid });
-const ruleAction = z.discriminatedUnion('type', [
+/** The answers a rule can be saved from (and so the only answers a whole group can take). */
+const classifyingActions = [
   categorizeAction,
   personAction,
   splitAction,
   transferAction,
   incomeAction,
-  tagAction,
-]);
+] as const;
+const ruleAction = z.discriminatedUnion('type', [...classifyingActions, tagAction]);
+
+/** An answer is exactly one of an option of the question or a custom classification. */
+function exactlyOneAnswer(v: { optionId?: string; custom?: unknown }): boolean {
+  return (v.optionId === undefined) !== (v.custom === undefined);
+}
+const ONE_ANSWER = 'give exactly one of optionId or custom';
 
 export const TOOL_SCOPES = {
   get_balances: 'read',
@@ -49,6 +56,7 @@ export const TOOL_SCOPES = {
   get_import_status: 'read',
   add_transaction: 'read_write',
   resolve_question: 'read_write',
+  resolve_group: 'read_write',
   add_rule: 'read_write',
   undo_rule: 'read_write',
   import_statement: 'read_write',
@@ -118,11 +126,7 @@ export const inputSchemas = {
       optionId: z.string().max(20).optional(),
       custom: z
         .discriminatedUnion('type', [
-          categorizeAction,
-          personAction,
-          splitAction,
-          transferAction,
-          incomeAction,
+          ...classifyingActions,
           z.object({ type: z.literal('asset_sale') }),
           z.object({ type: z.literal('void'), reason: z.string().min(1).max(200) }),
         ])
@@ -130,10 +134,14 @@ export const inputSchemas = {
       cashCountedMinor: minor.optional(),
       saveAsRule: z.boolean().optional(),
     })
-    .refine(
-      (v) => (v.optionId === undefined) !== (v.custom === undefined),
-      'give exactly one of optionId or custom',
-    ),
+    .refine(exactlyOneAnswer, ONE_ANSWER),
+  resolve_group: z
+    .object({
+      groupKey: z.string().min(1).max(300),
+      optionId: z.string().max(20).optional(),
+      custom: z.discriminatedUnion('type', [...classifyingActions]).optional(),
+    })
+    .refine(exactlyOneAnswer, ONE_ANSWER),
   add_rule: z.object({
     accountId: uuid.nullable().optional(),
     matchField: z.enum(['description', 'merchant']),

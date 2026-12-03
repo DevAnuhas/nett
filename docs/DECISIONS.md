@@ -334,6 +334,20 @@ D-030 dropped any text whose sender was not a bank the user has. `shortcuts://ru
 - With no sender, or a contact's name (contacts are people the owner chose), the text is stored only when exactly one of the user's banks reads it as an alert. It is stored under that bank's sender id, so the same alert with and without a sender is one message. None, or more than one, and it is dropped: a guess is never stored.
 - Non-bank texts are still never stored, OTPs are still dropped first, and the audit records a bank sender id, `none` or `other`, never a contact's name or number. Names longer than 32 characters count as no sender instead of a 400.
 
+## D-049 Questions group by the rule their answer would teach
+
+A real four-month history import raised about 300 questions, one per payment. Nobody answers that many, and most were the same few merchants. Open "what was it?" questions now group, and one answer files a whole group and saves the rule (contracts-5 §A, ARCHITECTURE §6.4).
+
+- **One pattern function.** The group key and the rule come from the same `subjectPattern`, so a rule derived from any member matches every member (a property test over every non-tag action, transfers included). Direction and currency always split groups; so does the question kind, with `#<kind>#<currency>` added to the key only when a key actually splits.
+- **Merchant rules are no longer scoped to a place, even for transfers.** A merchant group spans places (the key has no place), so a transfer rule scoped to one place would miss members. Instead a transfer rule never applies to a transaction on the place it transfers to. Description rules stay scoped to their place, and so does their key.
+- **Keys are stored and kept in step by the engine**, not computed by SQL: the normalisation lives in TypeScript, and a statement row confirming an SMS can change the subject. Questions raised before the migration need `scripts/backfill-question-groups.ts`, run once after deploy.
+- **A group answer is every member's answer.** Each member is answered and filed exactly as `answerQuestion` would (full confidence, not the 95 a rule application gets), then the rule is saved once from the newest member and stamped on every member, so Undo sends them all back (`rules.source_group_key`; for a single answer the answered transaction still stays). It is all or nothing, and it always saves a rule: a group answer that saves none would be a bulk edit with no Undo.
+- **Progress leaves out keys with an open group** (deviation from the contract's formula, which counts every resolved key since t0). Read literally, Undo of a group showed "1 of 3" for what is "0 of 2": the undone key counted as taught and as open. The same happened when some members of a group were answered one by one. Taught means the key has no open group left.
+- **History never pushes.** A statement import's question about a payment more than 14 days before the import (owner's day) sends no instant push; it stays urgent, so it still sorts first and counts in the digest. SMS questions are unchanged, and questions without a transaction push as before.
+- **Today's list is kept.** `review.listOpenQuestions` is the one-by-one list the Questions screen and the demo seed read; `getReviewQueue` returns the groups. UI run 5 builds the group view.
+
+Cost: a group answer rewrites each member's lines in one transaction (fine for the tens to low hundreds a group holds); the stored key is one more thing kept in step on every posting; and an owner's queue reads every open question to group it (the queue was already capped at 200 shown).
+
 ## D-050 Banks and wallets come from one registry, checked against CBSL, with logos taken safely
 
 **Registry.** `packages/core/src/institutions.ts` lists the institutions a place can belong to:

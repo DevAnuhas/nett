@@ -87,6 +87,27 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
       { questionId: ID, custom: { type: 'void', reason: '' } },
     ],
   },
+  resolve_group: {
+    good: [
+      { groupKey: 'm:debit:SAMPLE CAFE', optionId: 'a' },
+      { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'categorize', categoryId: ID2 } },
+      {
+        groupKey: `d:debit:${ID}:K PERERA#transfer_or_spend#LKR`,
+        custom: { type: 'transfer', toAccountId: ID2 },
+      },
+      { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'person', personId: ID2 } },
+    ],
+    bad: [
+      { groupKey: 'm:debit:SAMPLE CAFE' },
+      { groupKey: 'm:debit:SAMPLE CAFE', optionId: 'a', custom: { type: 'categorize', categoryId: ID2 } },
+      { optionId: 'a' },
+      { groupKey: '', optionId: 'a' },
+      { groupKey: 'x'.repeat(301), optionId: 'a' },
+      { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'void', reason: 'Never happened' } },
+      { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'asset_sale' } },
+      { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'tag', projectId: ID2 } },
+    ],
+  },
   add_rule: {
     good: [
       {

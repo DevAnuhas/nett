@@ -9,14 +9,14 @@ import { PICKER_KINDS, toPickerData } from './picker';
 import type { PickerData } from './types';
 
 export const QUEUE_LIMIT = 50;
-/** The most review.getReviewQueue returns in one read. */
+/** The most review.listOpenQuestions returns in one read. */
 export const QUEUE_MAX = 200;
 
 /** Cached per request: Home, the page and both nav badges share one read. */
 export const loadReviewQueue = cache(async (limit: number = QUEUE_LIMIT): Promise<Loaded<QuestionCard[]>> =>
   load({
     name: 'questions.queue',
-    real: async (ctx) => review.getReviewQueue(ctx, { limit }),
+    real: async (ctx) => review.listOpenQuestions(ctx, { limit }),
     fixture: async (scenario) => {
       const f = await import('@/dev/fixtures');
       return scenario === 'empty' ? [] : f.questions.slice(0, limit);
