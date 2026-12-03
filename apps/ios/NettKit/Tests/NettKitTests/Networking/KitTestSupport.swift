@@ -79,6 +79,9 @@ actor TestGate {
     await withCheckedContinuation { waiting.append($0) }
   }
 
+  /// How many are parked right now.
+  var waiters: Int { waiting.count }
+
   func open() {
     isOpen = true
     for continuation in waiting { continuation.resume() }
