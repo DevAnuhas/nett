@@ -1,0 +1,71 @@
+# Releases
+
+Merging to `main` deploys nothing. A release is a deliberate run of the steps below, from a clean checkout of a pushed `main` commit. Production targets (Supabase project, Vercel project, domain) are in [ARCHITECTURE.md §12](../ARCHITECTURE.md#12-deploy).
+
+## Web
+
+### Gates
+
+A release goes out only when:
+
+- every PR in it had the review its size requires ([pull-requests.md](pull-requests.md#review));
+- the owner has approved any product decision in it;
+- CI is green on the `main` commit being released.
+
+It is done only when the post-deploy journeys pass.
+
+### Order
+
+Each step depends on the one before it, so the order is fixed:
+
+1. **Database migrations.**
+
+   ```sh
+   supabase db push --linked --include-all
+   ```
+
+   Migrations go first, so each must work with the web app and functions that are still deployed: add first, remove only in a later release once nothing reads the old shape.
+
+2. **Edge functions.**
+
+   ```sh
+   bun run deploy:functions   # rebuilds the bundles, then deploys ingest and mcp (D-027, D-029)
+   ```
+
+   A changed secret goes in with `supabase secrets set` before the deploy ([supabase/functions/README.md](../../supabase/functions/README.md)). The app API function arrives with the native PRs, with its own deploy line.
+
+3. **Auth settings**, only if they changed: the email templates and limits per [email.md](../email.md) (dry run first, then `--apply`).
+
+4. **Web app.**
+
+   ```sh
+   VERCEL_CONFIG_DIR=<your Vercel CLI config dir> scripts/deploy-web.sh
+   ```
+
+   It deploys a `git archive` of `HEAD` (D-032), then starts `e2e-production.yml` for that commit (D-037). `HEAD` must be pushed or CI cannot check it out; the script says so and prints the command to start the run by hand.
+
+5. **Post-deploy journeys.** Follow the run with `gh run list --workflow e2e-production.yml`. If it was not started: `gh workflow run e2e-production.yml --ref main -f sha=<deployed commit>`.
+
+6. **See the change itself work in production**, signed in, on the device sizes it affects.
+
+### When the journeys go red
+
+1. **Roll the web app back first:** Vercel's Instant Rollback (`vercel rollback`, or the dashboard) restores the previous production deployment.
+2. **Then diagnose.** The failed run keeps its Playwright report and traces for 7 days.
+3. **Fix forward if the database or functions are at fault.** A rollback covers the web app only:
+   - Migrations are never rolled back in place. Fix forward with a new migration.
+   - Functions: redeploy the previous good commit's bundles with `bun run deploy:functions` from a separate worktree at that commit.
+
+## Native (iPhone app)
+
+The native release is a separate workflow, owned by the native builder; its docs arrive in `docs/ios/` with their PRs. Until the owner says to proceed:
+
+- nothing is signed;
+- no simulator or platform runtimes are downloaded;
+- nothing native is deployed.
+
+After that, signing and distribution use only the Arno & Co team account the owner authorised.
+
+## Rollback and history
+
+Code that is already on `main` is undone with a `revert(scope): …` PR, squash-merged like any other. For the one-time rewrite of commit messages and how to resume or recover after it, see [history-migration.md](history-migration.md).
