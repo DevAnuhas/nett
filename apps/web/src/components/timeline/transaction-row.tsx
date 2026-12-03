@@ -7,12 +7,13 @@ import { rowSubtitle } from '@/lib/timeline/subtitle';
 
 interface TransactionRowProps {
   item: TransactionListItem;
+  /** What the row is called: rowTitle, so a bare bank reference reads as plain words. */
+  title: string;
   href: string;
 }
 
 /** One movement: who, where it was filed, and the signed amount in ink or pencil. */
-export function TransactionRow({ item, href }: TransactionRowProps) {
-  const title = item.merchant ?? item.description;
+export function TransactionRow({ item, title, href }: TransactionRowProps) {
   return (
     <ListRow href={href} scroll={false} density="compact">
       <ListRowText

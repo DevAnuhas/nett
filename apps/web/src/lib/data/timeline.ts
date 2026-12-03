@@ -39,6 +39,12 @@ export async function loadTransaction(transactionId: string): Promise<Loaded<Tra
   });
 }
 
+/** Names of the owner's money places, for row titles; null when the balances could not be read. */
+export async function loadOwnPlaceNames(): Promise<readonly string[] | null> {
+  const balances = await loadBalances();
+  return balances.ok ? balances.data.map((a) => a.name) : null;
+}
+
 /** The page heading: the account's name on a scoped timeline (shares Home's cached balances read). */
 export async function loadTimelineTitle(searchParams: Promise<RawParams>): Promise<string> {
   const { account } = parseTimelineQuery(await searchParams);

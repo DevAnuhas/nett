@@ -38,6 +38,14 @@ describe('rowSubtitle', () => {
     expect(rowSubtitle('Sample Bakery', [null, ''])).toBeNull();
   });
 
+  it('treats a plural as the same word: "Bank fees" under "Bank fee" says nothing new', () => {
+    expect(rowSubtitle('Bank fee', ['Bank fees', 'ComBank Everyday'])).toBe('ComBank Everyday');
+    expect(rowSubtitle('Sample Gift', ['Gifts', 'Cash'])).toBe('Cash');
+    // Short words and double s are left alone: "Bus" is not the plural of "Bu", nor "Class" of "Clas".
+    expect(rowSubtitle('Bu', ['Bus'])).toBe('Bus');
+    expect(rowSubtitle('Sample Clas', ['Class'])).toBe('Class');
+  });
+
   it('compares words across scripts and digits, not only ASCII', () => {
     expect(rowSubtitle('Café Sample', ['CAFÉ', 'Wallet 2'])).toBe('Wallet 2');
     expect(rowSubtitle('සාම්පල් කඩේ', ['සාම්පල් කඩේ', 'Cash'])).toBe('Cash');

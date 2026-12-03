@@ -11,6 +11,8 @@ interface TimelineResultsProps {
   query: TimelineQuery;
   filtered: boolean;
   today: string;
+  /** The owner's place names, for plain-words row titles (see rowTitle). */
+  ownPlaces: readonly string[] | null;
 }
 
 const CLEAR_FILTERS = (
@@ -25,7 +27,7 @@ const IMPORT = (
   </Button>
 );
 
-export function TimelineResults({ page, query, filtered, today }: TimelineResultsProps) {
+export function TimelineResults({ page, query, filtered, today, ownPlaces }: TimelineResultsProps) {
   if (page.items.length === 0) {
     return filtered ? (
       <EmptyState title="No transactions match" actions={CLEAR_FILTERS}>
@@ -39,7 +41,7 @@ export function TimelineResults({ page, query, filtered, today }: TimelineResult
   }
   return (
     <>
-      <TimelineList items={page.items} query={query} today={today} />
+      <TimelineList items={page.items} query={query} today={today} ownPlaces={ownPlaces} />
       {page.nextCursor === null ? null : (
         <Button asChild variant="outline" className="self-center">
           <Link href={timelineHref(query, { cursor: page.nextCursor })}>Show older</Link>
