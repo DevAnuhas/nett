@@ -1,0 +1,52 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/spending",
+    "query": {
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "groupBy": "project",
+      "includeProjects": "true"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "currency": "LKR",
+      "total": {
+        "minor": 4192527,
+        "currency": "LKR",
+        "formatted": "Rs 41,925.27"
+      },
+      "groups": [
+        {
+          "key": "none",
+          "label": "No project",
+          "total": {
+            "minor": 4142527,
+            "currency": "LKR",
+            "formatted": "Rs 41,425.27"
+          },
+          "count": 27,
+          "cap": null,
+          "capUsedBps": null
+        },
+        {
+          "key": "<project:trip>",
+          "label": "Sample trip",
+          "total": {
+            "minor": 50000,
+            "currency": "LKR",
+            "formatted": "Rs 500.00"
+          },
+          "count": 1,
+          "cap": null,
+          "capUsedBps": null
+        }
+      ]
+    }
+  }
+}

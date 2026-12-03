@@ -1,0 +1,68 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/audit",
+    "query": {
+      "limit": "5",
+      "before": "<audit:last>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "entries": [
+        {
+          "id": 2294,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "nett for iPhone",
+          "action": "app.revoke_device",
+          "targetType": "device",
+          "targetId": "<device:created>",
+          "outcome": "ok"
+        },
+        {
+          "id": 2293,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "nett for iPhone",
+          "action": "app.create_device",
+          "targetType": "device",
+          "targetId": "<device:created>",
+          "outcome": "ok"
+        },
+        {
+          "id": 2292,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "nett for iPhone",
+          "action": "app.edit_transaction",
+          "targetType": "transaction",
+          "targetId": "<transaction:cafe>",
+          "outcome": "ok"
+        },
+        {
+          "id": 2291,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "nett for iPhone",
+          "action": "app.set_plan",
+          "targetType": null,
+          "targetId": null,
+          "outcome": "ok"
+        },
+        {
+          "id": 2290,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "nett for iPhone",
+          "action": "app.set_plan",
+          "targetType": null,
+          "targetId": null,
+          "outcome": "ok"
+        }
+      ]
+    }
+  }
+}

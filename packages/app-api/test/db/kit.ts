@@ -6,10 +6,12 @@
  * Clocks: by default every request is a minute after the previous one, so a file's own writes never
  * meet the 20-writes-a-minute limit by accident (rate.test.ts freezes the clock on purpose).
  */
+import { supabaseOAuth } from '@nett/mcp/auth.ts';
+import type { AppAuthConfig } from '../../src/auth.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
 import { testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { jwtKit } from '../unit/jwt-kit.ts';
+import { ISSUER, jwtKit } from '../unit/jwt-kit.ts';
 import type { JwtKit } from '../unit/jwt-kit.ts';
 
 export interface Reply {
@@ -74,7 +76,11 @@ export async function readReply(res: Response): Promise<Reply> {
   };
 }
 
-export async function appApi(opts: { now?: () => Date } = {}): Promise<Api> {
+/**
+ * The handler as the Edge Function builds it, with a local key set; `auth` replaces the key set
+ * the handler verifies with (tokens are still signed by the local kit).
+ */
+export async function appApi(opts: { now?: () => Date; auth?: AppAuthConfig } = {}): Promise<Api> {
   const jwt = await jwtKit();
   let last = new Date();
   const source = opts.now ?? tickingClock(new Date());
@@ -82,7 +88,7 @@ export async function appApi(opts: { now?: () => Date } = {}): Promise<Api> {
     last = source();
     return last;
   };
-  const handler = createAppApiHandler({ sql: testSql(), auth: jwt.auth, now });
+  const handler = createAppApiHandler({ sql: testSql(), auth: opts.auth ?? jwt.auth, now });
   const tokens = new Map<string, string>();
   const tokenFor = async (user: TestUser): Promise<string> => {
     const cached = tokens.get(user.userId);
@@ -100,6 +106,17 @@ export async function appApi(opts: { now?: () => Date } = {}): Promise<Api> {
       return readReply(await handler(buildRequest(token, method, path, callOpts)));
     },
   };
+}
+
+/** Supabase Auth's key set during an outage: nothing listens on port 1. */
+const UNREACHABLE_JWKS = 'http://127.0.0.1:1/auth/v1/.well-known/jwks.json';
+
+/**
+ * The handler configured as the Edge Function configures it (`supabaseOAuth`) while Supabase
+ * Auth's key set cannot be reached: an authenticated call is a 500, never a 401 (B-003).
+ */
+export async function appApiDuringAuthOutage(): Promise<Api> {
+  return appApi({ auth: supabaseOAuth(ISSUER, UNREACHABLE_JWKS) });
 }
 
 /** The `error.code` of an error reply ('' when the body is not the envelope). */

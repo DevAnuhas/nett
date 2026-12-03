@@ -12,7 +12,7 @@
       "grants": [
         {
           "id": "<grant:seed>",
-          "clientId": "sample-agent-4f89eb91",
+          "clientId": "sample-agent-bc9c8e01",
           "clientName": "Sample agent app",
           "scope": "read",
           "createdAt": "2026-12-01T04:30:00.000Z",

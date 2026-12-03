@@ -31,7 +31,9 @@ replays every request through the handler and fails when a response's shape drif
 - `index.json` lists the files in the order they were recorded. **Order matters**: the calls share
   one ledger (the transaction `post-transaction` adds is the one `patch-transaction` edits and
   `post-transaction-void` voids; the rule `post-question-group-answer` saves is the one
-  `post-rule-undo` undoes).
+  `post-rule-undo` undoes; the project `post-plan-project` creates is the one
+  `patch-transaction-project` tags and `get-transactions-by-project` and `get-spending-projects`
+  find).
 
 ## Placeholders
 
@@ -44,11 +46,26 @@ replays every request through the handler and fails when a response's shape drif
 | `<user>`                                                                                                                                                                                                                                                                               | the signed-in user's id                                                               |
 | `<account:card>`, `<transaction:cafe>`, `<transaction:added>`, `<question:single>`, `<option:single>`, `<question:dismiss>`, `<group:cafe>`, `<question:cafe>`, `<option:cafe>`, `<rule:answered>`, `<rule:group>`, `<import:reconciled>`, `<device:created>`, `<agent-token:created>` | ids (or a group key / option id) taken from an earlier response in `index.json` order |
 | `<question:member>`                                                                                                                                                                                                                                                                    | an open SAMPLE SUPERMARKET member that is not the group's representative              |
+| `<project:trip>`                                                                                                                                                                                                                                                                       | the project `post-plan-project` creates (`<transaction:cafe>` is then tagged to it)   |
+| `<cursor:transactions>`                                                                                                                                                                                                                                                                | `nextCursor` of `get-transactions`; `get-transactions-next-page` sends it as `cursor` |
+| `<audit:last>`                                                                                                                                                                                                                                                                         | the `id` (a number) of the last entry in `get-audit`; `get-audit-before` sends it     |
+| `<oversized>`                                                                                                                                                                                                                                                                          | 65,537 characters, one over the 64 KB JSON body limit (the 413 fixture)               |
 | `<unknown>`                                                                                                                                                                                                                                                                            | a fresh random UUID that names nothing (the 404 fixture)                              |
 | `<id:N>`                                                                                                                                                                                                                                                                               | any other id in a response, numbered by first appearance within that file             |
 
 `<question:member>` is found before the steps run, as the app can: the group's `sample`
-transactions, then each one's `questionId` (`groupMemberQuestion` in `test/db/kit.ts`).
+transactions, then each one's `questionId` (`groupMemberQuestion` in `test/db/kit.ts`). A paging
+cursor is opaque: a response shows it as its placeholder only where a later request sends it.
+
+## Errors
+
+One fixture per status the app maps: 400, 401, 403, 404, 405, 409, 413, 429 and 500.
+`error-500-internal` is a real outage, not a test hook: the handler is configured as the Edge
+Function configures it (`supabaseOAuth`), with a key set URL nothing answers, so verifying the
+token fails for a reason that is not the token's (B-003: 500, and the app keeps the session).
+There is **no 422 fixture**: no use-case raises `unsupported` today. A statement no parser reads is
+a 200 `ImportResult` with `status: "failed"` and `heldReason.kind: "unsupported"`
+(`post-import-unreadable`); the 422 mapping stays for when a use-case does raise it.
 
 Other stand-ins in responses: every instant is `2026-12-01T04:30:00.000Z`, secrets are
 `nett_dev_<token>` / `nett_pat_<token>` (device and agent tokens and their prefixes), the email is
