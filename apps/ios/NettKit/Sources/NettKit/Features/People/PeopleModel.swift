@@ -77,7 +77,7 @@ public struct AddPersonForm: Hashable, Sendable {
 }
 
 /// Recording money that moved between you and a person, either way (web `SettleUpSheet`).
-public struct SettleForm: Hashable, Sendable {
+public struct SettleForm: Hashable, Sendable, Identifiable {
   public let personId: String
   public let name: String
   public var direction: SettleDirection
@@ -104,6 +104,9 @@ public struct SettleForm: Hashable, Sendable {
   }
 
   public var currency: String { amount.currency }
+
+  /// One settle sheet per person and currency.
+  public var id: String { "\(personId)-\(currency)" }
 
   /// `Ama paid me` / `I paid Ama` (the web's segmented control).
   public static func directionLabel(_ direction: SettleDirection, name: String) -> String {
