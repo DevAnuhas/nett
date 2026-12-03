@@ -1,8 +1,11 @@
 /** The "nett" Shortcut's workflow (scripts/shortcut/workflow.ts): the flow docs/shortcut.md describes. */
 import { describe, expect, it } from 'vitest';
-import { SHORTCUT_ALERT_PATTERN, SHORTCUT_OTP_PATTERN } from '@nett/core/parsers/shortcut.ts';
+import { isOtp } from '@nett/core/parsers/otp.ts';
+import { SHORTCUT_PATTERNS, shortcutDecision } from '@nett/core/parsers/shortcut.ts';
 import { canonicalJson } from '../../../../../scripts/shortcut/files.ts';
 import { IMPORT_QUESTION, buildNettShortcut } from '../../../../../scripts/shortcut/workflow.ts';
+import { PHONE_GAPS, SHORTCUT_CORPUS } from './corpus.ts';
+import { runWorkflow } from './run-workflow.ts';
 
 const INPUTS = { ingestUrl: 'https://project.example.test/functions/v1/ingest', version: 3 };
 
@@ -93,72 +96,92 @@ function buildOutcome(inputs: { ingestUrl: string; version: number }): string {
   }
 }
 
+/** The variable a text parameter reads (its first attachment). */
+function input(step: Step, key: string): unknown {
+  return at(step.params, key, 'Value', 'attachmentsByRange', '{0, 1}');
+}
+
+/**
+ * The generated workflow run on every corpus text: where it disagrees with shortcutDecision,
+ * texts it sends changed, and one-time codes it sends (other than the documented gaps).
+ */
+function corpusRun(): { disagree: string[]; altered: string[]; otpsSent: string[]; sent: number } {
+  const { wf } = workflow();
+  const results = SHORTCUT_CORPUS.map((text) => ({ text, ran: runWorkflow(wf, text) }));
+  const sent = results.flatMap(({ text, ran }) => (ran.sent ? [{ text, body: ran.body }] : []));
+  return {
+    disagree: results
+      .filter(({ text, ran }) => ran.sent !== (shortcutDecision(text) === 'send'))
+      .map((r) => r.text),
+    altered: sent.filter(({ text, body }) => body.text !== text).map((r) => r.text),
+    otpsSent: sent.filter(({ text }) => isOtp(text) && !PHONE_GAPS.has(text)).map((r) => r.text),
+    sent: sent.length,
+  };
+}
+
 describe('the nett Shortcut workflow', () => {
-  it('runs the flow in order: text, sender, OTP stop, non-alert stop, date, token, POST, nothing', () => {
-    expect(workflow().actions.map((a) => a.id)).toStrictEqual([
+  it('runs the flow in order: text, sender, clean, OTP stop, non-alert stop, date, token, POST, nothing', () => {
+    // prettier-ignore
+    const expected = [
       'comment',
-      'conditional',
-      'setvariable',
-      'conditional',
-      'detect.text',
-      'setvariable',
-      'conditional',
-      'gettext',
-      'setvariable',
-      'conditional',
-      'setvariable',
-      'conditional',
-      'conditional',
-      'text.match',
-      'conditional',
-      'exit',
-      'conditional',
-      'conditional',
-      'text.match',
-      'conditional',
-      'exit',
-      'conditional',
-      'conditional',
-      'format.date',
-      'gettext',
-      'downloadurl',
-      'nothing',
-    ]);
+      'conditional', 'setvariable', 'conditional', 'detect.text', 'setvariable', 'conditional',
+      'gettext', 'setvariable', 'conditional', 'setvariable', 'conditional', 'conditional',
+      'text.replace', 'text.replace',
+      'text.match', 'conditional',
+      'text.match', 'conditional', 'exit', 'conditional', 'conditional',
+      'text.match', 'conditional', 'exit', 'conditional', 'conditional',
+      'conditional', 'conditional',
+      'text.match', 'conditional', 'exit', 'conditional', 'conditional',
+      'format.date', 'gettext', 'downloadurl', 'nothing',
+    ];
+    expect(workflow().actions.map((a) => a.id)).toStrictEqual(expected);
   });
 
   // Match Text is an App Intent action: `pattern` is its parameter (default [0-9a-zA-Z], which matches
   // almost anything); the legacy key is written too.
-  it('stops on the OTP pattern, then on anything the alert pattern does not match', () => {
+  it('cleans the text, then matches each step’s pattern on the right text', () => {
     const { actions } = workflow();
+    const replaces = actions.filter((a) => a.id === 'text.replace');
     const matches = actions.filter((a) => a.id === 'text.match');
-    const ifs = matches.map((m) => actions[actions.indexOf(m) + 1]);
+    const visible = replaces[0]?.params.UUID;
+    const checked = replaces[1]?.params.UUID;
     expect({
-      patterns: matches.map((m) => m.params.pattern),
-      legacy: matches.map((m) => m.params.WFMatchTextPattern),
-      caseSensitive: matches.map((m) => [m.params.caseSensitive, m.params.WFMatchTextCaseSensitive]),
-      on: matches.map((m) => at(m.params, 'text', 'Value', 'attachmentsByRange', '{0, 1}')),
-      conditions: ifs.map((i) => [
-        i?.params.WFCondition,
-        at(i?.params, 'WFInput', 'Variable', 'Value', 'OutputUUID'),
+      replaces: replaces.map((r) => [
+        r.params.WFReplaceTextFind,
+        r.params.WFReplaceTextReplace,
+        r.params.WFReplaceTextRegularExpression,
+        input(r, 'WFInput'),
       ]),
-      afterMatch: matches.map((m) => actions[actions.indexOf(m) + 2]?.id),
+      patterns: matches.map((m) => [m.params.pattern, m.params.WFMatchTextPattern, m.params.caseSensitive]),
+      on: matches.map((m) => at(input(m, 'text'), 'OutputUUID')),
     }).toStrictEqual({
-      patterns: [SHORTCUT_OTP_PATTERN, SHORTCUT_ALERT_PATTERN],
-      legacy: [SHORTCUT_OTP_PATTERN, SHORTCUT_ALERT_PATTERN],
-      caseSensitive: [
-        [false, false],
-        [false, false],
+      replaces: [
+        [SHORTCUT_PATTERNS.invisible, '', true, { Type: 'Variable', VariableName: 'text' }],
+        [
+          SHORTCUT_PATTERNS.footer,
+          ' ',
+          true,
+          { Type: 'ActionOutput', OutputUUID: visible, OutputName: 'Updated Text' },
+        ],
       ],
-      on: [
-        { Type: 'Variable', VariableName: 'text' },
-        { Type: 'Variable', VariableName: 'text' },
+      patterns: [
+        [SHORTCUT_PATTERNS.otp, SHORTCUT_PATTERNS.otp, false],
+        [SHORTCUT_PATTERNS.moneyAlert, SHORTCUT_PATTERNS.moneyAlert, false],
+        [SHORTCUT_PATTERNS.codeLeft, SHORTCUT_PATTERNS.codeLeft, false],
+        [SHORTCUT_PATTERNS.alert, SHORTCUT_PATTERNS.alert, false],
       ],
-      conditions: [
-        [100, matches[0]?.params.UUID],
-        [101, matches[1]?.params.UUID],
-      ],
-      afterMatch: ['exit', 'exit'],
+      on: [visible, visible, checked, visible],
     });
+  });
+
+  it('makes the same call as shortcutDecision on every text of the corpus, and sends a text as it came', () => {
+    const run = corpusRun();
+    expect({ disagree: run.disagree, altered: run.altered, otpsSent: run.otpsSent }).toStrictEqual({
+      disagree: [],
+      altered: [],
+      otpsSent: [],
+    });
+    expect(run.sent).toBeGreaterThan(100);
   });
 
   it('takes the text from a Message’s Content, else from the input, and the sender only when there is one', () => {
@@ -222,7 +245,7 @@ describe('the nett Shortcut workflow', () => {
 
   it('closes every If it opens, in order, and only reads outputs of earlier actions', () => {
     const { actions } = workflow();
-    expect(controlFlow(actions)).toStrictEqual(Array.from({ length: 4 }, () => [0, 1, 2]));
+    expect(controlFlow(actions)).toStrictEqual(Array.from({ length: 6 }, () => [0, 1, 2]));
     expect(actions.flatMap((a) => outputsRead(a.params)).length).toBeGreaterThan(5);
     expect(outputsReadBeforeMade(actions)).toStrictEqual([]);
   });

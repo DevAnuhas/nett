@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { SHORTCUT_ALERT_PATTERN, SHORTCUT_OTP_PATTERN } from '../../packages/core/src/parsers/shortcut.ts';
+import { SHORTCUT_PATTERNS } from '../../packages/core/src/parsers/shortcut.ts';
 import { MANIFEST_PATH, REPO_ROOT, UNSIGNED_PATH, canonicalJson, sha256Hex, signedPath } from './files.ts';
 import type { ShortcutManifest } from './files.ts';
 import { run } from './run.ts';
@@ -79,8 +79,7 @@ async function main(): Promise<void> {
   const manifest: ShortcutManifest = {
     version: inputs.version,
     ingestUrl: inputs.ingestUrl,
-    otpPattern: SHORTCUT_OTP_PATTERN,
-    alertPattern: SHORTCUT_ALERT_PATTERN,
+    patterns: { ...SHORTCUT_PATTERNS },
     workflowSha256,
     unsigned: {
       path: UNSIGNED_PATH,

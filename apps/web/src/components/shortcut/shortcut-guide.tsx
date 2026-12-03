@@ -17,7 +17,8 @@ export interface ShortcutGuideProps {
   /** For "Set it up manually": the banks covered, both patterns and the ingest URL. */
   banks: readonly string[];
   alertPattern: string;
-  otpPattern: string;
+  cleanupPattern: string;
+  codePattern: string;
   ingestUrl: string;
 }
 
@@ -64,7 +65,8 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
         <ManualSetup
           banks={props.banks}
           alertPattern={props.alertPattern}
-          otpPattern={props.otpPattern}
+          cleanupPattern={props.cleanupPattern}
+          codePattern={props.codePattern}
           ingestUrl={props.ingestUrl}
           devices={devices}
           selectedId={selectedId}

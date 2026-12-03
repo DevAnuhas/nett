@@ -5,7 +5,10 @@ interface AutomationStepsProps {
   /** Display names of the banks the alert pattern covers. */
   banks: readonly string[];
   alertPattern: string;
-  otpPattern: string;
+  /** Step 4's Replace Text: the banks' do-not-share footers and invisible characters. */
+  cleanupPattern: string;
+  /** Step 4's Match Text: anything code-like left after the clean-up. */
+  codePattern: string;
   ingestUrl: string;
   /** The device token, when it was created on this page (shown once). */
   token: string | null;
@@ -14,7 +17,8 @@ interface AutomationStepsProps {
 const LIST = 'flex list-disc flex-col gap-2 pl-5 marker:text-subtle';
 
 /** Steps 2 to 5 of building the shortcut by hand, in the words the Shortcuts app uses. */
-export function AutomationSteps({ banks, alertPattern, otpPattern, ingestUrl, token }: AutomationStepsProps) {
+export function AutomationSteps(props: AutomationStepsProps) {
+  const { banks, alertPattern, cleanupPattern, codePattern, ingestUrl, token } = props;
   return (
     <>
       <GuideStep n={2} id="manual-automation" title="Create the automation">
@@ -62,11 +66,23 @@ export function AutomationSteps({ banks, alertPattern, otpPattern, ingestUrl, to
       <GuideStep n={4} id="manual-otp" title="Never one-time codes">
         <ul className={LIST}>
           <li>
-            Add another <strong>Match Text</strong> with this pattern, on <strong>Shortcut Input</strong> ›{' '}
-            <strong>Content</strong>.
+            Add <strong>Replace Text</strong> on <strong>Shortcut Input</strong> › <strong>Content</strong>.
+            Paste this pattern in <strong>Find</strong>, type one space in <strong>Replace With</strong>, and
+            turn on <strong>Regular Expression</strong>.
           </li>
         </ul>
-        <CopyField id="otp-pattern" label="OTP pattern" value={otpPattern} copyLabel="Copy OTP pattern" />
+        <CopyField
+          id="cleanup-pattern"
+          label="Clean-up pattern"
+          value={cleanupPattern}
+          copyLabel="Copy clean-up pattern"
+        />
+        <ul className={LIST}>
+          <li>
+            Add another <strong>Match Text</strong> with this pattern, on <strong>Updated Text</strong>.
+          </li>
+        </ul>
+        <CopyField id="code-pattern" label="Code pattern" value={codePattern} copyLabel="Copy code pattern" />
         <ul className={LIST}>
           <li>
             Add <strong>If</strong>: <strong>Matches</strong> <strong>has any value</strong>, with{' '}
@@ -74,7 +90,8 @@ export function AutomationSteps({ banks, alertPattern, otpPattern, ingestUrl, to
           </li>
         </ul>
         <p className="text-sm text-muted-foreground">
-          Codes never leave your phone. nett drops them on arrival too, but they should not get that far.
+          The clean-up removes the banks’ “do not share your OTP” footers first, so real alerts still get
+          through. Codes never leave your phone; nett drops them on arrival too.
         </p>
       </GuideStep>
       <GuideStep n={5} id="manual-send" title="Send it to nett">

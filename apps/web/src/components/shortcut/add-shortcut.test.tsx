@@ -12,6 +12,7 @@ import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
 import type { ActionResult } from '@/lib/data/result';
 import { uiError } from '@/lib/ui-error';
 import { AddShortcut } from './add-shortcut';
+import { SHORTCUT_FILE_PATH } from '@/lib/shortcut/file';
 
 type Created = ActionResult<CreatedSecret<DeviceView>>;
 
@@ -89,7 +90,7 @@ describe('<AddShortcut>', () => {
     const { button } = renderAdd(created());
     await userEvent.click(button);
     await screen.findByText('Token copied');
-    expect(assign).toHaveBeenCalledWith('/shortcuts/nett-v2.shortcut');
+    expect(assign).toHaveBeenCalledWith(SHORTCUT_FILE_PATH);
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Open the shortcut' }));
   });
 

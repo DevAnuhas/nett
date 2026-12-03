@@ -118,3 +118,6 @@ export function testAlertAsTheBankPrintsIt(): string {
     last4: '0000',
   });
 }
+
+/** Every documented Sampath debit: each ends with the bank's "Do not Share OTP" footer. */
+export const SAMPLE_DEBITS: readonly string[] = Object.values(SAMPATH_SAMPLES);
