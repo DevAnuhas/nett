@@ -3,7 +3,7 @@ import { ErrorState } from '@/components/nett/error-state';
 import { loadDevices } from '@/lib/data/settings';
 import { getViewer } from '@/lib/data/viewer';
 import { ingestUrl } from '@/lib/server/endpoints';
-import { SHORTCUT_OTP_PATTERN } from '@/lib/shortcut/otp-pattern';
+import { SHORTCUT_OTP_PATTERN } from '@nett/core/parsers/shortcut.ts';
 import { guideDevices } from '@/lib/shortcut/devices';
 import { senderPattern } from '@/lib/shortcut/senders';
 import { ShortcutGuide } from './shortcut-guide';
