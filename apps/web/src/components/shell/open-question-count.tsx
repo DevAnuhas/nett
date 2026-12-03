@@ -20,8 +20,9 @@ export function OpenQuestionCount({ ids, variant }: OpenQuestionCountProps) {
         variant === 'tab' && 'absolute -top-1.5 left-3.5 ring-2 ring-background',
       )}
     >
-      {count > 99 ? '99+' : String(count)}
-      <span className="sr-only"> open</span>
+      <span aria-hidden="true">{count > 99 ? '99+' : String(count)}</span>
+      {/* Spaces on both sides: the link's name reads "(7 open) Questions" or "Questions (7 open)". */}
+      <span className="sr-only">{` (${count} open) `}</span>
     </span>
   );
 }
