@@ -4,7 +4,7 @@
  * SHORTCUT_VERSION together with it. Pure: next.config.ts reads the headers from here.
  */
 
-export const SHORTCUT_VERSION = 1;
+export const SHORTCUT_VERSION = 2;
 
 /** The name the shortcut gets when added: the automation runs "nett", the test link names it. */
 export const SHORTCUT_NAME = 'nett';

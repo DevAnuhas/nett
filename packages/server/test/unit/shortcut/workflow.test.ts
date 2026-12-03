@@ -126,12 +126,16 @@ describe('the nett Shortcut workflow', () => {
     ]);
   });
 
+  // Match Text is an App Intent action: `pattern` is its parameter (default [0-9a-zA-Z], which matches
+  // almost anything); the legacy key is written too.
   it('stops on the OTP pattern, then on anything the alert pattern does not match', () => {
     const { actions } = workflow();
     const matches = actions.filter((a) => a.id === 'text.match');
     const ifs = matches.map((m) => actions[actions.indexOf(m) + 1]);
     expect({
-      patterns: matches.map((m) => m.params.WFMatchTextPattern),
+      patterns: matches.map((m) => m.params.pattern),
+      legacy: matches.map((m) => m.params.WFMatchTextPattern),
+      caseSensitive: matches.map((m) => [m.params.caseSensitive, m.params.WFMatchTextCaseSensitive]),
       on: matches.map((m) => at(m.params, 'text', 'Value', 'attachmentsByRange', '{0, 1}')),
       conditions: ifs.map((i) => [
         i?.params.WFCondition,
@@ -140,6 +144,11 @@ describe('the nett Shortcut workflow', () => {
       afterMatch: matches.map((m) => actions[actions.indexOf(m) + 2]?.id),
     }).toStrictEqual({
       patterns: [SHORTCUT_OTP_PATTERN, SHORTCUT_ALERT_PATTERN],
+      legacy: [SHORTCUT_OTP_PATTERN, SHORTCUT_ALERT_PATTERN],
+      caseSensitive: [
+        [false, false],
+        [false, false],
+      ],
       on: [
         { Type: 'Variable', VariableName: 'text' },
         { Type: 'Variable', VariableName: 'text' },

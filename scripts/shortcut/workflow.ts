@@ -13,7 +13,9 @@
  *   8. Nothing: no result is shown, no notification.
  *
  * Action identifiers, parameter keys and serialisation types are those of Apple's own gallery
- * shortcuts (WorkflowKit.framework/Resources/Gallery.bundle on macOS).
+ * shortcuts (WorkflowKit.framework/Resources/Gallery.bundle on macOS), the parameter keys named
+ * in WorkflowKit's and ActionKit's localisation tables, and, for Match Text (an App Intent action),
+ * ActionKit's Actions.intentdefinition.
  */
 import { SHORTCUT_ALERT_PATTERN, SHORTCUT_OTP_PATTERN } from '../../packages/core/src/parsers/shortcut.ts';
 
@@ -180,12 +182,21 @@ function setVariable(name: string, value: Dict): Dict {
   return action('setvariable', { WFVariableName: name, WFInput: attachment(value) });
 }
 
+/**
+ * Match Text is an App Intent action: its parameters are the intent's `text`, `pattern` and
+ * `caseSensitive` (ActionKit's Actions.intentdefinition), and without a pattern it would fall back
+ * to its default, [0-9a-zA-Z], which matches almost anything. macOS 27.2 still reads the legacy
+ * WFMatchTextPattern key too (v1, which had only that, filtered correctly there). Both are
+ * written, so no Shortcuts version can fall back to the default.
+ */
 function matchText(id: string, pattern: string): Dict {
   return action('text.match', {
     UUID: id,
+    text: tokenString(namedVariable('text')),
+    pattern,
+    caseSensitive: false,
     WFMatchTextPattern: pattern,
     WFMatchTextCaseSensitive: false,
-    text: tokenString(namedVariable('text')),
   });
 }
 
