@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/devices",
+    "query": {},
+    "body": {
+      "name": "iPhone 14 Pro"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "item": {
+        "id": "<device:created>",
+        "name": "iPhone 14 Pro",
+        "tokenPrefix": "nett_dev_<token>",
+        "createdAt": "2026-12-01T04:30:00.000Z",
+        "lastUsedAt": null,
+        "revokedAt": null,
+        "smsCount": 0
+      },
+      "token": "nett_dev_<token>"
+    }
+  }
+}

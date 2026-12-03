@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/devices",
+    "query": {},
+    "body": {
+      "name": "iPhone 14 Pro"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "permission_denied",
+        "message": "Devices are not available in the demo workspace"
+      }
+    }
+  }
+}

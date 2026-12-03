@@ -1,0 +1,91 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/rules",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "rules": [
+        {
+          "id": "<rule:group>",
+          "summary": "Merchant is \"SAMPLE CAFE\" -> Eating out",
+          "accountId": null,
+          "matchField": "merchant",
+          "matchOp": "equals",
+          "pattern": "SAMPLE CAFE",
+          "direction": "debit",
+          "action": {
+            "type": "categorize",
+            "categoryId": "<category:eating-out>"
+          },
+          "hitCount": 4,
+          "lastHitAt": "2026-12-01T04:30:00.000Z",
+          "active": true,
+          "createdVia": "answer",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "undoneAt": null
+        },
+        {
+          "id": "<rule:answered>",
+          "summary": "Merchant is \"SAMPLE FASHION\" -> Groceries",
+          "accountId": null,
+          "matchField": "merchant",
+          "matchOp": "equals",
+          "pattern": "SAMPLE FASHION",
+          "direction": "debit",
+          "action": {
+            "type": "categorize",
+            "categoryId": "<category:groceries>"
+          },
+          "hitCount": 1,
+          "lastHitAt": "2026-12-01T04:30:00.000Z",
+          "active": true,
+          "createdVia": "answer",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "undoneAt": null
+        },
+        {
+          "id": "<id:1>",
+          "summary": "Description contains \"ACME HOLDINGS PVT LTD\" on ComBank savings -> Income: Salary",
+          "accountId": "<account:combank>",
+          "matchField": "description",
+          "matchOp": "contains",
+          "pattern": "ACME HOLDINGS PVT LTD",
+          "direction": "credit",
+          "action": {
+            "type": "income",
+            "incomeAccountId": "<income:salary>"
+          },
+          "hitCount": 1,
+          "lastHitAt": "2026-12-01T04:30:00.000Z",
+          "active": true,
+          "createdVia": "answer",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "undoneAt": null
+        },
+        {
+          "id": "<rule:rides>",
+          "summary": "Merchant is \"SAMPLE RIDES\" -> Transport",
+          "accountId": null,
+          "matchField": "merchant",
+          "matchOp": "equals",
+          "pattern": "SAMPLE RIDES",
+          "direction": "any",
+          "action": {
+            "type": "categorize",
+            "categoryId": "<category:transport>"
+          },
+          "hitCount": 1,
+          "lastHitAt": "2026-12-01T04:30:00.000Z",
+          "active": true,
+          "createdVia": "manual",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "undoneAt": null
+        }
+      ]
+    }
+  }
+}

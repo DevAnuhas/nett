@@ -1,0 +1,203 @@
+# nett app API (`/functions/v1/app/v1/...`)
+
+The JSON API the iPhone app talks to. The contract is `docs/ios/ARCHITECTURE.md` §4; this page is
+the reference for people (and the behaviour the contract leaves open). Code: `packages/app-api`
+(`createAppApiHandler`), served by the Edge Function `supabase/functions/app`. Every response shape
+is pinned by a real recorded call in `packages/app-api/fixtures/` (see its README).
+
+```sh
+export NETT_APP_API=https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app
+export TOKEN=<a Supabase access token for your user>      # never a service key
+curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-client: ios/1.0 (1)'
+```
+
+## Rules
+
+- **Auth.** `Authorization: Bearer <Supabase access token>`, verified against the project JWKS:
+  issuer `<SUPABASE>/auth/v1`, audience `authenticated`, ES256 / RS256 / EdDSA, `exp` and `sub`
+  required, 5 s clock tolerance. Refused with 401 (`WWW-Authenticate: Bearer`): no or malformed
+  bearer, a bad signature or claims, a token with `client_id` (an MCP OAuth client), an anonymous
+  session, a role other than `authenticated`, a `sub` that is not a UUID. If the JWKS cannot be
+  reached the answer is **500, not 401**, so an Auth outage does not sign the app out.
+- **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'nett for iPhone' }`
+  through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in
+  `audited('app.<name>')`; a write whose input is refused is audited too (outcome `error`). Audit
+  details are counts or enums only (never names, text or amounts).
+- **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer (401)
+  → rate limit (429) → body (400 / 413) → input (400) → the use-case.
+- **Paths.** The Edge runtime passes `/app/v1/...`; `/v1/...` and `/functions/v1/app/v1/...` are
+  accepted too, and a trailing slash is ignored. A path `:id` that is not a UUID is **404**, like an
+  id that does not exist or is someone else's (a missing row is never a leak).
+- **Methods.** A known path with another method: 405 with `Allow`. `OPTIONS` is 405 (no CORS: the
+  API is for the native app only, and sends no CORS headers).
+- **Bodies.** Routes with a body take a JSON **object** with `Content-Type: application/json`
+  (a charset parameter is fine); anything else is 400. Routes without a body ignore one. Limits:
+  64 KB per body, 7,500,000 bytes on `POST /v1/imports` and `POST /v1/receipts` (checked on the
+  declared length and on the bytes actually read), decoded files ≤ 5,250,000 bytes.
+- **Queries.** Lists are comma separated (`state=estimated,confirmed`, a repeated key adds to the
+  list); numbers are digits only; booleans are `true` / `false`; an empty value is the same as none.
+  An unknown key or a repeated single value is 400 (client bugs surface early).
+- **Responses.** JSON in `contracts.ts` camelCase; dates `YYYY-MM-DD`; instants ISO 8601 UTC. Every
+  Money is `{ minor, currency, formatted }`. Creates answer **200** with the created thing (not 201).
+  204 answers have no body. Every response has `Cache-Control: no-store`.
+- **Errors.** `{ "error": { "code", "message" } }`: `invalid_input` 400, `unauthorized` 401,
+  `permission_denied` 403, `not_found` 404, `method_not_allowed` 405, `conflict` 409,
+  `payload_too_large` 413, `unsupported` 422, `rate_limited` 429 (+ `Retry-After`), else `internal`
+  500 with a generic message. Messages are written for people and safe to show.
+- **Rate limit.** Per user and clock minute: 120 requests and 20 writes, counted in Postgres before
+  the call runs (`nett.app_rate`, one atomic upsert, so a burst cannot slip through). Refused calls
+  count too. `Retry-After` is the seconds left in the minute. Reads are still served while writes
+  are refused. The first refusal of a minute is audited as `app.rate_limited`.
+- **Demo workspace.** Refused with 403, as on the web: devices, push tokens, agent tokens.
+- **Client header.** `X-Nett-Client: ios/<version> (<build>)` is accepted and not stored.
+
+## Endpoints
+
+`→` names the response type (`contracts.ts` unless the contract §4.3 defines it). Writes list their
+audit action.
+
+### Home, profile
+
+| Call           | Request                                                                                                                                                    | →             | Audit                |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
+| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                              | `HomeView`    | —                    |
+| `GET /v1/me`   | —                                                                                                                                                          | `ProfileView` | —                    |
+| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6); other keys are 400 | `ProfileView` | `app.update_profile` |
+
+`HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getReviewQueue({ limit })`,
+the profile, and `cycleSpending` = `getSpending({ groupBy: 'category', from: cycle.startsOn })` up to
+today (or the cycle's last day if it has ended); `null` when Safe to spend has no cycle (provisional).
+`ProfileView` has no `trackFrom` yet: it appears when the server's profile does (additive).
+
+```sh
+curl -s "$NETT_APP_API/v1/home?queueLimit=3" -H "authorization: Bearer $TOKEN"
+curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"digestHour":21,"pushThresholdMajor":5000}'
+```
+
+### Places
+
+| Call                            | Request                                                                            | →                                                 | Audit                 |
+| ------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------- |
+| `GET /v1/accounts`              | —                                                                                  | `AccountsView` (= MCP `get_balances`)             | —                     |
+| `POST /v1/accounts`             | `CreateAccountInput` (the use-case's schema)                                       | `AccountSummary`                                  | `app.create_account`  |
+| `GET /v1/accounts/:id`          | —                                                                                  | `AccountDetail` (money places only; 20 recent)    | —                     |
+| `PATCH /v1/accounts/:id`        | some of `name`, `icon`, `isSpendable`, `numberMasked`, `bankCode`                  | `AccountSummary`                                  | `app.update_account`  |
+| `POST /v1/accounts/:id/archive` | —                                                                                  | 204 (a place still holding money or owing is 400) | `app.archive_account` |
+| `POST /v1/accounts/:id/aliases` | `{ kind: card_last4 \| account_number \| account_suffix \| payee_pattern, value }` | 204 (another place's alias is 409)                | `app.add_alias`       |
+| `GET /v1/institutions`          | —                                                                                  | `{ institutions: InstitutionView[] }`             | —                     |
+
+```sh
+curl -s -X POST "$NETT_APP_API/v1/accounts" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"kind":"credit_card","name":"Sample card","currency":"LKR","bankCode":"sampath","aliases":[{"kind":"card_last4","value":"4321"}]}'
+```
+
+### Transactions
+
+| Call                             | Request                                                                                                                                                                                     | →                              | Audit                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------- |
+| `GET /v1/transactions`           | `TransactionFilter`: `accountId`, `categoryId`, `personId`, `projectId`, `state` (list), `kind` (list), `from`, `to`, `search` (≤ 80), `minAbsMinor`, `limit` (1-200, default 50), `cursor` | `Page<TransactionListItem>`    | —                      |
+| `GET /v1/transactions/:id`       | —                                                                                                                                                                                           | `TransactionDetail`            | —                      |
+| `POST /v1/transactions`          | `AddTransactionInput` (MCP `add_transaction` schema; `source` is always `manual`)                                                                                                           | `TransactionDetail`            | `app.add_transaction`  |
+| `PATCH /v1/transactions/:id`     | some of `classify` (a rule action), `projectId` (null clears), `description` (1-200), `note` (≤ 500, null clears); `saveAsRule` only with `classify`                                        | `TransactionDetail`            | `app.edit_transaction` |
+| `POST /v1/transactions/:id/void` | `{ reason }` (1-200)                                                                                                                                                                        | 204 (statement-confirmed: 409) | `app.void_transaction` |
+
+```sh
+curl -s "$NETT_APP_API/v1/transactions?state=estimated,needs_review&kind=purchase&limit=20" -H "authorization: Bearer $TOKEN"
+curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch"}'
+```
+
+### Questions and rules
+
+| Call                              | Request                                                                                                                                                                                    | →                               | Audit                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- | ---------------------------------------------- |
+| `GET /v1/questions`               | `?limit` 1-200, default 50                                                                                                                                                                 | `ReviewQueue`                   | —                                              |
+| `POST /v1/questions/:id/answer`   | `QuestionAnswer`: `optionId` xor `custom`, `saveAsRule?`, `cashCountedMinor?`                                                                                                              | `AnswerQuestionResult`          | `app.resolve_question` (detail `autoResolved`) |
+| `POST /v1/questions/:id/dismiss`  | —                                                                                                                                                                                          | 204 (again: 204; answered: 409) | `app.dismiss_question`                         |
+| `POST /v1/question-groups/answer` | `AnswerGroupInput`: `{ groupKey, answer: { optionId } \| { custom }, questionId? }`; an `optionId` needs `questionId` (the group's `representativeQuestionId`); `saveAsRule: false` is 400 | `AnswerGroupResult`             | `app.resolve_group` (detail `count`)           |
+| `GET /v1/rules`                   | —                                                                                                                                                                                          | `{ rules: RuleView[] }`         | —                                              |
+| `POST /v1/rules/:id/undo`         | —                                                                                                                                                                                          | `UndoRuleResult`                | `app.undo_rule` (detail `reverted`)            |
+
+```sh
+curl -s -X POST "$NETT_APP_API/v1/question-groups/answer" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"groupKey":"m:debit:SAMPLE CAFE","questionId":"<representativeQuestionId>","answer":{"optionId":"a"}}'
+```
+
+### Statements and receipts (base64 files, `via: 'web'`)
+
+| Call                  | Request                                                                                                                                                                         | →                                                                            | Audit                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------- |
+| `GET /v1/imports`     | `?limit` 1-100, default 20 (the server returns at most 50 today)                                                                                                                | `ImportStatusView`                                                           | —                      |
+| `POST /v1/imports`    | `{ fileName, contentBase64, mimeType?, accountId? }` (mime from the extension when absent)                                                                                      | `ImportResult` (held, failed and duplicate files are 200 with that `status`) | `app.import_statement` |
+| `GET /v1/imports/:id` | —                                                                                                                                                                               | `ImportResult`                                                               | —                      |
+| `POST /v1/receipts`   | `{ mimeType: image/jpeg \| image/png \| image/heic, contentBase64, fileName?, transactionId?, accountId?, extracted? }`; without `transactionId`, `extracted.total` is required | `AttachReceiptResult` (the same photo twice is one receipt)                  | `app.attach_receipt`   |
+
+Base64 may be standard or URL-safe, padded or not, or a `data:` URL; ≤ 7,000,000 characters.
+
+```sh
+curl -s -X POST "$NETT_APP_API/v1/imports" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d "{\"fileName\":\"combank-nov.csv\",\"contentBase64\":\"$(base64 < combank-nov.csv | tr -d '\n')\"}"
+```
+
+### Cash, people, plan, spending
+
+| Call                     | Request                                                                                        | →                                 | Audit                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------- |
+| `POST /v1/cash-counts`   | `RecordCashCountInput`                                                                         | `CashCountResult`                 | `app.record_cash_count` |
+| `GET /v1/people`         | —                                                                                              | `{ people: PersonBalance[] }`     | —                       |
+| `POST /v1/people/settle` | `SettlePersonInput`                                                                            | `TransactionDetail` (not wrapped) | `app.settle_person`     |
+| `GET /v1/plan`           | —                                                                                              | `PlanScreen`                      | —                       |
+| `POST /v1/plan`          | `SetPlanInput` (strict per section)                                                            | `PlanView` (not wrapped)          | `app.set_plan`          |
+| `GET /v1/spending`       | `SpendingQuery`: `from`, `to`, `groupBy` (category, merchant, project, day), `includeProjects` | `SpendingReport`                  | —                       |
+
+### Devices, push, agents, audit
+
+| Call                            | Request                                                                                      | →                                                        | Audit                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
+| `GET /v1/devices`               | —                                                                                            | `{ devices: DeviceView[] }` (revoked last)               | —                                         |
+| `POST /v1/devices`              | `{ name }` (1-60 after trimming)                                                             | `CreatedDevice` (`token` shown once)                     | `app.create_device`                       |
+| `DELETE /v1/devices/:id`        | —                                                                                            | 204 (idempotent)                                         | `app.revoke_device`                       |
+| `POST /v1/push-tokens`          | `PushTokenInput`: `{ token: hex 64-200, environment: development \| production, deviceId? }` | 204                                                      | `app.register_push`                       |
+| `DELETE /v1/push-tokens/:token` | —                                                                                            | 204 (idempotent; a non-hex token is 400)                 | `app.unregister_push`                     |
+| `GET /v1/agents`                | —                                                                                            | `{ tokens: AgentTokenView[], grants: OAuthGrantView[] }` | —                                         |
+| `POST /v1/agent-tokens`         | `{ name (1-60), scope: read \| read_write, expiresInDays?: 1-365 \| null }`                  | `CreatedSecret<AgentTokenView>`                          | `app.create_agent_token` (detail `scope`) |
+| `DELETE /v1/agent-tokens/:id`   | —                                                                                            | 204                                                      | `app.revoke_agent_token`                  |
+| `DELETE /v1/oauth-grants/:id`   | —                                                                                            | 204                                                      | `app.revoke_grant`                        |
+| `GET /v1/audit`                 | `?limit` 1-200 (default 50), `before` = the last entry's `id`                                | `{ entries: AuditEntryView[] }`                          | —                                         |
+
+Push tokens: stored lower-case; registering again refreshes the environment, device and last seen;
+at most 10 per user (409); a token registered by another account moves to it (the phone changed
+hands). Nothing is sent yet (docs/ios/PUSH.md).
+
+```sh
+curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"token":"<64 hex>","environment":"development"}' -o /dev/null -w '%{http_code}\n'   # 204
+```
+
+## Where this differs from MCP
+
+- `POST /v1/transactions` records `source: 'manual'` (MCP: `agent`); imports and receipts record
+  `via: 'web'` (MCP: `mcp`).
+- `POST /v1/people/settle` and `POST /v1/plan` answer the object itself; MCP wraps it
+  (`{ transaction }`, `{ plan }`).
+- `GET /v1/questions` takes up to 200 (MCP 50). `POST /v1/question-groups/answer` takes the
+  `AnswerGroupInput` shape (`answer: {...}`); MCP's `resolve_group` takes the same fields flat.
+- Receipts are `contentBase64` with JPEG / PNG / HEIC (MCP: `imageBase64`, also WebP and PDF).
+
+## Backend decisions (app API)
+
+- **B-001 Malformed path ids are 404.** The same answer as a missing or foreign row; there is
+  nothing for a client to fix but the id, and it reveals nothing.
+- **B-002 Strict queries, lenient JSON bodies.** Unknown query keys are 400 (a typo in a filter would
+  otherwise silently list everything); bodies validated with MCP schemas drop unknown keys as MCP
+  does, while app-only bodies (`PATCH /v1/me`, edits, push tokens, devices) are strict.
+- **B-003 JWKS outage is 500.** A 401 makes the app sign out; an Auth outage must not.
+- **B-004 Every write attempt is audited**, invalid input included (as MCP); a rate-limited window
+  only once (as ingest), so refusals cannot become an unbounded write path.
+- **B-005 Demo refusal of push tokens in server code**, as the web's `claim_push_subscription`
+  does it, not in a table trigger: the demo-reset tests seed every table for a demo user.
+- **B-006 `GET /v1/imports` accepts `limit` up to 100** as the contract says, though
+  `imports.getImportStatus` returns at most 50 today (raising that is a main-thread change).
+- **B-007 Rate limit counts per clock minute**, like ingest: a client can make 40 writes across a
+  minute boundary. Simple, atomic, and enough against a runaway client.

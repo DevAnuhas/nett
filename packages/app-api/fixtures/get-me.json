@@ -1,0 +1,35 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/me",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "userId": "<user>",
+      "email": "sample@nett.test",
+      "displayName": null,
+      "baseCurrency": "LKR",
+      "timeZone": "Asia/Colombo",
+      "pushThresholdMajor": 10000,
+      "digestHour": 20,
+      "cashCheckWeekday": 0,
+      "onboarding": {
+        "accountsDone": true,
+        "shortcutDone": true,
+        "firstImportDone": true,
+        "agentDone": true,
+        "dismissed": false,
+        "continued": {
+          "accountsDone": false,
+          "shortcutDone": false,
+          "firstImportDone": false,
+          "agentDone": false
+        }
+      },
+      "isDemo": false
+    }
+  }
+}
