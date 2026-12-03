@@ -11,6 +11,8 @@ interface SignInFormProps {
   next: string;
   /** From ?error= on the URL, already turned into words. */
   notice: string | null;
+  /** Whether the email carries a 6-digit code (D-046). Off: the email is a link, no code step. */
+  codes: boolean;
 }
 
 const INITIAL: CodeRequestState = { status: 'idle', email: '' };
@@ -18,11 +20,12 @@ const INITIAL: CodeRequestState = { status: 'idle', email: '' };
 type Step = { name: 'email' } | { name: 'code'; entry: 'sent' | 'have-code' };
 
 /**
- * Sign in with a 6-digit code from email (inside the installed app: no hop through Safari), or a
- * passkey. Step 1 asks for the email; step 2 takes the code, with "I have a code" for a code asked
- * for on another device.
+ * Sign in with a passkey, or by email. With codes on: step 1 asks for the email, step 2 takes the
+ * 6-digit code (inside the installed app, no hop through Safari), with "I have a code" for a code
+ * asked for on another device. With codes off (the default until custom SMTP, D-046): the email
+ * carries a link, the form says so after sending, and nothing ever asks for a code.
  */
-export function SignInForm({ next, notice }: SignInFormProps) {
+export function SignInForm({ next, notice, codes }: SignInFormProps) {
   const [step, setStep] = useState<Step>({ name: 'email' });
   const [email, setEmail] = useState('');
   const [sentAt, setSentAt] = useState<string | null>(null);
@@ -30,14 +33,17 @@ export function SignInForm({ next, notice }: SignInFormProps) {
   const [sendFrom, setSendFrom] = useState<Step['name']>('email');
   const now = useNow();
 
-  const sendAndAdvance = useCallback(async (previous: CodeRequestState, formData: FormData) => {
-    const result = await sendSignInCodeAction(previous, formData);
-    if (result.status === 'sent') {
-      setSentAt(result.sentAt);
-      setStep({ name: 'code', entry: 'sent' });
-    }
-    return result;
-  }, []);
+  const sendAndAdvance = useCallback(
+    async (previous: CodeRequestState, formData: FormData) => {
+      const result = await sendSignInCodeAction(previous, formData);
+      if (result.status === 'sent') {
+        setSentAt(result.sentAt);
+        if (codes) setStep({ name: 'code', entry: 'sent' });
+      }
+      return result;
+    },
+    [codes],
+  );
   const [send, sendAction, sending] = useActionState(sendAndAdvance, INITIAL);
 
   const sendFromEmail = useCallback(() => {
@@ -54,7 +60,7 @@ export function SignInForm({ next, notice }: SignInFormProps) {
     setSendFrom('code');
   }, []);
 
-  if (step.name === 'code') {
+  if (codes && step.name === 'code') {
     return (
       <CodeStep
         next={next}
@@ -90,6 +96,7 @@ export function SignInForm({ next, notice }: SignInFormProps) {
         showSendResult={sendFrom === 'email'}
         onSend={sendFromEmail}
         onHaveCode={haveCode}
+        codes={codes}
         now={now}
       />
     </div>
