@@ -52,7 +52,10 @@ export function PickerPopup({
     );
   }
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    // vaul leaves focus on the trigger unless told otherwise: the trigger is then behind the modal
+    // (aria-hidden), typing filters nothing and Tab walks the page. autoFocus lands in the search.
+    // oxlint-disable-next-line jsx-a11y/no-autofocus -- vaul's prop: focus the modal sheet on open (dialog pattern)
+    <Drawer open={open} onOpenChange={onOpenChange} autoFocus>
       <DrawerTrigger asChild>{children}</DrawerTrigger>
       <DrawerContent className="max-h-[88dvh] bg-card">
         <DrawerHeader className="px-5 pt-3 pb-2 text-left">
