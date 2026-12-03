@@ -10,11 +10,21 @@ import { sms, statementFile, testBank } from './testbank.ts';
 
 const AT = '2026-11-17T14:36:02+05:30';
 
-async function send(user: TestUser, text: string, receivedAt = AT) {
-  return asUser(user, async (ctx) => ingestSms(ctx, { text, sender: 'TESTBANK', receivedAt, via: 'test' }), {
+async function send(user: TestUser, text: string, receivedAt = AT, sender = 'TESTBANK') {
+  return asUser(user, async (ctx) => ingestSms(ctx, { text, sender, receivedAt, via: 'test' }), {
     now: NOW,
   });
 }
+
+async function storedSenders(user: TestUser): Promise<string[]> {
+  return asUser(user, async (ctx) => {
+    const rows = await ctx.tx<{ sender: string }[]>`select sender from nett.originals order by created_at`;
+    return rows.map((r) => r.sender);
+  });
+}
+
+/** A second bank whose parser reads exactly the same texts as the test bank. */
+const twinBank = { ...testBank, bankCode: 'twinbank', displayName: 'Twin Bank', smsSenders: ['TWINBANK'] };
 
 async function originalsCount(user: TestUser): Promise<number> {
   return asUser(user, async (ctx) => {
@@ -69,6 +79,43 @@ describe('ingestSms', () => {
     await expect(send(user, cafe)).resolves.toMatchObject({ status: 'accepted' });
     await expect(send(user, cafe)).resolves.toStrictEqual({ status: 'duplicate' });
     await expect(transactionsOf(user)).resolves.toHaveLength(1);
+  });
+
+  it('stores an alert with no usable sender under its bank’s sender id (D-047)', async () => {
+    const { user } = await setup('sms-nosender');
+    await expect(send(user, cafe, AT, '')).resolves.toMatchObject({
+      status: 'accepted',
+      detail: { outcome: 'estimated' },
+    });
+    await expect(send(user, cafe, AT, 'Mum')).resolves.toStrictEqual({ status: 'duplicate' });
+    await expect(storedSenders(user)).resolves.toStrictEqual(['TESTBANK']);
+    await expect(transactionsOf(user)).resolves.toHaveLength(1);
+  });
+
+  it('drops an alert with no usable sender that no bank of the user’s reads, or that two do (D-047)', async () => {
+    const restoreTwin = swapParsersForTests([testBank, twinBank]);
+    try {
+      const { user } = await setup('sms-twin');
+      await createBank(user, {
+        name: 'Twin card',
+        bankCode: 'twinbank',
+        aliases: [{ kind: 'card_last4', value: '1234' }],
+      });
+      const results = [
+        await send(user, cafe, AT, ''),
+        await send(user, 'See you at the cafe at 6', AT, ''),
+        // By sender it is unambiguous: stored at that bank.
+        await send(user, cafe, AT, 'TWINBANK'),
+      ];
+      expect(results.map((r) => [r.status, r.detail?.outcome])).toStrictEqual([
+        ['dropped', 'sender_not_allowed'],
+        ['dropped', 'sender_not_allowed'],
+        ['accepted', 'estimated'],
+      ]);
+      await expect(storedSenders(user)).resolves.toStrictEqual(['TWINBANK']);
+    } finally {
+      restoreTwin();
+    }
   });
 
   it('never stores a text from a sender the user has no account at (D-030)', async () => {
