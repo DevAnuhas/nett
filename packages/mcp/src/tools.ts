@@ -196,7 +196,9 @@ export const TOOLS: Registry = {
       // A group answer always saves its rule; there is no saveAsRule to send.
       const answer: QuestionAnswer =
         input.custom === undefined ? { optionId: input.optionId ?? '' } : { custom: input.custom };
-      return { ...(await uc.review.answerGroup(ctx, { groupKey: input.groupKey, answer })) };
+      // An option is resolved against the question it was read from (ids are positions).
+      const seen = input.questionId === undefined ? {} : { questionId: input.questionId };
+      return { ...(await uc.review.answerGroup(ctx, { groupKey: input.groupKey, ...seen, answer })) };
     },
     target: (output) => idOf(output, 'rule', 'rule'),
     detail: (output) => ({ count: countOf(output, 'resolvedQuestionIds') }),
