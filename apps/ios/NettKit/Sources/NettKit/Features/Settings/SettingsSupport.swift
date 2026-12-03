@@ -10,43 +10,32 @@ extension APIError {
   }
 }
 
-/// Dates in Settings, the way the web writes them (formatShortDate, formatTime): "today",
-/// "yesterday", "3 Dec", "3 Dec 2025", and "9:15 AM". The clock and the zone are passed in.
+/// Dates in Settings, the way the web writes them: "today", "yesterday", then `DayText`'s short
+/// date ("3 Dec", "3 Dec 2025"), and "9:15 AM". Instants are read in `timeZone`; the clock is
+/// passed in.
 public struct SettingsDates: Sendable {
   public var now: Date
   public var timeZone: TimeZone
-  public var locale: Locale
 
-  public init(now: Date, timeZone: TimeZone = .current, locale: Locale = Locale(identifier: "en_GB")) {
+  public init(now: Date, timeZone: TimeZone = .current) {
     self.now = now
     self.timeZone = timeZone
-    self.locale = locale
-  }
-
-  private var calendar: Calendar {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = timeZone
-    calendar.locale = locale
-    return calendar
   }
 
   public func day(_ date: Date) -> String {
-    let calendar = calendar
-    let days = calendar.dateComponents(
-      [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
-    ).day ?? 0
-    if days == 0 { return "today" }
-    if days == 1 { return "yesterday" }
-    var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).day().month(.abbreviated)
-    if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
-      style = style.year()
+    let today = LocalDate(containing: now, in: timeZone)
+    let day = LocalDate(containing: date, in: timeZone)
+    switch day.days(until: today) {
+    case 0: return "today"
+    case 1: return "yesterday"
+    default: return DayText.shortDate(day.description, today: today)
     }
-    return date.formatted(style)
   }
 
+  /// "9:15 AM" (ICU keeps the time and AM together with a narrow no-break space).
   public func time(_ date: Date) -> String {
     date.formatted(
-      Date.FormatStyle(locale: Locale(identifier: "en_US_POSIX"), calendar: calendar, timeZone: timeZone)
+      Date.FormatStyle(locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone)
         .hour(.defaultDigits(amPM: .abbreviated)).minute())
   }
 

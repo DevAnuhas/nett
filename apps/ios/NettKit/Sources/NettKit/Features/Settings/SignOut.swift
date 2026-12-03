@@ -29,7 +29,7 @@ public struct SignOutReport: Equatable, Sendable {
 ///    clears its Keychain item before it calls the network;
 /// 4. delete the device Keychain item (whether or not step 1 reached the server: the Save to nett
 ///    intent must never send with it again);
-/// 5. delete the App Group snapshot (and any pending route), then reload the widgets.
+/// 5. delete the widget snapshot (`WidgetSnapshotWriter.delete`, which reloads the widgets).
 ///
 /// Every step runs even when an earlier one failed; nothing here can leave the phone signed in.
 public struct SignOutSequence: Sendable {
@@ -37,19 +37,19 @@ public struct SignOutSequence: Sendable {
   private let sessions: SessionManager
   private let deviceStore: DeviceTokenStore
   private let preferences: Preferences
-  private let appGroupURL: URL?
-  private let reloadWidgets: @Sendable () async -> Void
+  private let snapshots: WidgetSnapshotWriter
 
+  /// `snapshots` is the app's writer (`WidgetSnapshotWriter.app(services)`: the App Group and a
+  /// WidgetKit reload).
   public init(
     api: any NettAPI, sessions: SessionManager, deviceStore: DeviceTokenStore, preferences: Preferences,
-    appGroupURL: URL?, reloadWidgets: @escaping @Sendable () async -> Void
+    snapshots: WidgetSnapshotWriter
   ) {
     self.api = api
     self.sessions = sessions
     self.deviceStore = deviceStore
     self.preferences = preferences
-    self.appGroupURL = appGroupURL
-    self.reloadWidgets = reloadWidgets
+    self.snapshots = snapshots
   }
 
   public func run() async -> SignOutReport {
@@ -67,11 +67,7 @@ public struct SignOutSequence: Sendable {
     let pushRemoved = await PushRegistrar.unregister(api: api, preferences: preferences)
     await sessions.signOut()
     try? deviceStore.clear()
-    if let appGroupURL {
-      try? SharedFileStore<JSONValue>(directory: appGroupURL, fileName: SharedFileName.snapshot).delete()
-      try? DeepLink.Pending.store(in: appGroupURL).delete()
-    }
-    await reloadWidgets()
+    try? snapshots.delete()
     return SignOutReport(deviceRevoked: deviceRevoked, pushRemoved: pushRemoved)
   }
 }

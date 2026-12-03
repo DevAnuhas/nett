@@ -83,39 +83,10 @@ struct DeepLinkTests {
     #expect(DeepLink(pendingRoute: "unknown") == nil)
   }
 
-  @Test("a pending route is followed once, and dropped when stale, from the future or unknown")
-  func pendingFile() throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let now = Date(timeIntervalSince1970: 1_796_000_000)
-
-    try DeepLink.Pending.write("cash-count", at: now - 30, in: directory)
-    #expect(DeepLink.Pending.take(from: directory, now: now) == .cashCount)
-    #expect(DeepLink.Pending.take(from: directory, now: now) == nil, "taken once")
-
-    try DeepLink.Pending.write("questions", at: now - DeepLink.Pending.maxAge - 1, in: directory)
-    #expect(DeepLink.Pending.take(from: directory, now: now) == nil)
-    #expect(DeepLink.Pending.store(in: directory).read() == nil, "a stale route is deleted too")
-
-    try DeepLink.Pending.write("questions", at: now + 3600, in: directory)
-    #expect(DeepLink.Pending.take(from: directory, now: now) == nil)
-
-    try DeepLink.Pending.write("rm -rf", at: now, in: directory)
-    #expect(DeepLink.Pending.take(from: directory, now: now) == nil)
-
-    #expect(DeepLink.Pending.take(from: directory, now: now) == nil, "no file: nothing")
-  }
-
-  @Test("the file keeps the contract's shape: { route, at }")
-  func pendingShape() throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    try DeepLink.Pending.write("import/abc", at: Date(timeIntervalSince1970: 0), in: directory)
-    let data = try Data(contentsOf: directory.appendingPathComponent("pending-route.json"))
-    let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    #expect(Set(object.keys) == ["route", "at"])
-    #expect(object["route"] as? String == "import/abc")
-    #expect(object["at"] as? String == "1970-01-01T00:00:00.000Z")
+  @Test("PendingRoute's routes map to places; unknown ones to nothing")
+  func pendingRouteValues() {
+    #expect(DeepLink(pendingRoute: PendingRoute.cashCount) == .cashCount)
+    #expect(DeepLink(pendingRoute: PendingRoute.questions) == .questions(focus: nil))
   }
 }
 

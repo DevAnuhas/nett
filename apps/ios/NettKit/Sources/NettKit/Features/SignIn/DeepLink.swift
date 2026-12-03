@@ -34,7 +34,8 @@ public enum DeepLink: Sendable, Equatable {
     self.init(path: parts.percentEncodedPath, query: parts.percentEncodedQuery)
   }
 
-  /// A widget's or the share extension's pending route (`cash-count`, `questions`, `import/<id>`).
+  /// A widget's or the share extension's pending route (`PendingRoute.route`: `cash-count`,
+  /// `questions`, `import/<id>`).
   public init?(pendingRoute route: String) {
     guard !route.hasPrefix("/") else { return nil }
     self.init(inAppPath: "/" + route)
@@ -95,43 +96,5 @@ public enum DeepLink: Sendable, Equatable {
       result[key] = .some(value)
     }
     return result
-  }
-}
-
-extension DeepLink {
-  /// `pending-route.json` in the App Group (§6): a widget or the share extension asks the app to
-  /// open somewhere the next time it comes forward.
-  public struct Pending: Codable, Sendable, Equatable {
-    /// `cash-count`, `questions` or `import/<id>`.
-    public var route: String
-    public var at: Date
-
-    public init(route: String, at: Date) {
-      self.route = route
-      self.at = at
-    }
-
-    /// Older than this, the person has moved on: the route is dropped, not followed.
-    public static let maxAge: TimeInterval = 10 * 60
-
-    public static func store(in directory: URL) -> SharedFileStore<Pending> {
-      SharedFileStore(directory: directory, fileName: SharedFileName.pendingRoute)
-    }
-
-    /// For widgets and the share extension: ask the app to open `route`.
-    public static func write(_ route: String, at date: Date = Date(), in directory: URL) throws {
-      try store(in: directory).write(Pending(route: route, at: date))
-    }
-
-    /// Reads and deletes the pending route (once: a route is followed at most one time). A route
-    /// that is stale, from the future (a changed clock), or unknown is dropped.
-    public static func take(from directory: URL, now: Date) -> DeepLink? {
-      let file = store(in: directory)
-      guard let pending = file.read() else { return nil }
-      try? file.delete()
-      let age = now.timeIntervalSince(pending.at)
-      guard age >= -60, age <= maxAge else { return nil }
-      return DeepLink(pendingRoute: pending.route)
-    }
   }
 }

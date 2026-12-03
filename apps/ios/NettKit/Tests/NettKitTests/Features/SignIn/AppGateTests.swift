@@ -43,7 +43,8 @@ struct AppGateTests {
 
   func harness(
     profile: ProfileView? = Shell.profile(), error: APIError? = nil, signedIn: Bool = true,
-    replies: [RecordingTransport.Reply] = [], canMakePasskeys: Bool = true, appGroupURL: URL? = nil
+    replies: [RecordingTransport.Reply] = [], canMakePasskeys: Bool = true,
+    appGroupURL: URL? = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   ) -> Harness {
     let (client, sessions, _, _) = Shell.auth(replies, signedIn: signedIn, clock: clock)
     let api = MockNettAPI(now: clock.date)
@@ -63,8 +64,8 @@ struct AppGateTests {
         registrar: Shell.registrar(api: api, store: deviceStore), preferences: preferences, deviceName: "iPhone 14 Pro"),
       preferences: preferences,
       signOut: SignOutSequence(
-        api: api, sessions: sessions, deviceStore: deviceStore, preferences: preferences, appGroupURL: appGroupURL,
-        reloadWidgets: { _ = reloads.next() }),
+        api: api, sessions: sessions, deviceStore: deviceStore, preferences: preferences,
+        snapshots: WidgetSnapshotWriter(directory: appGroupURL, reload: { _ = reloads.next() })),
       canMakePasskeys: { canMakePasskeys })
     return Harness(
       gate: gate, api: api, sessions: sessions, deviceStore: deviceStore, preferences: preferences, source: source,
@@ -265,7 +266,9 @@ struct SessionGuardTests {
   func setup(appGroupURL: URL? = nil) -> (SessionGuard, SessionManager, Counter, Counter) {
     let (_, sessions, _, _) = Shell.auth([.json(204)], clock: clock)
     let reloads = Counter()
-    let sessionGuard = SessionGuard(sessions: sessions, appGroupURL: appGroupURL, reloadWidgets: { _ = reloads.next() })
+    let directory = appGroupURL ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let sessionGuard = SessionGuard(
+      sessions: sessions, snapshots: WidgetSnapshotWriter(directory: directory, reload: { _ = reloads.next() }))
     let ended = Counter()
     sessionGuard.onEnded = { _ = ended.next() }
     return (sessionGuard, sessions, reloads, ended)
@@ -316,7 +319,7 @@ struct SessionGuardTests {
   @Test("services guarded by it keep everything but the API")
   func guardedServices() {
     let services = AppServices.preview(api: MockNettAPI())
-    let sessionGuard = SessionGuard(sessions: services.sessions, appGroupURL: nil, reloadWidgets: {})
+    let sessionGuard = SessionGuard(sessions: services.sessions, snapshots: WidgetSnapshotWriter(directory: nil, reload: {}))
     let guarded = services.guarded(by: sessionGuard)
     #expect(guarded.api is GuardedNettAPI)
     #expect(guarded.sessions === services.sessions)

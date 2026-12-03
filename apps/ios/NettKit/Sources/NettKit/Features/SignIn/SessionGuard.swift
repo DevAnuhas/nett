@@ -13,16 +13,15 @@ public final class SessionGuard {
   public static let endedMessage = "Your session ended. Sign in again."
 
   private let sessions: SessionManager
-  private let appGroupURL: URL?
-  private let reloadWidgets: @Sendable () async -> Void
+  private let snapshots: WidgetSnapshotWriter
   private var isEnding = false
   /// The shell's reaction (the gate shows sign-in with the message). Set once at launch.
   public var onEnded: (@MainActor () -> Void)?
 
-  public init(sessions: SessionManager, appGroupURL: URL?, reloadWidgets: @escaping @Sendable () async -> Void) {
+  /// `snapshots` is the app's writer (`WidgetSnapshotWriter.app(services)`).
+  public init(sessions: SessionManager, snapshots: WidgetSnapshotWriter) {
     self.sessions = sessions
-    self.appGroupURL = appGroupURL
-    self.reloadWidgets = reloadWidgets
+    self.snapshots = snapshots
   }
 
   /// Pure: only a refused session ends it. Cancellation, offline, a 403 never do.
@@ -39,11 +38,7 @@ public final class SessionGuard {
     isEnding = true
     defer { isEnding = false }
     await sessions.signOut()
-    if let appGroupURL {
-      try? SharedFileStore<JSONValue>(directory: appGroupURL, fileName: SharedFileName.snapshot).delete()
-      try? DeepLink.Pending.store(in: appGroupURL).delete()
-    }
-    await reloadWidgets()
+    try? snapshots.delete()
     onEnded?()
     return true
   }
