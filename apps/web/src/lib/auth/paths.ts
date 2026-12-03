@@ -37,6 +37,12 @@ export function signInPath(next: string): string {
   return safe === '/' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(safe)}`;
 }
 
+/** /sign-in?error=…, keeping where the person was going (a failed link says what to do there). */
+export function signInErrorPath(error: 'link-here' | 'link-spent', next: string): string {
+  const back = signInPath(next);
+  return `${back}${back.includes('?') ? '&' : '?'}error=${error}`;
+}
+
 const EMAIL_OTP_TYPES = ['magiclink', 'signup', 'invite', 'recovery', 'email_change', 'email'] as const;
 export type EmailOtpTypeName = (typeof EMAIL_OTP_TYPES)[number];
 
