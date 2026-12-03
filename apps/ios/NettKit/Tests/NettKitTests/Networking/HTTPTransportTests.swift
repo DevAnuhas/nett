@@ -43,7 +43,7 @@ struct HTTPTransportTests {
     #expect(configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
     #expect(configuration.waitsForConnectivity == false)
     #expect(configuration.timeoutIntervalForRequest == 30)
-    #expect(configuration.timeoutIntervalForResource == 60)
+    #expect(configuration.timeoutIntervalForResource == 300)
     let short = URLSessionTransport.configuration(timeouts: .short)
     #expect(short.timeoutIntervalForRequest == 10)
   }

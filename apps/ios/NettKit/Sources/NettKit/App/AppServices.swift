@@ -57,7 +57,9 @@ public final class AppServices {
       api: api,
       sessions: sessions,
       signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: config.emailLinkMode),
-      ingest: IngestGate(client: IngestClient(url: config.ingestURL, transport: transport)),
+      // Saving a text runs inside an App Intent with a hard deadline: short timeouts.
+      ingest: IngestGate(
+        client: IngestClient(url: config.ingestURL, transport: URLSessionTransport(timeouts: .short))),
       deviceStore: deviceStore,
       registrar: registrar(store: deviceStore, api: api),
       appGroupURL: AppGroup.containerURL(identifier: config.appGroup)
