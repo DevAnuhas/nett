@@ -89,8 +89,9 @@ after the foundation lands, `NettKit/Package.swift`, and the merge.
 
 ## 3. Sign-in and sessions
 
-All auth talks to Supabase Auth (GoTrue) directly over HTTPS with `apikey: <publishable key>`;
-there is no supabase-swift dependency. Endpoints (`<SUPABASE>/auth/v1`):
+All auth talks to Supabase Auth (GoTrue) directly over HTTPS with `apikey: <publishable key>`,
+`Content-Type: application/json;charset=UTF-8` and `X-Supabase-Api-Version: 2024-01-01` (as auth-js
+sends it; it makes error bodies carry a string `code`); there is no supabase-swift dependency. Endpoints (`<SUPABASE>/auth/v1`):
 
 | Purpose                    | Call                                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -326,7 +327,7 @@ tests read them from the repo at test time (path relative to `#filePath`), so th
 `SMSPatterns.swift` is generated from `shortcut/manifest.json` by `apps/ios/scripts/export-fixtures.ts`.
 Swift tests prove (a) the generated constants equal the manifest (read from the repo at test time),
 and (b) the filter's decision equals `shortcutDecision` on the whole exported corpus
-(`Fixtures/sms-corpus.json`: every fixture, scenario and generated text from
+(`Fixtures/sms/corpus.json`: every fixture, scenario and generated text from
 `packages/core/test/parsers/shortcut-corpus.ts`). The server's `isOtp` stays the backstop.
 
 ## 6. App Group and widgets
