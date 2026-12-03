@@ -67,9 +67,11 @@ export async function addPerson(page: Page, name: string, bankDescription?: stri
 /** Uploads a statement and returns the result heading text. */
 export async function importStatement(page: Page, filePath: string): Promise<string> {
   await gotoApp(page, '/import');
-  // Wait for hydration: a file chosen before React attaches the input's handler is lost.
-  await page.waitForLoadState('networkidle');
-  await page.getByLabel('Statement file').setInputFiles(filePath);
+  // The input stays disabled until its own component hydrates, which can be after the root marker
+  // (it streams in later). setInputFiles, unlike click/fill, does not wait for enabled: wait here.
+  const input = page.getByLabel('Statement file');
+  await expect(input).toBeEnabled({ timeout: 30_000 });
+  await input.setInputFiles(filePath);
   const heading = page.getByRole('heading', { name: /^(?:Reconciled to the cent|Held:)/u });
   await expect(heading).toBeVisible({ timeout: 60_000 });
   return (await heading.textContent()) ?? '';
