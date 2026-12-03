@@ -4,16 +4,26 @@
  * rejects a logo (the monogram tile shows instead), a miss could ship a script.
  *
  * Logos also render through <img>, which never runs scripts or loads external resources; this is
- * the second lock. apps/web/scripts/logos.ts runs it on every import, and institutions-assets.test.ts
- * runs it on every committed file. Pure.
+ * the second lock. It is the only lock when someone opens a logo's URL on its own: the file is
+ * served from the app's origin. scripts/logos/import.ts runs it on every import, and
+ * lib/institutions/assets.test.ts on every committed file. Pure.
  */
 
 /** A tile logo is a few kilobytes; anything far bigger is a raster in disguise or an unoptimised export. */
 export const MAX_SVG_BYTES = 32 * 1024;
 
+/**
+ * An element by local name, with or without a namespace prefix: XML lets any prefix name the SVG
+ * namespace, so <x:script xmlns:x="http://www.w3.org/2000/svg"> is a script too.
+ */
+function element(names: string): RegExp {
+  return new RegExp(`<(?:[\\w.-]+:)?(?:${names})\\b`, 'iu');
+}
+
 const CHECKS: readonly (readonly [RegExp, string])[] = [
-  [/<script\b/iu, 'script element'],
-  [/<foreignObject\b/iu, 'foreignObject element (embedded HTML)'],
+  [element('script'), 'script element'],
+  [element('foreignObject'), 'foreignObject element (embedded HTML)'],
+  [/http:\/\/www\.w3\.org\/1999\/xhtml/iu, 'XHTML namespace (embedded HTML)'],
   [/\son[a-z]+\s*=/iu, 'event handler attribute'],
   [/javascript:/iu, 'javascript URL'],
   // href / xlink:href may only point inside the file (#id).
@@ -21,10 +31,10 @@ const CHECKS: readonly (readonly [RegExp, string])[] = [
   // url(...) may only point inside the file: fill="url(#g)".
   [/url\(\s*(?:"\s*(?!#)|'\s*(?!#)|(?!["'#\s]))/iu, 'external reference (url)'],
   [/@import\b/iu, 'style import'],
-  [/<image\b/iu, 'image element (embedded raster)'],
+  [element('image'), 'image element (embedded raster)'],
   [/<!ENTITY\b/iu, 'entity declaration'],
-  [/<(?:iframe|embed|object|audio|video|canvas)\b/iu, 'embedded document or media'],
-  [/<(?:set|animate|animateMotion|animateTransform)\b/iu, 'animation element'],
+  [element('iframe|embed|object|audio|video|canvas'), 'embedded document or media'],
+  [element('set|animate|animateMotion|animateTransform'), 'animation element'],
 ];
 
 export function svgProblems(text: string): string[] {
