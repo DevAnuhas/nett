@@ -44,6 +44,23 @@ and the next build compiles it. So:
   copied as resources.
 - Never edit `project.pbxproj` for a new file. The orchestrator owns it (and `NettKit/Package.swift`).
 
+## NettKit for UI work
+
+- **API:** views talk to `any NettAPI`. `MockNettAPI()` serves three weeks of synthetic data and
+  applies writes consistently (answer a group: its questions go and a rule appears; Undo brings them
+  back). `MockNettAPI.preview()` adds a short delay; `await api.failNext(with: .offline)` shows error
+  states. Errors are `APIError`; show `error.userMessage`.
+- **Previews:** `SampleData.home`, `.reviewQueue`, `.timeline`, `.transactionDetails`, `.planScreen`,
+  `.people`, `.rules`, `.devices`, `.agents`, `.importStatus`, `.auditLog`, `.institutions`.
+- **Money:** `money.formatted` (`Rs 1,250.00`, equal to the web's `formatMoney`), `.formattedWhole`
+  (`Rs 1,250`), `.spokenDescription` for VoiceOver (`minus 850 rupees and 50 cents`),
+  `MoneyFormatter.format(_:sign:code:)` for `+Rs` / codes. The keypad is `AmountInput` (integer maths;
+  `press(_:)` and `paste(_:)` return false when refused, for a haptic).
+- **Dates:** API dates stay `String` (`YYYY-MM-DD`); compute with `LocalDate("2026-12-04")`. Instants are
+  `Date`. Decode with `JSONDecoder.nett`, encode with `JSONEncoder.nett`.
+- **New server values:** string unions decode unknown values as `.unknown(raw)` and tagged unions as
+  `.unknown(object)`; always handle the `unknown` case in a `switch`.
+
 ## Identifiers and other placeholders: change them in one place
 
 Bundle ids, the display name, the App Group, the Keychain group, the URL scheme, the web host and the
