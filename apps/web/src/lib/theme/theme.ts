@@ -10,7 +10,7 @@ export type ResolvedTheme = 'light' | 'dark';
 export const THEME_STORAGE_KEY = 'nett-theme';
 export const DARK_QUERY = '(prefers-color-scheme: dark)';
 /** Matches --nett-canvas per theme (tokens.css); used for the browser chrome colour. */
-export const THEME_COLORS: Record<ResolvedTheme, string> = { light: '#f4f7f5', dark: '#0a130e' };
+export const THEME_COLORS: Record<ResolvedTheme, string> = { light: '#f4f7f5', dark: '#070b09' };
 
 export function parsePreference(value: string | null | undefined): ThemePreference {
   return value === 'light' || value === 'dark' ? value : 'system';
