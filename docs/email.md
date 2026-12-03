@@ -112,7 +112,7 @@ Best deliverability. It needs DNS records; see below.
 2. `--templates` (dry run), then `--templates --apply`, puts the 6-digit code in the email (D-046).
 3. Ask for a sign-in on your phone, and check the email arrives with the code.
 4. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
-5. With templates changeable, point the email's link at nett's own page, `/auth/confirm?token_hash={{ .TokenHash }}&type=magiclink&next=/` (and `type=signup` in the confirmation template). It names the account and verifies only when the person taps, so a scanner's prefetch spends nothing and no session ever sits in a URL.
+5. With templates changeable, the email's link can stop being Supabase's `/verify` (which hands a session to whoever fetches it first). That needs a nett page built with the template change (D-046, "When custom SMTP lands"): its GET reveals nothing about the token hash, its POST verifies the hash through Supabase, and the session then goes through the same "Continue as" step as today. Do not point templates at `/auth/confirm`: it is retired and only redirects to sign-in.
 
 ## Resend, the default choice
 
