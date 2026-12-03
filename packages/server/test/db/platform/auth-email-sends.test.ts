@@ -97,7 +97,7 @@ describe('auth email send log', () => {
         has_function_privilege('anon', 'nett.record_auth_email_send(timestamptz)', 'execute') as anon_record,
         has_function_privilege('authenticated', 'nett.oldest_auth_email_send(timestamptz)', 'execute') as user_oldest,
         has_table_privilege('nett_app', 'nett.auth_email_sends', 'select') as app_select,
-        (select relrowsecurity from pg_class where oid = 'nett.auth_email_sends'::regclass) as rls,
+        (select relrowsecurity and relforcerowsecurity from pg_class where oid = 'nett.auth_email_sends'::regclass) as rls,
         (select count(*) = 0 from pg_policies where schemaname = 'nett' and tablename = 'auth_email_sends') as no_policies`;
     expect(row).toStrictEqual({
       app_record: true,
