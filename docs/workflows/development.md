@@ -89,15 +89,15 @@ The rules in [AGENTS.md](../../AGENTS.md#code-rules) (integer minor units, `Mone
 
 ## Product decisions
 
-- **What stands:** the Deep forest palette, the navigation, the full scope of the iPhone app, the Face ID choice and the widget decisions. Don't reopen them.
+- **What stands:** the owner's decisions on the dark palette (his "Deep forest" choice), the navigation, the full scope of the iPhone app, the Face ID choice and the widget decisions. Where one is recorded, its D-entry or `docs/ios/` page is the reference. Don't reopen them.
 - **What is the owner's:** anything the owner has not said explicitly. Ask; never fill the gap with a builder's default.
 - **Research:** it gives recommendations, not permission to add scope.
-- **Interaction rules:**
+- **The owner's interaction rules,** which every change must meet:
   - every control says what it does;
-  - writes are reversible with Undo for at least 8 seconds;
-  - destructive actions ask for an explicit confirmation.
+  - a write is either undoable, with Undo offered for at least 8 seconds, or confirmed first with its consequence stated;
+  - destructive actions ask for an explicit confirmation, styled as destructive.
 
-  The catalogue of actions, `docs/ACTIONS.md`, arrives with UI run 6.
+  Where a screen doesn't meet these yet, fixing it is part of any change that touches it.
 
 ## Security and privacy
 
