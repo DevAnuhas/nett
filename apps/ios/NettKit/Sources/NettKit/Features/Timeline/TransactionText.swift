@@ -94,6 +94,31 @@ public enum TransactionText {
     }
   }
 
+  /// A kind as a filter option ("Purchases", "ATM withdrawals"). The web has no kind filter; these
+  /// names are proposed (docs/ios/notes/money-proposed.md).
+  public static func kindName(_ kind: TxnKind) -> String {
+    switch kind {
+    case .purchase: "Purchases"
+    case .refund: "Refunds"
+    case .transfer: "Transfers"
+    case .atmWithdrawal: "ATM withdrawals"
+    case .cashDeposit: "Cash deposits"
+    case .income: "Income"
+    case .interest: "Interest"
+    case .fee: "Fees"
+    case .tax: "Tax"
+    case .sharedBill: "Shared bills"
+    case .settlement: "Settlements"
+    case .cashGap: "Cash gaps"
+    case .openingBalance: "Opening balances"
+    case .assetSale: "Asset sales"
+    case .investment: "Investments"
+    case .adjustment: "Adjustments"
+    case .other: "Other"
+    case .unknown(let raw): raw
+    }
+  }
+
   // MARK: - Amounts
 
   /// "Charged as USD 3.50 at Rs 346.00 per USD", or without the rate when it is unknown; nil for

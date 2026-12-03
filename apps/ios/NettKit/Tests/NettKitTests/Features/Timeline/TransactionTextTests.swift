@@ -99,6 +99,14 @@ struct TransactionTextTests {
     #expect(TransactionText.stateSymbol(.estimated) == "clock.badge.questionmark")
   }
 
+  @Test("every kind has a distinct filter name")
+  func kindNames() {
+    let names = TxnKind.known.map(TransactionText.kindName)
+    #expect(Set(names).count == TxnKind.known.count)
+    #expect(TransactionText.kindName(.atmWithdrawal) == "ATM withdrawals")
+    #expect(TransactionText.kindName(.unknown("loan")) == "loan")
+  }
+
   @Test("a foreign purchase says what it was charged as, and at what rate")
   func charged() {
     let usd = Money(minor: 350, currency: "USD")
