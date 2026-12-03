@@ -71,6 +71,8 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   const [pickerFor, setPickerFor] = useState<QuestionCard | null>(null);
 
   const selectedIndex = selectionFor(current, selection);
+  // Enter answers the best guess by default; only a selection made with the keys is drawn filled.
+  const shownSelection = current !== null && selection?.id === current.id ? selection.index : -1;
   const armedOptionId = current !== null && armed?.id === current.id ? armed.optionId : null;
 
   const undoRule = useUndoRule();
@@ -185,6 +187,7 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
     optionCount: current === null ? 0 : tappableChoices(current.options).length,
     position: current === null ? 0 : visible.indexOf(current.id) + 1,
     selectedIndex,
+    shownSelection,
     armedOptionId,
     pickerFor,
     pending: state.pending.length > 0,
