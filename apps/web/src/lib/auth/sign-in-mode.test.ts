@@ -70,9 +70,9 @@ function codesOffMessages(): (string | null)[] {
     sendLimitMessage({ kind: 'hourly', retryAt: SOON, known: true }, NOW, clock, false),
     sendLimitMessage({ kind: 'hourly', retryAt: SOON, known: false }, NOW, clock, false),
     sendLimitMessage({ kind: 'requests', retryAt: SOON }, NOW, clock, false),
-    signInErrorMessage('link', false),
-    signInErrorMessage('demo', false),
-    signInErrorMessage('anything', false),
+    signInErrorMessage('link'),
+    signInErrorMessage('demo'),
+    signInErrorMessage('anything'),
     passkeyFailure('AuthError', 'webauthn_verification_failed', false),
     passkeyFailure('AuthError', 'webauthn_challenge_expired', false),
     PASSKEY_OFFER_BODY,
@@ -84,16 +84,16 @@ describe('every sign-in message with codes off', () => {
     expect(codesOffMessages().filter((m) => /code/iu.test(String(m)))).toStrictEqual([]);
   });
 
-  it('points a refused resend, an expired link and a missing passkey back to the link', () => {
+  it('points a refused resend and a missing passkey back to the link, and a spent link to a passkey', () => {
     expect([
       sendLimitMessage({ kind: 'address', retryAt: SOON }, NOW, clock, false),
       sendLimitMessage({ kind: 'address', retryAt: NOW.toISOString() }, NOW, clock, false),
-      signInErrorMessage('link', false),
+      signInErrorMessage('link'),
       passkeyFailure('AuthError', 'webauthn_verification_failed', false),
     ]).toStrictEqual([
-      'A sign-in link was sent to this address a moment ago. Use it, or ask for another in 42 seconds.',
+      'This address asked for a sign-in link, or signed in with one, a moment ago. If a link is on its way, use it; otherwise ask for a new one in 42 seconds.',
       'You can ask for a new link now.',
-      'That sign-in link has expired or was already used. Ask for a new link.',
+      'This link was already used or has expired. Links work once, for 15 minutes, and a mail app or link scanner may have opened this one before you. Sign in with a passkey, or ask for one new link: sign-in emails are limited each hour.',
       'No passkey worked for this site. Sign in with an email link, then add a passkey.',
     ]);
   });

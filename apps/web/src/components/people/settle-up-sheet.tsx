@@ -67,7 +67,6 @@ export function SettleUpSheet({ personId, name, standing, accounts }: SettleUpSh
             onValueChange={setMinor}
           />
           <PlaceSelect
-            id={`settle-${personId}-account`}
             label={direction === 'they_paid_me' ? 'Paid into' : 'Paid from'}
             places={accounts}
             value={accountId}

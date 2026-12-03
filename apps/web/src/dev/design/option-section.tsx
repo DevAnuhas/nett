@@ -7,7 +7,7 @@ export function OptionSection() {
     <DesignSection
       id="options"
       title="Answer options"
-      note="The best guess starts selected in mint, so one tap or Enter answers. Voiding needs a second tap because it cannot be undone. Something else opens a picker."
+      note="The best guess starts selected in mint, so one tap or Enter answers. Voiding opens the ConfirmSheet because it cannot be undone. Something else opens a picker."
     >
       <div className="grid max-w-3xl gap-6 md:grid-cols-2">
         <Specimen label="Best guess, selected" className="[&>div]:w-full">
@@ -15,9 +15,6 @@ export function OptionSection() {
         </Specimen>
         <Specimen label="Other choice" className="[&>div]:w-full">
           <OptionButton label="Eating out" shortcut={2} />
-        </Specimen>
-        <Specimen label="Destructive, armed" className="[&>div]:w-full">
-          <OptionButton label="It was cancelled" armed shortcut={1} />
         </Specimen>
         <Specimen label="Something else" className="[&>div]:w-full">
           <OptionButton label="Something else" variant="other" />

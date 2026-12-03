@@ -1,6 +1,6 @@
 'use client';
-import { Field, FieldLabel } from '@/components/ui/field';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useMemo } from 'react';
+import { Select } from '@/components/nett/select';
 import type { PickerData } from '@/lib/data/types';
 
 interface FastAddPlacesProps {
@@ -21,39 +21,34 @@ export function FastAddPlaces({
   onPlace,
   onCategory,
 }: FastAddPlacesProps) {
+  const accounts = useMemo(
+    () => (picker?.accounts ?? []).map((a) => ({ value: a.id, label: a.name })),
+    [picker],
+  );
+  const categories = useMemo(
+    () => [
+      { value: askValue, label: 'Ask me later' },
+      ...(picker?.categories ?? []).map((c) => ({ value: c.id, label: c.name })),
+    ],
+    [askValue, picker],
+  );
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field>
-        <FieldLabel htmlFor="fast-add-place">Paid from</FieldLabel>
-        <Select value={placeId ?? undefined} onValueChange={onPlace} disabled={picker === null}>
-          <SelectTrigger id="fast-add-place" className="w-full">
-            <SelectValue placeholder="Cash" />
-          </SelectTrigger>
-          <SelectContent>
-            {picker?.accounts.map((a) => (
-              <SelectItem key={a.id} value={a.id}>
-                {a.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="fast-add-category">Category</FieldLabel>
-        <Select value={category} onValueChange={onCategory} disabled={picker === null}>
-          <SelectTrigger id="fast-add-category" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={askValue}>Ask me later</SelectItem>
-            {picker?.categories.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <Select
+        label="Paid from"
+        options={accounts}
+        value={placeId}
+        onValueChange={onPlace}
+        placeholder="Cash"
+        disabled={picker === null}
+      />
+      <Select
+        label="Category"
+        options={categories}
+        value={category}
+        onValueChange={onCategory}
+        disabled={picker === null}
+      />
     </div>
   );
 }

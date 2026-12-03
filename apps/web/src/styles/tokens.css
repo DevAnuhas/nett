@@ -59,36 +59,38 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Near-black with a faint green tint (design review 2). Layers are told apart by hairlines, not
-     by lighter fills: page, surface (cards, sheets) and raised (fills, toasts) stay close. Every
-     text pair below is AA on all three; ratios are on raised, the lightest. */
-  --nett-canvas: #070b09;
-  --nett-surface: #0d1310;
-  --nett-sunken: #121a16; /* raised: chip and control fills, toasts */
+  /* "Deep forest", the owner's pick (UI run 6): a deep green-black, harmonised with the mint.
+     Page, surface (cards, sheets) and raised (fills, chips, toasts) stay close and are told apart
+     by hairlines. Every text pair below is AA on all three; ratios are on raised, the lightest.
+     His eight values (canvas, surface, sunken, line, text, text-2, mint, on-mint) are pinned by
+     tokens.test.ts; only the shades around them may move, and only to keep AA (D-051). */
+  --nett-canvas: #070c0a;
+  --nett-surface: #0e1512;
+  --nett-sunken: #141d19; /* raised: chip and control fills, toasts */
   --nett-scrim: rgb(0 0 0 / 0.64);
-  --nett-text: #e6ede9; /* off-white: 14.9:1 */
-  --nett-text-2: #a2b3a9; /* 8.1:1 */
-  --nett-text-3: #879990; /* 5.9:1; 4.7:1 on the mint tint, the lowest of its grounds */
-  --nett-line: #1e2a24; /* hairlines between layers */
+  --nett-text: #e8efea; /* off-white: 14.7:1 */
+  --nett-text-2: #a9b6ae; /* 8.2:1 */
+  --nett-text-3: #879990; /* 5.7:1; 4.7:1 on the mint tint, the lowest of its grounds */
+  --nett-line: #1e2923; /* hairlines between layers */
   --nett-line-strong: #2c3b33;
-  --nett-line-control: #647769; /* input borders, 3.7:1 */
-  --nett-mint: #86e3a8; /* 11.5:1 */
-  --nett-mint-tint: #16301f; /* mint 9.2:1 and text 12.0:1 on it */
-  --nett-on-mint: #070b09;
+  --nett-line-control: #647769; /* input borders, 3.6:1 */
+  --nett-mint: #86e3a8; /* 11.1:1 */
+  --nett-mint-tint: #16301f; /* mint 9.2:1 and text 12.2:1 on it */
+  --nett-on-mint: #06130c;
   --nett-primary: #86e3a8;
-  --nett-on-primary: #070b09; /* 12.8:1 */
+  --nett-on-primary: #06130c; /* 12.3:1 */
   --nett-positive: #86e3a8;
   --nett-attention: #e9b860; /* 8.4:1 on its tint */
   --nett-attention-tint: #2e2410;
-  --nett-warning: #f0c45c; /* 9.0:1 on its tint, 11.4:1 on surface */
+  --nett-warning: #f0c45c; /* 9.0:1 on its tint, 11.2:1 on surface */
   --nett-warning-tint: #2e2710;
   --nett-focus: #86e3a8;
-  --nett-inverse-accent: #86e3a8; /* toast action: mint on the raised toast, 11.5:1 */
+  --nett-inverse-accent: #86e3a8; /* toast action: mint on the raised toast, 11.1:1 */
   /* Toast: a raised surface with a hairline, not a bright inverted slab (the loudest thing on
      screen in a dark app, UX review P8). */
-  --nett-toast-bg: #121a16;
-  --nett-toast-text: #e6ede9; /* 14.9:1 */
-  --nett-toast-muted: #a2b3a9; /* 8.1:1 */
+  --nett-toast-bg: #141d19;
+  --nett-toast-text: #e8efea; /* 14.7:1 */
+  --nett-toast-muted: #a9b6ae; /* 8.2:1 */
   --nett-toast-border: #2c3b33;
   --nett-shadow-color: 150deg 40% 2%;
   --nett-logo-plate: #ffffff;
