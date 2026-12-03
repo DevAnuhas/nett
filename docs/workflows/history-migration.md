@@ -33,22 +33,52 @@ The map from each old SHA to its new one is kept privately by the owner, not in 
 
 ## Resuming from an older checkout
 
-Branches on GitHub were moved to the rewritten history in place. Because the trees are identical, only branch pointers have to move, and no file changes. In a checkout made before 4 December 2026:
+Branches on GitHub were moved to the rewritten history in place. Because the trees are identical, only branch pointers have to move. Never use `git reset --hard` to resume: it throws away uncommitted work and isn't needed. In a checkout made before 4 December 2026, fetch first:
 
 ```sh
-git fetch origin                     # remote branches move to the new history; your files are untouched
-
-# A branch with no commits of its own: move the pointer only (index and files stay as they are)
-git switch <branch>
-git reset --soft origin/<branch>
-git status                           # shows exactly the changes you had before
-
-# A branch with commits that never reached GitHub: carry them onto the new history
-git switch <branch>
-git rebase --onto origin/<branch> 'origin/<branch>@{1}' <branch>
+git fetch --prune origin   # remote branches move to the new history; refs of branches deleted on GitHub go
 ```
 
-`origin/<branch>@{1}` is where the remote branch pointed before your fetch: the old history. Both recipes were tested on a checkout restored from the pre-cutover backup. Never use `git reset --hard` to resume; it throws away uncommitted work and isn't needed.
+Then take each local branch through the first case that fits it.
+
+1. **Level with its GitHub branch, no commits of its own.** Move the pointer only. The index and files stay as they are, so `git status` shows the same changes as before.
+
+   ```sh
+   git switch <branch>
+   git rev-parse HEAD 'origin/<branch>@{1}'   # the same SHA twice means level; otherwise use case 2
+   git reset --soft origin/<branch>
+   ```
+
+   `origin/<branch>@{1}` is where the remote branch pointed before the fetch, as long as it has moved only once since. If the branch was behind its GitHub branch, `reset --soft` would leave the newer commits' changes staged in reverse, and committing them would undo that work. That is why this case needs the check.
+
+2. **Still on GitHub, but behind it or with commits that never reached it.** Replay your own commits, if any, onto the new history:
+
+   ```sh
+   git switch <branch>
+   git rebase --autostash --fork-point origin/<branch>
+   ```
+
+   `--fork-point` finds the old commit your branch was built on in the reflog of `origin/<branch>`, however many fetches ago. Commits already on GitHub are skipped, because their changes are identical. `--autostash` sets uncommitted changes aside and puts them back, unstaged.
+
+3. **Never pushed, or deleted on GitHub.** This covers a feature branch you never pushed and a branch whose remote ref the fetch pruned. If its pull request was merged, its work is already on `main` and there is nothing to resume. Otherwise, replay it onto `main` like this:
+
+   ```sh
+   git switch <branch>
+   git rebase --autostash --fork-point origin/main
+   ```
+
+   This also brings the branch up to date with `main`, so resolve any conflicts as in any rebase.
+
+A rebase replays a branch's own merge commits as plain commits. After resuming, `git merge-base origin/main HEAD` must print a commit. If it prints nothing, the branch is still on the old history.
+
+These cases were tested on a synthetic repository whose messages were rewritten the same way:
+
+- a branch level with its remote, with staged and unstaged work;
+- a branch behind its remote;
+- a branch ahead of its remote, with a clean tree and with a dirty one;
+- a remote that moved again between two fetches;
+- a branch that was never pushed;
+- a branch whose remote was deleted.
 
 ## Recovery
 
