@@ -76,6 +76,9 @@ struct SpendingModelTests {
     #expect(model.report?.groups.allSatisfy { !$0.label.isEmpty } == true)
     await model.select(period: .month)
     #expect(model.report?.from == "2026-12-01")
+    await model.show(period: .cycle, groupBy: .merchant)
+    #expect(model.period == .cycle && model.groupBy == .merchant && model.totalTitle == "Spent")
+    #expect(model.query == SpendingQuery(groupBy: .merchant, includeProjects: false))
   }
 
   @Test("a failed load reports the error")

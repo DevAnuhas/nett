@@ -96,6 +96,13 @@ public final class SpendingModel {
 
   public var query: SpendingQuery { Self.query(period: period, groupBy: groupBy, today: today) }
 
+  /// Shows a period and a grouping (one read for both, as `.task(id:)` asks).
+  public func show(period: SpendingPeriod, groupBy: SpendingGroupBy) async {
+    self.period = period
+    self.groupBy = groupBy
+    await load()
+  }
+
   public func select(period: SpendingPeriod) async {
     self.period = period
     await load()
