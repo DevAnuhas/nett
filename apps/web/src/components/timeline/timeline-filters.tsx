@@ -90,7 +90,7 @@ export function TimelineFilters({ query, picker, today }: TimelineFiltersProps) 
       <DateRangeFilter from={query.from} to={query.to} today={today} onChange={go} />
       {isFiltered(query) ? (
         <Button variant="ghost" onClick={handleClear} className="shrink-0">
-          Clear
+          Clear filters
         </Button>
       ) : null}
     </div>

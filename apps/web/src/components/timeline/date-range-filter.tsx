@@ -73,7 +73,7 @@ export function DateRangeFilter({ from, to, today, onChange }: DateRangeFilterPr
           />
           <div className="flex gap-2">
             <Button type="submit" className="flex-1">
-              Show
+              Show these dates
             </Button>
             <Button type="button" variant="ghost" onClick={handleClear}>
               Any date

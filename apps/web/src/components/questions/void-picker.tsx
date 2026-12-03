@@ -3,20 +3,32 @@ import { useCallback, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { VoidConfirm } from './void-confirm';
 
 const REASONS = [
   { reason: 'duplicate', label: 'It is a duplicate', hint: 'The same money is already in nett' },
   { reason: 'never_happened', label: 'It never happened', hint: 'A cancelled or test charge' },
 ] as const;
 
-/** Void needs a reason and a deliberate second step: it removes the money from your balances. */
+/**
+ * Void needs a reason, then the ConfirmSheet: it takes the money out of your balances and nett
+ * cannot undo it.
+ */
 export function VoidPicker({ onVoid }: { onVoid: (reason: string, label: string) => void }) {
   const [picked, setPicked] = useState<(typeof REASONS)[number] | null>(null);
   const handlePick = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     const { reason } = event.currentTarget.dataset;
     setPicked(REASONS.find((r) => r.reason === reason) ?? null);
   }, []);
+  const [confirming, setConfirming] = useState(false);
+  const handleAsk = useCallback(() => {
+    setConfirming(true);
+  }, []);
+  const handleCancel = useCallback(() => {
+    setConfirming(false);
+  }, []);
   const handleConfirm = useCallback(() => {
+    setConfirming(false);
     if (picked !== null) onVoid(picked.reason, picked.label);
   }, [onVoid, picked]);
   return (
@@ -44,9 +56,14 @@ export function VoidPicker({ onVoid }: { onVoid: (reason: string, label: string)
           </Button>
         ))}
       </div>
-      <Button variant="destructive" disabled={picked === null} onClick={handleConfirm}>
+      <Button variant="destructive" disabled={picked === null} onClick={handleAsk}>
         Void it
       </Button>
+      <VoidConfirm
+        reason={confirming && picked !== null ? picked.label : null}
+        onConfirm={handleConfirm}
+        onCancel={handleCancel}
+      />
     </div>
   );
 }

@@ -468,3 +468,32 @@ The owner's rule after real use: nothing in the web app may look like the operat
 - **Radix Select is gone** (`components/ui/select.tsx` deleted): one Select, one look, the same sheet on phones.
 
 **Code owned by other streams.** The Shortcut guide's device steps (`components/shortcut/*`) used `NativeSelect`. Rather than edit their files, `NativeSelect` keeps its props over Select and calls `onChange` with an event whose `currentTarget.value` and `target.value` carry the choice, which is all those callers read. New code uses Select directly; the adapter can go once those files move over.
+
+## D-055 Buttons he can trust: say the outcome, confirm what cannot be undone, show every state
+
+The owner's rules after real use, applied to every action. `docs/ACTIONS.md` is the audit: each action, its label, whether it can be undone, its safeguard, and who owns the fix.
+
+**The primitives** (`components/nett/`, `lib/feedback/`):
+
+- **ConfirmSheet** is the one confirmation: a bottom sheet on phones and a centred dialog from 768 px, both `[alertdialog]` named by the question and described by the consequence.
+  - The confirm button says the outcome ("Revoke Synthetic Phone", "Void this transaction"), never "Confirm".
+  - `tone="destructive"` styles it destructive. `typedPhrase` asks for a phrase first (case and spacing forgiven, since phone keyboards capitalise; the words must match).
+  - Focus starts on the phrase field, else on Cancel, never on the action, so a stray Enter cannot confirm. Focus goes back to the control that opened it (`useSheetFocus`, shared with `ResponsiveSheet`).
+  - While the action runs, the sheet is busy and cannot be dismissed, so nobody walks away thinking they cancelled something that went through.
+- **ActionButton** with `useActionStatus` shows three states: pressed (the shared press scale), busy (`aria-busy`, a soft pulse, no second tap), then a tick and "Saved" for 2 s. Its accessible name stays the label throughout, so focus and tests never lose it, and the toast announces the outcome.
+- **Toasts** (`lib/feedback/toasts.ts`): any toast with an action (Undo, View) stays 10 s, which meets the owner's "≥ 8 s" with a margin. Sonner also pauses while it is hovered or the page is hidden.
+- **ChevronLink**: navigation in text is the accent colour with a chevron, never plain muted text. Link rows (`ListRow`, Home's account and category rows) show a chevron and a pressed fill.
+
+**What cannot be undone now always confirms:**
+
+- voiding, on a card or in Something else; this replaces the old "tap again" second tap, which a single ambiguous tap could still trigger;
+- revoking a device or token, disconnecting an app, removing a passkey;
+- undoing a rule;
+- removing a cap;
+- sending a statement. The sheet names the file and says an import cannot be taken back, and the e2e `importStatement` helper now confirms it.
+
+**Writes without Undo** rely on a preview until the engine can reverse them: a plain answer, Add payment, Record settlement (ACTIONS.md, "Gaps that need the engine").
+
+**One primary per screen.** On Home, while setup is unfinished, "Continue setup" is the one filled button, so the empty Accounts' "Import a statement" is outline. Onboarding's accounts step still shows two filled buttons while the add-account form is open. Which should lead is the owner's call, asked in the run report.
+
+**Labels.** Every label this run changed is marked _proposed: owner to confirm_ in ACTIONS.md. A connected app now says "Disconnect <name>" on its row, in its sheet and in its toast; before, it read "Disconnect" but was named "Revoke <name>".
