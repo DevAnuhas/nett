@@ -7,13 +7,16 @@
  * source URL and date in docs/brand-sources.md.
  * - SVG: optimised with svgo (pinned, scripts/logos/svgo.config.mjs), then refused if svgProblems finds
  *   anything that can run, load or embed, or if it cannot scale.
- * - PNG / JPEG / WebP: converted to a PNG whose longest side is 80 px (2x the 40 px tile) with sips.
+ * - PNG / JPEG / WebP: converted to a PNG whose longest side is 80 px (2x the 40 px tile) with sips,
+ *   which keeps the source's metadata (EXIF, XMP); only the picture chunks are kept, then the file
+ *   is refused if pngProblems finds anything else.
  * Renders only through <img>, never inline.
  */
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { institutionByCode } from '../../packages/core/src/institutions.ts';
+import { pngProblems, stripPngMetadata } from '../../apps/web/src/lib/institutions/png-safety.ts';
 import { svgProblems } from '../../apps/web/src/lib/institutions/svg-safety.ts';
 import { run } from '../shortcut/run.ts';
 
@@ -48,8 +51,14 @@ async function importSvg(code: string, source: string): Promise<string> {
 async function importRaster(code: string, source: string): Promise<string> {
   const kind = rasterKind(new Uint8Array(await readFile(source)));
   if (kind === null) throw new Error(`refused ${source}: not a PNG, JPEG or WebP file`);
+  const work = await mkdtemp(path.join(tmpdir(), 'nett-logo-'));
+  const converted = path.join(work, `${code}.png`);
+  await run('sips', ['-s', 'format', 'png', '-Z', String(RASTER_PX), source, '--out', converted]);
+  const picture = stripPngMetadata(new Uint8Array(await readFile(converted)));
+  const problems = pngProblems(picture);
+  if (problems.length > 0) throw new Error(`refused ${source}: ${problems.join('; ')}`);
   const out = path.join(OUT_DIR, `${code}.png`);
-  await run('sips', ['-s', 'format', 'png', '-Z', String(RASTER_PX), source, '--out', out]);
+  await writeFile(out, picture);
   return out;
 }
 
