@@ -1,5 +1,4 @@
 'use client';
-import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useRef, useState, useTransition } from 'react';
 import type { QuestionGroup, ReviewProgress } from '@nett/server/contracts.ts';
 import { answerGroupAction, undoRuleAction } from '@/lib/actions/questions';
@@ -7,6 +6,18 @@ import { showAnswerToast, showProblemToast, showUndoToast } from './answer-feedb
 import { useAnsweredQuestions } from './answered';
 import type { CustomAnswer } from './answers';
 import { groupFeedback, shownProgress } from './groups';
+
+/** The server actions a group answer uses; tests pass their own (components cannot mock modules). */
+export interface GroupActions {
+  answer: typeof answerGroupAction;
+  undo: typeof undoRuleAction;
+}
+
+const SERVER_ACTIONS: GroupActions = { answer: answerGroupAction, undo: undoRuleAction };
+
+function noTransactionToView(): void {
+  // A group answer always saves a rule, so its toast offers Undo, never View.
+}
 
 /** One answer for a whole group: an option of its card, or a place from "Something else". */
 export type GroupChoice = { optionId: string } | { custom: CustomAnswer };
@@ -21,8 +32,11 @@ function without(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
  * split elsewhere) brings the card back with a calm toast; the refreshed queue shows what is left.
  * Progress counts groups answered here until the server's count catches up (shownProgress).
  */
-export function useGroupAnswers(groups: readonly QuestionGroup[], progress: ReviewProgress | null) {
-  const router = useRouter();
+export function useGroupAnswers(
+  groups: readonly QuestionGroup[],
+  progress: ReviewProgress | null,
+  actions: GroupActions = SERVER_ACTIONS,
+) {
   const answered = useAnsweredQuestions();
   const [, startTransition] = useTransition();
   const [answeredHere, setAnsweredHere] = useState<ReadonlySet<string>>(() => new Set());
@@ -54,7 +68,7 @@ export function useGroupAnswers(groups: readonly QuestionGroup[], progress: Revi
   const undo = useCallback(
     (ruleId: string) => {
       startTransition(async () => {
-        const result = await undoRuleAction(ruleId);
+        const result = await actions.undo(ruleId);
         if (!result.ok) {
           showProblemToast(result.error);
           return;
@@ -64,7 +78,7 @@ export function useGroupAnswers(groups: readonly QuestionGroup[], progress: Revi
         showUndoToast(result.data.revertedTransactionIds.length);
       });
     },
-    [reopen],
+    [actions, reopen],
   );
 
   const answer = useCallback(
@@ -72,7 +86,7 @@ export function useGroupAnswers(groups: readonly QuestionGroup[], progress: Revi
       setAnsweredHere((current) => new Set([...current, group.key]));
       answered.hide([group.representativeQuestionId]);
       startTransition(async () => {
-        const result = await answerGroupAction({ groupKey: group.key, ...choice });
+        const result = await actions.answer({ groupKey: group.key, ...choice });
         if (!result.ok) {
           reopen(group);
           showProblemToast(result.error);
@@ -80,12 +94,10 @@ export function useGroupAnswers(groups: readonly QuestionGroup[], progress: Revi
         }
         answered.hide(result.data.resolvedQuestionIds);
         ruleGroups.current.set(result.data.rule.id, group);
-        showAnswerToast(groupFeedback(result.data), undo, (id) => {
-          router.push(`/timeline?t=${id}`);
-        });
+        showAnswerToast(groupFeedback(result.data, group.count), undo, noTransactionToView);
       });
     },
-    [answered, reopen, router, undo],
+    [actions, answered, reopen, undo],
   );
 
   return { groups: shown, progress: shownProgressValue, answer };

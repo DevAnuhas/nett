@@ -3,7 +3,7 @@ import { loadGroupedQueue, loadPickerData } from '@/lib/data/questions';
 import { getViewer } from '@/lib/data/viewer';
 import { focusParam } from '@/lib/questions/focus';
 import { FocusedQueue } from './focused-queue';
-import { GroupList, GROUPS_HEADING_ID } from './group-list';
+import { GroupList } from './group-list';
 import { QuestionStack } from './question-stack';
 
 interface QuestionsPageContentProps {
@@ -27,17 +27,14 @@ export async function QuestionsPageContent({ searchParams }: QuestionsPageConten
   const grouped = groups.length > 0 || progress !== null;
   return (
     <div className="flex flex-col gap-(--nett-section-gap)">
-      {grouped ? (
-        <section aria-labelledby={GROUPS_HEADING_ID} className="flex flex-col gap-3">
-          <GroupList
-            groups={groups}
-            progress={progress}
-            picker={pickerData}
-            today={viewer.today}
-            variant="page"
-          />
-        </section>
-      ) : null}
+      {/* Always rendered: it keeps "Teach nett: N of N" through the refresh after the last group. */}
+      <GroupList
+        groups={groups}
+        progress={progress}
+        picker={pickerData}
+        today={viewer.today}
+        variant="page"
+      />
       {grouped && singles.length === 0 ? null : (
         <section aria-labelledby="singles-title" className="flex flex-col gap-3">
           <h2 id="singles-title" className={grouped ? 'text-lg font-semibold' : 'sr-only'}>

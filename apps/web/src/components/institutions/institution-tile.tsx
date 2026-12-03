@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { logoSrc } from '@/lib/institutions/files';
 import { monogram } from '@/lib/institutions/filter';
 import type { InstitutionOption } from '@/lib/institutions/filter';
 import { cn } from '@/lib/utils';
@@ -28,7 +29,7 @@ export function InstitutionTile({ institution, className }: InstitutionTileProps
   return (
     <span aria-hidden="true" className={cn(tile, 'bg-logo-plate p-1', className)}>
       <Image
-        src={`/institutions/${institution.logo}`}
+        src={logoSrc(institution.logo)}
         alt=""
         width={30}
         height={30}
