@@ -2,8 +2,12 @@
  * A small interpreter for the actions the nett Shortcut uses, so tests can run the generated
  * workflow on a text and see whether it sends it. Match Text and Replace Text use JavaScript
  * RegExps here (the patterns are written in the subset ICU reads alike; scripts/shortcut/check-icu.ts
- * runs the same decision in ICU). The input is a plain text: it has no Content or Sender property,
- * like a test run or a shared text.
+ * runs the same decision in ICU).
+ *
+ * The input is either a plain text, with no Content or Sender property (a test run, a shared text,
+ * `shortcuts run --input-path`), or a Message, which the shortcut's Message trigger hands it on an
+ * iPhone: its Content and Sender properties are the text and the sender. The trigger itself is a
+ * header beside the actions (WFWorkflowTriggers), not a step, so it never runs here.
  */
 import { shortcutRegExp } from '@nett/core/parsers/shortcut.ts';
 
@@ -25,10 +29,23 @@ function list(value: unknown): unknown[] {
   return value.map((item: unknown) => item);
 }
 
+/** What a run starts from: a plain text, or a Message (from the shortcut's Message trigger). */
+export type ShortcutInput = string | { message: string; sender: string };
+
 interface State {
-  input: string;
+  input: ShortcutInput;
   vars: Map<string, string>;
   outputs: Map<string, string[]>;
+}
+
+/** The Shortcut Input, or one of its properties (a plain text has none). */
+function shortcutInputValue(input: ShortcutInput, aggrandizements: unknown): string[] {
+  if (aggrandizements === undefined) return [typeof input === 'string' ? input : input.message];
+  const property = obj(list(aggrandizements)[0]).PropertyName;
+  if (typeof input === 'string') return [];
+  if (property === 'Content') return [input.message];
+  if (property === 'Sender') return [input.sender];
+  throw new Error(`unknown Message property ${String(property)}`);
 }
 
 /** The value of one attachment: a named variable, an action output, the input or the date. */
@@ -36,7 +53,7 @@ function attachmentValue(state: State, a: Obj): string[] {
   if (a.Type === 'Variable') return [state.vars.get(String(a.VariableName)) ?? ''];
   if (a.Type === 'ActionOutput') return state.outputs.get(String(a.OutputUUID)) ?? [];
   if (a.Type === 'CurrentDate') return ['2026-12-03T17:00:00+05:30'];
-  if (a.Type === 'ExtensionInput') return Array.isArray(a.Aggrandizements) ? [] : [state.input];
+  if (a.Type === 'ExtensionInput') return shortcutInputValue(state.input, a.Aggrandizements);
   throw new Error(`unknown attachment ${String(a.Type)}`);
 }
 
@@ -87,8 +104,8 @@ function dictionary(state: State, param: unknown): Record<string, string> {
   );
 }
 
-/** Runs the workflow on a plain-text input. */
-export function runWorkflow(workflow: Obj, input: string): RunResult {
+/** Runs the workflow's actions on a plain text or a Message. */
+export function runWorkflow(workflow: Obj, input: ShortcutInput): RunResult {
   const actions = list(workflow.WFWorkflowActions).map((a) => obj(a));
   const state: State = { input, vars: new Map(), outputs: new Map() };
   let i = 0;

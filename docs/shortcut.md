@@ -1,9 +1,10 @@
 # The "nett" iPhone Shortcut
 
-nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The user adds it once from Settings or onboarding ("Add the nett Shortcut"), pastes a device token when Shortcuts asks, and makes one Message automation whose only action is **Run Shortcut → nett**.
+nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The user adds it once from Settings or onboarding ("Add the nett Shortcut"), pastes a device token when Shortcuts asks, and turns on the Message trigger it carries (iOS 27, "Turn it on"). On iOS 26 they make one Message automation whose only action is **Run Shortcut → nett** instead.
 
 ## What it does
 
+0. **Trigger** (iOS 27): "When I receive a message where Message contains" a single space. Practically every text runs the shortcut and becomes its input; the steps below decide what is sent. See [The trigger](#the-trigger-ios-27).
 1. **Text** = the Shortcut Input's **Content** when it has one (a Message), otherwise the input as text (**Get Text from Input**: a test run or a shared text).
 2. **Sender** = the input's **Sender** when it has one, otherwise empty.
 3. **Replace Text** twice (regular expressions):
@@ -27,6 +28,47 @@ The server repeats every check: it drops OTPs before storage (`isOtp`). It store
 ## The import question
 
 The token's Text action is wired to an **Import Question**, "Paste your nett device token". Shortcuts asks it once, when the shortcut is added, and writes the answer into that Text action; it is not stored anywhere else. To use another token later, add the shortcut again (or edit the Text action). The token can only send SMS: it can never read the ledger.
+
+## The trigger (iOS 27)
+
+iOS 27 has no Automation tab: an automation is a shortcut whose first line is its trigger. Since v4 the nett shortcut carries one.
+
+**Format** (structure only). The trigger is not an action: it is the root key `WFWorkflowTriggers`, beside `WFWorkflowActions`.
+
+```
+WFWorkflowTriggers: [
+  { WFTriggerIdentifier: "WFMessageTrigger",
+    WFTriggerSerializedParameters: {
+      WFMessageConditions: {                      # a content predicate table
+        WFSerializationType: "WFContentPredicateTableTemplate",
+        Value: { WFActionParameterFilterPrefix: 1,
+                 WFContentPredicateBoundedDate: false,
+                 WFActionParameterFilterTemplates: [
+                   { Property: "Message", Operator: 1, Removable: false, Values: { Text: " " } } ] } } },
+    WFTriggerUUID: "<uppercase UUID>" } ]
+```
+
+`Operator: 1` is "contains". `messageTrigger` in `scripts/shortcut/workflow.ts` writes it.
+
+**Where it comes from.** The keys are in macOS 27.2's WorkflowKit. Exported iOS and macOS 27 automation shortcuts use the same three trigger keys (identifier, serialized parameters, UUID) and the `WFMessageConditions` predicate table; one real export shows the row's `Property: Message` and `Operator: 1`. On 4 Dec 2026 the owner imported a candidate (v3's actions with this trigger) on this Mac, and Shortcuts showed its first line as "When I receive a message where Message contains ' '". Not confirmed: a byte-for-byte comparison with an export of a trigger made by hand (none could be saved).
+
+**Signing proves nothing here.** `shortcuts sign` signed every variant tried, including an unknown trigger identifier, a malformed predicate and a `WFWorkflowTriggers` that is not a list. It keeps the header unchanged, so a signed file can carry a trigger, but only Shortcuts' import shows whether one is valid.
+
+**Whether it runs is not in the file.** An imported trigger arrives with **Automation off** and **Confirm Before Run on** (the owner's import). Step 2 of the guide, "Turn it on":
+
+1. Shortcuts → **Library** → **nett**
+2. **Edit**, then the small **›** at the end of "When I receive a message where" (not the ×)
+3. **Automation** on, **Confirm Before Run** off
+4. **ⓘ** → **Privacy** → **Allow Running When Locked** on, so it runs while the phone is locked
+5. back
+
+**One space.** "Message contains" a single space runs the shortcut on any text with a space in it. A one-word text does not run it; no bank alert is one word.
+
+**`shortcuts run` skips the trigger.** It runs the actions on the input it is given (text or a file), so the CLI checks the filter, not the trigger. On an iPhone the trigger hands the shortcut the Message itself, whose **Content** and **Sender** the first two steps read; a test interprets the workflow on the whole corpus both ways (plain text, and a Message from a bank sender or none) and requires the same call.
+
+**iOS 26** has no triggers inside shortcuts. The guide keeps its Message automation (Automation tab → + → Message, one space in Message Contains → Run Immediately → Next → nett) under a collapsed "On iOS 26?". Telling the version from the user agent is not reliable: Safari has frozen the iOS version in it at 18.x since iOS 26 (D-047).
+
+**The first request asks once.** A newly added shortcut asks "Allow … to connect to …?" before its first request; on a Mac, `shortcuts run` waits for that answer. The guide's check step asks for **Send a test** once by hand and **Always Allow**, so the first real alert does not wait on it.
 
 ## Where the patterns come from
 
@@ -72,7 +114,7 @@ The generator refuses an `http:` ingest URL for the shipped file; only a local `
 - it diffs the payload's `Shortcut.wflow` against `shortcut/nett.unsigned.shortcut`; only `WFWorkflowClientVersion` may differ (signing rewrites it)
 - it checks that the chain ends at Apple Root CA - G3, and that the leaf's expiry is the manifest's
 
-The current file's signing certificate expires on 22 Dec 2027. It is issued through Apple System Integration CA 4 and Apple Root CA - G3. Every `shortcuts sign` fetches a fresh leaf, so the date moves with each re-sign; the manifest records it (`signingCertificate`). A test fails 90 days before it, so rebuild and re-sign before then. Phones that already added the shortcut keep it; only adding it from the site needs a valid signature.
+The current file's signing certificate expires on 16 Dec 2027. It is issued through Apple System Integration CA 4 and Apple Root CA - G3. Every `shortcuts sign` fetches a fresh leaf, so the date moves with each re-sign; the manifest records it (`signingCertificate`). A test fails 90 days before it, so rebuild and re-sign before then. Phones that already added the shortcut keep it; only adding it from the site needs a valid signature.
 
 **Local verification builds** never touch the repo: `--out <dir>` writes `<dir>/nett.unsigned.shortcut` and `<dir>/nett.shortcut` only. Example: `--url http://127.0.0.1:54321/functions/v1/ingest --version 1 --out /tmp/nett-local`.
 
@@ -110,10 +152,28 @@ Checked on macOS 27.2 (3 Dec 2026) with local builds (`--out`, ingest URL `http:
 - **Test alert.** `shortcuts run` with the test alert, and the `shortcuts://run-shortcut?name=nett&input=text&text=…` link itself, both answered `202 test`. The device was marked heard, `ingest.test` was audited, and nothing was stored.
 - **ICU.** `scripts/shortcut/check-icu.ts` found ICU and JavaScript identical on every pattern and text.
 
+**v4 (4 Dec 2026), the trigger.** A candidate, v3's exact actions with the Message trigger as its first line and a local ingest URL, was imported on the Mac. Shortcuts showed "When I receive a message where Message contains ' '", with Automation off and Confirm Before Run on. The shipped v4 file differs from that candidate only in its ingest URL and the version in its comment (same trigger, same actions).
+
+Run by identifier (`shortcuts run <id> --input-path`, 15 s each) without the network: the new import had not yet been allowed to connect, so a text the filter passes waits at Get Contents of URL for that one-time question, and a text it stops ends at once.
+
+| Sample                                                              | Result                             |
+| ------------------------------------------------------------------- | ---------------------------------- |
+| ComBank purchase                                                    | reached the request (waited, 15 s) |
+| Sampath debit with its "Do not Share OTP" footer                    | reached the request (waited, 15 s) |
+| `NETT-TEST`                                                         | reached the request (waited, 15 s) |
+| `000000 is the OTP for LKR 5,000.00 txn from your card ending 1234` | stopped (0.6 s)                    |
+| `OTP for your purchase … card ending 1234 : 000000`                 | stopped (0.4 s)                    |
+| the same kind of OTP with a zero-width space inside "OTP"           | stopped (0.3 s)                    |
+| a personal message                                                  | stopped (0.4 s)                    |
+| `I took 5000 from your card ending 1234 lol`                        | stopped (0.4 s)                    |
+
+So with the trigger first, the input still reaches the filter and the filter makes v3's calls. The ingest end of v4 was not re-run (it needs that one Allow click); v3 passed it end to end above, and v4's actions are v3's.
+
 Not provable without an iPhone:
 
-- **The Message automation's input.** Whether the Message's properties are called `Content` and `Sender`, whether they are filled, and what `Sender` holds (the bank id, a contact name or a number). Routing by content (D-048) covers a missing or unexpected sender.
-- **Run Immediately.** Whether the automation runs without asking, and whether iOS asks once before the shortcut first connects to the ingest URL.
+- **The trigger's input.** Whether the trigger hands the shortcut a Message whose `Content` and `Sender` are filled, and what `Sender` holds (the bank id, a contact name or a number). If `Content` is empty, the shortcut falls back to the input as text; routing by content (D-048) covers a missing or unexpected sender.
+- **Turning it on.** Whether, with Automation on, Confirm Before Run off and Allow Running When Locked on, the trigger runs on every text without asking, locked or not, and whether the first automated run waits on the one-time connect question when Send a test was skipped.
+- **iOS 26 and the trigger header.** Whether iOS 26 imports a file carrying `WFWorkflowTriggers` (it has no triggers inside shortcuts, so it should ignore the key).
 - **Import from the site.** Whether Safari on iOS hands the downloaded `nett.shortcut` (`application/octet-stream`, attachment) to Shortcuts, and how the import question looks there.
 - **Clipboard.** Whether iOS Safari keeps the tap for `navigator.clipboard.write` with a `ClipboardItem` holding a promise. Tested in Chromium only, including the fallback when the write is refused.
 - **"Send a test".** The `shortcuts://` link opened from Safari on an iPhone.
