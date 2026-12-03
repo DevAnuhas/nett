@@ -35,13 +35,30 @@ export async function deleteUser(user: E2eUser): Promise<void> {
   await admin(`/users/${user.id}`, { method: 'DELETE' });
 }
 
-/** A real one-time sign-in token (what the magic-link email would carry), minted without sending email. */
-export async function magicLinkTokenHash(user: E2eUser): Promise<string> {
+/**
+ * Mints a real sign-in for the user without sending any email (no mailer quota used, no inbox
+ * needed): what the sign-in email would carry. Each call replaces the user's previous token.
+ */
+async function generateMagicLink(user: E2eUser): Promise<unknown> {
   const body = await admin('/generate_link', {
     method: 'POST',
     body: JSON.stringify({ type: 'magiclink', email: user.email }),
   });
-  const hashed = field(field(body, 'properties') ?? body, 'hashed_token');
+  return field(body, 'properties') ?? body;
+}
+
+/** A real one-time sign-in token (the email's link), for /auth/confirm. */
+export async function magicLinkTokenHash(user: E2eUser): Promise<string> {
+  const hashed = field(await generateMagicLink(user), 'hashed_token');
   if (typeof hashed !== 'string') throw new TypeError('generate_link returned no hashed_token');
   return hashed;
+}
+
+/** The 6-digit code the sign-in email would show (verifies with verifyOtp type 'email'). */
+export async function emailCode(user: E2eUser): Promise<string> {
+  const code = field(await generateMagicLink(user), 'email_otp');
+  if (typeof code !== 'string' || !/^\d{6}$/u.test(code)) {
+    throw new TypeError('generate_link returned no 6-digit email_otp');
+  }
+  return code;
 }

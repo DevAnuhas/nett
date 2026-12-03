@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>Your nett code</title>
+  </head>
+  <!--
+    First sign-in, which also confirms the address (Supabase "Confirm signup" template). Inline
+    styles only, and no text or background colours: every mail client, light or dark, keeps its own
+    readable pair. Variables: .Token (the 6-digit code) and .ConfirmationURL (the one-tap link).
+  -->
+  <body style="margin: 0; padding: 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse">
+      <tr>
+        <td align="center" style="padding: 32px 16px">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            style="
+              max-width: 440px;
+              border-collapse: collapse;
+              font-family:
+                -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+              font-size: 16px;
+              line-height: 1.5;
+            "
+          >
+            <tr>
+              <td style="padding: 0 0 28px 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em">
+                nett
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 0 0 6px 0; font-size: 19px; font-weight: 600">Welcome to nett</td>
+            </tr>
+            <tr>
+              <td style="padding: 0 0 20px 0">
+                Type this code into nett to finish signing in for the first time.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 0 0 20px 0">
+                <span
+                  style="
+                    display: inline-block;
+                    padding: 12px 18px;
+                    border: 1px solid #8c8c86;
+                    border-radius: 10px;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
+                    font-size: 34px;
+                    font-weight: 600;
+                    letter-spacing: 0.28em;
+                  "
+                  >{{ .Token }}</span
+                >
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 0 0 20px 0">It expires in 15 minutes and works once.</td>
+            </tr>
+            <tr>
+              <td style="padding: 0 0 24px 0; font-size: 14px">
+                Or, on the device you are signing in on,
+                <a href="{{ .ConfirmationURL }}" style="text-decoration: underline">open this sign-in link</a
+                >.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 16px 0 0 0; border-top: 1px solid #8c8c86; font-size: 13px">
+                Did not ask for this? Ignore this email. No account is made without the code.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

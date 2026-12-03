@@ -286,6 +286,18 @@ Rows come from one pure function, `activityRow`:
 
 The label test renders every emitted action with every actor (nett's own actor labels are scraped from the source) and every outcome. It fails on any action id, snake_case word, `cron.`/`web.`/`mcp.`/`ingest.` name, UUID or actor-type code. Cost: J10 asserted the raw `mcp.get_balances` / `mcp.resolve_question` text in the log. It must now assert the labels ("Agent read your balances", "Agent answered a question") or `[data-action="mcp.get_balances"]`.
 
+## D-046 Sign in with a 6-digit email code; say which limit and when
+
+The owner could not sign in on his iPhone. A magic link opens Safari, so the installed app stayed signed out. And the screen said "Too many sign-in emails. Wait a minute" when the real limit was project-wide and hourly.
+
+- **The code is the primary sign-in.** One email carries the 6-digit code, big, and the one-tap link underneath. The code is verified in a server action, so the session cookies land in whichever app or browser asked. "I have a code" takes a code requested on another device. Codes are 6 digits and live 15 minutes (`mailer_otp_length`, `mailer_otp_exp`).
+- **Templates and settings are reproducible.** `supabase/config.jsonc` and `supabase/templates/` drive local Supabase. `scripts/auth/push-email-config.ts` sends the same six values to the hosted project: dry run by default, only those keys. The orchestrator runs it against production.
+- **Two limits, two messages.** Supabase answers both with `429 over_email_send_rate_limit`. The message tells them apart: "you can only request this after N seconds" for the same address, "email rate limit exceeded" for the hourly limit. The first is counted down in real seconds. For the second, nett logs when it asked for each email (`nett.auth_email_sends`: no address, no user), and says "try again after <oldest send in the last hour + 1 hour>". That is never earlier than the truth for a sliding window or a token bucket. With nothing logged (another sender used the quota) it says "within the hour". The browser formats the time in its own zone.
+- **Wrong and expired codes look the same to Supabase** (`403 otp_expired`). The screen uses what it knows: a code it sent over 15 minutes ago has expired; otherwise the code is wrong; a code from elsewhere may be either.
+- **Passkeys are already discoverable.** `registerPasskey` passes GoTrue's options through, and GoTrue asks for `residentKey: required` (checked in GoTrue v2.199.0's source and on a running server; a Chromium virtual authenticator stores a resident credential). After a code or link sign-in, the shell offers a passkey once. It is not shown in the demo, without a platform authenticator, or after a passkey sign-in, and "Not now" holds for 30 days on the device.
+- **Custom SMTP is prepared, not switched on** (`docs/email.md`: Resend, what the owner must provide, `--smtp`, how to roll back).
+- **The journeys never send email.** They mint the code with the Admin API (`email_otp` from `generate_link`).
+
 ## D-047 The iPhone Shortcut ships prebuilt and filters on content
 
 The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett**.
