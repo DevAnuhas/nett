@@ -1,14 +1,11 @@
 'use client';
-import { KeyRound, Mail } from 'lucide-react';
-import { useActionState, useCallback, useState, useTransition } from 'react';
+import { useActionState, useCallback, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { sendMagicLinkAction } from '@/lib/actions/auth';
-import type { MagicLinkState } from '@/lib/actions/auth';
-import { usePasskeySignIn } from '@/lib/auth/use-passkey';
-import { LinkSent } from './link-sent';
+import { sendSignInCodeAction } from '@/lib/actions/auth';
+import type { CodeRequestState } from '@/lib/actions/auth';
+import { useNow } from '@/lib/auth/use-now';
+import { CodeStep } from './code-step';
+import { EmailStep } from './email-step';
 
 interface SignInFormProps {
   next: string;
@@ -16,28 +13,64 @@ interface SignInFormProps {
   notice: string | null;
 }
 
-const INITIAL: MagicLinkState = { status: 'idle', email: '', message: null };
+const INITIAL: CodeRequestState = { status: 'idle', email: '' };
 
+type Step = { name: 'email' } | { name: 'code'; entry: 'sent' | 'have-code' };
+
+/**
+ * Sign in with a 6-digit code from email (inside the installed app: no hop through Safari), or a
+ * passkey. Step 1 asks for the email; step 2 takes the code, with "I have a code" for a code asked
+ * for on another device.
+ */
 export function SignInForm({ next, notice }: SignInFormProps) {
-  const [state, sendLink, sending] = useActionState(sendMagicLinkAction, INITIAL);
-  const [editing, setEditing] = useState(false);
-  const passkey = usePasskeySignIn(next);
-  const [, startTransition] = useTransition();
+  const [step, setStep] = useState<Step>({ name: 'email' });
+  const [email, setEmail] = useState('');
+  const [sentAt, setSentAt] = useState<string | null>(null);
+  /** Which step asked for the latest send, so each shows only its own result. */
+  const [sendFrom, setSendFrom] = useState<Step['name']>('email');
+  const now = useNow();
 
-  const handleDifferentEmail = useCallback(() => {
-    setEditing(true);
+  const sendAndAdvance = useCallback(async (previous: CodeRequestState, formData: FormData) => {
+    const result = await sendSignInCodeAction(previous, formData);
+    if (result.status === 'sent') {
+      setSentAt(result.sentAt);
+      setStep({ name: 'code', entry: 'sent' });
+    }
+    return result;
   }, []);
-  const handleSubmit = useCallback(() => {
-    setEditing(false);
-  }, []);
-  const handlePasskey = useCallback(() => {
-    startTransition(async () => {
-      await passkey.signIn();
-    });
-  }, [passkey]);
+  const [send, sendAction, sending] = useActionState(sendAndAdvance, INITIAL);
 
-  if (state.status === 'sent' && !editing) {
-    return <LinkSent email={state.email} onDifferentEmail={handleDifferentEmail} />;
+  const sendFromEmail = useCallback(() => {
+    setSendFrom('email');
+  }, []);
+  const sendFromCode = useCallback(() => {
+    setSendFrom('code');
+  }, []);
+  const haveCode = useCallback(() => {
+    setStep({ name: 'code', entry: 'have-code' });
+  }, []);
+  const differentEmail = useCallback(() => {
+    setStep({ name: 'email' });
+    setSendFrom('code');
+  }, []);
+
+  if (step.name === 'code') {
+    return (
+      <CodeStep
+        next={next}
+        entry={step.entry}
+        email={email}
+        onEmailChange={setEmail}
+        sentAt={step.entry === 'sent' ? sentAt : null}
+        send={send}
+        sendAction={sendAction}
+        sending={sending}
+        showSendResult={sendFrom === 'code'}
+        onSend={sendFromCode}
+        onDifferentEmail={differentEmail}
+        now={now}
+      />
+    );
   }
 
   return (
@@ -47,54 +80,18 @@ export function SignInForm({ next, notice }: SignInFormProps) {
           <AlertDescription className="text-attention">{notice}</AlertDescription>
         </Alert>
       )}
-      <form action={sendLink} onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <input type="hidden" name="next" value={next} />
-        <Field data-invalid={state.status === 'error'}>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="username webauthn"
-            placeholder="you@example.com"
-            defaultValue={state.email}
-            required
-            aria-invalid={state.status === 'error'}
-          />
-          {state.status === 'error' ? <FieldError>{state.message}</FieldError> : null}
-        </Field>
-        <Button type="submit" size="lg" disabled={sending} aria-busy={sending}>
-          <Mail aria-hidden="true" />
-          {sending ? 'Sending the link' : 'Email me a sign-in link'}
-        </Button>
-      </form>
-      <div className="flex items-center gap-3 text-sm text-subtle" aria-hidden="true">
-        <span className="h-px flex-1 bg-border" />
-        or
-        <span className="h-px flex-1 bg-border" />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Button
-          variant="outline"
-          size="lg"
-          onClick={handlePasskey}
-          disabled={passkey.pending}
-          aria-busy={passkey.pending}
-        >
-          <KeyRound aria-hidden="true" />
-          {passkey.pending ? 'Waiting for your passkey' : 'Sign in with a passkey'}
-        </Button>
-        {passkey.error === null ? (
-          <p className="text-sm text-subtle">
-            Works once you have added a passkey after your first email sign-in.
-          </p>
-        ) : (
-          <p role="alert" className="text-sm font-medium text-attention">
-            {passkey.error}
-          </p>
-        )}
-      </div>
+      <EmailStep
+        next={next}
+        email={email}
+        onEmailChange={setEmail}
+        send={send}
+        sendAction={sendAction}
+        sending={sending}
+        showSendResult={sendFrom === 'email'}
+        onSend={sendFromEmail}
+        onHaveCode={haveCode}
+        now={now}
+      />
     </div>
   );
 }
