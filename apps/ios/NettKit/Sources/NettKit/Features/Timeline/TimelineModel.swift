@@ -18,16 +18,22 @@ public final class TimelineModel {
     case failed(String)
   }
 
-  /// What the rows are narrowed to. `kind` has no control on the web (contract only).
-  public struct Filters: Equatable, Sendable {
+  /// What the rows are narrowed to. `kind` has no control on the web (contract only); `personId`
+  /// comes only from a scope (Person "See all").
+  public struct Filters: Hashable, Sendable {
     public var accountId: String?
     public var categoryId: String?
+    public var personId: String?
     public var state: TxnState?
     public var kind: TxnKind?
 
-    public init(accountId: String? = nil, categoryId: String? = nil, state: TxnState? = nil, kind: TxnKind? = nil) {
+    public init(
+      accountId: String? = nil, categoryId: String? = nil, personId: String? = nil, state: TxnState? = nil,
+      kind: TxnKind? = nil
+    ) {
       self.accountId = accountId
       self.categoryId = categoryId
+      self.personId = personId
       self.state = state
       self.kind = kind
     }
@@ -87,17 +93,56 @@ public final class TimelineModel {
   private var generation = 0
   private var appliedSearch: String?
 
+  /// The place the timeline was opened for, if any (its name labels the chip).
+  public let scope: TimelineScope?
+
   public init(
     api: any NettAPI,
+    scope: TimelineScope? = nil,
     now: @escaping @Sendable () -> Date = { Date() },
     debounce: Duration = .milliseconds(250),
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) {
     self.api = api
+    self.scope = scope
     self.now = now
     self.debounce = debounce
     self.sleep = sleep
     timeZone = .current  // until the profile says the owner's
+    filters = scope?.filters ?? Filters()
+  }
+
+  /// The active filters as chips above the rows, each clearable (`clear(_:)`).
+  public var chips: [TimelineFilterChip] {
+    var chips: [TimelineFilterChip] = []
+    if let id = filters.accountId {
+      chips.append(.init(field: .account, label: "Account: \(name(of: id, in: accountOptions, scoped: .account))"))
+    }
+    if let id = filters.personId {
+      chips.append(.init(field: .person, label: "Person: \(name(of: id, in: [], scoped: .person))"))
+    }
+    if let id = filters.categoryId {
+      chips.append(.init(field: .category, label: "Category: \(name(of: id, in: categoryOptions, scoped: .category))"))
+    }
+    if let state = filters.state { chips.append(.init(field: .state, label: "State: \(TransactionText.stateName(state))")) }
+    if let kind = filters.kind { chips.append(.init(field: .kind, label: "Kind: \(TransactionText.kindName(kind))")) }
+    return chips
+  }
+
+  /// Removes one filter (its chip's clear button).
+  public func clear(_ field: TimelineFilterChip.Field) {
+    switch field {
+    case .account: filters.accountId = nil
+    case .person: filters.personId = nil
+    case .category: filters.categoryId = nil
+    case .state: filters.state = nil
+    case .kind: filters.kind = nil
+    }
+  }
+
+  private func name(of id: String, in options: [NamedRef], scoped kind: TimelineScope.Kind) -> String {
+    if let scope, scope.kind == kind, scope.id == id { return scope.name }
+    return options.first { $0.id == id }?.name ?? "chosen"
   }
 
   public var today: LocalDate { LocalDate(containing: now(), in: timeZone) }
@@ -163,7 +208,8 @@ public final class TimelineModel {
 
   func query(cursor: String?) -> TransactionFilter {
     TransactionFilter(
-      accountId: filters.accountId, categoryId: filters.categoryId, state: filters.state.map { [$0] },
+      accountId: filters.accountId, categoryId: filters.categoryId, personId: filters.personId,
+      state: filters.state.map { [$0] },
       kind: filters.kind.map { [$0] }, search: appliedSearch, limit: Self.pageSize, cursor: cursor)
   }
 

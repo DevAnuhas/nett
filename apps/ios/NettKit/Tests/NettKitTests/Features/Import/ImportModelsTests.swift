@@ -204,3 +204,19 @@ struct ImportModelsTests {
     #expect(ImportHandoff.deepLink(importId: "i-123", scheme: "nett")?.absoluteString == "nett://open/import/i-123")
   }
 }
+
+@Suite("Import: from an account's screen")
+@MainActor
+struct ImportPreselectTests {
+  @Test("the account is chosen already; a place that takes no statements is not")
+  func preselect() async {
+    let api = MockNettAPI()
+    let model = StatementImportModel(api: api, accountId: SampleData.Ids.comBank, now: { SampleData.now })
+    #expect(model.accountHintId == SampleData.Ids.comBank)
+    await model.loadOptions()
+    #expect(model.accountHintId == SampleData.Ids.comBank)
+    let cash = StatementImportModel(api: api, accountId: SampleData.Ids.cash, now: { SampleData.now })
+    await cash.loadOptions()
+    #expect(cash.accountHintId == nil)
+  }
+}

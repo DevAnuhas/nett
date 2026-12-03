@@ -238,4 +238,48 @@ struct TimelineModelTests {
     #expect(sections.map(\.heading) == ["Today", "Yesterday", "bad"])
     #expect(sections[0].rows.map(\.id) == ["1", "3"])
   }
+
+  // MARK: Opened for a place
+
+  @Test("opened for an account, person or category: only its rows, with a chip naming it")
+  func scoped() async throws {
+    let api = MockNettAPI()
+    for scope in [
+      TimelineScope(.account, id: SampleData.Ids.cash, name: "Cash"),
+      TimelineScope(.person, id: SampleData.Ids.ama, name: "Ama"),
+      TimelineScope(.category, id: SampleData.Ids.groceries, name: "Groceries"),
+    ] {
+      let model = TimelineModel(api: api, scope: scope, now: { SampleData.now }, debounce: .zero, sleep: { _ in })
+      #expect(model.filters == scope.filters)
+      #expect(model.chips.map(\.label) == [
+        scope.kind == .account ? "Account: Cash" : scope.kind == .person ? "Person: Ama" : "Category: Groceries",
+      ])
+      await model.load()
+      let ids = Set(rows(model).map(\.id))
+      #expect(!ids.isEmpty, "\(scope.kind) has rows in the sample")
+      let expected = try await api.transactions(TransactionFilter(
+        accountId: scope.kind == .account ? scope.id : nil, categoryId: scope.kind == .category ? scope.id : nil,
+        personId: scope.kind == .person ? scope.id : nil, limit: TimelineModel.pageSize))
+      #expect(ids == Set(expected.items.map(\.id)))
+    }
+  }
+
+  @Test("clearing the chip shows every row again; other filters make their own chips")
+  func clearChip() async throws {
+    let api = MockNettAPI()
+    let model = TimelineModel(
+      api: api, scope: TimelineScope(.person, id: SampleData.Ids.ama, name: "Ama"), now: { SampleData.now },
+      debounce: .zero, sleep: { _ in })
+    await model.load()
+    let scopedCount = rows(model).count
+    model.clear(.person)
+    await model.pendingReload?.value
+    #expect(model.chips.isEmpty && !model.isFiltered)
+    #expect(rows(model).count > scopedCount)
+    model.filters.state = .estimated
+    model.filters.categoryId = SampleData.Ids.groceries
+    #expect(model.chips.map(\.field) == [.category, .state])
+    #expect(model.chips.first?.label == "Category: Groceries", "named from the filter options")
+    #expect(model.chips.first?.accessibilityLabel == "Filtered by Category: Groceries")
+  }
 }

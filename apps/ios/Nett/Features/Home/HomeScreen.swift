@@ -299,7 +299,8 @@ private struct HomeList: View {
       }
       ForEach(cycle.rows) { row in
         Button {
-          router.open(.spending)
+          // A category row opens its payments; anything else (none here today) the Spending screen.
+          router.open(.timelineFiltered(TimelineScope(.category, id: row.id, name: row.label)))
         } label: {
           HomeLinkLabel { CycleRowView(row: row) }
         }

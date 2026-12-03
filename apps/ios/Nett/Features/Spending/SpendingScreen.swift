@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Spending (web `/spending`): the current cycle by default, This month or two dates from a menu,
 /// grouped by category, merchant, project or day, every group largest first with its cap, and
-/// projects kept apart. Rows don't drill down: the web's don't, and Timeline has no filter route.
+/// projects kept apart. A category row opens the Timeline filtered to that category (a chip says so).
 struct SpendingScreen: View {
   @Environment(AppServices.self) private var services
 
@@ -16,6 +16,7 @@ struct SpendingScreen: View {
 
 private struct SpendingContent: View {
   @State private var model: SpendingModel
+  @Environment(Router.self) private var router
   @State private var period: SpendingPeriod = .cycle
   @State private var groupBy: SpendingGroupBy = .category
   @State private var choosingDates = false
@@ -61,7 +62,18 @@ private struct SpendingContent: View {
           }
         } else {
           Section {
-            ForEach(model.rows) { SpendingRowView(row: $0) }
+            ForEach(model.rows) { row in
+              if model.groupBy == .category {
+                PlacesRowButton {
+                  router.open(.timelineFiltered(TimelineScope(.category, id: row.id, name: row.label)))
+                } label: {
+                  SpendingRowView(row: row)
+                }
+                .accessibilityHint("Shows its payments in Timeline")
+              } else {
+                SpendingRowView(row: row)
+              }
+            }
           }
         }
         if model.showsProjectsApart {

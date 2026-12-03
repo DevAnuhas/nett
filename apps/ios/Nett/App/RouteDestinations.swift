@@ -7,6 +7,7 @@ struct RouteDestination: View {
 
   var body: some View {
     switch route {
+    case .timelineFiltered(let scope): TimelineScreen(scope: scope)
     case .account(let id): AccountDetailScreen(id: id)
     case .accounts: AccountsScreen()
     case .importList: ImportScreen()
@@ -24,7 +25,7 @@ struct RouteDestination: View {
     case .activityLog: ActivityLogScreen()
     case .notifications: NotificationsScreen()
     case .home, .timeline, .questions, .more, .add, .transaction, .addAccount, .cashCount, .importFile,
-      .importFileAt:
+      .importFileFor, .importFileAt:
       // Never pushed: `Router.open` turns tabs into a tab switch and sheets into a sheet. A stray
       // value still shows its place rather than a blank page.
       TabOrSheetRedirect(route: route)
@@ -62,6 +63,8 @@ struct SheetDestination: View {
       CashCountSheet(accountId: accountId).presentationDetents([.large])
     case .importFile:
       ImportFileSheet().presentationDetents([.medium, .large])
+    case .importFileFor(let accountId):
+      ImportFileSheet(accountId: accountId).presentationDetents([.medium, .large])
     case .importFileAt(let url):
       ImportFileSheet(fileURL: url).presentationDetents([.medium, .large])
     default:
