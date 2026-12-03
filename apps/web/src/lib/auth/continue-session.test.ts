@@ -36,6 +36,19 @@ function fakeAuth(good: string, calls: Calls): (jar: SessionCookieJar) => LinkSe
   });
 }
 
+/**
+ * Throws the way supabase-js does on a JWT whose parts are not JSON (rather than returning an
+ * error), after half-writing a cookie. The message quotes the decoded text, so it must go nowhere.
+ */
+function throwingAuth(jar: SessionCookieJar): LinkSessionAuth {
+  return {
+    setSession: async () => {
+      jar.setAll([{ name: 'sb-test-auth-token', value: 'half-written', options: { path: '/' } }]);
+      throw new SyntaxError('JSON Parse error: Unexpected identifier "decoded-token-text"');
+    },
+  };
+}
+
 const FROM_SITE = { origin: SITE };
 
 function post(fields: Record<string, string>, headers: Record<string, string>): NextRequest {
@@ -96,6 +109,18 @@ describe('continueWithLink', () => {
   it('sends tokens Supabase refuses to sign-in as a spent link, setting no cookie', async () => {
     const result = await run(post({ access_token: accessToken('forged'), refresh_token: 'r' }, FROM_SITE));
     expect(result).toStrictEqual({ status: 303, ...SIGNED_OUT, verified: 1 });
+  });
+
+  it('sends tokens Supabase throws on to sign-in as a spent link, never a server error', async () => {
+    const response = await continueWithLink(
+      post({ access_token: accessToken('s-1'), refresh_token: 'r' }, FROM_SITE),
+      throwingAuth,
+    );
+    expect({
+      status: response.status,
+      location: response.headers.get('location'),
+      cookies: response.cookies.getAll().map((c) => c.name),
+    }).toStrictEqual({ status: 303, location: SIGNED_OUT.location, cookies: [] });
   });
 
   it.each(['//evil.example', 'https://evil.example/', String.raw`/\evil.example`, '/auth/continue'])(

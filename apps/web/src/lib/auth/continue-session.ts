@@ -61,6 +61,22 @@ async function formOf(request: NextRequest): Promise<FormData | null> {
   }
 }
 
+/**
+ * Supabase's verdict: the access token, or null. supabase-js throws, rather than returns an error,
+ * on a token whose parts are not JSON, and its message quotes the decoded text: such a token is
+ * refused like any other, never rethrown (a 500, logged with that text).
+ */
+async function verified(
+  auth: LinkSessionAuth,
+  tokens: { accessToken: string; refreshToken: string },
+): Promise<string | null> {
+  try {
+    return await auth.setSession(tokens);
+  } catch {
+    return null;
+  }
+}
+
 export async function continueWithLink(
   request: NextRequest,
   authFor: (jar: SessionCookieJar) => LinkSessionAuth,
@@ -84,7 +100,7 @@ export async function continueWithLink(
       for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
     },
   };
-  const session = await authFor(jar).setSession({ accessToken, refreshToken });
+  const session = await verified(authFor(jar), { accessToken, refreshToken });
   // A refused session may have written nothing or half: a fresh redirect carries no cookie.
   if (session === null) return spent();
   const offer = passkeyOfferCookie(session);
