@@ -10,6 +10,7 @@ All data is invented: merchants, people (Ama Perera, Kamal Silva, Nimal Fernando
 - `two-bank-dec-2026/`: Two banks, December 2026.
 - `broken-row-nov-2026/`: Held import: one running balance off by Rs 50.00.
 - `gap-jan-2027/`: Held import: missing December statement.
+- `history-aug-nov-2026/`: Four months of history in one import.
 - `demo-3-months/`: Demo workspace, September - November 2026.
 
 ## Ledger setup assumed by every expected.json
