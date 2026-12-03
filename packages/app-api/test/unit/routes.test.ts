@@ -26,6 +26,7 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['PATCH', '/v1/transactions/:id', 'app.edit_transaction'],
   ['POST', '/v1/transactions/:id/void', 'app.void_transaction'],
   ['GET', '/v1/questions', null],
+  ['GET', '/v1/questions/:id', null],
   ['POST', '/v1/questions/:id/answer', 'app.resolve_question'],
   ['POST', '/v1/questions/:id/dismiss', 'app.dismiss_question'],
   ['POST', '/v1/question-groups/answer', 'app.resolve_group'],
@@ -134,6 +135,19 @@ describe('matchRoute', () => {
       kind: 'route',
       route: { pattern: '/v1/questions/:id/answer' },
     });
+  });
+
+  it('finds one question by id beside its answer and dismiss routes; it only reads', () => {
+    expect(matchRoute(ROUTES, 'GET', `/v1/questions/${ID}`)).toMatchObject({
+      kind: 'route',
+      route: { pattern: '/v1/questions/:id', kind: 'read' },
+      params: { id: ID },
+    });
+    expect(matchRoute(ROUTES, 'POST', `/v1/questions/${ID}`)).toStrictEqual({
+      kind: 'method_not_allowed',
+      allow: ['GET'],
+    });
+    expect(matchRoute(ROUTES, 'GET', '/v1/questions/not-a-uuid')).toStrictEqual({ kind: 'not_found' });
   });
 
   it('treats a malformed id as not found', () => {

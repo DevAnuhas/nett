@@ -48,7 +48,14 @@ import {
   updateAccountBody,
   voidBody,
 } from './schemas.ts';
-import { accountDetail, homeView, institutionViews, planScreen } from './views.ts';
+import {
+  accountDetail,
+  accountsView,
+  homeView,
+  institutionViews,
+  openQuestion,
+  planScreen,
+} from './views.ts';
 
 /** The `:id` (or `:token`) path parameter; the router guarantees it exists. */
 function param(call: Call, name: 'id' | 'token'): string {
@@ -94,7 +101,8 @@ const READS: Route[] = [
   read({
     pattern: '/v1/accounts',
     parse: noInput,
-    run: async (ctx) => TOOLS.get_balances.run(ctx, {}, toolUseCases),
+    // = MCP get_balances, plus systemRole on categories, income sources and people.
+    run: async (ctx) => accountsView(ctx),
   }),
   read({
     pattern: '/v1/accounts/:id',
@@ -120,6 +128,11 @@ const READS: Route[] = [
     pattern: '/v1/questions',
     parse: (call) => parseWith(questionsQuery, queryObject(call.query, QUESTIONS_QUERY)),
     run: async (ctx, q) => review.getReviewQueue(ctx, { limit: q.limit }),
+  }),
+  read({
+    pattern: '/v1/questions/:id',
+    parse: (call) => param(call, 'id'),
+    run: async (ctx, id) => openQuestion(ctx, id),
   }),
   read({
     pattern: '/v1/rules',

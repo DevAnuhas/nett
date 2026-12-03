@@ -1,0 +1,43 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/transactions",
+    "query": {
+      "projectId": "<project:trip>"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "<transaction:cafe>",
+          "kind": "purchase",
+          "state": "confirmed",
+          "source": "sms",
+          "purchaseDate": "2026-11-26",
+          "postedDate": "2026-11-26",
+          "occurredAt": "2026-12-01T04:30:00.000Z",
+          "description": "SAMPLE CAFE 40000001",
+          "merchant": "SAMPLE CAFE",
+          "account": {
+            "id": "<account:sampath>",
+            "name": "Sampath savings"
+          },
+          "amount": {
+            "minor": -50000,
+            "currency": "LKR",
+            "formatted": "−Rs 500.00"
+          },
+          "counterpartLabel": "Uncategorised",
+          "projectId": "<project:trip>",
+          "confidence": 30,
+          "hasOpenQuestion": true,
+          "original": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

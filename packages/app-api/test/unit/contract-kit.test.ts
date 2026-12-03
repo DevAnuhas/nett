@@ -37,6 +37,32 @@ describe('normalize', () => {
     });
   });
 
+  it('names a known paging cursor where it is the whole string, so the next page can refer to it', () => {
+    const cursor = 'eyJkIjoiMjAyNi0xMS0xNyJ9';
+    expect(
+      normalize(
+        { nextCursor: cursor, other: 'eyJvdGhlciJ9', text: `before ${cursor}` },
+        { 'cursor:transactions': cursor },
+      ),
+    ).toStrictEqual({
+      nextCursor: '<cursor:transactions>',
+      other: 'eyJvdGhlciJ9',
+      text: `before ${cursor}`,
+    });
+  });
+
+  it('names only cursors that way, never other non-id refs (an option id "a" stays "a")', () => {
+    expect(
+      normalize(
+        { bestOptionId: 'a', key: 'm:debit:SAMPLE CAFE' },
+        { 'option:single': 'a', 'group:cafe': 'm:debit:SAMPLE CAFE' },
+      ),
+    ).toStrictEqual({
+      bestOptionId: 'a',
+      key: 'm:debit:SAMPLE CAFE',
+    });
+  });
+
   it('replaces instants, secrets, the test email and signed URLs; keeps dates', () => {
     expect(
       normalize(

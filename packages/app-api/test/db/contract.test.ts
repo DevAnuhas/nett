@@ -15,10 +15,10 @@ import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { loadBytes } from '../../../../scripts/lib/scenarios/load.ts';
 import { normalize, resolve, shapeDiff, shapeOf } from './contract-kit.ts';
 import type { Fixture } from './contract-kit.ts';
-import { steps } from './contract-steps.ts';
+import { OVERSIZED, steps } from './contract-steps.ts';
 import type { Caller, Step } from './contract-steps.ts';
 import { readFixture, readIndex, writeFixture, writeIndex } from './fixture-files.ts';
-import { appApi, tickingClock } from './kit.ts';
+import { appApi, appApiDuringAuthOutage, groupMemberQuestion, tickingClock } from './kit.ts';
 import type { Api, Reply } from './kit.ts';
 import { API_START, seedRichUser } from './seed.ts';
 import type { Seeded } from './seed.ts';
@@ -30,9 +30,10 @@ const RECORDED_HEADERS = ['allow', 'retry-after'] as const;
 
 interface Run {
   owner: Seeded;
-  users: Record<Exclude<Caller, 'none'>, TestUser>;
+  users: Record<Exclude<Caller, 'none' | 'outage'>, TestUser>;
   api: Api;
   burstApi: Api;
+  outageApi: Api;
   refs: Record<string, string>;
 }
 
@@ -56,11 +57,15 @@ function requestOf(step: Step): Fixture['request'] {
 }
 
 async function send(run: Run, step: Step): Promise<Reply> {
-  const refs = { ...run.refs, unknown: crypto.randomUUID() };
+  const refs = { ...run.refs, unknown: crypto.randomUUID(), oversized: OVERSIZED };
   const caller = step.caller ?? 'owner';
-  const opts = { query: step.query, body: step.body === undefined ? undefined : resolve(step.body, refs) };
+  const opts = {
+    query: step.query === undefined ? undefined : resolve(step.query, refs),
+    body: step.body === undefined ? undefined : resolve(step.body, refs),
+  };
   const path = resolve(step.path, refs);
   if (caller === 'none') return run.api.call(null, step.method, path, opts);
+  if (caller === 'outage') return run.outageApi.call(run.users.owner, step.method, path, opts);
   if (caller !== 'burst') return run.api.call(run.users[caller], step.method, path, opts);
   for (let i = 0; i < 20; i += 1) {
     // oxlint-disable-next-line no-await-in-loop -- fill the minute's 20 writes first
@@ -138,12 +143,19 @@ describe('contract fixtures', () => {
     const demo = await createTestUser('app-contract-demo');
     const burst = await createTestUser('app-contract-burst');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+    const api = await appApi({ now: tickingClock(API_START) });
     run = {
       owner,
       users: { owner: owner.user, demo, burst },
-      api: await appApi({ now: tickingClock(API_START) }),
+      api,
       burstApi: await appApi({ now: () => BURST_MINUTE }),
-      refs: { ...owner.refs, user: owner.user.userId },
+      outageApi: await appApiDuringAuthOutage(),
+      refs: {
+        ...owner.refs,
+        user: owner.user.userId,
+        // The queue does not list it; a `?q=` link can (get-question).
+        'question:member': await groupMemberQuestion(api, owner.user, 'SAMPLE SUPERMARKET'),
+      },
     };
   });
 

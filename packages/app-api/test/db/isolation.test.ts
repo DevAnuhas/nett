@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { appApi, errorCode, field, text, tickingClock } from './kit.ts';
+import { appApi, errorCode, field, groupMemberQuestion, text, tickingClock } from './kit.ts';
 import type { Api, CallOptions } from './kit.ts';
 import { API_START, seedRichUser } from './seed.ts';
 import type { Seeded } from './seed.ts';
@@ -43,6 +43,7 @@ describe('one user cannot reach another user’s rows through the app API', () =
       groupKey: text(field(queue, 'groups', 0), 'key'),
       transaction: text(field(transactions, 'items', 0), 'id'),
       import: text(field(imports, 'imports', 0), 'importId'),
+      member: await groupMemberQuestion(api, alice.user, 'SAMPLE SUPERMARKET'),
     };
   });
 
@@ -54,6 +55,8 @@ describe('one user cannot reach another user’s rows through the app API', () =
     ['GET', 'account', (i) => `/v1/accounts/${i['account:combank']}`],
     ['GET', 'transaction', (i) => `/v1/transactions/${i.transaction}`],
     ['GET', 'import', (i) => `/v1/imports/${i.import}`],
+    ['GET', 'question', (i) => `/v1/questions/${i.question}`],
+    ['GET', 'a group member question', (i) => `/v1/questions/${i.member}`],
     [
       'PATCH',
       'edit a transaction',
@@ -83,6 +86,17 @@ describe('one user cannot reach another user’s rows through the app API', () =
   it.each(attempts)('%s: %s is not found', async (method, _what, path, opts) => {
     const reply = await api.call(bob, method, path(ids), opts);
     expect(`${reply.status} ${errorCode(reply)}`).toBe('404 not_found');
+  });
+
+  it('answers B’s lookup of A’s open question exactly as it answers an id nobody has', async () => {
+    const [foreign, unknown] = await Promise.all([
+      api.call(bob, 'GET', `/v1/questions/${ids.question}`),
+      api.call(bob, 'GET', `/v1/questions/${crypto.randomUUID()}`),
+    ]);
+    expect(foreign.status).toBe(404);
+    expect(foreign.body).toStrictEqual(unknown.body);
+    const own = await api.call(alice.user, 'GET', `/v1/questions/${ids.question}`);
+    expect(own.status).toBe(200);
   });
 
   it('refuses B’s writes that name A’s places or people inside a body', async () => {

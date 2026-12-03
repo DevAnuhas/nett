@@ -6,10 +6,12 @@
  * Clocks: by default every request is a minute after the previous one, so a file's own writes never
  * meet the 20-writes-a-minute limit by accident (rate.test.ts freezes the clock on purpose).
  */
+import { supabaseOAuth } from '@nett/mcp/auth.ts';
+import type { AppAuthConfig } from '../../src/auth.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
 import { testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { jwtKit } from '../unit/jwt-kit.ts';
+import { ISSUER, jwtKit } from '../unit/jwt-kit.ts';
 import type { JwtKit } from '../unit/jwt-kit.ts';
 
 export interface Reply {
@@ -74,7 +76,11 @@ export async function readReply(res: Response): Promise<Reply> {
   };
 }
 
-export async function appApi(opts: { now?: () => Date } = {}): Promise<Api> {
+/**
+ * The handler as the Edge Function builds it, with a local key set; `auth` replaces the key set
+ * the handler verifies with (tokens are still signed by the local kit).
+ */
+export async function appApi(opts: { now?: () => Date; auth?: AppAuthConfig } = {}): Promise<Api> {
   const jwt = await jwtKit();
   let last = new Date();
   const source = opts.now ?? tickingClock(new Date());
@@ -82,7 +88,7 @@ export async function appApi(opts: { now?: () => Date } = {}): Promise<Api> {
     last = source();
     return last;
   };
-  const handler = createAppApiHandler({ sql: testSql(), auth: jwt.auth, now });
+  const handler = createAppApiHandler({ sql: testSql(), auth: opts.auth ?? jwt.auth, now });
   const tokens = new Map<string, string>();
   const tokenFor = async (user: TestUser): Promise<string> => {
     const cached = tokens.get(user.userId);
@@ -100,6 +106,17 @@ export async function appApi(opts: { now?: () => Date } = {}): Promise<Api> {
       return readReply(await handler(buildRequest(token, method, path, callOpts)));
     },
   };
+}
+
+/** Supabase Auth's key set during an outage: nothing listens on port 1. */
+const UNREACHABLE_JWKS = 'http://127.0.0.1:1/auth/v1/.well-known/jwks.json';
+
+/**
+ * The handler configured as the Edge Function configures it (`supabaseOAuth`) while Supabase
+ * Auth's key set cannot be reached: an authenticated call is a 500, never a 401 (B-003).
+ */
+export async function appApiDuringAuthOutage(): Promise<Api> {
+  return appApi({ auth: supabaseOAuth(ISSUER, UNREACHABLE_JWKS) });
 }
 
 /** The `error.code` of an error reply ('' when the body is not the envelope). */
@@ -136,6 +153,26 @@ export function text(reply: unknown, ...path: (string | number)[]): string {
 export function items(reply: unknown, ...path: (string | number)[]): unknown[] {
   const value = field(reply, ...path);
   return Array.isArray(value) ? value : [];
+}
+
+/**
+ * An open question of the group labelled `label` that is NOT its representative, found as the app
+ * can: the group's sample transactions, then each one's open `questionId`. The queue never lists
+ * such a member on its own; a `?q=<id>` link can still name it.
+ */
+export async function groupMemberQuestion(api: Api, user: TestUser, label: string): Promise<string> {
+  const queue = await api.call(user, 'GET', '/v1/questions', { query: { limit: '200' } });
+  const group = items(queue, 'groups').find((g) => field(g, 'label') === label);
+  if (group === undefined) throw new Error(`no group ${label}`);
+  const representative = text(group, 'representativeQuestionId');
+  const details = await Promise.all(
+    items(group, 'sample').map(async (txn) => api.call(user, 'GET', `/v1/transactions/${text(txn, 'id')}`)),
+  );
+  const member = details
+    .map((detail) => field(detail, 'questionId'))
+    .find((id): id is string => typeof id === 'string' && id !== representative);
+  if (member === undefined) throw new Error(`group ${label} has no member besides its representative`);
+  return member;
 }
 
 /** The keys of an object value, sorted (none for anything else). */

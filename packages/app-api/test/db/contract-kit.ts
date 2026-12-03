@@ -52,12 +52,22 @@ function stableText(text: string): string {
   return text;
 }
 
+/** Refs named `cursor:*` are opaque paging cursors (base64 of a date, an instant and an id). */
+const CURSOR_REF = 'cursor:';
+
 /**
  * A response body with every id as a placeholder: known refs by name (`<account:combank>`), any
- * other UUID as `<id:N>` in order of first appearance; secrets, signed URLs, the test email and
- * instants replaced by stable values. Dates (YYYY-MM-DD) and amounts are kept.
+ * other UUID as `<id:N>` in order of first appearance; a known paging cursor, where it is the whole
+ * string, by name (`<cursor:transactions>`, so the next page's request can name it); secrets,
+ * signed URLs, the test email and instants replaced by stable values. Dates (YYYY-MM-DD) and
+ * amounts are kept.
  */
 export function normalize(body: unknown, refs: Readonly<Record<string, string>>): unknown {
+  const cursors = new Map(
+    Object.entries(refs)
+      .filter(([name]) => name.startsWith(CURSOR_REF))
+      .map(([name, value]) => [value, `<${name}>`]),
+  );
   const byValue = new Map<string, string>();
   for (const [name, value] of Object.entries(refs)) {
     if (UUID_IN_TEXT.test(value)) byValue.set(value.toLowerCase(), `<${name}>`);
@@ -73,7 +83,9 @@ export function normalize(body: unknown, refs: Readonly<Record<string, string>>)
     return next;
   };
   const walk = (v: unknown): unknown => {
-    if (typeof v === 'string') return stableText(v).replaceAll(UUID_IN_TEXT, (m) => idFor(m));
+    if (typeof v === 'string') {
+      return cursors.get(v) ?? stableText(v).replaceAll(UUID_IN_TEXT, (m) => idFor(m));
+    }
     if (Array.isArray(v)) return v.map((item) => walk(item));
     if (isRecord(v)) return Object.fromEntries(Object.entries(v).map(([k, child]) => [k, walk(child)]));
     return v;

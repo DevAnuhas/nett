@@ -58,34 +58,56 @@ audit action.
 
 ### Home, profile
 
-| Call           | Request                                                                                                                                                    | →             | Audit                |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
-| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                              | `HomeView`    | —                    |
-| `GET /v1/me`   | —                                                                                                                                                          | `ProfileView` | —                    |
-| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6); other keys are 400 | `ProfileView` | `app.update_profile` |
+| Call           | Request                                                                                                                                                                          | →             | Audit                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
+| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                    | `HomeView`    | —                    |
+| `GET /v1/me`   | —                                                                                                                                                                                | `ProfileView` | —                    |
+| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
 
-`HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getReviewQueue({ limit })`,
-the profile, and `cycleSpending` = `getSpending({ groupBy: 'category', from: cycle.startsOn })` up to
-today (or the cycle's last day if it has ended); `null` when Safe to spend has no cycle (provisional).
+`HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getHoldings` (the same
+`holdings` as `GET /v1/plan`, so Home shows an investment place at its value, not its cost: D-038),
+`getReviewQueue({ limit })`, the profile, and `cycleSpending` =
+`getSpending({ groupBy: 'category', from: cycle.startsOn })` up to today (or the cycle's last day if
+it has ended); `null` when Safe to spend has no cycle (provisional).
 `ProfileView` has no `trackFrom` yet: it appears when the server's profile does (additive).
+
+`PATCH /v1/me` `onboarding` takes the setup flags the web's onboarding writes
+(`updateProfileAction`): some of `accountsDone`, `shortcutDone`, `firstImportDone`, `agentDone`,
+`dismissed`, each `true` or `false`. They merge into the stored flags, so finishing a step in the
+app finishes it on the web. `continued` (the server derives it) and any other key are 400, and so is
+an `onboarding` with no flag when nothing else is sent. The answer is the `ProfileView`, whose
+`onboarding` is derived as the web shows it: a step is done when it was continued or the thing it
+sets up exists; `continued` holds only the steps left with Continue (where `/onboarding` resumes).
 
 ```sh
 curl -s "$NETT_APP_API/v1/home?queueLimit=3" -H "authorization: Bearer $TOKEN"
 curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"digestHour":21,"pushThresholdMajor":5000}'
+curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"onboarding":{"accountsDone":true}}'
 ```
 
 ### Places
 
 | Call                            | Request                                                                            | →                                                 | Audit                 |
 | ------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------- |
-| `GET /v1/accounts`              | —                                                                                  | `AccountsView` (= MCP `get_balances`)             | —                     |
+| `GET /v1/accounts`              | —                                                                                  | `AccountsView` (`get_balances` + `systemRole`)    | —                     |
 | `POST /v1/accounts`             | `CreateAccountInput` (the use-case's schema)                                       | `AccountSummary`                                  | `app.create_account`  |
 | `GET /v1/accounts/:id`          | —                                                                                  | `AccountDetail` (money places only; 20 recent)    | —                     |
 | `PATCH /v1/accounts/:id`        | some of `name`, `icon`, `isSpendable`, `numberMasked`, `bankCode`                  | `AccountSummary`                                  | `app.update_account`  |
 | `POST /v1/accounts/:id/archive` | —                                                                                  | 204 (a place still holding money or owing is 400) | `app.archive_account` |
 | `POST /v1/accounts/:id/aliases` | `{ kind: card_last4 \| account_number \| account_suffix \| payee_pattern, value }` | 204 (another place's alias is 409)                | `app.add_alias`       |
 | `GET /v1/institutions`          | —                                                                                  | `{ institutions: InstitutionView[] }`             | —                     |
+
+`AccountsView.categories`, `incomeSources` and `people` are `{ id, name, systemRole }`: the lists
+MCP `get_balances` gives (same order, archived places left out), each with its `SystemRole` or
+`null` for a place the owner made. The ones nett makes are `uncategorised`, `bank_fees`, `tax` and
+`cash_untracked` (categories) and `interest` and `other_income` (income sources). **Hide
+`uncategorised`, `unidentified` and `cash_untracked` from every picker**, as the web does
+(`NOT_AN_ANSWER` in `apps/web/src/lib/data/picker.ts`): filing something under "we don't know yet"
+answers nothing. Only the first and the last can appear in these lists (`unidentified` is a
+clearing place); keep the three so the rule matches the web's. `bank_fees`, `tax`, `interest` and
+`other_income` are real answers and stay.
 
 ```sh
 curl -s -X POST "$NETT_APP_API/v1/accounts" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
@@ -113,11 +135,17 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
 | Call                              | Request                                                                                                                                                                                    | →                               | Audit                                          |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- | ---------------------------------------------- |
 | `GET /v1/questions`               | `?limit` 1-200, default 50                                                                                                                                                                 | `ReviewQueue`                   | —                                              |
+| `GET /v1/questions/:id`           | —                                                                                                                                                                                          | `QuestionCard` (open only)      | —                                              |
 | `POST /v1/questions/:id/answer`   | `QuestionAnswer`: `optionId` xor `custom`, `saveAsRule?`, `cashCountedMinor?`                                                                                                              | `AnswerQuestionResult`          | `app.resolve_question` (detail `autoResolved`) |
 | `POST /v1/questions/:id/dismiss`  | —                                                                                                                                                                                          | 204 (again: 204; answered: 409) | `app.dismiss_question`                         |
 | `POST /v1/question-groups/answer` | `AnswerGroupInput`: `{ groupKey, answer: { optionId } \| { custom }, questionId? }`; an `optionId` needs `questionId` (the group's `representativeQuestionId`); `saveAsRule: false` is 400 | `AnswerGroupResult`             | `app.resolve_group` (detail `count`)           |
 | `GET /v1/rules`                   | —                                                                                                                                                                                          | `{ rules: RuleView[] }`         | —                                              |
 | `POST /v1/rules/:id/undo`         | —                                                                                                                                                                                          | `UndoRuleResult`                | `app.undo_rule` (detail `reverted`)            |
+
+`GET /v1/questions/:id` is for a `?q=<id>` link (a notification, an agent): it answers any **open**
+question as its card, also a group member the queue does not list on its own (a group shows only
+its representative). Missing, someone else's or malformed: 404 `question not found`. Answered,
+dismissed or superseded: 404 `This question is no longer open.` (B-008).
 
 ```sh
 curl -s -X POST "$NETT_APP_API/v1/question-groups/answer" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
@@ -179,6 +207,8 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
 
 - `POST /v1/transactions` records `source: 'manual'` (MCP: `agent`); imports and receipts record
   `via: 'web'` (MCP: `mcp`).
+- `GET /v1/accounts` adds `systemRole` to each category, income source and person (MCP
+  `get_balances` lists `{ id, name }`).
 - `POST /v1/people/settle` and `POST /v1/plan` answer the object itself; MCP wraps it
   (`{ transaction }`, `{ plan }`).
 - `GET /v1/questions` takes up to 200 (MCP 50). `POST /v1/question-groups/answer` takes the
@@ -201,3 +231,7 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
   `imports.getImportStatus` returns at most 50 today (raising that is a main-thread change).
 - **B-007 Rate limit counts per clock minute**, like ingest: a client can make 40 writes across a
   minute boundary. Simple, atomic, and enough against a runaway client.
+- **B-008 A closed question is 404 on `GET /v1/questions/:id`.** `QuestionCard` has no status,
+  and answering a closed question is 409, so showing its card would offer an answer that cannot be
+  given. The web treats a link to a closed question as gone; so does the app. The message says
+  "no longer open", which only the owner can see (RLS makes anyone else's question missing).

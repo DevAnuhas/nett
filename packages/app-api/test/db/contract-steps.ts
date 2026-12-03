@@ -9,10 +9,15 @@
  *
  * fixtures/README.md documents the scheme for the Swift side.
  */
+import { APP_LIMITS } from '../../src/limits.ts';
 import { field } from './kit.ts';
 
-/** Who sends the request: the seeded owner, nobody, a demo user, or a user who is over the limit. */
-export type Caller = 'owner' | 'none' | 'demo' | 'burst';
+/**
+ * Who sends the request: the seeded owner, nobody, a demo user, a user who is over the limit, or
+ * the owner while Supabase Auth's key set cannot be reached (the handler is configured as the
+ * Edge Function does, `supabaseOAuth`, with a JWKS URL nothing answers).
+ */
+export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage';
 
 export interface Step {
   name: string;
@@ -35,6 +40,17 @@ function list(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+/** The id of the last audit entry on a page (what `before` takes for the next one). */
+function lastAuditId(body: unknown): string {
+  const id = field(list(field(body, 'entries')).at(-1), 'id');
+  if (typeof id !== 'number') throw new TypeError('capture: the last audit entry has no id');
+  return String(id);
+}
+
+function projectNamed(body: unknown, name: string): unknown {
+  return list(field(body, 'projects')).find((p) => field(p, 'name') === name);
+}
+
 /** The first single question whose prompt names `merchant`. */
 function singleAbout(body: unknown, merchant: string): unknown {
   return list(field(body, 'singles')).find((q) => String(field(q, 'prompt')).includes(merchant));
@@ -50,15 +66,40 @@ export const SAMPLE_APNS_TOKEN = '5a'.repeat(32);
 /** Twelve bytes that start like a JPEG, base64 (Nett stores receipt bytes as given). */
 export const SAMPLE_JPEG_BASE64 = '/9j/4AAQSkZJRgAB';
 
+/** `<oversized>` in a request: one character more than a JSON body may hold (the 413 fixture). */
+export const OVERSIZED = 'x'.repeat(APP_LIMITS.maxJsonBodyBytes + 1);
+
+/** A CSV no statement parser reads (two synthetic lines), base64. */
+export const UNREADABLE_CSV_BASE64 = btoa('Sample notes,not a statement\nLine two,still not one\n');
+
+/** The filters the first transactions page uses; the next page adds its cursor. */
+const CAFE_PAGE = { state: 'confirmed', kind: 'purchase,refund', search: 'sample cafe', limit: '2' };
+
 export function steps(heldStatementBase64: string): Step[] {
   return [
     { name: 'get-home', method: 'GET', path: '/v1/home', status: 200 },
+    {
+      // The maximum, which holds the whole queue (17 open): a smaller page cuts between questions
+      // that tie in order, so the option actions it records (and so its shape) vary per export.
+      name: 'get-home-queue-limit',
+      method: 'GET',
+      path: '/v1/home',
+      query: { queueLimit: '20' },
+      status: 200,
+    },
     { name: 'get-me', method: 'GET', path: '/v1/me', status: 200 },
     {
       name: 'patch-me',
       method: 'PATCH',
       path: '/v1/me',
       body: { digestHour: 21, pushThresholdMajor: 5000 },
+      status: 200,
+    },
+    {
+      name: 'patch-me-onboarding',
+      method: 'PATCH',
+      path: '/v1/me',
+      body: { onboarding: { accountsDone: true, shortcutDone: true, dismissed: false } },
       status: 200,
     },
     { name: 'get-accounts', method: 'GET', path: '/v1/accounts', status: 200 },
@@ -103,9 +144,39 @@ export function steps(heldStatementBase64: string): Step[] {
       name: 'get-transactions',
       method: 'GET',
       path: '/v1/transactions',
-      query: { state: 'confirmed', kind: 'purchase,refund', search: 'sample cafe', limit: '2' },
+      query: CAFE_PAGE,
       status: 200,
-      capture: (body) => ({ 'transaction:cafe': str(field(body, 'items', 0, 'id'), 'transaction id') }),
+      capture: (body) => ({
+        'transaction:cafe': str(field(body, 'items', 0, 'id'), 'transaction id'),
+        'cursor:transactions': str(field(body, 'nextCursor'), 'next cursor'),
+      }),
+    },
+    {
+      name: 'get-transactions-next-page',
+      method: 'GET',
+      path: '/v1/transactions',
+      query: { ...CAFE_PAGE, cursor: '<cursor:transactions>' },
+      status: 200,
+    },
+    {
+      name: 'get-transactions-by-account',
+      method: 'GET',
+      path: '/v1/transactions',
+      query: {
+        accountId: '<account:combank>',
+        from: '2026-11-01',
+        to: '2026-11-30',
+        minAbsMinor: '100000',
+        limit: '3',
+      },
+      status: 200,
+    },
+    {
+      name: 'get-transactions-by-category',
+      method: 'GET',
+      path: '/v1/transactions',
+      query: { categoryId: '<category:transport>', limit: '3' },
+      status: 200,
     },
     { name: 'get-transaction', method: 'GET', path: '/v1/transactions/<transaction:cafe>', status: 200 },
     {
@@ -157,6 +228,7 @@ export function steps(heldStatementBase64: string): Step[] {
         };
       },
     },
+    { name: 'get-question', method: 'GET', path: '/v1/questions/<question:member>', status: 200 },
     {
       name: 'post-question-answer',
       method: 'POST',
@@ -202,6 +274,13 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 200,
     },
     {
+      name: 'post-import-unreadable',
+      method: 'POST',
+      path: '/v1/imports',
+      body: { fileName: 'sample-notes.csv', mimeType: 'text/csv', contentBase64: UNREADABLE_CSV_BASE64 },
+      status: 200,
+    },
+    {
       name: 'post-receipt',
       method: 'POST',
       path: '/v1/receipts',
@@ -238,6 +317,13 @@ export function steps(heldStatementBase64: string): Step[] {
       },
       status: 200,
     },
+    {
+      name: 'get-transactions-by-person',
+      method: 'GET',
+      path: '/v1/transactions',
+      query: { personId: '<person:ama>', limit: '3' },
+      status: 200,
+    },
     { name: 'get-plan', method: 'GET', path: '/v1/plan', status: 200 },
     {
       name: 'post-plan',
@@ -247,10 +333,41 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 200,
     },
     {
+      name: 'post-plan-project',
+      method: 'POST',
+      path: '/v1/plan',
+      body: { section: 'project', project: { name: 'Sample trip', budgetMinor: 5_000_000 } },
+      status: 200,
+      capture: (body) => ({
+        'project:trip': str(field(projectNamed(body, 'Sample trip'), 'id'), 'project id'),
+      }),
+    },
+    {
+      name: 'patch-transaction-project',
+      method: 'PATCH',
+      path: '/v1/transactions/<transaction:cafe>',
+      body: { projectId: '<project:trip>' },
+      status: 200,
+    },
+    {
+      name: 'get-transactions-by-project',
+      method: 'GET',
+      path: '/v1/transactions',
+      query: { projectId: '<project:trip>' },
+      status: 200,
+    },
+    {
       name: 'get-spending',
       method: 'GET',
       path: '/v1/spending',
       query: { from: '2026-11-01', to: '2026-11-30', groupBy: 'category' },
+      status: 200,
+    },
+    {
+      name: 'get-spending-projects',
+      method: 'GET',
+      path: '/v1/spending',
+      query: { from: '2026-11-01', to: '2026-11-30', groupBy: 'project', includeProjects: 'true' },
       status: 200,
     },
     { name: 'get-devices', method: 'GET', path: '/v1/devices', status: 200 },
@@ -292,7 +409,21 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 204,
     },
     { name: 'delete-oauth-grant', method: 'DELETE', path: '/v1/oauth-grants/<grant:seed>', status: 204 },
-    { name: 'get-audit', method: 'GET', path: '/v1/audit', query: { limit: '5' }, status: 200 },
+    {
+      name: 'get-audit',
+      method: 'GET',
+      path: '/v1/audit',
+      query: { limit: '5' },
+      status: 200,
+      capture: (body) => ({ 'audit:last': lastAuditId(body) }),
+    },
+    {
+      name: 'get-audit-before',
+      method: 'GET',
+      path: '/v1/audit',
+      query: { limit: '5', before: '<audit:last>' },
+      status: 200,
+    },
     // Errors: one per status the app maps (APIError).
     { name: 'error-401-unauthorized', caller: 'none', method: 'GET', path: '/v1/home', status: 401 },
     { name: 'error-404-not-found', method: 'GET', path: '/v1/transactions/<unknown>', status: 404 },
@@ -320,6 +451,13 @@ export function steps(heldStatementBase64: string): Step[] {
     },
     { name: 'error-405-method-not-allowed', method: 'PUT', path: '/v1/me', status: 405 },
     {
+      name: 'error-413-payload-too-large',
+      method: 'POST',
+      path: '/v1/transactions',
+      body: { amount: { minor: 85_000, currency: 'LKR' }, direction: 'out', description: '<oversized>' },
+      status: 413,
+    },
+    {
       name: 'error-429-rate-limited',
       caller: 'burst',
       method: 'PATCH',
@@ -327,5 +465,6 @@ export function steps(heldStatementBase64: string): Step[] {
       body: { digestHour: 8 },
       status: 429,
     },
+    { name: 'error-500-internal', caller: 'outage', method: 'GET', path: '/v1/home', status: 500 },
   ];
 }

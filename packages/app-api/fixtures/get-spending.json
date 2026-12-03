@@ -16,20 +16,20 @@
       "to": "2026-11-30",
       "currency": "LKR",
       "total": {
-        "minor": 4192527,
+        "minor": 4142527,
         "currency": "LKR",
-        "formatted": "Rs 41,925.27"
+        "formatted": "Rs 41,425.27"
       },
       "groups": [
         {
           "key": "<id:1>",
           "label": "Uncategorised",
           "total": {
-            "minor": 3248265,
+            "minor": 3198265,
             "currency": "LKR",
-            "formatted": "Rs 32,482.65"
+            "formatted": "Rs 31,982.65"
           },
-          "count": 20,
+          "count": 19,
           "cap": null,
           "capUsedBps": null
         },

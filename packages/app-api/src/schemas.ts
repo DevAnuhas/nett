@@ -94,8 +94,27 @@ export const spendingQuery = effectiveSchemas.get_spending;
 // ------------------------------------------------------------------------------------------
 
 /**
- * PATCH /v1/me: the settings the app edits, with the web's limits (updateProfileAction);
- * access.updateProfile validates them again.
+ * The setup flags, as the web's onboarding writes them (updateProfileAction): each step left with
+ * Continue, and setup dismissed. `continued` is derived by the server and never written, so it is
+ * an unknown key here.
+ */
+const onboardingPatch = z.strictObject({
+  accountsDone: z.boolean().optional(),
+  shortcutDone: z.boolean().optional(),
+  firstImportDone: z.boolean().optional(),
+  agentDone: z.boolean().optional(),
+  dismissed: z.boolean().optional(),
+});
+
+/** A settings key, or an onboarding with at least one flag. */
+function changesSomething(patch: { onboarding?: object | undefined }): boolean {
+  const { onboarding, ...settings } = patch;
+  return Object.keys(settings).length > 0 || Object.keys(onboarding ?? {}).length > 0;
+}
+
+/**
+ * PATCH /v1/me: the settings and setup flags the app edits, with the web's limits
+ * (updateProfileAction); access.updateProfile validates them again.
  */
 export const profilePatch = z
   .strictObject({
@@ -103,8 +122,9 @@ export const profilePatch = z
     pushThresholdMajor: z.number().int().min(0).max(100_000_000).optional(),
     digestHour: z.number().int().min(0).max(23).optional(),
     cashCheckWeekday: z.number().int().min(0).max(6).optional(),
+    onboarding: onboardingPatch.optional(),
   })
-  .refine((v) => Object.keys(v).length > 0, 'nothing to change');
+  .refine((v) => changesSomething(v), 'nothing to change');
 
 /** CreateAccountInput, validated with the schema accounts.createAccount uses. */
 export { createAccountSchema as createAccountBody } from '@nett/server/planning/validate.ts';

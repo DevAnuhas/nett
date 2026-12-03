@@ -4,7 +4,8 @@
  * that reads never write an audit row. Nothing here writes, so the tests share one seeded user.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestUser, deleteTestUsers } from '../../../server/test/db/helpers.ts';
+import { TOOLS, defaultUseCases } from '@nett/mcp/tools.ts';
+import { asUser, createTestUser, deleteTestUsers } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { appApi, appAudit, errorCode, field, items, keysOf, text, tickingClock } from './kit.ts';
 import type { Api, Reply } from './kit.ts';
@@ -16,6 +17,11 @@ function ref(seeded: Seeded, name: string): string {
   const value = seeded.refs[name];
   if (value === undefined) throw new Error(`no ref ${name}`);
   return value;
+}
+
+/** The ids of a body's money places (`accounts`), in order. */
+function placeIds(body: unknown): unknown[] {
+  return items(body, 'accounts').map((a) => field(a, 'id'));
 }
 
 function names(reply: Reply, ...path: string[]): string[] {
@@ -40,11 +46,11 @@ describe('app API reads', () => {
   const get = async (path: string, query?: Record<string, string>, user?: TestUser) =>
     api.call(user ?? seeded.user, 'GET', path, { query });
 
-  it('get /v1/home composes Safe to spend, places, the queue, cycle spending and the profile', async () => {
+  it('get /v1/home composes Safe to spend, places, holdings, the queue, cycle spending and the profile', async () => {
     const home = await get('/v1/home');
     expect(home.status).toBe(200);
     expect(keysOf(home.body)).toStrictEqual(
-      ['accounts', 'cycleSpending', 'profile', 'queue', 'safeToSpend'].toSorted(),
+      ['accounts', 'cycleSpending', 'holdings', 'profile', 'queue', 'safeToSpend'].toSorted(),
     );
     expect(field(home, 'cycleSpending', 'from')).toBe(field(home, 'safeToSpend', 'cycle', 'startsOn'));
     expect(field(home, 'profile')).toStrictEqual({
@@ -71,6 +77,18 @@ describe('app API reads', () => {
     expect(field(home, 'cycleSpending')).toBeNull();
   });
 
+  it('get /v1/home carries the holdings Plan shows, so Home can show investments at their value (D-038)', async () => {
+    const [home, plan] = await Promise.all([get('/v1/home'), get('/v1/plan')]);
+    const holdings = items(home, 'holdings');
+    expect(holdings.map((h) => field(h, 'name'))).toStrictEqual(['Sample gold coin']);
+    expect(holdings).toStrictEqual(items(plan, 'holdings'));
+    expect(holdings[0]).toMatchObject({
+      kind: 'manual_asset',
+      value: { minor: 12_500_000, currency: 'LKR', formatted: 'Rs 125,000.00' },
+    });
+    expect(field(await get('/v1/home', undefined, plain), 'holdings')).toStrictEqual([]);
+  });
+
   it('get /v1/me is the profile, with no trackFrom until the server has one', async () => {
     const me = await get('/v1/me');
     expect(me.status).toBe(200);
@@ -87,6 +105,44 @@ describe('app API reads', () => {
     expect(names(accounts, 'categories')).toStrictEqual(expect.arrayContaining(['Groceries', 'Eating out']));
     expect(names(accounts, 'incomeSources')).toContain('Salary');
     expect(names(accounts, 'people')).toStrictEqual(['Ama Perera', 'Kamal Silva', 'Nimal Fernando']);
+  });
+
+  it('get /v1/accounts gives each category, income source and person its systemRole', async () => {
+    const accounts = await get('/v1/accounts');
+    const roles = (list: string) =>
+      Object.fromEntries(
+        items(accounts, list).map((p) => [String(field(p, 'name')), field(p, 'systemRole')]),
+      );
+    expect(roles('categories')).toMatchObject({
+      Uncategorised: 'uncategorised',
+      'Cash, untracked': 'cash_untracked',
+      'Bank fees': 'bank_fees',
+      Groceries: null,
+    });
+    expect(roles('incomeSources')).toMatchObject({ Interest: 'interest', Salary: null });
+    expect(roles('people')).toStrictEqual({
+      'Ama Perera': null,
+      'Kamal Silva': null,
+      'Nimal Fernando': null,
+    });
+    const keys = ['categories', 'incomeSources', 'people'].flatMap((list) =>
+      items(accounts, list).map((p) => keysOf(p).join(',')),
+    );
+    expect(new Set(keys)).toStrictEqual(new Set(['id,name,systemRole']));
+  });
+
+  it('get /v1/accounts is MCP get_balances exactly, plus systemRole on the named lists', async () => {
+    const reply = await get('/v1/accounts');
+    const mcp: unknown = await asUser(
+      seeded.user,
+      async (ctx) => TOOLS.get_balances.run(ctx, {}, defaultUseCases),
+      { now: api.clock() },
+    );
+    const lists = ['categories', 'incomeSources', 'people'];
+    const withoutRole = (list: string) =>
+      items(reply, list).map((p) => ({ id: field(p, 'id'), name: field(p, 'name') }));
+    expect(lists.map((list) => withoutRole(list))).toStrictEqual(lists.map((list) => items(mcp, list)));
+    expect(placeIds(reply)).toStrictEqual(placeIds(mcp));
   });
 
   it('get /v1/accounts/:id is one place and its 20 most recent transactions', async () => {
