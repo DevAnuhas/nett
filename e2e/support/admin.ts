@@ -109,3 +109,25 @@ export async function linkSessionUsable(tokens: LinkTokens): Promise<{ user: boo
   });
   return { user: user.ok, refresh: refresh.ok };
 }
+
+/**
+ * A session for `user` that no email link made (a password sign-in, the password set through the
+ * Admin API): what someone would put in a link to sign another browser into their own account.
+ */
+export async function passwordSession(user: E2eUser): Promise<LinkTokens> {
+  const password = `Aa1-${crypto.randomUUID()}`;
+  await admin(`/users/${user.id}`, { method: 'PUT', body: JSON.stringify({ password }) });
+  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: e2eEnv.secretKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: user.email, password }),
+  });
+  if (!res.ok) throw new Error(`password sign-in: ${res.status}`);
+  const body: unknown = await res.json();
+  const accessToken = field(body, 'access_token');
+  const refreshToken = field(body, 'refresh_token');
+  if (typeof accessToken !== 'string' || typeof refreshToken !== 'string') {
+    throw new TypeError('password sign-in returned no session');
+  }
+  return { accessToken, refreshToken };
+}

@@ -13,22 +13,37 @@ import { PASSKEY_OFFER_COOKIE } from './passkey-offer.ts';
 
 const SITE = 'https://nett.example';
 
-/** An access token as Supabase issues it (only the session id is read here, unverified). */
-function accessToken(sessionId: string): string {
-  const payload = btoa(JSON.stringify({ session_id: sessionId })).replaceAll('=', '');
+const NOW = new Date('2026-12-04T10:00:00.000Z');
+const USER: LinkUser = { id: '7d0f3c2e-5b1a-4c8e-9f20-3a6b8c1d2e4f', email: 'someone@example.com' };
+
+/** An access token as Supabase issues it; the handler reads its claims once Auth has verified it. */
+function accessToken(sessionId: string, claims: Record<string, unknown> = {}): string {
+  const payload = btoa(
+    JSON.stringify({
+      session_id: sessionId,
+      sub: USER.id,
+      amr: [{ method: 'otp', timestamp: NOW.getTime() / 1000 - 20 }],
+      ...claims,
+    }),
+  ).replaceAll('=', '');
   return `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`;
+}
+
+/** An `amr` timestamp (seconds) this many minutes before NOW. */
+function minutesAgo(minutes: number): number {
+  return NOW.getTime() / 1000 - minutes * 60;
 }
 
 const LINK = accessToken('link-session');
 const FRESH = accessToken('fresh-session');
-const USER: LinkUser = { id: '7d0f3c2e-5b1a-4c8e-9f20-3a6b8c1d2e4f', email: 'someone@example.com' };
 
-type Step = 'userOf' | 'revoke' | 'startSession';
+type Step = 'userOf' | 'revoke' | 'isDemo' | 'startSession';
 
 interface FakeOptions {
   /** The one access token Auth accepts. */
   good?: string;
   revokes?: boolean;
+  demo?: boolean;
   starts?: boolean;
   /** A step that throws (as supabase-js does on a token whose parts are not JSON). */
   throwsAt?: Step;
@@ -36,7 +51,7 @@ interface FakeOptions {
 
 /** Supabase Auth, recording each step in order. Starting a session writes its cookie first. */
 function fakeSignIn(steps: Step[], options: FakeOptions = {}): LinkSignIn {
-  const { good = LINK, revokes = true, starts = true, throwsAt } = options;
+  const { good = LINK, revokes = true, demo = false, starts = true, throwsAt } = options;
   const step = (name: Step): void => {
     steps.push(name);
     if (throwsAt === name) {
@@ -51,6 +66,10 @@ function fakeSignIn(steps: Step[], options: FakeOptions = {}): LinkSignIn {
     revoke: async () => {
       step('revoke');
       return revokes;
+    },
+    isDemo: async () => {
+      step('isDemo');
+      return demo;
     },
     startSession: async (_user, jar) => {
       step('startSession');
@@ -84,7 +103,7 @@ function post(fields: Record<string, string>, headers: Record<string, string>): 
 
 async function run(request: NextRequest, options: FakeOptions = {}) {
   const steps: Step[] = [];
-  const response = await continueWithLink(request, fakeSignIn(steps, options));
+  const response = await continueWithLink(request, fakeSignIn(steps, options), NOW);
   return {
     status: response.status,
     location: response.headers.get('location'),
@@ -102,18 +121,18 @@ describe('continueWithLink', () => {
       status: 303,
       location: `${SITE}/timeline?t=1`,
       cookies: ['sb-test-auth-token', PASSKEY_OFFER_COOKIE],
-      steps: ['userOf', 'revoke', 'startSession'],
+      steps: ['userOf', 'revoke', 'isDemo', 'startSession'],
     });
   });
 
   it('offers a passkey to the fresh session, never to the link one', async () => {
-    const response = await continueWithLink(post({ access_token: LINK }, FROM_SITE), fakeSignIn([]));
+    const response = await continueWithLink(post({ access_token: LINK }, FROM_SITE), fakeSignIn([]), NOW);
     expect(response.cookies.get(PASSKEY_OFFER_COOKIE)?.value).toBe('fresh-session');
   });
 
   it('ignores a posted refresh token (pages opened before the change still post one)', async () => {
     const result = await run(post({ access_token: LINK, refresh_token: 'r' }, FROM_SITE));
-    expect([result.status, result.location, result.steps.length]).toStrictEqual([303, `${SITE}/`, 3]);
+    expect([result.status, result.location, result.steps.length]).toStrictEqual([303, `${SITE}/`, 4]);
   });
 
   it.each([
@@ -145,10 +164,10 @@ describe('continueWithLink', () => {
 
   it('sends a fresh session that could not start to sign-in, dropping its half-written cookie', async () => {
     const result = await run(post({ access_token: LINK }, FROM_SITE), { starts: false });
-    expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke', 'startSession'] });
+    expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke', 'isDemo', 'startSession'] });
   });
 
-  it.each(['userOf', 'revoke', 'startSession'] as const)(
+  it.each(['userOf', 'revoke', 'isDemo', 'startSession'] as const)(
     'refuses, never rethrows, when %s throws (its message may quote token text)',
     async (throwsAt) => {
       const result = await run(post({ access_token: LINK }, FROM_SITE), { throwsAt });
@@ -159,6 +178,30 @@ describe('continueWithLink', () => {
       ]);
     },
   );
+
+  describe('login CSRF: a link carrying a session someone else chose', () => {
+    it.each([
+      ['a password sign-in', { amr: [{ method: 'password', timestamp: minutesAgo(1) }] }],
+      ['a passkey sign-in', { amr: [{ method: 'webauthn', timestamp: minutesAgo(1) }] }],
+      ['an email link used over 15 minutes ago', { amr: [{ method: 'otp', timestamp: minutesAgo(16) }] }],
+      ['a token for another user than Auth reports', { sub: '00000000-0000-4000-8000-000000000000' }],
+    ])('refuses %s: ends that session, signs nobody in', async (_label, claims) => {
+      const token = accessToken('attacker-session', claims);
+      const result = await run(post({ access_token: token }, FROM_SITE), { good: token });
+      expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke'] });
+    });
+
+    it('accepts an email link used 14 minutes ago', async () => {
+      const token = accessToken('link-session', { amr: [{ method: 'otp', timestamp: minutesAgo(14) }] });
+      const result = await run(post({ access_token: token }, FROM_SITE), { good: token });
+      expect(result.steps).toStrictEqual(['userOf', 'revoke', 'isDemo', 'startSession']);
+    });
+
+    it('refuses the demo workspace: anyone can hold a fresh demo session', async () => {
+      const result = await run(post({ access_token: LINK }, FROM_SITE), { demo: true });
+      expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke', 'isDemo'] });
+    });
+  });
 
   it.each(['//evil.example', 'https://evil.example/', String.raw`/\evil.example`, '/auth/continue'])(
     'never continues to an unsafe next (%s): home instead',
@@ -203,10 +246,10 @@ describe('continueWithLink', () => {
 
   it('answers no-store whether it signs in, refuses the origin or finds the link spent', async () => {
     const answers = await Promise.all([
-      continueWithLink(post({ access_token: LINK }, FROM_SITE), fakeSignIn([])),
-      continueWithLink(post({ access_token: LINK }, { origin: 'https://evil.example' }), fakeSignIn([])),
-      continueWithLink(post({}, FROM_SITE), fakeSignIn([])),
-      continueWithLink(post({ access_token: accessToken('forged') }, FROM_SITE), fakeSignIn([])),
+      continueWithLink(post({ access_token: LINK }, FROM_SITE), fakeSignIn([]), NOW),
+      continueWithLink(post({ access_token: LINK }, { origin: 'https://evil.example' }), fakeSignIn([]), NOW),
+      continueWithLink(post({}, FROM_SITE), fakeSignIn([]), NOW),
+      continueWithLink(post({ access_token: accessToken('forged') }, FROM_SITE), fakeSignIn([]), NOW),
     ]);
     expect(answers.map((r) => [r.status, r.headers.get('cache-control')])).toStrictEqual([
       [303, 'no-store'],
