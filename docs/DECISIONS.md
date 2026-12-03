@@ -371,6 +371,7 @@ Cost: a group answer rewrites each member's lines in one transaction (fine for t
 - **Pipeline (`scripts/logos/import.ts`):** each download goes into a fresh temp directory. SVGs are optimised with svgo 4.0.0, then refused if anything could run, load or embed (`svgProblems`). Rasters become PNGs at most 80 px on the longest side, twice the 40 px tile.
 - **Ongoing check:** `assets.test.ts` re-checks every committed SVG, and checks that the registry and the folder name the same files.
 - **Rendering:** logos render only through `<img>`, which never runs scripts or loads anything.
+- **Opened on their own:** a logo URL opened directly is a document on nett's origin. So `/institutions/*` is served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` and `X-Content-Type-Options: nosniff` (`lib/institutions/files.ts`, checked by S02). `<img>` rendering is unaffected.
 - **The tile:** each logo sits on a white plate with a hairline, in both themes, because logos are drawn for white. A square mark (emblem, symbol, app icon) is used when the site publishes one; otherwise a compact lockup. Nothing is cropped or recoloured.
 - **Monograms:** a monogram tile shows instead of a logo that would be illegible at 40 px or blurry. It also shows when the site refused automated downloads. Pan Asia and Union Bank serve bot challenges, which nett does not get around. HBL, IOB and FriMi did not serve one. 23 institutions have logos, 9 have monograms.
 
@@ -390,9 +391,16 @@ Cost: a group answer rewrites each member's lines in one transaction (fine for t
 - **Separation:** layers are told apart by hairlines (`#1e2a24`, strong `#2c3b33`), not by lighter fills.
 - **Text:** off-white `#e6ede9`, never pure white.
 
-On the lightest dark surface the ratios are 14.9:1 for text, 8.1:1 for secondary text, 5.5:1 for subtle text, and 9.0:1 for the amber warning chip on its tint. `lib/theme/tokens.test.ts` reads `tokens.css` and fails when any text pair, chip, toast or control border in either theme drops below AA. That covers the browser-chrome colour too, which must match the page.
+On the lightest dark surface the ratios are 14.9:1 for text, 8.1:1 for secondary text, 5.9:1 for subtle text, and 9.0:1 for the amber warning chip on its tint. `lib/theme/tokens.test.ts` reads `tokens.css` and fails when any of these drops below AA in either theme:
 
-**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.5:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
+- text, secondary or subtle text on any ground: page, surface, fill, or the mint, attention or warning tint;
+- an accent on the plain grounds or on its own tint;
+- a toast;
+- a control border.
+
+The tints were added after a review found dark subtle text on the mint tint at 4.38:1; subtle text is now `#879990` (4.7:1 there, its lowest). That covers the browser-chrome colour too, which must match the page.
+
+**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.9:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
 
 ## D-052 Home is proven at a real 1440×900 viewport, and a fixed deposit dates its value by its terms
 
@@ -415,8 +423,10 @@ The rate and start date are only inside `HoldingView.detail`. Parsing them out o
 - **A group card:** "SAMPLE CAFE", "41 times · Rs 18,450 · Aug–Nov". The total is in whole units (`formatMoneyWhole`). The months show a year only when it is not this year.
 - **Its answers:** only options a rule can follow, because a group answer always saves one. The best guess comes first, in the existing best-guess style. "Something else" files a group into a category, income, a person or a transfer. It never voids or records an asset sale, since neither can become a rule. Its rule is always saved.
 - **Answering:** one tap hides the card and calls `answerGroupAction`, which is checked with MCP's `resolve_group` schema and goes through `mutate` and `keepAlive`. The toast reads "Filed <n>", "Saved as a rule: <summary>", and Undo; Undo brings the card back.
+- **The toast's count is the card's.** The result lists the members and every other open question the new rule filed, and the ids cannot tell them apart. So "Filed <n>" is the card's count, or fewer when some were answered elsewhere first, and anything beyond that is said apart: "It also filed <m> more the rule matched." A "2 times" card is never followed by "Filed 3".
 - **A changed group** (answered or split elsewhere) comes back with a calm toast. The refreshed queue shows what is left.
-- **Progress** is the section heading: "Teach nett: <taught> of <total> merchants", with a thin bar. Groups answered here count until the server's own count includes them. The server reports no progress once no group is open. Rather than vanish at the moment everything is taught, the heading stays at "<total> of <total>" for the rest of the visit.
+- **Progress** is the section heading: "Teach nett: <taught> of <total> merchants", with a thin bar. Groups answered here count until the server's own count includes them. The server reports no progress once no group is open. Rather than vanish at the moment everything is taught, the heading stays at "<total> of <total>" for the rest of the visit. The page therefore always renders the group list, which keeps its state through the refresh that follows each answer. It shows nothing only when there are no groups, no progress and nothing was answered in this visit.
+- **Sheets and focus.** On a phone, "Something else" (and every shared sheet) moves focus inside when it opens, so Tab and screen readers stay in it. Closing it returns focus to the control that opened it. These sheets open from state, not a Radix trigger, so Radix alone left focus on the page body.
 - **Links:** a `?q=<id>` link opens the one-by-one list, because a linked question may be a group member the grouped view does not list on its own.
 - **Counting:** Home's card shows the top group. A group counts once in Home's title and the nav badges, because it is one answer.
 
