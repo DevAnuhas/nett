@@ -161,10 +161,10 @@ Rules:
 
 ### 5.1 SMS capture (`ingest.ingestSms`)
 
-0. **On the phone** (the prebuilt "nett" Shortcut, `docs/shortcut.md`, D-046): a text matching the OTP pattern stops there, and so does any text the bank alert pattern does not match. Both patterns come from `packages/core/src/parsers/shortcut.ts`; the alert pattern is the union of the content signatures every bank plug-in declares per alert type.
+0. **On the phone** (the prebuilt "nett" Shortcut, `docs/shortcut.md`, D-047): a text matching the OTP pattern stops there, and so does any text the bank alert pattern does not match. Both patterns come from `packages/core/src/parsers/shortcut.ts`; the alert pattern is the union of the content signatures every bank plug-in declares per alert type.
 1. Edge function authenticates the device token first (§8.2; unknown → 401) and enforces limits (atomic per-device per-minute counter in `nett.ingest_rate`). The Shortcut's **test alert** (marker `NETT-TEST`) is answered `202 test` here: the token lookup has marked the device as heard from, `ingest.test` is audited, nothing is stored. Then OTPs (`isOtp`) are dropped before anything else touches the DB: the drop is audited against the device, never with the text.
 2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second), with the sender step 3 decides. Insert into `originals` (`kind sms`, `via shortcut`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens.
-3. Which bank (D-030 as amended by D-047), before step 2's insert:
+3. Which bank (D-030 as amended by D-048), before step 2's insert:
    - the sender is the sender id of a bank the user has a place for → that bank;
    - the sender is another bank's id → dropped;
    - no usable sender (none, a contact's name or number, as some Message automations pass) → the one bank the user has whose parser reads the text as an alert, stored under that bank's sender id (so the same alert with and without a sender is one message). None, or more than one → dropped.
@@ -326,7 +326,7 @@ Content-Type: application/json
 - Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, ≤ 30 requests/minute/device (429, atomic counter: holds under bursts), `received_at` within 7 days.
 - `sender` is optional. Missing, null, blank or longer than 32 chars (a contact's name) counts as no usable sender: the text is then stored only when it is an alert of a bank the user has (§5.1 step 3).
 - The Shortcut's test alert (`NETT-TEST`, after the token check and rate limit) → `202 {"status":"test"}`, audited as `ingest.test`, nothing stored.
-- OTP → `202 {"status":"dropped"}`: nothing is stored or logged except an audit row without the text. A text no bank of the user's reads is likewise never stored (D-030, D-047).
+- OTP → `202 {"status":"dropped"}`: nothing is stored or logged except an audit row without the text. A text no bank of the user's reads is likewise never stored (D-030, D-048).
 - Success → `202 {"status":"accepted"}` or `200 {"status":"duplicate"}`. **The response never contains ledger data.**
 - Audit row per call (`ingest.sms`), with outcome but never the SMS text. Its `sender` is a bank sender id, `none` or `other`: never a contact's name or number.
 - The signed Shortcut that calls this endpoint is served publicly at `/shortcuts/nett-v<version>.shortcut` (`docs/shortcut.md`).

@@ -286,7 +286,7 @@ Rows come from one pure function, `activityRow`:
 
 The label test renders every emitted action with every actor (nett's own actor labels are scraped from the source) and every outcome. It fails on any action id, snake_case word, `cron.`/`web.`/`mcp.`/`ingest.` name, UUID or actor-type code. Cost: J10 asserted the raw `mcp.get_balances` / `mcp.resolve_question` text in the log. It must now assert the labels ("Agent read your balances", "Agent answered a question") or `[data-action="mcp.get_balances"]`.
 
-## D-046 The iPhone Shortcut ships prebuilt and filters on content
+## D-047 The iPhone Shortcut ships prebuilt and filters on content
 
 The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett**.
 
@@ -299,7 +299,7 @@ The owner tried the hand-built Shortcut on a real iPhone and gave up: about twen
 
 Cost: rebuilding the file needs a Mac (`plutil`, `shortcuts sign`), and every change ships as a new version. Phones that added an older version keep running it until they add the new one.
 
-## D-047 Alerts without a usable sender are routed by their content (amends D-030)
+## D-048 Alerts without a usable sender are routed by their content (amends D-030)
 
 D-030 dropped any text whose sender was not a bank the user has. `shortcuts://run-shortcut` test runs and some Message automations pass no usable sender: none at all, or a contact's name or number. Those real alerts were dropped. Now:
 

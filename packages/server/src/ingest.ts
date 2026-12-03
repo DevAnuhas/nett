@@ -64,7 +64,7 @@ interface Route {
 }
 
 /**
- * Which of the user's banks a text belongs to (§5.1 step 3; D-030 as amended by D-047), or null
+ * Which of the user's banks a text belongs to (§5.1 step 3; D-030 as amended by D-048), or null
  * to drop it unstored:
  *   - its sender is the sender id of a bank the user has: that bank;
  *   - its sender is another bank's id: dropped (a bank the user does not have);
@@ -103,7 +103,7 @@ export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<Ingest
   // OTPs never touch the database: neither the shared detector nor the bank's own parser may see one stored.
   if (isOtp(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  // D-030/D-047: a text no bank of the user's reads is never stored, not even as 'ignored'.
+  // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
   const route = routeSms(input, places, profile.timeZone);
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
   const { parser, parsed, sender } = route;
