@@ -1,0 +1,13 @@
+{
+  "challenge_id": "7d3f0c2a-1b4e-4c6d-9a8b-000000000001",
+  "options": {
+    "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "timeout": 300000,
+    "rpId": "nett-ledger.vercel.app",
+    "allowCredentials": [
+      { "type": "public-key", "id": "_-7d", "transports": ["internal", "hybrid"] }
+    ],
+    "userVerification": "preferred"
+  },
+  "expires_at": 1796000300
+}
