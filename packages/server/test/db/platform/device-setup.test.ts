@@ -4,7 +4,7 @@
  * phone may be using it). Renaming and revoking are the calls that tidy up a setup that already
  * made two. ARCHITECTURE.md §8, D-054.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createDevice,
   listDevices,
@@ -12,6 +12,7 @@ import {
   renameDevice,
   revokeDevice,
 } from '../../../src/access.ts';
+import { sha256Hex } from '../../../src/platform/tokens.ts';
 import { resolveDeviceToken } from '../../../src/system.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import { outcomes } from './outcomes.ts';
@@ -21,6 +22,31 @@ import type { TestUser } from '../helpers.ts';
 async function resolvesTo(token: string): Promise<string | null> {
   const resolved = await resolveDeviceToken(testSql(), token);
   return resolved?.deviceId ?? null;
+}
+
+/** A promise and the function that settles it: holds a transaction open until the test says. */
+function gate(): { opened: Promise<void>; open: () => void } {
+  const resolvers: (() => void)[] = [];
+  // oxlint-disable-next-line promise/avoid-new -- a gate the test opens by hand; no API returns one
+  const opened = new Promise<void>((resolve) => {
+    resolvers.push(resolve);
+  });
+  return {
+    opened,
+    open: () => {
+      for (const resolve of resolvers) resolve();
+    },
+  };
+}
+
+/** Resolves once a backend running a statement that contains `fragment` waits on a lock. */
+async function waitsOnLock(fragment: string): Promise<void> {
+  await vi.waitFor(async () => {
+    const [row] = await testSql()<{ n: number }[]>`
+      select count(*)::integer as n from pg_stat_activity
+      where wait_event_type = 'Lock' and query like ${`%${fragment}%`}`;
+    expect(row?.n).toBeGreaterThan(0);
+  });
 }
 
 /** [id, name] of the user's active devices whose name starts with `prefix`. */
@@ -76,6 +102,49 @@ describe('re-issuing a device token', () => {
       outcomes([asUser(alice, async (ctx) => reissueDeviceToken(ctx, item.id))]),
     ).resolves.toStrictEqual(['conflict']);
     await expect(resolvesTo(token)).resolves.toBe(item.id);
+  });
+
+  // "One update" is the claim: a phone's first send and a re-issue at the same moment never leave
+  // the phone with a dead token. Each side holds the device's row while the other waits on it.
+  it('a first send holding the device makes a re-issue at that moment a conflict; its token stays', async () => {
+    const { item, token } = await asUser(alice, async (ctx) => createDevice(ctx, 'Racing phone'));
+    const hash = await sha256Hex(token);
+    const held = gate();
+    const release = gate();
+    const send = testSql().begin(async (tx) => {
+      const rows = await tx<{ device_id: string }[]>`
+        select device_id from nett.resolve_device_token(${hash})`;
+      held.open();
+      await release.opened;
+      return rows.map((r) => r.device_id);
+    });
+    await held.opened;
+    const reissue = outcomes([asUser(alice, async (ctx) => reissueDeviceToken(ctx, item.id))]);
+    await waitsOnLock('set token_hash');
+    release.open();
+    expect({ send: await send, reissue: await reissue, after: await resolvesTo(token) }).toStrictEqual({
+      send: [item.id],
+      reissue: ['conflict'],
+      after: item.id,
+    });
+  });
+
+  it('a send with the old token while a re-issue holds the device is refused once it commits', async () => {
+    const { item, token } = await asUser(alice, async (ctx) => createDevice(ctx, 'Re-issued phone'));
+    const held = gate();
+    const release = gate();
+    const reissue = asUser(alice, async (ctx) => {
+      const again = await reissueDeviceToken(ctx, item.id);
+      held.open();
+      await release.opened;
+      return again.token;
+    });
+    await held.opened;
+    const send = resolvesTo(token);
+    await waitsOnLock('from nett.resolve_device_token');
+    release.open();
+    const fresh = await reissue;
+    expect({ old: await send, fresh: await resolvesTo(fresh) }).toStrictEqual({ old: null, fresh: item.id });
   });
 
   it('refuses revoked, unknown, malformed and other people’s devices, and the demo', async () => {
