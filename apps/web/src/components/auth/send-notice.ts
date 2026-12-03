@@ -11,10 +11,11 @@ function clockTime(instant: Date): string {
   return CLOCK.format(instant);
 }
 
-export function sendNotice(limit: SendLimit, now: number): NoticeText {
+/** A refused send. `codes`: whether the email carries a code (D-046). */
+export function sendNotice(limit: SendLimit, now: number, codes: boolean): NoticeText {
   const at = new Date(now);
   return {
-    text: sendLimitMessage(limit, at, clockTime),
+    text: sendLimitMessage(limit, at, clockTime, codes),
     final: limit.kind === 'hourly' || secondsUntil(new Date(limit.retryAt), at) === 0,
   };
 }

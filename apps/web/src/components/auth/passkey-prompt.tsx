@@ -3,7 +3,7 @@ import { KeyRound } from 'lucide-react';
 import { useCallback, useEffect, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { dismissPasskeyOfferAction } from '@/lib/actions/auth';
-import { NOT_NOW_KEY, notNowHolds, notNowUntil } from '@/lib/auth/passkey-offer';
+import { NOT_NOW_KEY, PASSKEY_OFFER_BODY, notNowHolds, notNowUntil } from '@/lib/auth/passkey-offer';
 import { platformPasskeyAvailable, registerPasskey } from '@/lib/auth/register-passkey';
 
 type Phase = 'checking' | 'hidden' | 'offer' | 'added' | 'failed';
@@ -83,7 +83,7 @@ export function PasskeyPrompt({ fixture }: { fixture: boolean }) {
         <p className="text-sm text-muted-foreground">
           {phase === 'failed'
             ? 'That passkey was not added. Try again, or add one later in Settings.'
-            : 'Use Face ID, Touch ID or your device lock instead of an email code.'}
+            : PASSKEY_OFFER_BODY}
         </p>
       </div>
       <div className="flex gap-2">

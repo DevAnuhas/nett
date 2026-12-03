@@ -47,7 +47,7 @@ export function EmailStep(props: EmailStepProps) {
   } = props;
   const copy = emailStepCopy(codes);
   const linkSent = copy.sent !== null && showSendResult && send.status === 'sent' ? copy.sent : null;
-  const passkey = usePasskeySignIn(next);
+  const passkey = usePasskeySignIn(next, codes);
   const [, startTransition] = useTransition();
   const invalid = showSendResult && send.status === 'error';
 
@@ -84,7 +84,7 @@ export function EmailStep(props: EmailStepProps) {
           {invalid ? <FieldError>{send.message}</FieldError> : null}
         </Field>
         {showSendResult && send.status === 'limited' ? (
-          <LiveNotice notice={sendNotice(send.limit, now)} />
+          <LiveNotice notice={sendNotice(send.limit, now, codes)} />
         ) : null}
         {linkSent === null ? null : (
           <output className="flex flex-col gap-1 rounded-md border bg-card p-4 text-sm">
