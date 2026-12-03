@@ -67,9 +67,11 @@ struct ShellRoot: View {
     }
   }
 
+  /// The offer carries its own privacy cover, so the lock never has to hide it. Only a swipe
+  /// writes false here, and a swipe is "Not now".
   private var passkeyOfferShown: Binding<Bool> {
     Binding(
-      get: { shell.gate.passkeyOffer.isPresented && !shell.lock.isLocked },
+      get: { shell.gate.passkeyOffer.isPresented },
       set: { shown in if !shown { shell.gate.passkeyOffer.close() } })
   }
 
@@ -110,8 +112,8 @@ struct ShellRoot: View {
     switch phase {
     case .ready:
       shell.followPendingLink()
+      // Home and Questions load the shared queue themselves when they appear.
       Task {
-        await shell.refreshQuestions()
         await shell.registerForPushIfAllowed()
         await shell.registerPushToken()
       }
