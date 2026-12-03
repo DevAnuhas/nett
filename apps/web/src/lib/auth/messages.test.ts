@@ -66,8 +66,8 @@ describe('sendLimitMessage', () => {
       sendLimitMessage(limit, new Date('2026-12-03T10:00:41.000Z'), clock, true),
       sendLimitMessage(limit, new Date('2026-12-03T10:00:42.000Z'), clock, true),
     ]).toStrictEqual([
-      'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 42 seconds.',
-      'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 1 second.',
+      'This address asked for a code, or signed in, a moment ago. If you have the code, use it with "I have a code"; otherwise ask for another in 42 seconds.',
+      'This address asked for a code, or signed in, a moment ago. If you have the code, use it with "I have a code"; otherwise ask for another in 1 second.',
       'You can ask for a new code now.',
     ]);
   });

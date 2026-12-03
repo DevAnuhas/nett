@@ -91,7 +91,7 @@ describe('every sign-in message with codes off', () => {
       signInErrorMessage('link'),
       passkeyFailure('AuthError', 'webauthn_verification_failed', false),
     ]).toStrictEqual([
-      'A sign-in link was sent to this address a moment ago. Use it, or ask for another in 42 seconds.',
+      'This address asked for a sign-in link, or signed in with one, a moment ago. If a link is on its way, use it; otherwise ask for a new one in 42 seconds.',
       'You can ask for a new link now.',
       'This link was already used or has expired. Links work once, for 15 minutes, and a mail app or link scanner may have opened this one before you. Sign in with a passkey, or ask for one new link: sign-in emails are limited each hour.',
       'No passkey worked for this site. Sign in with an email link, then add a passkey.',
