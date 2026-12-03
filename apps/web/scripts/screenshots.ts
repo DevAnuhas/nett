@@ -84,6 +84,12 @@ async function addShortcutWithoutClipboard(page: Page): Promise<void> {
   await page.getByText('Copy this token, then add the shortcut').waitFor();
 }
 
+/** Step 2's iOS 26 automation, unfolded. */
+async function openIos26Steps(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'On iOS 26?' }).click();
+  await page.getByText('Choose Message, and type one space in Message Contains.').waitFor();
+}
+
 async function openManualSetup(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Set it up manually' }).click();
   await page.getByRole('heading', { name: 'Only bank alerts' }).waitFor();
@@ -145,17 +151,17 @@ async function answerFirstQuestion(page: Page): Promise<void> {
   await page.locator('[data-sonner-toast]').first().waitFor();
 }
 
-async function scrollToActivity(page: Page): Promise<void> {
-  await page.locator('#notifications').scrollIntoViewIfNeeded();
+async function scrollToDevices(page: Page): Promise<void> {
   await page.evaluate(() => {
-    document.querySelector('#notifications')?.scrollIntoView({ block: 'start' });
+    document.querySelector('#devices')?.scrollIntoView({ block: 'start' });
   });
   await settle(page);
 }
 
-async function scrollToDevices(page: Page): Promise<void> {
+async function scrollToActivity(page: Page): Promise<void> {
+  await page.locator('#notifications').scrollIntoViewIfNeeded();
   await page.evaluate(() => {
-    document.querySelector('#devices')?.scrollIntoView({ block: 'start' });
+    document.querySelector('#notifications')?.scrollIntoView({ block: 'start' });
   });
   await settle(page);
 }
@@ -294,9 +300,11 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'error-screen', path: '/dev/broken' },
   ],
   // UI run 4 (design review 2): shot as `after` on build/ui-4.
-  // Platform run 3: "Connect your iPhone" in Settings and onboarding, 390 px only.
+  // Platform run 3: "Connect your iPhone" in Settings and onboarding, 390 px only. Shortcut v4: step 2
+  // is "Turn it on" (iOS 27), with the iOS 26 automation unfolded in connect-ios26.
   'connect-iphone': [
     { name: 'connect', path: '/settings/shortcut', variants: PHONE },
+    { name: 'connect-ios26', path: '/settings/shortcut', prepare: openIos26Steps, variants: PHONE },
     { name: 'connect-token-copied', path: '/settings/shortcut', prepare: addShortcut, variants: PHONE },
     {
       name: 'connect-copy-fallback',
@@ -307,6 +315,25 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'connect-heard', path: '/settings/shortcut', prepare: hearTestSms, variants: PHONE },
     { name: 'connect-manual', path: '/settings/shortcut', prepare: openManualSetup, variants: PHONE },
     { name: 'onboarding-connect', path: '/onboarding?step=shortcut', variants: PHONE },
+  ],
+  // Devices fix (D-056): Settings → Devices says which device the shortcut uses; the guide's step 1
+  // names the device it sets up or makes.
+  'devices-one-per-setup': [
+    {
+      name: 'settings-devices',
+      path: '/settings',
+      prepare: scrollToDevices,
+      viewportOnly: true,
+      variants: PHONE,
+    },
+    { name: 'connect-step-1', path: '/settings/shortcut', viewportOnly: true, variants: PHONE },
+    // Linked from Settings → Set up the Shortcut to a device no shortcut has used: re-issue wording.
+    {
+      name: 'connect-step-1-reissue',
+      path: '/settings/shortcut?device=0b3f1c2e-0010-4000-8000-000000000002',
+      viewportOnly: true,
+      variants: ['390-dark'],
+    },
   ],
   'design-review': [
     { name: 'home', path: '/', variants: ['390-light', '1440-dark'] },

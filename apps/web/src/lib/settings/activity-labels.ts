@@ -50,6 +50,7 @@ const YOU: Record<string, string> = {
   create_device: 'You added a device',
   oauth_consent: 'You connected an app',
   record_cash_count: 'You counted your cash',
+  reissue_device_token: 'You gave a device a new token',
   revoke_agent_token: 'You revoked an agent token',
   revoke_device: 'You revoked a device',
   revoke_oauth_grant: 'You disconnected an app',

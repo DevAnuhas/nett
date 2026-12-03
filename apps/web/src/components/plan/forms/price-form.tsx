@@ -2,16 +2,16 @@
 import { useCallback, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { parseScaled } from '@/lib/plan/decimal';
+import { scaledField } from '@/lib/plan/decimal';
 import { useSetPlan } from '@/lib/plan/use-set-plan';
 
 /** Today's unit price for a money-market fund (prices are not published by any free API). */
 export function PriceForm({ holdingId, today }: { holdingId: string; today: string }) {
   const { save, pending } = useSetPlan();
   const [text, setText] = useState('');
-  const micro = parseScaled(text, 6);
+  const { value: micro, refusal } = scaledField(text, 6);
   const handleText = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     setText(event.currentTarget.value);
   }, []);
@@ -35,6 +35,7 @@ export function PriceForm({ holdingId, today }: { holdingId: string; today: stri
           placeholder="35.4554"
           className="nett-amount"
         />
+        {refusal === null ? null : <FieldError>{refusal}</FieldError>}
         <FieldDescription>
           Up to six decimals, as the fund publishes it. Your agent can also set this for you.
         </FieldDescription>

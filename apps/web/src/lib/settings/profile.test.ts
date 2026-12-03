@@ -36,6 +36,11 @@ describe('profilePatch', () => {
     ['digestHour', '24'],
     ['cashCheckWeekday', '7'],
     ['timeZone', ''],
+    ['pushThreshold', '2,5'],
+    ['pushThreshold', '1,00,000'],
+    ['pushThreshold', ',5'],
+    ['pushThreshold', '10,'],
+    ['pushThreshold', '1,2345'],
   ])('refuses %s = %j', (key, value) => {
     expect(profilePatch(form({ ...VALID, [key]: value }))).toBeNull();
   });
