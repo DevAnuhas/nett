@@ -12,21 +12,34 @@ import { StatementFileButton } from './statement-file-button';
 
 type Problem = { title: string; message: string } | null;
 
-async function upload(_previous: Problem, formData: FormData): Promise<Problem> {
-  const result = await importStatementAction(formData);
-  // Success redirects to the result screen; only problems come back here.
-  return result.ok ? null : { title: result.error.title, message: result.error.message };
+/** The server action that imports a statement; tests pass their own (components cannot mock modules). */
+type ImportAction = typeof importStatementAction;
+
+interface StatementDropzoneProps {
+  initialProblem: Problem;
+  importAction?: ImportAction;
 }
 
 /**
  * Drop a statement anywhere, or choose one. The file is checked here first, then the ConfirmSheet
  * names it and says the import cannot be taken back (UI run 6), then the server checks it again.
  */
-export function StatementDropzone({ initialProblem }: { initialProblem: Problem }) {
+export function StatementDropzone({
+  initialProblem,
+  importAction = importStatementAction,
+}: StatementDropzoneProps) {
   const [file, setFile] = useState<File | null>(null);
   /** A checked file waiting for the person to confirm the import. */
   const [confirming, setConfirming] = useState(false);
   const [localProblem, setLocalProblem] = useState<Problem>(initialProblem);
+  const upload = useCallback(
+    async (_previous: Problem, formData: FormData): Promise<Problem> => {
+      const result = await importAction(formData);
+      // Success redirects to the result screen; only problems come back here.
+      return result.ok ? null : { title: result.error.title, message: result.error.message };
+    },
+    [importAction],
+  );
   const [serverProblem, send, uploading] = useActionState(upload, null);
   const [, startTransition] = useTransition();
 
@@ -50,11 +63,6 @@ export function StatementDropzone({ initialProblem }: { initialProblem: Problem 
     });
     await Promise.resolve();
   }, [file, send]);
-  const handleConfirmOpen = useCallback((open: boolean) => {
-    setConfirming(open);
-    if (!open) setFile(null);
-  }, []);
-
   const dragging = useFileDrop(!uploading, start);
 
   const problem = localProblem ?? (uploading ? null : serverProblem);
@@ -91,7 +99,8 @@ export function StatementDropzone({ initialProblem }: { initialProblem: Problem 
       {problem === null ? null : <ImportProblem title={problem.title} message={problem.message} />}
       <ConfirmSheet
         open={confirming && file !== null}
-        onOpenChange={handleConfirmOpen}
+        // The sheet closes after Import statement too: the file stays, so the progress can name it.
+        onOpenChange={setConfirming}
         title="Import this statement?"
         consequence={`${file?.name ?? 'The file'}: nett adds every transaction in it that it does not have yet, and checks the balance to the cent. An import cannot be taken back.`}
         confirmLabel="Import statement"
