@@ -61,6 +61,18 @@ struct ReceiptModelTests {
     #expect(await !api.calls.contains("attachReceipt"))
   }
 
+  @Test("the total follows the \"Paid with\" place's currency, keeping what was typed")
+  func currencyFollowsPlace() async throws {
+    let api = MockNettAPI()
+    let usd = try await api.createAccount(CreateAccountInput(kind: .wallet, name: "Sample USD wallet", currency: "USD"))
+    let model = await loaded(api)
+    type("12.50", into: model)
+    model.accountId = usd.id
+    #expect(model.total.money == Money(minor: 1_250, currency: "USD"))
+    model.accountId = nil
+    #expect(model.total.money == Money(minor: 1_250, currency: "LKR"), "back to the base currency")
+  }
+
   @Test("the photo comes first, then the total")
   func problems() async {
     let model = await loaded()

@@ -150,10 +150,10 @@ struct AddEntryModelTests {
     var typed = AmountInput(currency: "LKR")
     let accepted = typed.paste("12.5")
     #expect(accepted)
-    let usd = AddEntryModel.moved(typed, to: "USD")
+    let usd = typed.moved(to: "USD")
     #expect(usd.money == Money(minor: 1_250, currency: "USD") && usd.display == typed.display)
-    #expect(AddEntryModel.moved(typed, to: "LKR") == typed)
-    #expect(AddEntryModel.moved(AmountInput(currency: "LKR"), to: "USD").isEmpty)
+    #expect(typed.moved(to: "LKR") == typed)
+    #expect(AmountInput(currency: "LKR").moved(to: "USD").isEmpty)
     let model = await loaded(.out)
     type("12.5", into: model)
     model.accountId = SampleData.Ids.comBank

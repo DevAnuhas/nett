@@ -43,8 +43,12 @@ public final class ReceiptModel {
   public var merchant = ""
   public var date: LocalDate
   public var categoryId: String?
-  public var accountId: String?
+  /// "Paid with": the total follows its currency, as Add's amount does.
+  public var accountId: String? {
+    didSet { if accountId != oldValue { matchCurrency() } }
+  }
   public private(set) var timeZone: TimeZone
+  private var baseCurrency = "LKR"
 
   private let api: any NettAPI
   private let now: @Sendable () -> Date
@@ -65,6 +69,11 @@ public final class ReceiptModel {
     date = LocalDate(containing: now(), in: .current)
   }
 
+  /// The total in the "Paid with" place's currency (the base currency with none chosen).
+  private func matchCurrency() {
+    total = total.moved(to: places.first { $0.id == accountId }?.currency ?? baseCurrency)
+  }
+
   /// ImageIO work on a background thread.
   public static let encodeOffMain: @Sendable (Data) async -> Result<ReceiptEncoder.Encoded, ReceiptEncoderError> = { data in
     await Task.detached(priority: .userInitiated) {
@@ -83,10 +92,11 @@ public final class ReceiptModel {
       let accounts = try await api.accounts()
       if let profile = await profile {
         if let zone = TimeZone(identifier: profile.timeZone) { timeZone = zone }
-        if total.isEmpty { total = AmountInput(currency: profile.baseCurrency) }
+        baseCurrency = profile.baseCurrency
       }
       categories = PickerLists(accounts).categories
       places = accounts.accounts.filter { Self.payingKinds.contains($0.kind) && !$0.archived }
+      matchCurrency()
       date = today
       phase = .ready
     } catch {

@@ -123,15 +123,7 @@ public final class AddEntryModel {
 
   /// The amount follows the place's currency; what was typed stays typed.
   private func matchCurrency() {
-    amount = Self.moved(amount, to: options.places.first { $0.id == accountId }?.currency ?? baseCurrency)
-  }
-
-  /// The typed amount in another currency (the same digits; nothing when they don't fit it).
-  static func moved(_ amount: AmountInput, to currency: String) -> AmountInput {
-    guard currency != amount.currency else { return amount }
-    var moved = AmountInput(currency: currency)
-    if !amount.isEmpty, !moved.paste(amount.display) { moved = AmountInput(currency: currency) }
-    return moved
+    amount = amount.moved(to: options.places.first { $0.id == accountId }?.currency ?? baseCurrency)
   }
 
   // MARK: - Form state
