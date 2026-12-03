@@ -34,6 +34,7 @@ public final class AppGateModel {
 
   private let sessions: SessionManager
   private let fetchProfile: @Sendable () async throws -> ProfileView
+  private let updateProfile: @Sendable (ProfilePatch) async throws -> ProfileView
   private let capture: TextCaptureSetup
   private let preferences: Preferences
   private let signOutSequence: SignOutSequence
@@ -45,16 +46,18 @@ public final class AppGateModel {
   /// A sign-in link that arrived before the session was known, or while the app lock was up.
   private var keptSignInLink: URL?
 
-  /// `fetchProfile` is `api.me()` in the app (a closure, so tests can serve any profile);
-  /// `isLocked` is the app lock's state.
+  /// `fetchProfile` is `api.me()` and `updateProfile` `api.updateMe` in the app (closures, so tests
+  /// can serve any profile); `isLocked` is the app lock's state.
   public init(
     sessions: SessionManager, fetchProfile: @escaping @Sendable () async throws -> ProfileView,
+    updateProfile: @escaping @Sendable (ProfilePatch) async throws -> ProfileView,
     signIn: SignInModel, passkeyOffer: PasskeyOfferModel,
     capture: TextCaptureSetup, preferences: Preferences, signOut: SignOutSequence,
     canMakePasskeys: @escaping @MainActor () -> Bool, isLocked: @escaping @MainActor () -> Bool
   ) {
     self.sessions = sessions
     self.fetchProfile = fetchProfile
+    self.updateProfile = updateProfile
     self.signIn = signIn
     self.passkeyOffer = passkeyOffer
     self.capture = capture
@@ -102,6 +105,7 @@ public final class AppGateModel {
       decidePhase()
       evaluatePasskeyOffer()
       startDeviceSetup()
+      await sendLocalOnboarding()
     }
   }
 
@@ -166,13 +170,35 @@ public final class AppGateModel {
 
   // MARK: Onboarding
 
+  /// Writes the setup flags to the server (`PATCH /v1/me` `onboarding`); the profile it returns
+  /// becomes the gate's.
+  private var writeOnboarding: OnboardingModel.WriteFlags {
+    let update = updateProfile
+    return { [weak self] patch in
+      let fresh = try await update(ProfilePatch(onboarding: patch))
+      await self?.update(profile: fresh)
+      return fresh
+    }
+  }
+
+  /// Setup progress kept on this iPhone after a failed write goes to the server now; once there,
+  /// it is no longer kept here.
+  private func sendLocalOnboarding() async {
+    guard let profile, !profile.isDemo else { return }
+    let local = OnboardingModel.progress(for: profile, preferences: preferences).local
+    guard let patch = local.patch(against: profile.onboarding),
+      let fresh = try? await writeOnboarding(patch), fresh.userId == profile.userId
+    else { return }
+    preferences.set(local.remaining(after: fresh.onboarding), for: PreferenceKeys.onboarding(userId: fresh.userId))
+  }
+
   private func decidePhase() {
     guard let profile else {
       phase = .ready
       return
     }
     if OnboardingModel.progress(for: profile, preferences: preferences).shouldOffer(isDemo: profile.isDemo) {
-      onboarding = OnboardingModel(profile: profile, preferences: preferences)
+      onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
       phase = .onboarding
     } else {
       onboarding = nil
@@ -195,11 +221,14 @@ public final class AppGateModel {
   }
 
   /// "Finish setting up nett" in Settings.
-  public func reopenOnboarding() {
+  /// Shows setup again at once, and tells the server (so the web offers it again too).
+  public func reopenOnboarding() async {
     guard let profile, canReopenOnboarding else { return }
     OnboardingModel.reopen(userId: profile.userId, preferences: preferences)
-    onboarding = OnboardingModel(profile: profile, preferences: preferences)
+    onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
     phase = .onboarding
+    // A failed write is fine: this iPhone shows setup, and the web keeps its own choice.
+    _ = try? await writeOnboarding(OnboardingPatch(dismissed: false))
   }
 
   // MARK: Passkey offer

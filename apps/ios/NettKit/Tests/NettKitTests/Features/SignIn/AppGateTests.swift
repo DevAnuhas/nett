@@ -4,16 +4,41 @@ import Testing
 
 @testable import NettKit
 
-/// Serves one profile (or an error) and counts the asks.
+/// Serves one profile (or an error), counts the asks, and takes onboarding patches as the server
+/// does (merged in; `failWrites` makes them fail as offline).
 final class ProfileSource: Sendable {
-  private let state: Mutex<(profile: ProfileView?, error: APIError?, calls: Int)>
+  private let state: Mutex<(profile: ProfileView?, error: APIError?, calls: Int, patches: [OnboardingPatch], failWrites: Bool)>
 
   init(_ profile: ProfileView?, error: APIError? = nil) {
-    state = Mutex((profile, error, 0))
+    state = Mutex((profile, error, 0, [], false))
   }
 
   func set(_ profile: ProfileView) { state.withLock { $0.profile = profile; $0.error = nil } }
   var calls: Int { state.withLock { $0.calls } }
+  var patches: [OnboardingPatch] { state.withLock { $0.patches } }
+  var profile: ProfileView? { state.withLock { $0.profile } }
+  func failWrites(_ fail: Bool) { state.withLock { $0.failWrites = fail } }
+
+  func update(_ patch: ProfilePatch) throws -> ProfileView {
+    try state.withLock { state in
+      if state.failWrites { throw APIError.offline }
+      guard var profile = state.profile, let onboarding = patch.onboarding else { throw APIError.invalidInput("x") }
+      state.patches.append(onboarding)
+      func merge(_ value: Bool?, _ done: inout Bool, _ continued: inout Bool) {
+        guard let value else { return }
+        continued = value
+        done = value
+      }
+      merge(onboarding.accountsDone, &profile.onboarding.accountsDone, &profile.onboarding.continued.accountsDone)
+      merge(onboarding.shortcutDone, &profile.onboarding.shortcutDone, &profile.onboarding.continued.shortcutDone)
+      merge(
+        onboarding.firstImportDone, &profile.onboarding.firstImportDone, &profile.onboarding.continued.firstImportDone)
+      merge(onboarding.agentDone, &profile.onboarding.agentDone, &profile.onboarding.continued.agentDone)
+      if let dismissed = onboarding.dismissed { profile.onboarding.dismissed = dismissed }
+      state.profile = profile
+      return profile
+    }
+  }
 
   func fetch() async throws -> ProfileView {
     let (profile, error) = state.withLock { state in
@@ -68,7 +93,8 @@ struct AppGateTests {
       service: SignInService(client: client, sessions: sessions, pending: pending, mode: mode), mode: mode,
       now: clock.now)
     let gate = AppGateModel(
-      sessions: sessions, fetchProfile: { try await source.fetch() }, signIn: signIn,
+      sessions: sessions, fetchProfile: { try await source.fetch() }, updateProfile: { try source.update($0) },
+      signIn: signIn,
       passkeyOffer: PasskeyOfferModel(
         account: PasskeyAccount(client: client, sessions: sessions), preferences: preferences, now: clock.now),
       capture: TextCaptureSetup(
@@ -112,23 +138,41 @@ struct AppGateTests {
     }
   }
 
-  @Test("setup left for later on this iPhone stays away for this account only")
-  func laterIsLocal() async {
+  @Test("setup left for later is written to the server, so the web stops offering it too")
+  func laterIsWritten() async {
     let h = harness()
     await h.gate.apply(await h.sessions.state)
-    h.gate.onboarding?.finishLater()
+    await h.gate.onboarding?.finishLater()
     h.gate.leaveOnboarding()
     #expect(h.gate.phase == .ready)
+    #expect(h.source.patches == [OnboardingPatch(dismissed: true)])
+    #expect(h.source.profile?.onboarding.dismissed == true)
+    #expect(h.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState(), "nothing left only here")
     #expect(h.gate.canReopenOnboarding)
 
-    let again = harness()
-    again.preferences.set(OnboardingLocalState(dismissed: true), for: PreferenceKeys.onboarding(userId: Shell.userId))
-    await again.gate.apply(await again.sessions.state)
-    #expect(again.gate.phase == .ready)
+    await h.gate.reopenOnboarding()
+    #expect(h.gate.phase == .onboarding)
+    #expect(h.source.patches.last == OnboardingPatch(dismissed: false))
+    #expect(h.source.profile?.onboarding.dismissed == false)
+  }
 
-    again.gate.reopenOnboarding()
-    #expect(again.gate.phase == .onboarding)
-    #expect(again.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))?.dismissed == false)
+  @Test("offline, setup progress stays on this iPhone and goes to the server with the next profile read")
+  func offlineProgressSentLater() async {
+    let h = harness()
+    h.source.failWrites(true)
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.onboarding?.continueStep()
+    await h.gate.onboarding?.finishLater()
+    h.gate.leaveOnboarding()
+    let kept = h.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))
+    #expect(kept == OnboardingLocalState(continued: [.accounts], dismissed: true))
+
+    let again = harness()
+    again.preferences.set(kept ?? OnboardingLocalState(), for: PreferenceKeys.onboarding(userId: Shell.userId))
+    await again.gate.apply(await again.sessions.state)
+    #expect(again.gate.phase == .ready, "left for later here")
+    #expect(again.source.patches == [OnboardingPatch(accountsDone: true, dismissed: true)])
+    #expect(again.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState())
   }
 
   @Test("offline profile: the tabs open anyway and say why later; no device is made")

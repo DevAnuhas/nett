@@ -13,7 +13,7 @@ import Testing
 /// It also records the requests the view models send.
 actor GatedAPI: NettAPI {
   enum Method: Hashable, Sendable {
-    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule
+    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question
   }
 
   let mock: MockNettAPI
@@ -140,7 +140,10 @@ actor GatedAPI: NettAPI {
   }
   func voidTransaction(id: String, reason: String) async throws { try await mock.voidTransaction(id: id, reason: reason) }
   func dismissQuestion(id: String) async throws { try await mock.dismissQuestion(id: id) }
-  func question(id: String) async throws -> QuestionCard { try await mock.question(id: id) }
+  func question(id: String) async throws -> QuestionCard {
+    try await enter(.question)
+    return try await mock.question(id: id)
+  }
 }
 
 /// Builders for hand-made values (synthetic, docs/bank-formats.md style).

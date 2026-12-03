@@ -20,7 +20,7 @@ struct SettingsScreen: View {
       accessSection
       if gate.canReopenOnboarding {
         Section {
-          Button("Finish setting up nett") { gate.reopenOnboarding() }
+          Button("Finish setting up nett") { Task { await gate.reopenOnboarding() } }
         } footer: {
           Text("Pick up the setup steps you skipped.")
         }

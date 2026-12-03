@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Everything Home draws, worked out from one read (pure: `HomeContent(home:holdings:now:)`).
+/// Everything Home draws, worked out from one read (pure: `HomeContent(home:now:)`).
 public struct HomeContent: Equatable, Sendable {
   public enum Hero: Equatable, Sendable {
     /// No cycle and no known balance: a calm explanation and "Add an account" instead of Rs 0.00.
@@ -17,11 +17,9 @@ public struct HomeContent: Equatable, Sendable {
   public var accountGroups: [HomeAccountGroup]
   /// Nil when there is no cycle yet (the server sends no cycle spending).
   public var cycle: CycleSummary?
-  /// False when the investments' values could not be read: their rows show the ledger figure.
-  public var investmentsValued: Bool
 
-  /// - Parameter holdings: the investments' current values (D-038); nil when they could not be read.
-  public init(home: HomeView, holdings: [HoldingView]?, now: Date) {
+  /// Investment places show their holdings' value from the same read (`home.holdings`, D-038).
+  public init(home: HomeView, now: Date) {
     let timeZone = TimeZone(identifier: home.profile.timeZone) ?? .current
     let today = LocalDate(containing: now, in: timeZone)
     let safe = home.safeToSpend
@@ -35,17 +33,16 @@ public struct HomeContent: Equatable, Sendable {
         provisional: safe.provisional)
       : .noBasis
     accountGroups = HomeAccounts.groups(
-      home.accounts, investments: InvestmentSummary.byPlace(holdings ?? []), today: today)
+      home.accounts, investments: InvestmentSummary.byPlace(home.holdings), today: today)
     cycle = home.cycleSpending.map { CycleSummary.make($0, cycle: safe.cycle, today: today) }
-    investmentsValued = holdings != nil
   }
 
   /// No places at all: Home invites the first statement import.
   public var hasNoAccounts: Bool { accountGroups.isEmpty }
 }
 
-/// Home's view model: one read of `GET /v1/home` (plus the investments' values for D-038), kept
-/// on screen through refreshes, and the widget snapshot written after every successful read.
+/// Home's view model: one read of `GET /v1/home` (investments' values included, D-038), kept on
+/// screen through refreshes, and the widget snapshot written after every successful read.
 @MainActor
 @Observable
 public final class HomeModel {
@@ -88,7 +85,7 @@ public final class HomeModel {
     do {
       let home = try await api.home(queueLimit: Self.queueLimit)
       let at = now()
-      content = HomeContent(home: home, holdings: await holdings(for: home), now: at)
+      content = HomeContent(home: home, now: at)
       phase = .loaded
       refreshError = nil
       // The widget keeps its last figure if this write fails; the next load writes again.
@@ -101,13 +98,6 @@ public final class HomeModel {
         refreshError = apiError
       }
     }
-  }
-
-  /// The investments' values (D-038), read only when Home has an investment place. Nil when they
-  /// could not be read: the rows then show the ledger figure, as the web falls back.
-  private func holdings(for home: HomeView) async -> [HoldingView]? {
-    guard home.accounts.contains(where: { $0.kind == .investment && !$0.archived }) else { return [] }
-    return try? await api.plan().holdings
   }
 
   public func dismissRefreshError() { refreshError = nil }

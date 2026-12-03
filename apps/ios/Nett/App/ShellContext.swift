@@ -94,7 +94,7 @@ final class ShellContext {
     let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
     let api = services.api
     let gate = AppGateModel(
-      sessions: services.sessions, fetchProfile: { try await api.me() },
+      sessions: services.sessions, fetchProfile: { try await api.me() }, updateProfile: { try await api.updateMe($0) },
       signIn: SignInModel(service: services.signIn, mode: mode),
       passkeyOffer: PasskeyOfferModel(account: passkeys, preferences: preferences),
       capture: capture, preferences: preferences, signOut: signOut,

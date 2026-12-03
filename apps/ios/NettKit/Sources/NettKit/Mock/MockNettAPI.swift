@@ -43,6 +43,12 @@ public actor MockNettAPI: NettAPI {
     state.now = now
   }
 
+  /// Every open question's id, group members too (the queue lists only a group's representative):
+  /// for links to any open question in tests and previews.
+  public func openQuestionIds() -> [String] {
+    state.questions.map(\.card.id)
+  }
+
   /// Makes the profile a demo account (devices and push tokens are then refused, as on the server).
   public func setDemo(_ isDemo: Bool) {
     state.profile.isDemo = isDemo

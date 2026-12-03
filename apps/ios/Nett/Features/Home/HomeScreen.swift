@@ -74,8 +74,7 @@ private struct HomeList: View {
   }
 
   /// Sample content under a placeholder while the first read runs (synthetic data, never shown).
-  private static let placeholder = HomeContent(
-    home: SampleData.home, holdings: SampleData.planScreen.holdings, now: SampleData.now)
+  private static let placeholder = HomeContent(home: SampleData.home, now: SampleData.now)
 
   @ViewBuilder private func sections(_ content: HomeContent) -> some View {
     hero(content)

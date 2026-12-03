@@ -55,6 +55,16 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable, Identifiabl
     }
   }
 
+  /// This step's flag in a `PATCH /v1/me` `onboarding`.
+  func set(_ value: Bool, in patch: inout OnboardingPatch) {
+    switch self {
+    case .accounts: patch.accountsDone = value
+    case .textCapture: patch.shortcutDone = value
+    case .importStatement: patch.firstImportDone = value
+    case .agent: patch.agentDone = value
+    }
+  }
+
   public var next: OnboardingStep? {
     let all = Self.allCases
     guard let index = all.firstIndex(of: self), index + 1 < all.count else { return nil }
@@ -62,9 +72,10 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable, Identifiabl
   }
 }
 
-/// What this iPhone remembers of setup. `PATCH /v1/me` cannot write the onboarding flags
-/// (`ProfilePatch` has four fields, none of them onboarding: a contract gap, reported), so
-/// Continue and "Finish setup later" are kept here, per account, until the API can take them.
+/// Setup progress this iPhone has that the server may not have yet. Continue and "Finish setup
+/// later" are written to the server (`PATCH /v1/me` `onboarding`), so setup finished on the phone
+/// is finished on the web; they are kept here too, per account, only until the server has them
+/// (offline, they are sent again with the next profile read).
 public struct OnboardingLocalState: Codable, Equatable, Sendable {
   public var continued: Set<OnboardingStep>
   public var dismissed: Bool
@@ -72,6 +83,22 @@ public struct OnboardingLocalState: Codable, Equatable, Sendable {
   public init(continued: Set<OnboardingStep> = [], dismissed: Bool = false) {
     self.continued = continued
     self.dismissed = dismissed
+  }
+
+  /// The patch that gives the server what only this iPhone has; nil when it has it all.
+  public func patch(against server: OnboardingState) -> OnboardingPatch? {
+    var patch = OnboardingPatch()
+    for step in OnboardingStep.allCases where continued.contains(step) && !step.isDone(on: server.continued) {
+      step.set(true, in: &patch)
+    }
+    if dismissed, !server.dismissed { patch.dismissed = true }
+    return patch.isEmpty ? nil : patch
+  }
+
+  /// What is still only here once the server reports `server`.
+  public func remaining(after server: OnboardingState) -> OnboardingLocalState {
+    OnboardingLocalState(
+      continued: continued.filter { !$0.isDone(on: server.continued) }, dismissed: dismissed && !server.dismissed)
   }
 }
 
@@ -106,10 +133,14 @@ public struct OnboardingProgress: Equatable, Sendable {
   }
 }
 
-/// The setup flow: which step shows, Continue, Skip, Finish, Finish setup later.
+/// The setup flow: which step shows, Continue, Skip, Finish, Finish setup later. Each choice moves
+/// on at once and is written to the server (`write`); the local copy covers a failed write.
 @MainActor
 @Observable
 public final class OnboardingModel {
+  /// `PATCH /v1/me` with `onboarding` (the app's `api.updateMe`); nil in previews.
+  public typealias WriteFlags = @Sendable (OnboardingPatch) async throws -> ProfileView
+
   public private(set) var step: OnboardingStep
   public private(set) var progress: OnboardingProgress
   /// Set when the owner leaves setup (Finish or later): the shell shows the tabs.
@@ -117,9 +148,11 @@ public final class OnboardingModel {
 
   private let preferences: Preferences
   private let userId: String
+  private let write: WriteFlags?
 
-  public init(profile: ProfileView, preferences: Preferences) {
+  public init(profile: ProfileView, preferences: Preferences, write: WriteFlags? = nil) {
     self.preferences = preferences
+    self.write = write
     userId = profile.userId
     let local = preferences.value(PreferenceKeys.onboarding(userId: profile.userId)) ?? OnboardingLocalState()
     let progress = OnboardingProgress(server: profile.onboarding, local: local)
@@ -141,10 +174,13 @@ public final class OnboardingModel {
     self.step = step
   }
 
-  /// Marks this step done here and moves on; on the last step, Finish leaves setup.
-  public func continueStep() {
+  /// Marks this step done and moves on; on the last step, Finish leaves setup. Written to the
+  /// server after moving on.
+  public func continueStep() async {
     var local = progress.local
     local.continued.insert(step)
+    var patch = OnboardingPatch()
+    step.set(true, in: &patch)
     if let next = step.next {
       save(local)
       step = next
@@ -152,9 +188,11 @@ public final class OnboardingModel {
       // Finish: setup was seen to the end, so it does not come back on its own for skipped steps
       // (Settings offers it again while a step is left).
       local.dismissed = true
+      patch.dismissed = true
       save(local)
       isFinished = true
     }
+    await send(patch)
   }
 
   /// Moves on without marking the step done.
@@ -162,25 +200,34 @@ public final class OnboardingModel {
     if let next = step.next { step = next }
   }
 
-  /// "Finish setup later": leaves setup on this iPhone until Settings opens it again.
-  public func finishLater() {
+  /// "Finish setup later": leaves setup, here and on the web, until Settings opens it again.
+  public func finishLater() async {
     var local = progress.local
     local.dismissed = true
     save(local)
     isFinished = true
+    await send(OnboardingPatch(dismissed: true))
   }
 
-  /// The profile came back from the server (after a pull or a step that created something).
+  /// The profile came back from the server (after a pull, a write or a step that created
+  /// something): what the server now has is no longer kept here.
   public func update(server: OnboardingState) {
-    progress = OnboardingProgress(server: server, local: progress.local)
+    save(progress.local.remaining(after: server), server: server)
   }
 
-  private func save(_ local: OnboardingLocalState) {
-    progress = OnboardingProgress(server: progress.server, local: local)
+  private func send(_ patch: OnboardingPatch) async {
+    guard let write else { return }
+    // A failed write keeps the local copy: the gate sends it again with the next profile read.
+    guard let profile = try? await write(patch) else { return }
+    update(server: profile.onboarding)
+  }
+
+  private func save(_ local: OnboardingLocalState, server: OnboardingState? = nil) {
+    progress = OnboardingProgress(server: server ?? progress.server, local: local)
     preferences.set(local, for: PreferenceKeys.onboarding(userId: userId))
   }
 
-  /// Settings → "Finish setting up nett": forget "later" so the shell shows setup again.
+  /// Settings → "Finish setting up nett": setup shows again, here and on the web.
   public static func reopen(userId: String, preferences: Preferences) {
     var local = preferences.value(PreferenceKeys.onboarding(userId: userId)) ?? OnboardingLocalState()
     local.dismissed = false

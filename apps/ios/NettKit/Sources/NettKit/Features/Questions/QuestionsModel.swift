@@ -44,8 +44,6 @@ public final class QuestionsModel {
 
   /// The queue limit the screen reads (as the web, `QUEUE_LIMIT`).
   public static let limit = 50
-  /// The widest read, for a link to a question beyond the first page (`QUEUE_MAX`).
-  public static let widestLimit = 200
 
   public private(set) var phase: Phase = .idle
   /// The server's last read.
@@ -67,6 +65,10 @@ public final class QuestionsModel {
   private var newestApplied = 0
   private var lastLimit = QuestionsModel.limit
 
+  /// An open question a link opened that the queue does not list (a group's member, or a single
+  /// beyond the page): shown first among the singles until it is answered.
+  private var linked: QuestionCard?
+
   /// Groups whose answer succeeded here and was not undone: progress then stays at all taught.
   private var taughtHere: Set<String> = []
   /// The last total the server reported, for "N of N" once it reports none.
@@ -87,9 +89,12 @@ public final class QuestionsModel {
     queue?.groups.filter { !hiddenGroups.contains($0.key) } ?? []
   }
 
-  /// Every other question, one by one, minus those answered here.
+  /// Every other question, one by one, minus those answered here; a question a link opened that
+  /// the queue does not list comes first.
   public var singles: [QuestionCard] {
-    queue?.singles.filter { !hiddenQuestions.contains($0.id) } ?? []
+    let listed = queue?.singles ?? []
+    let extra = linked.flatMap { card in listed.contains { $0.id == card.id } ? nil : card }
+    return ([extra].compactMap(\.self) + listed).filter { !hiddenQuestions.contains($0.id) }
   }
 
   /// The tab badge and Home's title: one per group (one answer) plus one per single.
@@ -147,17 +152,25 @@ public final class QuestionsModel {
     done = done.filter { keep($0.key) }
   }
 
-  /// Where a `?q=<id>` link lands: that single or the group it represents; otherwise the widest
-  /// queue is read once before calling it answered (the web's `needsWiderQueue`). Nil when the
-  /// queue could not be read.
+  /// Where a `?q=<id>` link lands: that single or the group it represents. Any other open question
+  /// (a group's member, a single beyond the page) is read on its own (`GET /v1/questions/:id`) and
+  /// shown first among the singles; a closed one says "This question is no longer open." Nil when
+  /// the queue could not be read.
   public func locate(_ questionId: String) async -> QuestionFocus? {
     let id = questionId.lowercased()
     if queue == nil { await load() }
-    guard let read = queue else { return nil }
+    guard queue != nil else { return nil }
     if let found = find(id) { return found }
-    guard read.groups.count + read.singles.count >= lastLimit, lastLimit < Self.widestLimit else { return missed() }
-    await load(limit: Self.widestLimit)
-    return find(id) ?? missed()
+    do {
+      let card = try await api.question(id: questionId)
+      linked = card
+      hiddenQuestions.remove(card.id)
+      return .single(id: card.id)
+    } catch APIError.notFound {
+      return .missed(message: QuestionText.linkClosed)
+    } catch {
+      return .missed(message: QuestionText.linkUnreadable)
+    }
   }
 
   private func find(_ id: String) -> QuestionFocus? {
@@ -166,10 +179,6 @@ public final class QuestionsModel {
       return .group(key: group.key)
     }
     return nil
-  }
-
-  private func missed() -> QuestionFocus {
-    .missed(message: groups.isEmpty ? QuestionText.linkMissed : QuestionText.linkInGroup)
   }
 
   // MARK: - Answering a group
@@ -297,6 +306,7 @@ public final class QuestionsModel {
   }
 
   private func finish(_ id: String) {
+    if linked?.id == id { linked = nil }
     pending.remove(id)
     finished += 1
     done[id] = finished
@@ -304,6 +314,7 @@ public final class QuestionsModel {
 
   /// Hides an id another answer resolved (as finished now).
   private func hide(_ id: String, in hidden: inout Set<String>) {
+    if linked?.id == id { linked = nil }
     hidden.insert(id)
     if !pending.contains(id) { done[id] = finished }
   }

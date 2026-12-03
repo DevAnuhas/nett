@@ -27,7 +27,7 @@ struct OnboardingScreen: View {
       .safeAreaInset(edge: .bottom) { footer }
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
-          Button("Finish setup later") { model.finishLater() }
+          Button("Finish setup later") { Task { await model.finishLater() } }
         }
       }
       .navigationDestination(for: AppRoute.self) { RouteDestination(route: $0) }
@@ -108,7 +108,7 @@ struct OnboardingScreen: View {
   private var footer: some View {
     VStack(spacing: 8) {
       Button {
-        model.continueStep()
+        Task { await model.continueStep() }
       } label: {
         Text(model.isLastStep ? "Finish" : "Continue").frame(maxWidth: .infinity)
       }
