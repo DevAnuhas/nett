@@ -6,7 +6,7 @@
 import type { Ctx } from '../db.ts';
 import type { AnswerGroupInput, AnswerGroupResult } from '../contracts.ts';
 import { NettError } from '../errors.ts';
-import { chosen } from './answer-choice.ts';
+import { chosen, optionSource } from './answer-choice.ts';
 import { applyAction, isClassifying } from './answers.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces } from './places.ts';
@@ -15,9 +15,13 @@ import { lockGroupMembers } from './review-queue.ts';
 import { bumpRuleHits } from './write.ts';
 
 export async function answerGroupImpl(ctx: Ctx, input: AnswerGroupInput): Promise<AnswerGroupResult> {
-  const [representative, ...others] = await lockGroupMembers(ctx, input.groupKey);
-  if (representative === undefined) throw new NettError('not_found', 'no open question in this group');
-  const pick = chosen(representative, input.answer);
+  const members = await lockGroupMembers(ctx, input.groupKey);
+  const [representative, ...others] = members;
+  const source = optionSource(members, input);
+  if (representative === undefined || source === undefined) {
+    throw new NettError('not_found', 'no open question in this group');
+  }
+  const pick = chosen(source, input.answer);
   if (!isClassifying(pick.action) || !pick.rulable) {
     throw new NettError(
       'invalid_input',

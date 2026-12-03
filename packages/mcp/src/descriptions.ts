@@ -119,10 +119,11 @@ Only answer what the user decided or what the evidence settles beyond doubt.`,
     description: `Answer every open question of one group at once (groups and their keys come from get_review_queue). Each payment in the group is filed exactly as if its question had been answered on its own, and Nett saves the answer as a rule, so future payments like these are filed too. All or nothing: if any payment cannot take the answer, nothing changes.
 
 Inputs: groupKey (the group's key, at most 300 characters), and exactly one of:
-- optionId: one of the group's options (an option that files the payment: a category, a person, a split, a transfer or income);
-- custom: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"}.
+- optionId plus questionId: one of the group's options (one that files the payment: a category, a person, a split, a transfer or income), and the group's representativeQuestionId you read it from. Option ids are positions in that question's list, so Nett resolves the option against that question; if it has left the group since, the call fails and you read the queue again;
+- custom (no questionId needed): {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"}.
 Returns {groupKey, rule:{id, summary} (always saved; undo_rule with rule.id reverts it and sends every payment in the group back to review), resolvedQuestionIds, transactionIds (every payment the answer filed)}.
-Errors: not_found when the group has no open question; invalid_input when only one question is left (answer it with resolve_question), when the answer cannot be saved as a rule, or when the group changed since get_review_queue (read it again).
+Errors: not_found when the group has no open question; invalid_input when only one question is left (answer it with resolve_question), when the answer cannot be saved as a rule, when an optionId comes without its questionId, or when the group changed since get_review_queue (read it again).
+Example: {"groupKey":"m:debit:SAMPLE CAFE","questionId":"<representativeQuestionId>","optionId":"a"}
 Only answer what the user decided or what the evidence settles beyond doubt.`,
   },
   add_rule: {

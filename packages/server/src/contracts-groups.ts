@@ -34,6 +34,9 @@ export interface ReviewQueue {
 export interface AnswerGroupInput {
   groupKey: string;
   answer: QuestionAnswer; // must be an answer a rule can be derived from
+  // With an optionId answer: the representativeQuestionId the client read the option from. Option
+  // ids are positions in one question's list; the answer is resolved against this question.
+  questionId?: string;
 }
 
 export interface AnswerGroupResult {
