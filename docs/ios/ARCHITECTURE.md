@@ -10,10 +10,12 @@ first-party: system components, SF Pro and SF Symbols, Liquid Glass from the sys
 design system.
 
 **What is decided and what is not.** §1–§9 and §11–§14 are foundations (identifiers as
-placeholders, API, auth, storage, SMS capture, tests) and are being built. §10 (navigation, screens,
-widgets, app lock, notifications UX, palette) is a **proposal**: product and design choices belong to
-the owner and are asked in `docs/ios/DECISIONS-FOR-OWNER.md`. Until the owner answers, the app
-ships a minimal shell (sign in, this iPhone's text capture, sign out) on top of the foundations.
+placeholders, API, auth, storage, SMS capture, tests). The owner decided on 4 Dec 2026: the dark
+palette ("Deep forest"), the navigation (the web's phone navigation, natively), **full web parity in
+the first TestFlight build**, a Face ID / Touch ID lock as a user choice in Settings, and the Safe to
+spend widget on the Home Screen and Lock Screen in the first build. Every other product or design
+choice is a question in `docs/ios/DECISIONS-FOR-OWNER.md`; where a builder needs an answer to
+proceed, it implements the recommendation and marks it **proposed** there.
 
 ---
 
@@ -216,6 +218,17 @@ Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
 | `POST /v1/devices`                     | `{ name }` (1-60 chars)                            | `CreatedDevice`                  | `access.createDevice`                    | `app.create_device`    |
 | `DELETE /v1/devices/:id`               | —                                                  | `204`                            | `access.revokeDevice`                    | `app.revoke_device`    |
 | `POST /v1/push-tokens`                 | `PushTokenInput`                                   | `204`                            | new: `nett.apns_tokens` upsert           | `app.register_push`    |
+| `GET /v1/imports`                      | `?limit` (default 20, max 100)                     | `ImportStatusView`               | = MCP `get_import_status`                | —                      |
+| `GET /v1/agents`                       | —                                                  | `{ tokens: AgentTokenView[], grants: OAuthGrantView[] }` | `listAgentTokens`, `listOAuthGrants` | — |
+| `POST /v1/agent-tokens`                | `{ name, scope, expiresInDays? }`                  | `CreatedSecret<AgentTokenView>`  | `access.createAgentToken`                | `app.create_agent_token` |
+| `DELETE /v1/agent-tokens/:id`          | —                                                  | `204`                            | `access.revokeAgentToken`                | `app.revoke_agent_token` |
+| `DELETE /v1/oauth-grants/:id`          | —                                                  | `204`                            | `access.revokeOAuthGrant`                | `app.revoke_grant`     |
+| `GET /v1/audit`                        | `?limit&before=<audit id>`                         | `{ entries: AuditEntryView[] }`  | `access.listAudit`                       | —                      |
+| `PATCH /v1/accounts/:id`               | `Partial<{ name, icon, isSpendable, numberMasked, bankCode }>` | `AccountSummary`     | `accounts.updateAccount`                 | `app.update_account`   |
+| `POST /v1/accounts/:id/archive`        | —                                                  | `204`                            | `accounts.archiveAccount`                | `app.archive_account`  |
+| `POST /v1/accounts/:id/aliases`        | `{ kind, value }`                                  | `204`                            | `accounts.addAlias`                      | `app.add_alias`        |
+| `POST /v1/transactions/:id/void`       | `{ reason }`                                       | `204`                            | `entries.voidTransaction` (if implemented) | `app.void_transaction` |
+| `POST /v1/questions/:id/dismiss`       | —                                                  | `204`                            | `review.dismissQuestion` (if implemented) | `app.dismiss_question` |
 | `DELETE /v1/push-tokens/:token`        | —                                                  | `204`                            | delete own row                           | `app.unregister_push`  |
 
 Files: decoded size <= 5,250,000 bytes (as MCP). Statement mime from the extension when absent
@@ -405,6 +418,18 @@ public protocol NettAPI: Sendable {
   func revokeDevice(id: String) async throws
   func registerPushToken(_ input: PushTokenInput) async throws
   func unregisterPushToken(_ token: String) async throws
+  // Full parity additions (owner, 4 Dec)
+  func imports(limit: Int?) async throws -> ImportStatusView
+  func agents() async throws -> AgentsView
+  func createAgentToken(_ input: CreateAgentTokenInput) async throws -> CreatedSecret<AgentTokenView>
+  func revokeAgentToken(id: String) async throws
+  func revokeOAuthGrant(id: String) async throws
+  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView]
+  func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary
+  func archiveAccount(id: String) async throws
+  func addAlias(accountId: String, _ alias: AccountAliasInput) async throws
+  func voidTransaction(id: String, reason: String) async throws
+  func dismissQuestion(id: String) async throws
 }
 
 public enum APIError: Error, Equatable, Sendable {
@@ -425,19 +450,25 @@ near money; `AmountInput` turns keypad digits into minor units with integer math
 `MockNettAPI` implements `NettAPI` over `SampleData` (synthetic merchants and names only, like
 `docs/bank-formats.md`) with latency and failure injection; previews and UI tests use it.
 
-## 10. The app (proposal, pending the owner's decisions)
+## 10. The app (full parity, first TestFlight build)
 
-Everything in this section is the orchestrator's recommendation, recorded as questions in
-`docs/ios/DECISIONS-FOR-OWNER.md`. Nothing here is built beyond the shell until answered.
+Decided by the owner (4 Dec): navigation, scope (everything), Face ID lock as a choice, widgets,
+palette. Screen-level details below that he has not decided are recommendations; builders implement
+them and list each one as **proposed** in `DECISIONS-FOR-OWNER.md` (section "Proposed in the build").
 
-### 10.1 Navigation
+### 10.1 Navigation (owner's decision: the web's phone navigation, natively)
 
-`TabView` with five tabs, each a `NavigationStack`: **Home** (`house`), **Questions**
-(`questionmark.bubble`, badge = groups + singles), **Timeline** (`list.bullet.rectangle`),
-**Accounts** (`building.columns`), **Settings** (`gearshape`). **Add** is a toolbar button on Home,
-Timeline and Accounts (`plus`) opening a sheet with: Spend, Money in, Cash count, Receipt photo,
-Import statement. People, Plan and Rules are pushed from Home ("This cycle" -> Plan), Accounts (People)
-and Settings (Rules) and reachable by deep link. Deep links: `nett://open/questions?q=<id>`,
+Mirrors `apps/web/src/lib/nav.ts` (`TAB_START`, `TAB_END`, `MORE_ITEMS`). A `TabView` with five items:
+**Home** (`house`), **Timeline** (`list.bullet.rectangle`), a centre **Add** (`plus.circle.fill`,
+accessibility label "Add"), **Questions** (`questionmark.bubble`, badge = groups + singles, counted
+like the web), **More** (`ellipsis.circle`). Each content tab is a `NavigationStack`. Selecting
+**Add** never shows a page: it presents the Add sheet and the previous tab stays selected (a selection
+binding that intercepts the Add value). The Add sheet offers what the web's add sheet offers (read
+the web component): spend, money in, cash count, receipt photo, import statement. **More** is a native
+`List` in web order: Import, Spending, People, Plan, Rules, Settings (SF Symbols), each pushing its
+screen. Accounts have no tab, as on the web: Home's account rows open Account detail, and Settings →
+Accounts adds and edits them. Onboarding (web `/onboarding`) runs after the first sign-in while the
+profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>`,
 `nett://open/timeline?t=<id>`, `nett://open/cash-count`, `nett://open/import/<id>`,
 `nett://open/setup/text-capture`.
 
@@ -493,10 +524,17 @@ and Settings (Rules) and reachable by deep link. Deep links: `nett://open/questi
   `.confirmationDialog`, `.swipeActions`, `.contextMenu`, `.searchable`, `ShareLink`, `PhotosPicker`).
   No custom fonts, no custom backgrounds, no hard-coded colours except the accent.
 - Colours come only from semantic colour sets in the asset catalog (`Palette/*` + `AccentColor`),
-  read through `Shared/Palette.swift`. Their values are **placeholders** the owner will replace in
-  one place: a dark background darker than the web's `#070b09`, harmonised with the mint accent
-  (`#86E3A8` in dark, a darker green in light for contrast). No colour literals in views. The accent
-  is the tint only; no tinted surfaces.
+  read through `Shared/Palette.swift`. **Dark ("Deep forest", owner's choice):** Page `#070C0A`,
+  Card `#0E1512`, Raised `#141D19`, Border `#1E2923`, TextPrimary `#E8EFEA`, TextMuted `#A9B6AE`,
+  Accent `#86E3A8`, OnAccent `#06130C` (text on mint). **Light: system** (grouped backgrounds,
+  label colours). The light-mode accent is still open (placeholder `#1F8A4C`). No colour literals in
+  views. The accent is the tint, never a tinted surface.
+- The owner's trust rules (his words, from the web): the label says the outcome; anything that writes
+  shows a preview or offers Undo for at least 8 s; anything irreversible needs a confirmation sheet
+  stating the consequence with destructive styling; one primary button per screen; pressed, loading
+  and done states; nothing fires on load or on one ambiguous tap; links and row actions look tappable
+  (chevron or accent). `docs/ios/ACTIONS.md` lists every action in the app with its label, preview or
+  Undo, and confirmation, like the web's `docs/ACTIONS.md`.
 - Every amount: `MoneyText(money)` -> `Text(formatted).monospacedDigit()`, accessibility label spoken
   in words ("minus 850 rupees").
 - Dynamic Type everywhere (no fixed font sizes; `@ScaledMetric` for icon sizes), VoiceOver labels and
@@ -554,9 +592,12 @@ merging. SwiftUI screenshots.
 | backend        | `packages/app-api/**` (incl. `fixtures/`), `supabase/functions/app/**`, new `supabase/migrations/*_app_*.sql`, one-line additions to root `package.json` scripts, `vitest.config.ts` projects, `scripts/bundle-functions.sh`, `supabase/config.jsonc` functions block; the AASA file and the web PR of §11 |
 | foundation     | `apps/ios/Nett.xcodeproj`, `Config/`, target skeletons, `Resources/` (icon, accent), `NettKit/Package.swift`, `Models/`, `Money/`, `API/NettAPI.swift` + `APIError`, `Mock/`, fixtures for models and money |
 | kit            | `API/LiveNettAPI*` (live client, endpoints), `Networking/`, `Auth/`, `Storage/`, `SMS/`, `Ingest/`, `Device/`, `scripts/export-fixtures.ts`, Swift contract tests over `packages/app-api/fixtures` |
-| shell          | `Nett/App/`, `Features/{SignIn,Capture}`, `Components/` basics, `Nett/Intents/`, `Shortcut/`: the minimal runnable app (sign in, this iPhone's text capture + Test it, sign out) and the Save to nett intent |
-| stores         | `NettKit/Features/*` product-neutral observable stores over `NettAPI` (load/refresh/error, answer + Undo, pagination, uploads), tests |
-| (on hold)      | Home, Questions, Timeline, Accounts, Add, People, Plan, Rules screens, widgets UI, share extension UI, app lock, push UX: wait for the owner (DECISIONS-FOR-OWNER.md) |
+| live-api       | `API/LiveNettAPI*`, Swift contract tests over `packages/app-api/fixtures`                                      |
+| shell          | `Nett/App/` (root, tabs, More, deep links, app lock), `Components/`, `Features/{SignIn,Onboarding,Settings,Capture}`, `Nett/Intents/`, `Shortcut/`, push client |
+| ui-today       | `Features/{Home,Questions}`, `NettWidgets/` (Safe to spend + snapshot writer)                                   |
+| ui-money       | `Features/{Timeline,Add,Import}`, `NettShare/`                                                                  |
+| ui-places      | `Features/{Accounts,People,Plan,Spending,Rules}`                                                                |
+| (each ui builder also owns `NettKit/Sources/NettKit/Features/<its features>/` view models and their tests) |   |
 
 ## 16. iOS decisions
 
@@ -580,5 +621,10 @@ merging. SwiftUI screenshots.
   structure, first screens, widgets, Face ID lock, notifications, name, bundle id and icon variants
   be decided by him. Each is a question with options and a recommendation in
   `DECISIONS-FOR-OWNER.md`; identifiers in the project are placeholders set in one xcconfig.
+- **I-010 Owner decisions, 4 Dec 2026.** Palette "Deep forest" (dark) + system light; the web's
+  phone navigation (Home, Timeline, centre Add, Questions, More); full parity in the first
+  TestFlight build; Face ID / Touch ID lock as a user choice; Safe to spend widget on the Home Screen
+  and Lock Screen in the first build. Answers from Anik overnight are provisional and listed for the
+  owner's morning review.
 - **I-008 Widgets read a snapshot, never the network.** No session use outside the app and the share
   extension; the Lock Screen value is `privacySensitive`.
