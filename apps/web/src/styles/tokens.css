@@ -68,7 +68,7 @@
   --nett-scrim: rgb(0 0 0 / 0.64);
   --nett-text: #e6ede9; /* off-white: 14.9:1 */
   --nett-text-2: #a2b3a9; /* 8.1:1 */
-  --nett-text-3: #81938a; /* 5.5:1 */
+  --nett-text-3: #879990; /* 5.9:1; 4.7:1 on the mint tint, the lowest of its grounds */
   --nett-line: #1e2a24; /* hairlines between layers */
   --nett-line-strong: #2c3b33;
   --nett-line-control: #647769; /* input borders, 3.7:1 */
