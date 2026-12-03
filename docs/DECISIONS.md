@@ -526,7 +526,7 @@ The owner's rules after real use, applied to every action. `docs/ACTIONS.md` is 
   - The confirm button says the outcome ("Revoke Synthetic Phone", "Void this transaction"), never "Confirm".
   - `tone="destructive"` styles it destructive. `typedPhrase` asks for a phrase first (case and spacing forgiven, since phone keyboards capitalise; the words must match).
   - Focus starts on the phrase field, else on Cancel, never on the action, so a stray Enter cannot confirm. Focus goes back to the control that opened it (`useSheetFocus`, shared with `ResponsiveSheet`).
-  - While the action runs, the sheet is busy and cannot be dismissed, so nobody walks away thinking they cancelled something that went through.
+  - While the action runs, the sheet is busy and cannot be dismissed, so nobody walks away thinking they cancelled something that went through. This holds where the sheet awaits the server action itself (Revoke, Disconnect, Remove passkey, Undo rule). Void, Remove cap and Import close the sheet at once and show their own pending state instead.
 - **ActionButton** with `useActionStatus` shows three states: pressed (the shared press scale), busy (`aria-busy`, a soft pulse, no second tap), then a tick and "Saved" for 2 s. Its accessible name stays the label throughout, so focus and tests never lose it, and the toast announces the outcome.
 - **Toasts** (`lib/feedback/toasts.ts`): any toast with an action (Undo, View) stays 10 s, which meets the owner's "≥ 8 s" with a margin. Sonner also pauses while it is hovered or the page is hidden.
 - **ChevronLink**: navigation in text is the accent colour with a chevron, never plain muted text. Link rows (`ListRow`, Home's account and category rows) show a chevron and a pressed fill.
