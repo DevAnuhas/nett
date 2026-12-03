@@ -1,11 +1,11 @@
 import { workspace } from '@nett/server';
 import { SectionHeader } from '@/components/nett/section-header';
-import { StartOverDialog } from './start-over-dialog';
+import { StartOverButton } from './start-over-button';
 
 /**
  * Danger zone: what Start over deletes and keeps (the same lists the reset uses, from
- * workspace.startOverList), then the typed confirmation. Placement and copy proposed: owner to
- * confirm.
+ * workspace.startOverList), then Start over through the ConfirmSheet. Placement and copy proposed:
+ * owner to confirm.
  */
 export function StartOverSection({ demo }: { demo: boolean }) {
   const lists = [
@@ -27,7 +27,7 @@ export function StartOverSection({ demo }: { demo: boolean }) {
           </div>
         ))}
         {demo ? <p className="text-sm text-muted-foreground">Not available in the demo.</p> : null}
-        <StartOverDialog disabled={demo} />
+        <StartOverButton disabled={demo} />
       </div>
     </section>
   );
