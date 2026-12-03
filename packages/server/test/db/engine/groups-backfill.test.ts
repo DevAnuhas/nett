@@ -60,6 +60,13 @@ describe('question groups backfill', () => {
     const first = await backfillQuestionGroups(testSql(), [user.userId]);
     const restored = await keysOf(user);
     const second = await backfillQuestionGroups(testSql(), [user.userId]);
+    const audits = await testSql()<{ action: string; outcome: string; detail: Record<string, unknown> }[]>`
+      select action, outcome, detail from nett.audit_log
+      where owner_id = ${user.userId} and action = 'system.backfill_question_groups'`;
+    // Audited once: the second run changed nothing.
+    expect([...audits]).toStrictEqual([
+      { action: 'system.backfill_question_groups', outcome: 'ok', detail: { rekeyed: 3 } },
+    ]);
     expect([keyed, first, restored, second]).toStrictEqual([
       ['m:debit:SAMPLE CAFE', 'm:debit:SAMPLE CAFE', 'm:debit:SAMPLE BOOKS'],
       { owners: 1, rekeyed: 3, failed: 0 },

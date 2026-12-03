@@ -8,16 +8,18 @@
  * Usage: bun scripts/backfill-question-groups.ts
  * Prints counts only, never user data.
  */
-import { audited, createDb, review, system } from '../packages/server/src/index.ts';
+import { audit, createDb, review, system, withUser } from '../packages/server/src/index.ts';
 import type { Actor, Sql } from '../packages/server/src/index.ts';
+
+const ACTION = 'system.backfill_question_groups';
 
 function actor(userId: string): Actor {
   return { type: 'system', userId, id: 'backfill.question_groups', label: 'Question groups backfill' };
 }
 
 /**
- * Rekeys each owner in its own audited transaction (only `ownerIds` when given); returns how many
- * owners and questions it touched.
+ * Rekeys each owner in its own transaction (only `ownerIds` when given), auditing the owners it
+ * changed; returns how many owners it visited and questions it rekeyed.
  */
 export async function backfillQuestionGroups(
   sql: Sql,
@@ -30,15 +32,19 @@ export async function backfillQuestionGroups(
   for (const owner of owners) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- one owner at a time keeps the load small
-      const { rekeyed } = await audited<{ rekeyed: number }>(
-        sql,
-        actor(owner.userId),
-        { action: 'system.backfill_question_groups', resultDetail: (r) => ({ rekeyed: r.rekeyed }) },
-        async (ctx) => review.refreshQuestionGroups(ctx),
+      const { rekeyed } = await withUser(sql, actor(owner.userId), async (ctx) =>
+        review.refreshQuestionGroups(ctx),
       );
       total.rekeyed += rekeyed;
+      // Like a scheduled job: an owner's activity shows the update only when it changed something.
+      if (rekeyed > 0) {
+        // oxlint-disable-next-line no-await-in-loop -- see above
+        await audit(sql, actor(owner.userId), { action: ACTION, outcome: 'ok', detail: { rekeyed } });
+      }
     } catch {
       total.failed += 1;
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      await audit(sql, actor(owner.userId), { action: ACTION, outcome: 'error' }).catch(() => null);
     }
   }
   return total;
