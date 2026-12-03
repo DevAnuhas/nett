@@ -16,18 +16,13 @@
  *      bun apps/ios/Shortcut/generate.ts --check   (exits 1 when the committed file drifted)
  * macOS only (plutil).
  */
-// oxlint-disable-next-line import/no-nodejs-modules -- a Bun build script, never shipped (as root scripts/**)
-import { execFile } from 'node:child_process';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import { tmpdir } from 'node:os';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import path from 'node:path';
-// oxlint-disable-next-line import/no-nodejs-modules -- see above
-import { promisify } from 'node:util';
-
-const run = promisify(execFile);
+import { run } from '../../../scripts/shortcut/run.ts';
 
 type Plist = string | number | boolean | readonly Plist[] | Dict;
 // oxlint-disable-next-line typescript/consistent-indexed-object-style -- recursive: a Record alias of Plist would be circular
@@ -195,8 +190,7 @@ function canonical(value: unknown): string {
 }
 
 async function plutil(args: readonly string[]): Promise<string> {
-  const { stdout } = await run('plutil', [...args], { encoding: 'utf8' });
-  return stdout;
+  return run('plutil', args);
 }
 
 async function main(): Promise<void> {
