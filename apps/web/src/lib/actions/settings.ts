@@ -78,6 +78,32 @@ export async function createDeviceAction(name: unknown): Promise<ActionResult<Cr
   return result;
 }
 
+/**
+ * A new token for a device that has never sent anything: the Shortcut guide sets up the device its
+ * setup made instead of making a second one (D-054). The old token stops working.
+ */
+export async function reissueDeviceTokenAction(
+  id: unknown,
+): Promise<ActionResult<CreatedSecret<DeviceView>>> {
+  const parsed = ID.safeParse(id);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'reissue_device_token',
+    real: async (ctx) => access.reissueDeviceToken(ctx, parsed.data),
+    fixture: async () => {
+      const f = await import('@/dev/fixtures');
+      const device = f.devices.find((d) => d.id === parsed.data) ?? f.sampleDevice;
+      return {
+        item: { ...device, id: parsed.data, lastUsedAt: null, smsCount: 0 },
+        token: f.FIXTURE_DEVICE_TOKEN,
+      };
+    },
+    target: (r) => ({ type: 'device', id: r.item.id }),
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
 export async function revokeDeviceAction(id: unknown): Promise<ActionResult<null>> {
   const parsed = ID.safeParse(id);
   if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
