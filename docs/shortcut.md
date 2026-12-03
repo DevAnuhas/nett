@@ -69,3 +69,26 @@ The path is versioned because the file is cached as immutable for a year.
 ## The test alert
 
 "Send a test" runs the shortcut with `SHORTCUT_TEST_ALERT`: a ComBank purchase in the bank's exact format, so the phone's filter passes it, with `NETT-TEST` as the merchant. Ingest recognises the marker after the token check and rate limit, answers `202 { "status": "test" }`, marks the device as heard from and audits `ingest.test`. It stores nothing.
+
+## Verified on a Mac, and what still needs an iPhone
+
+Checked on macOS 27.2 (3 Dec 2026) with a local build (`--out`, ingest URL `http://127.0.0.1:54329/ingest`). That endpoint ran the same `createIngestHandler` the edge function wraps, on a test database:
+
+- **Signing and import.** The signed file imported into Shortcuts. The import question wrote the pasted token into the Text action the `Authorization` header reads.
+- **Filtering.** `shortcuts run` on four samples sent exactly two requests, for a ComBank purchase and a Sampath debit. An OTP and a personal message sent nothing: no request, no audit row, no original.
+- **Request shape.**
+  - `POST` with `Content-Type: application/json`
+  - `Authorization: Bearer <41-character token>`
+  - body `{ text, sender, received_at }`, with `received_at` like `2026-12-03T17:10:15+05:30` and `sender: ""` for text or file input
+- **Ingest.** Both alerts were stored under `COMBANK` and `SAMPATHTXN` (routed by content, D-048) and became estimated purchases on the right places. The same alerts sent again were `duplicate`.
+- **Test alert.** `shortcuts run` with the test alert, and the `shortcuts://run-shortcut?name=nett&input=text&text=…` link itself, both answered `202 test`. The device was marked heard, `ingest.test` was audited, and nothing was stored.
+- **ICU.** `scripts/shortcut/check-icu.ts` found ICU and JavaScript identical on every pattern and text.
+
+Not provable without an iPhone:
+
+- **The Message automation's input.** Whether the Message's properties are called `Content` and `Sender`, whether they are filled, and what `Sender` holds (the bank id, a contact name or a number). Routing by content (D-048) covers a missing or unexpected sender.
+- **Run Immediately.** Whether the automation runs without asking, and whether iOS asks once before the shortcut first connects to the ingest URL.
+- **Import from the site.** Whether Safari on iOS hands the downloaded `nett.shortcut` (`application/octet-stream`, attachment) to Shortcuts, and how the import question looks there.
+- **Clipboard.** Whether iOS Safari keeps the tap for `navigator.clipboard.write` with a `ClipboardItem` holding a promise. Tested in Chromium only, including the fallback when the write is refused.
+- **"Send a test".** The `shortcuts://` link opened from Safari on an iPhone.
+- **Production.** The production-URL build against the deployed function.
