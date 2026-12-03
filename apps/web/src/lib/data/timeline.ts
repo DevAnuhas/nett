@@ -7,6 +7,10 @@ import type {
   TransactionFilter,
   TransactionListItem,
 } from '@nett/server/contracts.ts';
+import { parseTimelineQuery } from '@/lib/timeline/query';
+import type { RawParams } from '@/lib/timeline/query';
+import { timelineTitle } from '@/lib/timeline/title';
+import { loadBalances } from './home';
 import { load } from './load';
 import type { Loaded } from './load';
 
@@ -33,4 +37,12 @@ export async function loadTransaction(transactionId: string): Promise<Loaded<Tra
       return f.fixtureDetail(transactionId);
     },
   });
+}
+
+/** The page heading: the account's name on a scoped timeline (shares Home's cached balances read). */
+export async function loadTimelineTitle(searchParams: Promise<RawParams>): Promise<string> {
+  const { account } = parseTimelineQuery(await searchParams);
+  if (account === null) return timelineTitle(null, null);
+  const balances = await loadBalances();
+  return timelineTitle(account, balances.ok ? balances.data : null);
 }
