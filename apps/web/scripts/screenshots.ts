@@ -84,6 +84,12 @@ async function addShortcutWithoutClipboard(page: Page): Promise<void> {
   await page.getByText('Copy this token, then add the shortcut').waitFor();
 }
 
+/** Step 2's iOS 26 automation, unfolded. */
+async function openIos26Steps(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'On iOS 26?' }).click();
+  await page.getByText('Choose Message, and type one space in Message Contains.').waitFor();
+}
+
 async function openManualSetup(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Set it up manually' }).click();
   await page.getByRole('heading', { name: 'Only bank alerts' }).waitFor();
@@ -294,9 +300,11 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'error-screen', path: '/dev/broken' },
   ],
   // UI run 4 (design review 2): shot as `after` on build/ui-4.
-  // Platform run 3: "Connect your iPhone" in Settings and onboarding, 390 px only.
+  // Platform run 3: "Connect your iPhone" in Settings and onboarding, 390 px only. Shortcut v4: step 2
+  // is "Turn it on" (iOS 27), with the iOS 26 automation unfolded in connect-ios26.
   'connect-iphone': [
     { name: 'connect', path: '/settings/shortcut', variants: PHONE },
+    { name: 'connect-ios26', path: '/settings/shortcut', prepare: openIos26Steps, variants: PHONE },
     { name: 'connect-token-copied', path: '/settings/shortcut', prepare: addShortcut, variants: PHONE },
     {
       name: 'connect-copy-fallback',

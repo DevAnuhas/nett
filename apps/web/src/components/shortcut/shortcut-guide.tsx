@@ -25,11 +25,12 @@ export interface ShortcutGuideProps {
 
 const DEMO_LINE = 'Not available in the demo.';
 
-/** "Connect your iPhone": add the shortcut, make the automation, check it. Also onboarding step 2. */
+/** "Connect your iPhone": add the shortcut, turn it on, check it. Also onboarding step 2. */
 export function ShortcutGuide(props: ShortcutGuideProps) {
   const { timeZone, demo } = props;
   const { devices, selectedId, select, device, setupDevice, token, takenNames, handleCreated } =
     useGuideDevices(props);
+  const ingestHost = new URL(props.ingestUrl).host;
   return (
     <div className="flex flex-col gap-10">
       <ol className="flex flex-col gap-10">
@@ -40,7 +41,7 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
             <AddShortcut device={setupDevice} takenNames={takenNames} onCreated={handleCreated} />
           )}
         </GuideStep>
-        <GuideStep n={2} id="connect-automation" title="Run it on every message">
+        <GuideStep n={2} id="connect-automation" title="Turn it on">
           <MessageAutomation />
         </GuideStep>
         <GuideStep n={3} id="connect-check" title="Check it works">
@@ -50,6 +51,7 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
             onSelect={select}
             timeZone={timeZone}
             noDevice={demo ? DEMO_LINE : 'Add the nett Shortcut in step 1 first.'}
+            ingestHost={ingestHost}
           />
         </GuideStep>
       </ol>
