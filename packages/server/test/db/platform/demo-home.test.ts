@@ -11,7 +11,7 @@ import type { AccountSummary, QuestionCard, SafeToSpend } from '../../../src/con
 import { getSafeToSpend } from '../../../src/planning.ts';
 import { demoLastDay, matchAnswer, resetDemoWorkspace, storyInstant } from '../../../src/platform/demo.ts';
 import type { DemoScenario, ScenarioAnswer } from '../../../src/platform/demo.ts';
-import { getReviewQueue } from '../../../src/review.ts';
+import { listOpenQuestions } from '../../../src/review.ts';
 import { anchoredDemoScenario } from '../../../../../scripts/lib/demo/anchored.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -116,7 +116,7 @@ async function seedAndOpenHome(
     async (ctx) => ({
       safe: await getSafeToSpend(ctx),
       places: await getBalances(ctx),
-      questions: await getReviewQueue(ctx, { limit: 50 }),
+      questions: await listOpenQuestions(ctx, { limit: 50 }),
     }),
     { now },
   );

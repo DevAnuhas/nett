@@ -1,41 +1,72 @@
 /** answerQuestion (ARCHITECTURE.md §6.2): apply the action, then "Save as a rule" and auto-resolve. */
-import type { OptionAction } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import type { AnswerQuestionInput, AnswerQuestionResult } from '../contracts.ts';
 import { NettError } from '../errors.ts';
-import { applyAction, isClassifying } from './answers.ts';
+import { chosen } from './answer-choice.ts';
+import type { Choice } from './answer-choice.ts';
+import { applyAction } from './answers.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces } from './places.ts';
+import type { Places } from './places.ts';
 import { loadQuestionRow } from './question-rows.ts';
+import type { QuestionDbRow } from './question-rows.ts';
 import { ruleFromAnswer } from './rule-from-answer.ts';
 import { jsonValue } from './rows.ts';
 
-/** The chosen action and whether "Save as a rule" applies to it. */
-/** Questions whose classifying answers may become a rule (the rule's subject decides if one can). */
-const RULE_KINDS: ReadonlySet<string> = new Set(['categorize', 'transfer_or_spend']);
-
-function chosen(
-  row: { kind: string; options: { id: string; action: OptionAction; rulable: boolean }[] },
+/** Marks questions answered with this answer, by the actor, now. */
+export async function markAnswered(
+  ctx: Ctx,
+  questionIds: readonly string[],
   answer: AnswerQuestionInput['answer'],
-): { action: OptionAction; rulable: boolean; saveAsRule: boolean; cashCountedMinor?: number } {
-  if ('optionId' in answer) {
-    const option = row.options.find((o) => o.id === answer.optionId);
-    if (!option) throw new NettError('invalid_input', 'no such option');
-    if (option.action.type === 'something_else') {
-      throw new NettError('invalid_input', 'give a custom answer for "something else"');
-    }
-    return {
-      // A question raised before the statement named the payee may offer no rule; the answer still can.
-      action: option.action,
-      rulable: option.rulable || (isClassifying(option.action) && RULE_KINDS.has(row.kind)),
-      saveAsRule: answer.saveAsRule !== false,
-      ...(answer.cashCountedMinor === undefined ? {} : { cashCountedMinor: answer.cashCountedMinor }),
-    };
-  }
+): Promise<void> {
+  if (questionIds.length === 0) return;
+  await ctx.tx`
+    update nett.questions set status = 'answered', answer = ${ctx.tx.json(jsonValue(answer))}, answered_at = ${ctx.now},
+      answered_via = ${ctx.actor.type}
+    where id = any(${[...questionIds]}::uuid[])`;
+}
+
+export interface Answered extends AnswerQuestionResult {
+  /** Other transactions the saved rule filed. */
+  filed: string[];
+}
+
+/**
+ * The effect of answering one open (already locked) question: mark it answered, apply the action,
+ * save the rule when asked (`sourceGroupKey` when the answer was for a whole group), and run the
+ * posting hooks. Shared by answerQuestion and answerGroup, so a group member is answered exactly
+ * like a single question.
+ */
+export async function answerRow(
+  ctx: Ctx,
+  places: Places,
+  row: QuestionDbRow,
+  given: { answer: AnswerQuestionInput['answer']; pick: Choice; sourceGroupKey?: string | null },
+): Promise<Answered> {
+  const { answer, pick } = given;
+  await markAnswered(ctx, [row.id], answer);
+  const applied = await applyAction(ctx, places, row, pick);
+  const subject = row.transaction_id ?? applied.transactionId;
+  const made =
+    pick.rulable && pick.saveAsRule && subject !== null
+      ? await ruleFromAnswer(ctx, places, {
+          questionId: row.id,
+          transactionId: subject,
+          action: pick.action,
+          sourceGroupKey: given.sourceGroupKey ?? null,
+        })
+      : null;
+  const filed = made?.filed ?? [];
+  await afterPosted(
+    ctx,
+    [applied.transactionId, ...filed].filter((id): id is string => id !== null),
+  );
   return {
-    action: answer.custom,
-    rulable: isClassifying(answer.custom) && RULE_KINDS.has(row.kind),
-    saveAsRule: answer.saveAsRule !== false,
+    questionId: row.id,
+    transactionId: subject,
+    rule: made ? { id: made.rule.id, summary: made.summary } : null,
+    autoResolvedQuestionIds: made?.autoResolved ?? [],
+    filed,
   };
 }
 
@@ -48,24 +79,10 @@ export async function answerQuestionImpl(
   if (row.status !== 'open') {
     throw new NettError('conflict', `this question is already ${row.status.replace('_', ' ')}`);
   }
-  const pick = chosen(row, input.answer);
-  await ctx.tx`
-    update nett.questions set status = 'answered', answer = ${ctx.tx.json(jsonValue(input.answer))}, answered_at = ${ctx.now},
-      answered_via = ${ctx.actor.type}
-    where id = ${row.id}`;
   const places = await loadPlaces(ctx);
-  const applied = await applyAction(ctx, places, row, pick);
-  const subject = row.transaction_id ?? applied.transactionId;
-  const made =
-    pick.rulable && pick.saveAsRule && subject !== null
-      ? await ruleFromAnswer(ctx, places, { questionId: row.id, transactionId: subject, action: pick.action })
-      : null;
-  const touched = [applied.transactionId, ...(made?.filed ?? [])].filter((id): id is string => id !== null);
-  await afterPosted(ctx, touched);
-  return {
-    questionId: row.id,
-    transactionId: subject,
-    rule: made ? { id: made.rule.id, summary: made.summary } : null,
-    autoResolvedQuestionIds: made?.autoResolved ?? [],
-  };
+  const { filed: _filed, ...result } = await answerRow(ctx, places, row, {
+    answer: input.answer,
+    pick: chosen(row, input.answer),
+  });
+  return result;
 }

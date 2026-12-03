@@ -227,7 +227,7 @@ export function sampleUseCases(): UseCases {
       }),
     },
     review: {
-      getReviewQueue: async () => [SAMPLE_QUESTION],
+      getReviewQueue: async () => ({ groups: [], singles: [SAMPLE_QUESTION], progress: null }),
       answerQuestion: async (_ctx: Ctx, input) => ({
         questionId: input.questionId,
         transactionId: IDS.txn,
