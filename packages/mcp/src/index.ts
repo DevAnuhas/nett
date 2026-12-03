@@ -7,7 +7,7 @@ export type { ToolDef, ToolInput, ToolOutput, UseCases } from './tools.ts';
 export { AgentPrincipal, callTool, describeError } from './call.ts';
 export type { CallDeps, ToolResult } from './call.ts';
 export { authenticate, supabaseOAuth } from './auth.ts';
-export type { AuthConfig, AuthResult, OAuthConfig } from './auth.ts';
+export type { AuthConfig, AuthRefused, AuthResult, AuthUnavailable, OAuthConfig } from './auth.ts';
 export {
   SERVER_INFO,
   createNettMcpHandler,
