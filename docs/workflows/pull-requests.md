@@ -50,7 +50,7 @@ PR_TITLE='fix(parsers): read alerts that carry two amounts' bun scripts/ci/pr-ti
 | Rollback        | How to undo it. Say so when a migration or a data change makes a code revert insufficient.           |
 | Decisions       | The `D-NNN` entries this adds, changes or follows.                                                   |
 
-Delete the `<!-- … -->` prompts as you fill each section: GitHub hides them on the PR page, but the squash commit keeps them. Keep it short; the reviewer reads the diff.
+The template is bare headings on purpose: the body becomes the squash commit's body, so hidden prompts would end up in history. Fill each section in a line or two, write "None" where it applies, and keep it short; the reviewer reads the diff.
 
 ## Review
 
