@@ -17,39 +17,48 @@ const SPENDING_FALLBACK = <SectionSkeleton label="Loading this cycle" rows={4} /
 /**
  * Home: the safe-to-spend number first, open questions answerable in place, then accounts and
  * this cycle. Each section streams on its own and fails on its own.
+ *
+ * Phones: one column in reading order (hero, questions, setup, accounts, this cycle). Desktop: the
+ * hero and accounts on the left; questions with this cycle under them on the right, so neither
+ * column leaves the other empty (design review 2). The questions are rendered once (right after
+ * the hero in the DOM, spanning both desktop rows); only the static This cycle section is rendered
+ * in two slots, one shown per layout. Rows are `auto 1fr` so the right column's height never opens
+ * a gap under the hero.
  */
 export default function HomePage() {
   return (
-    <div className="grid grid-cols-1 gap-[var(--nett-section-gap)] lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] lg:gap-x-12">
-      <div className="lg:col-start-1">
+    <div className="flex flex-col gap-(--nett-section-gap) lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-12">
+      <div className="lg:col-start-1 lg:row-start-1">
         <HomeLead />
       </div>
-      {/* One stack only: second on phones, a sticky column beside everything on desktop. */}
-      <aside aria-label="Questions" className="lg:col-start-2 lg:row-span-5 lg:row-start-1">
-        <div className="lg:sticky lg:top-10">
-          <Suspense fallback={QUESTIONS_FALLBACK}>
-            <QuestionsSection />
+      <div className="flex flex-col gap-(--nett-section-gap) lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-6">
+        <Suspense fallback={QUESTIONS_FALLBACK}>
+          <QuestionsSection />
+        </Suspense>
+        <div className="hidden lg:block">
+          <Suspense fallback={SPENDING_FALLBACK}>
+            <SpendingSection slot="desktop" />
           </Suspense>
         </div>
-      </aside>
-      {/* After the questions on phones (daily work first); beside them, under the hero, on desktop. */}
-      <div className="empty:hidden lg:col-start-1">
-        <Suspense fallback={null}>
-          <OnboardingCard />
-        </Suspense>
       </div>
-      <div className="lg:col-start-1">
+      <div className="flex flex-col gap-(--nett-section-gap) lg:col-start-1 lg:row-start-2">
+        {/* After the questions on phones (daily work first); under the hero on desktop. */}
+        <div className="empty:hidden">
+          <Suspense fallback={null}>
+            <OnboardingCard />
+          </Suspense>
+        </div>
         <Suspense fallback={ACCOUNTS_FALLBACK}>
           <AccountsSection />
         </Suspense>
-      </div>
-      <div className="lg:col-start-1">
-        <Suspense fallback={SPENDING_FALLBACK}>
-          <SpendingSection />
-        </Suspense>
-      </div>
-      <div className="empty:hidden lg:col-start-1">
-        <InstallCard />
+        <div className="lg:hidden">
+          <Suspense fallback={SPENDING_FALLBACK}>
+            <SpendingSection slot="phone" />
+          </Suspense>
+        </div>
+        <div className="empty:hidden">
+          <InstallCard />
+        </div>
       </div>
     </div>
   );

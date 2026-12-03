@@ -12,19 +12,21 @@ import { SignOutSection } from './sign-out-section';
 export async function SettingsContent() {
   const [viewer, data] = await Promise.all([getViewer(), loadSettings()]);
   const { today, timeZone } = viewer;
+  // When the profile cannot be read, offer the actions: the server still refuses them in the demo.
+  const demo = data.profile.ok && data.profile.data.isDemo;
   return (
     <div className="flex flex-col gap-(--nett-section-gap)">
       {orFailed(data.profile, { id: 'profile', title: 'Profile' }, (profile) => (
         <ProfileSection profile={profile} />
       ))}
       {orFailed(data.devices, { id: 'devices', title: 'Devices' }, (devices) => (
-        <DevicesSection devices={devices} today={today} timeZone={timeZone} />
+        <DevicesSection devices={devices} today={today} timeZone={timeZone} demo={demo} />
       ))}
       {orFailed(data.agents, { id: 'agents', title: 'Agents' }, (agents) => (
-        <AgentsSection tokens={agents.tokens} grants={agents.grants} today={today} />
+        <AgentsSection tokens={agents.tokens} grants={agents.grants} today={today} demo={demo} />
       ))}
       <NotificationsSection />
-      <PasskeysSection fixture={viewer.kind === 'fixture'} today={today} />
+      <PasskeysSection fixture={viewer.kind === 'fixture'} today={today} demo={demo} />
       {orFailed(data.audit, { id: 'activity', title: 'Activity log' }, (entries) => (
         <ActivitySection entries={entries} today={today} timeZone={timeZone} />
       ))}

@@ -225,6 +225,43 @@ export const transactions: TransactionListItem[] = [
     hasOpenQuestion: true,
     confidence: 0,
   }),
+  // The gap from the 29 Nov cash count: its title, category and place all say "Cash".
+  txn({
+    id: '0b3f1c2e-0006-4000-8000-000000000019',
+    description: 'Cash, untracked',
+    amount: lkr('-1,200.00'),
+    purchaseDate: '2026-11-29',
+    kind: 'cash_gap',
+    source: 'manual',
+    counterpartLabel: 'Cash, untracked',
+    account: CASH,
+  }),
+  // Bare bank references (docs/bank-formats.md shapes): the rows show plain words, the sheet the text.
+  txn({
+    id: '0b3f1c2e-0006-4000-8000-000000000020',
+    description: '100000000001:Int.Pd:03-11-2026 to 02-12-2026',
+    amount: lkr('412.50'),
+    purchaseDate: '2026-12-02',
+    kind: 'interest',
+    counterpartLabel: 'Interest',
+    account: SAMPATH,
+  }),
+  txn({
+    id: '0b3f1c2e-0006-4000-8000-000000000021',
+    description: '100000000001',
+    amount: lkr('-20,000.00'),
+    purchaseDate: '2026-11-30',
+    kind: 'transfer',
+    counterpartLabel: 'To Sampath Savings',
+  }),
+  txn({
+    id: '0b3f1c2e-0006-4000-8000-000000000022',
+    description: 'IB CEFT CHGS 100000000001',
+    amount: lkr('-25.00'),
+    purchaseDate: '2026-11-30',
+    kind: 'fee',
+    counterpartLabel: 'Bank fees',
+  }),
 ];
 
 /** A fixture transaction by id; throws when the fixture set is inconsistent. */
