@@ -23,7 +23,7 @@ import type { Actor, Ctx, Sql } from '../db.ts';
 import { NettError } from '../errors.ts';
 import type { NettErrorCode } from '../errors.ts';
 import { parserBySender } from '../engine/parsers.ts';
-import { ingestSms as defaultIngestSms } from '../ingest.ts';
+import { ingestSms as defaultIngestSms, isNumberShapedSender } from '../ingest.ts';
 import { resolveDeviceToken } from '../system.ts';
 import { BodyTooLargeError, isJsonContentType, json, parseJsonBytes, readBodyLimited } from './http.ts';
 import { bearerToken, isTokenShape } from './tokens.ts';
@@ -78,14 +78,16 @@ export function parseIngestBody(value: unknown): IngestBody | string {
 
 /**
  * The sender as ingest uses it. A Message automation may pass none, or a contact's name or number
- * instead of the bank's sender id; anything longer than a sender id can be is a name and counts
- * as unknown (''). An unknown sender's text is stored only when it parses as an alert of a bank
- * the user has (ingest.ts, D-048).
+ * instead of the bank's sender id. A name longer than a sender id can be counts as unknown (''),
+ * and an unknown sender's or a name's text is stored only when it parses as an alert of a bank the
+ * user has; a number is kept a number, cut to length, so it is never routed by content (D-048).
  */
 export function usableSender(value: unknown): string {
   if (typeof value !== 'string') return '';
   const sender = value.trim();
-  return sender.length > INGEST_LIMITS.maxSenderChars ? '' : sender;
+  if (sender.length <= INGEST_LIMITS.maxSenderChars) return sender;
+  // A number stays a number however long, so it is never routed by content (D-048).
+  return isNumberShapedSender(sender) ? sender.slice(0, INGEST_LIMITS.maxSenderChars).trim() : '';
 }
 
 /** What the audit records as the sender: a bank sender id, never a contact's name or number. */

@@ -167,7 +167,8 @@ Rules:
 3. Which bank (D-030 as amended by D-048), before step 2's insert:
    - the sender is the sender id of a bank the user has a place for → that bank;
    - the sender is another bank's id → dropped;
-   - no usable sender (none, a contact's name or number, as some Message automations pass) → the one bank the user has whose parser reads the text as an alert, stored under that bank's sender id (so the same alert with and without a sender is one message). None, or more than one → dropped.
+   - the sender is a number (digits and phone punctuation only: a stranger, a short code) → dropped;
+   - no sender, or a contact's name (as some Message automations pass) → the one bank the user has whose parser reads the text as an alert, stored under that bank's sender id (so the same alert with and without a sender is one message). None, or more than one → dropped.
 
    A dropped text is **not stored at all** (`sender_not_allowed`, audited without the body): personal messages never reach the database, even if a misconfigured Shortcut forwards them.
 
@@ -330,7 +331,7 @@ Content-Type: application/json
 
 - Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail).
 - Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, ≤ 30 requests/minute/device (429, atomic counter: holds under bursts), `received_at` within 7 days.
-- `sender` is optional. Missing, null, blank or longer than 32 chars (a contact's name) counts as no usable sender: the text is then stored only when it is an alert of a bank the user has (§5.1 step 3).
+- `sender` is optional. Missing, null, blank or a name longer than 32 chars counts as no sender: the text is then stored only when it is an alert of a bank the user has (§5.1 step 3). A number-shaped sender is never routed by content, whatever its length.
 - The Shortcut's test alert (`NETT-TEST`, after the token check and rate limit) → `202 {"status":"test"}`, audited as `ingest.test`, nothing stored.
 - OTP → `202 {"status":"dropped"}`: nothing is stored or logged except an audit row without the text. A text no bank of the user's reads is likewise never stored (D-030, D-048).
 - Success → `202 {"status":"accepted"}` or `200 {"status":"duplicate"}`. **The response never contains ledger data.**

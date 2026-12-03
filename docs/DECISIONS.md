@@ -325,8 +325,9 @@ Cost: rebuilding the file needs a Mac (`plutil`, `shortcuts sign`), and every ch
 
 ## D-048 Alerts without a usable sender are routed by their content (amends D-030)
 
-D-030 dropped any text whose sender was not a bank the user has. `shortcuts://run-shortcut` test runs and some Message automations pass no usable sender: none at all, or a contact's name or number. Those real alerts were dropped. Now:
+D-030 dropped any text whose sender was not a bank the user has. `shortcuts://run-shortcut` test runs and some Message automations pass no usable sender: none at all, or a contact's name. Those real alerts were dropped. Now:
 
 - A sender that is a bank's sender id still decides alone: that bank if the user has it, dropped otherwise.
-- With no usable sender, the text is stored only when exactly one of the user's banks reads it as an alert. It is stored under that bank's sender id, so the same alert with and without a sender is one message. None, or more than one, and it is dropped: a guess is never stored.
-- Non-bank texts are still never stored, OTPs are still dropped first, and the audit records a bank sender id, `none` or `other`, never a contact's name or number. Senders longer than 32 characters count as no usable sender instead of a 400.
+- **A number never vouches for a text.** A sender made only of digits and phone punctuation (`+ ( ) . -` and spaces, at least one digit: phone numbers and short codes of any length) is dropped unstored, like a non-bank text. Found by the independent review: a stranger who knew the owner's number and the ComBank template could otherwise create estimates, and a fake "cancelled" alert could void a real pending purchase. A number longer than 32 characters stays a number (cut to length), so it never becomes "no sender".
+- With no sender, or a contact's name (contacts are people the owner chose), the text is stored only when exactly one of the user's banks reads it as an alert. It is stored under that bank's sender id, so the same alert with and without a sender is one message. None, or more than one, and it is dropped: a guess is never stored.
+- Non-bank texts are still never stored, OTPs are still dropped first, and the audit records a bank sender id, `none` or `other`, never a contact's name or number. Names longer than 32 characters count as no sender instead of a 400.
