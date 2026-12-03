@@ -329,3 +329,19 @@ public struct PushTokenInput: Codable, Hashable, Sendable {
     self.deviceId = deviceId
   }
 }
+
+extension HomeView {
+  /// `holdings` arrived with the server follow-up (app-api `f469569`); a function deployed before
+  /// it omits the key, and Home must still decode: an additive server change never breaks the app.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      safeToSpend: try container.decode(SafeToSpend.self, forKey: .safeToSpend),
+      accounts: try container.decode([AccountSummary].self, forKey: .accounts),
+      holdings: try container.decodeIfPresent([HoldingView].self, forKey: .holdings) ?? [],
+      queue: try container.decode(ReviewQueue.self, forKey: .queue),
+      cycleSpending: try container.decodeIfPresent(SpendingReport.self, forKey: .cycleSpending),
+      profile: try container.decode(Profile.self, forKey: .profile)
+    )
+  }
+}
