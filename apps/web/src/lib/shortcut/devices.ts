@@ -12,27 +12,23 @@ export interface GuideDevices {
   initialDeviceId: string | null;
   /**
    * The device "Add the nett Shortcut" sets up by re-issuing its token, so a setup makes exactly one
-   * device (D-054): the linked device when no shortcut has used it yet, else (without a link) the
-   * newest active device no shortcut has used. Null: the button makes a new device.
+   * device (D-056): only the device the link names (Settings → Set up the Shortcut), and only when
+   * no shortcut has used it yet. Null, always without a link: the button makes a new device. An
+   * unused device is not enough: another phone may be about to use its token.
    */
   setupDeviceId: string | null;
 }
 
-function newestFirst(a: DeviceView, b: DeviceView): number {
-  return Date.parse(b.createdAt) - Date.parse(a.createdAt);
-}
-
-/** The linked device if no shortcut has used it; without a link, the newest one no shortcut has used. */
-function deviceToSetUp(active: readonly DeviceView[], linked: DeviceView | null): DeviceView | null {
-  if (linked !== null) return linked.lastUsedAt === null ? linked : null;
-  return active.filter((d) => d.lastUsedAt === null).toSorted(newestFirst)[0] ?? null;
+/** The linked device, if no shortcut has used it yet. Nothing without a link. */
+function deviceToSetUp(linked: DeviceView | null): DeviceView | null {
+  return linked !== null && linked.lastUsedAt === null ? linked : null;
 }
 
 /** The devices the Shortcut guide can set up (active only), and which ones `?device=` asks for. */
 export function guideDevices(views: readonly DeviceView[], wanted?: string | string[]): GuideDevices {
   const active = views.filter((d) => d.revokedAt === null);
   const linked = typeof wanted === 'string' ? (active.find((d) => d.id === wanted) ?? null) : null;
-  const setup = deviceToSetUp(active, linked);
+  const setup = deviceToSetUp(linked);
   return {
     devices: active.map((d) => ({ id: d.id, name: d.name })),
     initialDeviceId: linked?.id ?? null,

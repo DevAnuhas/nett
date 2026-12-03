@@ -63,13 +63,13 @@ describe('the device "Add the nett Shortcut" sets up', () => {
     expect(guideDevices([device(A, 'iPhone 15', HEARD), device(B, 'iPad')], A).setupDeviceId).toBeNull();
   });
 
-  it('is the newest device no shortcut has used, without a link', () => {
+  // Another phone may be about to use an unused device's token: only the link may name it.
+  it('is none without a link, even when a device has never sent anything', () => {
     const views = [
       device(A, 'iPhone 14 Pro', { createdAt: '2026-12-03T21:00:00+05:30' }),
       device(B, 'iPad', { createdAt: '2026-12-03T22:00:00+05:30' }),
-      device(GONE, 'Old phone', { ...REVOKED, createdAt: '2026-12-03T23:00:00+05:30' }),
     ];
-    expect(guideDevices(views).setupDeviceId).toBe(B);
+    expect(guideDevices(views).setupDeviceId).toBeNull();
   });
 
   it('is none when every active device is in use: the button makes a new one', () => {

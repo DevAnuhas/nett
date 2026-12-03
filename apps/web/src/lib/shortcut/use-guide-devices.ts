@@ -6,7 +6,7 @@ import type { GuideDevice } from './devices';
 export interface GuideDevicesInput {
   devices: readonly GuideDevice[];
   initialDeviceId: string | null;
-  /** The device step 1 sets up by re-issuing its token (`guideDevices`). */
+  /** The device step 1 sets up by re-issuing its token: only ever the linked one (`guideDevices`). */
   setupDeviceId: string | null;
 }
 
@@ -30,14 +30,13 @@ export function useGuideDevices(input: GuideDevicesInput): GuideDevicesState {
   const [selectedId, setSelectedId] = useState(
     input.initialDeviceId ?? input.setupDeviceId ?? input.devices[0]?.id ?? null,
   );
-  const [setupId, setSetupId] = useState(input.setupDeviceId);
   const [created, setCreated] = useState<{ deviceId: string; token: string } | null>(null);
-  // A new device, or a new token for one already listed: either way it is this setup's device.
+  // A new device, or a new token for the linked one: selected, with its token. It never becomes the
+  // device a later tap re-issues; only the link names that one (D-056).
   const handleCreated = useCallback((secret: CreatedSecret<DeviceView>) => {
     const made = { id: secret.item.id, name: secret.item.name };
     setDevices((list) => [made, ...list.filter((d) => d.id !== made.id)]);
     setSelectedId(made.id);
-    setSetupId(made.id);
     setCreated({ deviceId: made.id, token: secret.token });
   }, []);
   const takenNames = useMemo(() => devices.map((d) => d.name), [devices]);
@@ -46,7 +45,7 @@ export function useGuideDevices(input: GuideDevicesInput): GuideDevicesState {
     selectedId,
     select: setSelectedId,
     device: devices.find((d) => d.id === selectedId) ?? null,
-    setupDevice: devices.find((d) => d.id === setupId) ?? null,
+    setupDevice: devices.find((d) => d.id === input.setupDeviceId) ?? null,
     token: created !== null && created.deviceId === selectedId ? created.token : null,
     takenNames,
     handleCreated,
