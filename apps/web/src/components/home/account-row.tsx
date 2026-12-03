@@ -24,7 +24,7 @@ interface AccountRowProps {
 export function AccountRow({ account, today, investment }: AccountRowProps) {
   const nameId = `account-${account.id}`;
   const descId = `account-${account.id}-desc`;
-  const chips = freshnessChips(account, investment?.holdingKind ?? null, today);
+  const chips = freshnessChips(account, investment ?? null, today);
   const detail = investment?.label ?? accountDetail(account);
   return (
     <li className="relative">
@@ -44,7 +44,7 @@ export function AccountRow({ account, today, investment }: AccountRowProps) {
           {/* "Cash" under an account named "Cash" says nothing twice. */}
           {detail === account.name ? null : <span className="text-sm text-subtle">{detail}</span>}
           {chips.map((chip) => (
-            <Chip key={chip.kind} kind={chip.kind}>
+            <Chip key={chip.label} kind={chip.kind}>
               {chip.label}
             </Chip>
           ))}

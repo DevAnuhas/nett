@@ -96,6 +96,9 @@ export const accounts: AccountSummary[] = [
   }),
 ];
 
+/** The production demo's places (platform/demo.ts): two banks, cash, an MMF and a fixed deposit. */
+export const demoAccounts: AccountSummary[] = accounts.filter((a) => a.id !== ACCOUNT_IDS.card);
+
 export const pickerData: PickerData = {
   categories: [
     { id: CATEGORY_IDS.groceries, name: 'Groceries' },

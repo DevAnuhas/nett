@@ -31,6 +31,7 @@ export const loadBalances = cache(async (): Promise<Loaded<AccountSummary[]>> =>
     real: async (ctx) => accounts.getBalances(ctx),
     fixture: async (scenario) => {
       const f = await import('@/dev/fixtures');
+      if (scenario === 'demo') return f.demoAccounts;
       return scenario === 'empty' ? [] : f.accounts;
     },
   }),

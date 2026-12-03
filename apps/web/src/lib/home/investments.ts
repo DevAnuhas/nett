@@ -11,6 +11,8 @@ export interface InvestmentView {
   /** The kind that dates the value: an MMF's price if there is one, else an asset's valuation. */
   holdingKind: HoldingView['kind'];
   label: string;
+  /** The earliest maturity among the place's fixed deposits (their freshness line); null when none. */
+  maturesOn: string | null;
 }
 
 const LABEL: Record<HoldingView['kind'], string> = {
@@ -29,6 +31,13 @@ function sum(values: readonly Money[]): Money[] {
     .toSorted((a, b) => a.currency.localeCompare(b.currency));
 }
 
+function earliestMaturity(list: readonly HoldingView[]): string | null {
+  const dates = list.flatMap((h) =>
+    h.kind === 'fixed_deposit' && h.maturityDate !== null ? [h.maturityDate] : [],
+  );
+  return dates.toSorted()[0] ?? null;
+}
+
 export function investmentViews(holdings: readonly HoldingView[]): ReadonlyMap<string, InvestmentView> {
   const byPlace = new Map<string, HoldingView[]>();
   for (const h of holdings) byPlace.set(h.accountId, [...(byPlace.get(h.accountId) ?? []), h]);
@@ -42,6 +51,7 @@ export function investmentViews(holdings: readonly HoldingView[]): ReadonlyMap<s
           value: sum(list.map((h) => h.value)),
           holdingKind,
           label: kinds.size > 1 ? 'Holdings' : LABEL[holdingKind],
+          maturesOn: earliestMaturity(list),
         },
       ];
     }),

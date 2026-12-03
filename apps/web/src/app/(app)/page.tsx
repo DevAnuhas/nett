@@ -41,7 +41,7 @@ export default function HomePage() {
           </Suspense>
         </div>
       </div>
-      <div className="flex flex-col gap-(--nett-section-gap) lg:col-start-1 lg:row-start-2">
+      <div className="flex flex-col gap-(--nett-section-gap) lg:col-start-1 lg:row-start-2 lg:gap-6">
         {/* After the questions on phones (daily work first); under the hero on desktop. */}
         <div className="empty:hidden">
           <Suspense fallback={null}>
