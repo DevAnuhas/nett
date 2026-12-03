@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The app's Info.plist keys that build settings cannot generate. Xcode merges this file with the
+  generated keys (GENERATE_INFOPLIST_FILE = YES, INFOPLIST_KEY_* in Config/Nett.xcconfig).
+  Values in $(...) come from Config/Identity.xcconfig and Config/Base.xcconfig.
+-->
+<plist version="1.0">
+<dict>
+	<key>NettSupabaseURL</key>
+	<string>$(NETT_SUPABASE_URL)</string>
+	<key>NettSupabasePublishableKey</key>
+	<string>$(NETT_SUPABASE_PUBLISHABLE_KEY)</string>
+	<key>NettAppAPIURL</key>
+	<string>$(NETT_APP_API_URL)</string>
+	<key>NettIngestURL</key>
+	<string>$(NETT_INGEST_URL)</string>
+	<key>NettWebURL</key>
+	<string>$(NETT_WEB_URL)</string>
+	<key>NettEmailLinkMode</key>
+	<string>$(NETT_EMAIL_LINK_MODE)</string>
+	<key>NettAppGroup</key>
+	<string>$(NETT_APP_GROUP)</string>
+	<key>NettKeychainGroup</key>
+	<string>$(DEVELOPMENT_TEAM).$(NETT_KEYCHAIN_GROUP_SUFFIX)</string>
+	<key>NettURLScheme</key>
+	<string>$(NETT_URL_SCHEME)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(NETT_URL_SCHEME)</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>CSV bank statement</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.comma-separated-values-text</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Excel bank statement</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.openxmlformats.spreadsheetml.sheet</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Excel 97-2004 bank statement</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.excel.xls</string>
+			</array>
+		</dict>
+	</array>
+	<!--
+	  Imported, never exported: nett does not own these formats. The system already declares
+	  them; importing them too keeps opening statements working wherever a declaration is missing.
+	-->
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>public.comma-separated-values-text</string>
+			<key>UTTypeDescription</key>
+			<string>CSV document</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.delimited-values-text</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>csv</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>text/csv</string>
+					<string>text/comma-separated-values</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.openxmlformats.spreadsheetml.sheet</string>
+			<key>UTTypeDescription</key>
+			<string>Excel workbook</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>org.openxmlformats.openxml</string>
+				<string>public.spreadsheet</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>xlsx</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.microsoft.excel.xls</string>
+			<key>UTTypeDescription</key>
+			<string>Excel 97-2004 workbook</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.spreadsheet</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>xls</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.ms-excel</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

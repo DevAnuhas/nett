@@ -1,0 +1,56 @@
+// The "Deep forest" palette: owner's choice, 4 Dec 2026 (docs/ios/DECISIONS-FOR-OWNER.md).
+//
+// Semantic colours. Dark mode = the owner's values in Shared/Palette.xcassets/Palette/. Light mode
+// stays the iOS system colours, resolved live below (UIColor dynamic provider) so they follow
+// Increase Contrast and future iOS changes. The colour sets' light ("any") appearances reference
+// the same system colours, but actool bakes those to the SDK's values at build time, so they are
+// only the fallback for code that reads an asset directly. To restyle dark mode, edit the colour
+// sets; code names a role, never a hex value. Compiled into the app and the widget extension.
+//
+// No role yet for success / warning / danger: use `.green`, `.orange`, `.red` (system colours)
+// until the owner decides. The light-mode accent (#1F8A4C) is a placeholder, also open.
+//
+// Use `Color.palette.<role>`, not the generated `Color.Palette.<role>` (Xcode's asset symbols,
+// which carry the baked light values). This file is built on `ColorResource.Palette.<role>`, so a
+// renamed or deleted colour set fails the build instead of rendering clear.
+import SwiftUI
+import UIKit
+
+extension Color {
+  /// Semantic colours: `Color.palette.page`, `.foregroundStyle(Color.palette.textMuted)`, ...
+  static let palette = NettPalette()
+}
+
+/// One property per colour set in `Shared/Palette.xcassets/Palette/`.
+struct NettPalette: Sendable {
+  /// Screen background. Dark #070C0A; light = systemGroupedBackground.
+  let page = Self.role(dark: .Palette.page, light: .systemGroupedBackground)
+  /// Cards and list rows on `page`. Dark #0E1512; light = secondarySystemGroupedBackground.
+  let card = Self.role(dark: .Palette.card, light: .secondarySystemGroupedBackground)
+  /// Surfaces above `card`: sheets, popovers, a card on a card. Dark #141D19; light =
+  /// tertiarySystemGroupedBackground.
+  let raised = Self.role(dark: .Palette.raised, light: .tertiarySystemGroupedBackground)
+  /// Hairlines and outlines. Dark #1E2923; light = separator.
+  let border = Self.role(dark: .Palette.border, light: .separator)
+  /// Body text and amounts. Dark #E8EFEA; light = label.
+  let textPrimary = Self.role(dark: .Palette.textPrimary, light: .label)
+  /// Supporting text: freshness labels, captions, counterpart labels. Dark #A9B6AE; light =
+  /// secondaryLabel.
+  let textMuted = Self.role(dark: .Palette.textMuted, light: .secondaryLabel)
+  /// Mint accent for marks and fills. Dark #86E3A8; light #1F8A4C (placeholder). The app-wide
+  /// tint is the `AccentColor` set (same values), which SwiftUI applies as `.tint` by itself.
+  let accent = Color(.Palette.accent)
+  /// Text and icons on an `accent` fill. Dark #06130C; light white.
+  let onAccent = Color(.Palette.onAccent)
+
+  /// Light (and unspecified): the live system colour. Dark: the owner's colour set.
+  private static func role(dark: ColorResource, light: UIColor) -> Color {
+    Color(
+      uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+          ? UIColor(resource: dark).resolvedColor(with: traits)
+          : light.resolvedColor(with: traits)
+      }
+    )
+  }
+}

@@ -1,0 +1,13 @@
+// NettShare.xcconfig: the share extension (CSV/XLSX/XLS statements -> import result).
+PRODUCT_NAME = $(TARGET_NAME)
+PRODUCT_BUNDLE_IDENTIFIER = $(NETT_BUNDLE_ID_PREFIX).share
+INFOPLIST_FILE = Config/NettShare-Info.plist
+CODE_SIGN_ENTITLEMENTS = Config/NettShare.entitlements
+SKIP_INSTALL = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
+INFOPLIST_KEY_CFBundleDisplayName = $(NETT_DISPLAY_NAME)
+
+// Linked so the build's App Intents metadata step finds the framework instead of logging
+// "Metadata extraction skipped" as a warning on every build (zero-warning rule). It is in the
+// system's shared cache, so loading it costs the extension nothing measurable.
+OTHER_LDFLAGS = $(inherited) -framework AppIntents
