@@ -15,11 +15,12 @@ const OTP_SIGNAL =
 
 /**
  * One-time codes that never say "OTP": '<n> is your security code', 'Your login code: <n>',
- * 'authentication code', 'TAN <n>', 'Never share this code'. Banks and card 3-D Secure pages use
- * all of these. Checked together with OTP_SIGNAL (a hit on either drops the message).
+ * 'authentication code', 'TAN <n>', 'Never share this code', 'Enter <n> to approve'. Banks and
+ * card 3-D Secure pages use all of these. Checked together with OTP_SIGNAL (a hit on either drops
+ * the message).
  */
 const CODE_SIGNAL =
-  /(?:authenti(?:cation|cate)|security|secure|login|log[\s-]?in|sign[\s-]?in|access|confirmation)[\s-]*(?:code|pin|password)|\bis\s+your\b[^.\n]{0,30}\b(?:code|pin|password)\b|(?:share|disclose|reveal|give)\s+(?:this|the|your)\s+(?:code|pin)\b|\btan\b\W{0,3}\d{4,8}\b/iu;
+  /(?:authenti(?:cation|cate)|security|secure|login|log[\s-]?in|sign[\s-]?in|access|confirmation)[\s-]*(?:code|pin|password)|\bis\s+your\b[^.\n]{0,30}\b(?:code|pin|password)\b|(?:share|disclose|reveal|give)\s+(?:this|the|your)\s+(?:code|pin)\b|\btan\b\W{0,3}\d{4,8}\b|\b(?:enter|use|type|key\s+in)\s+(?:the\s+)?(?:code\s+)?\d{4,8}\s+(?:to|as)\b/iu;
 
 /** A message that reports money that already moved: '<CCY> <amount> debited from AC ...'. */
 const MONEY_ALERT =
