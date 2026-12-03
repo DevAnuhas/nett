@@ -17,6 +17,7 @@ import type { FileRow } from './testbank.ts';
 
 const ACCOUNT = '8000000001';
 const OTHER_ACCOUNT = '8000000002';
+const DOLLAR_ACCOUNT = '8000000003';
 const OPENING = 10_000_000;
 const MART = 'm:debit:SAMPLE MART';
 const CAFE = 'm:debit:SAMPLE CAFE';
@@ -33,7 +34,7 @@ const NOVEMBER: FileRow[] = [
 async function importRows(
   user: TestUser,
   rows: readonly FileRow[],
-  opts: { account?: string; opening?: number; period?: [string, string] } = {},
+  opts: { account?: string; opening?: number; period?: [string, string]; currency?: string } = {},
 ) {
   const period = opts.period ?? ['2026-11-01', '2026-11-30'];
   const bytes = statementFile({
@@ -41,6 +42,7 @@ async function importRows(
     opening: opts.opening ?? OPENING,
     period,
     rows,
+    currency: opts.currency,
   });
   return asUser(
     user,
@@ -112,6 +114,7 @@ async function outcome(call: Promise<unknown>): Promise<string> {
 }
 
 const shop = (date: string): FileRow => ({ date, desc: 'PURCHASE SAMPLE SHOP', amount: -50_000 });
+const topUp = (date: string, amount: number): FileRow => ({ date, desc: 'PURCHASE SAMPLE TOPUP', amount });
 
 /** Transactions (by id) with their description and the rule that filed them. */
 async function ruleIdsOf(user: TestUser, ids: readonly string[]): Promise<(string | null)[]> {
@@ -398,6 +401,53 @@ describe('question groups', () => {
       rules: await rulesOf(user),
       stamped: txns.filter((t) => t.rule_id !== null),
     }).toStrictEqual({ open: before, rules: [], stamped: [] });
+  });
+
+  it('keeps a transfer rule to its currency: the same merchant in dollars stays open, and still imports', async () => {
+    const { user } = await setup('grp-currency');
+    const current = await createBank(user, {
+      name: 'Test current',
+      aliases: [{ kind: 'account_number', value: OTHER_ACCOUNT }],
+    });
+    await createBank(user, {
+      name: 'Test dollars',
+      currency: 'USD',
+      aliases: [{ kind: 'account_number', value: DOLLAR_ACCOUNT }],
+    });
+    const dollars = { account: DOLLAR_ACCOUNT, currency: 'USD' };
+    await importRows(user, [topUp('2026-11-03', -50_000), topUp('2026-11-04', -50_000)]);
+    await importRows(user, [topUp('2026-11-05', -1000)], dollars);
+    // "Moved to Test current" files the rupee payments; it cannot move dollars into a rupee account.
+    const answered = await outcome(
+      asUser(
+        user,
+        async (ctx) =>
+          answerGroup(ctx, {
+            groupKey: 'm:debit:SAMPLE TOPUP',
+            answer: { custom: { type: 'transfer', toAccountId: current } },
+          }),
+        { now: NOW },
+      ),
+    );
+    // The next dollar statement names the merchant again: it imports and asks.
+    const later = await outcome(
+      importRows(user, [topUp('2026-12-01', -2000)], {
+        ...dollars,
+        opening: OPENING - 1000,
+        period: ['2026-12-01', '2026-12-01'],
+      }),
+    );
+    const open = await asUser(user, async (ctx) => [
+      ...(await ctx.tx<{ currency: string }[]>`
+        select trim(q.currency) as currency from nett.questions q
+        join nett.transactions t on t.id = q.transaction_id
+        where q.status = 'open' and t.description = 'PURCHASE SAMPLE TOPUP'`),
+    ]);
+    expect({ answered, later, open: open.map((q) => q.currency) }).toStrictEqual({
+      answered: 'ok',
+      later: 'ok',
+      open: ['USD', 'USD'],
+    });
   });
 
   it('regroups a question when the statement names the payee an SMS did not', async () => {

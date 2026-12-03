@@ -78,6 +78,7 @@ describe('card purchases', () => {
               rules: [],
               templates: [],
               history: new Map([['SAMPLE CAFE', [eatingOut, eatingOut, eatingOut]]]),
+              placeCurrencies: new Map(),
             },
           }),
         }),
@@ -361,7 +362,11 @@ describe('credits and transfers out', () => {
             occurredAt: '2026-12-03T09:00:00+05:30',
             reference: 'K PERERA',
           },
-          { context: context({ classify: { rules: [rule], templates: [], history: new Map() } }) },
+          {
+            context: context({
+              classify: { rules: [rule], templates: [], history: new Map(), placeCurrencies: new Map() },
+            }),
+          },
         ),
       ),
     );

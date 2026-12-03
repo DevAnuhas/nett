@@ -119,6 +119,18 @@ export function currencyOf(place: PlaceRow): string {
   return place.currency.trim();
 }
 
+/**
+ * The currency of every money place, archived ones too (the ledger keeps their lines in it): what
+ * core's actionFits needs so a transfer never files a payment across currencies.
+ */
+export function placeCurrencies(places: Places): Map<string, string> {
+  return new Map(
+    places.list.flatMap((p) =>
+      MONEY_KINDS.has(p.kind) && p.currency !== null ? [[p.id, p.currency.trim()] as const] : [],
+    ),
+  );
+}
+
 /** Money places (bank, card, cash, wallet) that are not archived. */
 export function moneyPlaces(places: Places): PlaceRow[] {
   return places.list.filter((p) => MONEY_KINDS.has(p.kind) && p.kind !== 'investment' && !p.archived);
