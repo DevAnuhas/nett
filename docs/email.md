@@ -106,3 +106,13 @@ should show `dkim=pass`.
 - Revoke the Resend API key in Resend if it is no longer used.
 
 Nothing in the app changes either way: it reads the limits from Supabase's answers.
+
+## Email codes are off until this is done (D-046)
+
+On the free tier, Supabase does not allow template changes with the built-in mailer, so the live sign-in email carries only a link, and the code step stays off (`NETT_EMAIL_CODES` unset).
+
+After SMTP is switched on:
+
+1. `bun scripts/auth/push-email-config.ts --templates` (dry run), then add `--apply`.
+2. Request a code for an inbox you own and check that the email shows it.
+3. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
