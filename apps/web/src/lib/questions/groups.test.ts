@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QuestionOption } from '@nett/core/types.ts';
-import type { QuestionGroup } from '@nett/server/contracts.ts';
+import type { AnswerGroupResult, QuestionGroup } from '@nett/server/contracts.ts';
 import {
   groupAnswer,
   groupChoices,
@@ -136,19 +136,34 @@ describe('shownProgress', () => {
 });
 
 describe('groupFeedback', () => {
-  it('says how many it filed, that a rule was saved, and offers Undo', () => {
-    expect(
-      groupFeedback({
-        groupKey: 'm:out:SAMPLE CAFE',
-        rule: { id: 'r1', summary: 'Merchant is SAMPLE CAFE → Eating out' },
-        resolvedQuestionIds: ['q1', 'q2', 'q3'],
-        transactionIds: ['t1', 't2', 't3'],
-      }),
-    ).toStrictEqual({
-      message: 'Filed 3',
+  const rule = { id: 'r1', summary: 'Merchant is SAMPLE CAFE → Eating out' };
+  function result(resolved: number): AnswerGroupResult {
+    const ids = Array.from({ length: resolved }, (_, i) => `q${i}`);
+    return { groupKey: 'm:out:SAMPLE CAFE', rule, resolvedQuestionIds: ids, transactionIds: ids };
+  }
+
+  it('says it filed the card’s payments, that a rule was saved, and offers Undo', () => {
+    expect(groupFeedback(result(2), 2)).toStrictEqual({
+      message: 'Filed 2',
       description: 'Saved as a rule: Merchant is SAMPLE CAFE → Eating out.',
       undoRuleId: 'r1',
     });
+  });
+
+  it('counts payments outside the card that the new rule matched apart, never in "Filed"', () => {
+    expect(groupFeedback(result(3), 2)).toStrictEqual({
+      message: 'Filed 2',
+      description:
+        'Saved as a rule: Merchant is SAMPLE CAFE → Eating out. It also filed 1 more the rule matched.',
+      undoRuleId: 'r1',
+    });
+    expect(groupFeedback(result(7), 2).description).toBe(
+      'Saved as a rule: Merchant is SAMPLE CAFE → Eating out. It also filed 5 more the rule matched.',
+    );
+  });
+
+  it('says fewer when some of the card’s payments were answered elsewhere first', () => {
+    expect(groupFeedback(result(1), 2).message).toBe('Filed 1');
   });
 });
 

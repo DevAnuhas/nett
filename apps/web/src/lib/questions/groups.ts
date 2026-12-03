@@ -116,11 +116,18 @@ export function shownProgress(
   return { taught: lastTotal, total: lastTotal };
 }
 
-/** The toast after a group answer: 'Filed 41', the rule it saved, and Undo. */
-export function groupFeedback(result: AnswerGroupResult): AnswerFeedback {
+/** The toast after a group answer: 'Filed 41' (the card's count), the rule it saved, and Undo. */
+export function groupFeedback(result: AnswerGroupResult, cardCount: number): AnswerFeedback {
+  // The result lists the group's members and every other open question the new rule filed; the
+  // ids cannot tell them apart, so "Filed" says what the card promised (fewer when some were
+  // answered elsewhere first) and the rest is said as what the rule matched.
+  const resolved = result.resolvedQuestionIds.length;
+  const filed = Math.min(cardCount, resolved);
+  const more = resolved - filed;
+  const saved = `Saved as a rule: ${result.rule.summary}.`;
   return {
-    message: `Filed ${result.resolvedQuestionIds.length}`,
-    description: `Saved as a rule: ${result.rule.summary}.`,
+    message: `Filed ${filed}`,
+    description: more === 0 ? saved : `${saved} It also filed ${more} more the rule matched.`,
     undoRuleId: result.rule.id,
   };
 }
