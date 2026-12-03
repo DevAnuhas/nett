@@ -37,7 +37,8 @@ public struct StatementFile: Equatable, Sendable {
     if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes { throw .tooLarge }
     let data: Data
     do {
-      data = try Data(contentsOf: url, options: .mappedIfSafe)
+      // Copied, not mapped: the bytes must outlive the security-scoped access and the Inbox copy.
+      data = try Data(contentsOf: url)
     } catch {
       throw .unreadable
     }

@@ -59,10 +59,11 @@ private struct ReceiptFormContent: View {
     Form {
       Section {
         preview
+        // The picker's label closure is @Sendable: decide its words here.
+        let pickTitle = model.photo == nil ? "Choose a photo" : "Choose another"
         HStack(spacing: 12) {
           PhotosPicker(selection: $pickedItem, matching: .images) {
-            Label(model.photo == nil ? "Choose a photo" : "Choose another", systemImage: "photo.on.rectangle")
-              .frame(maxWidth: .infinity)
+            Label(pickTitle, systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
           }
           if CameraPicker.isAvailable {
             Button {
