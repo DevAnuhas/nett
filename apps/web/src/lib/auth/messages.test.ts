@@ -19,26 +19,27 @@ describe('signInErrorMessage', () => {
     expect(signInErrorMessage('')).toBeNull();
   });
 
-  it('says a link that cannot work in this browser should open in Safari, or a passkey will do', () => {
+  it('says a PKCE link opened in another browser cannot finish, and what works instead', () => {
     expect(signInErrorMessage('link-here')).toBe(
-      "This link didn't work here. Open it in Safari, or sign in with a passkey. Links work once, for 15 minutes.",
+      "This link was opened in a different browser from the one that asked for it, so it can't finish here. Sign in with a passkey, or ask for one new link: new links work in any browser.",
     );
   });
 
-  it('says plainly when a link was spent, likely by a scanner, before suggesting anything else', () => {
+  it('says what spends a link, then a passkey, then one new link and why only one', () => {
     expect(signInErrorMessage('link-spent')).toBe(
-      'This link was already used or has expired: mail apps and link scanners sometimes open a link before you do. Sign in with a passkey, or open your next link in Safari. Links work once, for 15 minutes.',
+      'This link was already used or has expired. Links work once, for 15 minutes, and a mail app or link scanner may have opened this one before you. Sign in with a passkey, or ask for one new link: sign-in emails are limited each hour.',
     );
   });
 
   it.each(['link', 'link-here', 'link-spent'])(
-    '%s never sends people for a new link first (each one spends the hourly limit)',
+    '%s offers a passkey before one new link, and never sends anyone to Safari',
     (code) => {
       const words = String(signInErrorMessage(code));
-      expect([/ask for a new/iu.test(words), /sign in with a passkey/iu.test(words)]).toStrictEqual([
-        false,
-        true,
-      ]);
+      expect({
+        passkeyFirst: words.indexOf('Sign in with a passkey') < words.indexOf('ask for one new link'),
+        oneLinkOnly: /ask for a new|ask for another/iu.test(words),
+        safari: /safari/iu.test(words),
+      }).toStrictEqual({ passkeyFirst: true, oneLinkOnly: false, safari: false });
     },
   );
 

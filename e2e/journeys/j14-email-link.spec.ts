@@ -46,7 +46,8 @@ test('J14 a link a scanner opened first says what happened and what to do', asyn
   await page.goto(link);
   await page.waitForURL((url) => url.pathname === '/sign-in');
   await expect(page.getByText(/already used or has expired/u)).toBeVisible();
-  await expect(page.getByText(/Sign in with a passkey, or open your next link in Safari/u)).toBeVisible();
+  await expect(page.getByText(/Sign in with a passkey, or ask for one new link/u)).toBeVisible();
+  await expect(page.getByText(/safari/iu)).toHaveCount(0);
   await expect(page.getByText(/ask for a new link/iu)).toHaveCount(0);
 });
 

@@ -16,18 +16,19 @@ function newEmail(codes: boolean): string {
 }
 
 /**
- * Email links that failed (D-046 as amended). Never "ask for a new link" first: every email spends
- * the hourly limit (two an hour on the built-in mailer), and the next link fails the same way where
- * the first did. A passkey always works, and Safari can finish any link.
+ * Email links that failed (D-046 as amended). A passkey first, then one new link: every email
+ * spends the hourly limit (two an hour on the built-in mailer). Links now work in any browser, so
+ * no message sends anyone to a particular one.
  */
 const LINK_MESSAGES = new Map<string, string>([
   [
+    // A PKCE link sent before the change, opened away from the browser holding its verifier.
     'link-here',
-    "This link didn't work here. Open it in Safari, or sign in with a passkey. Links work once, for 15 minutes.",
+    "This link was opened in a different browser from the one that asked for it, so it can't finish here. Sign in with a passkey, or ask for one new link: new links work in any browser.",
   ],
   [
     'link-spent',
-    'This link was already used or has expired: mail apps and link scanners sometimes open a link before you do. Sign in with a passkey, or open your next link in Safari. Links work once, for 15 minutes.',
+    'This link was already used or has expired. Links work once, for 15 minutes, and a mail app or link scanner may have opened this one before you. Sign in with a passkey, or ask for one new link: sign-in emails are limited each hour.',
   ],
 ]);
 
