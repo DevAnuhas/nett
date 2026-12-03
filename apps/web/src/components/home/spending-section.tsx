@@ -10,13 +10,18 @@ import { spendingSummary } from '@/lib/format/spending';
 import { SpendingBar } from './spending-bar';
 
 /** This cycle at a glance: the total and the few categories that matter. No chart wall. */
-export async function SpendingSection() {
+/**
+ * `slot`: Home renders this twice, after the accounts on phones and under the questions on
+ * desktop (only one shows), so its ids carry the slot and never collide.
+ */
+export async function SpendingSection({ slot }: { slot: 'phone' | 'desktop' }) {
+  const headingId = `this-cycle-${slot}`;
   const [result, viewer] = await Promise.all([loadCycleSpending(), getViewer()]);
   if (await hiddenByHomeNotice(result)) return null;
   if (!result.ok) {
     return (
-      <section aria-labelledby="this-cycle">
-        <SectionHeader id="this-cycle" title="This cycle" />
+      <section aria-labelledby={headingId}>
+        <SectionHeader id={headingId} title="This cycle" />
         <ErrorState error={result.error} compact />
       </section>
     );
@@ -24,11 +29,11 @@ export async function SpendingSection() {
   const report = result.data;
   const { rows, more } = spendingSummary(report);
   return (
-    <section aria-labelledby="this-cycle">
-      <SectionHeader id="this-cycle" title="This cycle">
+    <section aria-labelledby={headingId}>
+      <SectionHeader id={headingId} title="This cycle">
         <span className="text-sm text-subtle">Since {formatShortDate(report.from, viewer.today)}</span>
       </SectionHeader>
-      <div className="rounded-lg border bg-card p-4 md:p-5">
+      <div className="rounded-lg border bg-card p-4 md:p-5 pointer-fine:md:p-4">
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-muted-foreground">Spent</span>
           <Amount value={report.total} size="xl" />
@@ -38,12 +43,12 @@ export async function SpendingSection() {
             Nothing spent yet. Purchases appear here as your SMS alerts arrive.
           </p>
         ) : (
-          <ul className="mt-4 flex flex-col gap-4">
+          <ul className="mt-4 flex flex-col gap-4 pointer-fine:mt-3 pointer-fine:gap-1">
             {rows.map((row) => (
               <li key={row.key}>
                 <Link
                   href={`/timeline?category=${row.key}`}
-                  className="-mx-2 flex min-h-11 flex-col justify-center gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted"
+                  className="-mx-2 flex min-h-11 flex-col justify-center gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted pointer-fine:min-h-9"
                 >
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="truncate font-medium">{row.label}</span>
@@ -70,7 +75,7 @@ export async function SpendingSection() {
         {more > 0 ? (
           <Link
             href="/timeline"
-            className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground"
+            className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground pointer-fine:mt-1 pointer-fine:min-h-8"
           >
             {more} more {more === 1 ? 'category' : 'categories'} in the timeline
           </Link>

@@ -89,7 +89,8 @@ export function OptionButton({
       aria-describedby={notes === '' ? undefined : descId}
       aria-keyshortcuts={shortcut === undefined ? undefined : String(shortcut)}
       className={cn(
-        'h-auto min-h-12 w-full justify-start gap-3 px-4 py-2.5 text-left whitespace-normal',
+        // 48 px on touch; a mouse needs less (WCAG 2.5.8 asks 24), which keeps desktop Home in view.
+        'h-auto min-h-12 w-full justify-start gap-3 px-4 py-2.5 text-left whitespace-normal pointer-fine:min-h-10 pointer-fine:py-2',
         stateClasses(variant, selected, armed, bestGuess),
         className,
       )}
