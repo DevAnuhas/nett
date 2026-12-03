@@ -49,7 +49,7 @@ const UNAUTHORIZED = (): Response => json({ error: 'unauthorized' }, 401, { 'www
 const BAD_REQUEST = (message: string): Response => json({ error: 'invalid_request', message }, 400);
 
 /** ISO 8601 date-time with an explicit offset, e.g. 2026-11-17T14:36:02+05:30. */
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+export const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/u;
 
 export interface IngestBody {
   text: string;
