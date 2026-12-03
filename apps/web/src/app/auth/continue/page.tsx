@@ -1,0 +1,20 @@
+import type { Metadata } from 'next';
+import { AuthPage } from '@/components/auth/auth-page';
+import { ContinueLink } from '@/components/auth/continue-link';
+
+// same-origin, not no-referrer: under no-referrer a browser sends `Origin: null` even with a
+// same-site form, and the session handler refuses any post whose Origin is not this site. (A
+// fragment is never part of a Referer, and other sites get nothing.)
+export const metadata: Metadata = { title: 'Continue to nett', referrer: 'same-origin' };
+
+/**
+ * Where the sign-in email's link lands (D-046 as amended): Supabase's /verify sends the session
+ * here in the URL fragment, which never reaches a server; one tap posts it to this site.
+ */
+export default function ContinueToNettPage() {
+  return (
+    <AuthPage title="Continue to nett" lead="Your email link worked. Tap to finish signing in here.">
+      <ContinueLink />
+    </AuthPage>
+  );
+}
