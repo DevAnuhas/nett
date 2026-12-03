@@ -1,0 +1,67 @@
+# Pull requests
+
+Every change reaches `main` through a pull request that is squash-merged. The PR title and body become the commit on `main`, so both are written for someone reading `git log` a year from now.
+
+## The title
+
+```text
+type(scope): description
+type(scope)!: description
+```
+
+- **type** and **scope** come from one list, with a line on what each covers: [`scripts/ci/commit-scopes.ts`](../../scripts/ci/commit-scopes.ts). Exactly one of each. Pick the scope the change is mostly about. If a new area needs a scope, add it to that file in the same PR.
+- **`!`** marks a real breaking contract change: something a deployed client or another builder's code relies on stops working as it did. Examples: an app API response the iPhone app reads, an MCP tool's input schema, a column the deployed web app still selects. A large or risky change that breaks no contract gets no `!`.
+- **description** says what changed, in plain words: `fix(parsers): read alerts that carry two amounts`, `feat(settings): remove a device from its row`. Start lowercase unless the first word is a name (`ComBank`, `J14`, `MCP`).
+
+The `pr-title` check ([scripts/ci/pr-title.ts](../../scripts/ci/pr-title.ts)) refuses:
+
+- a missing, empty, unknown or second scope, or an unknown type;
+- an uppercase type or scope;
+- anything but one space after the colon;
+- a `!` before the scope instead of after it;
+- a trailing period, or a `(#N)` that GitHub adds by itself on squash;
+- more than 72 characters, counted as a reader counts them;
+- merge subjects (`Merge pull request …`, `Merge branch …`) and GitHub's default `Revert "…"` title: write `revert(scope): …`.
+
+Check a title before opening the PR:
+
+```sh
+PR_TITLE='fix(parsers): read alerts that carry two amounts' bun scripts/ci/pr-title.ts
+```
+
+## Squash merge only
+
+- The squash commit's subject is the PR title plus ` (#N)`; its body is the PR body. Merge commits and rebase merges are not used.
+- **The PR body must be a clean summary.** No AI attribution lines, no generated-by footers, no pasted logs. Test output goes in as the commands and their result, not the transcript.
+- Commits on your branch, including WIP ones, are not checked; the same format is preferred. Only the squash title must follow it.
+- An `integrate/<topic>` branch (several builder branches landing together, D-028) goes to `main` as one PR with one title like any other.
+
+## The body
+
+[`.github/pull_request_template.md`](../../.github/pull_request_template.md) fills the body when the PR opens. Its sections:
+
+| Section         | What goes there                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| Summary         | What changed and why, in a few lines.                                                                |
+| Size            | Small, Medium or Large ([development.md](development.md#size-the-process-to-the-task)).              |
+| Owner decisions | Decisions of the owner's this relies on, and open questions for the owner. "None" is a valid answer. |
+| Test evidence   | The commands you ran and their result: passed, failed, or not run and why.                           |
+| Not verified    | What you could not check and what would check it, e.g. on a device or in production.                 |
+| Rollback        | How to undo it. Say so when a migration or a data change makes a code revert insufficient.           |
+| Decisions       | The `D-NNN` entries this adds, changes or follows.                                                   |
+
+Delete the `<!-- … -->` prompts as you fill each section: GitHub hides them on the PR page, but the squash commit keeps them. Keep it short; the reviewer reads the diff.
+
+## Review
+
+- **Small:** self-review of the diff and green checks.
+- **Medium:** one independent review before merge.
+- **Large** (anything touching auth, money, migrations or reset, and the rest listed in [development.md](development.md#size-the-process-to-the-task)): an independent review is required before merge, by a reviewer who did not build it. Findings are fixed in the PR or answered in it.
+
+Merge only with every check green on the head commit, and only after the owner has answered the open questions the PR lists.
+
+## What GitHub actually enforces
+
+<!-- orchestrator fills: enforced vs plan-blocked -->
+
+Until this section is filled in, assume GitHub enforces none of this page (D-036 declined the paid plan that branch protection needs) and follow it anyway.
