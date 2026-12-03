@@ -15,6 +15,8 @@ nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The use
 
 The server repeats every check: it drops OTPs before storage (`isOtp`), and stores a text only when its sender is a bank the user has, or when the sender is empty or unknown and the text parses as that bank's alert (D-030, D-047).
 
+**Format notes.** Action identifiers and keys follow Apple's own gallery shortcuts and the keys named in WorkflowKit's and ActionKit's localisation tables. **Match Text** is an App Intent action: its parameters are the intent's `text`, `pattern` and `caseSensitive` (ActionKit's `Actions.intentdefinition`), and without a pattern it falls back to `[0-9a-zA-Z]`, which matches almost anything. macOS 27.2 still reads the legacy `WFMatchTextPattern` key (v1 filtered correctly there). Since v2 the generator writes both, so no Shortcuts version can fall back to the default.
+
 ## The import question
 
 The token's Text action is wired to an **Import Question**, "Paste your nett device token". Shortcuts asks it once, when the shortcut is added, and writes the answer into that Text action; it is not stored anywhere else. To use another token later, add the shortcut again (or edit the Text action). The token can only send SMS: it can never read the ledger.

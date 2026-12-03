@@ -1,15 +1,15 @@
 {
-  "version": 1,
+  "version": 2,
   "ingestUrl": "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest",
   "otpPattern": "(?i)(one[\\s-]*time[\\s-]*(pass|pin|code)|verification[\\s-]*code|pass[\\s-]?code|o\\.t\\.p|otp\\s*[:#]?\\s*\\d|(following|your)\\s+otp|otp\\s*(is|:)|otp\\s+at\\s+merchant|(authenti(cation|cate)|security|secure|log[\\s-]?in|sign[\\s-]?in|access|confirmation)[\\s-]*(code|pin|password)|\\bis\\s+your\\b[^.\\n]{0,30}\\b(code|pin|password)\\b|(share|disclose|reveal|give)\\s+(this|the|your)\\s+(code|pin)\\b|\\btan\\b\\W{0,3}\\d{4,8}\\b)",
   "alertPattern": "(?i)(has\\s+been\\s+authori[sz]ed\\s+on\\s+your\\s+((debit|credit)\\s+)?card\\s+ending|the\\s+attempted\\s+transaction\\s+amount\\s+was\\s|card\\s+ending\\s+(with\\s+)?#?\\s*[0-9]{4}\\s+has\\s+been\\s+cancell?ed|from\\s+(your\\s+)?((debit|credit)\\s+)?card\\s+ending\\s+(with\\s+)?#?\\s*[0-9]{4}|credit\\s+for\\s+(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+to\\s+(a/?c\\s+)?[0-9x*]{4,}\\s+at\\s+[0-9]{1,2}[:.][0-9]{2}|debited\\s+from\\s+a/?c\\s*[*x]*[0-9]{3,}\\s+(via\\s+pos\\s+at|for\\s+e-?com)\\s|debited\\s+from\\s+a/?c\\s*[*x]*[0-9]{3,}\\s+via\\s+atm\\s+at\\s|debited\\s+from\\s+a/?c\\s*[*x]*[0-9]{3,}\\s+for\\s+funds?\\b)",
-  "workflowSha256": "ebbaac01b4757e93f0e47abf439621a7bc8eb70a9ccb228364b8bf891bf27072",
+  "workflowSha256": "984a544435a67c7b57db3d3f0b43070e136411a73080f1ecb1554b48f6df4640",
   "unsigned": {
     "path": "shortcut/nett.unsigned.shortcut",
-    "sha256": "87520ce9aadedf6473c6f6393ec0212ee42e027847b06b2896e7a186eb2de25b"
+    "sha256": "b4609130afb5601ca0b23972ff0121c8d7f713051fa70631c60082f09326adcd"
   },
   "signed": {
-    "path": "apps/web/public/shortcuts/nett-v1.shortcut",
-    "sha256": "a33c0d23ae10ac3f922e4ee80ee057fabfe0affb313197588a3d37f799dddbf9"
+    "path": "apps/web/public/shortcuts/nett-v2.shortcut",
+    "sha256": "357740c4219eda94433c7aded37e4906c6748a7146da031206db9fdcc2f1cd48"
   }
 }
