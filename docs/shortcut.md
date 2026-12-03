@@ -13,7 +13,7 @@ nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The use
 7. **Get Contents of URL**: `POST` to the ingest URL, header `Authorization: Bearer <token>`, JSON body `{ text, sender, received_at }`.
 8. **Nothing**: no result is shown and there is no notification.
 
-The server repeats every check: it drops OTPs before storage (`isOtp`), and stores a text only when its sender is a bank the user has, or when the sender is empty or unknown and the text parses as that bank's alert (D-030, D-039).
+The server repeats every check: it drops OTPs before storage (`isOtp`), and stores a text only when its sender is a bank the user has, or when the sender is empty or unknown and the text parses as that bank's alert (D-030, D-047).
 
 ## The import question
 
