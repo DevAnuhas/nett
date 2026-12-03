@@ -127,3 +127,21 @@ export async function oldestAuthEmailSendSince(sql: Sql | TxSql, since: Date): P
   const rows = await sql<{ oldest: Date | null }[]>`select nett.oldest_auth_email_send(${since}) as oldest`;
   return rows[0]?.oldest ?? null;
 }
+
+/** The shape of a GoTrue one-time token hash (sha224 hex), as email links carry it. */
+const SIGN_IN_TOKEN_HASH = /^(?:pkce_)?[0-9a-f]{56}$/u;
+
+export function isSignInTokenHash(value: string): boolean {
+  return SIGN_IN_TOKEN_HASH.test(value);
+}
+
+/**
+ * The email address of the account an email link's token hash signs into, without using the
+ * token up (nett.sign_in_link_email): /auth/confirm names the account before the tap. Null for an
+ * unknown, used or malformed hash.
+ */
+export async function emailForSignInLink(sql: Sql | TxSql, tokenHash: string): Promise<string | null> {
+  if (!isSignInTokenHash(tokenHash)) return null;
+  const rows = await sql<{ email: string | null }[]>`select nett.sign_in_link_email(${tokenHash}) as email`;
+  return rows[0]?.email ?? null;
+}

@@ -1,21 +1,30 @@
 /**
- * J14: the sign-in email's link works in whichever browser opens it (D-046 as amended).
+ * J14: the sign-in email's link works in whichever browser opens it, and only for its owner
+ * (D-046 as amended).
  *
- * The link is Supabase's own /verify URL (on the free tier its template cannot change). It now uses
- * the implicit flow, so /verify sends the session to /auth/continue in the URL fragment and no
- * PKCE verifier is needed: the iPhone's mail app browser, or Safari after asking from the installed
- * app, both work. One tap ("Continue to nett") posts it to this site.
+ * The link is Supabase's own /verify URL (on the free tier its template cannot change). It uses
+ * the implicit flow, so /verify sends a session to /auth/continue in the URL fragment and no PKCE
+ * verifier is needed: the iPhone's mail app browser, or Safari after asking from the installed
+ * app, both work. The page names the account ("Continue as e•••@nett.test"); one tap posts the
+ * access token, and the server ends the link's session and signs in with a fresh one.
  *
  * No email is sent: the Admin API mints the same link (generate_link's action_link). Each test runs
- * in a fresh browser context that never asked for anything.
- *
- * A link a mail scanner fetched first is spent before the person taps it; only a custom-SMTP
- * template (a link to nett's own page that posts) can prevent that. The second test pins what the
- * person sees then: what happened and what to do, never "ask for a new link" first.
+ * in a fresh browser context that never asked for anything. The tests pin:
+ * - the session the link carried is dead after the tap (history, scanner logs);
+ * - a link carrying someone else's session names their account and signs nobody in (login CSRF);
+ * - a link a scanner opened first says what happened and what to do;
+ * - nett's own page, /auth/confirm, spends nothing on a GET and signs in only at the tap.
  */
-import { emailActionLink, linkSessionUsable, linkTokensIn, passwordSession } from '../support/admin.ts';
+import {
+  emailActionLink,
+  linkSessionUsable,
+  linkTokensIn,
+  magicLinkTokenHash,
+  passwordSession,
+} from '../support/admin.ts';
 import { e2eEnv } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
+import { confirmPath } from '../support/session.ts';
 
 const continueTo = (next: string) => `${e2eEnv.baseUrl}/auth/continue?next=${encodeURIComponent(next)}`;
 /** Journey users are e2e-…@nett.test: the button names the account, masked. */
@@ -108,4 +117,27 @@ test('J14 after an email link, the shell offers a passkey', async ({ page, makeU
   await page.getByRole('button', { name: CONTINUE_AS }).click();
   await page.waitForURL((url) => url.pathname === '/');
   await expect(page.getByRole('region', { name: 'Sign in faster next time: add a passkey' })).toBeVisible();
+});
+
+test('J14 opening /auth/confirm signs nobody in and spends nothing until the tap', async ({
+  page,
+  request,
+  makeUser,
+}) => {
+  const user = await makeUser('j14-confirm');
+  const path = confirmPath(await magicLinkTokenHash(user));
+  // A scanner, or a link someone else sent: a GET alone must neither sign in nor use the token up.
+  const fetched = await request.get(path, { maxRedirects: 0 });
+  expect({
+    status: fetched.status(),
+    session: fetched
+      .headersArray()
+      .some((h) => h.name.toLowerCase() === 'set-cookie' && /-auth-token/u.test(h.value)),
+  }).toStrictEqual({ status: 200, session: false });
+  await page.goto(path);
+  const go = page.getByRole('button', { name: CONTINUE_AS });
+  await expect(go).toBeVisible();
+  await go.click();
+  await page.waitForURL((url) => url.pathname === '/');
+  await expect(page.getByRole('link', { name: 'Home' }).first()).toBeVisible();
 });
