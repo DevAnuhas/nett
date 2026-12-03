@@ -35,6 +35,14 @@ public enum QuestionChoices {
     return best
   }
 
+  /// Whether a full leading swipe may answer at once: only when the best guess can be undone (a
+  /// rulable answer saves a rule, and the Undo toast undoes it). A savings transfer, a fee split,
+  /// routing or a new account has no Undo, so it needs the visible button (the trust rules: nothing
+  /// that writes fires on one ambiguous gesture without Undo).
+  public static func allowsFullSwipe(_ question: QuestionCard) -> Bool {
+    swipeAnswer(question)?.rulable == true
+  }
+
   /// The classification an option files, when it files the payment (categorize, person, split,
   /// transfer, income): the only answers a group takes.
   public static func filingClassification(_ action: OptionAction) -> Classification? {
