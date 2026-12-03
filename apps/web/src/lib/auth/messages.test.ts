@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { magicLinkFailure, passkeyFailure, signInErrorMessage } from './messages.ts';
+import {
+  codeRejectedMessage,
+  passkeyFailure,
+  sendFailureMessage,
+  sendLimitMessage,
+  signInErrorMessage,
+  verifyLimitMessage,
+} from './messages.ts';
+
+const NOW = new Date('2026-12-03T10:00:00.000Z');
+/** A fixed clock face, as the browser's Intl formatter would give in its own zone. */
+const clock = (instant: Date) =>
+  `${instant.getUTCHours()}:${String(instant.getUTCMinutes()).padStart(2, '0')} UTC`;
 
 describe('signInErrorMessage', () => {
   it('stays quiet without an error', () => {
@@ -16,20 +28,67 @@ describe('signInErrorMessage', () => {
   });
 });
 
-describe('magicLinkFailure', () => {
-  it('recognises rate limits by status or code', () => {
-    expect(magicLinkFailure(429, 'over_request_rate_limit')).toMatch(/Too many/u);
-    expect(magicLinkFailure(400, 'over_email_send_rate_limit')).toMatch(/Too many/u);
+describe('sendLimitMessage', () => {
+  it('counts the real seconds down for the same address, then says it is time', () => {
+    const limit = { kind: 'address', retryAt: '2026-12-03T10:00:42.000Z' } as const;
+    expect([
+      sendLimitMessage(limit, NOW, clock),
+      sendLimitMessage(limit, new Date('2026-12-03T10:00:41.000Z'), clock),
+      sendLimitMessage(limit, new Date('2026-12-03T10:00:42.000Z'), clock),
+    ]).toStrictEqual([
+      'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 42 seconds.',
+      'A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in 1 second.',
+      'You can ask for a new code now.',
+    ]);
   });
 
-  it('points at the address when it is invalid', () => {
-    expect(magicLinkFailure(400, 'email_address_invalid')).toBe('Check the email address.');
+  it('names the time for the hourly limit, and says "within the hour" when the log knew nothing', () => {
+    expect([
+      sendLimitMessage({ kind: 'hourly', retryAt: '2026-12-03T10:30:00.000Z', known: true }, NOW, clock),
+      sendLimitMessage({ kind: 'hourly', retryAt: '2026-12-03T11:00:00.000Z', known: false }, NOW, clock),
+    ]).toStrictEqual([
+      'nett can only send a few sign-in emails an hour right now. Try again after 10:30 UTC, or use a passkey.',
+      'nett can only send a few sign-in emails an hour right now. Try again within the hour (by 11:00 UTC), or use a passkey.',
+    ]);
   });
 
-  it('has a calm fallback', () => {
-    expect(magicLinkFailure(500, 'unexpected_failure')).toBe(
-      'The email could not be sent. Try again in a moment.',
+  it('never says "wait a minute": too many requests counts its seconds', () => {
+    expect(sendLimitMessage({ kind: 'requests', retryAt: '2026-12-03T10:00:10.000Z' }, NOW, clock)).toBe(
+      'Too many tries from here just now. Try again in 10 seconds.',
     );
+  });
+});
+
+describe('sendFailureMessage', () => {
+  it.each([
+    ['bad_email', 'Check the email address.'],
+    ['not_allowed', 'This email cannot sign in here.'],
+    ['other', 'The email could not be sent. Try again in a moment.'],
+  ] as const)('%s', (kind, message) => {
+    expect(sendFailureMessage(kind)).toBe(message);
+  });
+});
+
+describe('codeRejectedMessage', () => {
+  it('says wrong, expired, or either, from when this screen sent the code', () => {
+    expect([
+      codeRejectedMessage(new Date('2026-12-03T09:58:00.000Z'), NOW),
+      codeRejectedMessage(new Date('2026-12-03T09:40:00.000Z'), NOW),
+      codeRejectedMessage(null, NOW),
+    ]).toStrictEqual([
+      'That code is not right. Check the latest email from nett and try again.',
+      'That code has expired. Send a new code.',
+      'That code did not work. It may be mistyped or more than 15 minutes old: check it, or send a new code.',
+    ]);
+  });
+});
+
+describe('verifyLimitMessage', () => {
+  it('says when the next try works', () => {
+    expect([
+      verifyLimitMessage(new Date('2026-12-03T10:00:10.000Z'), NOW),
+      verifyLimitMessage(NOW, NOW),
+    ]).toStrictEqual(['Too many tries. Try again in 10 seconds.', 'You can try the code again now.']);
   });
 });
 
@@ -41,6 +100,6 @@ describe('passkeyFailure', () => {
 
   it('explains an expired challenge and a missing passkey', () => {
     expect(passkeyFailure('AuthError', 'webauthn_challenge_expired')).toMatch(/took too long/u);
-    expect(passkeyFailure('AuthError', 'webauthn_verification_failed')).toMatch(/email link/u);
+    expect(passkeyFailure('AuthError', 'webauthn_verification_failed')).toMatch(/email code/u);
   });
 });
