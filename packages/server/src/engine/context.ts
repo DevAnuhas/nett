@@ -6,7 +6,7 @@ import type { SharedBillTemplate } from '@nett/core/rules/index.ts';
 import type { Money, Rule, RuleAction } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { atmFeeConvention, parserByCode } from './parsers.ts';
-import { moneyPlaces } from './places.ts';
+import { moneyPlaces, placeCurrencies } from './places.ts';
 import type { Places, Profile } from './places.ts';
 import { toMinor, toMinorOrNull, toInstant } from './rows.ts';
 import { actionFromLines } from './lines.ts';
@@ -243,7 +243,7 @@ export async function loadPlanContext(
   return {
     env: { thresholdMajor: opts.profile.thresholdMajor },
     pool,
-    classify: { rules, templates, history },
+    classify: { rules, templates, history, placeCurrencies: placeCurrencies(places) },
     people: places.list
       .filter((p) => p.kind === 'person' && !p.archived)
       .map((p) => ({
