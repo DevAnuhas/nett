@@ -5,6 +5,16 @@ import { uiFixturesEnabled } from '@/env';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { passkeyFailure } from './messages';
 
+/**
+ * What a finished autofill (conditional mediation) attempt should do. It runs in the background on
+ * page load, so only a success acts; a failure stays quiet (some browsers reject it at once when no
+ * passkey exists) and the "Sign in with a passkey" button still works. Only that button's failures
+ * are shown. Pure.
+ */
+export function autofillOutcome(failure: unknown): 'signed-in' | 'stay-quiet' {
+  return failure === null ? 'signed-in' : 'stay-quiet';
+}
+
 function errorParts(error: unknown): { name: string | undefined; code: string | undefined } {
   if (typeof error !== 'object' || error === null) return { name: undefined, code: undefined };
   const name: unknown = Reflect.get(error, 'name');
@@ -50,7 +60,7 @@ export function usePasskeySignIn(next: string, codes: boolean) {
         const { error: failure } = await createSupabaseBrowser().auth.signInWithPasskey({
           options: { mediation: 'conditional', signal: controller.signal },
         });
-        if (!controller.signal.aborted) finish(failure);
+        if (!controller.signal.aborted && autofillOutcome(failure) === 'signed-in') finish(null);
       } catch {
         // Autofill is a convenience: the button below still works.
       }

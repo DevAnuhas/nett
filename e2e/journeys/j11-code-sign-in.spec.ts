@@ -38,6 +38,10 @@ function wrongCode(code: string): string {
 test('J11 sign-in offers exactly what the live email carries', async ({ page }) => {
   await gotoApp(page, '/sign-in');
   await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toBeVisible();
+  // Nothing was pressed: the background passkey autofill must never show a failure on arrival. It
+  // fails only after its round trip to Supabase, so look once the network has settled.
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('alert').filter({ hasText: /passkey/iu })).toHaveCount(0);
   if (e2eEnv.emailCodes) {
     await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'I have a code' })).toBeVisible();
