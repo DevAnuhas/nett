@@ -62,7 +62,7 @@ export async function emailActionLink(user: E2eUser, redirectTo: string): Promis
   return link;
 }
 
-/** A real one-time sign-in token (the email's link), for /auth/confirm. */
+/** A real one-time sign-in token's hash (what a custom email template would carry). */
 export async function magicLinkTokenHash(user: E2eUser): Promise<string> {
   const hashed = field(await generateMagicLink(user), 'hashed_token');
   if (typeof hashed !== 'string') throw new TypeError('generate_link returned no hashed_token');
@@ -130,4 +130,14 @@ export async function passwordSession(user: E2eUser): Promise<LinkTokens> {
     throw new TypeError('password sign-in returned no session');
   }
   return { accessToken, refreshToken };
+}
+
+/** Whether Auth still verifies this one-time token hash, i.e. nothing has used it up (it is used now). */
+export async function tokenHashVerifies(tokenHash: string): Promise<boolean> {
+  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/verify`, {
+    method: 'POST',
+    headers: { apikey: e2eEnv.secretKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'magiclink', token_hash: tokenHash }),
+  });
+  return res.ok;
 }

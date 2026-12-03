@@ -1,5 +1,5 @@
 /**
- * What the email-link POSTs share (/auth/continue/session, /auth/confirm/session): only this site
+ * What an email-link POST needs (/auth/continue/session): only this site
  * may post (login CSRF), the body is a small plain form read with a cap before anything parses it,
  * the session's cookies are written onto the redirect itself, and no answer is ever cached.
  */
