@@ -171,7 +171,7 @@ public enum PlanWording {
     public var confirmMessage: String {
       "nett records an estimated transfer of \(MoneyFormatter.format(amount))"
         + (fromName.map { " from \($0)" } ?? "") + (toName.map { " to \($0)" } ?? "")
-        + ". Your statements confirm it later. This can't be changed from the app."
+        + ". Your statements confirm it later. If it doesn't happen, void it from its transaction in Timeline."
     }
 
     public let skipMessage = "Nothing moves to savings this cycle, and nett won't ask again until the next payday."

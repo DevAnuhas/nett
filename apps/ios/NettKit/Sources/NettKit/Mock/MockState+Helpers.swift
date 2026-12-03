@@ -206,8 +206,12 @@ extension MockState {
     return (rule, otherIds)
   }
 
-  /// The effect of a non-classifying option.
-  mutating func apply(_ action: OptionAction, to question: MockQuestion, countedMinor: Int64?) throws(APIError) {
+  /// The effect of a non-classifying option. Returns a transaction it posted (a cash count's gap),
+  /// which the answer reports when the question had none, as the server does.
+  @discardableResult
+  mutating func apply(_ action: OptionAction, to question: MockQuestion, countedMinor: Int64?) throws(APIError)
+    -> String?
+  {
     let index = transactions.firstIndex { $0.id == question.card.transaction?.id }
     switch action {
     case .classify(let classification):
@@ -254,12 +258,13 @@ extension MockState {
       savingsStatus = .skipped
     case .cashCount:
       guard let countedMinor else { throw .invalidInput("Say how much cash you counted.") }
-      _ = try recordCashCount(RecordCashCountInput(countedMinor: countedMinor))
+      return try recordCashCount(RecordCashCountInput(countedMinor: countedMinor)).transactionId
     case .somethingElse:
       throw .invalidInput("Choose a category, person or transfer for \u{201C}Something else\u{201D}.")
     case .unknown:
       throw .invalidInput("This app version can't apply that answer.")
     }
+    return nil
   }
 
   /// Moves the transaction's money line to `account` (a routed card text).

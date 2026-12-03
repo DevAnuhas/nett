@@ -295,7 +295,7 @@ extension MockState {
     guard let question = questions.first(where: { $0.card.id == id }) else {
       throw .notFound("That question is no longer open.")
     }
-    let transactionId = question.card.transaction?.id
+    var transactionId = question.card.transaction?.id
     var rule: RuleRef?
     var autoResolved: [String] = []
     switch answer {
@@ -307,7 +307,8 @@ extension MockState {
         // The server saves the rule unless told not to (`saveAsRule !== false`).
         (rule, autoResolved) = try classifyAnswer(question, classification, saveAsRule: saveAsRule != false && option.rulable)
       } else {
-        try apply(option.action, to: question, countedMinor: counted)
+        let posted = try apply(option.action, to: question, countedMinor: counted)
+        transactionId = transactionId ?? posted
       }
     case .custom(let custom, let saveAsRule):
       switch custom {

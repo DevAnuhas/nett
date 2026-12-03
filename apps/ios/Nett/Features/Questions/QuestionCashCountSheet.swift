@@ -1,14 +1,18 @@
 import NettKit
 import SwiftUI
 
-/// A cash-count question's answer: the counted amount on the keypad, then one button that says what
-/// it records ("Record Rs 4,500.00 counted").
+/// A cash-count question's answer: the counted amount on the keypad with the gap explained live (as
+/// the cash count sheet does), then one button that says what it records ("Record Rs 4,500.00
+/// counted").
 struct QuestionCashCountSheet: View {
   let step: QuestionFlow.Step
   let onCount: (Money) -> Void
 
   @Environment(\.dismiss) private var dismiss
+  @Environment(AppServices.self) private var services
   @State private var input: AmountInput
+  /// What nett expects in the wallet; nil until read (or when it could not be).
+  @State private var expected: Money?
 
   init(step: QuestionFlow.Step, onCount: @escaping (Money) -> Void) {
     self.step = step
@@ -25,6 +29,13 @@ struct QuestionCashCountSheet: View {
             Text(detail).font(.subheadline).foregroundStyle(Color.palette.textMuted)
           }
           AmountKeypad(input: $input, title: "Counted")
+          if let expected, !input.isEmpty {
+            let preview = CashCountWording.preview(expected: expected, counted: input.money)
+            Text(preview)
+              .font(.subheadline)
+              .foregroundStyle(Color.palette.textMuted)
+              .speakingAmounts(of: preview)
+          }
           Button {
             onCount(input.money)
           } label: {
@@ -46,5 +57,9 @@ struct QuestionCashCountSheet: View {
       }
     }
     .presentationDetents([.large])
+    .task {
+      guard expected == nil, let accounts = try? await services.api.accounts() else { return }
+      expected = CashCountWording.expectedCash(in: accounts.accounts, currency: input.currency)
+    }
   }
 }

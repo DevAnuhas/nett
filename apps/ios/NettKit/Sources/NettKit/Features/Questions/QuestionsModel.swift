@@ -8,6 +8,8 @@ public struct AnswerFeedback: Hashable, Sendable {
     case undoRule(id: String)
     /// Open the transaction the answer filed (no rule to undo).
     case view(transactionId: String)
+    /// A cash count that posted a gap: Undo voids that transaction; the count stays.
+    case voidCount(transactionId: String)
     /// Nothing to undo or open; the snackbar just confirms.
     case none
   }
@@ -233,9 +235,25 @@ public final class QuestionsModel {
   @discardableResult
   public func countCash(_ question: QuestionCard, option: QuestionOption, counted: Money) async -> AnswerFeedback? {
     guard QuestionChoices.needsCount(option.action), counted.minor >= 0 else { return nil }
-    return await answerSingle(
+    let feedback = await answerSingle(
       question, answer: QuestionChoices.singleAnswer(option, countedMinor: counted.minor),
       label: MoneyFormatter.format(counted))
+    // A gap was posted: the same Undo as the cash count sheet (void it; the count stays).
+    guard let feedback, case .view(let transactionId) = feedback.action else { return feedback }
+    return AnswerFeedback(
+      message: CashCountWording.undoMessage(counted: counted), action: .voidCount(transactionId: transactionId))
+  }
+
+  /// Undo for a count answered here: voids the gap's transaction. Nil when it failed (`problem`).
+  @discardableResult
+  public func undoCount(transactionId: String) async -> String? {
+    do {
+      try await api.voidTransaction(id: transactionId, reason: CashCountWording.undoReason)
+      return "Count's gap removed"
+    } catch {
+      await fail(with: error)
+      return nil
+    }
   }
 
   /// "Something else" for one question: anywhere, voided too, remembered when `saveAsRule`.

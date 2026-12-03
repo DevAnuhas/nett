@@ -252,7 +252,7 @@ struct QuestionsModelTests {
     #expect(feedback.message == "Answered: \(skip.label)")
     switch feedback.action {
     case .view, .none: break
-    case .undoRule: Issue.record("no rule was saved")
+    case .undoRule, .voidCount: Issue.record("no rule was saved and no count posted")
     }
   }
 
@@ -287,9 +287,17 @@ struct QuestionsModelTests {
     let (model, api) = await loaded()
     let question = try #require(model.singles.first { $0.kind == .cashCount })
     let option = try #require(question.options.first { QuestionChoices.needsCount($0.action) })
-    let feedback = try #require(await model.countCash(question, option: option, counted: Today.lkr(450_000)))
-    #expect(feedback.message.hasPrefix("Answered: Rs 4,500.00"))
-    #expect(await api.answers.last?.answer == .option(id: option.id, saveAsRule: nil, cashCountedMinor: 450_000))
+    let expected = try #require(try await api.mock.accounts().accounts.first { $0.id == SampleData.Ids.cash }?.balances.first)
+    let counted = Today.lkr(expected.minor - 50_000)
+    let feedback = try #require(await model.countCash(question, option: option, counted: counted))
+    #expect(feedback.message == "Counted \(MoneyFormatter.format(counted)) · Undo keeps the count in history")
+    guard case .voidCount(let gapId) = feedback.action else {
+      Issue.record("a gap was posted: Undo voids it, got \(feedback.action)")
+      return
+    }
+    #expect(await api.answers.last?.answer == .option(id: option.id, saveAsRule: nil, cashCountedMinor: counted.minor))
+    #expect(await model.undoCount(transactionId: gapId) != nil)
+    #expect(try await api.mock.transaction(id: gapId).state == .void)
     #expect(!model.singles.contains { $0.id == question.id })
     let keep = QuestionOption(id: "k", label: "Keep", action: .keep, rulable: false)
     #expect(await model.countCash(question, option: keep, counted: Today.lkr(1)) == nil)

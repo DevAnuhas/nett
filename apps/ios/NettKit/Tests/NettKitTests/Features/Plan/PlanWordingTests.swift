@@ -144,6 +144,8 @@ struct PlanWordingTests {
     #expect(proposal.confirmLabel == "Move Rs 50,000.00 to Sampath savings")
     #expect(proposal.skipLabel == "Skip this payday")
     #expect(proposal.confirmMessage.contains("estimated transfer of Rs 50,000.00 from ComBank debit to Sampath savings"))
+    #expect(proposal.confirmMessage.hasSuffix("If it doesn't happen, void it from its transaction in Timeline."))
+    #expect(!proposal.confirmMessage.contains("can't be changed"), "it can: voided from its transaction")
     #expect(PlanWording.savingsProposal(screen, names: [:])?.sentence == "Payday savings: move Rs 50,000.00 to savings.")
     screen.safeToSpend.cycle?.savings?.status = .confirmed
     #expect(PlanWording.savingsProposal(screen, names: names) == nil)
