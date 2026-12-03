@@ -41,7 +41,8 @@ proceed, it implements the recommendation and marks it **proposed** there.
 
 Configuration lives in `apps/ios/Config/*.xcconfig` and reaches code through `Info.plist` keys
 `NettSupabaseURL`, `NettSupabasePublishableKey` (public by design: it is in the web bundle),
-`NettAppAPIURL`, `NettIngestURL`, `NettWebURL` (`https://nett-ledger.vercel.app`), `NettEmailLinkMode`
+`NettAppAPIURL`, `NettIngestURL`, `NettWebURL` (`https://nett-ledger.vercel.app`), `NettAppGroup`, `NettKeychainGroup`,
+`NettURLScheme`, `NettEmailLinkMode`
 (`pkce` or `token_hash`, §3.2). Nothing secret is ever in the app bundle.
 
 ## 2. Repository layout and ownership
@@ -49,14 +50,14 @@ Configuration lives in `apps/ios/Config/*.xcconfig` and reaches code through `In
 ```
 apps/ios/
   Nett.xcodeproj                 hand-made, objectVersion 77, file-system-synchronized groups (no generator)
-  Config/                        xcconfigs (Base, Debug, Release), Info.plist keys
+  Config/                        xcconfigs (Identity = every placeholder identifier), Info.plists, entitlements (not in any target)
   Nett/                          app target (synchronized group)
     App/                         NettApp, RootView, AppModel, app lock, deep links
     Features/<Feature>/          SwiftUI screens (Home, Questions, Timeline, Accounts, Add, People,
                                  Plan, Rules, Settings, SignIn, Capture)
     Components/                  MoneyText, UndoSnackbar, FreshnessLabel, InstitutionLogo, ...
     Intents/                     SaveToNettIntent, TestSaveToNettIntent, AppShortcuts
-    Resources/                   Assets.xcassets (AppIcon, AccentColor, Institutions/), Nett.entitlements
+    Resources/                   Assets.xcassets (AppIcon, Institutions/)
   Shared/                        sources compiled into the app AND the widget extension (CountCashIntent, deep-link URLs)
   NettWidgets/                   widget extension (Safe to spend: Home + Lock Screen; Count cash button)
   NettShare/                     share extension (CSV/XLSX statements -> import result)
@@ -463,6 +464,11 @@ old apps). `RuleAction`, `OptionAction`, `QuestionAnswer`, `SetPlanInput`, `Held
 are enums with associated values and hand-written coding keyed on `type` / `kind` / `section`.
 `Money` is `{ minor: Int64, currency: String }` (`formatted` decoded and ignored). No `Double` anywhere
 near money; `AmountInput` turns keypad digits into minor units with integer maths only.
+
+**Composition (pinned):** `NettConfig.fromBundle()` parses the Info.plist keys; `AppServices.live(config:)`
+builds every service (GoTrue client, `SessionManager`, `SignInService`, `LiveNettAPI(baseURL:transport:tokens:client:)`
+with `SessionManager` as `AccessTokenProviding`, `IngestGate`, `DeviceTokenStore`, `DeviceRegistrar`, App Group URL);
+`AppServices.preview(api:)` does the same over `MockNettAPI` and in-memory stores. Views get services from there.
 
 `MockNettAPI` implements `NettAPI` over `SampleData` (synthetic merchants and names only, like
 `docs/bank-formats.md`) with latency and failure injection; previews and UI tests use it.
