@@ -1,8 +1,10 @@
+import { Suspense } from 'react';
 import type { ReactNode } from 'react';
 import { FastAddProvider } from '@/components/fast-add/fast-add-provider';
 import { AnsweredProvider } from '@/components/questions/answered-provider';
 import { OfflineBanner } from '@/components/nett/offline-banner';
 import { MobileHeader } from './mobile-header';
+import { PasskeyOfferSlot } from './passkey-offer-slot';
 import { Sidebar } from './sidebar';
 import { TabBar } from './tab-bar';
 
@@ -27,6 +29,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             id="main"
             className="mx-auto w-full max-w-[var(--nett-content-max)] px-[var(--nett-gutter)] pt-2 pb-[calc(var(--nett-tabbar-height)+env(safe-area-inset-bottom)+32px)] lg:pt-10 lg:pb-16"
           >
+            <Suspense fallback={null}>
+              <PasskeyOfferSlot />
+            </Suspense>
             {children}
           </main>
           <TabBar />
