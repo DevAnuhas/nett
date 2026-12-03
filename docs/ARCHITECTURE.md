@@ -428,7 +428,7 @@ Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import`
 
 **Questions** (`/questions`, Home's card) read `review.getReviewQueue`:
 
-- **Groups first.** Each group is an `[article]` named by its label, saying "<n> times · Rs <whole> · <months>", with the representative's rulable options, best guess first. One tap calls `answerGroupAction` (the `resolve_group` schema, through `mutate`), and the toast reads "Filed <n>", the saved rule, and Undo. "Something else" files a group only where a rule can follow.
+- **Groups first.** Each group is an `[article]` named by its label, saying "<n> times · Rs <whole> · <months>", with the representative's rulable options, best guess first. One tap calls `answerGroupAction` (the `resolve_group` schema, through `mutate`) with the option's action as `custom`, never its id: ids are positions in the newest member's list, which can change before the tap lands, and the toast reads "Filed <n>", the saved rule, and Undo. "Something else" files a group only where a rule can follow.
 - **Progress.** The section heading is "Teach nett: <taught> of <total> merchants". It counts groups answered here until the server catches up, and stays at all taught once the last one is done (the server then reports none).
 - **Singles.** Every other question, one by one as before, in the `[region] "One at a time"`.
 - **Links.** A `?q=<id>` link opens the one-by-one list, because the question may be a member of a group.

@@ -2,7 +2,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { QuestionGroup, ReviewProgress } from '@nett/server/contracts.ts';
 import type { PickerData } from '@/lib/data/types';
-import { progressText } from '@/lib/questions/groups';
+import { groupAnswer, progressText } from '@/lib/questions/groups';
 import { groupTarget } from '@/lib/questions/options';
 import { useGroupAnswers } from '@/lib/questions/use-group-answers';
 import { SpendingBar } from '@/components/home/spending-bar';
@@ -31,7 +31,9 @@ export function GroupList({ groups, progress, picker, today, variant }: GroupLis
 
   const handleChoose = useCallback(
     (group: QuestionGroup, optionId: string) => {
-      state.answer(group, { optionId });
+      // The action the card showed, not its option id (groupAnswer says why).
+      const answer = groupAnswer(group.options, optionId);
+      if (answer !== null) state.answer(group, answer);
     },
     [state],
   );
