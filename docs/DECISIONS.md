@@ -380,3 +380,44 @@ Cost: a group answer rewrites each member's lines in one transaction (fine for t
 - **Search:** every typed word must start a word of the name, the short code or an alias. An exact short code ranks first, then names that start with the query.
 - **No default bank:** the old select pre-chose ComBank, which quietly filed accounts under the wrong bank.
 - **Wallets:** they have no card or account number, because nothing reads them from SMS or statements. They hold rupees or US dollars (PayPal).
+
+## D-051 Dark mode is near-black with hairlines, and disabled stays readable
+
+**Dark palette:**
+
+- **Page:** `#070b09`, near-black with a faint green tint.
+- **Surfaces:** `#0d1310` for cards and sheets; `#121a16` for fills, chips and toasts.
+- **Separation:** layers are told apart by hairlines (`#1e2a24`, strong `#2c3b33`), not by lighter fills.
+- **Text:** off-white `#e6ede9`, never pure white.
+
+On the lightest dark surface the ratios are 14.9:1 for text, 8.1:1 for secondary text, 5.5:1 for subtle text, and 9.0:1 for the amber warning chip on its tint. `lib/theme/tokens.test.ts` reads `tokens.css` and fails when any text pair, chip, toast or control border in either theme drops below AA. That covers the browser-chrome colour too, which must match the page.
+
+**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.5:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
+
+## D-052 Home is proven at a real 1440×900 viewport, and a fixed deposit dates its value by its terms
+
+**Desktop fit.** The proof is a real 1440×900 viewport, not a full-page capture. A `demo` fixture scenario has the production demo's shape (D-034): no setup card, and two banks, cash, an MMF and an FD.
+
+- **Demo shape:** `scrollHeight` is 900 and the bottom account ends at 683 px.
+- **What changed to fit:**
+  - The setup prompt is one row on desktop (90 px, was 144).
+  - The left column's gaps are 24 px (were 40).
+  - Type, touch targets and provenance chips are unchanged.
+- **Exception, not a pass:** the default fixture still scrolls to 992 px, with its last account ending at 951. It combines unfinished setup with a sixth place, an SMS-only card whose import prompt adds about 100 px. Five places with the setup prompt would end near 798 and fit.
+
+**The fixed deposit's freshness line.** A fixed deposit has no price. Its value is accrued from its own terms (principal, rate, start) up to today. So its chips say "Accrued to today" and "Matures <date>" (or "Matured <date>"), from the stored maturity date. Without a stored maturity date the second chip says "Maturity date unavailable": never a guessed date, never "as of" a quote.
+
+The rate and start date are only inside `HoldingView.detail`. Parsing them out of display text would be fragile, so they stay out of the chip until the contract carries them (follow-up).
+
+## D-053 Grouped questions: one tap per merchant, progress that does not vanish
+
+- **The Questions page:** merchants first, as the server sorts them, then every other question unchanged in a "One at a time" region.
+- **A group card:** "SAMPLE CAFE", "41 times · Rs 18,450 · Aug–Nov". The total is in whole units (`formatMoneyWhole`). The months show a year only when it is not this year.
+- **Its answers:** only options a rule can follow, because a group answer always saves one. The best guess comes first, in the existing best-guess style. "Something else" files a group into a category, income, a person or a transfer. It never voids or records an asset sale, since neither can become a rule. Its rule is always saved.
+- **Answering:** one tap hides the card and calls `answerGroupAction`, which is checked with MCP's `resolve_group` schema and goes through `mutate` and `keepAlive`. The toast reads "Filed <n>", "Saved as a rule: <summary>", and Undo; Undo brings the card back.
+- **A changed group** (answered or split elsewhere) comes back with a calm toast. The refreshed queue shows what is left.
+- **Progress** is the section heading: "Teach nett: <taught> of <total> merchants", with a thin bar. Groups answered here count until the server's own count includes them. The server reports no progress once no group is open. Rather than vanish at the moment everything is taught, the heading stays at "<total> of <total>" for the rest of the visit.
+- **Links:** a `?q=<id>` link opens the one-by-one list, because a linked question may be a group member the grouped view does not list on its own.
+- **Counting:** Home's card shows the top group. A group counts once in Home's title and the nav badges, because it is one answer.
+
+**Cost to the journeys:** group cards are `[article]`s (contracts §C), so "the first article" is no longer the singles' front card. The `questionOnTop` helper (J3) must look inside the `One at a time` region.
