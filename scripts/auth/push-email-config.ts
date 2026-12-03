@@ -17,7 +17,7 @@
  * --apply. Every dry run also prints the current limits the sign-in screen relies on.
  */
 import { CONTEXT_KEYS, SMTP_KEYS, configDiff, emailKeysToPush, smtpConfigPatch } from './email-config.ts';
-import type { AuthConfigPatch } from './email-config.ts';
+import type { AuthConfigPatch, SmtpProvider } from './email-config.ts';
 import { readLocalEmail } from './local-email.ts';
 
 function env(name: string): string {
@@ -26,12 +26,21 @@ function env(name: string): string {
   return value;
 }
 
+function smtpProvider(): SmtpProvider {
+  const value = process.env.NETT_SMTP_PROVIDER ?? 'resend';
+  if (value === 'resend' || value === 'zoho' || value === 'gmail') return value;
+  throw new Error('NETT_SMTP_PROVIDER must be resend, zoho or gmail');
+}
+
 function smtpPatch(): AuthConfigPatch {
+  const provider = smtpProvider();
   return smtpConfigPatch({
-    apiKey: env('RESEND_API_KEY'),
+    provider,
+    secret: provider === 'resend' ? env('RESEND_API_KEY') : env('NETT_SMTP_APP_PASSWORD'),
     senderEmail: env('NETT_SMTP_SENDER'),
     senderName: process.env.NETT_SMTP_SENDER_NAME ?? 'nett',
     emailsPerHour: Number(process.env.NETT_SMTP_EMAILS_PER_HOUR ?? '30'),
+    host: process.env.NETT_SMTP_HOST,
   });
 }
 
