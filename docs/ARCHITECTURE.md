@@ -170,7 +170,7 @@ Rules:
 
 ### 5.1 SMS capture (`ingest.ingestSms`)
 
-0. **On the phone** (the prebuilt "nett" Shortcut, `docs/shortcut.md`, D-047): Replace Text removes invisible characters and the banks' do-not-share footers; a text that mentions a one-time code stops there (the server's `isOtp`, step for step, from the shared sources in `packages/core/src/parsers/otp.ts`), and so does any text the bank alert pattern does not match. The alert pattern is the union of the content signatures every bank plug-in declares per alert type, each spanning its whole template. The shortcut only sends texts that look like a bank alert; the steps below keep only real ones.
+0. **On the phone** (the prebuilt "nett" Shortcut, `docs/shortcut.md`, D-047): its first line is iOS 27's Message trigger, "Message contains" a single space, so practically every text runs it and becomes its input (on iOS 26 a Message automation runs it instead). Replace Text removes invisible characters and the banks' do-not-share footers; a text that mentions a one-time code stops there (the server's `isOtp`, step for step, from the shared sources in `packages/core/src/parsers/otp.ts`), and so does any text the bank alert pattern does not match. The alert pattern is the union of the content signatures every bank plug-in declares per alert type, each spanning its whole template. The shortcut only sends texts that look like a bank alert; the steps below keep only real ones.
 1. Edge function authenticates the device token first (§8.2; unknown → 401) and enforces limits (atomic per-device per-minute counter in `nett.ingest_rate`). The Shortcut's **test alert** (marker `NETT-TEST`) is answered `202 test` here: the token lookup has marked the device as heard from, `ingest.test` is audited, nothing is stored. Then OTPs (`isOtp`) are dropped before anything else touches the DB: the drop is audited against the device, never with the text.
 2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second), with the sender step 3 decides. Insert into `originals` (`kind sms`, `via shortcut`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens.
 3. Which bank (D-030 as amended by D-048), before step 2's insert:
@@ -356,7 +356,7 @@ Content-Type: application/json
 - OTP → `202 {"status":"dropped"}`: nothing is stored or logged except an audit row without the text. A text no bank of the user's reads is likewise never stored (D-030, D-048).
 - Success → `202 {"status":"accepted"}` or `200 {"status":"duplicate"}`. **The response never contains ledger data.**
 - Audit row per call (`ingest.sms`), with outcome but never the SMS text. Its `sender` is a bank sender id, `none` or `other`: never a contact's name or number.
-- The signed Shortcut that calls this endpoint is served publicly at `/shortcuts/nett-v<version>.shortcut` (`docs/shortcut.md`).
+- The signed Shortcut that calls this endpoint is served publicly at `/shortcuts/nett-v<version>.shortcut` (`docs/shortcut.md`). Since v4 it carries its own Message trigger (iOS 27), which arrives switched off until the person turns it on. Its first request asks once whether it may connect to this host; "Send a test" is where the guide has that answered.
 
 ### 8.3 MCP server (`supabase/functions/mcp`)
 

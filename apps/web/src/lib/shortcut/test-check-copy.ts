@@ -14,7 +14,8 @@ export interface TestCheckCopy {
 }
 
 const QUIET_TIPS = [
-  'The Message automation runs nett and is set to Run Immediately.',
+  'Automation is on for nett and Confirm Before Run is off (on iOS 26: the Message automation runs nett and is set to Run Immediately).',
+  'You chose Always Allow when iOS asked whether nett may connect.',
   'You pasted the whole token when Shortcuts asked for it.',
   'The message was a bank alert: the shortcut sends nothing else, by design.',
 ] as const;
