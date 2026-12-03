@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { INSTITUTION_FILES_SOURCE, INSTITUTION_FILE_HEADERS } from './src/lib/institutions/files';
 import { SHORTCUT_FILES_SOURCE, SHORTCUT_FILE_HEADERS } from './src/lib/shortcut/file';
 
 const nextConfig: NextConfig = {
@@ -34,6 +35,8 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       },
+      // Bank and wallet logos: inert when a file is opened on its own (D-050).
+      { source: INSTITUTION_FILES_SOURCE, headers: [...INSTITUTION_FILE_HEADERS] },
       // The signed iPhone Shortcut: versioned, public, downloaded as nett.shortcut.
       { source: SHORTCUT_FILES_SOURCE, headers: [...SHORTCUT_FILE_HEADERS] },
       {
