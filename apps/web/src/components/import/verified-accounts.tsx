@@ -31,7 +31,7 @@ export function VerifiedAccounts({ accounts, today }: VerifiedAccountsProps) {
                 },
                 today,
               ).map((chip) => (
-                <Chip key={chip.kind} kind={chip.kind}>
+                <Chip key={chip.label} kind={chip.kind}>
                   {chip.label}
                 </Chip>
               ))}

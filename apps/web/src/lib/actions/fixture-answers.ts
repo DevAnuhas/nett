@@ -2,7 +2,7 @@
 import 'server-only';
 import type { QuestionAnswer } from '@nett/core/types.ts';
 import { NettError } from '@nett/server';
-import type { AnswerQuestionResult } from '@nett/server/contracts.ts';
+import type { AnswerGroupResult, AnswerQuestionResult } from '@nett/server/contracts.ts';
 
 const FIXTURE_RULE_ID = '0b3f1c2e-000a-4000-8000-000000000099';
 
@@ -41,5 +41,29 @@ export async function fixtureAnswer(
     transactionId: question.transaction?.id ?? null,
     rule: saved ? { id: FIXTURE_RULE_ID, summary: `${subject} → ${label}` } : null,
     autoResolvedQuestionIds: [],
+  };
+}
+
+/** Dev fixture mode: what review.answerGroup would return for a fixture group (always a rule). */
+export async function fixtureGroupAnswer(
+  groupKey: string,
+  answer: QuestionAnswer,
+): Promise<AnswerGroupResult> {
+  const { questionGroups } = await import('@/dev/fixtures');
+  const group = questionGroups.find((g) => g.key === groupKey);
+  if (group === undefined) throw new NettError('not_found', 'no such fixture group');
+  // The card sends the action it showed (groupAnswer); name it by the option that carries it.
+  const shown = JSON.stringify('optionId' in answer ? null : answer.custom);
+  const label =
+    'optionId' in answer
+      ? group.options.find((o) => o.id === answer.optionId)?.label
+      : (group.options.find((o) => JSON.stringify(o.action) === shown)?.label ?? 'your choice');
+  if (label === undefined) throw new NettError('invalid_input', 'no such option');
+  const ids = Array.from({ length: group.count }, (_, i) => `${group.representativeQuestionId}-${i}`);
+  return {
+    groupKey,
+    rule: { id: FIXTURE_RULE_ID, summary: `Merchant is ${group.label} → ${label}` },
+    resolvedQuestionIds: [group.representativeQuestionId, ...ids.slice(1)],
+    transactionIds: ids,
   };
 }

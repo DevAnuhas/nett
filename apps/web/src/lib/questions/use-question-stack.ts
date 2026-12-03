@@ -13,7 +13,7 @@ import {
 import { useAnsweredQuestions } from './answered';
 import type { AnswerPayload } from './answers';
 import type { QuestionKeyCommand } from './keys';
-import { isCashCount, isDestructive, splitOptions, tappableChoices } from './options';
+import { isCashCount, isDestructive, questionTarget, splitOptions, tappableChoices } from './options';
 import { currentId, linkMissed, openedStack, questionIds, stackReducer, visibleIds } from './stack';
 import type { StackAction } from './stack';
 
@@ -190,6 +190,8 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
     shownSelection,
     armedOptionId,
     pickerFor,
+    /** What "Something else" files: the question it was opened for. */
+    pickerTarget: useMemo(() => (pickerFor === null ? null : questionTarget(pickerFor)), [pickerFor]),
     pending: state.pending.length > 0,
     /** Opened from a link to a question that is already answered; cleared once you answer or skip. */
     missedLink,

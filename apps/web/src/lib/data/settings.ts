@@ -8,6 +8,8 @@ import type {
   OAuthGrantView,
   ProfileView,
 } from '@nett/server/contracts.ts';
+import { loadBalances } from './home';
+import { getViewer } from './viewer';
 import { load } from './load';
 import type { Loaded } from './load';
 
@@ -17,6 +19,7 @@ export async function loadProfile(): Promise<Loaded<ProfileView>> {
     real: async (ctx) => access.getProfile(ctx),
     fixture: async (scenario) => {
       const f = await import('@/dev/fixtures');
+      if (scenario === 'demo') return f.demoProfile;
       return scenario === 'empty' ? f.newProfile : f.profile;
     },
   });
@@ -64,11 +67,13 @@ export async function loadAudit(limit = 50): Promise<Loaded<AuditEntryView[]>> {
 
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
-  const [profile, devices, agents, audit] = await Promise.all([
+  const [viewer, profile, places, devices, agents, audit] = await Promise.all([
+    getViewer(),
     loadProfile(),
+    loadBalances(),
     loadDevices(),
     loadAgentAccess(),
     loadAudit(),
   ]);
-  return { profile, devices, agents, audit };
+  return { viewer, profile, places, devices, agents, audit };
 }

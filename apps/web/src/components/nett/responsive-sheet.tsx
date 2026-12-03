@@ -1,4 +1,5 @@
 'use client';
+import { useCallback, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -39,6 +40,19 @@ export function ResponsiveSheet({
   className,
 }: ResponsiveSheetProps) {
   const desktop = useMediaQuery(DESKTOP_SHEET_QUERY);
+  const returnTo = useRef<HTMLElement | null>(null);
+  // Before focus moves into the sheet: the control that opened it. Sheets here open from state,
+  // not from a Radix trigger, so Radix alone would leave focus on the page body when they close.
+  const handleOpenAutoFocus = useCallback(() => {
+    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }, []);
+  const handleCloseAutoFocus = useCallback((event: Event) => {
+    const target = returnTo.current;
+    returnTo.current = null;
+    if (target === null || !target.isConnected) return;
+    event.preventDefault();
+    target.focus();
+  }, []);
   const titleClass = cn('text-xl font-semibold tracking-tight', hideTitle && 'sr-only');
   const body = cn(
     'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))] md:px-6 md:pb-6',
@@ -49,6 +63,8 @@ export function ResponsiveSheet({
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
+          onOpenAutoFocus={handleOpenAutoFocus}
+          onCloseAutoFocus={handleCloseAutoFocus}
           side="right"
           className="w-[min(480px,100vw-48px)] gap-0 rounded-l-3xl border-l-0 bg-card sm:max-w-none"
         >
@@ -65,8 +81,17 @@ export function ResponsiveSheet({
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="bg-card">
+    // vaul leaves focus on the trigger unless told otherwise: the trigger is then behind the modal
+    // (aria-hidden), Tab walks the page behind the sheet and a screen reader stays outside it.
+    // autoFocus moves focus into the sheet (its first control) and engages the focus trap; Escape
+    // closes it and returns focus to the trigger.
+    // oxlint-disable-next-line jsx-a11y/no-autofocus -- vaul's prop: focus the modal sheet on open (dialog pattern)
+    <Drawer open={open} onOpenChange={onOpenChange} autoFocus>
+      <DrawerContent
+        className="bg-card"
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={handleCloseAutoFocus}
+      >
         {/* Drag, scrim and Esc still close it; VoiceOver users cannot drag, so a visible, labelled
             44 px button too (UX review S10), the same control as the desktop sheet. */}
         <DrawerClose asChild>

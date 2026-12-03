@@ -1,5 +1,5 @@
 /** Rules on the server: create, apply to waiting transactions, undo, read models (§6.2-6.3). */
-import { ruleMatches, ruleSummary } from '@nett/core/rules/index.ts';
+import { actionFits, ruleMatches, ruleSummary } from '@nett/core/rules/index.ts';
 import type { RuleDraft } from '@nett/core/rules/index.ts';
 import type { Rule } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
@@ -7,6 +7,7 @@ import { one } from '../db.ts';
 import type { RuleView } from '../contracts.ts';
 import { ruleFromRow } from './context.ts';
 import type { RuleDbRow } from './context.ts';
+import { placeCurrencies } from './places.ts';
 import type { Places } from './places.ts';
 import { closeQuestions } from '../questions-store.ts';
 import { loadSnapshots, reclassify, subjectOf } from './reclassify.ts';
@@ -63,7 +64,12 @@ export async function applyRuleToWaiting(
     places,
     candidates.map((c) => c.id),
   );
-  const matched = [...snapshots.values()].filter((t) => ruleMatches(rule, subjectOf(t)));
+  // A transfer rule leaves a payment in another currency waiting (actionFits): it stays a question.
+  const currencies = placeCurrencies(places);
+  const matched = [...snapshots.values()].filter((t) => {
+    const subject = subjectOf(t);
+    return ruleMatches(rule, subject) && actionFits(rule.action, subject, currencies);
+  });
   const { action } = rule;
   const ids = matched.map((t) => t.id);
   if (action.type === 'tag') {

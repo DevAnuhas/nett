@@ -288,7 +288,9 @@ describe('transfers (step e)', () => {
         },
       ],
       {
-        context: context({ classify: { rules: [rule], templates: [], history: new Map() } }),
+        context: context({
+          classify: { rules: [rule], templates: [], history: new Map(), placeCurrencies: new Map() },
+        }),
       },
     );
     expect(lines(plan.created[0]?.draft)).toStrictEqual([
@@ -358,6 +360,7 @@ describe('people, income, refunds, wallets, templates', () => {
           classify: {
             rules: [],
             history: new Map(),
+            placeCurrencies: new Map(),
             templates: [
               {
                 id: 'tpl',
@@ -530,6 +533,7 @@ describe('people, income, refunds, wallets, templates', () => {
           classify: {
             rules: [],
             history: new Map(),
+            placeCurrencies: new Map(),
             templates: [
               {
                 id: 'tpl',
@@ -576,6 +580,7 @@ describe('people, income, refunds, wallets, templates', () => {
             rules: [],
             templates: [],
             history: new Map([['SAMPLE CAFE', [{ type: 'categorize', categoryId: 'cat-eating-out' }]]]),
+            placeCurrencies: new Map(),
           },
         }),
       },

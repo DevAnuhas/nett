@@ -3,7 +3,8 @@
  * Only read when NETT_UI_FIXTURES=1 outside production.
  */
 export const FIXTURE_COOKIE = 'nett-fixture';
-export const FIXTURE_SCENARIOS = ['default', 'empty', 'error'] as const;
+/** demo: shaped like the production demo workspace (D-034: no setup card; 2 banks, cash, MMF, FD). */
+export const FIXTURE_SCENARIOS = ['default', 'empty', 'error', 'demo'] as const;
 export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number];
 
 export function parseScenario(value: string | undefined): FixtureScenario {

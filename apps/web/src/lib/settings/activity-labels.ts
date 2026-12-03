@@ -40,6 +40,7 @@ const SCHEDULED: Record<JobName, string> = {
 
 const YOU: Record<string, string> = {
   answer_question: 'You answered a question',
+  answer_group: 'You answered a merchant’s questions at once',
   import_statement: 'You imported a statement',
   add_person: 'You added a person',
   add_transaction: 'You added a payment',

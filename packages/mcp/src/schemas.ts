@@ -138,10 +138,15 @@ export const inputSchemas = {
   resolve_group: z
     .object({
       groupKey: z.string().min(1).max(300),
+      questionId: uuid.optional(),
       optionId: z.string().max(20).optional(),
       custom: z.discriminatedUnion('type', [...classifyingActions]).optional(),
     })
-    .refine(exactlyOneAnswer, ONE_ANSWER),
+    .refine(exactlyOneAnswer, ONE_ANSWER)
+    .refine(
+      (v) => v.optionId === undefined || v.questionId !== undefined,
+      "an optionId needs questionId: the group's representativeQuestionId it was read from",
+    ),
   add_rule: z.object({
     accountId: uuid.nullable().optional(),
     matchField: z.enum(['description', 'merchant']),

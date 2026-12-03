@@ -89,7 +89,7 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
   },
   resolve_group: {
     good: [
-      { groupKey: 'm:debit:SAMPLE CAFE', optionId: 'a' },
+      { groupKey: 'm:debit:SAMPLE CAFE', questionId: ID, optionId: 'a' },
       { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'categorize', categoryId: ID2 } },
       {
         groupKey: `d:debit:${ID}:K PERERA#transfer_or_spend#LKR`,
@@ -99,10 +99,18 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
     ],
     bad: [
       { groupKey: 'm:debit:SAMPLE CAFE' },
-      { groupKey: 'm:debit:SAMPLE CAFE', optionId: 'a', custom: { type: 'categorize', categoryId: ID2 } },
-      { optionId: 'a' },
-      { groupKey: '', optionId: 'a' },
-      { groupKey: 'x'.repeat(301), optionId: 'a' },
+      { groupKey: 'm:debit:SAMPLE CAFE', questionId: ID },
+      { groupKey: 'm:debit:SAMPLE CAFE', optionId: 'a' },
+      { groupKey: 'm:debit:SAMPLE CAFE', questionId: 'q1', optionId: 'a' },
+      {
+        groupKey: 'm:debit:SAMPLE CAFE',
+        questionId: ID,
+        optionId: 'a',
+        custom: { type: 'categorize', categoryId: ID2 },
+      },
+      { questionId: ID, optionId: 'a' },
+      { groupKey: '', questionId: ID, optionId: 'a' },
+      { groupKey: 'x'.repeat(301), questionId: ID, optionId: 'a' },
       { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'void', reason: 'Never happened' } },
       { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'asset_sale' } },
       { groupKey: 'm:debit:SAMPLE CAFE', custom: { type: 'tag', projectId: ID2 } },

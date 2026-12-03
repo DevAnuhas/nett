@@ -8,6 +8,7 @@ export * from './fixtures/places';
 export * from './fixtures/planning';
 export * from './fixtures/transactions';
 export * from './fixtures/questions';
+export * from './fixtures/groups';
 export * from './fixtures/imports';
 export * from './fixtures/plan';
 export * from './fixtures/access';

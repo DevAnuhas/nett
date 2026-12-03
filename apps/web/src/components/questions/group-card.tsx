@@ -1,0 +1,70 @@
+'use client';
+import { useCallback, useId } from 'react';
+import type { MouseEvent } from 'react';
+import type { QuestionGroup } from '@nett/server/contracts.ts';
+import { OptionButton } from '@/components/nett/option-button';
+import { groupChoices, groupFacts } from '@/lib/questions/groups';
+import { cn } from '@/lib/utils';
+
+interface GroupCardProps {
+  group: QuestionGroup;
+  today: string;
+  onChoose: (group: QuestionGroup, optionId: string) => void;
+  onSomethingElse: (group: QuestionGroup) => void;
+  className?: string;
+}
+
+/**
+ * One merchant or payee nett has not learned (contracts §C): an [article] whose text holds the
+ * label and "<n> times", and one-tap answers in the question-card style, best guess first. One tap
+ * files every one of them and saves the rule.
+ */
+export function GroupCard({ group, today, onChoose, onSomethingElse, className }: GroupCardProps) {
+  const headingId = useId();
+  const { choices, other } = groupChoices(group.options, group.bestOptionId);
+  const handleChoose = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      const id = event.currentTarget.dataset.optionId;
+      if (id !== undefined) onChoose(group, id);
+    },
+    [group, onChoose],
+  );
+  const handleOther = useCallback(() => {
+    onSomethingElse(group);
+  }, [group, onSomethingElse]);
+
+  return (
+    <article
+      aria-labelledby={headingId}
+      className={cn(
+        'flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-5 pointer-fine:gap-3 pointer-fine:md:p-4',
+        className,
+      )}
+    >
+      <header className="flex flex-col gap-1">
+        <h3 id={headingId} className="text-lg font-semibold tracking-tight break-words">
+          {group.label}
+        </h3>
+        <p className="nett-amount text-sm text-muted-foreground">{groupFacts(group, today)}</p>
+      </header>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="sr-only">Answer for all {group.count}</legend>
+        {choices.map((option) => (
+          <OptionButton
+            key={option.id}
+            optionId={option.id}
+            label={option.label}
+            hint={option.hint}
+            bestGuess={option.id === group.bestOptionId}
+            selected={false}
+            armed={false}
+            onClick={handleChoose}
+          />
+        ))}
+        {other === null ? null : (
+          <OptionButton label={other.label} variant="other" selected={false} onClick={handleOther} />
+        )}
+      </fieldset>
+    </article>
+  );
+}
