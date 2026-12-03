@@ -4,15 +4,15 @@ What runs where, with the commands actually used. Test hygiene under `isolate: f
 
 ## The matrix
 
-| Kind                | Command                                                     | Notes                                                                                                                     |
-| ------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Unit                | `bun run test`                                              | Vitest projects `core`, `server-unit`, `mcp-unit`, `web`. Modules shared across files, files and tests shuffled.          |
-| DB                  | `bun run test:db`                                           | Projects `server-db`, `mcp-db` against Postgres with every migration applied. [Below](#db).                               |
-| Edge functions      | `bun run check:functions`                                   | `deno check` of `ingest` and `mcp`. Needs `bun run deno:types` once (`bun install` runs it when Deno is installed).       |
-| Web e2e             | `bun run e2e`                                               | Playwright against a running app. [Below](#web-e2e).                                                                      |
-| Production journeys | `e2e-production.yml`                                        | The same journeys against production after `scripts/deploy-web.sh` ([releases.md](releases.md)).                          |
-| Native              | `apps/ios/scripts/build-unsigned.sh` (on the native branch) | Proves the app compiles without signing. It is **not** a device test; signed device acceptance is a separate, later step. |
-| Format, lint, types | `bun run fmt:check`, `bun run lint`, `bun run typecheck`    | oxfmt, oxlint (every category, type-aware), `bun check`. `bun run typecheck:tsc` is the TypeScript 7 cross-check (D-011). |
+| Kind                | Command                                                            | Notes                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Unit                | `bun run test`                                                     | Vitest projects `core`, `server-unit`, `mcp-unit`, `web`. Modules shared across files, files and tests shuffled.          |
+| DB                  | `bun run test:db`                                                  | Projects `server-db`, `mcp-db` against Postgres with every migration applied. [Below](#db).                               |
+| Edge functions      | `bun run check:functions`                                          | `deno check` of `ingest` and `mcp`. Needs `bun run deno:types` once (`bun install` runs it when Deno is installed).       |
+| Web e2e             | `bun run e2e`                                                      | Playwright against a running app. [Below](#web-e2e).                                                                      |
+| Production journeys | `e2e-production.yml`                                               | The same journeys against production after `scripts/deploy-web.sh` ([releases.md](releases.md)).                          |
+| Native              | `apps/ios/scripts/build-unsigned.sh` (arrives with the native PRs) | Proves the app compiles without signing. It is **not** a device test; signed device acceptance is a separate, later step. |
+| Format, lint, types | `bun run fmt:check`, `bun run lint`, `bun run typecheck`           | oxfmt, oxlint (every category, type-aware), `bun check`. `bun run typecheck:tsc` is the TypeScript 7 cross-check (D-011). |
 
 To replay an order, pass a seed: `bun run test --sequence.seed=9`. A new test file must pass with several seeds before you push.
 
@@ -45,9 +45,9 @@ E2E_SUPABASE_URL=http://127.0.0.1:54321 E2E_SUPABASE_SECRET_KEY=<local secret ke
 
 ## Before you push
 
-The pre-push hook (`.githooks/pre-push`) formats and lints the files you changed and typechecks the repo. Do not bypass it. Before opening a PR, also run what your change touches:
+The pre-push hook (`.githooks/pre-push`) checks the format of the files you changed, lints them and typechecks the repo. Do not bypass it. Before opening a PR, also run what your change touches:
 
-- always: `bun run fmt:check`, `bun run lint`, `bun run typecheck`, `bun run test`;
+- always: `bun run fmt:check`, `bun run typecheck`, `bun run lint`, `bun run test`. Typecheck goes before lint, because it generates the Next route types that type-aware lint reads; on a fresh checkout, `bun run lint` fails without them;
 - server, MCP or migrations: `bun run test:db` on your own database, with two seeds;
 - edge functions or code they import: `bun run check:functions`;
 - a journey's path, or a Large change: the affected journeys with `bun run e2e`.
@@ -62,7 +62,7 @@ The pre-push hook (`.githooks/pre-push`) formats and lints the files you changed
 | `typecheck`  | `bun run typecheck`, then `deno check` of the edge functions |
 | `test-unit`  | `bun run test`                                               |
 | `migrations` | applies every migration, in order, to a fresh Postgres       |
-| `test-db`    | `bun run test:db` against that Postgres                      |
+| `test-db`    | `bun run test:db` against its own freshly migrated Postgres  |
 | `build`      | `bun run build` of the web app                               |
 
 `.github/workflows/pr-title.yml` adds `pr-title` ([pull-requests.md](pull-requests.md#the-title)). Each job fails past its time budget (D-019); there are no retries.
