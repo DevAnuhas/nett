@@ -49,6 +49,18 @@ function throwingAuth(jar: SessionCookieJar): LinkSessionAuth {
   };
 }
 
+/** A body streamed in `times` equal chunks, with no length announced (as a chunked upload). */
+function repeatedStream(chunk: Uint8Array, times: number): ReadableStream<Uint8Array> {
+  const chunks = Array.from({ length: times }, () => chunk);
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const next = chunks.shift();
+      if (next === undefined) controller.close();
+      else controller.enqueue(next);
+    },
+  });
+}
+
 const FROM_SITE = { origin: SITE };
 
 function post(fields: Record<string, string>, headers: Record<string, string>): NextRequest {
@@ -131,6 +143,49 @@ describe('continueWithLink', () => {
       expect([result.status, result.location]).toStrictEqual([303, `${SITE}/`]);
     },
   );
+
+  it('keeps where the person was going when the link is spent', async () => {
+    const result = await run(post({ next: '/timeline' }, FROM_SITE));
+    expect(result.location).toBe(`${SITE}/sign-in?next=%2Ftimeline&error=link-spent`);
+  });
+
+  it('refuses a body over the size cap before reading any of it as a form', async () => {
+    const token = accessToken('s-1');
+    const result = await run(
+      post({ access_token: token, refresh_token: 'r', padding: 'x'.repeat(20_000) }, FROM_SITE),
+      token,
+    );
+    expect(result).toStrictEqual({ status: 303, ...SIGNED_OUT });
+  });
+
+  it('refuses a streamed body (no length given) once it passes the cap', async () => {
+    const token = accessToken('s-1');
+    const chunk = new TextEncoder().encode(
+      `access_token=${token}&refresh_token=r&padding=${'x'.repeat(8000)}`,
+    );
+    const body = repeatedStream(chunk, 3);
+    const request = new NextRequest(`${SITE}/auth/continue/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: SITE },
+      body,
+      duplex: 'half',
+    });
+    expect(request.headers.get('content-length')).toBeNull();
+    await expect(run(request, token)).resolves.toStrictEqual({ status: 303, ...SIGNED_OUT });
+  });
+
+  it('refuses a body that is not a plain form post', async () => {
+    const token = accessToken('s-1');
+    const form = new FormData();
+    form.set('access_token', token);
+    form.set('refresh_token', 'r');
+    const request = new NextRequest(`${SITE}/auth/continue/session`, {
+      method: 'POST',
+      headers: { origin: SITE },
+      body: form,
+    });
+    await expect(run(request, token)).resolves.toStrictEqual({ status: 303, ...SIGNED_OUT });
+  });
 
   it('answers no-store whether it signs in, refuses the origin or finds the link spent', async () => {
     const token = accessToken('s-1');
