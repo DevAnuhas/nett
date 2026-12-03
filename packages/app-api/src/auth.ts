@@ -44,12 +44,17 @@ function refuse(message: string): AppAuthResult {
   return { ok: false, kind: 'unauthorized', message };
 }
 
-/** JWKS failures that are infrastructure, not a bad token. */
+/**
+ * JWKS failures that are infrastructure, not a bad token. jose throws a bare `JOSEError`
+ * (`ERR_JOSE_GENERIC`) only when the key set answers non-200 or is not JSON (a 5xx or 429 from
+ * Auth): that must read as an outage, or every phone would be signed out by an Auth blip.
+ */
 function isKeySetOutage(error: unknown): boolean {
   return (
     error instanceof joseErrors.JWKSTimeout ||
     error instanceof joseErrors.JWKSInvalid ||
-    error instanceof joseErrors.JWKSMultipleMatchingKeys
+    error instanceof joseErrors.JWKSMultipleMatchingKeys ||
+    (error instanceof joseErrors.JOSEError && error.code === 'ERR_JOSE_GENERIC')
   );
 }
 

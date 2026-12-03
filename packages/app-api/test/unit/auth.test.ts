@@ -2,7 +2,7 @@
  * App bearer authentication (docs/ios/ARCHITECTURE.md §4.1): which Supabase access tokens are the
  * app's, and that every other kind is refused with a 401-shaped result.
  */
-import { SignJWT, errors as joseErrors, generateKeyPair } from 'jose';
+import { SignJWT, createRemoteJWKSet, customFetch, errors as joseErrors, generateKeyPair } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { APP_ACTOR_LABEL, AUTH_MESSAGES, actorFromClaims, authenticateApp } from '../../src/auth.ts';
 import type { AppAuthConfig } from '../../src/auth.ts';
@@ -173,6 +173,36 @@ describe('authenticateApp', () => {
     };
     await expect(authenticateApp(token, timeout)).resolves.toStrictEqual({ ok: false, kind: 'unavailable' });
     await expect(authenticateApp(token, network)).resolves.toStrictEqual({ ok: false, kind: 'unavailable' });
+  });
+
+  it('reports a key set that answers an error or junk as unavailable, never as a bad token', async () => {
+    const kit = await jwtKit();
+    const token = bearer(await kit.token(USER));
+    const answering = (response: () => Response): AppAuthConfig => ({
+      ...kit.auth,
+      jwks: createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks.json`), {
+        [customFetch]: async () => response(),
+      }),
+    });
+    const outage = { ok: false, kind: 'unavailable' };
+    await expect(
+      authenticateApp(
+        token,
+        answering(() => new Response('down', { status: 503 })),
+      ),
+    ).resolves.toStrictEqual(outage);
+    await expect(
+      authenticateApp(
+        token,
+        answering(() => new Response('slow down', { status: 429 })),
+      ),
+    ).resolves.toStrictEqual(outage);
+    await expect(
+      authenticateApp(
+        token,
+        answering(() => new Response('<html>', { status: 200 })),
+      ),
+    ).resolves.toStrictEqual(outage);
   });
 });
 
