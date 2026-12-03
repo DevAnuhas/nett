@@ -8,7 +8,7 @@ import {
   cashCountLabel,
   showAnswerToast,
   showProblemToast,
-  showUndoToast,
+  showRuleUndoneToast,
 } from './answer-feedback';
 import { useAnsweredQuestions } from './answered';
 import type { AnswerPayload } from './answers';
@@ -16,8 +16,6 @@ import type { QuestionKeyCommand } from './keys';
 import { isCashCount, isDestructive, questionTarget, splitOptions, tappableChoices } from './options';
 import { currentId, linkMissed, openedStack, questionIds, stackReducer, visibleIds } from './stack';
 import type { StackAction } from './stack';
-
-const ARM_TIMEOUT_MS = 5000;
 
 function selectionFor(
   question: QuestionCard | null,
@@ -39,15 +37,42 @@ function useUndoRule(): (ruleId: string) => void {
   return useCallback((ruleId: string) => {
     startTransition(async () => {
       const result = await undoRuleAction(ruleId);
-      if (result.ok) showUndoToast(result.data.revertedTransactionIds.length);
+      if (result.ok) showRuleUndoneToast(result.data.revertedTransactionIds.length);
       else showProblemToast(result.error);
     });
   }, []);
 }
 
+interface PendingVoid {
+  question: QuestionCard;
+  optionId: string;
+  label: string;
+}
+
+/**
+ * A void option waiting for its ConfirmSheet: voiding cannot be undone, so it is never one tap.
+ * Confirming submits it as the answer; cancelling leaves the question as it was.
+ */
+function useVoidConfirmation(
+  submit: (question: QuestionCard, payload: AnswerPayload, label: string) => void,
+) {
+  const [pending, setPending] = useState<PendingVoid | null>(null);
+  const confirm = useCallback(() => {
+    if (pending !== null) submit(pending.question, { optionId: pending.optionId }, pending.label);
+    setPending(null);
+  }, [pending, submit]);
+  const cancel = useCallback(() => {
+    setPending(null);
+  }, []);
+  return useMemo(
+    () => ({ reason: pending?.label ?? null, ask: setPending, confirm, cancel }),
+    [cancel, confirm, pending],
+  );
+}
+
 /**
  * State and actions for a question stack: optimistic answers over the server queue, selection,
- * the confirm-twice rule for voiding, skip/navigation, toasts with Undo or View.
+ * the ConfirmSheet before any void, skip/navigation, toasts with Undo or View.
  */
 export function useQuestionStack(questions: readonly QuestionCard[], focusId: string | null = null) {
   const router = useRouter();
@@ -67,13 +92,11 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   const frontId = currentId(ids, state);
   const current = useMemo(() => questions.find((q) => q.id === frontId) ?? null, [frontId, questions]);
   const [selection, setSelection] = useState<{ id: string; index: number } | null>(null);
-  const [armed, setArmed] = useState<{ id: string; optionId: string } | null>(null);
   const [pickerFor, setPickerFor] = useState<QuestionCard | null>(null);
 
   const selectedIndex = selectionFor(current, selection);
   // Enter answers the best guess by default; only a selection made with the keys is drawn filled.
   const shownSelection = current !== null && selection?.id === current.id ? selection.index : -1;
-  const armedOptionId = current !== null && armed?.id === current.id ? armed.optionId : null;
 
   const undoRule = useUndoRule();
 
@@ -82,7 +105,6 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
       setMissedLink(false);
       dispatch({ type: 'answer', id: question.id });
       answered.hide([question.id]);
-      setArmed(null);
       startTransition(async () => {
         const result = await answerQuestionAction({ questionId: question.id, ...payload });
         if (!result.ok) {
@@ -109,6 +131,8 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
     [answered, dispatch, router, undoRule],
   );
 
+  const voiding = useVoidConfirmation(submit);
+
   const choose = useCallback(
     (optionId: string) => {
       if (current === null) return;
@@ -120,17 +144,13 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
       }
       // Needs the counted amount: only cashCount() below can answer it.
       if (isCashCount(option.action)) return;
-      if (isDestructive(option.action) && armedOptionId !== option.id) {
-        const armedFor = { id: current.id, optionId: option.id };
-        setArmed(armedFor);
-        setTimeout(() => {
-          setArmed((a) => (a === armedFor ? null : a));
-        }, ARM_TIMEOUT_MS);
+      if (isDestructive(option.action)) {
+        voiding.ask({ question: current, optionId, label: option.label });
         return;
       }
       submit(current, { optionId }, option.label);
     },
-    [armedOptionId, current, submit],
+    [current, submit, voiding],
   );
 
   const handleCommand = useCallback(
@@ -188,7 +208,10 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
     position: current === null ? 0 : visible.indexOf(current.id) + 1,
     selectedIndex,
     shownSelection,
-    armedOptionId,
+    /** The reason of a void waiting for its confirmation, or null. */
+    confirmingVoid: voiding.reason,
+    confirmVoid: voiding.confirm,
+    cancelVoid: voiding.cancel,
     pickerFor,
     /** What "Something else" files: the question it was opened for. */
     pickerTarget: useMemo(() => (pickerFor === null ? null : questionTarget(pickerFor)), [pickerFor]),

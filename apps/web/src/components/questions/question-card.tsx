@@ -14,7 +14,6 @@ interface QuestionCardProps {
   question: QuestionCardData;
   /** Keyboard selection; choices.length means "Something else". */
   selectedIndex: number;
-  armedOptionId: string | null;
   showShortcuts: boolean;
   disabled: boolean;
   onChoose: (optionId: string) => void;
@@ -27,7 +26,6 @@ interface QuestionCardProps {
 export function QuestionCard({
   question,
   selectedIndex,
-  armedOptionId,
   showShortcuts,
   disabled,
   onChoose,
@@ -82,7 +80,6 @@ export function QuestionCard({
               hint={option.hint}
               bestGuess={option.id === question.bestOptionId}
               selected={index === selectedIndex}
-              armed={armedOptionId === option.id}
               shortcut={showShortcuts && index < MAX_NUMBERED_OPTIONS ? index + 1 : undefined}
               disabled={disabled}
               onClick={handleChoose}

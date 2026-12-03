@@ -1,63 +1,79 @@
 'use client';
 import { Calendar } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import type { SubmitEvent } from 'react';
+import { DatePicker } from '@/components/nett/date-picker';
 import { Button } from '@/components/ui/button';
-import { Field, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { isIsoDate } from '@/lib/format/dates';
+import { rangeLabel } from '@/lib/timeline/range-label';
+import type { DateRange } from '@/lib/timeline/range-label';
 
-interface DateRangeFilterProps {
-  from: string | null;
-  to: string | null;
-  onChange: (changes: { from: string | null; to: string | null }) => void;
+interface DateRangeFilterProps extends DateRange {
+  today: string;
+  onChange: (changes: DateRange) => void;
 }
 
-function label(from: string | null, to: string | null): string {
-  if (from === null && to === null) return 'Any date';
-  if (from !== null && to !== null) return from === to ? from : `${from} to ${to}`;
-  return from === null ? `Until ${to ?? ''}` : `From ${from}`;
-}
-
-/** Native date inputs in a popover: the phone's own date picker, no custom calendar. */
-export function DateRangeFilter({ from, to, onChange }: DateRangeFilterProps) {
+/**
+ * From and To in a popover, each nett's own date picker (UI run 6: no native date input). From
+ * cannot pass To and the other way round. Nothing changes until Show; "Any date" clears both.
+ */
+export function DateRangeFilter({ from, to, today, onChange }: DateRangeFilterProps) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<DateRange>({ from, to });
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (next) setDraft({ from, to });
+      setOpen(next);
+    },
+    [from, to],
+  );
+  const handleFrom = useCallback((iso: string | null) => {
+    setDraft((d) => ({ ...d, from: iso }));
+  }, []);
+  const handleTo = useCallback((iso: string | null) => {
+    setDraft((d) => ({ ...d, to: iso }));
+  }, []);
   const handleApply = useCallback(
-    (data: FormData) => {
-      const read = (key: string): string | null => {
-        const value = data.get(key);
-        return typeof value === 'string' && isIsoDate(value) ? value : null;
-      };
-      onChange({ from: read('from'), to: read('to') });
+    (event: SubmitEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      onChange(draft);
       setOpen(false);
     },
-    [onChange],
+    [draft, onChange],
   );
   const handleClear = useCallback(() => {
     onChange({ from: null, to: null });
     setOpen(false);
   }, [onChange]);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button variant="outline" className="h-11 shrink-0 font-normal">
           <Calendar aria-hidden="true" />
-          {label(from, to)}
+          {rangeLabel({ from, to }, today)}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72">
-        <form action={handleApply} className="flex flex-col gap-3">
-          <Field>
-            <FieldLabel htmlFor="timeline-from">From</FieldLabel>
-            <Input id="timeline-from" name="from" type="date" defaultValue={from ?? ''} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="timeline-to">To</FieldLabel>
-            <Input id="timeline-to" name="to" type="date" defaultValue={to ?? ''} />
-          </Field>
+      <PopoverContent align="start" className="w-80 p-3">
+        <form onSubmit={handleApply} className="flex flex-col gap-3">
+          <DatePicker
+            label="From"
+            value={draft.from}
+            onValueChange={handleFrom}
+            today={today}
+            max={draft.to}
+            clearable
+          />
+          <DatePicker
+            label="To"
+            value={draft.to}
+            onValueChange={handleTo}
+            today={today}
+            min={draft.from}
+            clearable
+          />
           <div className="flex gap-2">
             <Button type="submit" className="flex-1">
-              Show
+              Show these dates
             </Button>
             <Button type="button" variant="ghost" onClick={handleClear}>
               Any date

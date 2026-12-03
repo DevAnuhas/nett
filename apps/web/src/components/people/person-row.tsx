@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import type { PersonBalance } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
-import { Button } from '@/components/ui/button';
+import { ChevronLink } from '@/components/nett/chevron-link';
 import type { PlaceOption } from '@/lib/data/types';
 import { formatShortDate } from '@/lib/format/dates';
 import { personStanding } from '@/lib/format/person';
@@ -39,10 +38,7 @@ export function PersonRow({ person, accounts, today }: PersonRowProps) {
             accounts={accounts}
           />
         )}
-        {/* Alone (all square), the ghost button's padding would indent it: align its text instead. */}
-        <Button asChild variant="ghost" size="sm" className={standing.settles === null ? '-ml-3' : undefined}>
-          <Link href={`/timeline?person=${person.personId}`}>History</Link>
-        </Button>
+        <ChevronLink href={`/timeline?person=${person.personId}`}>History</ChevronLink>
       </div>
     </li>
   );

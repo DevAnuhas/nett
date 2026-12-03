@@ -15,12 +15,42 @@ function newEmail(codes: boolean): string {
   return codes ? 'a new code' : 'a new link';
 }
 
+/**
+ * Email links that failed (D-046 as amended). A passkey first, then one new link: every email
+ * spends the hourly limit (two an hour on the built-in mailer). Links now work in any browser, so
+ * no message sends anyone to a particular one.
+ */
+const LINK_MESSAGES = new Map<string, string>([
+  [
+    // A PKCE link sent before the change, opened away from the browser holding its verifier.
+    'link-here',
+    "This link was opened in a different browser from the one that asked for it, so it can't finish here. Sign in with a passkey, or ask for one new link: new links work in any browser.",
+  ],
+  [
+    'link-spent',
+    'This link was already used or has expired. Links work once, for 15 minutes, and a mail app or link scanner may have opened this one before you. Sign in with a passkey, or ask for one new link: sign-in emails are limited each hour.',
+  ],
+  [
+    // Auth (or the database behind a check) could not be reached: nothing was refused.
+    'link-unavailable',
+    "nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
+  ],
+]);
+
+/**
+ * The line above "Continue as <address>" on an email link's landing (/auth/continue). Anyone can
+ * send someone a link that signs into an account of their own (login CSRF), and the server cannot
+ * always tell: the button shows the address in full, and this says why it matters.
+ */
+export const CONTINUE_LEAD =
+  "Check the address on the button is yours. If it isn't, close this page: continuing would sign you into someone else's account.";
+
 /** The ?error= code on /sign-in as a message. Unknown codes never echo query text. */
-export function signInErrorMessage(code: string | null | undefined, codes: boolean): string | null {
+export function signInErrorMessage(code: string | null | undefined): string | null {
   if (code === null || code === undefined || code === '') return null;
-  if (code === 'link') {
-    return `That sign-in link has expired or was already used. Ask for ${newEmail(codes)}.`;
-  }
+  // The old code for any failed link (an /auth/callback redirect from before): read as spent.
+  const link = LINK_MESSAGES.get(code === 'link' ? 'link-spent' : code);
+  if (link !== undefined) return link;
   return MESSAGES.get(code) ?? UNKNOWN;
 }
 
@@ -37,12 +67,17 @@ function inSeconds(seconds: number): string {
   return `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
 }
 
-/** The same address asked again too soon: use the email already sent, or wait the seconds out. */
+/**
+ * The same address asked again too soon. Supabase also counts a sign-in: tapping Continue on an
+ * email link mints the fresh session with a one-time token (D-046, hardened), which restarts the
+ * address's resend interval although no email was sent. So this never claims an email is on its
+ * way: either one was asked for, or the address just signed in (checked on a local stack).
+ */
 function addressLimitMessage(seconds: number, codes: boolean): string {
   if (seconds === 0) return `You can ask for ${newEmail(codes)} now.`;
   return codes
-    ? `A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in ${inSeconds(seconds)}.`
-    : `A sign-in link was sent to this address a moment ago. Use it, or ask for another in ${inSeconds(seconds)}.`;
+    ? `This address asked for a code, or signed in, a moment ago. If you have the code, use it with "I have a code"; otherwise ask for another in ${inSeconds(seconds)}.`
+    : `This address asked for a sign-in link, or signed in with one, a moment ago. If a link is on its way, use it; otherwise ask for a new one in ${inSeconds(seconds)}.`;
 }
 
 /** Why no email went out, with the real time to try again (counting down while it is near). */

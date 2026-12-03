@@ -79,7 +79,6 @@ export function SharedBillForm({ categories, people }: SharedBillFormProps) {
         <FieldDescription>As it appears in the SMS or on the statement.</FieldDescription>
       </Field>
       <PlaceSelect
-        id="bill-category"
         label="My share category"
         places={categories}
         value={categoryId}
