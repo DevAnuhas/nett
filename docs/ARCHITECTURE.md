@@ -288,7 +288,7 @@ Applies the action in one DB transaction: re-classifies the transaction's non-mo
 
 Answering an already-answered question → `conflict` error (idempotent clients show the existing answer).
 
-`review.listOpenQuestions` is the one-by-one list (urgent first, then oldest; today's Questions screen). `review.getReviewQueue` groups it (§6.4); `review.answerGroup` answers a whole group.
+`review.listOpenQuestions` is the one-by-one list (urgent first, then oldest), which the web app reads for a `/questions?q=<id>` link to one question. `review.getReviewQueue` groups it (§6.4); `review.answerGroup` answers a whole group.
 
 ### 6.3 Classification and rules
 
@@ -424,7 +424,17 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 
 ## 10. Web app
 
-Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import` (+ `/import/<id>` result) · `/spending` · `/people` · `/plan` (payday, caps, goals, holdings, projects, shared bills) · `/rules` · `/settings` (profile, accounts, devices, agents & tokens, notifications, passkeys, audit log; `/settings/shortcut` Connect your iPhone) · `/onboarding` · `/sign-in` · `/auth/callback` · `/oauth/consent`. Mobile-first (390 px), first-class at 1440 px, light + dark. The bank and wallet picker (onboarding and Settings → Accounts) is `[combobox] "Bank"` / `"Wallet"`, opening `[searchbox] "Search banks"` over `[option]` rows named `<full name>, <short code>, <badge>`: a bottom sheet on phones, a popover from 768 px. Logos render only through `<img>` (sources and rules: `docs/brand-sources.md`). Design system tokens in `apps/web/src/styles/tokens.css`; ink `#0E1A14`, mint `#86E3A8`. Tabular numerals for every amount (`formatMoney`).
+Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import` (+ `/import/<id>` result) · `/spending` · `/people` · `/plan` (payday, caps, goals, holdings, projects, shared bills) · `/rules` · `/settings` (profile, accounts, devices, agents & tokens, notifications, passkeys, audit log; `/settings/shortcut` Connect your iPhone) · `/onboarding` · `/sign-in` · `/auth/callback` · `/oauth/consent`. Mobile-first (390 px), first-class at 1440 px, light + dark. The bank and wallet picker (onboarding and Settings → Accounts) is `[combobox] "Bank"` / `"Wallet"`, opening `[searchbox] "Search banks"` over `[option]` rows named `<full name>, <short code>, <badge>`: a bottom sheet on phones, a popover from 768 px. Logos render only through `<img>` (sources and rules: `docs/brand-sources.md`).
+
+**Questions** (`/questions`, Home's card) read `review.getReviewQueue`:
+
+- **Groups first.** Each group is an `[article]` named by its label, saying "<n> times · Rs <whole> · <months>", with the representative's rulable options, best guess first. One tap calls `answerGroupAction` (the `resolve_group` schema, through `mutate`), and the toast reads "Filed <n>", the saved rule, and Undo. "Something else" files a group only where a rule can follow.
+- **Progress.** The section heading is "Teach nett: <taught> of <total> merchants". It counts groups answered here until the server catches up, and stays at all taught once the last one is done (the server then reports none).
+- **Singles.** Every other question, one by one as before, in the `[region] "One at a time"`.
+- **Links.** A `?q=<id>` link opens the one-by-one list, because the question may be a member of a group.
+- **Home and badges.** Home's card shows the top group when there is one. Nav badges count one per group plus one per single.
+
+**Dark theme.** A near-black page (`#070b09`), surfaces `#0d1310` and `#121a16` told apart by hairlines, off-white text. Disabled controls use the muted fill and subtle text, not opacity. `lib/theme/tokens.test.ts` holds every text pair, chip, toast and control border to WCAG AA in both themes. Design system tokens in `apps/web/src/styles/tokens.css`; ink `#0E1A14`, mint `#86E3A8`. Tabular numerals for every amount (`formatMoney`).
 
 ## 11. Testing
 
