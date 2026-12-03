@@ -249,7 +249,9 @@ interface PushTokenInput {
 
 ### 4.4 Contract fixtures
 
-`apps/ios/NettKit/Tests/NettKitTests/Fixtures/api/<name>.json`, one per endpoint call:
+`packages/app-api/fixtures/<name>.json` (owned by the API; the server is the source of truth), one
+per endpoint call, generated from real handler responses with ids replaced by placeholders. Swift
+tests read them from the repo at test time (path relative to `#filePath`), so there is one copy:
 
 ```json
 { "request": { "method": "POST", "path": "/v1/questions/<uuid>/answer", "query": {}, "body": { ... } },
@@ -538,9 +540,9 @@ merging. SwiftUI screenshots.
 
 | Builder        | Owns                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------- |
-| backend        | `packages/app-api/**`, `supabase/functions/app/**`, new `supabase/migrations/*_app_*.sql`, one-line additions to root `package.json` scripts, `vitest.config.ts` projects, `scripts/bundle-functions.sh`, `supabase/config.jsonc` functions block; the AASA file and the web PR of §11 |
+| backend        | `packages/app-api/**` (incl. `fixtures/`), `supabase/functions/app/**`, new `supabase/migrations/*_app_*.sql`, one-line additions to root `package.json` scripts, `vitest.config.ts` projects, `scripts/bundle-functions.sh`, `supabase/config.jsonc` functions block; the AASA file and the web PR of §11 |
 | foundation     | `apps/ios/Nett.xcodeproj`, `Config/`, target skeletons, `Resources/` (icon, accent), `NettKit/Package.swift`, `Models/`, `Money/`, `API/NettAPI.swift` + `APIError`, `Mock/`, fixtures for models and money |
-| kit            | `API/` (live client, endpoints), `Auth/`, `Storage/`, `SMS/`, `Ingest/`, `Device/`, `scripts/export-fixtures.ts`, API fixtures |
+| kit            | `API/LiveNettAPI*` (live client, endpoints), `Networking/`, `Auth/`, `Storage/`, `SMS/`, `Ingest/`, `Device/`, `scripts/export-fixtures.ts`, Swift contract tests over `packages/app-api/fixtures` |
 | ui-core        | `Nett/App/`, `Features/{SignIn,Home,Questions,Settings}` (+ their view models in NettKit), `Components/`         |
 | ui-money       | `Features/{Timeline,Accounts,Add,People,Plan,Rules}` (+ view models)                                            |
 | capture        | `Nett/Intents/`, `Shared/`, `NettWidgets/`, `NettShare/`, `Features/Capture` (+ view models), `Shortcut/`, push client code |
