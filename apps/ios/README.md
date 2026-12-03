@@ -111,10 +111,11 @@ Xcode's generated `Color.Palette.<role>`. No success/warning/danger roles yet: u
 
 ## Scripts
 
-| Command                                             | Does                                                                                                                                    |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `swift apps/ios/scripts/make-icons.swift [--check]` | Renders `AppIcon` (any, dark, tinted; 1024 single size) from the brand mark geometry                                                    |
-| `bun apps/ios/scripts/copy-logos.ts [--check]`      | Copies `apps/web/public/institutions/*` into `Institutions/<code>` image sets, named by the code in `packages/core/src/institutions.ts` |
+| Command                                                  | Does                                                                                                                                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `swift apps/ios/scripts/make-icons.swift [--check]`      | Renders `AppIcon` (any, dark, tinted; 1024 single size) from the brand mark geometry                                                                                    |
+| `bun apps/ios/scripts/copy-logos.ts [--check]`           | Copies `apps/web/public/institutions/*` into `Institutions/<code>` image sets, named by the code in `packages/core/src/institutions.ts`                                 |
+| `bun apps/ios/scripts/export-money-vectors.ts [--check]` | Writes `NettKit/Tests/NettKitTests/Fixtures/money/vectors.json` from core's real `formatMoney` / `formatMoneyWhole`; the Swift `MoneyFormatter` must match every vector |
 
 `--check` exits non-zero on drift (CI). After a write, run `bunx oxfmt apps/ios` (the repo formatter
 owns JSON layout; the checks compare JSON by value, not by text).
