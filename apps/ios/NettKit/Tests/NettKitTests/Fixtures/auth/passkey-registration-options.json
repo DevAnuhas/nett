@@ -1,0 +1,25 @@
+{
+  "challenge_id": "7d3f0c2a-1b4e-4c6d-9a8b-000000000002",
+  "options": {
+    "rp": { "name": "nett", "id": "nett-ledger.vercel.app" },
+    "user": {
+      "name": "person@example.com",
+      "displayName": "person@example.com",
+      "id": "AAAAAAAAQACAAAAAAAAAAQ"
+    },
+    "challenge": "Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA",
+    "pubKeyCredParams": [
+      { "type": "public-key", "alg": -7 },
+      { "type": "public-key", "alg": -257 }
+    ],
+    "timeout": 300000,
+    "excludeCredentials": [{ "type": "public-key", "id": "AQID" }],
+    "authenticatorSelection": {
+      "residentKey": "required",
+      "requireResidentKey": true,
+      "userVerification": "preferred"
+    },
+    "attestation": "none"
+  },
+  "expires_at": 1796000300
+}

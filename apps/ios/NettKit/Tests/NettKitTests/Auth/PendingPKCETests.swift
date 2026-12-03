@@ -1,0 +1,111 @@
+import Foundation
+import Testing
+
+@testable import NettKit
+
+@Suite("Auth: pending PKCE sign-in")
+struct PendingPKCETests {
+  let clock = TestClock()
+
+  func request(_ email: String = "person@example.com", verifier: String = "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") -> EmailLinkRequest {
+    EmailLinkRequest(email: email, mode: .pkce, pkce: PKCE(verifier: verifier))
+  }
+
+  @Test("a sent link's verifier is kept in memory and in the Keychain")
+  func saves() async throws {
+    let keychain = InMemoryKeychain()
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    await store.save(request())
+    let pending = try await store.current()
+    #expect(pending.email == "person@example.com")
+    #expect(pending.createdAt == clock.date)
+    #expect(keychain.accounts == ["pkce"])
+  }
+
+  @Test("it survives the app being closed: a new store reads the Keychain")
+  func survivesRelaunch() async throws {
+    let keychain = InMemoryKeychain()
+    await PendingPKCEStore(keychain: keychain, now: clock.now).save(request())
+    let relaunched = PendingPKCEStore(keychain: keychain, now: clock.now)
+    #expect(try await relaunched.current().verifier == "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+  }
+
+  @Test("valid for exactly 15 minutes, then gone from the Keychain too")
+  func expires() async throws {
+    let keychain = InMemoryKeychain()
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    await store.save(request())
+    clock.advance(by: 15 * 60)
+    _ = try await store.current()
+    clock.advance(by: 1)
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+    #expect(keychain.accounts.isEmpty)
+  }
+
+  @Test("no pending sign-in: open the link on the iPhone that asked for it")
+  func nothingPending() async {
+    let store = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+  }
+
+  @Test("cleared after use: single use")
+  func singleUse() async throws {
+    let keychain = InMemoryKeychain()
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    await store.save(request())
+    await store.clear()
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+    #expect(keychain.accounts.isEmpty)
+  }
+
+  @Test("a resend to the same address reuses the verifier (any case, any spacing)")
+  func reuse() async throws {
+    let store = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
+    await store.save(request())
+    clock.advance(by: 60)
+    let again = await store.reusable(for: " Person@Example.com ")
+    #expect(again?.verifier == "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    #expect(await store.reusable(for: "someone@example.com") == nil)
+  }
+
+  @Test("an expired pending one is never reused")
+  func noReuseAfterExpiry() async {
+    let store = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
+    await store.save(request())
+    clock.advance(by: 15 * 60 + 1)
+    #expect(await store.reusable(for: "person@example.com") == nil)
+  }
+
+  @Test("a clock moved far back invalidates it; a small skew does not")
+  func clockMovedBack() async throws {
+    let store = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
+    await store.save(request())
+    clock.advance(by: -30)
+    _ = try await store.current()
+    clock.advance(by: -60)
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+  }
+
+  @Test("an unreadable Keychain item is dropped, never used")
+  func corrupt() async {
+    let keychain = InMemoryKeychain(["pkce": Data("not json".utf8)])
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+    #expect(keychain.accounts.isEmpty)
+  }
+
+  @Test("token-hash requests leave nothing pending")
+  func tokenHashKeepsNothing() async {
+    let keychain = InMemoryKeychain()
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    await store.save(EmailLinkRequest(email: "person@example.com", mode: .tokenHash, pkce: nil))
+    #expect(keychain.accounts.isEmpty)
+  }
+
+  @Test("the verifier never appears in a description")
+  func redacted() {
+    let pending = PendingPKCE(verifier: "secret-verifier", email: "person@example.com", createdAt: clock.date)
+    #expect(!String(describing: pending).contains("secret"))
+    #expect(!String(describing: pending).contains("person@"))
+  }
+}
