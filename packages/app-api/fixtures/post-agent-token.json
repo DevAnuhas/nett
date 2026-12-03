@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/agent-tokens",
+    "query": {},
+    "body": {
+      "name": "Sample agent",
+      "scope": "read",
+      "expiresInDays": 30
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "item": {
+        "id": "<agent-token:created>",
+        "name": "Sample agent",
+        "scope": "read",
+        "tokenPrefix": "nett_pat_<token>",
+        "createdAt": "2026-12-01T04:30:00.000Z",
+        "lastUsedAt": null,
+        "expiresAt": "2026-12-01T04:30:00.000Z",
+        "revokedAt": null
+      },
+      "token": "nett_pat_<token>"
+    }
+  }
+}

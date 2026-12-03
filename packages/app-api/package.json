@@ -8,7 +8,7 @@
     "./*": "./src/*"
   },
   "scripts": {
-    "export-fixtures": "bun scripts/export-fixtures.ts"
+    "export-fixtures": "sh scripts/export-fixtures.sh"
   },
   "dependencies": {
     "@nett/core": "workspace:*",

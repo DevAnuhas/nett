@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/push-tokens",
+    "query": {},
+    "body": {
+      "token": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "environment": "development",
+      "deviceId": "<device:seed>"
+    }
+  },
+  "response": {
+    "status": 204,
+    "body": null
+  }
+}

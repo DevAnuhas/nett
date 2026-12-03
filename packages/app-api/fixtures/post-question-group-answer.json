@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/question-groups/answer",
+    "query": {},
+    "body": {
+      "groupKey": "<group:cafe>",
+      "questionId": "<question:cafe>",
+      "answer": {
+        "optionId": "<option:cafe>"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "groupKey": "m:debit:SAMPLE CAFE",
+      "rule": {
+        "id": "<rule:group>",
+        "summary": "Merchant is \"SAMPLE CAFE\" -> Eating out"
+      },
+      "resolvedQuestionIds": ["<question:cafe>", "<id:1>", "<id:2>", "<id:3>"],
+      "transactionIds": ["<id:4>", "<transaction:cafe>", "<id:5>", "<id:6>"]
+    }
+  }
+}

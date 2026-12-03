@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/agents",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "tokens": [],
+      "grants": [
+        {
+          "id": "<grant:seed>",
+          "clientId": "sample-agent-73340c20",
+          "clientName": "Sample agent app",
+          "scope": "read",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "lastUsedAt": null,
+          "revokedAt": null
+        }
+      ]
+    }
+  }
+}

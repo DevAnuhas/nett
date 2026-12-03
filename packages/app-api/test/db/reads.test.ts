@@ -205,7 +205,7 @@ describe('app API reads', () => {
     expect(items(rules, 'rules').map((r) => field(r, 'id'))).toContain(seeded.refs['rule:rides']);
     expect(items(people, 'people').map((p) => field(p, 'name'))).toHaveLength(3);
     expect(items(devices, 'devices').map((d) => field(d, 'id'))).toStrictEqual([seeded.refs['device:seed']]);
-    expect(agents.body).toStrictEqual({ tokens: [], grants: [] });
+    expect(items(agents, 'grants').map((g) => field(g, 'id'))).toStrictEqual([seeded.refs['grant:seed']]);
   });
 
   it('get /v1/imports is the import status; GET /v1/imports/:id one import', async () => {

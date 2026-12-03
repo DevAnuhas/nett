@@ -1,0 +1,12 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/questions/<question:dismiss>/dismiss",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 204,
+    "body": null
+  }
+}

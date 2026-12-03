@@ -1,0 +1,331 @@
+/**
+ * The contract fixtures as an ordered script (docs/ios/ARCHITECTURE.md §4.4): one step per fixture,
+ * run in this order against the rich seed (state carries over: the transaction added is the one
+ * edited, the rule saved is the one undone). Requests are written with placeholders:
+ *
+ *   <account:combank>   a seeded id (seed.ts refs)
+ *   <transaction:added> an id captured from an earlier step's response
+ *   <unknown>           a fresh random UUID (nothing has it)
+ *
+ * fixtures/README.md documents the scheme for the Swift side.
+ */
+import { field } from './kit.ts';
+
+/** Who sends the request: the seeded owner, nobody, a demo user, or a user who is over the limit. */
+export type Caller = 'owner' | 'none' | 'demo' | 'burst';
+
+export interface Step {
+  name: string;
+  caller?: Caller;
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT';
+  path: string;
+  query?: Record<string, string>;
+  body?: unknown;
+  status: number;
+  /** New refs from the response body. */
+  capture?: (body: unknown) => Record<string, string>;
+}
+
+function str(value: unknown, what: string): string {
+  if (typeof value !== 'string') throw new TypeError(`capture: ${what} is not a string`);
+  return value;
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** The first single question whose prompt names `merchant`. */
+function singleAbout(body: unknown, merchant: string): unknown {
+  return list(field(body, 'singles')).find((q) => String(field(q, 'prompt')).includes(merchant));
+}
+
+function groupLabelled(body: unknown, label: string): unknown {
+  return list(field(body, 'groups')).find((g) => field(g, 'label') === label);
+}
+
+/** A synthetic APNs device token (hex). */
+export const SAMPLE_APNS_TOKEN = '5a'.repeat(32);
+
+/** Twelve bytes that start like a JPEG, base64 (Nett stores receipt bytes as given). */
+export const SAMPLE_JPEG_BASE64 = '/9j/4AAQSkZJRgAB';
+
+export function steps(heldStatementBase64: string): Step[] {
+  return [
+    { name: 'get-home', method: 'GET', path: '/v1/home', status: 200 },
+    { name: 'get-me', method: 'GET', path: '/v1/me', status: 200 },
+    {
+      name: 'patch-me',
+      method: 'PATCH',
+      path: '/v1/me',
+      body: { digestHour: 21, pushThresholdMajor: 5000 },
+      status: 200,
+    },
+    { name: 'get-accounts', method: 'GET', path: '/v1/accounts', status: 200 },
+    { name: 'get-account', method: 'GET', path: '/v1/accounts/<account:combank>', status: 200 },
+    {
+      name: 'post-account',
+      method: 'POST',
+      path: '/v1/accounts',
+      body: {
+        kind: 'credit_card',
+        name: 'Sample card',
+        currency: 'LKR',
+        bankCode: 'sampath',
+        numberMasked: '••4321',
+        aliases: [{ kind: 'card_last4', value: '4321' }],
+      },
+      status: 200,
+      capture: (body) => ({ 'account:card': str(field(body, 'id'), 'account id') }),
+    },
+    {
+      name: 'patch-account',
+      method: 'PATCH',
+      path: '/v1/accounts/<account:card>',
+      body: { name: 'Sample travel card', icon: 'airplane' },
+      status: 200,
+    },
+    {
+      name: 'post-account-alias',
+      method: 'POST',
+      path: '/v1/accounts/<account:card>/aliases',
+      body: { kind: 'card_last4', value: '8765' },
+      status: 204,
+    },
+    {
+      name: 'post-account-archive',
+      method: 'POST',
+      path: '/v1/accounts/<account:card>/archive',
+      status: 204,
+    },
+    { name: 'get-institutions', method: 'GET', path: '/v1/institutions', status: 200 },
+    {
+      name: 'get-transactions',
+      method: 'GET',
+      path: '/v1/transactions',
+      query: { state: 'confirmed', kind: 'purchase,refund', search: 'sample cafe', limit: '2' },
+      status: 200,
+      capture: (body) => ({ 'transaction:cafe': str(field(body, 'items', 0, 'id'), 'transaction id') }),
+    },
+    { name: 'get-transaction', method: 'GET', path: '/v1/transactions/<transaction:cafe>', status: 200 },
+    {
+      name: 'post-transaction',
+      method: 'POST',
+      path: '/v1/transactions',
+      body: {
+        amount: { minor: 85_000, currency: 'LKR' },
+        direction: 'out',
+        description: 'Sample lunch',
+        categoryId: '<category:eating-out>',
+      },
+      status: 200,
+      capture: (body) => ({ 'transaction:added': str(field(body, 'id'), 'transaction id') }),
+    },
+    {
+      name: 'patch-transaction',
+      method: 'PATCH',
+      path: '/v1/transactions/<transaction:added>',
+      body: {
+        description: 'Sample dinner',
+        classify: { type: 'categorize', categoryId: '<category:groceries>' },
+      },
+      status: 200,
+    },
+    {
+      name: 'post-transaction-void',
+      method: 'POST',
+      path: '/v1/transactions/<transaction:added>/void',
+      body: { reason: 'Entered twice' },
+      status: 204,
+    },
+    {
+      name: 'get-questions',
+      method: 'GET',
+      path: '/v1/questions',
+      query: { limit: '50' },
+      status: 200,
+      capture: (body) => {
+        const single = singleAbout(body, 'SAMPLE FASHION');
+        const cafe = groupLabelled(body, 'SAMPLE CAFE');
+        return {
+          'question:single': str(field(single, 'id'), 'single question'),
+          'option:single': str(field(single, 'bestOptionId'), 'single option'),
+          'question:dismiss': str(field(singleAbout(body, 'SAMPLEGAMES'), 'id'), 'question to dismiss'),
+          'group:cafe': str(field(cafe, 'key'), 'group key'),
+          'question:cafe': str(field(cafe, 'representativeQuestionId'), 'representative'),
+          'option:cafe': str(field(cafe, 'bestOptionId'), 'group option'),
+        };
+      },
+    },
+    {
+      name: 'post-question-answer',
+      method: 'POST',
+      path: '/v1/questions/<question:single>/answer',
+      body: { optionId: '<option:single>', saveAsRule: true },
+      status: 200,
+      capture: (body) => ({ 'rule:answered': str(field(body, 'rule', 'id'), 'rule id') }),
+    },
+    {
+      name: 'post-question-dismiss',
+      method: 'POST',
+      path: '/v1/questions/<question:dismiss>/dismiss',
+      status: 204,
+    },
+    {
+      name: 'post-question-group-answer',
+      method: 'POST',
+      path: '/v1/question-groups/answer',
+      body: {
+        groupKey: '<group:cafe>',
+        questionId: '<question:cafe>',
+        answer: { optionId: '<option:cafe>' },
+      },
+      status: 200,
+      capture: (body) => ({ 'rule:group': str(field(body, 'rule', 'id'), 'rule id') }),
+    },
+    { name: 'get-rules', method: 'GET', path: '/v1/rules', status: 200 },
+    { name: 'post-rule-undo', method: 'POST', path: '/v1/rules/<rule:group>/undo', status: 200 },
+    {
+      name: 'get-imports',
+      method: 'GET',
+      path: '/v1/imports',
+      query: { limit: '20' },
+      status: 200,
+      capture: (body) => ({ 'import:reconciled': str(field(body, 'imports', 0, 'importId'), 'import id') }),
+    },
+    { name: 'get-import', method: 'GET', path: '/v1/imports/<import:reconciled>', status: 200 },
+    {
+      name: 'post-import',
+      method: 'POST',
+      path: '/v1/imports',
+      body: { fileName: 'combank-nov.csv', mimeType: 'text/csv', contentBase64: heldStatementBase64 },
+      status: 200,
+    },
+    {
+      name: 'post-receipt',
+      method: 'POST',
+      path: '/v1/receipts',
+      body: {
+        fileName: 'receipt.jpg',
+        mimeType: 'image/jpeg',
+        contentBase64: SAMPLE_JPEG_BASE64,
+        extracted: {
+          merchant: 'SAMPLE BAKERY',
+          date: '2026-11-30',
+          total: { minor: 64_000, currency: 'LKR' },
+        },
+      },
+      status: 200,
+    },
+    {
+      name: 'post-cash-count',
+      method: 'POST',
+      path: '/v1/cash-counts',
+      body: { countedMinor: 300_000 },
+      status: 200,
+    },
+    { name: 'get-people', method: 'GET', path: '/v1/people', status: 200 },
+    {
+      name: 'post-people-settle',
+      method: 'POST',
+      path: '/v1/people/settle',
+      body: {
+        personId: '<person:ama>',
+        amount: { minor: 200_000, currency: 'LKR' },
+        direction: 'they_paid_me',
+        accountId: '<account:cash>',
+        date: '2026-11-30',
+      },
+      status: 200,
+    },
+    { name: 'get-plan', method: 'GET', path: '/v1/plan', status: 200 },
+    {
+      name: 'post-plan',
+      method: 'POST',
+      path: '/v1/plan',
+      body: { section: 'cap', categoryId: '<category:eating-out>', capMinor: 2_500_000 },
+      status: 200,
+    },
+    {
+      name: 'get-spending',
+      method: 'GET',
+      path: '/v1/spending',
+      query: { from: '2026-11-01', to: '2026-11-30', groupBy: 'category' },
+      status: 200,
+    },
+    { name: 'get-devices', method: 'GET', path: '/v1/devices', status: 200 },
+    {
+      name: 'post-device',
+      method: 'POST',
+      path: '/v1/devices',
+      body: { name: 'iPhone 14 Pro' },
+      status: 200,
+      capture: (body) => ({ 'device:created': str(field(body, 'item', 'id'), 'device id') }),
+    },
+    { name: 'delete-device', method: 'DELETE', path: '/v1/devices/<device:created>', status: 204 },
+    {
+      name: 'post-push-token',
+      method: 'POST',
+      path: '/v1/push-tokens',
+      body: { token: SAMPLE_APNS_TOKEN, environment: 'development', deviceId: '<device:seed>' },
+      status: 204,
+    },
+    {
+      name: 'delete-push-token',
+      method: 'DELETE',
+      path: `/v1/push-tokens/${SAMPLE_APNS_TOKEN}`,
+      status: 204,
+    },
+    { name: 'get-agents', method: 'GET', path: '/v1/agents', status: 200 },
+    {
+      name: 'post-agent-token',
+      method: 'POST',
+      path: '/v1/agent-tokens',
+      body: { name: 'Sample agent', scope: 'read', expiresInDays: 30 },
+      status: 200,
+      capture: (body) => ({ 'agent-token:created': str(field(body, 'item', 'id'), 'agent token id') }),
+    },
+    {
+      name: 'delete-agent-token',
+      method: 'DELETE',
+      path: '/v1/agent-tokens/<agent-token:created>',
+      status: 204,
+    },
+    { name: 'delete-oauth-grant', method: 'DELETE', path: '/v1/oauth-grants/<grant:seed>', status: 204 },
+    { name: 'get-audit', method: 'GET', path: '/v1/audit', query: { limit: '5' }, status: 200 },
+    // Errors: one per status the app maps (APIError).
+    { name: 'error-401-unauthorized', caller: 'none', method: 'GET', path: '/v1/home', status: 401 },
+    { name: 'error-404-not-found', method: 'GET', path: '/v1/transactions/<unknown>', status: 404 },
+    {
+      name: 'error-400-invalid-input',
+      method: 'POST',
+      path: '/v1/transactions',
+      body: { amount: { minor: 0, currency: 'LKR' }, direction: 'out', description: '' },
+      status: 400,
+    },
+    {
+      name: 'error-409-conflict',
+      method: 'POST',
+      path: '/v1/accounts',
+      body: { kind: 'bank', name: 'ComBank savings', currency: 'LKR', bankCode: 'combank' },
+      status: 409,
+    },
+    {
+      name: 'error-403-permission-denied',
+      caller: 'demo',
+      method: 'POST',
+      path: '/v1/devices',
+      body: { name: 'iPhone 14 Pro' },
+      status: 403,
+    },
+    { name: 'error-405-method-not-allowed', method: 'PUT', path: '/v1/me', status: 405 },
+    {
+      name: 'error-429-rate-limited',
+      caller: 'burst',
+      method: 'PATCH',
+      path: '/v1/me',
+      body: { digestHour: 8 },
+      status: 429,
+    },
+  ];
+}

@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/cash-counts",
+    "query": {},
+    "body": {
+      "countedMinor": 300000
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "countId": "<id:1>",
+      "expected": {
+        "minor": 450000,
+        "currency": "LKR",
+        "formatted": "Rs 4,500.00"
+      },
+      "counted": {
+        "minor": 300000,
+        "currency": "LKR",
+        "formatted": "Rs 3,000.00"
+      },
+      "gap": {
+        "minor": 150000,
+        "currency": "LKR",
+        "formatted": "Rs 1,500.00"
+      },
+      "transactionId": "<id:2>"
+    }
+  }
+}

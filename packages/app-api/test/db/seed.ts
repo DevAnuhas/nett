@@ -95,6 +95,11 @@ async function extras(ctx: Ctx, ledger: Ledger): Promise<Record<string, string>>
     createdVia: 'manual',
   });
   const device = await access.createDevice(ctx, 'Sample iPhone');
+  const grant = await access.upsertOAuthGrant(ctx, {
+    clientId: `sample-agent-${ctx.userId.slice(0, 8)}`,
+    clientName: 'Sample agent app',
+    scope: 'read',
+  });
   const count = await entries.recordCashCount(ctx, { countedMinor: 450_000, accountId: cash });
   const wallet = await accounts.createAccount(ctx, {
     kind: 'wallet',
@@ -112,6 +117,7 @@ async function extras(ctx: Ctx, ledger: Ledger): Promise<Record<string, string>>
     'account:wallet': wallet.id,
     'rule:rides': rule.id,
     'device:seed': device.item.id,
+    'grant:seed': grant.id,
     'cash-count:seed': count.countId,
   };
 }

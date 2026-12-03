@@ -1,0 +1,273 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/accounts",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "accounts": [
+        {
+          "id": "<account:combank>",
+          "kind": "bank",
+          "name": "ComBank savings",
+          "currency": "LKR",
+          "bankCode": "combank",
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 23852268,
+              "currency": "LKR",
+              "formatted": "Rs 238,522.68"
+            }
+          ],
+          "verification": {
+            "verifiedAsOf": "2026-11-30",
+            "verifiedBalance": {
+              "minor": 24138768,
+              "currency": "LKR",
+              "formatted": "Rs 241,387.68"
+            },
+            "pendingCount": 2,
+            "estimatedSince": "2026-11-12",
+            "balanceKnown": true
+          },
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<id:1>",
+          "kind": "wallet",
+          "name": "PAYPAL",
+          "currency": "LKR",
+          "bankCode": null,
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": false,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 0,
+              "currency": "LKR",
+              "formatted": "Rs 0.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<account:sampath>",
+          "kind": "bank",
+          "name": "Sampath savings",
+          "currency": "LKR",
+          "bankCode": "sampath",
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 5665680,
+              "currency": "LKR",
+              "formatted": "Rs 56,656.80"
+            }
+          ],
+          "verification": {
+            "verifiedAsOf": "2026-11-30",
+            "verifiedBalance": {
+              "minor": 5665680,
+              "currency": "LKR",
+              "formatted": "Rs 56,656.80"
+            },
+            "pendingCount": 0,
+            "estimatedSince": null,
+            "balanceKnown": true
+          },
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<id:2>",
+          "kind": "investment",
+          "name": "Sample gold coin",
+          "currency": "LKR",
+          "bankCode": null,
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": false,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 0,
+              "currency": "LKR",
+              "formatted": "Rs 0.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": null,
+          "valueAsOf": "2026-11-30"
+        },
+        {
+          "id": "<account:wallet>",
+          "kind": "wallet",
+          "name": "Sample wallet",
+          "currency": "LKR",
+          "bankCode": "paypal",
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 1000000,
+              "currency": "LKR",
+              "formatted": "Rs 10,000.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<account:cash>",
+          "kind": "cash",
+          "name": "Cash",
+          "currency": "LKR",
+          "bankCode": null,
+          "numberMasked": null,
+          "systemRole": "cash_wallet",
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 450000,
+              "currency": "LKR",
+              "formatted": "Rs 4,500.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": "2026-12-01",
+          "valueAsOf": null
+        }
+      ],
+      "categories": [
+        {
+          "id": "<category:groceries>",
+          "name": "Groceries"
+        },
+        {
+          "id": "<category:eating-out>",
+          "name": "Eating out"
+        },
+        {
+          "id": "<category:transport>",
+          "name": "Transport"
+        },
+        {
+          "id": "<id:3>",
+          "name": "Utilities"
+        },
+        {
+          "id": "<id:4>",
+          "name": "Rent"
+        },
+        {
+          "id": "<id:5>",
+          "name": "Phone & internet"
+        },
+        {
+          "id": "<id:6>",
+          "name": "Shopping"
+        },
+        {
+          "id": "<id:7>",
+          "name": "Health"
+        },
+        {
+          "id": "<id:8>",
+          "name": "Subscriptions"
+        },
+        {
+          "id": "<id:9>",
+          "name": "Entertainment"
+        },
+        {
+          "id": "<id:10>",
+          "name": "Travel"
+        },
+        {
+          "id": "<id:11>",
+          "name": "Education"
+        },
+        {
+          "id": "<id:12>",
+          "name": "Gifts & giving"
+        },
+        {
+          "id": "<id:13>",
+          "name": "Personal care"
+        },
+        {
+          "id": "<id:14>",
+          "name": "Household"
+        },
+        {
+          "id": "<id:15>",
+          "name": "Uncategorised"
+        },
+        {
+          "id": "<id:16>",
+          "name": "Bank fees"
+        },
+        {
+          "id": "<id:17>",
+          "name": "Tax"
+        },
+        {
+          "id": "<id:18>",
+          "name": "Cash, untracked"
+        }
+      ],
+      "incomeSources": [
+        {
+          "id": "<income:salary>",
+          "name": "Salary"
+        },
+        {
+          "id": "<id:19>",
+          "name": "Interest"
+        },
+        {
+          "id": "<id:20>",
+          "name": "Other income"
+        }
+      ],
+      "people": [
+        {
+          "id": "<person:ama>",
+          "name": "Ama Perera"
+        },
+        {
+          "id": "<person:kamal>",
+          "name": "Kamal Silva"
+        },
+        {
+          "id": "<person:nimal>",
+          "name": "Nimal Fernando"
+        }
+      ]
+    }
+  }
+}

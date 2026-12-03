@@ -1,0 +1,90 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/people/settle",
+    "query": {},
+    "body": {
+      "personId": "<person:ama>",
+      "amount": {
+        "minor": 200000,
+        "currency": "LKR"
+      },
+      "direction": "they_paid_me",
+      "accountId": "<account:cash>",
+      "date": "2026-11-30"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "<id:1>",
+      "kind": "settlement",
+      "state": "confirmed",
+      "source": "manual",
+      "purchaseDate": "2026-11-30",
+      "postedDate": null,
+      "occurredAt": null,
+      "description": "Ama Perera paid me back",
+      "merchant": null,
+      "account": {
+        "id": "<account:cash>",
+        "name": "Cash"
+      },
+      "amount": {
+        "minor": 200000,
+        "currency": "LKR",
+        "formatted": "Rs 2,000.00"
+      },
+      "counterpartLabel": "From Ama Perera",
+      "projectId": null,
+      "confidence": 100,
+      "hasOpenQuestion": false,
+      "original": null,
+      "lines": [
+        {
+          "id": "<id:2>",
+          "accountId": "<account:cash>",
+          "accountName": "Cash",
+          "accountKind": "cash",
+          "amount": {
+            "minor": 200000,
+            "currency": "LKR",
+            "formatted": "Rs 2,000.00"
+          },
+          "memo": null,
+          "clearState": null,
+          "clearedOn": null
+        },
+        {
+          "id": "<id:3>",
+          "accountId": "<person:ama>",
+          "accountName": "Ama Perera",
+          "accountKind": "person",
+          "amount": {
+            "minor": -200000,
+            "currency": "LKR",
+            "formatted": "−Rs 2,000.00"
+          },
+          "memo": null,
+          "clearState": null,
+          "clearedOn": null
+        }
+      ],
+      "evidence": [
+        {
+          "id": "<id:4>",
+          "role": "manual",
+          "createdAt": "2026-12-01T04:30:00.000Z"
+        }
+      ],
+      "links": [],
+      "events": [],
+      "rule": null,
+      "reviewReason": null,
+      "voidReason": null,
+      "note": null,
+      "fxRatePpm": null,
+      "questionId": null
+    }
+  }
+}

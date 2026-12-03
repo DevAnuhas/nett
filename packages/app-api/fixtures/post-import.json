@@ -1,0 +1,88 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/imports",
+    "query": {},
+    "body": {
+      "fileName": "combank-nov.csv",
+      "mimeType": "text/csv",
+      "contentBase64": "QWNjb3VudCBOdW1iZXIsQ3VycmVuY3ksT3BlbmluZyBCYWxhbmNlLERlcG9zaXRzLCBXaXRoZHJhd2FscyxDbG9zaW5nIEJhbGFuY2UKCiI4MDAwMDAwMDAxIiwiTEtSIiwiOTIsMDUwLjAwIiwiMjU4LDk1Mi4zNSIsIjEwOSw2MTQuNjciLCIyNDEsMzg3LjY4IgoKCiJUcmFuc2FjdGlvbiBEYXRlIiwiRWZmZWN0aXZlIERhdGUiLCJEZXNjcmlwdGlvbiIsIlBheW1lbnRzIiwiUmVjZWlwdHMiLCJCYWxhbmNlIgoiMDMgTm92IDIwMjYiLCIwMiBOb3YgMjAyNiIsIlBVUkNIQVNFICAgU0FNUExFIFNVUEVSTUFSS0VUIiwiNiw0NTAuNzUiLCIwLjAwIiwiODUsNTk5LjI1IgoiMDQgTm92IDIwMjYiLCIwMyBOb3YgMjAyNiIsIlBVUkNIQVNFICAgU0FNUExFIFBIQVJNQUNZIiwiMSwxMjAuMDAiLCIwLjAwIiwiODQsNDc5LjI1IgoiMDYgTm92IDIwMjYiLCIwNSBOb3YgMjAyNiIsIlBVUkNIQVNFICAgU0FNUExFIENBRkUiLCI4NTAuMDAiLCIwLjAwIiwiODMsNjI5LjI1IgoiMDkgTm92IDIwMjYiLCIwOCBOb3YgMjAyNiIsIlBVUkNIQVNFICAgU0FNUExFIE5JR0hUIE1BUlQgU1RSIiwiMiwzMTUuNTAiLCIwLjAwIiwiODEsMzEzLjc1IgoiMTAgTm92IDIwMjYiLCIwOCBOb3YgMjAyNiIsIlBVUkNIQVNFICAgU0FNUExFIEZBU0hJT04iLCI3LDgwMC4wMCIsIjAuMDAiLCI3Myw1MTMuNzUiCiIxMCBOb3YgMjAyNiIsIjEwIE5vdiAyMDI2IiwiMTAwMDAwMDAwMDAxIiwiNTAsMDAwLjAwIiwiMC4wMCIsIjIzLDUxMy43NSIKIjEwIE5vdiAyMDI2IiwiMTAgTm92IDIwMjYiLCJJQiBDRUZUIENIR1MgMTAwMDAwMDAwMDAxIiwiMjUuMDAiLCIwLjAwIiwiMjMsNTM4Ljc1IgoiMTQgTm92IDIwMjYiLCIxMyBOb3YgMjAyNiIsIlBBWVBBTCAqU0FNUExFR0FNRVMiLCIyLDk5MC4wMCIsIjAuMDAiLCIyMCw0OTguNzUiCiIxNCBOb3YgMjAyNiIsIjE0IE5vdiAyMDI2IiwiUkVUVVJOIFNBViBTQU1QTEUgRkFTSElPTiIsIjAuMDAiLCI3LDgwMC4wMCIsIjI4LDI5OC43NSIKIjE2IE5vdiAyMDI2IiwiMTUgTm92IDIwMjYiLCJQVVJDSEFTRSAgIFNBTVBMRSBURUxDTyBQTEMiLCI0LDAwMC4wMCIsIjAuMDAiLCIyNCwyOTguNzUiCiIxNyBOb3YgMjAyNiIsIjEzIE5vdiAyMDI2IiwiUFVSQ0hBU0UgICBTQU1QTEUgUklERVMiLCIxLDQ2MC4wMCIsIjAuMDAiLCIyMiw4MzguNzUiCiIxOCBOb3YgMjAyNiIsIjE2IE5vdiAyMDI2IiwiUFVSQ0hBU0UgICBFWEFNUExFSE9TVC5DT00qIEFCMTJDRCIsIjEsMjE1LjQwIiwiMC4wMCIsIjIxLDYyMy4zNSIKIjE4IE5vdiAyMDI2IiwiMTcgTm92IDIwMjYiLCJQVVJDSEFTRSAgIFNBTVBMRSBDQUZFIiwiODUwLjAwIiwiMC4wMCIsIjIwLDc3My4zNSIKIjE5IE5vdiAyMDI2IiwiMTkgTm92IDIwMjYiLCJQVVJDSEFTRSAgIFNBTVBMRSBCQUtFUlkiLCI2NDAuMDAiLCIwLjAwIiwiMjAsMTMzLjM1IgoiMjEgTm92IDIwMjYiLCIyMSBOb3YgMjAyNiIsIktBTUFMIFNJTFZBIiwiMC4wMCIsIjEsMDAwLjAwIiwiMjEsMTMzLjM1IgoiMjMgTm92IDIwMjYiLCIyMyBOb3YgMjAyNiIsIldJVEhEUkFXQUwgT1RIRVJCQU5LIE9MRCBST0FEIFIiLCI1LDAwMC4wMCIsIjAuMDAiLCIxNiwxMzMuMzUiCiIyMyBOb3YgMjAyNiIsIjIzIE5vdiAyMDI2IiwiQVRNIENIR1MgT1RIRVJCQU5LIE9MRCBST0FEIFIiLCIzMC4wMCIsIjAuMDAiLCIxNiwxMDMuMzUiCiIyMyBOb3YgMjAyNiIsIjIzIE5vdiAyMDI2IiwiSyBQRVJFUkEiLCIxNSwwMDAuMDAiLCIwLjAwIiwiMSwxMDMuMzUiCiIyNSBOb3YgMjAyNiIsIjI1IE5vdiAyMDI2IiwiQUNNRSBIT0xESU5HUyBQVlQgTFREIiwiMC4wMCIsIjI1MCwwMDAuMDAiLCIyNTEsMTAzLjM1IgoiMjcgTm92IDIwMjYiLCIyNiBOb3YgMjAyNiIsIlBVUkNIQVNFICAgU0FNUExFIFNVUEVSTUFSS0VUIiwiOSw4NjAuNDAiLCIwLjAwIiwiMjQxLDI0Mi45NSIKIjMwIE5vdiAyMDI2IiwiMzAgTm92IDIwMjYiLCJJTlRFUkVTVCIsIjAuMDAiLCIxNTIuMzUiLCIyNDEsMzk1LjMwIgoiMzAgTm92IDIwMjYiLCIzMCBOb3YgMjAyNiIsIkFEVkFOQ0UgSU5DT01FIFRBWCIsIjcuNjIiLCIwLjAwIiwiMjQxLDM4Ny42OCIK"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "importId": "<id:1>",
+      "status": "held",
+      "account": {
+        "id": "<account:combank>",
+        "name": "ComBank savings"
+      },
+      "bankCode": "combank",
+      "format": "combank-csv-v1",
+      "periodStart": "2026-11-03",
+      "periodEnd": "2026-11-30",
+      "opening": {
+        "minor": 9205000,
+        "currency": "LKR",
+        "formatted": "Rs 92,050.00"
+      },
+      "closing": {
+        "minor": 24138768,
+        "currency": "LKR",
+        "formatted": "Rs 241,387.68"
+      },
+      "ledgerClosing": null,
+      "difference": {
+        "minor": 5000,
+        "currency": "LKR",
+        "formatted": "Rs 50.00"
+      },
+      "selfCheck": {
+        "ok": false,
+        "failure": {
+          "seq": 6,
+          "kind": "row_balance",
+          "printed": {
+            "minor": 2353875,
+            "currency": "LKR",
+            "formatted": "Rs 23,538.75"
+          },
+          "txnDate": "2026-11-10",
+          "expected": {
+            "minor": 2348875,
+            "currency": "LKR",
+            "formatted": "Rs 23,488.75"
+          },
+          "difference": {
+            "minor": 5000,
+            "currency": "LKR",
+            "formatted": "Rs 50.00"
+          },
+          "description": "IB CEFT CHGS 100000000001"
+        },
+        "rowsChecked": 7
+      },
+      "heldReason": {
+        "kind": "self_check_failed",
+        "message": "Row 7 (2026-11-10, IB CEFT CHGS 100000000001) prints a balance that is off by 5000 minor units."
+      },
+      "summary": {
+        "rows": 22,
+        "created": 0,
+        "feeLines": 0,
+        "feesSplit": 0,
+        "fxReplaced": 0,
+        "refundsLinked": 0,
+        "openingAdjusted": false,
+        "questionsRaised": 0,
+        "transfersPaired": 0,
+        "matchedEstimates": 0,
+        "skippedDuplicates": 0,
+        "flaggedNeverPosted": 0
+      },
+      "verifiedAsOf": null,
+      "createdAt": "2026-12-01T04:30:00.000Z"
+    }
+  }
+}

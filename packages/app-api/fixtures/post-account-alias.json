@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/accounts/<account:card>/aliases",
+    "query": {},
+    "body": {
+      "kind": "card_last4",
+      "value": "8765"
+    }
+  },
+  "response": {
+    "status": 204,
+    "body": null
+  }
+}
