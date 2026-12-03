@@ -47,6 +47,21 @@ async function generateMagicLink(user: E2eUser): Promise<unknown> {
   return field(body, 'properties') ?? body;
 }
 
+/**
+ * The link a sign-in email carries (Supabase's /verify, `action_link`), landing on `redirectTo`. No
+ * email is sent. Minted by the Admin API, so no browser holds a PKCE verifier: like the link opened
+ * from a mail app, a different browser or another device.
+ */
+export async function emailActionLink(user: E2eUser, redirectTo: string): Promise<string> {
+  const body = await admin('/generate_link', {
+    method: 'POST',
+    body: JSON.stringify({ type: 'magiclink', email: user.email, redirect_to: redirectTo }),
+  });
+  const link = field(field(body, 'properties') ?? body, 'action_link');
+  if (typeof link !== 'string') throw new TypeError('generate_link returned no action_link');
+  return link;
+}
+
 /** A real one-time sign-in token (the email's link), for /auth/confirm. */
 export async function magicLinkTokenHash(user: E2eUser): Promise<string> {
   const hashed = field(await generateMagicLink(user), 'hashed_token');

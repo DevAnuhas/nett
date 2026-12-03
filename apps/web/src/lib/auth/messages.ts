@@ -15,12 +15,28 @@ function newEmail(codes: boolean): string {
   return codes ? 'a new code' : 'a new link';
 }
 
+/**
+ * Email links that failed (D-046 as amended). Never "ask for a new link" first: every email spends
+ * the hourly limit (two an hour on the built-in mailer), and the next link fails the same way where
+ * the first did. A passkey always works, and Safari can finish any link.
+ */
+const LINK_MESSAGES = new Map<string, string>([
+  [
+    'link-here',
+    "This link didn't work here. Open it in Safari, or sign in with a passkey. Links work once, for 15 minutes.",
+  ],
+  [
+    'link-spent',
+    'This link was already used or has expired: mail apps and link scanners sometimes open a link before you do. Sign in with a passkey, or open your next link in Safari. Links work once, for 15 minutes.',
+  ],
+]);
+
 /** The ?error= code on /sign-in as a message. Unknown codes never echo query text. */
-export function signInErrorMessage(code: string | null | undefined, codes: boolean): string | null {
+export function signInErrorMessage(code: string | null | undefined): string | null {
   if (code === null || code === undefined || code === '') return null;
-  if (code === 'link') {
-    return `That sign-in link has expired or was already used. Ask for ${newEmail(codes)}.`;
-  }
+  // The old code for any failed link (an /auth/callback redirect from before): read as spent.
+  const link = LINK_MESSAGES.get(code === 'link' ? 'link-spent' : code);
+  if (link !== undefined) return link;
   return MESSAGES.get(code) ?? UNKNOWN;
 }
 

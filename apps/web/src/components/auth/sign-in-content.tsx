@@ -18,7 +18,7 @@ export async function SignInContent({ searchParams }: SignInContentProps) {
     <>
       <SignInForm
         next={safeNextPath(first(params.next))}
-        notice={signInErrorMessage(first(params.error), emailCodesEnabled())}
+        notice={signInErrorMessage(first(params.error))}
         codes={emailCodesEnabled()}
       />
       <DemoEntry />
