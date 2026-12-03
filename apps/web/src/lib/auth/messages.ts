@@ -67,12 +67,17 @@ function inSeconds(seconds: number): string {
   return `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
 }
 
-/** The same address asked again too soon: use the email already sent, or wait the seconds out. */
+/**
+ * The same address asked again too soon. Supabase also counts a sign-in: tapping Continue on an
+ * email link mints the fresh session with a one-time token (D-046, hardened), which restarts the
+ * address's resend interval although no email was sent. So this never claims an email is on its
+ * way: either one was asked for, or the address just signed in (checked on a local stack).
+ */
 function addressLimitMessage(seconds: number, codes: boolean): string {
   if (seconds === 0) return `You can ask for ${newEmail(codes)} now.`;
   return codes
-    ? `A code was sent to this address a moment ago. Use it with "I have a code", or ask for another in ${inSeconds(seconds)}.`
-    : `A sign-in link was sent to this address a moment ago. Use it, or ask for another in ${inSeconds(seconds)}.`;
+    ? `This address asked for a code, or signed in, a moment ago. If you have the code, use it with "I have a code"; otherwise ask for another in ${inSeconds(seconds)}.`
+    : `This address asked for a sign-in link, or signed in with one, a moment ago. If a link is on its way, use it; otherwise ask for a new one in ${inSeconds(seconds)}.`;
 }
 
 /** Why no email went out, with the real time to try again (counting down while it is near). */
