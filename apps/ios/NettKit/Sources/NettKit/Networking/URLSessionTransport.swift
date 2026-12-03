@@ -16,8 +16,9 @@ public final class URLSessionTransport: HTTPTransport {
       self.resource = resource
     }
 
-    /// Interactive calls: auth and the app API.
-    public static let standard = Timeouts(request: 30, resource: 60)
+    /// Interactive calls: auth and the app API. 30 s of silence fails a dead connection; the
+    /// 5-minute total lets a 7 MB statement or receipt upload finish on a slow network.
+    public static let standard = Timeouts(request: 30, resource: 300)
     /// Background work with a hard deadline, like an App Intent saving one text.
     public static let short = Timeouts(request: 10, resource: 20)
   }
