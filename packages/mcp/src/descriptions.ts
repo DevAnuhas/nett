@@ -59,7 +59,7 @@ Use for "where did my money go this month" and "am I over my eating-out cap". gr
 
 Groups come first: two or more open "what was it?" questions about the same merchant (or the same description on one account), money in the same direction, one kind and one currency. One answer files them all and saves a rule. Answer each group with resolve_group (pass its key), then the singles with resolve_question.
 
-Input: limit 1-50 (default 20; groups and singles together, groups first).
+Input: limit 1-50 (default 20; groups and singles together, groups first, but while there are groups, min(10, singles, limit - 1) slots stay for singles, so a long history never hides every single question).
 Returns {groups:[{key (pass to resolve_group), label (merchant or description), kind, count (2 or more), total: Money (sum of the amounts, absolute), firstDate, lastDate, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), representativeQuestionId, sample:[up to 3 of its transactions, newest first, same shape as list_transactions items]}], singles:[{id, kind, prompt (one plain line with amount and date), detail, options, bestOptionId, amount: Money|null, urgent, transaction|null, createdAt}] (urgent first, then oldest), progress:{taught (groups answered in this backlog), total (taught + open groups)}|null (null when there is no group)}.
 Ask the user unless the evidence settles it beyond doubt.`,
   },

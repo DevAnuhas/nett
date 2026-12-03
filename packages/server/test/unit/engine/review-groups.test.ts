@@ -1,6 +1,12 @@
 /** Grouping the open questions (contracts-5 §A): pure, no database. */
 import { describe, expect, it } from 'vitest';
-import { findGroup, groupLabel, groupQueue, parseGroupKey } from '../../../src/engine/review-groups.ts';
+import {
+  findGroup,
+  groupLabel,
+  groupQueue,
+  parseGroupKey,
+  queueSlots,
+} from '../../../src/engine/review-groups.ts';
 import type { QueueEntry } from '../../../src/engine/review-groups.ts';
 
 const CAFE = 'm:debit:SAMPLE CAFE';
@@ -185,5 +191,20 @@ describe('findGroup (membership recomputed when a group is answered)', () => {
 
   it('only counts members of the key (another key is never a member)', () => {
     expect(find(CAFE, [entry('a'), entry('b', { groupKey: 'm:debit:SAMPLE MART' })])).toBe('too_few');
+  });
+});
+
+describe('queueSlots (groups first, but singles are never starved)', () => {
+  it.each([
+    { groups: 60, singles: 5, limit: 50, shown: { groups: 45, singles: 5 } },
+    { groups: 60, singles: 30, limit: 50, shown: { groups: 40, singles: 10 } },
+    { groups: 3, singles: 100, limit: 50, shown: { groups: 3, singles: 47 } },
+    { groups: 0, singles: 100, limit: 50, shown: { groups: 0, singles: 50 } },
+    { groups: 60, singles: 0, limit: 50, shown: { groups: 50, singles: 0 } },
+    { groups: 2, singles: 3, limit: 1, shown: { groups: 1, singles: 0 } },
+    { groups: 2, singles: 3, limit: 2, shown: { groups: 1, singles: 1 } },
+    { groups: 2, singles: 1, limit: 3, shown: { groups: 2, singles: 1 } },
+  ])('$groups groups and $singles singles under limit $limit', ({ groups, singles, limit, shown }) => {
+    expect(queueSlots(groups, singles, limit)).toStrictEqual(shown);
   });
 });

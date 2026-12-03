@@ -121,15 +121,18 @@ describe('question groups', () => {
     ]);
   });
 
-  it('caps groups and singles together, groups first', async () => {
+  it('caps groups and singles together, groups first, keeping slots for the singles', async () => {
     const { user } = await setup('grp-limit');
     await importRows(user, NOVEMBER);
-    const [one, three] = [await queueOf(user, 1), await queueOf(user, 3)];
+    const [one, two, three] = [await queueOf(user, 1), await queueOf(user, 2), await queueOf(user, 3)];
     expect([
       [one.groups.map((g) => g.key), one.singles.length, one.progress],
+      [two.groups.map((g) => g.key), two.singles.length],
       [three.groups.map((g) => g.key), three.singles.length],
     ]).toStrictEqual([
       [[MART], 0, { taught: 0, total: 2 }],
+      // Two groups would fill the limit; the single keeps a slot.
+      [[MART], 1],
       [[MART, CAFE], 1],
     ]);
   });

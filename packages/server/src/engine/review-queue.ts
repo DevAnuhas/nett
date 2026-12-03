@@ -15,7 +15,7 @@ import { loadPlaces } from './places.ts';
 import type { Places } from './places.ts';
 import { QUESTION_COLUMNS, questionCards } from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
-import { findGroup, groupLabel, groupQueue, parseGroupKey } from './review-groups.ts';
+import { findGroup, groupLabel, groupQueue, parseGroupKey, queueSlots } from './review-groups.ts';
 import type { GroupDraft, QueueEntry } from './review-groups.ts';
 import { toInstant, toMinorOrNull } from './rows.ts';
 import { backlogProgress } from './backlog.ts';
@@ -118,13 +118,14 @@ async function sampleItems(
   return loadListItems(ctx, places, ids);
 }
 
-/** Groups first (each answered at once), then singles; `limit` caps both together. */
+/** Groups first (each answered at once), then singles; `limit` caps both, keeping slots for singles (queueSlots). */
 export async function reviewQueue(ctx: Ctx, limit: number): Promise<ReviewQueue> {
   const [places, rows] = await Promise.all([loadPlaces(ctx), openRows(ctx)]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const { groups, singles } = groupQueue(await queueEntries(ctx, rows));
-  const shown = groups.slice(0, limit);
-  const singleRows = singles.slice(0, Math.max(0, limit - shown.length)).flatMap((e) => {
+  const slots = queueSlots(groups.length, singles.length, limit);
+  const shown = groups.slice(0, slots.groups);
+  const singleRows = singles.slice(0, slots.singles).flatMap((e) => {
     const row = byId.get(e.id);
     return row === undefined ? [] : [row];
   });
