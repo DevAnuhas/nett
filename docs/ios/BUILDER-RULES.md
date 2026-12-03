@@ -1,0 +1,93 @@
+# Rules for anyone building the nett iPhone app
+
+Read with `docs/ios/ARCHITECTURE.md` (the contract) and `AGENTS.md` (repo rules). These rules come
+from the owner; they are not suggestions.
+
+## 1. Hard limits
+
+- **Nothing is signed.** Every build uses `CODE_SIGNING_ALLOWED=NO`. No provisioning profiles,
+  certificates, Apple ID, App Store Connect, TestFlight, `-allowProvisioningUpdates`.
+- **No simulators or runtimes** are downloaded; no Xcode components installed; Xcode's GUI is not
+  used. Everything runs from the command line.
+- **No dependencies:** no Swift packages, no Homebrew installs. Apple frameworks only.
+- **No deploys, pushes, PRs or merges** by builders. Commit on your branch; the orchestrator
+  integrates.
+- **Commits:** one per completed task, direct messages ("Add the Questions screen"), no AI
+  attribution or Co-Authored-By lines.
+- **Data:** synthetic only (merchants, names, numbers in the style of `docs/bank-formats.md`); OTPs
+  only as `000000`. Never log tokens, sessions, emails or SMS text.
+
+## 2. Disk (the build Mac has ~16 GB free)
+
+- Build the app **only** with `apps/ios/scripts/build-unsigned.sh`. It refuses under 15 GB free,
+  serialises `xcodebuild` across worktrees with a lock, keeps DerivedData in `apps/ios/build/` and
+  deletes it afterwards. Expect to wait for the lock; don't work around it.
+- `swift test` in `apps/ios/NettKit` is cheap and needs no lock. Delete `apps/ios/NettKit/.build`
+  when you finish.
+- If the script reports less than 15 GB free, stop and report. Never delete anything outside your
+  own worktree.
+
+## 3. Code
+
+- Swift 6 language mode, strict concurrency, **zero warnings** (they are errors in NettKit and the
+  app targets).
+- Logic lives in NettKit (`swift test` on macOS); views stay thin. Each feature's view model is an
+  `@Observable @MainActor final class` in `NettKit/Sources/NettKit/Features/<Feature>/`, built on the
+  `NettAPI` protocol (so `MockNettAPI` drives tests and previews), with tests in
+  `Tests/NettKitTests/Features/<Feature>/`. Test hygiene as in `AGENTS.md`: no shared mutable state,
+  any order, injected clocks, no sleeps.
+- Money: only `Money` (integer minor units) and `MoneyFormatter`; keypad input through
+  `AmountInput`. Never `Double`/`Decimal` for amounts. Every amount on screen through one
+  `MoneyText` component (`.monospacedDigit()`, VoiceOver reads it in words).
+- Colours: only `Palette` (`apps/ios/Shared/Palette.swift`) and system semantic colours. No colour
+  literals in views.
+- Previews: every screen gets `#Preview`s over `MockNettAPI` (light, dark, large Dynamic Type), even
+  though they cannot be rendered tonight; they must compile.
+
+## 4. Design (owner's decisions and rules)
+
+- **Native first:** `NavigationStack`, `List`, `Form`, `Picker`, `Menu`, `.sheet` with detents,
+  `.confirmationDialog`, `.swipeActions`, `.contextMenu`, `.searchable`, `ShareLink`,
+  `PhotosPicker`, `.refreshable`, SF Symbols, system fonts (Dynamic Type styles only, no fixed
+  sizes). Liquid Glass comes from the system components; don't fake it.
+- **Palette:** "Deep forest" in dark (Page `#070C0A`, Card `#0E1512`, Raised `#141D19`, Border
+  `#1E2923`, TextPrimary `#E8EFEA`, TextMuted `#A9B6AE`, Accent mint `#86E3A8`, OnAccent
+  `#06130C`), system colours in light. Use `Palette.page` etc. for backgrounds the system does not
+  already give you; prefer `List`/`Form` grouped styles with `.scrollContentBackground(.hidden)` +
+  `Palette.page` so dark mode shows the owner's palette.
+- **Navigation (decided):** tab bar Home · Timeline · centre Add · Questions · More (Import,
+  Spending, People, Plan, Rules, Settings), as on the web (`apps/web/src/lib/nav.ts`).
+- **Trust rules (the owner's words):**
+  1. The label says the outcome ("File 12 as Groceries", "Record Rs 4,500.00 counted").
+  2. Anything that writes shows a preview or offers **Undo for at least 8 s** (`UndoSnackbar`).
+  3. Anything irreversible needs a confirmation sheet stating the consequence, with
+     `role: .destructive`.
+  4. **One primary button per screen** (`.borderedProminent`); everything else secondary.
+  5. Pressed, loading and done states on every button that does work (disable + `ProgressView`
+     while running, a success state or haptic after).
+  6. Nothing fires on load or on one ambiguous tap.
+  7. Links and row actions look tappable (chevron, accent tint, button styles), never plain muted
+     text.
+- **Haptics:** `.sensoryFeedback(.success, trigger:)` when a write succeeds; `.warning` when an
+  import is held.
+- **Accessibility:** every custom row has a VoiceOver label and value; swipe actions are mirrored by
+  `accessibilityAction`s; Reduce Motion respected; tap targets ≥ 44 pt; works at the largest
+  accessibility text size (rows wrap, nothing truncates amounts).
+- **Wording:** plain words, the web's wording where the web already says it (read the web
+  component for the same screen). Where you invent wording or make any other product or design
+  choice, add a row to "Proposed in the build" in `docs/ios/DECISIONS-FOR-OWNER.md` (where, what
+  you chose, the alternative). The owner reviews them.
+- **Actions audit:** every button or gesture that writes gets a row in `docs/ios/ACTIONS.md`
+  (screen, label, API call, preview/Undo, confirmation). Append your rows; don't reorder others'.
+
+## 5. Ownership and merging
+
+- Edit only the paths your brief lists. Shared files you may need (e.g. a `Components/` view another
+  builder owns): don't edit them; write what you need in your report, or add a small private view
+  in your own feature folder.
+- `Nett.xcodeproj` uses synchronized folders: new files under `apps/ios/Nett/`, `Shared/`,
+  `NettWidgets/`, `NettShare/` are picked up without editing the project. Don't edit the project
+  file unless your brief says so.
+- Your final report: branch + HEAD SHA, commits, what is built, `swift test` count, build result
+  and warnings, what could not be verified without a device, proposed decisions you added, and
+  anything in the contract that was wrong.
