@@ -9,6 +9,12 @@ The web app stays the desktop experience. On the iPhone, nett is a native SwiftU
 first-party: system components, SF Pro and SF Symbols, Liquid Glass from the system, no custom
 design system.
 
+**What is decided and what is not.** §1–§9 and §11–§14 are foundations (identifiers as
+placeholders, API, auth, storage, SMS capture, tests) and are being built. §10 (navigation, screens,
+widgets, app lock, notifications UX, palette) is a **proposal**: product and design choices belong to
+the owner and are asked in `docs/ios/DECISIONS-FOR-OWNER.md`. Until the owner answers, the app
+ships a minimal shell (sign in, this iPhone's text capture, sign out) on top of the foundations.
+
 ---
 
 ## 1. Identifiers
@@ -419,7 +425,10 @@ near money; `AmountInput` turns keypad digits into minor units with integer math
 `MockNettAPI` implements `NettAPI` over `SampleData` (synthetic merchants and names only, like
 `docs/bank-formats.md`) with latency and failure injection; previews and UI tests use it.
 
-## 10. The app
+## 10. The app (proposal, pending the owner's decisions)
+
+Everything in this section is the orchestrator's recommendation, recorded as questions in
+`docs/ios/DECISIONS-FOR-OWNER.md`. Nothing here is built beyond the shell until answered.
 
 ### 10.1 Navigation
 
@@ -483,9 +492,11 @@ and Settings (Rules) and reachable by deep link. Deep links: `nett://open/questi
 - System components first (`List`, `Form`, `Picker`, `Menu`, `.sheet` with detents,
   `.confirmationDialog`, `.swipeActions`, `.contextMenu`, `.searchable`, `ShareLink`, `PhotosPicker`).
   No custom fonts, no custom backgrounds, no hard-coded colours except the accent.
-- Accent `#86E3A8` (AccentColor asset; a darker `#1F8A4C` in light mode for contrast on white, mint
-  in dark) used for the tint only. Never tinted surfaces. Dark mode = `.systemBackground` true black
-  with system grouped backgrounds.
+- Colours come only from semantic colour sets in the asset catalog (`Palette/*` + `AccentColor`),
+  read through `Shared/Palette.swift`. Their values are **placeholders** the owner will replace in
+  one place: a dark background darker than the web's `#070b09`, harmonised with the mint accent
+  (`#86E3A8` in dark, a darker green in light for contrast). No colour literals in views. The accent
+  is the tint only; no tinted surfaces.
 - Every amount: `MoneyText(money)` -> `Text(formatted).monospacedDigit()`, accessibility label spoken
   in words ("minus 850 rupees").
 - Dynamic Type everywhere (no fixed font sizes; `@ScaledMetric` for icon sizes), VoiceOver labels and
@@ -543,9 +554,9 @@ merging. SwiftUI screenshots.
 | backend        | `packages/app-api/**` (incl. `fixtures/`), `supabase/functions/app/**`, new `supabase/migrations/*_app_*.sql`, one-line additions to root `package.json` scripts, `vitest.config.ts` projects, `scripts/bundle-functions.sh`, `supabase/config.jsonc` functions block; the AASA file and the web PR of §11 |
 | foundation     | `apps/ios/Nett.xcodeproj`, `Config/`, target skeletons, `Resources/` (icon, accent), `NettKit/Package.swift`, `Models/`, `Money/`, `API/NettAPI.swift` + `APIError`, `Mock/`, fixtures for models and money |
 | kit            | `API/LiveNettAPI*` (live client, endpoints), `Networking/`, `Auth/`, `Storage/`, `SMS/`, `Ingest/`, `Device/`, `scripts/export-fixtures.ts`, Swift contract tests over `packages/app-api/fixtures` |
-| ui-core        | `Nett/App/`, `Features/{SignIn,Home,Questions,Settings}` (+ their view models in NettKit), `Components/`         |
-| ui-money       | `Features/{Timeline,Accounts,Add,People,Plan,Rules}` (+ view models)                                            |
-| capture        | `Nett/Intents/`, `Shared/`, `NettWidgets/`, `NettShare/`, `Features/Capture` (+ view models), `Shortcut/`, push client code |
+| shell          | `Nett/App/`, `Features/{SignIn,Capture}`, `Components/` basics, `Nett/Intents/`, `Shortcut/`: the minimal runnable app (sign in, this iPhone's text capture + Test it, sign out) and the Save to nett intent |
+| stores         | `NettKit/Features/*` product-neutral observable stores over `NettAPI` (load/refresh/error, answer + Undo, pagination, uploads), tests |
+| (on hold)      | Home, Questions, Timeline, Accounts, Add, People, Plan, Rules screens, widgets UI, share extension UI, app lock, push UX: wait for the owner (DECISIONS-FOR-OWNER.md) |
 
 ## 16. iOS decisions
 
@@ -565,5 +576,9 @@ merging. SwiftUI screenshots.
   Pro runs iOS 27. iOS 27-only APIs need `if #available`.
 - **I-007 Hand-made Xcode project with synchronized folders.** No XcodeGen/Tuist: the project is
   committed and needs no generator; new files appear without editing the project.
+- **I-009 Product and design choices wait for the owner.** The owner asked (4 Dec) that tab
+  structure, first screens, widgets, Face ID lock, notifications, name, bundle id and icon variants
+  be decided by him. Each is a question with options and a recommendation in
+  `DECISIONS-FOR-OWNER.md`; identifiers in the project are placeholders set in one xcconfig.
 - **I-008 Widgets read a snapshot, never the network.** No session use outside the app and the share
   extension; the Lock Screen value is `privacySensitive`.
