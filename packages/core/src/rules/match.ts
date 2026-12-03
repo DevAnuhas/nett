@@ -39,9 +39,14 @@ function opMatches(op: Rule['matchOp'], value: string, pattern: string): boolean
   return containsTokens(value, pattern);
 }
 
-/** True when the rule applies to the subject. Compares on text keys; descriptions also without volatile parts. */
+/**
+ * True when the rule applies to the subject. Compares on text keys; descriptions also without
+ * volatile parts. A transfer rule never applies on the place it transfers to.
+ */
 export function ruleMatches(rule: Rule, subject: ClassifySubject): boolean {
   if (!rule.active) return false;
+  // A transfer to the place the money is already on is no transfer: never file it so.
+  if (rule.action.type === 'transfer' && rule.action.toAccountId === subject.accountId) return false;
   if (rule.accountId !== null && rule.accountId !== subject.accountId) return false;
   if (rule.direction !== 'any' && rule.direction !== subject.direction) return false;
   if (rule.amountMinMinor !== null && subject.amountMinor < rule.amountMinMinor) return false;

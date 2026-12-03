@@ -7,22 +7,12 @@ import { NettError } from '../errors.ts';
 import { cashBalance } from './cash.ts';
 import { currencyOf, loadPlaces, loadProfile } from './places.ts';
 import type { PlaceRow, Places, Profile } from './places.ts';
-import { loadQuestionRow, QUESTION_COLUMNS, questionCards } from './question-rows.ts';
+import { loadQuestionRow, questionCards } from './question-rows.ts';
 import { flagNeverPosted, holdingReminders } from './sweep.ts';
 
 async function setup(ctx: Ctx): Promise<{ places: Places; profile: Profile }> {
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   return { places, profile };
-}
-
-async function queue(ctx: Ctx, limit: number): Promise<QuestionCard[]> {
-  const places = await loadPlaces(ctx);
-  const rows = await ctx.tx.unsafe<Parameters<typeof questionCards>[2][number][]>(
-    `select ${QUESTION_COLUMNS} from nett.questions where status = 'open'
-     order by urgent desc, created_at, id limit $1`,
-    [limit],
-  );
-  return questionCards(ctx, places, rows);
 }
 
 async function card(ctx: Ctx, id: string): Promise<QuestionCard> {
@@ -64,7 +54,6 @@ async function sweep(ctx: Ctx): Promise<{ flagged: number }> {
 
 export const review = {
   setup,
-  queue,
   card,
   dismiss,
   questionByKey,

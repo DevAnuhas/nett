@@ -21,6 +21,7 @@ const AGENT: Record<ToolName, string> = {
   get_import_status: 'Agent checked your statement imports',
   add_transaction: 'Agent added a transaction',
   resolve_question: 'Agent answered a question',
+  resolve_group: 'Agent answered a group of questions',
   add_rule: 'Agent added a rule',
   undo_rule: 'Agent undid a rule',
   import_statement: 'Agent imported a statement',
@@ -72,6 +73,7 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['mcp.unknown_tool', 'Agent asked for something nett does not have'],
   ...prefixed('cron', SCHEDULED),
   ...prefixed('web', YOU),
+  ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],
 ]);
 
 /** The plain-words label, or null for an action this table does not know (show the raw name). */

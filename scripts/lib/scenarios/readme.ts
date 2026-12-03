@@ -64,6 +64,26 @@ function countLines(e: ExpectedJson): string[] {
   return lines;
 }
 
+/** The grouped review queue right after the replay (contracts-5 §A). */
+function groupLines(e: ExpectedJson): string[] {
+  if (e.questionGroups === null) return [];
+  const { groups, singles } = e.questionGroups;
+  return [
+    '## Review queue',
+    '',
+    'Groups, largest total first (one answer files each and saves a rule):',
+    '',
+    ...groups.map(
+      (g) => `- ${g.label}: ${g.count} purchases, ${rs(g.totalMinor)}, ${g.firstDate} to ${g.lastDate}.`,
+    ),
+    '',
+    'Singles:',
+    '',
+    ...singles.map((s) => `- ${s.label}: ${rs(Math.abs(s.amountMinor))} on ${s.date}.`),
+    '',
+  ];
+}
+
 export function scenarioReadme(sc: SlicedScenario, e: ExpectedJson): string {
   const replay = e.replay.map(
     (s, i) =>
@@ -96,6 +116,7 @@ export function scenarioReadme(sc: SlicedScenario, e: ExpectedJson): string {
     '',
     ...countLines(e),
     '',
+    ...groupLines(e),
     ...(sc.def.notes.length > 0 ? ['## Notes', '', ...sc.def.notes.map((n) => `- ${n}`), ''] : []),
   ].join('\n');
 }
@@ -136,6 +157,7 @@ export function indexReadme(scenarios: readonly SlicedScenario[]): string {
     '- `heldImports[]`: imports that must be held, with the reason and numbers.',
     '- `questions`: every question raised while replaying this scenario (after `continuesFrom`) with no answers given, in replay order: `kind`, `subject` (the SMS or row that raised it, merchant or counterparty, date, signed amount), `endState` (`closed` when a later event in the same replay resolves it, e.g. a cancelled authorisation), `why`, and the `answer` the journeys give. `null` when not asserted.',
     '- `questionsWithEarlierAnswers`: the questions left when every question of `continuesFrom` was answered with its `answer` and saved as a rule (merchant rules global, payee rules per bank, the phone bill as a shared-bill template). A person named by payee alias on a statement row is settled by the row (D-025); only money beyond what they owe then asks `person_overpaid`.',
+    '- `questionGroups`: the review queue right after the replay (contracts-5 §A): `groups` (open "what was it?" questions with one group key, kind and currency, two or more: `label`, `kind`, `count`, `totalMinor` (absolute), `firstDate`, `lastDate`, sorted by total, then count, then label) and `singles` (every other open question: `label`, `kind`, `date`, signed `amountMinor`, by date). The key is core `questionGroupKey` of the row as the bank plug-in classifies it. `null` when not asserted.',
     '- `peopleBalances.afterAnswers`: per person, positive = they owe me, after every `answer` of this scenario and `continuesFrom`; `explanation` lists each contribution.',
     '',
     '## Reading of the contract',

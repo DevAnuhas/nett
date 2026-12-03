@@ -29,6 +29,14 @@ const SOURCES: Record<string, string> = Object.fromEntries([
   ...texts(
     import.meta.glob('/supabase/functions/**/*.ts', { query: '?raw', import: 'default', eager: true }),
   ),
+  // One-off scripts run against production too (the question-groups backfill audits per owner).
+  ...texts(
+    import.meta.glob(['/scripts/**/*.ts', '!**/*.test.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ),
   ...texts(
     import.meta.glob(['/apps/web/src/**/*.{ts,tsx}', '!**/*.test.{ts,tsx}'], {
       query: '?raw',

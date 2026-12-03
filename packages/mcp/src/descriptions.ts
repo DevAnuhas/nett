@@ -15,7 +15,7 @@ Conventions
 
 Typical flows
 - "How am I doing?": get_safe_to_spend, get_balances, get_spending.
-- Clear the queue: get_review_queue, then resolve_question for each one the user decides (or that the evidence settles beyond doubt). Saved answers become rules, so the same question does not return.
+- Clear the queue: get_review_queue. Answer its groups first, each with one resolve_group (one answer files every payment in the group and saves a rule), then the singles with resolve_question, as the user decides (or as the evidence settles beyond doubt). Saved answers become rules, so the same question does not return; undo_rule reverts one.
 - A receipt photo: read it yourself, then attach_receipt with the extracted fields.
 - A statement file from the user: import_statement; if it is "held", explain heldReason.message.
 - An MMF price is stale (get_holdings priceStale): find today's unit price, send it with set_plan section holding_price.
@@ -55,11 +55,13 @@ Use for "where did my money go this month" and "am I over my eating-out cap". gr
   },
   get_review_queue: {
     title: 'Open questions',
-    description: `Questions Nett is asking the user, most urgent first: what was this spend, is this a transfer or a payment, which card authorisation was cancelled, is this ATM remainder a fee, how much cash do you have, move savings on payday.
+    description: `Questions Nett is asking the user: what was this spend, is this a transfer or a payment, which card authorisation was cancelled, is this ATM remainder a fee, how much cash do you have, move savings on payday.
 
-Input: limit 1-50 (default 20).
-Returns {questions:[{id, kind, prompt (one plain line with amount and date), detail, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), amount: Money|null, urgent, transaction (the transaction it is about, same shape as list_transactions items)|null, createdAt}]}.
-Answer with resolve_question. Ask the user unless the evidence settles it beyond doubt.`,
+Groups come first: two or more open "what was it?" questions about the same merchant (or the same description on one account), money in the same direction, one kind and one currency. One answer files them all and saves a rule. Answer each group with resolve_group (pass its key), then the singles with resolve_question.
+
+Input: limit 1-50 (default 20; groups and singles together, groups first).
+Returns {groups:[{key (pass to resolve_group), label (merchant or description), kind, count (2 or more), total: Money (sum of the amounts, absolute), firstDate, lastDate, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), representativeQuestionId, sample:[up to 3 of its transactions, newest first, same shape as list_transactions items]}], singles:[{id, kind, prompt (one plain line with amount and date), detail, options, bestOptionId, amount: Money|null, urgent, transaction|null, createdAt}] (urgent first, then oldest), progress:{taught (groups answered in this backlog), total (taught + open groups)}|null (null when there is no group)}.
+Ask the user unless the evidence settles it beyond doubt.`,
   },
   get_people_balances: {
     title: 'People balances',
@@ -110,6 +112,17 @@ Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","descripti
 - custom: a classification that is not among the options: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"} | {"type":"asset_sale"} (money in from selling something, e.g. a car: recorded as an asset sale, never income, never a rule) | {"type":"void","reason"} (it never happened).
 saveAsRule (default true for rulable options): remember this answer for the same merchant/description from now on; it can auto-resolve other open questions.
 Returns {questionId, transactionId|null, rule:{id, summary}|null (undo with undo_rule), autoResolvedQuestionIds}. A question that is already answered gives an error.
+Only answer what the user decided or what the evidence settles beyond doubt.`,
+  },
+  resolve_group: {
+    title: 'Answer a group of questions',
+    description: `Answer every open question of one group at once (groups and their keys come from get_review_queue). Each payment in the group is filed exactly as if its question had been answered on its own, and Nett saves the answer as a rule, so future payments like these are filed too. All or nothing: if any payment cannot take the answer, nothing changes.
+
+Inputs: groupKey (the group's key, at most 300 characters), and exactly one of:
+- optionId: one of the group's options (an option that files the payment: a category, a person, a split, a transfer or income);
+- custom: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"}.
+Returns {groupKey, rule:{id, summary} (always saved; undo_rule with rule.id reverts it and sends every payment in the group back to review), resolvedQuestionIds, transactionIds (every payment the answer filed)}.
+Errors: not_found when the group has no open question; invalid_input when only one question is left (answer it with resolve_question), when the answer cannot be saved as a rule, or when the group changed since get_review_queue (read it again).
 Only answer what the user decided or what the evidence settles beyond doubt.`,
   },
   add_rule: {

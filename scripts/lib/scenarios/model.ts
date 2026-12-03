@@ -214,6 +214,22 @@ export interface HeldImport {
   row?: { seq: number; txnDate: string; description: string; expectedMinor: Minor; printedMinor: Minor };
 }
 
+/** The grouped review queue right after the replay (contracts-5 §A). */
+export interface ExpectedGroups {
+  /** Sorted as the queue shows them: total, then count, then label. */
+  groups: {
+    label: string;
+    kind: QuestionKind;
+    count: number;
+    /** Sum of the members' amounts (absolute). */
+    totalMinor: Minor;
+    firstDate: string;
+    lastDate: string;
+  }[];
+  /** Every other open question, by date. */
+  singles: { label: string; kind: QuestionKind; date: string; amountMinor: Minor }[];
+}
+
 export interface ExpectedJson {
   schemaVersion: 1;
   scenario: string;
@@ -263,6 +279,8 @@ export interface ExpectedJson {
   /** null: not asserted for this scenario (only its held import matters). */
   questions: ExpectedQuestion[] | null;
   questionsWithEarlierAnswers: ExpectedQuestion[] | null;
+  /** null: not asserted for this scenario. */
+  questionGroups: ExpectedGroups | null;
   peopleBalances: {
     /** Positive: they owe me. After every assumed answer in this and the continued scenarios. */
     afterAnswers: Record<string, Minor>;
