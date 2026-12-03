@@ -16,7 +16,7 @@ interface Screen {
   name: string;
   path: string;
   /** Fixture scenario cookie (lib/data/scenario.ts). */
-  scenario?: 'default' | 'empty' | 'error';
+  scenario?: 'default' | 'empty' | 'error' | 'demo';
   /** Prepare the page after load (open a sheet, drop a file…). */
   prepare?: (page: Page) => Promise<void>;
   /** Capture what is on screen only (sheets and dialogs), not the whole page. */
@@ -120,6 +120,13 @@ async function countCash(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Save count' }).click();
   await page.getByText(/went untracked/u).waitFor();
   await settle(page);
+}
+
+async function openBankPicker(page: Page): Promise<void> {
+  await page.locator('#accounts').getByRole('button', { name: 'Add account' }).click();
+  await page.getByRole('combobox', { name: 'Bank' }).click();
+  await page.getByRole('searchbox', { name: 'Search banks' }).waitFor();
+  await page.waitForTimeout(500);
 }
 
 async function scrollPastHero(page: Page): Promise<void> {
@@ -267,6 +274,20 @@ const CHECKPOINTS: Record<string, Screen[]> = {
       viewportOnly: true,
       variants: ['390-light'],
     },
+  ],
+  // UI run 5 (design review 2 + review 3 checks). Home at 1440 is the real 900 px viewport.
+  'design-review-2': [
+    {
+      name: 'bank-picker',
+      path: '/settings',
+      prepare: openBankPicker,
+      viewportOnly: true,
+      variants: ['390-light', '390-dark', '1440-dark'],
+    },
+    { name: 'home-demo', path: '/', scenario: 'demo', variants: ['390-dark'] },
+    { name: 'home-demo-viewport', path: '/', scenario: 'demo', viewportOnly: true, variants: ['1440-dark'] },
+    { name: 'home-setup-viewport', path: '/', viewportOnly: true, variants: ['1440-dark'] },
+    { name: 'questions-grouped', path: '/questions', variants: ['390-light'] },
   ],
   final: [
     { name: 'timeline', path: '/timeline' },
