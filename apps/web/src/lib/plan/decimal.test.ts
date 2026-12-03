@@ -21,4 +21,16 @@ describe('parseScaled', () => {
   ])('refuses %j at scale %d', (text, scale) => {
     expect(parseScaled(text, scale)).toBeNull();
   });
+
+  // A decimal comma would scale the value by a power of ten (35,4554 read as 354554).
+  it.each([
+    ['2,5', 3],
+    ['35,4554', 6],
+    ['1,00,000', 6],
+    [',5', 3],
+    ['1,', 3],
+    ['1,2345', 6],
+  ])('refuses %j at scale %d: a comma that is not a thousands separator', (text, scale) => {
+    expect(parseScaled(text, scale)).toBeNull();
+  });
 });

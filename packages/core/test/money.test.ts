@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { array, assert, integer, property } from 'fast-check';
+import { array, assert, constantFrom, integer, property, stringMatching } from 'fast-check';
 import {
   allocate,
   convertMinor,
@@ -10,8 +10,61 @@ import {
   MINUS,
   MoneyError,
   parseAmount,
+  readDecimal,
   roundToWholeMajor,
 } from '../src/money.ts';
+
+// A comma is read only as a thousands separator. Anything else with a comma is refused, never
+// guessed: a decimal comma ('2,5', as some keypads type it) must not become 25.
+describe('readDecimal', () => {
+  it.each([
+    ['1,234.50', '1234', '50'],
+    ['1234.50', '1234', '50'],
+    ['12,345,678.9', '12345678', '9'],
+    ['100,000', '100000', ''],
+    ['0.000001', '0', '000001'],
+    [' 15 ', '15', ''],
+  ])('reads %j as %s . %s', (text, whole, fraction) => {
+    expect(readDecimal(text)).toStrictEqual({ ok: true, whole, fraction });
+  });
+
+  it.each(['2,5', '35,4554', '1,00,000', ',5', '1,', '1,2345', '1,234,56', '12,34.5', '1.2,3'])(
+    'refuses %j: a comma that is not a thousands separator',
+    (text) => {
+      expect(readDecimal(text)).toStrictEqual({ ok: false, reason: 'misplaced-comma' });
+    },
+  );
+
+  it.each(['', 'abc', '1.2.3', '-1', '1e3', '12.', '.5', 'Rs 5'])('refuses %j: not a number', (text) => {
+    expect(readDecimal(text)).toStrictEqual({ ok: false, reason: 'not-a-number' });
+  });
+
+  it('reads every amount formatted with thousands commas as the same digits', () => {
+    assert(
+      property(integer({ min: 0, max: 9e14 }), (minor) => {
+        const text = formatPlain(minor, 'LKR');
+        const [whole = '', fraction = ''] = text.replaceAll(',', '').split('.');
+        expect(readDecimal(text)).toStrictEqual({ ok: true, whole, fraction });
+      }),
+    );
+  });
+
+  it('refuses a comma followed by anything but exactly three digits', () => {
+    assert(
+      property(
+        stringMatching(/^[1-9]\d{0,5}$/u),
+        constantFrom(1, 2, 4, 5),
+        stringMatching(/^\d{6}$/u),
+        (whole, digits, tail) => {
+          expect(readDecimal(`${whole},${tail.slice(0, digits)}`)).toStrictEqual({
+            ok: false,
+            reason: 'misplaced-comma',
+          });
+        },
+      ),
+    );
+  });
+});
 
 describe('parseAmount', () => {
   it.each([
@@ -36,7 +89,20 @@ describe('parseAmount', () => {
     expect(parseAmount('3.50', 'USD')).toBe(350);
   });
 
-  it.each(['', 'abc', '1,25.00', '1.2.3', '12.345', '1,2345.00', '--5'])('rejects %j', (text) => {
+  it.each([
+    '',
+    'abc',
+    '1,25.00',
+    '1.2.3',
+    '12.345',
+    '1,2345.00',
+    '--5',
+    '2,5',
+    '35,4554',
+    '1,00,000',
+    ',5',
+    '1,',
+  ])('rejects %j', (text) => {
     expect(() => parseAmount(text)).toThrow(MoneyError);
   });
 });

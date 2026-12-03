@@ -41,7 +41,10 @@ const SYMBOLS: Record<string, string> = {
 export const MINUS = '−';
 
 const CURRENCY_PREFIX = /^(?:rs\.?|lkr|usd|eur|gbp|[$€£₹])\s*/iu;
+/** Digits with commas only between groups of three, then an optional fraction after a dot. */
 const AMOUNT_SHAPE = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/u;
+/** The same number with no commas at all. */
+const UNGROUPED = /^\d+(?:\.\d+)?$/u;
 
 export class MoneyError extends Error {
   constructor(message: string) {
@@ -98,10 +101,34 @@ export function sumMoney(list: readonly Money[], currency: Currency): Money {
   return money(total, currency);
 }
 
+export type DecimalText =
+  | { ok: true; whole: string; fraction: string }
+  | { ok: false; reason: 'misplaced-comma' | 'not-a-number' };
+
+/**
+ * Splits a number as people and banks write it ('1,234.50') into its whole and fraction digits
+ * ('1234', '50'). A comma is read only as a thousands separator ('1,234', '12,345,678.9'). Any
+ * other comma is refused, never guessed: '2,5' (a decimal comma, as some keypads type it),
+ * '35,4554', '1,00,000', ',5' and '1,' would otherwise read as 25, 354554, 100000, 5 and 1.
+ * `misplaced-comma` says the text is a number but for its commas, so a form can say how to write
+ * it. No sign, no currency: callers strip those first. The one rule for every amount, price and
+ * quantity nett reads.
+ */
+export function readDecimal(text: string): DecimalText {
+  const s = text.trim();
+  if (AMOUNT_SHAPE.test(s)) {
+    const [whole = '0', fraction = ''] = s.replaceAll(',', '').split('.');
+    return { ok: true, whole, fraction };
+  }
+  const commaOnly = s.includes(',') && UNGROUPED.test(s.replaceAll(',', ''));
+  return { ok: false, reason: commaOnly ? 'misplaced-comma' : 'not-a-number' };
+}
+
 /**
  * Parses an amount as printed by banks: '1,250.00', '-50.00', ' 150.00', '5,030.00', '+300',
  * '(1,000.00)' (accounting negative). Optional currency prefixes 'Rs.', 'Rs', 'LKR', 'USD'.
- * Rejects more decimals than the currency allows and anything that is not a number.
+ * Rejects more decimals than the currency allows, a comma that is not a thousands separator
+ * (`readDecimal`) and anything that is not a number.
  */
 export function parseAmount(text: string, currency: Currency = 'LKR'): Minor {
   const exp = exponent(currency);
@@ -119,8 +146,9 @@ export function parseAmount(text: string, currency: Currency = 'LKR'): Minor {
     s = s.slice(1).trim();
   }
   s = s.replace(CURRENCY_PREFIX, '');
-  if (!AMOUNT_SHAPE.test(s)) throw new MoneyError(`not an amount: "${text}"`);
-  const [intPart = '0', fracPart = ''] = s.replaceAll(',', '').split('.');
+  const read = readDecimal(s);
+  if (!read.ok) throw new MoneyError(`not an amount: "${text}"`);
+  const { whole: intPart, fraction: fracPart } = read;
   if (fracPart.length > exp) {
     if (/^0*$/u.test(fracPart.slice(exp))) {
       // e.g. '12.500' for a 2-decimal currency: extra zeros are harmless
