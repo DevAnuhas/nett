@@ -3,6 +3,7 @@
  * `next build` works without secrets and a missing variable fails loudly at runtime.
  */
 import { z } from 'zod';
+import { parseEmailCodes } from '@/lib/auth/sign-in-mode';
 
 const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
@@ -48,6 +49,8 @@ const serverSchema = publicSchema.extend({
   CRON_SECRET: z.string().min(24).optional(),
   DEMO_USER_EMAIL: z.email().optional(),
   NETT_APP_URL: z.url().optional(),
+  /** D-046: "on" only once custom SMTP and the code templates are configured and verified. */
+  NETT_EMAIL_CODES: z.string().optional(),
 });
 
 export type PublicEnv = z.infer<typeof publicSchema>;
@@ -82,6 +85,14 @@ export function appOrigin(): string | null {
 // ------------------------------------------------------------------------------------------
 // Additive (UI builder): build-safe flags that never throw when variables are missing.
 // ------------------------------------------------------------------------------------------
+
+/**
+ * Whether sign-in offers the emailed code (D-046): off unless NETT_EMAIL_CODES is exactly "on".
+ * Read directly, not through serverEnv(), so the sign-in page renders even in fixture mode.
+ */
+export function emailCodesEnabled(): boolean {
+  return parseEmailCodes(process.env.NETT_EMAIL_CODES);
+}
 
 /** True in `next build`/`next start` output. Inlined by Next at build time. */
 export function isProduction(): boolean {

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { CodeRequestState } from '@/lib/actions/auth';
+import { emailStepCopy } from '@/lib/auth/sign-in-mode';
 import { usePasskeySignIn } from '@/lib/auth/use-passkey';
 import { LiveNotice } from './live-notice';
 import { sendNotice } from './send-notice';
@@ -21,13 +22,31 @@ interface EmailStepProps {
   showSendResult: boolean;
   onSend: () => void;
   onHaveCode: () => void;
+  /** Whether the email carries a code (D-046); off means a link and no code step. */
+  codes: boolean;
   now: number;
 }
 
-/** Step 1: the email address, "Email me a code", "I have a code", and passkeys as they always were. */
+/**
+ * Step 1: the email address and the send button ("Email me a code", or "Email me a sign-in link"
+ * while codes are off), "I have a code" only with codes on, and passkeys as they always were.
+ */
 export function EmailStep(props: EmailStepProps) {
-  const { next, email, onEmailChange, send, sendAction, sending, showSendResult, onSend, onHaveCode, now } =
-    props;
+  const {
+    next,
+    email,
+    onEmailChange,
+    send,
+    sendAction,
+    sending,
+    showSendResult,
+    onSend,
+    onHaveCode,
+    codes,
+    now,
+  } = props;
+  const copy = emailStepCopy(codes);
+  const linkSent = copy.sent !== null && showSendResult && send.status === 'sent' ? copy.sent : null;
   const passkey = usePasskeySignIn(next);
   const [, startTransition] = useTransition();
   const invalid = showSendResult && send.status === 'error';
@@ -67,13 +86,21 @@ export function EmailStep(props: EmailStepProps) {
         {showSendResult && send.status === 'limited' ? (
           <LiveNotice notice={sendNotice(send.limit, now)} />
         ) : null}
+        {linkSent === null ? null : (
+          <output className="flex flex-col gap-1 rounded-md border bg-card p-4 text-sm">
+            <p className="font-medium">{linkSent.title}</p>
+            <p className="text-muted-foreground">{linkSent.body}</p>
+          </output>
+        )}
         <Button type="submit" size="lg" disabled={sending} aria-busy={sending}>
           <Mail aria-hidden="true" />
-          {sending ? 'Sending your code' : 'Email me a code'}
+          {sending ? copy.submitting : copy.submit}
         </Button>
-        <Button type="button" variant="ghost" className="self-center" onClick={onHaveCode}>
-          I have a code
-        </Button>
+        {copy.offersHaveCode ? (
+          <Button type="button" variant="ghost" className="self-center" onClick={onHaveCode}>
+            I have a code
+          </Button>
+        ) : null}
       </form>
       <div className="flex items-center gap-3 text-sm text-subtle" aria-hidden="true">
         <span className="h-px flex-1 bg-border" />
@@ -92,9 +119,7 @@ export function EmailStep(props: EmailStepProps) {
           {passkey.pending ? 'Waiting for your passkey' : 'Sign in with a passkey'}
         </Button>
         {passkey.error === null ? (
-          <p className="text-sm text-subtle">
-            Works once you have added a passkey after signing in with a code.
-          </p>
+          <p className="text-sm text-subtle">{copy.passkeyHint}</p>
         ) : (
           <p role="alert" className="text-sm font-medium text-attention">
             {passkey.error}
