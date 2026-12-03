@@ -3,13 +3,17 @@
  * `type(scope): description` (docs/workflows/pull-requests.md). validatePrTitle is pure and says
  * what is wrong in one sentence; the workflow (.github/workflows/pr-title.yml) runs this file.
  *
- * Usage: PR_TITLE='docs(workflows): add pull request guide' bun scripts/ci/pr-title.ts
+ * Usage: PR_TITLE='docs(workflows): add pull request guide' [PR_NUMBER=31] bun scripts/ci/pr-title.ts
  * The title arrives only through PR_TITLE, never through a shell command line: a PR title is
- * text anyone opening a PR controls.
+ * text anyone opening a PR controls. PR_NUMBER sizes the " (#N)" GitHub appends on squash.
  */
 import { COMMIT_SCOPES, COMMIT_TYPES } from './commit-scopes.ts';
 
-export const MAX_TITLE_LENGTH = 72;
+/** The longest subject on main, counting the " (#N)" GitHub appends to the PR title on squash. */
+export const MAX_SUBJECT_LENGTH = 72;
+
+/** A local check has no PR number yet, so it assumes " (#NNN)": PR numbers stay below 1000 for a long time. */
+export const UNKNOWN_PR_NUMBER = 999;
 
 export type PrTitleResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
@@ -72,8 +76,21 @@ function checkDescription(separator: string, description: string): string | null
   return null;
 }
 
+/** What GitHub appends to the PR title when it squashes the PR into one commit on main. */
+export function squashSuffix(prNumber: number): string {
+  return ` (#${prNumber})`;
+}
+
+/** The PR number in PR_NUMBER, or UNKNOWN_PR_NUMBER when it is missing or not a PR number. */
+export function parsePrNumber(value: string | undefined): number {
+  const number = Number(value);
+  return value !== undefined && /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(number)
+    ? number
+    : UNKNOWN_PR_NUMBER;
+}
+
 /** Whether a PR title reads `type(scope): description`, and if not, why. */
-export function validatePrTitle(title: string): PrTitleResult {
+export function validatePrTitle(title: string, prNumber: number = UNKNOWN_PR_NUMBER): PrTitleResult {
   if (title.trim() === '') return fail('the title is empty');
   if (/\p{Cc}/u.test(title)) return fail('the title contains a control character such as a newline or tab');
   if (title.trim() !== title) return fail('the title starts or ends with whitespace');
@@ -92,8 +109,13 @@ export function validatePrTitle(title: string): PrTitleResult {
   if (problem !== null) return fail(problem);
 
   const length = characterCount(title);
-  if (length > MAX_TITLE_LENGTH) {
-    return fail(`the title is ${length} characters; keep it to ${MAX_TITLE_LENGTH} or fewer`);
+  const suffix = squashSuffix(prNumber);
+  const maxLength = MAX_SUBJECT_LENGTH - characterCount(suffix);
+  if (length > maxLength) {
+    return fail(
+      `the title is ${length} characters; keep it to ${maxLength} or fewer, so that with "${suffix.trim()}" ` +
+        `added on squash the subject on main stays within ${MAX_SUBJECT_LENGTH}`,
+    );
   }
   return { ok: true };
 }
@@ -106,7 +128,7 @@ export function errorAnnotation(reason: string): string {
 
 if (import.meta.main) {
   const title = process.env.PR_TITLE ?? '';
-  const result = validatePrTitle(title);
+  const result = validatePrTitle(title, parsePrNumber(process.env.PR_NUMBER));
   // JSON keeps the echoed title on one line that cannot start a workflow command.
   process.stdout.write(`PR title ${JSON.stringify(title)}\n`);
   if (result.ok) {

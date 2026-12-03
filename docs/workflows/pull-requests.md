@@ -20,7 +20,7 @@ The `pr-title` check ([scripts/ci/pr-title.ts](../../scripts/ci/pr-title.ts)) re
 - anything but one space after the colon;
 - a `!` before the scope instead of after it;
 - a trailing period, or a `(#N)` that GitHub adds by itself on squash;
-- more than 72 characters, counted as a reader counts them;
+- a subject on `main` longer than 72 characters: the title plus the ` (#N)` GitHub adds on squash, counted as a reader counts them (66 for PR #10–#99);
 - merge subjects (`Merge pull request …`, `Merge branch …`) and GitHub's default `Revert "…"` title: write `revert(scope): …`.
 
 Check a title before opening the PR:
@@ -28,6 +28,8 @@ Check a title before opening the PR:
 ```sh
 PR_TITLE='fix(parsers): read alerts that carry two amounts' bun scripts/ci/pr-title.ts
 ```
+
+Without `PR_NUMBER`, the local check assumes a three-digit PR number, so it is one character stricter than CI is for PRs #10–#99.
 
 ## Squash merge only
 

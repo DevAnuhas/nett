@@ -34,6 +34,7 @@ jobs:
       - name: Title reads type(scope) description
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: bun scripts/ci/pr-title.ts
       - name: Budget (30 s)
         run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 30

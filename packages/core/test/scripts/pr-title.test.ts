@@ -8,23 +8,35 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { COMMIT_SCOPES, COMMIT_TYPES } from '../../../../scripts/ci/commit-scopes.ts';
 import {
-  MAX_TITLE_LENGTH,
+  MAX_SUBJECT_LENGTH,
+  UNKNOWN_PR_NUMBER,
   characterCount,
   errorAnnotation,
+  parsePrNumber,
+  squashSuffix,
   validatePrTitle,
 } from '../../../../scripts/ci/pr-title.ts';
 import { repoText } from '../../../../scripts/ci/e2e-settings.ts';
 
-function reasonFor(title: string): string {
-  const result = validatePrTitle(title);
+/** A two-digit PR number, as the next PRs have: GitHub appends " (#31)", six characters. */
+const PR = 31;
+
+function titleOfLength(length: number): string {
+  const prefix = 'docs(workflows): ';
+  return `${prefix}${'a'.repeat(length - prefix.length)}`;
+}
+
+function reasonFor(title: string, prNumber: number = PR): string {
+  const result = validatePrTitle(title, prNumber);
   if (result.ok) throw new Error(`expected ${JSON.stringify(title)} to fail`);
   return result.reason;
 }
 
 /** Runs the script as .github/workflows/pr-title.yml does: bun, from the repo root, title in PR_TITLE only. */
-function runCheck(title: string | null): { status: number | null; lines: string[] } {
+function runCheck(title: string | null, prNumber?: string): { status: number | null; lines: string[] } {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' };
   if (title !== null) env.PR_TITLE = title;
+  if (prNumber !== undefined) env.PR_NUMBER = prNumber;
   // oxlint-disable-next-line node/no-sync -- one short child process per test; the exit code is the point
   const result = spawnSync('bun', ['scripts/ci/pr-title.ts'], {
     cwd: new URL('../../../../', import.meta.url),
@@ -62,33 +74,56 @@ describe('validatePrTitle', () => {
     'fix(ui): show රු amounts with tabular numerals',
     'docs(decisions): say what (#12) changed and why',
   ])('passes %j', (title) => {
-    expect(validatePrTitle(title)).toStrictEqual({ ok: true });
+    expect(validatePrTitle(title, PR)).toStrictEqual({ ok: true });
   });
 
   it('passes every type with every scope', () => {
     for (const type of COMMIT_TYPES) {
       for (const scope of COMMIT_SCOPES) {
-        expect(validatePrTitle(`${type}(${scope}): change one thing`)).toStrictEqual({ ok: true });
+        expect(validatePrTitle(`${type}(${scope}): change one thing`, PR)).toStrictEqual({ ok: true });
       }
     }
   });
 
-  it(`allows ${MAX_TITLE_LENGTH} characters and refuses one more`, () => {
+  it(`keeps the subject on main, with the " (#N)" GitHub adds, to ${MAX_SUBJECT_LENGTH} characters`, () => {
     const prefix = 'docs(workflows): ';
-    const exact = `${prefix}${'a'.repeat(MAX_TITLE_LENGTH - prefix.length)}`;
-    expect(exact).toHaveLength(72);
-    expect(validatePrTitle(exact)).toStrictEqual({ ok: true });
-    expect(reasonFor(`${exact}b`)).toBe('the title is 73 characters; keep it to 72 or fewer');
+    const exact = `${prefix}${'a'.repeat(66 - prefix.length)}`;
+    expect(`${exact}${squashSuffix(PR)}`).toHaveLength(MAX_SUBJECT_LENGTH);
+    expect(validatePrTitle(exact, PR)).toStrictEqual({ ok: true });
+    expect(reasonFor(`${exact}b`)).toBe(
+      'the title is 67 characters; keep it to 66 or fewer, so that with "(#31)" added on squash the subject on main stays within 72',
+    );
+  });
+
+  it.each([
+    [5, 67],
+    [31, 66],
+    [UNKNOWN_PR_NUMBER, 65],
+    [1000, 64],
+  ])('sizes the limit by the PR number: #%i allows %i characters', (prNumber, maxLength) => {
+    expect(validatePrTitle(titleOfLength(maxLength), prNumber)).toStrictEqual({ ok: true });
+    expect(reasonFor(titleOfLength(maxLength + 1), prNumber)).toMatch(
+      new RegExp(`^the title is ${maxLength + 1} characters; keep it to ${maxLength} or fewer`, 'u'),
+    );
+  });
+
+  it('assumes a three-digit PR number when it has none', () => {
+    expect(validatePrTitle(titleOfLength(65))).toStrictEqual({ ok: true });
+    expect(validatePrTitle(titleOfLength(66))).toStrictEqual(
+      validatePrTitle(titleOfLength(66), UNKNOWN_PR_NUMBER),
+    );
   });
 
   it('counts characters as a reader sees them, not UTF-16 code units', () => {
     const prefix = 'fix(ui): ';
     for (const character of ['🙂', 'රු', '🇱🇰', '👍🏽']) {
-      const title = `${prefix}${character.repeat(MAX_TITLE_LENGTH - prefix.length)}`;
-      expect(title.length).toBeGreaterThan(MAX_TITLE_LENGTH);
-      expect(characterCount(title)).toBe(72);
-      expect(validatePrTitle(title)).toStrictEqual({ ok: true });
-      expect(reasonFor(`${title}${character}`)).toBe('the title is 73 characters; keep it to 72 or fewer');
+      const title = `${prefix}${character.repeat(66 - prefix.length)}`;
+      expect(title.length).toBeGreaterThan(MAX_SUBJECT_LENGTH);
+      expect(characterCount(title)).toBe(66);
+      expect(validatePrTitle(title, PR)).toStrictEqual({ ok: true });
+      expect(reasonFor(`${title}${character}`)).toMatch(
+        /^the title is 67 characters; keep it to 66 or fewer/u,
+      );
     }
   });
 
@@ -212,6 +247,24 @@ describe('validatePrTitle', () => {
   });
 });
 
+describe('parsePrNumber', () => {
+  it.each([
+    ['31', 31],
+    ['1000', 1000],
+    [undefined, UNKNOWN_PR_NUMBER],
+    ['', UNKNOWN_PR_NUMBER],
+    ['0', UNKNOWN_PR_NUMBER],
+    ['031', UNKNOWN_PR_NUMBER],
+    ['-3', UNKNOWN_PR_NUMBER],
+    ['3.5', UNKNOWN_PR_NUMBER],
+    ['31abc', UNKNOWN_PR_NUMBER],
+    [' 31', UNKNOWN_PR_NUMBER],
+    ['99999999999999999999', UNKNOWN_PR_NUMBER],
+  ])('reads %j as %i', (value, number) => {
+    expect(parsePrNumber(value)).toBe(number);
+  });
+});
+
 describe('characterCount', () => {
   it.each([
     ['', 0],
@@ -251,6 +304,16 @@ describe('the PR title script', () => {
     expect(lines.at(-1)).toMatch(/^::error title=PR title::missing scope/u);
   });
 
+  it('sizes the length limit by PR_NUMBER', () => {
+    const title = `docs(workflows): ${'a'.repeat(66 - 17)}`;
+    expect(runCheck(title, '31').status).toBe(0);
+    const { status, lines } = runCheck(title);
+    expect(status).toBe(1);
+    expect(lines.at(-1)).toMatch(
+      /^::error title=PR title::the title is 66 characters; keep it to 65 or fewer/u,
+    );
+  });
+
   it('exits 1 when PR_TITLE is not set, so a broken workflow fails closed', () => {
     const { status, lines } = runCheck(null);
     expect(status).toBe(1);
@@ -281,6 +344,7 @@ describe('the PR title workflow', () => {
     const uses = workflow.split('\n').filter((line) => line.includes('github.event.pull_request.title'));
     expect(uses).toHaveLength(1);
     expect(uses[0]).toMatch(/^ {10}PR_TITLE: \$\{\{ github\.event\.pull_request\.title \}\}$/u);
+    expect(workflow).toMatch(/^ {10}PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}$/mu);
     const runs = workflow.split('\n').filter((line) => /^\s+(?:- )?run: /u.test(line));
     for (const run of runs) expect(run).not.toMatch(/\$\{\{\s*github\.(?:event|head_ref)/u);
     expect(workflow).toContain('run: bun scripts/ci/pr-title.ts');
