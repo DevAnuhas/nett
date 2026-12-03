@@ -184,3 +184,23 @@ Two layers:
 2. **Database:** `nett_app` gets `idle_in_transaction_session_timeout = 30s`, so anything that still freezes (an edge function at its wall clock) is ended within 30 s. That is far above any real pause inside our transactions; the longest is a same-region Storage upload.
 
 The stuck sessions were terminated by hand once, which only rolled back work that could not finish.
+
+## D-036 Paid add-ons declined for now
+
+The owner declined three items for now (3 Dec 2026):
+
+- **GitHub Pro ($4/mo):** no branch protection, and no merge queue (not available on a personal private repo anyway). "Only green CI reaches main" stays a working rule: every change lands through a PR whose checks pass before merging.
+- **Blacksmith runners:** CI stays on free GitHub-hosted runners. The `CI_RUNNER` repo variable stays unset, so switching later is still one setting.
+- **Custom email sending (SMTP):** the Supabase default mailer stays (D-017). Magic links only reach members of the owner's Supabase org, at about 2 per hour, so inviting other users needs SMTP first.
+
+## D-037 Post-deploy acceptance run in CI
+
+Caught by hand twice on 3 Dec: a pool-starving outage (D-035) and an onboarding regression (D-034) passed unit, DB and build checks, and only the journeys against production found them. `.github/workflows/e2e-production.yml` runs the ten journeys on mobile (WebKit, 390 px) and desktop (Chromium, 1440 px) against production, with no retries.
+
+- **Trigger:** `scripts/deploy-web.sh` starts it after every successful production deploy, passing the deployed commit. It can also be started from the Actions tab (`workflow_dispatch`).
+- **Cost:** free GitHub-hosted runners only, about 6 minutes a run against the free plan's monthly minutes. One run at a time, never cancelled by a newer deploy. Browsers are cached; traces are kept 7 days on failure.
+- **Configuration:**
+  - Repo variables: `E2E_BASE_URL`, `E2E_SUPABASE_URL`, `E2E_SUPABASE_PUBLISHABLE_KEY`.
+  - Repo secret: `E2E_SUPABASE_SECRET_KEY`, the production Supabase secret key, with admin rights over the database.
+  - Setting that secret widens where secrets live beyond Supabase, Vercel and the untracked local env file. The owner approved it on 3 Dec 2026. The values were set with `gh secret set` / `gh variable set` from the local env file and never printed.
+  - If the secret is ever removed, the deploy script says the job is not configured and does not start it. A run started without configuration fails loudly; it never skips.
