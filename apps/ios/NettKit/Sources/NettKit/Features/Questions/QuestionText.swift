@@ -83,6 +83,8 @@ public enum QuestionText {
   public static let allAnsweredTitle = "All answered"
   public static let allAnswered =
     "Nothing left to ask. New questions appear here when an SMS or a statement needs you."
+  /// Under "Teach nett: N of N" once every group is answered (proposed wording).
+  public static let allTaught = "Every merchant is taught. New ones appear here after your next import."
   public static let homeEmptyTitle = "Nothing to ask"
   public static let homeEmpty = "Questions appear here when an SMS or a statement needs you."
   /// A link to a question that is not listed: answered, or (proposed) a member of a group.

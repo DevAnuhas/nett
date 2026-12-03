@@ -1,0 +1,159 @@
+import NettKit
+import SwiftUI
+
+/// The sheets and dialogs an answer can need before it is sent, for one screen.
+@MainActor
+@Observable
+final class QuestionFlow {
+  /// A question and the option that needs more than a tap (a void to confirm, a count to type).
+  struct Step: Identifiable {
+    let question: QuestionCard
+    let option: QuestionOption
+    var id: String { "\(question.id)/\(option.id)" }
+  }
+
+  /// "Something else" is open for this question or group.
+  var picker: PickerTarget?
+  /// A void waiting for its confirmation (irreversible from the app, trust rule 3).
+  var voiding: Step?
+  /// A cash count waiting for its amount.
+  var counting: Step?
+  /// Bumped on every successful answer: the success haptic.
+  var succeeded = 0
+}
+
+/// What a tap on a question does, the same on Home and Questions: one tap answers; "Something
+/// else", a void and a cash count first open their sheet or confirmation.
+@MainActor
+struct QuestionActions {
+  let model: QuestionsModel
+  let flow: QuestionFlow
+  let undo: UndoCenter
+  let router: Router
+
+  // MARK: Groups
+
+  func choose(_ group: QuestionGroup, _ option: QuestionOption) {
+    Task { present(await model.answer(group, option: option)) }
+  }
+
+  func somethingElse(_ group: QuestionGroup) {
+    flow.picker = .group(group)
+  }
+
+  // MARK: One at a time
+
+  func choose(_ question: QuestionCard, _ option: QuestionOption) {
+    if case .somethingElse = option.action {
+      flow.picker = .question(question)
+    } else if QuestionChoices.needsCount(option.action) {
+      flow.counting = QuestionFlow.Step(question: question, option: option)
+    } else if QuestionChoices.isDestructive(option.action) {
+      flow.voiding = QuestionFlow.Step(question: question, option: option)
+    } else {
+      Task { present(await model.answer(question, option: option)) }
+    }
+  }
+
+  func somethingElse(_ question: QuestionCard) {
+    flow.picker = .question(question)
+  }
+
+  func confirmVoid(_ step: QuestionFlow.Step) {
+    flow.voiding = nil
+    Task { present(await model.answer(step.question, option: step.option)) }
+  }
+
+  func count(_ step: QuestionFlow.Step, counted: Money) {
+    flow.counting = nil
+    Task { present(await model.countCash(step.question, option: step.option, counted: counted)) }
+  }
+
+  func viewTransaction(_ question: QuestionCard) {
+    guard let id = question.transaction?.id else { return }
+    router.open(.transaction(id: id))
+  }
+
+  // MARK: Something else
+
+  func file(_ target: PickerTarget, _ answer: SomethingElseAnswer) {
+    flow.picker = nil
+    switch (target.subject, answer) {
+    case (.group(let group), .place(let tab, let place, _)):
+      guard let classification = tab.classification(place.id) else { return }
+      Task { present(await model.answer(group, classification: classification, label: place.name)) }
+    case (.group, _):
+      return  // a group is only filed where a rule can follow (the sheet offers nothing else)
+    case (.question(let question), .place(let tab, let place, let remember)):
+      guard let classification = tab.classification(place.id) else { return }
+      Task {
+        present(await model.answer(question, custom: .classify(classification), saveAsRule: remember, label: place.name))
+      }
+    case (.question(let question), .assetSale):
+      Task {
+        present(await model.answer(question, custom: .assetSale, saveAsRule: false, label: AssetSaleChoice.label))
+      }
+    case (.question(let question), .void(let reason)):
+      Task {
+        present(await model.answer(question, custom: .void(reason: reason.reason), saveAsRule: false, label: reason.label))
+      }
+    }
+  }
+
+  // MARK: Feedback
+
+  /// The snackbar with Undo (≥ 8 s, trust rule 2) or View, and the success haptic. A failure is the
+  /// model's `problem`, shown as an alert by `questionFlows`.
+  private func present(_ feedback: AnswerFeedback?) {
+    guard let feedback else { return }
+    flow.succeeded += 1
+    switch feedback.action {
+    case .undoRule(let ruleId):
+      undo.show(feedback.message) { [model] in
+        if let said = await model.undo(ruleId: ruleId) {
+          AccessibilityNotification.Announcement(said).post()
+        }
+      }
+    case .view(let transactionId):
+      undo.show(feedback.message, actionLabel: "View") { [router] in
+        router.open(.transaction(id: transactionId))
+      }
+    case .none:
+      undo.show(feedback.message, actionLabel: "OK") {}
+    }
+  }
+}
+
+extension View {
+  /// Everything an answer can open on this screen: "Something else", the void confirmation, the
+  /// cash count, the problem alert, and the success haptic.
+  func questionFlows(_ actions: QuestionActions) -> some View {
+    modifier(QuestionFlows(actions: actions))
+  }
+}
+
+private struct QuestionFlows: ViewModifier {
+  let actions: QuestionActions
+
+  func body(content: Content) -> some View {
+    @Bindable var flow = actions.flow
+    content
+      .sheet(item: $flow.picker) { target in
+        SomethingElseSheet(target: target) { answer in actions.file(target, answer) }
+      }
+      .sheet(item: $flow.counting) { step in
+        QuestionCashCountSheet(step: step) { counted in actions.count(step, counted: counted) }
+      }
+      .confirmationDialog(
+        "Void this payment?", isPresented: Binding(get: { flow.voiding != nil }, set: { if !$0 { flow.voiding = nil } }),
+        titleVisibility: .visible, presenting: flow.voiding
+      ) { step in
+        Button(step.option.label, role: .destructive) { actions.confirmVoid(step) }
+        Button("Keep it", role: .cancel) { flow.voiding = nil }
+      } message: { _ in
+        Text(VoidReason.consequence)
+      }
+      .questionsProblemAlert(actions.model)
+      .sensoryFeedback(.success, trigger: flow.succeeded)
+  }
+}

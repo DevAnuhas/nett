@@ -127,7 +127,7 @@ public enum PickerTab: String, CaseIterable, Hashable, Sendable, Identifiable {
 
 /// What "Something else" files: one question (anywhere, voided too, remembered if you like) or a
 /// whole group (only where a rule can follow, and the rule is always saved).
-public struct PickerTarget: Hashable, Sendable {
+public struct PickerTarget: Hashable, Sendable, Identifiable {
   public enum Subject: Hashable, Sendable {
     case question(QuestionCard)
     case group(QuestionGroup)
@@ -141,6 +141,14 @@ public struct PickerTarget: Hashable, Sendable {
   public var ruleSubject: String?
   /// A group answer always saves its rule: no "remember" choice, no voiding, no asset sale.
   public var alwaysRule: Bool
+
+  /// One sheet per question or group.
+  public var id: String {
+    switch subject {
+    case .question(let question): "question/\(question.id)"
+    case .group(let group): "group/\(group.key)"
+    }
+  }
 
   public static func question(_ question: QuestionCard) -> PickerTarget {
     let minor = question.transaction?.amount.minor ?? question.amount?.minor ?? 0
