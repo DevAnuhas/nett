@@ -3,6 +3,7 @@ import { List } from '@/components/nett/list';
 import { dayHeading } from '@/lib/format/dates';
 import { groupByDay } from '@/lib/timeline/group';
 import { timelineHref } from '@/lib/timeline/query';
+import { rowTitle } from '@/lib/timeline/row-title';
 import type { TimelineQuery } from '@/lib/timeline/query';
 import { TransactionRow } from './transaction-row';
 
@@ -10,10 +11,11 @@ interface TimelineListProps {
   items: readonly TransactionListItem[];
   query: TimelineQuery;
   today: string;
+  ownPlaces: readonly string[] | null;
 }
 
 /** Day by day, newest first. */
-export function TimelineList({ items, query, today }: TimelineListProps) {
+export function TimelineList({ items, query, today, ownPlaces }: TimelineListProps) {
   return (
     <div className="flex flex-col gap-6">
       {groupByDay(items).map((group) => (
@@ -23,7 +25,12 @@ export function TimelineList({ items, query, today }: TimelineListProps) {
           </h2>
           <List aria-labelledby={`day-${group.date}`}>
             {group.items.map((item) => (
-              <TransactionRow key={item.id} item={item} href={timelineHref(query, { open: item.id })} />
+              <TransactionRow
+                key={item.id}
+                item={item}
+                title={rowTitle(item, ownPlaces)}
+                href={timelineHref(query, { open: item.id })}
+              />
             ))}
           </List>
         </section>

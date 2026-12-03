@@ -5,15 +5,21 @@
  * The rule: a part is dropped when every word in it has already been said, by the title or by an
  * earlier part. A part that adds a word is kept whole, because parts are names ("ComBank Everyday",
  * "Kamal owes me") and cutting words out of a name would misname it. Words are compared after
- * Unicode normalisation and lower-casing, so case, spacing and punctuation never count as new. A
- * missing or blank part has no words, so it adds nothing either.
+ * Unicode normalisation and lower-casing, so case, spacing and punctuation never count as new, and
+ * a plural is the same word as its singular ("Bank fees" under "Bank fee"). A missing or blank
+ * part has no words, so it adds nothing either.
  */
 
 /** Letters (with their combining marks, for Sinhala and Tamil) and digits. */
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 
+/** A plural is the same word ("fees" is "fee"); short words and double s ("bus", "class") stay. */
+function singular(word: string): string {
+  return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+}
+
 function words(text: string): string[] {
-  return text.normalize('NFKC').toLocaleLowerCase('en').match(WORD) ?? [];
+  return (text.normalize('NFKC').toLocaleLowerCase('en').match(WORD) ?? []).map((w) => singular(w));
 }
 
 /** The parts that add something, joined with commas; null when none do (no empty line). */
