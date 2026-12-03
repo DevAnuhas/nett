@@ -285,3 +285,24 @@ Rows come from one pure function, `activityRow`:
 - **Kept for tools and tests:** the raw action, as `data-action` on the row only.
 
 The label test renders every emitted action with every actor (nett's own actor labels are scraped from the source) and every outcome. It fails on any action id, snake_case word, `cron.`/`web.`/`mcp.`/`ingest.` name, UUID or actor-type code. Cost: J10 asserted the raw `mcp.get_balances` / `mcp.resolve_question` text in the log. It must now assert the labels ("Agent read your balances", "Agent answered a question") or `[data-action="mcp.get_balances"]`.
+
+## D-046 The iPhone Shortcut ships prebuilt and filters on content
+
+The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett**.
+
+- **Token by import question.** The token's Text action is wired to an Import Question, so Shortcuts asks for it once, when the shortcut is added. One signed file serves every user, and no token is ever embedded in a file.
+- **Content, not sender.** Message automations cannot pick bank senders, and some pass no usable sender (an empty one, or a contact's name). The shortcut stops on the OTP pattern, then stops unless the text matches the **bank alert pattern**: the union of the content signatures each bank plug-in declares per alert type, next to its templates. A parser can only return declared types, so a new template without a signature fails the type check and `shortcut-patterns.test.ts`. The OTP pattern moved from the web app to `packages/core/src/parsers/shortcut.ts`, so the guide, the server and the generator read one copy.
+- **ICU subset.** Match Text runs ICU regular expressions; the patterns stay in the subset ICU and JavaScript read alike, which `icuSubsetProblems` enforces. `scripts/shortcut/check-icu.ts` runs the whole corpus through `NSRegularExpression` on a Mac.
+- **Drift.** `shortcut/manifest.json` records the patterns, URL, version and file hashes. A test fails when the parsers or the generator change without a rebuild, re-sign and version bump.
+- **Serving.** The Shortcuts app declares `com.apple.shortcut` by the `.shortcut` extension only, with no MIME type. So the file is served as `application/octet-stream`, as an attachment named `nett.shortcut` (which also names the shortcut "nett"), and cached for a year as immutable at a versioned path. The proxy does not ask for a session there.
+- **Test alert.** "Send a test" runs the shortcut with a ComBank-format alert carrying `NETT-TEST`. Ingest answers `202 test` after the token check and rate limit, audits `ingest.test` and stores nothing; the token lookup marks the device as heard from, so the live check turns green.
+
+Cost: rebuilding the file needs a Mac (`plutil`, `shortcuts sign`), and every change ships as a new version. Phones that added an older version keep running it until they add the new one.
+
+## D-047 Alerts without a usable sender are routed by their content (amends D-030)
+
+D-030 dropped any text whose sender was not a bank the user has. `shortcuts://run-shortcut` test runs and some Message automations pass no usable sender: none at all, or a contact's name or number. Those real alerts were dropped. Now:
+
+- A sender that is a bank's sender id still decides alone: that bank if the user has it, dropped otherwise.
+- With no usable sender, the text is stored only when exactly one of the user's banks reads it as an alert. It is stored under that bank's sender id, so the same alert with and without a sender is one message. None, or more than one, and it is dropped: a guess is never stored.
+- Non-bank texts are still never stored, OTPs are still dropped first, and the audit records a bank sender id, `none` or `other`, never a contact's name or number. Senders longer than 32 characters count as no usable sender instead of a 400.
