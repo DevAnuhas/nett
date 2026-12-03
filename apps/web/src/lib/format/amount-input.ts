@@ -1,6 +1,7 @@
 /** Parses what a person types into an amount field. Exact (core parseAmount), never floats. */
 import { MoneyError, parseAmount } from '@nett/core/money.ts';
 import type { Currency, Minor } from '@nett/core/types.ts';
+import { commaRefusal } from './number-input.ts';
 
 export type AmountInputResult = { ok: true; minor: Minor | null } | { ok: false; error: string };
 
@@ -14,7 +15,9 @@ export function parseAmountInput(text: string, currency: Currency): AmountInputR
     if (error instanceof MoneyError) {
       return {
         ok: false,
-        error: currency === 'LKR' ? 'Enter an amount like 1,250.00' : 'Enter a valid amount',
+        error:
+          commaRefusal(trimmed) ??
+          (currency === 'LKR' ? 'Enter an amount like 1,250.00' : 'Enter a valid amount'),
       };
     }
     throw error;

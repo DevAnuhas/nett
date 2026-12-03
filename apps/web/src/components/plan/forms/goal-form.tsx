@@ -3,9 +3,9 @@ import { useCallback, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { AmountField } from '@/components/nett/amount-field';
 import { Button } from '@/components/ui/button';
-import { Field, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { parseScaled } from '@/lib/plan/decimal';
+import { scaledField } from '@/lib/plan/decimal';
 import { parsePercent } from '@/lib/plan/format';
 import { useSetPlan } from '@/lib/plan/use-set-plan';
 import { ChoiceToggle } from './choice-toggle';
@@ -27,7 +27,7 @@ export function GoalForm() {
   const [unitPrice, setUnitPrice] = useState<number | null>(null);
   const [quantity, setQuantity] = useState('');
   const [deposit, setDeposit] = useState('');
-  const quantityMilli = parseScaled(quantity, 3);
+  const { value: quantityMilli, refusal: quantityRefusal } = scaledField(quantity, 3);
   const depositBps = deposit.trim() === '' ? null : parsePercent(deposit);
   const ready =
     name.trim() !== '' &&
@@ -100,6 +100,7 @@ export function GoalForm() {
               inputMode="decimal"
               placeholder="15"
             />
+            {quantityRefusal === null ? null : <FieldError>{quantityRefusal}</FieldError>}
           </Field>
           <AmountField label="Price per unit" onValueChange={setUnitPrice} className="sm:col-span-2" />
         </div>
