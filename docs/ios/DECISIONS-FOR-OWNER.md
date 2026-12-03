@@ -6,14 +6,14 @@ beyond a placeholder. Answer inline (write your choice under **Your call**) or i
 
 ## Decided by you (4 Dec 2026)
 
-| #   | Decision                                                                                       |
-| --- | ---------------------------------------------------------------------------------------------- |
+| #   | Decision                                                                                                                                                                |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | C1  | Dark palette "Deep forest": page `#070C0A`, card `#0E1512`, raised `#141D19`, border `#1E2923`, text `#E8EFEA`, muted `#A9B6AE`, mint `#86E3A8`, text on mint `#06130C` |
-| C2  | Light mode stays system                                                                         |
-| B1  | Navigation = the web's phone navigation: Home, Timeline, centre +, Questions, More (Import, Spending, People, Plan, Rules, Settings), built natively |
-| B3  | Everything in the first TestFlight build (full parity)                                         |
-| D2  | Face ID / Touch ID lock is a user choice in Settings                                           |
-| D1  | Safe to spend widget on the Home Screen and the Lock Screen in the first build                 |
+| C2  | Light mode stays system                                                                                                                                                 |
+| B1  | Navigation = the web's phone navigation: Home, Timeline, centre +, Questions, More (Import, Spending, People, Plan, Rules, Settings), built natively                    |
+| B3  | Everything in the first TestFlight build (full parity)                                                                                                                  |
+| D2  | Face ID / Touch ID lock is a user choice in Settings                                                                                                                    |
+| D1  | Safe to spend widget on the Home Screen and the Lock Screen in the first build                                                                                          |
 
 Everything below that is still a question stays open for you. Where a builder needed an answer to
 keep going, it built my recommendation and listed it under **Proposed in the build** at the end, so

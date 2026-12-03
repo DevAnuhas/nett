@@ -4,17 +4,17 @@ This walks you from "the code is on my Mac" to "nett runs on my iPhone 14 Pro" a
 "testers can install it from TestFlight". Every step says where to click and what success looks
 like. Times are for a first run.
 
-| Part | What                                                        | Time      |
-| ---- | ----------------------------------------------------------- | --------- |
-| 0    | Before you start (disk, branch, one key)                    | 10 min    |
-| 1    | Xcode in five minutes (what the screens are)                | 5 min     |
-| 2    | Sign Xcode into the Arno & Co. team                         | 10 min    |
-| 3    | Let Xcode set up signing and capabilities                   | 15 min    |
-| 4    | Server steps (Supabase redirect URL, app API, AASA file)    | 20 min    |
-| 5    | Run nett on your iPhone                                     | 20 min    |
-| 6    | Turn on text capture (the iOS 27 automation)                | 10 min    |
-| 7    | Upload to TestFlight                                        | 45 min    |
-| 8    | (Optional) the Simulator                                    | 30–60 min |
+| Part | What                                                     | Time      |
+| ---- | -------------------------------------------------------- | --------- |
+| 0    | Before you start (disk, branch, one key)                 | 10 min    |
+| 1    | Xcode in five minutes (what the screens are)             | 5 min     |
+| 2    | Sign Xcode into the Arno & Co. team                      | 10 min    |
+| 3    | Let Xcode set up signing and capabilities                | 15 min    |
+| 4    | Server steps (Supabase redirect URL, app API, AASA file) | 20 min    |
+| 5    | Run nett on your iPhone                                  | 20 min    |
+| 6    | Turn on text capture (the iOS 27 automation)             | 10 min    |
+| 7    | Upload to TestFlight                                     | 45 min    |
+| 8    | (Optional) the Simulator                                 | 30–60 min |
 
 Words used below:
 
