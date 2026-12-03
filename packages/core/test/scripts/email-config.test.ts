@@ -2,6 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMAIL_KEYS,
+  OTP_KEYS,
+  TEMPLATE_KEYS,
+  emailKeysToPush,
   SMTP_KEYS,
   configDiff,
   emailConfigPatch,
@@ -134,5 +137,26 @@ describe('configDiff', () => {
 
   it('diffs lines by their longest common run', () => {
     expect(lineDiff('a\nb\nc', 'a\nc\nd')).toStrictEqual(['- b', '+ d']);
+  });
+});
+
+describe('emailKeysToPush (D-046: templates need custom SMTP)', () => {
+  it('sends only the code settings by default', () => {
+    expect(emailKeysToPush({ templates: false, smtpConfigured: false })).toStrictEqual({ keys: OTP_KEYS });
+    expect(emailKeysToPush({ templates: false, smtpConfigured: true })).toStrictEqual({ keys: OTP_KEYS });
+  });
+
+  it('refuses templates while custom SMTP is not configured, and says why', () => {
+    const result = emailKeysToPush({ templates: true, smtpConfigured: false });
+    expect(Object.keys(result)).toStrictEqual(['error']);
+    expect(JSON.stringify(result)).toMatch(/built-in mailer/u);
+  });
+
+  it('sends templates and subjects once custom SMTP is configured', () => {
+    expect(emailKeysToPush({ templates: true, smtpConfigured: true })).toStrictEqual({ keys: EMAIL_KEYS });
+  });
+
+  it('splits the email keys into code settings and templates with nothing left over', () => {
+    expect([...OTP_KEYS, ...TEMPLATE_KEYS].toSorted()).toStrictEqual([...EMAIL_KEYS].toSorted());
   });
 });

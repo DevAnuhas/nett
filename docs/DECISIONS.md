@@ -298,6 +298,18 @@ The owner could not sign in on his iPhone. A magic link opens Safari, so the ins
 - **Custom SMTP is prepared, not switched on** (`docs/email.md`: Resend, what the owner must provide, `--smtp`, how to roll back).
 - **The journeys never send email.** They mint the code with the Admin API (`email_otp` from `generate_link`).
 
+**Status (3 Dec 2026): codes are built but off.** Supabase refuses template changes on free-tier projects that use the built-in mailer ("Email template modification is not available for free tier projects using the default email provider"). So the live email carries only the link, and no code can be added to it. The owner kept custom SMTP and paid plans deferred (D-036), so:
+
+- **Off by default:** the code step stays off unless `NETT_EMAIL_CODES=on`. Then the sign-in screen sends a link, says it works once for 15 minutes and opens in the browser, and points the Home Screen app to passkeys. It never asks for a code: no "I have a code", no Code field, and a unit test fails on any copy that mentions one.
+- **What was applied:** `scripts/auth/push-email-config.ts` sends only the code settings by default (`mailer_otp_length` 6, `mailer_otp_exp` 900, applied to production). It refuses `--templates` until custom SMTP is configured.
+- **Turning codes on later:**
+  1. configure SMTP (docs/email.md)
+  2. push the templates with `--templates --apply`
+  3. send a real code email and check it arrives
+  4. set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a repo variable
+  5. the post-deploy run then exercises J11's code flow
+- **Not verified:** email-code delivery. J11's code flow (typed, pasted, wrong code) passed against a local server with codes on and codes taken from the Admin API on production, which proves the screen and verification, not the email.
+
 ## D-047 The iPhone Shortcut ships prebuilt and filters on content
 
 The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett**.
