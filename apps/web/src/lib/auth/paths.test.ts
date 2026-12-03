@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { isPublicPath, parseEmailOtpType, requestOrigin, safeNextPath, signInPath } from './paths.ts';
 
 describe('isPublicPath', () => {
-  it.each(['/sign-in', '/auth/callback', '/offline', '/dev/design'])('lets %s through', (path) => {
-    expect(isPublicPath(path)).toBe(true);
-  });
+  it.each(['/sign-in', '/auth/callback', '/offline', '/dev/design', '/shortcuts/nett-v1.shortcut'])(
+    'lets %s through',
+    (path) => {
+      expect(isPublicPath(path)).toBe(true);
+    },
+  );
 
   it.each(['/', '/timeline', '/import/abc', '/sign-inx', '/devtools', '/authz'])('protects %s', (path) => {
     expect(isPublicPath(path)).toBe(false);
