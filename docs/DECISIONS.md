@@ -435,3 +435,12 @@ The rate and start date are only inside `HoldingView.detail`. Parsing them out o
 - **Counting:** Home's card shows the top group. A group counts once in Home's title and the nav badges, because it is one answer.
 
 **Cost to the journeys:** group cards are `[article]`s (contracts §C), so "the first article" is no longer the singles' front card. The `questionOnTop` helper (J3) must look inside the `One at a time` region.
+
+## D-058 One rule for reading typed numbers: a comma only between thousands
+
+Typed prices, quantities and profile numbers used to strip every comma before reading digits. "35,4554" as an MMF unit price became 354554, and "2,5" as a goal quantity became 25: a decimal comma, as some keypads type it, silently scaled the value by 10ⁿ. Amounts were already safe, because `parseAmount` checked the shape first.
+
+- **One rule, in core:** `readDecimal` (`packages/core/src/money.ts`) accepts a comma only between groups of three digits, and the first group can't start with 0. Anything else with a comma is refused as `misplaced-comma`, never guessed: "2,5", "35,4554", "1,00,000", ",5", "1,", "0,500". `parseAmount`, the Plan `parseScaled` and the profile number parser all use it.
+- **`parseAmount` reads exactly what it read before,** except for a zero-led group like "0,123", which it now refuses. Review-12 compared old and new over 2.1M generated strings, 9.77M exhaustive short strings and every amount token in the bank fixtures, and found no other difference.
+- **Forms say how to write it:** "Use a dot for decimals, like 2.5, and commas only between thousands, like 1,250". This is a proposal; the owner confirms the wording.
+- **Not solved by parsing:** "35,455" is three digits after a comma, so it reads as thirty-five thousand. Showing what nett read before saving is the owner's product call.
