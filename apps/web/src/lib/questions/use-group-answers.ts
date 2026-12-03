@@ -94,7 +94,7 @@ export function useGroupAnswers(
         }
         answered.hide(result.data.resolvedQuestionIds);
         ruleGroups.current.set(result.data.rule.id, group);
-        showAnswerToast(groupFeedback(result.data), undo, noTransactionToView);
+        showAnswerToast(groupFeedback(result.data, group.count), undo, noTransactionToView);
       });
     },
     [actions, answered, reopen, undo],
