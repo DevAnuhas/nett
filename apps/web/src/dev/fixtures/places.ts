@@ -74,6 +74,21 @@ export const accounts: AccountSummary[] = [
     systemRole: 'cash_wallet',
     balances: [lkr('3,250.00')],
   }),
+  // Investment places: their ledger balance is what went in (cost); holdings value them (plan.ts).
+  account({
+    id: ACCOUNT_IDS.mmf,
+    kind: 'investment',
+    name: 'Sample Money Market Fund',
+    isSpendable: false,
+    balances: [lkr('300,000.00')],
+  }),
+  account({
+    id: ACCOUNT_IDS.fd,
+    kind: 'investment',
+    name: 'Sampath fixed deposit',
+    isSpendable: false,
+    balances: [lkr('200,000.00')],
+  }),
 ];
 
 export const pickerData: PickerData = {
