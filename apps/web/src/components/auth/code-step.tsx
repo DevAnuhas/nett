@@ -110,7 +110,6 @@ export function CodeStep(props: CodeStepProps) {
             autoComplete="one-time-code"
             inputMode="numeric"
             pattern="[0-9]{6}"
-            placeholder="123456"
             value={code}
             onChange={handleCode}
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the one thing to do on this step is type the code
