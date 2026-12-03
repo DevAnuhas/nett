@@ -42,9 +42,6 @@ export function FastAddSheet({ open, onOpenChange }: FastAddSheetProps) {
   const handleText = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     setText(event.currentTarget.value);
   }, []);
-  const handlePhoto = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    setPhoto(event.currentTarget.files?.[0] ?? null);
-  }, []);
   const reset = useCallback(() => {
     setText('');
     setPlace(null);
@@ -85,7 +82,7 @@ export function FastAddSheet({ open, onOpenChange }: FastAddSheetProps) {
           onPlace={setPlace}
           onCategory={setCategory}
         />
-        <FastAddPhoto onPhoto={handlePhoto} />
+        <FastAddPhoto photo={photo} onPhoto={setPhoto} />
         <Button type="submit" size="lg" disabled={parsed.minor === null || pending} aria-busy={pending}>
           {pending ? 'Adding' : 'Add payment'}
         </Button>

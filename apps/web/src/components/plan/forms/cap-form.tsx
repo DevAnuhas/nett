@@ -28,13 +28,7 @@ export function CapForm({ categories, existing }: CapFormProps) {
   }, [categoryId, save]);
   return (
     <form action={handleSave} className="flex flex-col gap-5">
-      <PlaceSelect
-        id="cap-category"
-        label="Category"
-        places={categories}
-        value={categoryId}
-        onChange={setCategoryId}
-      />
+      <PlaceSelect label="Category" places={categories} value={categoryId} onChange={setCategoryId} />
       <AmountField
         label="Cap per cycle"
         defaultMinor={existing?.cap.minor ?? null}
