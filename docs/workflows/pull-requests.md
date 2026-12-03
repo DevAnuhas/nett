@@ -62,6 +62,15 @@ Merge only with every check green on the head commit, and only after the owner h
 
 ## What GitHub actually enforces
 
-<!-- orchestrator fills: enforced vs plan-blocked -->
+GitHub enforces these on `main` with a repository ruleset ("main: PR-only, squash, linear, checks"), active since 4 December 2026:
 
-Until this section is filled in, assume GitHub enforces none of this page (D-036 declined the paid plan that branch protection needs) and follow it anyway.
+| Rule                       | Effect                                                                                                                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pull request required      | Changes reach `main` only through a PR, with no approvals required in this solo repository. Independent review for large changes is still required by this process, not by GitHub.     |
+| Squash only                | The only allowed merge method (also set in the repository settings: merge commits and rebase merges are off; the squash subject is the PR title and the body is the PR body).          |
+| Required checks            | `lint`, `typecheck`, `test-unit`, `migrations`, `test-db` and `build` must pass. None of them is path-filtered, so none is ever skipped. `pr-title` is added once it exists on `main`. |
+| Linear history             | No merge commits on `main`.                                                                                                                                                            |
+| No force-push, no deletion | `main` can't be rewritten or deleted.                                                                                                                                                  |
+| Bypass                     | Nobody, the owner included.                                                                                                                                                            |
+
+Nothing here is plan-blocked. Branch deletion after merge is on, and auto-merge is off.
