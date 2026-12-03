@@ -221,6 +221,14 @@ describe('demo reset', () => {
     });
   });
 
+  it('leaves the demo named after a reset (the wipe clears the name, the seed sets a synthetic one)', async () => {
+    await testSql()`update nett.profiles set display_name = null where owner_id = ${demo.userId}`;
+    await resetDemoWorkspace(testSql(), demo.userId, SCENARIO, { useCases: recordingUseCases([]) });
+    const rows = await testSql()<{ display_name: string | null }[]>`
+      select display_name from nett.profiles where owner_id = ${demo.userId}`;
+    expect(rows.map((r) => r.display_name)).toStrictEqual(['Dilan']);
+  });
+
   it('gives the same workspace when run again (the wipe makes it repeatable)', async () => {
     await resetDemoWorkspace(testSql(), demo.userId, SCENARIO, { useCases: recordingUseCases([]) });
     const first = await snapshot(demo);
