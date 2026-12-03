@@ -53,6 +53,50 @@ one hour.
   script sets 30 an hour. The per-address 60 seconds stay.
 - **Mail comes from your own domain**, signed with DKIM, which helps it land in the inbox.
 
+## Quickest options (pick one; nothing is switched on until you provide it)
+
+The built-in mailer allows 2 sign-in emails an hour, project-wide, and the email can carry only the link (D-046). Any of these lifts both limits. The script sets the server for you; you supply only the sender and a secret.
+
+**Never paste a password or key into chat.** nett asks for it in a private prompt, and it goes straight to Supabase.
+
+### A. Gmail app password: fastest, no domain needed
+
+1. In your Google account, turn on **2-Step Verification** (myaccount.google.com → Security).
+2. Open **myaccount.google.com/apppasswords**, create an app password named "nett", and keep the 16 letters.
+3. **Provide:** the Gmail address to send from, and the app password.
+4. **Limits:** a personal Gmail account sends about 500 messages a day. Sign-in mail comes from that Gmail address.
+
+```sh
+NETT_SMTP_PROVIDER=gmail NETT_SMTP_SENDER=<gmail address> NETT_SMTP_APP_PASSWORD=<16 letters> \
+SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --smtp   # dry run
+```
+
+### B. Zoho Mail, from an address on your own domain
+
+1. **Prerequisite:** a Zoho Mail mailbox on your domain whose plan allows SMTP from other apps. Check your plan: the Forever Free plan may not include it.
+2. In **accounts.zoho.com → Security → App Passwords**, create one named "nett".
+3. **Find your Zoho data centre's SMTP host.** It's one of `smtp.zoho.com`, `smtp.zoho.eu`, `smtp.zoho.in`, `smtp.zoho.com.au` or `smtp.zoho.jp`; match the domain you sign in to Zoho on.
+4. **Provide:** the sender address, the app password and the host.
+5. **DNS:** if the mailbox already sends mail, its SPF and DKIM are set. Confirm DKIM shows as verified in Zoho Mail's admin console.
+
+```sh
+NETT_SMTP_PROVIDER=zoho NETT_SMTP_HOST=smtp.zoho.com NETT_SMTP_SENDER=<you@your-domain> \
+NETT_SMTP_APP_PASSWORD=<app password> SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… \
+bun scripts/auth/push-email-config.ts --smtp   # dry run
+```
+
+### C. Resend with your own domain
+
+Best deliverability. It needs DNS records; see below.
+
+### Then, for any of them
+
+1. `--smtp --apply` switches the sender on and raises the hourly limit to 30 (`NETT_SMTP_EMAILS_PER_HOUR`).
+2. `--templates` (dry run), then `--templates --apply`, puts the 6-digit code in the email (D-046).
+3. Ask for a sign-in on your phone, and check the email arrives with the code.
+4. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
+5. With templates changeable, the email link can point at nett's own interstitial on `/auth/confirm` (`token_hash`, continued by a POST), so scanners that prefetch links can no longer spend it.
+
 ## Resend, the default choice
 
 Read from [resend.com/pricing](https://resend.com/pricing) on 3 Dec 2026:
