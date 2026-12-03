@@ -1,14 +1,14 @@
-import type { Money } from '@nett/core/types.ts';
 import type { AccountSummary } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { groupAccounts } from '@/lib/home/account-groups';
+import type { InvestmentView } from '@/lib/home/investments';
 import { AccountList } from './account-list';
 
 interface AccountGroupsProps {
   accounts: readonly AccountSummary[];
   today: string;
-  /** The figure a row shows (investments: their valued figure). Defaults to the ledger balance. */
-  shown?: (account: AccountSummary) => readonly Money[];
+  /** Investment places' holdings, by place id: rows and totals show their valued figure (D-038). */
+  investments?: ReadonlyMap<string, InvestmentView>;
 }
 
 function leftOutNote(count: number): string {
@@ -18,10 +18,10 @@ function leftOutNote(count: number): string {
 }
 
 /** Everyday money and Savings & investments, each with a quiet total. No charts, no net worth. */
-export function AccountGroups({ accounts, today, shown }: AccountGroupsProps) {
+export function AccountGroups({ accounts, today, investments }: AccountGroupsProps) {
   return (
     <div className="flex flex-col gap-5">
-      {groupAccounts(accounts, shown).map((group) => {
+      {groupAccounts(accounts, (a) => investments?.get(a.id)?.value ?? a.balances).map((group) => {
         const headingId = `accounts-${group.key}`;
         return (
           <div key={group.key} className="flex flex-col gap-2">
@@ -38,7 +38,12 @@ export function AccountGroups({ accounts, today, shown }: AccountGroupsProps) {
                 ))}
               </span>
             </div>
-            <AccountList accounts={group.accounts} today={today} labelledBy={headingId} shown={shown} />
+            <AccountList
+              accounts={group.accounts}
+              today={today}
+              labelledBy={headingId}
+              investments={investments}
+            />
             {group.leftOut === 0 ? null : (
               <p className="px-1 text-xs text-subtle">{leftOutNote(group.leftOut)}</p>
             )}
