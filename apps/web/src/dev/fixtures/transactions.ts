@@ -225,6 +225,17 @@ export const transactions: TransactionListItem[] = [
     hasOpenQuestion: true,
     confidence: 0,
   }),
+  // The gap from the 29 Nov cash count: its title, category and place all say "Cash".
+  txn({
+    id: '0b3f1c2e-0006-4000-8000-000000000019',
+    description: 'Cash, untracked',
+    amount: lkr('-1,200.00'),
+    purchaseDate: '2026-11-29',
+    kind: 'cash_gap',
+    source: 'manual',
+    counterpartLabel: 'Cash, untracked',
+    account: CASH,
+  }),
 ];
 
 /** A fixture transaction by id; throws when the fixture set is inconsistent. */
