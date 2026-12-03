@@ -17,8 +17,8 @@ export function signedPath(version: number): string {
 export interface ShortcutManifest {
   version: number;
   ingestUrl: string;
-  otpPattern: string;
-  alertPattern: string;
+  /** Every pattern the shortcut runs, by step (SHORTCUT_PATTERNS when it was built). */
+  patterns: Record<string, string>;
   /** sha256 of the workflow plist as canonical JSON (what the generator built). */
   workflowSha256: string;
   unsigned: { path: string; sha256: string };

@@ -4,7 +4,7 @@
  * re-signed and its version bumped (docs/shortcut.md).
  */
 import { describe, expect, it } from 'vitest';
-import { SHORTCUT_ALERT_PATTERN, SHORTCUT_OTP_PATTERN } from '@nett/core/parsers/shortcut.ts';
+import { SHORTCUT_PATTERNS } from '@nett/core/parsers/shortcut.ts';
 import {
   UNSIGNED_PATH,
   canonicalJson,
@@ -26,9 +26,8 @@ describe('the committed nett Shortcut', () => {
   it('carries the patterns the parsers declare today', async () => {
     const manifest = await readManifest();
     // On a mismatch, `fix` in the diff says how to rebuild.
-    expect({ otp: manifest.otpPattern, alert: manifest.alertPattern, fix: REBUILD }).toStrictEqual({
-      otp: SHORTCUT_OTP_PATTERN,
-      alert: SHORTCUT_ALERT_PATTERN,
+    expect({ patterns: manifest.patterns, fix: REBUILD }).toStrictEqual({
+      patterns: { ...SHORTCUT_PATTERNS },
       fix: REBUILD,
     });
   });

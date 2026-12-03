@@ -6,14 +6,21 @@ nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The use
 
 1. **Text** = the Shortcut Input's **Content** when it has one (a Message), otherwise the input as text (**Get Text from Input**: a test run or a shared text).
 2. **Sender** = the input's **Sender** when it has one, otherwise empty.
-3. If the text matches the **OTP pattern** → **Stop**. One-time codes never leave the phone.
-4. If the text does **not** match the **bank alert pattern** → **Stop**. Personal messages never leave the phone.
-5. **Format Date**: the current date as ISO 8601 with time (`received_at`).
-6. **Text**: the device token (filled by the import question, below).
-7. **Get Contents of URL**: `POST` to the ingest URL, header `Authorization: Bearer <token>`, JSON body `{ text, sender, received_at }`.
-8. **Nothing**: no result is shown and there is no notification.
+3. **Replace Text** twice (regular expressions):
+   - _visible_ = the text without zero-width characters and soft hyphens
+   - _checked_ = _visible_ without the banks' do-not-share footers ("Get protected -Do not Share OTP")
+4. **Stop on a one-time code.** _visible_ mentions one (any OTP mention, one-time/verification/security/login code phrasings, "Enter 000000 to approve", TAN), unless it is a money-moved alert ("LKR 500.00 debited from AC …") with nothing code-like left in _checked_. This is the server's `isOtp`, step for step, from the same pattern sources (`packages/core/src/parsers/otp.ts`). One-time codes never leave the phone.
+5. **Stop** unless _visible_ matches the **bank alert pattern**. The shortcut only sends texts that look like a bank alert; nett keeps only real alerts and never stores anything else.
+6. **Format Date**: the current date as ISO 8601 with time (`received_at`).
+7. **Text**: the device token (filled by the import question, below).
+8. **Get Contents of URL**: `POST` to the ingest URL, header `Authorization: Bearer <token>`, JSON body `{ text, sender, received_at }`. The text is sent as it arrived; the server cleans it itself.
+9. **Nothing**: no result is shown and there is no notification.
 
-The server repeats every check: it drops OTPs before storage (`isOtp`), and stores a text only when its sender is a bank the user has, or when the sender is empty or unknown and the text parses as that bank's alert (D-030, D-048).
+The decision is `shortcutDecision` in `packages/core/src/parsers/shortcut.ts`. A test runs the generated workflow through a small interpreter on the whole corpus and checks it makes the same call. `scripts/shortcut/check-icu.ts` runs it in ICU on a Mac.
+
+**What the phone cannot do.** The server's `cleanText` applies NFKC and collapses whitespace; Shortcuts has neither. The OTP letters themselves are matched in full-width form too (`ＯＴＰ`), but other code words in full-width or compatibility forms (`ｌｏｇｉｎ ｃｏｄｅ`), and full-width digits in the "Enter … to approve" form, pass the phone. The server's `isOtp` drops them before anything is stored. `PHONE_GAP_TEXTS` lists them, and a test keeps that list honest.
+
+The server repeats every check: it drops OTPs before storage (`isOtp`). It stores a text only when its sender is a bank the user has, or when the sender is empty or a contact's name and the text parses as that bank's alert. A text from a number is never routed by its content (D-030, D-048).
 
 **Format notes.** Action identifiers and keys follow Apple's own gallery shortcuts and the keys named in WorkflowKit's and ActionKit's localisation tables. **Match Text** is an App Intent action: its parameters are the intent's `text`, `pattern` and `caseSensitive` (ActionKit's `Actions.intentdefinition`), and without a pattern it falls back to `[0-9a-zA-Z]`, which matches almost anything. macOS 27.2 still reads the legacy `WFMatchTextPattern` key (v1 filtered correctly there). Since v2 the generator writes both, so no Shortcuts version can fall back to the default.
 

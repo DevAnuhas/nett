@@ -12,7 +12,8 @@ import { GuideStep } from './guide-step';
 export interface ManualSetupProps {
   banks: readonly string[];
   alertPattern: string;
-  otpPattern: string;
+  cleanupPattern: string;
+  codePattern: string;
   ingestUrl: string;
   devices: readonly GuideDevice[];
   selectedId: string | null;
@@ -58,7 +59,8 @@ export function ManualSetup(props: ManualSetupProps) {
           <AutomationSteps
             banks={props.banks}
             alertPattern={props.alertPattern}
-            otpPattern={props.otpPattern}
+            cleanupPattern={props.cleanupPattern}
+            codePattern={props.codePattern}
             ingestUrl={props.ingestUrl}
             token={token}
           />

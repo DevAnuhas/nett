@@ -5,19 +5,24 @@
  *
  *   1. Text   = Shortcut Input's Content when it has one (a Message), else Get Text from Input.
  *   2. Sender = Shortcut Input's Sender when it has one, else empty.
- *   3. Text matches the OTP pattern           -> Stop (codes never leave the phone).
- *   4. Text does not match the alert pattern  -> Stop (personal messages never leave the phone).
- *   5. received_at = Current Date as ISO 8601 with time.
- *   6. Token = a Text action filled by an Import Question when the shortcut is added.
- *   7. POST { text, sender, received_at } as JSON with "Authorization: Bearer <token>".
- *   8. Nothing: no result is shown, no notification.
+ *   3. visible = Text without zero-width characters and soft hyphens; checked = visible without
+ *      the banks' do-not-share footers (Replace Text, ICU).
+ *   4. Stop on a one-time code: visible mentions one, unless it is a money alert with nothing
+ *      code-like left in checked (the server's isOtp, step for step; codes never leave the phone).
+ *   5. Stop unless visible matches a bank alert signature.
+ *   6. received_at = Current Date as ISO 8601 with time.
+ *   7. Token = a Text action filled by an Import Question when the shortcut is added.
+ *   8. POST { text, sender, received_at } as JSON with "Authorization: Bearer <token>".
+ *   9. Nothing: no result is shown, no notification.
+ *
+ * The patterns and the decision are packages/core/src/parsers/shortcut.ts (`shortcutDecision`).
  *
  * Action identifiers, parameter keys and serialisation types are those of Apple's own gallery
  * shortcuts (WorkflowKit.framework/Resources/Gallery.bundle on macOS), the parameter keys named
  * in WorkflowKit's and ActionKit's localisation tables, and, for Match Text (an App Intent action),
  * ActionKit's Actions.intentdefinition.
  */
-import { SHORTCUT_ALERT_PATTERN, SHORTCUT_OTP_PATTERN } from '../../packages/core/src/parsers/shortcut.ts';
+import { SHORTCUT_PATTERNS } from '../../packages/core/src/parsers/shortcut.ts';
 
 /** A property-list value: what plutil writes from JSON (no dates or data are needed here). */
 export type Plist = string | number | boolean | readonly Plist[] | Dict;
@@ -85,6 +90,12 @@ const ID = {
   ifSender: uuid(9),
   ifOtp: uuid(10),
   ifNotAlert: uuid(11),
+  visible: uuid(12),
+  checked: uuid(13),
+  moneyMatch: uuid(14),
+  codeLeftMatch: uuid(15),
+  ifNotMoney: uuid(16),
+  ifCodeLeft: uuid(17),
 } as const;
 
 // ------------------------------------------------------------------------------------------
@@ -189,14 +200,26 @@ function setVariable(name: string, value: Dict): Dict {
  * WFMatchTextPattern key too (v1, which had only that, filtered correctly there). Both are
  * written, so no Shortcuts version can fall back to the default.
  */
-function matchText(id: string, pattern: string): Dict {
+function matchText(id: string, pattern: string, on: Dict): Dict {
   return action('text.match', {
     UUID: id,
-    text: tokenString(namedVariable('text')),
+    text: tokenString(on),
     pattern,
     caseSensitive: false,
     WFMatchTextPattern: pattern,
     WFMatchTextCaseSensitive: false,
+  });
+}
+
+/** Replace Text with a regular expression (ICU, like Match Text), every match, case-insensitive. */
+function replaceText(id: string, on: Dict, find: string, replaceWith: string): Dict {
+  return action('text.replace', {
+    UUID: id,
+    WFInput: tokenString(on),
+    WFReplaceTextFind: find,
+    WFReplaceTextReplace: replaceWith,
+    WFReplaceTextRegularExpression: true,
+    WFReplaceTextCaseSensitive: false,
   });
 }
 
@@ -222,10 +245,13 @@ function assertInputs(inputs: ShortcutInputs): void {
   }
 }
 
+/** The text with invisible characters removed (step 3's first Replace Text). */
+const VISIBLE = actionOutput(ID.visible, 'Updated Text');
+
 function actions(inputs: ShortcutInputs): Dict[] {
   return [
     comment(
-      `nett v${inputs.version}: sends bank alerts to nett. It stops on one-time codes and on anything that is not a bank alert, so those never leave this phone.`,
+      `nett v${inputs.version}: sends bank alerts to nett. One-time codes never leave this phone, and it only sends texts that look like a bank alert; nett keeps only real alerts.`,
     ),
     // 1. The text: a Message's Content, or the input itself as text (a test run, a shared text).
     action('conditional', {
@@ -245,13 +271,22 @@ function actions(inputs: ShortcutInputs): Dict[] {
     ...ifValue(ID.ifSender, shortcutInput('Sender'), HAS_ANY_VALUE, [
       setVariable('sender', shortcutInput('Sender')),
     ]),
-    // 3. One-time codes stop here.
-    matchText(ID.otpMatch, SHORTCUT_OTP_PATTERN),
-    ...ifValue(ID.ifOtp, actionOutput(ID.otpMatch, 'Matches'), HAS_ANY_VALUE, [action('exit')]),
-    // 4. Anything that is not a bank alert stops here.
-    matchText(ID.alertMatch, SHORTCUT_ALERT_PATTERN),
+    // 3. What is checked: no invisible characters (visible), and no do-not-share footers (checked).
+    replaceText(ID.visible, namedVariable('text'), SHORTCUT_PATTERNS.invisible, ''),
+    replaceText(ID.checked, VISIBLE, SHORTCUT_PATTERNS.footer, ' '),
+    // 4. One-time codes stop here: any mention, unless it is a money alert whose only mention was
+    //    its footer (the server's isOtp, step for step).
+    matchText(ID.otpMatch, SHORTCUT_PATTERNS.otp, VISIBLE),
+    ...ifValue(ID.ifOtp, actionOutput(ID.otpMatch, 'Matches'), HAS_ANY_VALUE, [
+      matchText(ID.moneyMatch, SHORTCUT_PATTERNS.moneyAlert, VISIBLE),
+      ...ifValue(ID.ifNotMoney, actionOutput(ID.moneyMatch, 'Matches'), HAS_NO_VALUE, [action('exit')]),
+      matchText(ID.codeLeftMatch, SHORTCUT_PATTERNS.codeLeft, actionOutput(ID.checked, 'Updated Text')),
+      ...ifValue(ID.ifCodeLeft, actionOutput(ID.codeLeftMatch, 'Matches'), HAS_ANY_VALUE, [action('exit')]),
+    ]),
+    // 5. Anything that is not a bank alert stops here.
+    matchText(ID.alertMatch, SHORTCUT_PATTERNS.alert, VISIBLE),
     ...ifValue(ID.ifNotAlert, actionOutput(ID.alertMatch, 'Matches'), HAS_NO_VALUE, [action('exit')]),
-    // 5-7. Send it.
+    // 6-8. Send it (the text as it arrived: the server cleans it itself).
     action('format.date', {
       UUID: ID.date,
       WFDateFormatStyle: 'ISO 8601',
@@ -274,7 +309,7 @@ function actions(inputs: ShortcutInputs): Dict[] {
         ['received_at', tokenString(actionOutput(ID.date, 'Formatted Date'))],
       ]),
     }),
-    // 8. No result, no notification.
+    // 9. No result, no notification.
     action('nothing'),
   ];
 }

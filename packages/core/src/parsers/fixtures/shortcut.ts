@@ -76,6 +76,31 @@ export const ONE_TIME_CODE_TEXTS = [
   'O.T.P 000000 for login',
   'OTP000000 is valid for 5 minutes',
   'Verification code 000000',
+  // Found by the independent review: an alert-like OTP leaves the phone unless every OTP mention stops it.
+  '000000 is the OTP for LKR 5,000.00 txn from your card ending 1234',
+  'OTP for your purchase of LKR 5,000.00 at SAMPLE STORE with card ending 1234 : 000000',
+  'Your O\u200BTP for LKR 5,000.00 from your card ending 1234 is 000000',
+  'Your O\u00ADT\u00ADP for LKR 5,000.00 from your card ending 1234 is 000000',
+  '\uFEFFOTP 000000 for LKR 5,000.00 txn from your card ending 1234',
+  '\uFF2F\uFF34\uFF30 000000 for LKR 5,000.00 txn from your card ending 1234',
+  'Enter 000000 to approve the payment of LKR 5,000.00 at SAMPLE STORE.',
+  'Use 000000 to confirm your new payee.',
+  'Your\nOTP\nis 000000',
+  'Use O T P 000000',
+  'Your ONE-TIME-PASSCODE is 000000',
+  'Your Sampath Vishwa login code is 000000\nGet protected -Do not Share OTP',
+  'LKR 4,000.00 debited from AC **0001. Your OTP is 000000. Do not share OTP',
+  'LKR 4,000.00 debited from AC **0001 verification code 000000\nGet protected -Do not Share OTP',
+  'Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 850.00 on 17/11/26 02:34 PM has been authorised on your debit card ending #1234. Never share your OTP with anyone.',
+] as const;
+
+/**
+ * One-time codes only the server catches: the phone has no NFKC, so code words in full-width or
+ * other compatibility forms pass its OTP step (the full-width OTP letters themselves are covered).
+ * The server's isOtp drops them before anything is stored.
+ */
+export const PHONE_GAP_TEXTS = [
+  'Dear Cardholder, Purchase at SAMPLE STORE COLOMBO 05 LK for LKR 5,000.00 on 01/12/26 10:00 AM has been authorised on your debit card ending #1234. Your \uFF4C\uFF4F\uFF47\uFF49\uFF4E \uFF43\uFF4F\uFF44\uFF45: 000000',
 ] as const;
 
 /** What a phone also receives: none of it may leave the phone. Synthetic. */

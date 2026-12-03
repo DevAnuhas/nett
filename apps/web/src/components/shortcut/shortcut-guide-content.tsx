@@ -1,5 +1,9 @@
 import { PARSERS } from '@nett/core/parsers/index.ts';
-import { SHORTCUT_ALERT_PATTERN, SHORTCUT_OTP_PATTERN } from '@nett/core/parsers/shortcut.ts';
+import {
+  SHORTCUT_ALERT_PATTERN,
+  SHORTCUT_CODE_LEFT_PATTERN,
+  SHORTCUT_MANUAL_CLEANUP_PATTERN,
+} from '@nett/core/parsers/shortcut.ts';
 import { ErrorState } from '@/components/nett/error-state';
 import { loadDevices, loadProfile } from '@/lib/data/settings';
 import { getViewer } from '@/lib/data/viewer';
@@ -33,7 +37,8 @@ export async function ShortcutGuideContent({ searchParams }: ShortcutGuideConten
       demo={demo}
       banks={BANKS}
       alertPattern={SHORTCUT_ALERT_PATTERN}
-      otpPattern={SHORTCUT_OTP_PATTERN}
+      cleanupPattern={SHORTCUT_MANUAL_CLEANUP_PATTERN}
+      codePattern={SHORTCUT_CODE_LEFT_PATTERN}
       ingestUrl={ingestUrl()}
     />
   );
