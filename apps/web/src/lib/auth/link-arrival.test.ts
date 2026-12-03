@@ -5,12 +5,8 @@ const TOKENS =
   '#access_token=eyJhbGciOi.payload.sig&expires_at=1796000000&expires_in=3600&refresh_token=r3fr3sh&token_type=bearer&type=magiclink';
 
 describe('linkArrival (what the email link brought to /auth/continue)', () => {
-  it('takes the two tokens from the fragment, as Supabase sends them for an email link', () => {
-    expect(linkArrival(TOKENS)).toStrictEqual({
-      kind: 'tokens',
-      accessToken: 'eyJhbGciOi.payload.sig',
-      refreshToken: 'r3fr3sh',
-    });
+  it('keeps only the access token from a fragment that carries a whole session', () => {
+    expect(linkArrival(TOKENS)).toStrictEqual({ kind: 'tokens', accessToken: 'eyJhbGciOi.payload.sig' });
   });
 
   it.each([

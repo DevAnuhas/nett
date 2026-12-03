@@ -1,50 +1,61 @@
 /**
- * POST /auth/continue/session (D-046 as amended): the landing page posts the email link's two
- * tokens; the handler checks the request came from this site, has Supabase Auth verify them, and
- * sets the session cookies. Supabase is a fake here that writes cookies the way @supabase/ssr does
- * (through the jar); the e2e journey runs the real thing.
+ * POST /auth/continue/session (D-046 as amended): the landing page posts the email link's access
+ * token; the handler checks the request came from this site, has Supabase Auth verify the token,
+ * ends the link's session and signs the browser in with a fresh one, so the tokens the link left
+ * in a URL, the browser's history or a scanner's log are dead after the tap. Supabase is a fake
+ * here that writes cookies the way @supabase/ssr does (through the jar); J14 runs the real thing.
  */
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { continueWithLink } from './continue-session.ts';
-import type { LinkSessionAuth, SessionCookieJar } from './continue-session.ts';
+import type { LinkSignIn, LinkUser } from './continue-session.ts';
 import { PASSKEY_OFFER_COOKIE } from './passkey-offer.ts';
 
 const SITE = 'https://nett.example';
 
-/** An access token as Supabase issues it (only the session id is read, unverified). */
+/** An access token as Supabase issues it (only the session id is read here, unverified). */
 function accessToken(sessionId: string): string {
   const payload = btoa(JSON.stringify({ session_id: sessionId })).replaceAll('=', '');
   return `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`;
 }
 
-interface Calls {
-  tokens: { accessToken: string; refreshToken: string }[];
+const LINK = accessToken('link-session');
+const FRESH = accessToken('fresh-session');
+const USER: LinkUser = { id: '7d0f3c2e-5b1a-4c8e-9f20-3a6b8c1d2e4f', email: 'someone@example.com' };
+
+type Step = 'userOf' | 'revoke' | 'startSession';
+
+interface FakeOptions {
+  /** The one access token Auth accepts. */
+  good?: string;
+  revokes?: boolean;
+  starts?: boolean;
+  /** A step that throws (as supabase-js does on a token whose parts are not JSON). */
+  throwsAt?: Step;
 }
 
-/** Accepts exactly `good` (writing the session cookie through the jar), refuses anything else. */
-function fakeAuth(good: string, calls: Calls): (jar: SessionCookieJar) => LinkSessionAuth {
-  return (jar) => ({
-    setSession: async (tokens) => {
-      calls.tokens.push(tokens);
-      if (tokens.accessToken !== good) return null;
-      jar.setAll([
-        { name: 'sb-test-auth-token', value: 'base64-session', options: { path: '/', httpOnly: true } },
-      ]);
-      return tokens.accessToken;
-    },
-  });
-}
-
-/**
- * Throws the way supabase-js does on a JWT whose parts are not JSON (rather than returning an
- * error), after half-writing a cookie. The message quotes the decoded text, so it must go nowhere.
- */
-function throwingAuth(jar: SessionCookieJar): LinkSessionAuth {
-  return {
-    setSession: async () => {
-      jar.setAll([{ name: 'sb-test-auth-token', value: 'half-written', options: { path: '/' } }]);
+/** Supabase Auth, recording each step in order. Starting a session writes its cookie first. */
+function fakeSignIn(steps: Step[], options: FakeOptions = {}): LinkSignIn {
+  const { good = LINK, revokes = true, starts = true, throwsAt } = options;
+  const step = (name: Step): void => {
+    steps.push(name);
+    if (throwsAt === name) {
       throw new SyntaxError('JSON Parse error: Unexpected identifier "decoded-token-text"');
+    }
+  };
+  return {
+    userOf: async (token) => {
+      step('userOf');
+      return token === good ? USER : null;
+    },
+    revoke: async () => {
+      step('revoke');
+      return revokes;
+    },
+    startSession: async (_user, jar) => {
+      step('startSession');
+      jar.setAll([{ name: 'sb-test-auth-token', value: 'fresh-session', options: { path: '/' } }]);
+      return starts ? FRESH : null;
     },
   };
 }
@@ -71,32 +82,38 @@ function post(fields: Record<string, string>, headers: Record<string, string>): 
   });
 }
 
-async function run(request: NextRequest, good = accessToken('s-1')) {
-  const calls: Calls = { tokens: [] };
-  const response = await continueWithLink(request, fakeAuth(good, calls));
+async function run(request: NextRequest, options: FakeOptions = {}) {
+  const steps: Step[] = [];
+  const response = await continueWithLink(request, fakeSignIn(steps, options));
   return {
     status: response.status,
     location: response.headers.get('location'),
     cookies: response.cookies.getAll().map((c) => c.name),
-    verified: calls.tokens.length,
+    steps,
   };
 }
 
-const SIGNED_OUT = { location: `${SITE}/sign-in?error=link-spent`, cookies: [], verified: 0 };
+const SPENT = { status: 303, location: `${SITE}/sign-in?error=link-spent`, cookies: [] };
 
 describe('continueWithLink', () => {
-  it('sets the session and the passkey offer on a valid link, then continues to next', async () => {
-    const token = accessToken('s-1');
-    const result = await run(
-      post({ access_token: token, refresh_token: 'r', next: '/timeline?t=1' }, FROM_SITE),
-      token,
-    );
+  it('verifies the link, ends its session, then signs in with a fresh one and continues to next', async () => {
+    const result = await run(post({ access_token: LINK, next: '/timeline?t=1' }, FROM_SITE));
     expect(result).toStrictEqual({
       status: 303,
       location: `${SITE}/timeline?t=1`,
       cookies: ['sb-test-auth-token', PASSKEY_OFFER_COOKIE],
-      verified: 1,
+      steps: ['userOf', 'revoke', 'startSession'],
     });
+  });
+
+  it('offers a passkey to the fresh session, never to the link one', async () => {
+    const response = await continueWithLink(post({ access_token: LINK }, FROM_SITE), fakeSignIn([]));
+    expect(response.cookies.get(PASSKEY_OFFER_COOKIE)?.value).toBe('fresh-session');
+  });
+
+  it('ignores a posted refresh token (pages opened before the change still post one)', async () => {
+    const result = await run(post({ access_token: LINK, refresh_token: 'r' }, FROM_SITE));
+    expect([result.status, result.location, result.steps.length]).toStrictEqual([303, `${SITE}/`, 3]);
   });
 
   it.each([
@@ -104,42 +121,49 @@ describe('continueWithLink', () => {
     ['no origin at all', {}],
     ['an origin that is not a URL', { origin: 'null' }],
   ])('refuses a post from %s without asking Supabase', async (_label, headers) => {
-    const result = await run(post({ access_token: accessToken('s-1'), refresh_token: 'r' }, headers));
-    expect(result).toStrictEqual({ status: 403, location: null, cookies: [], verified: 0 });
+    const result = await run(post({ access_token: LINK }, headers));
+    expect(result).toStrictEqual({ status: 403, location: null, cookies: [], steps: [] });
   });
 
   it.each([
-    ['no tokens', {}],
-    ['only the access token', { access_token: accessToken('s-1') }],
-    ['only the refresh token', { refresh_token: 'r' }],
-    ['a token too long to be real', { access_token: 'a'.repeat(9000), refresh_token: 'r' }],
+    ['no token', {}],
+    ['only a refresh token', { refresh_token: 'r' }],
+    ['a token too long to be real', { access_token: 'a'.repeat(9000) }],
   ])('sends %s to sign-in as a spent link, without asking Supabase', async (_label, fields) => {
-    const result = await run(post(fields, FROM_SITE));
-    expect(result).toStrictEqual({ status: 303, ...SIGNED_OUT });
+    await expect(run(post(fields, FROM_SITE))).resolves.toStrictEqual({ ...SPENT, steps: [] });
   });
 
-  it('sends tokens Supabase refuses to sign-in as a spent link, setting no cookie', async () => {
-    const result = await run(post({ access_token: accessToken('forged'), refresh_token: 'r' }, FROM_SITE));
-    expect(result).toStrictEqual({ status: 303, ...SIGNED_OUT, verified: 1 });
+  it('sends a token Auth refuses to sign-in as spent, revoking and minting nothing', async () => {
+    const result = await run(post({ access_token: accessToken('forged') }, FROM_SITE));
+    expect(result).toStrictEqual({ ...SPENT, steps: ['userOf'] });
   });
 
-  it('sends tokens Supabase throws on to sign-in as a spent link, never a server error', async () => {
-    const response = await continueWithLink(
-      post({ access_token: accessToken('s-1'), refresh_token: 'r' }, FROM_SITE),
-      throwingAuth,
-    );
-    expect({
-      status: response.status,
-      location: response.headers.get('location'),
-      cookies: response.cookies.getAll().map((c) => c.name),
-    }).toStrictEqual({ status: 303, location: SIGNED_OUT.location, cookies: [] });
+  it('signs nobody in when the link session cannot be ended: it would stay usable', async () => {
+    const result = await run(post({ access_token: LINK }, FROM_SITE), { revokes: false });
+    expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke'] });
   });
+
+  it('sends a fresh session that could not start to sign-in, dropping its half-written cookie', async () => {
+    const result = await run(post({ access_token: LINK }, FROM_SITE), { starts: false });
+    expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke', 'startSession'] });
+  });
+
+  it.each(['userOf', 'revoke', 'startSession'] as const)(
+    'refuses, never rethrows, when %s throws (its message may quote token text)',
+    async (throwsAt) => {
+      const result = await run(post({ access_token: LINK }, FROM_SITE), { throwsAt });
+      expect([result.status, result.location, result.cookies]).toStrictEqual([
+        SPENT.status,
+        SPENT.location,
+        SPENT.cookies,
+      ]);
+    },
+  );
 
   it.each(['//evil.example', 'https://evil.example/', String.raw`/\evil.example`, '/auth/continue'])(
     'never continues to an unsafe next (%s): home instead',
     async (next) => {
-      const token = accessToken('s-1');
-      const result = await run(post({ access_token: token, refresh_token: 'r', next }, FROM_SITE), token);
+      const result = await run(post({ access_token: LINK, next }, FROM_SITE));
       expect([result.status, result.location]).toStrictEqual([303, `${SITE}/`]);
     },
   );
@@ -150,54 +174,39 @@ describe('continueWithLink', () => {
   });
 
   it('refuses a body over the size cap before reading any of it as a form', async () => {
-    const token = accessToken('s-1');
-    const result = await run(
-      post({ access_token: token, refresh_token: 'r', padding: 'x'.repeat(20_000) }, FROM_SITE),
-      token,
-    );
-    expect(result).toStrictEqual({ status: 303, ...SIGNED_OUT });
+    const result = await run(post({ access_token: LINK, padding: 'x'.repeat(20_000) }, FROM_SITE));
+    expect(result).toStrictEqual({ ...SPENT, steps: [] });
   });
 
   it('refuses a streamed body (no length given) once it passes the cap', async () => {
-    const token = accessToken('s-1');
-    const chunk = new TextEncoder().encode(
-      `access_token=${token}&refresh_token=r&padding=${'x'.repeat(8000)}`,
-    );
-    const body = repeatedStream(chunk, 3);
+    const chunk = new TextEncoder().encode(`access_token=${LINK}&padding=${'x'.repeat(8000)}`);
     const request = new NextRequest(`${SITE}/auth/continue/session`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', origin: SITE },
-      body,
+      body: repeatedStream(chunk, 3),
       duplex: 'half',
     });
     expect(request.headers.get('content-length')).toBeNull();
-    await expect(run(request, token)).resolves.toStrictEqual({ status: 303, ...SIGNED_OUT });
+    await expect(run(request)).resolves.toStrictEqual({ ...SPENT, steps: [] });
   });
 
   it('refuses a body that is not a plain form post', async () => {
-    const token = accessToken('s-1');
     const form = new FormData();
-    form.set('access_token', token);
-    form.set('refresh_token', 'r');
+    form.set('access_token', LINK);
     const request = new NextRequest(`${SITE}/auth/continue/session`, {
       method: 'POST',
       headers: { origin: SITE },
       body: form,
     });
-    await expect(run(request, token)).resolves.toStrictEqual({ status: 303, ...SIGNED_OUT });
+    await expect(run(request)).resolves.toStrictEqual({ ...SPENT, steps: [] });
   });
 
   it('answers no-store whether it signs in, refuses the origin or finds the link spent', async () => {
-    const token = accessToken('s-1');
-    const auth = fakeAuth(token, { tokens: [] });
     const answers = await Promise.all([
-      continueWithLink(post({ access_token: token, refresh_token: 'r' }, FROM_SITE), auth),
-      continueWithLink(
-        post({ access_token: token, refresh_token: 'r' }, { origin: 'https://evil.example' }),
-        auth,
-      ),
-      continueWithLink(post({}, FROM_SITE), auth),
-      continueWithLink(post({ access_token: accessToken('forged'), refresh_token: 'r' }, FROM_SITE), auth),
+      continueWithLink(post({ access_token: LINK }, FROM_SITE), fakeSignIn([])),
+      continueWithLink(post({ access_token: LINK }, { origin: 'https://evil.example' }), fakeSignIn([])),
+      continueWithLink(post({}, FROM_SITE), fakeSignIn([])),
+      continueWithLink(post({ access_token: accessToken('forged') }, FROM_SITE), fakeSignIn([])),
     ]);
     expect(answers.map((r) => [r.status, r.headers.get('cache-control')])).toStrictEqual([
       [303, 'no-store'],
@@ -208,7 +217,6 @@ describe('continueWithLink', () => {
   });
 
   it('accepts the forwarded host a proxy reports as the site', async () => {
-    const token = accessToken('s-1');
     const request = new NextRequest('http://internal:3000/auth/continue/session', {
       method: 'POST',
       headers: {
@@ -217,9 +225,9 @@ describe('continueWithLink', () => {
         'x-forwarded-host': 'nett.example',
         'x-forwarded-proto': 'https',
       },
-      body: new URLSearchParams({ access_token: token, refresh_token: 'r' }),
+      body: new URLSearchParams({ access_token: LINK }),
     });
-    const result = await run(request, token);
+    const result = await run(request);
     expect([result.status, result.location]).toStrictEqual([303, `${SITE}/`]);
   });
 });

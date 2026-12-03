@@ -15,8 +15,8 @@ export type LinkFailure =
   | 'spent';
 
 export type LinkArrival =
-  | { kind: 'tokens'; accessToken: string; refreshToken: string }
-  | { kind: 'failed'; reason: LinkFailure };
+  /** Only the access token is kept: the refresh token never leaves the fragment (it is not needed). */
+  { kind: 'tokens'; accessToken: string } | { kind: 'failed'; reason: LinkFailure };
 
 /** Longer than any real access or refresh token: refused rather than posted. */
 export const MAX_TOKEN_LENGTH = 8192;
@@ -37,7 +37,7 @@ export function linkArrival(hash: string): LinkArrival {
   const fragment = params(hash);
   const accessToken = fragment.get('access_token');
   const refreshToken = fragment.get('refresh_token');
-  if (usable(accessToken) && usable(refreshToken)) return { kind: 'tokens', accessToken, refreshToken };
+  if (usable(accessToken) && usable(refreshToken)) return { kind: 'tokens', accessToken };
   return { kind: 'failed', reason: 'spent' };
 }
 

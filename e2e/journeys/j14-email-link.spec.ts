@@ -13,7 +13,7 @@
  * template (a link to nett's own page that posts) can prevent that. The second test pins what the
  * person sees then: what happened and what to do, never "ask for a new link" first.
  */
-import { emailActionLink } from '../support/admin.ts';
+import { emailActionLink, linkSessionUsable, linkTokensIn } from '../support/admin.ts';
 import { e2eEnv } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
 
@@ -31,6 +31,21 @@ test('J14 an email link signs in from a browser that never asked for it', async 
   await go.click();
   await page.waitForURL((url) => url.pathname === '/');
   await expect(page.getByRole('link', { name: 'Home' }).first()).toBeVisible();
+});
+
+test('J14 the session in the link dies at the tap: history or a scanner log cannot reuse it', async ({
+  page,
+  makeUser,
+}) => {
+  const user = await makeUser('j14-swap');
+  const landing = await page.goto(await emailActionLink(user, continueTo('/')));
+  // What /verify put in the Location header, as browser history and scanner logs keep it.
+  const verify = await landing?.request().redirectedFrom()?.response();
+  const tokens = linkTokensIn(verify?.headers().location);
+  await page.getByRole('button', { name: /^Continue/u }).click();
+  await page.waitForURL((url) => url.pathname === '/');
+  await expect(page.getByRole('link', { name: 'Home' }).first()).toBeVisible();
+  await expect(linkSessionUsable(tokens)).resolves.toStrictEqual({ user: false, refresh: false });
 });
 
 test('J14 a link a scanner opened first says what happened and what to do', async ({
