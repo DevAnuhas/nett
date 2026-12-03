@@ -15,14 +15,38 @@ export interface LocalEmailConfig {
 }
 
 /** Exactly the keys the email push may write (nothing else is ever sent). */
-export const EMAIL_KEYS = [
-  'mailer_otp_length',
-  'mailer_otp_exp',
+/** The code settings: allowed on every plan and mailer. */
+export const OTP_KEYS = ['mailer_otp_length', 'mailer_otp_exp'] as const;
+/**
+ * Subjects and templates. Supabase refuses to change these on free-tier projects that use the
+ * built-in mailer ("Email template modification is not available…"), so they are pushed only with
+ * --templates and only once custom SMTP is configured (D-046).
+ */
+export const TEMPLATE_KEYS = [
   'mailer_subjects_magic_link',
   'mailer_subjects_confirmation',
   'mailer_templates_magic_link_content',
   'mailer_templates_confirmation_content',
 ] as const;
+export const EMAIL_KEYS = [...OTP_KEYS, ...TEMPLATE_KEYS] as const;
+
+/**
+ * The email keys one push may send: the code settings always; the templates only when asked for
+ * and custom SMTP is configured (already live, or set in the same push). An error otherwise.
+ */
+export function emailKeysToPush(opts: {
+  templates: boolean;
+  smtpConfigured: boolean;
+}): { keys: readonly string[] } | { error: string } {
+  if (!opts.templates) return { keys: OTP_KEYS };
+  if (!opts.smtpConfigured) {
+    return {
+      error:
+        'refusing --templates: custom SMTP is not configured. Supabase does not allow template changes with the built-in mailer on the free tier (D-046); set up SMTP first (docs/email.md).',
+    };
+  }
+  return { keys: EMAIL_KEYS };
+}
 
 /** The keys `--smtp` adds. `smtp_pass` is a secret: never printed. */
 export const SMTP_KEYS = [
