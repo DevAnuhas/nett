@@ -16,11 +16,11 @@ function noop(): void {
   // The design page only shows the toast; there is nothing to undo.
 }
 
-/** Shows the toast on load so screenshots capture it, and again on demand. */
-export function ToastDemo() {
+/** Shows the toast on load (unless `onLoad` is false) so screenshots capture it, and on demand. */
+export function ToastDemo({ onLoad }: { onLoad: boolean }) {
   useEffect(() => {
-    showRuleToast();
-  }, []);
+    if (onLoad) showRuleToast();
+  }, [onLoad]);
   const handleShow = useCallback(() => {
     showRuleToast();
   }, []);
