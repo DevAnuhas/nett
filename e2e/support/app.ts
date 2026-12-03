@@ -169,3 +169,27 @@ export async function searchTimeline(page: Page, term: string): Promise<Locator>
   await gotoApp(page, `/timeline?q=${encodeURIComponent(term)}`);
   return page.getByRole('main').getByRole('listitem');
 }
+
+/**
+ * Makes the page's clipboard refuse writes, as iOS Safari may, so "Add the nett Shortcut" shows
+ * its token to copy by hand (and opens no file). Works the same in Chromium and WebKit.
+ */
+export async function refuseClipboardWrites(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    // The guide copies with clipboard.write (a ClipboardItem); a refusal shows the token instead.
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        write: async (): Promise<never> => {
+          throw new DOMException('Write permission denied', 'NotAllowedError');
+        },
+      },
+    });
+  });
+}
+
+/** The active devices listed in Settings → Devices, one list item each. */
+export async function settingsDevices(page: Page): Promise<Locator> {
+  await gotoApp(page, '/settings');
+  return page.getByRole('region', { name: 'Devices', exact: true }).getByRole('listitem');
+}

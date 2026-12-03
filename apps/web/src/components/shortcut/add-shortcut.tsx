@@ -1,10 +1,10 @@
 'use client';
 import { Check, Plus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
 import { CopyField } from '@/components/settings/copy-field';
 import { Button } from '@/components/ui/button';
-import { createDeviceAction } from '@/lib/actions/settings';
+import { createDeviceAction, reissueDeviceTokenAction } from '@/lib/actions/settings';
 import { copyWhenReady, nextDeviceName, tokenOf } from '@/lib/shortcut/connect';
 import { SHORTCUT_FILE_PATH } from '@/lib/shortcut/file';
 import type { UiError } from '@/lib/ui-error';
@@ -17,15 +17,23 @@ type Phase =
   | { kind: 'failed'; error: UiError };
 
 interface AddShortcutProps {
-  /** Names already used, so the new token gets a fresh one ("iPhone", "iPhone 2", …). */
+  /**
+   * The device this setup already made, which no shortcut has used yet: the button re-issues its
+   * token instead of making a second device (D-054). Null: the button makes a new device.
+   */
+  device: { id: string; name: string } | null;
+  /** Names already used, so a new device gets a fresh one ("iPhone", "iPhone 2", …). */
   takenNames: readonly string[];
   onCreated: (created: CreatedSecret<DeviceView>) => void;
   /** Makes the device and its token: the server action, or a stand-in in tests. */
   createDevice?: typeof createDeviceAction;
+  /** Gives `device` a new token: the server action, or a stand-in in tests. */
+  reissueToken?: typeof reissueDeviceTokenAction;
 }
 
 /**
- * Step 1: one tap creates this iPhone's token, copies it, and opens the signed shortcut. Shortcuts
+ * Step 1: one tap makes this iPhone's token (a new device's, or a new one for the device this setup
+ * already made), copies it, and opens the signed shortcut. Shortcuts
  * then asks for the token once ("Paste your nett device token"). When the clipboard refuses, the
  * token is shown to copy by hand, and the shortcut opens from a link instead.
  *
@@ -33,13 +41,20 @@ interface AddShortcutProps {
  * is, so focus is put on what comes next: the copy-by-hand instruction, the link to the shortcut,
  * or the button again after a refusal. Keyboard and screen-reader users stay in place.
  */
-export function AddShortcut({ takenNames, onCreated, createDevice = createDeviceAction }: AddShortcutProps) {
+export function AddShortcut({
+  device,
+  takenNames,
+  onCreated,
+  createDevice = createDeviceAction,
+  reissueToken = reissueDeviceTokenAction,
+}: AddShortcutProps) {
   const hydrated = useHydrated();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [pending, startTransition] = useTransition();
   const addButton = useRef<HTMLButtonElement>(null);
   const openLink = useRef<HTMLAnchorElement>(null);
   const fallbackTitle = useRef<HTMLParagraphElement>(null);
+  const newName = useMemo(() => nextDeviceName(takenNames), [takenNames]);
 
   useEffect(() => {
     const next = {
@@ -52,7 +67,7 @@ export function AddShortcut({ takenNames, onCreated, createDevice = createDevice
   }, [phase]);
 
   const handleAdd = useCallback(() => {
-    const creating = createDevice(nextDeviceName(takenNames));
+    const creating = device === null ? createDevice(newName) : reissueToken(device.id);
     const token = tokenOf(creating);
     // Inside the tap, before anything is awaited: iOS Safari drops a later clipboard write.
     const copying = copyWhenReady(token, {
@@ -73,13 +88,23 @@ export function AddShortcut({ takenNames, onCreated, createDevice = createDevice
         setPhase({ kind: 'copy-failed', token: result.data.token });
       }
     });
-  }, [takenNames, onCreated, createDevice]);
+  }, [device, newName, onCreated, createDevice, reissueToken]);
 
   return (
     <>
       <p className="text-muted-foreground">
-        Adds the nett shortcut to this iPhone and copies a new token for it. When Shortcuts asks for the
-        token, paste it.
+        {device === null ? (
+          <>
+            Adds the nett shortcut to this iPhone and copies a token for it. nett lists it under Devices as “
+            {newName}”.
+          </>
+        ) : (
+          <>
+            Adds the nett shortcut for <strong className="text-foreground">{device.name}</strong> and copies a
+            new token for it, replacing the one shown when you added it.
+          </>
+        )}{' '}
+        When Shortcuts asks for the token, paste it.
       </p>
       {phase.kind === 'copy-failed' || phase.kind === 'copied' ? null : (
         <Button

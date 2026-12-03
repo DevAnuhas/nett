@@ -12,12 +12,14 @@ import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
 import type { ActionResult } from '@/lib/data/result';
 import { uiError } from '@/lib/ui-error';
 import { AddShortcut } from './add-shortcut';
+import type { GuideDevice } from '@/lib/shortcut/devices';
 import { SHORTCUT_FILE_PATH } from '@/lib/shortcut/file';
 
 type Created = ActionResult<CreatedSecret<DeviceView>>;
 
 const TOKEN = 'nett_dev_SYNTHETICtokenForAddShortcutTest';
 const NO_NAMES: readonly string[] = [];
+const TYPED: GuideDevice = { id: '0b3f1c2e-0010-4000-8000-0000000000a2', name: 'iPhone 14 Pro', used: false };
 
 function created(): Created {
   return {
@@ -61,11 +63,26 @@ function stayOnPage(): void {
   // Nothing to do: the test only checks what was asked for.
 }
 
-function renderAdd(result: Created) {
+function renderAdd(result: Created, device: GuideDevice | null = null) {
   const createDevice = vi.fn<(name: unknown) => Promise<Created>>(async () => result);
+  const reissueToken = vi.fn<(id: unknown) => Promise<Created>>(async () => result);
   const onCreated = vi.fn<(secret: CreatedSecret<DeviceView>) => void>();
-  render(<AddShortcut takenNames={NO_NAMES} onCreated={onCreated} createDevice={createDevice} />);
-  return { createDevice, button: screen.getByRole('button', { name: 'Add the nett Shortcut' }) };
+  const { container } = render(
+    <AddShortcut
+      device={device}
+      takenNames={NO_NAMES}
+      onCreated={onCreated}
+      createDevice={createDevice}
+      reissueToken={reissueToken}
+    />,
+  );
+  return {
+    createDevice,
+    reissueToken,
+    onCreated,
+    text: (container.textContent ?? '').replaceAll(/\s+/gu, ' '),
+    button: screen.getByRole('button', { name: 'Add the nett Shortcut' }),
+  };
 }
 
 describe('<AddShortcut>', () => {
@@ -92,6 +109,26 @@ describe('<AddShortcut>', () => {
     await screen.findByText('Token copied');
     expect(assign).toHaveBeenCalledWith(SHORTCUT_FILE_PATH);
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Open the shortcut' }));
+  });
+
+  // One device per setup (D-054): the device Settings just made gets the shortcut's token.
+  it('sets up the device its setup made: re-issues that device’s token and makes no new device', async () => {
+    clipboard(false);
+    vi.spyOn(globalThis.location, 'assign').mockImplementation(stayOnPage);
+    const { createDevice, reissueToken, onCreated, text, button } = renderAdd(created(), TYPED);
+    expect(text).toContain('Adds the nett shortcut for iPhone 14 Pro and copies a new token for it');
+    await userEvent.click(button);
+    await screen.findByText('Token copied');
+    expect([
+      reissueToken.mock.calls,
+      createDevice.mock.calls.length,
+      onCreated.mock.calls.length,
+    ]).toStrictEqual([[[TYPED.id]], 0, 1]);
+  });
+
+  it('names the new device when there is none to set up', () => {
+    const { text } = renderAdd(created());
+    expect(text).toContain('nett lists it under Devices as “iPhone”');
   });
 
   it('when the token cannot be made, says why and puts focus back on the button', async () => {

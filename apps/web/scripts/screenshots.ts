@@ -145,6 +145,13 @@ async function answerFirstQuestion(page: Page): Promise<void> {
   await page.locator('[data-sonner-toast]').first().waitFor();
 }
 
+async function scrollToDevices(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelector('#devices')?.scrollIntoView({ block: 'start' });
+  });
+  await settle(page);
+}
+
 async function scrollToActivity(page: Page): Promise<void> {
   await page.locator('#notifications').scrollIntoViewIfNeeded();
   await page.evaluate(() => {
@@ -259,6 +266,18 @@ const CHECKPOINTS: Record<string, Screen[]> = {
     { name: 'connect-heard', path: '/settings/shortcut', prepare: hearTestSms, variants: PHONE },
     { name: 'connect-manual', path: '/settings/shortcut', prepare: openManualSetup, variants: PHONE },
     { name: 'onboarding-connect', path: '/onboarding?step=shortcut', variants: PHONE },
+  ],
+  // Devices fix (D-054): Settings → Devices says which device the shortcut uses; the guide's step 1
+  // names the device it sets up or makes.
+  'devices-one-per-setup': [
+    {
+      name: 'settings-devices',
+      path: '/settings',
+      prepare: scrollToDevices,
+      viewportOnly: true,
+      variants: PHONE,
+    },
+    { name: 'connect-step-1', path: '/settings/shortcut', viewportOnly: true, variants: PHONE },
   ],
   'design-review': [
     { name: 'home', path: '/', variants: ['390-light', '1440-dark'] },

@@ -435,3 +435,16 @@ The rate and start date are only inside `HoldingView.detail`. Parsing them out o
 - **Counting:** Home's card shows the top group. A group counts once in Home's title and the nav badges, because it is one answer.
 
 **Cost to the journeys:** group cards are `[article]`s (contracts §C), so "the first article" is no longer the singles' front card. The `questionOnTop` helper (J3) must look inside the `One at a time` region.
+
+## D-054 A setup makes exactly one device
+
+The owner typed "iPhone 14 Pro" in Settings → **Create device token**, followed **Set up the Shortcut**, and **Add the nett Shortcut** silently made a second device, "iPhone", whose token his shortcut then used. Two devices, and no way to tell which token the shortcut had.
+
+- **The guide sets up the setup's device.** "Add the nett Shortcut" sets up an existing device when no shortcut has used it yet: the one the link names (`?device=`), otherwise the newest active device never heard from (`guideDevices`). It re-issues that device's token (`reissueDeviceToken`) and copies it, and the step names the device. Only when every active device is in use does it make a new one ("iPhone", "iPhone 2", …), and the step says that name.
+- **Why re-issue.** A token is shown once and stored as a hash, so the guide cannot copy the one Settings showed. Re-issuing gives the same device a token to copy; the one Settings showed stops working.
+- **Why it is safe.** Only a device never heard from (`last_used_at is null`) is re-issued, so no phone that sends with it is cut off. It is one `update`, so a device heard from in between keeps its token (`conflict`); revoked, unknown and other people's devices are `not_found`.
+- **Not chosen.** Carrying the Settings token to the guide would hold a secret in the page or browser storage, and a reload loses it anyway. A name field in the guide would make the one tap two; the name typed in Settings is kept instead. The owner decides both (the guide's wording is listed for him).
+- **Which device the shortcut uses.** Settings → Devices says it from each device's own `last_used_at`, which the token lookup sets on every accepted request (test alerts included): "Used by your shortcut · last seen <local date, time>", or "Not used by your shortcut yet". Nothing is guessed. The date is the owner's local one (it used to be the UTC date).
+- **Tidying a setup that already made two.** `renameDevice` and `revokeDevice`: keep the device the shortcut uses, give it the typed name, revoke the other. A DB test runs exactly that merge.
+
+Cost: a token copied from Settings into a hand-built shortcut stops working if the guide sets up that same device before anything was sent with it. The guide's step says it replaces the token shown before.
