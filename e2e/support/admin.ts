@@ -77,3 +77,35 @@ export async function emailCode(user: E2eUser): Promise<string> {
   }
   return code;
 }
+
+/** The session an email link's /verify redirect carries in its URL fragment (D-046 as amended). */
+export interface LinkTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+/** The tokens in a /verify redirect's Location header (throws when it carried none). */
+export function linkTokensIn(location: string | undefined): LinkTokens {
+  const fragment = new URLSearchParams(new URL(location ?? 'about:blank').hash.slice(1));
+  const accessToken = fragment.get('access_token');
+  const refreshToken = fragment.get('refresh_token');
+  if (accessToken === null || refreshToken === null) throw new TypeError('/verify carried no session');
+  return { accessToken, refreshToken };
+}
+
+/**
+ * Whether anyone holding these tokens (from a URL, the browser's history or a scanner's log) can
+ * still use them: Auth still answers for the access token, or still exchanges the refresh token.
+ */
+export async function linkSessionUsable(tokens: LinkTokens): Promise<{ user: boolean; refresh: boolean }> {
+  const auth = `${e2eEnv.supabaseUrl}/auth/v1`;
+  const user = await fetch(`${auth}/user`, {
+    headers: { apikey: e2eEnv.secretKey, authorization: `Bearer ${tokens.accessToken}` },
+  });
+  const refresh = await fetch(`${auth}/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: { apikey: e2eEnv.secretKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ refresh_token: tokens.refreshToken }),
+  });
+  return { user: user.ok, refresh: refresh.ok };
+}

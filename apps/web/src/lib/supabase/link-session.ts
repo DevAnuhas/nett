@@ -1,21 +1,59 @@
-/** Supabase Auth for POST /auth/continue/session: verifies an email link's tokens, writes the session cookies. */
+/**
+ * Supabase Auth for POST /auth/continue/session (lib/auth/continue-session.ts): verifies an email
+ * link's access token, ends the link's session, and starts a fresh one the way demo sign-in does
+ * (an Admin one-time token for the same user, verified at once here, so its cookies are set on
+ * this origin and its tokens are never in a URL). Server only: the Admin call uses the secret key.
+ */
 import 'server-only';
 import { createServerClient } from '@supabase/ssr';
-import { publicEnv } from '@/env';
-import type { LinkSessionAuth, SessionCookieJar } from '@/lib/auth/continue-session';
+import { createClient } from '@supabase/supabase-js';
+import { publicEnv, serverEnv } from '@/env';
+import type { LinkSignIn } from '@/lib/auth/continue-session';
+import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 
-export function supabaseLinkSession(jar: SessionCookieJar): LinkSessionAuth {
+/** Auth calls made with a token in hand: no session is kept or stored, nothing is shared. */
+function statelessAuth() {
   const env = publicEnv();
-  const client = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
-    cookies: jar,
-  });
+  return createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  }).auth;
+}
+
+export function supabaseLinkSignIn(): LinkSignIn {
   return {
-    setSession: async ({ accessToken, refreshToken }) => {
-      const { data, error } = await client.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
+    userOf: async (accessToken) => {
+      const { data, error } = await statelessAuth().getUser(accessToken);
+      const email = data.user?.email;
+      if (error !== null || data.user === null || email === undefined || email === '') return null;
+      return { id: data.user.id, email };
+    },
+    revoke: async (accessToken) => {
+      // POST /logout?scope=local with the link's own token: that session and its refresh tokens go.
+      const { error } = await statelessAuth().admin.signOut(accessToken, 'local');
+      return error === null;
+    },
+    startSession: async (user, jar) => {
+      const env = serverEnv();
+      const admin = createAuthAdmin({
+        url: env.NEXT_PUBLIC_SUPABASE_URL,
+        secretKey: env.SUPABASE_SECRET_KEY,
       });
-      return error === null && data.session !== null ? data.session.access_token : null;
+      const minted = await admin.mintSignIn(user.email);
+      // 'signup' would mean GoTrue just made an account for the address: never the verified user.
+      if (minted.userId !== user.id || minted.verificationType !== 'magiclink') return null;
+      const client = createServerClient(
+        env.NEXT_PUBLIC_SUPABASE_URL,
+        env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+        {
+          cookies: jar,
+        },
+      );
+      const { data, error } = await client.auth.verifyOtp({
+        token_hash: minted.tokenHash,
+        type: 'magiclink',
+      });
+      if (error !== null || data.session === null || data.user?.id !== user.id) return null;
+      return data.session.access_token;
     },
   };
 }

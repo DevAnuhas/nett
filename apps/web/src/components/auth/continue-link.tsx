@@ -35,9 +35,10 @@ function nothingOnTheServer(): null {
 }
 
 /**
- * The email link's landing (D-046 as amended). The session tokens Supabase put in the URL
- * fragment are posted to this site when the person taps "Continue to nett". A link that brought no
- * tokens (spent or expired) goes to sign-in, which says what to do instead.
+ * The email link's landing (D-046 as amended). The access token Supabase put in the URL fragment is
+ * posted to this site when the person taps Continue; the server ends that session and signs the
+ * browser in with a fresh one. A link that brought no tokens (spent or expired) goes to sign-in,
+ * which says what to do instead.
  */
 export function ContinueLink() {
   const arrival = useSyncExternalStore(noSubscription, capture, nothingOnTheServer);
@@ -58,7 +59,6 @@ export function ContinueLink() {
   return (
     <form method="post" action="/auth/continue/session" className="flex flex-col gap-4">
       <input type="hidden" name="access_token" value={arrival.accessToken} />
-      <input type="hidden" name="refresh_token" value={arrival.refreshToken} />
       <input type="hidden" name="next" value={arrival.next} />
       <Button type="submit" size="lg">
         Continue to nett
