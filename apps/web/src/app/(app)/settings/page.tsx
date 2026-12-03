@@ -10,6 +10,7 @@ const FALLBACK = <SectionSkeleton label="Loading settings" rows={4} />;
 
 const JUMPS = [
   { id: 'profile', label: 'Profile' },
+  { id: 'accounts', label: 'Accounts' },
   { id: 'devices', label: 'Devices' },
   { id: 'agents', label: 'Agents' },
   { id: 'notifications', label: 'Notifications' },
@@ -24,8 +25,8 @@ export default function SettingsPage() {
       <header className="flex flex-col gap-2 lg:col-span-2">
         <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
         <p className="max-w-prose text-muted-foreground">
-          Who you are, which phones forward SMS, which agents can read your ledger, and everything that
-          touched it.
+          Who you are, the accounts nett follows, which phones forward SMS, which agents can read your ledger,
+          and everything that touched it.
         </p>
       </header>
       <nav aria-label="Settings sections" className="hidden lg:block">
