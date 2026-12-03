@@ -24,18 +24,26 @@ const TOKEN = 'a1'.repeat(32);
 describe('profilePatch', () => {
   it('takes the four settings the app edits, trimming the name', () => {
     expect(
-      profilePatch.parse({ displayName: '  Sam  ', pushThresholdMajor: 5000, digestHour: 21, cashCheckWeekday: 0 }),
+      profilePatch.parse({
+        displayName: '  Sam  ',
+        pushThresholdMajor: 5000,
+        digestHour: 21,
+        cashCheckWeekday: 0,
+      }),
     ).toStrictEqual({ displayName: 'Sam', pushThresholdMajor: 5000, digestHour: 21, cashCheckWeekday: 0 });
     expect(profilePatch.parse({ displayName: null })).toStrictEqual({ displayName: null });
   });
 
   it('refuses an empty patch, unknown fields and out-of-range values', () => {
-    expect(profilePatch.safeParse({}).success).toBe(false);
-    expect(profilePatch.safeParse({ timeZone: 'Asia/Colombo' }).success).toBe(false);
-    expect(profilePatch.safeParse({ digestHour: 24 }).success).toBe(false);
-    expect(profilePatch.safeParse({ cashCheckWeekday: 7 }).success).toBe(false);
-    expect(profilePatch.safeParse({ pushThresholdMajor: 100_000_001 }).success).toBe(false);
-    expect(profilePatch.safeParse({ pushThresholdMajor: 1.5 }).success).toBe(false);
+    const refused = [
+      {},
+      { timeZone: 'Asia/Colombo' },
+      { digestHour: 24 },
+      { cashCheckWeekday: 7 },
+      { pushThresholdMajor: 100_000_001 },
+      { pushThresholdMajor: 1.5 },
+    ];
+    expect(refused.filter((patch) => profilePatch.safeParse(patch).success)).toStrictEqual([]);
   });
 });
 
@@ -73,7 +81,8 @@ describe('answerQuestionInput (MCP resolve_question with the path id)', () => {
   it('takes an option or a custom answer, never both', () => {
     expect(answerQuestionInput.safeParse({ questionId: ID, optionId: 'o1' }).success).toBe(true);
     expect(
-      answerQuestionInput.safeParse({ questionId: ID, custom: { type: 'categorize', categoryId: ID } }).success,
+      answerQuestionInput.safeParse({ questionId: ID, custom: { type: 'categorize', categoryId: ID } })
+        .success,
     ).toBe(true);
     expect(
       answerQuestionInput.safeParse({
@@ -88,9 +97,9 @@ describe('answerQuestionInput (MCP resolve_question with the path id)', () => {
 
 describe('answerGroupBody (AnswerGroupInput)', () => {
   it('takes { groupKey, answer: { optionId } | { custom }, questionId? }', () => {
-    expect(answerGroupBody.safeParse({ groupKey: 'm:out:sample cafe', answer: { optionId: 'o1' } }).success).toBe(
-      true,
-    );
+    expect(
+      answerGroupBody.safeParse({ groupKey: 'm:out:sample cafe', answer: { optionId: 'o1' } }).success,
+    ).toBe(true);
     expect(
       answerGroupBody.safeParse({
         groupKey: 'm:out:sample cafe',
@@ -120,8 +129,12 @@ describe('addTransactionBody (MCP add_transaction)', () => {
 
   it('refuses zero and fractional amounts', () => {
     const base = { direction: 'out', description: 'Lunch' };
-    expect(addTransactionBody.safeParse({ ...base, amount: { minor: 0, currency: 'LKR' } }).success).toBe(false);
-    expect(addTransactionBody.safeParse({ ...base, amount: { minor: 1.5, currency: 'LKR' } }).success).toBe(false);
+    expect(addTransactionBody.safeParse({ ...base, amount: { minor: 0, currency: 'LKR' } }).success).toBe(
+      false,
+    );
+    expect(addTransactionBody.safeParse({ ...base, amount: { minor: 1.5, currency: 'LKR' } }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -146,12 +159,16 @@ describe('pushTokenBody', () => {
     expect(pushTokenBody.safeParse({ token: TOKEN.toUpperCase(), environment: 'development' }).success).toBe(
       true,
     );
-    expect(pushTokenBody.safeParse({ token: TOKEN, environment: 'production', deviceId: ID }).success).toBe(true);
+    expect(pushTokenBody.safeParse({ token: TOKEN, environment: 'production', deviceId: ID }).success).toBe(
+      true,
+    );
   });
 
   it('refuses short, long and non-hex tokens, other environments and bad device ids', () => {
     expect(pushTokenBody.safeParse({ token: 'a'.repeat(63), environment: 'production' }).success).toBe(false);
-    expect(pushTokenBody.safeParse({ token: 'a'.repeat(201), environment: 'production' }).success).toBe(false);
+    expect(pushTokenBody.safeParse({ token: 'a'.repeat(201), environment: 'production' }).success).toBe(
+      false,
+    );
     expect(pushTokenBody.safeParse({ token: `${'a'.repeat(63)}g`, environment: 'production' }).success).toBe(
       false,
     );
@@ -169,12 +186,22 @@ describe('pushTokenBody', () => {
 
 describe('web-parity bodies', () => {
   it('agentTokenBody: as the web (trimmed name, scope) plus an optional expiry in days', () => {
-    expect(agentTokenBody.parse({ name: ' Claude ', scope: 'read' })).toStrictEqual({ name: 'Claude', scope: 'read' });
-    expect(agentTokenBody.safeParse({ name: 'x', scope: 'read_write', expiresInDays: null }).success).toBe(true);
-    expect(agentTokenBody.safeParse({ name: 'x', scope: 'read_write', expiresInDays: 365 }).success).toBe(true);
-    expect(agentTokenBody.safeParse({ name: 'x', scope: 'read_write', expiresInDays: 366 }).success).toBe(false);
-    expect(agentTokenBody.safeParse({ name: '   ', scope: 'read' }).success).toBe(false);
-    expect(agentTokenBody.safeParse({ name: 'x', scope: 'write' }).success).toBe(false);
+    expect(agentTokenBody.parse({ name: ' Claude ', scope: 'read' })).toStrictEqual({
+      name: 'Claude',
+      scope: 'read',
+    });
+    const accepted = [
+      { name: 'x', scope: 'read_write', expiresInDays: null },
+      { name: 'x', scope: 'read_write', expiresInDays: 365 },
+    ];
+    const refused = [
+      { name: 'x', scope: 'read_write', expiresInDays: 366 },
+      { name: 'x', scope: 'read', expiresInDays: 0 },
+      { name: '   ', scope: 'read' },
+      { name: 'x', scope: 'write' },
+    ];
+    expect(accepted.filter((b) => !agentTokenBody.safeParse(b).success)).toStrictEqual([]);
+    expect(refused.filter((b) => agentTokenBody.safeParse(b).success)).toStrictEqual([]);
   });
 
   it('updateAccountBody: the use-case schema, with something to change', () => {
@@ -189,12 +216,17 @@ describe('web-parity bodies', () => {
     expect(voidBody.safeParse({ reason: 'x'.repeat(201) }).success).toBe(false);
   });
 
-  it('importsQuery and auditQuery: defaults and caps', () => {
+  it('importsQuery: default 20, up to 100', () => {
     expect(importsQuery.parse({})).toStrictEqual({ limit: 20 });
-    expect(importsQuery.safeParse({ limit: 51 }).success).toBe(false);
+    expect(importsQuery.safeParse({ limit: 100 }).success).toBe(true);
+    expect(importsQuery.safeParse({ limit: 101 }).success).toBe(false);
+  });
+
+  it('auditQuery: default 50, paging by the last id seen', () => {
     expect(auditQuery.parse({})).toStrictEqual({ limit: 50 });
     expect(auditQuery.parse({ limit: 10, before: 99 })).toStrictEqual({ limit: 10, before: 99 });
     expect(auditQuery.safeParse({ before: 0 }).success).toBe(false);
+    expect(auditQuery.safeParse({ limit: 201 }).success).toBe(false);
   });
 });
 

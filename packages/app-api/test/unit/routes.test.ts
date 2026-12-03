@@ -55,9 +55,9 @@ const CONTRACT: readonly [string, string, string | null][] = [
 
 describe('the route table', () => {
   it('is exactly the contract, with an app.* audit action on every write and none on reads', () => {
-    const table = ROUTES.map((r) => [r.method, r.pattern, r.action]);
-    expect(table).toHaveLength(CONTRACT.length);
-    expect(table).toStrictEqual(expect.arrayContaining(CONTRACT.map((row) => [...row])));
+    const table = ROUTES.map((r) => `${r.method} ${r.pattern} ${String(r.action)}`);
+    const contract = CONTRACT.map(([method, pattern, action]) => `${method} ${pattern} ${String(action)}`);
+    expect(table.toSorted()).toStrictEqual(contract.toSorted());
   });
 
   it('has no duplicate method + pattern', () => {
@@ -65,11 +65,11 @@ describe('the route table', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('reads only with GET, never with a body; writes with a body kind', () => {
-    for (const route of ROUTES) {
-      expect(route.kind === 'read').toBe(route.method === 'GET');
-      expect(route.kind === 'read' ? route.body : 'any').toBe(route.kind === 'read' ? 'none' : 'any');
-    }
+  it('reads only with GET and never reads a body there', () => {
+    const reads = ROUTES.filter((r) => r.kind === 'read');
+    expect(reads.map((r) => r.method)).toStrictEqual(reads.map(() => 'GET'));
+    expect(reads.map((r) => r.body)).toStrictEqual(reads.map(() => 'none'));
+    expect(ROUTES.filter((r) => r.kind === 'write').map((r) => r.method)).not.toContain('GET');
   });
 
   it('takes base64 files only on imports and receipts', () => {

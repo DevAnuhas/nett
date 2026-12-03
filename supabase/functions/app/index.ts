@@ -23,7 +23,8 @@ Deno.serve(
     sql: createDb(env.NETT_DB_URL, { max: 2 }),
     auth: supabaseOAuth(`${publicUrl}/auth/v1`, jwksUrl),
     onError: (error) => {
-      // Never the request: only what failed.
+      // Never the request: only what failed. The function's one log line (the platform collects stderr).
+      // oxlint-disable-next-line no-console -- the one log sink of this function
       console.error('app api error', error instanceof Error ? `${error.name}: ${error.message}` : 'unknown');
     },
   }),

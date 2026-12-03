@@ -27,7 +27,9 @@ describe('queryObject', () => {
       minAbsMinor: -5,
     });
     for (const bad of ['5.5', '1e3', 'ten', '0x10', '9999999999999999']) {
-      expect(() => queryObject(q(`limit=${bad}`), TRANSACTIONS_QUERY)).toThrow('limit must be a whole number');
+      expect(() => queryObject(q(`limit=${bad}`), TRANSACTIONS_QUERY)).toThrow(
+        'limit must be a whole number',
+      );
     }
   });
 

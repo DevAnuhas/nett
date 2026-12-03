@@ -19,9 +19,9 @@ export const QUERY_LIMITS = {
   questionsMax: 200,
   /** Recent transactions on GET /v1/accounts/:id. */
   accountRecent: 20,
-  /** GET /v1/imports: imports.getImportStatus returns at most 50, so the API says so. */
+  /** GET /v1/imports accepts up to 100 (the contract); imports.getImportStatus returns at most 50 today. */
   importsDefault: 20,
-  importsMax: 50,
+  importsMax: 100,
   auditDefault: 50,
   auditMax: 200,
   maxQueryChars: 2000,

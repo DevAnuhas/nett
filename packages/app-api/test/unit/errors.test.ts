@@ -12,7 +12,22 @@ import {
   toApiError,
 } from '../../src/errors.ts';
 
-describe('API_ERROR_STATUS', () => {
+/** A database error as postgres.js throws it. */
+function pg(code: string): Error {
+  return Object.assign(new Error('secret table detail'), { code });
+}
+
+/** The message toApiError gives for what `fn` throws. */
+function thrownMessage(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (error) {
+    return `${toApiError(error).code}: ${toApiError(error).message}`;
+  }
+  return 'nothing thrown';
+}
+
+describe('the status of each code', () => {
   it('is exactly the contract', () => {
     expect(API_ERROR_STATUS).toStrictEqual({
       invalid_input: 400,
@@ -36,7 +51,9 @@ describe('errorResponse', () => {
     expect(res.headers.get('retry-after')).toBe('12');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('content-type')).toContain('application/json');
-    await expect(res.json()).resolves.toStrictEqual({ error: { code: 'rate_limited', message: 'Slow down.' } });
+    await expect(res.json()).resolves.toStrictEqual({
+      error: { code: 'rate_limited', message: 'Slow down.' },
+    });
   });
 });
 
@@ -70,7 +87,6 @@ describe('toApiError', () => {
   });
 
   it('maps database refusals to plain words, never the database message', () => {
-    const pg = (code: string) => Object.assign(new Error('secret table detail'), { code });
     expect(toApiError(pg('42501'))).toStrictEqual({
       code: 'permission_denied',
       message: 'This is not allowed for your account.',
@@ -103,21 +119,16 @@ describe('parseWith', () => {
 
   it('throws invalid_input naming each field', () => {
     expect(() => parseWith(schema, { name: '', amount: { minor: 1.5 } })).toThrow(AppApiError);
-    try {
-      parseWith(schema, { name: '', amount: { minor: 1.5 }, extra: true });
-    } catch (error) {
-      expect(toApiError(error).code).toBe('invalid_input');
-      expect(toApiError(error).message).toMatch(/^Invalid input\. /u);
-      expect(toApiError(error).message).toContain('name:');
-      expect(toApiError(error).message).toContain('amount.minor:');
-    }
+    const message = thrownMessage(() => parseWith(schema, { name: '', amount: { minor: 1.5 }, extra: true }));
+    expect(message).toMatch(/^invalid_input: Invalid input\. /u);
+    expect(message).toContain('name:');
+    expect(message).toContain('amount.minor:');
   });
 
   it('says at most five problems and names the body itself for a root problem', () => {
-    const issues = z.array(z.number()).safeParse(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
-    expect(issues.success).toBe(false);
-    const message = issuesMessage(issues.error?.issues ?? []);
-    expect(message.split(';')).toHaveLength(5);
-    expect(issuesMessage(z.object({}).safeParse(1).error?.issues ?? [])).toContain('body:');
+    const many = thrownMessage(() => parseWith(z.array(z.number()), ['a', 'b', 'c', 'd', 'e', 'f', 'g']));
+    expect(many.split(';')).toHaveLength(5);
+    expect(thrownMessage(() => parseWith(z.object({}), 1))).toContain('body:');
+    expect(issuesMessage([])).toBe('Invalid input. ');
   });
 });
