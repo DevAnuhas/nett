@@ -21,6 +21,11 @@ function byKind(list: readonly AccountSummary[], kind: AccountSummary['kind']): 
   return found;
 }
 
+/** Orders [kind, …] rows by kind, for comparing lists without depending on place order. */
+function byKindFirst(a: readonly unknown[], b: readonly unknown[]): number {
+  return String(a[0]).localeCompare(String(b[0]));
+}
+
 function placeOf(list: readonly AccountSummary[], id: string): AccountSummary {
   const found = list.find((a) => a.id === id);
   if (!found) throw new Error(`no place ${id}`);
@@ -107,7 +112,8 @@ describe('freshness on place summaries', () => {
             valuedOn: '2026-10-01',
           },
         });
-        return placeOf(await getBalances(ctx), (await holdingPlace(ctx, 'Sample car')).accountId);
+        const car = await holdingPlace(ctx, 'Sample car');
+        return placeOf(await getBalances(ctx), car.accountId);
       },
       DEC2,
     );
@@ -135,7 +141,7 @@ describe('freshness on place summaries', () => {
       },
       DEC2,
     );
-    expect(list.map((p) => [p.kind, p.lastCountedOn, p.valueAsOf]).toSorted()).toStrictEqual([
+    expect(list.map((p) => [p.kind, p.lastCountedOn, p.valueAsOf]).toSorted(byKindFirst)).toStrictEqual([
       ['bank', null, null],
       ['cash', null, null],
       ['investment', null, null],
@@ -161,7 +167,7 @@ describe('freshness on place summaries', () => {
       },
       DEC2,
     );
-    expect(bobs.map((p) => [p.kind, p.lastCountedOn, p.valueAsOf]).toSorted()).toStrictEqual([
+    expect(bobs.map((p) => [p.kind, p.lastCountedOn, p.valueAsOf]).toSorted(byKindFirst)).toStrictEqual([
       ['cash', null, null],
       ['investment', null, null],
     ]);

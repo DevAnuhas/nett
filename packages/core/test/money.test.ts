@@ -177,7 +177,8 @@ describe('roundToWholeMajor / formatMoneyWhole (display only: whole rupees, half
     assert(
       property(integer({ min: -9_000_000_000_000, max: 9_000_000_000_000 }), (minor) => {
         const rounded = roundToWholeMajor({ minor, currency: 'LKR' }).minor;
-        return rounded % 100 === 0 && Math.abs(rounded - minor) <= 50;
+        expect(Math.abs(rounded % 100)).toBe(0);
+        expect(Math.abs(rounded - minor)).toBeLessThanOrEqual(50);
       }),
     );
   });
