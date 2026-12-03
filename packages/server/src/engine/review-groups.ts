@@ -158,3 +158,21 @@ export function findGroup(
   if (groups.length > 1) return { problem: 'split' };
   return group === undefined ? { problem: 'too_few' } : { group };
 }
+
+/** Slots the queue keeps for single questions when groups would fill it (up to this many). */
+export const SINGLES_SHARE = 10;
+
+/**
+ * How many groups and singles a queue of `limit` shows: groups first, but while there are groups,
+ * min(10, singles, limit - 1) slots stay for the singles, so a long history never hides every
+ * single question. Without groups, singles take the whole limit.
+ */
+export function queueSlots(
+  groups: number,
+  singles: number,
+  limit: number,
+): { groups: number; singles: number } {
+  const kept = groups === 0 ? 0 : Math.max(0, Math.min(SINGLES_SHARE, singles, limit - 1));
+  const shownGroups = Math.min(groups, limit - kept);
+  return { groups: shownGroups, singles: Math.min(singles, limit - shownGroups) };
+}
