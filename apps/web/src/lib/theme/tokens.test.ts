@@ -19,20 +19,23 @@ function palette(css: string, theme: 'light' | 'dark'): Palette {
   );
 }
 
+/** Every ground text can sit on: the page, cards, fills, and the three tints (chips, best guess). */
+const GROUNDS = ['canvas', 'surface', 'sunken', 'mint-tint', 'attention-tint', 'warning-tint'] as const;
+/** Each accent colour sits on the plain grounds and on its own tint (chips, best guess, warnings). */
+const ACCENTS = [
+  ['positive', 'mint-tint'],
+  ['attention', 'attention-tint'],
+  ['warning', 'warning-tint'],
+] as const;
+
 /** Text on background, and what WCAG needs (4.5 for text, 3 for control borders). */
 const PAIRS: readonly (readonly [string, string, number])[] = [
-  ...['text', 'text-2', 'text-3'].flatMap((fg) =>
-    ['canvas', 'surface', 'sunken'].map((bg) => [fg, bg, 4.5] as const),
+  ...['text', 'text-2', 'text-3'].flatMap((fg) => GROUNDS.map((bg) => [fg, bg, 4.5] as const)),
+  ...ACCENTS.flatMap(([fg, tint]) =>
+    ['canvas', 'surface', 'sunken', tint].map((bg) => [fg, bg, 4.5] as const),
   ),
-  ['text', 'mint-tint', 4.5],
   ['on-mint', 'mint', 4.5],
   ['on-primary', 'primary', 4.5],
-  ['positive', 'surface', 4.5],
-  ['positive', 'canvas', 4.5],
-  ['attention', 'attention-tint', 4.5],
-  ['attention', 'surface', 4.5],
-  ['warning', 'warning-tint', 4.5],
-  ['warning', 'surface', 4.5],
   ['toast-text', 'toast-bg', 4.5],
   ['toast-muted', 'toast-bg', 4.5],
   ['inverse-accent', 'toast-bg', 4.5],
