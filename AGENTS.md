@@ -4,16 +4,17 @@ Read `docs/ARCHITECTURE.md` first. It is the contract. `docs/DECISIONS.md` expla
 
 ## Toolchain (bun only)
 
-| Task           | Command                                                                              | Budget |
-| -------------- | ------------------------------------------------------------------------------------ | ------ |
-| Install        | `bun install`                                                                        |        |
-| Format         | `bun run fmt` (oxfmt) / `bun run fmt:check`                                          | < 1 s  |
-| Lint           | `bun run lint` (oxlint, every category, type-aware)                                  | < 5 s  |
-| Typecheck      | `bun run typecheck` (bun check) · cross-check `bun run typecheck:tsc` (TypeScript 7) | < 5 s  |
-| Edge functions | `bun run check:functions` (deno check)                                               |        |
-| Unit tests     | `bun run test`                                                                       | < 60 s |
-| DB tests       | `bun run db:start` once, then `bun run test:db`                                      | < 60 s |
-| E2E            | `bun run e2e`                                                                        |        |
+| Task           | Command                                                                                             | Budget |
+| -------------- | --------------------------------------------------------------------------------------------------- | ------ |
+| Install        | `bun install`                                                                                       |        |
+| Format         | `bun run fmt` (oxfmt) / `bun run fmt:check`                                                         | < 1 s  |
+| Lint           | `bun run lint` (oxlint, every category, type-aware)                                                 | < 5 s  |
+| Typecheck      | `bun run typecheck` (bun check) · cross-check `bun run typecheck:tsc` (TypeScript 7)                | < 5 s  |
+| Edge functions | `bun run check:functions` (deno check)                                                              |        |
+| Unit tests     | `bun run test`                                                                                      | < 60 s |
+| DB tests       | `bun run db:start` once, then `bun run test:db`                                                     | < 60 s |
+| E2E            | `bun run e2e`                                                                                       |        |
+| E2E on prod    | after `scripts/deploy-web.sh` (auto once configured, D-037) or `gh workflow run e2e-production.yml` |        |
 
 Never use npm, npx, yarn or pnpm. `bunx` for one-off binaries. No ESLint, no Prettier.
 
