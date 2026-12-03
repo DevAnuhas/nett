@@ -5,8 +5,8 @@
  * Tokens that really are bad still get invalid_token. The key set here is jose's real
  * createRemoteJWKSet with its fetch replaced.
  */
-import { SignJWT, createRemoteJWKSet, customFetch, exportJWK, generateKeyPair } from 'jose';
-import type { FetchImplementation, JWK, JWTPayload } from 'jose';
+import { SignJWT, base64url, createRemoteJWKSet, customFetch, exportJWK, generateKeyPair } from 'jose';
+import type { FetchImplementation, JWK, JWTPayload, RemoteJWKSetOptions } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { upsertOAuthGrant } from '@nett/server/access.ts';
 import { createNettMcpHandler } from '../../src/server.ts';
@@ -23,10 +23,13 @@ interface Outcome {
   retryAfter: string | null;
   challenge: string | null;
   error: unknown;
+  /** A browser client can read Retry-After only when CORS exposes it. */
+  exposesRetryAfter: boolean;
+  cacheControl: string | null;
 }
 
 /** The handler with a remote key set whose every fetch is `fetchKeys`. */
-function handlerWith(fetchKeys: FetchImplementation) {
+function handlerWith(fetchKeys: FetchImplementation, options: RemoteJWKSetOptions = {}) {
   return createNettMcpHandler({
     sql: testSql(),
     resourceUrl: RESOURCE,
@@ -34,7 +37,7 @@ function handlerWith(fetchKeys: FetchImplementation) {
     oauth: {
       issuer: ISSUER,
       audience: 'authenticated',
-      jwks: createRemoteJWKSet(JWKS_URL, { [customFetch]: fetchKeys }),
+      jwks: createRemoteJWKSet(JWKS_URL, { ...options, [customFetch]: fetchKeys }),
     },
     useCases: sampleUseCases(),
     appUrl: 'https://nett.example.test',
@@ -62,18 +65,64 @@ async function outcomeOf(handler: ReturnType<typeof handlerWith>, token: string)
     retryAfter: res.headers.get('retry-after'),
     challenge: res.headers.get('www-authenticate'),
     error,
+    exposesRetryAfter: (res.headers.get('access-control-expose-headers') ?? '')
+      .split(',')
+      .map((name) => name.trim().toLowerCase())
+      .includes('retry-after'),
+    cacheControl: res.headers.get('cache-control'),
   };
 }
 
-async function signed(key: CryptoKey, claims: JWTPayload, kid: string, expiresIn: string | number = '5m') {
+interface SignOptions {
+  expiresIn?: string | number;
+  issuer?: string;
+  audience?: string;
+  alg?: string;
+}
+
+async function signed(key: CryptoKey | Uint8Array, claims: JWTPayload, kid: string, opts: SignOptions = {}) {
   return new SignJWT({ role: 'authenticated', ...claims })
-    .setProtectedHeader({ alg: 'ES256', kid })
-    .setIssuer(ISSUER)
-    .setAudience('authenticated')
+    .setProtectedHeader({ alg: opts.alg ?? 'ES256', kid })
+    .setIssuer(opts.issuer ?? ISSUER)
+    .setAudience(opts.audience ?? 'authenticated')
     .setIssuedAt()
-    .setExpirationTime(expiresIn)
+    .setExpirationTime(opts.expiresIn ?? '5m')
     .sign(key);
 }
+
+function jsonPart(value: unknown): string {
+  return base64url.encode(JSON.stringify(value));
+}
+
+/** An unsigned token (`alg: none`) with a placeholder signature, so it still looks like a JWT. */
+function unsigned(claims: JWTPayload, kid: string): string {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    role: 'authenticated',
+    iss: ISSUER,
+    aud: 'authenticated',
+    iat: now,
+    exp: now + 300,
+    ...claims,
+  };
+  return `${jsonPart({ alg: 'none', kid })}.${jsonPart(payload)}.${base64url.encode('signature')}`;
+}
+
+/** A key set that answers with `keys` until `takeDown()`, then answers 503. */
+function keySetThatGoesDown(keys: readonly JWK[]) {
+  const state = { down: false };
+  const fetchKeys: FetchImplementation = async () =>
+    state.down ? new Response('down for maintenance', { status: 503 }) : Response.json({ keys });
+  return {
+    fetchKeys,
+    takeDown: () => {
+      state.down = true;
+    },
+  };
+}
+
+/** A shared secret an attacker might sign with, hoping HS256 is checked against a public key. */
+const SHARED_SECRET = new TextEncoder().encode('a-shared-secret-of-sufficient-length!!');
 
 const OUTAGES: readonly (readonly [string, FetchImplementation])[] = [
   ['answers 503', async () => new Response('down for maintenance', { status: 503 })],
@@ -131,6 +180,8 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
         retryAfter: '5',
         challenge: null,
         error: 'temporarily_unavailable',
+        exposesRetryAfter: true,
+        cacheControl: 'no-store',
       });
     },
   );
@@ -144,12 +195,71 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
     const claims = { sub: user.userId, client_id: clientId };
     const tokens = await Promise.all([
       signed(otherKey, claims, 'live-key'),
-      signed(privateKey, claims, 'live-key', Math.floor(Date.now() / 1000) - 60),
+      signed(privateKey, claims, 'live-key', { expiresIn: Math.floor(Date.now() / 1000) - 60 }),
       signed(privateKey, claims, 'retired-key'),
     ]);
     const outcomes = await Promise.all(tokens.map(async (t) => outcomeOf(handlerWith(healthy), t)));
     expect(outcomes.map((o) => [o.status, o.error, o.retryAfter])).toStrictEqual(
       tokens.map(() => [401, 'invalid_token', null]),
     );
+  });
+
+  it('answers invalid_token for a wrong issuer, audience or algorithm read against the remote key set', async () => {
+    const claims = { sub: user.userId, client_id: clientId };
+    const rsa = await generateKeyPair('RS256');
+    const tokens = [
+      ...(await Promise.all([
+        signed(privateKey, claims, 'live-key', { issuer: 'https://evil.test/auth/v1' }),
+        signed(privateKey, claims, 'live-key', { audience: 'anon' }),
+        signed(SHARED_SECRET, claims, 'live-key', { alg: 'HS256' }),
+        // An algorithm the key set has no key for: no key matches, so it can only be refused.
+        signed(rsa.privateKey, claims, 'live-key', { alg: 'RS256' }),
+      ])),
+      unsigned(claims, 'live-key'),
+    ];
+    const outcomes = await Promise.all(tokens.map(async (t) => outcomeOf(handlerWith(healthy), t)));
+    expect(outcomes.map((o) => [o.status, o.error, o.retryAfter])).toStrictEqual(
+      tokens.map(() => [401, 'invalid_token', null]),
+    );
+  });
+
+  // The cached set still decides every token it can: only a token that needs a fresh set (a key id
+  // the cache does not hold) waits on Auth, so a bad token is a 503 only while Auth really is down.
+  it('keeps checking tokens against the cached key set while Auth is down', async () => {
+    const keySet = keySetThatGoesDown([jwk]);
+    const handler = handlerWith(
+      keySet.fetchKeys,
+      // No cooldown, so an unknown key id refetches the set at once rather than after 30 s.
+      { cooldownDuration: 0 },
+    );
+    const claims = { sub: user.userId, client_id: clientId };
+    const valid = await signed(privateKey, claims, 'live-key');
+    const warm = await outcomeOf(handler, valid);
+    expect(warm.status).toBe(200);
+    keySet.takeDown();
+    const tokens = {
+      valid,
+      wrongIssuer: await signed(privateKey, claims, 'live-key', { issuer: 'https://evil.test/auth/v1' }),
+      expired: await signed(privateKey, claims, 'live-key', {
+        expiresIn: Math.floor(Date.now() / 1000) - 60,
+      }),
+      hs256: await signed(SHARED_SECRET, claims, 'live-key', { alg: 'HS256' }),
+      algNone: unsigned(claims, 'live-key'),
+      unknownKey: await signed(privateKey, claims, 'rotated-key'),
+    };
+    const statuses = await Promise.all(
+      Object.entries(tokens).map(async ([name, token]) => {
+        const outcome = await outcomeOf(handler, token);
+        return [name, outcome.status] as const;
+      }),
+    );
+    expect(Object.fromEntries(statuses)).toStrictEqual({
+      valid: 200,
+      wrongIssuer: 401,
+      expired: 401,
+      hs256: 401,
+      algNone: 401,
+      unknownKey: 503,
+    });
   });
 });
