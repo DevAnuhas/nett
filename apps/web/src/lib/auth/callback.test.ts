@@ -19,7 +19,8 @@ describe('exchangeOutcome (/auth/callback, PKCE links sent before D-046 was amen
     expect([
       exchangeOutcome(new AuthRetryableFetchError('fetch failed', 0)),
       exchangeOutcome(new AuthApiError('upstream', 503, 'unexpected_failure')),
-    ]).toStrictEqual(['unavailable', 'unavailable']);
+      exchangeOutcome(new AuthApiError('Request rate limit reached', 429, 'over_request_rate_limit')),
+    ]).toStrictEqual(['unavailable', 'unavailable', 'unavailable']);
   });
 
   it('reads any other refusal (code used, expired, or not this one) as spent', () => {
