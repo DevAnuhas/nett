@@ -63,14 +63,27 @@ interface Route {
   sender: string;
 }
 
+/** Only digits and phone punctuation (+ ( ) . - and spaces), with at least one digit. */
+const NUMBER_SHAPED = /^[+\d\s().-]*\d[+\d\s().-]*$/u;
+
+/**
+ * A sender that is a phone number or a short code, of any length. A stranger's message arrives
+ * under their number, so a number never vouches for a text (D-048): only an empty sender or a
+ * contact's name has its text routed by content. Bank sender ids are matched before this.
+ */
+export function isNumberShapedSender(sender: string): boolean {
+  return NUMBER_SHAPED.test(sender.trim());
+}
+
 /**
  * Which of the user's banks a text belongs to (§5.1 step 3; D-030 as amended by D-048), or null
  * to drop it unstored:
  *   - its sender is the sender id of a bank the user has: that bank;
  *   - its sender is another bank's id: dropped (a bank the user does not have);
- *   - no usable sender (none, a contact's name or number, as some Message automations pass):
- *     the one bank the user has whose parser reads the text as an alert, stored under that
- *     bank's sender id. None, or more than one, and it is dropped: a guess is never stored.
+ *   - its sender is a number (a stranger, a short code): dropped;
+ *   - no sender, or a contact's name (as some Message automations pass): the one bank the user
+ *     has whose parser reads the text as an alert, stored under that bank's sender id. None, or
+ *     more than one, and it is dropped: a guess is never stored.
  */
 function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
   const sender = input.sender.trim();
@@ -84,7 +97,7 @@ function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Rout
   if (bySender !== null) {
     return { parser: bySender, parsed: parseWith(bySender, sms(sender), timeZone), sender };
   }
-  if (parserBySender(sender) !== null) return null;
+  if (parserBySender(sender) !== null || isNumberShapedSender(sender)) return null;
   const readers = registeredParsers()
     .filter((parser) => hasStatementPlace(places, parser.bankCode))
     .flatMap((parser) => {

@@ -78,12 +78,40 @@ describe('ingest: which texts are stored', () => {
     ['no sender field', undefined, 85_102],
     ['a null sender', null, 85_103],
     ['a contact name', 'Mum', 85_104],
-    ['a phone number', '+94 77 000 0000', 85_105],
     ['a long contact name', 'Commercial Bank of Ceylon PLC Card Alerts', 85_106],
   ])('stores a bank alert with %s, under the bank’s sender id', async (_label, sender, amount) => {
     const text = purchase(amount);
     await expect(send(text, sender)).resolves.toStrictEqual({ status: 202, body: { status: 'accepted' } });
     await expect(stored(text)).resolves.toStrictEqual([{ sender: 'COMBANK', status: 'parsed' }]);
+  });
+
+  it.each([
+    ['a phone number', '+94 77 000 0000', 85_201],
+    ['a local number', '0770000000', 85_202],
+    ['a number in brackets', '(011) 230-3050', 85_203],
+    ['a short code that is not a bank id', '8888', 85_204],
+    ['a number longer than a sender id', '+94 77 000 0000 000 000 000 000 000', 85_205],
+  ])(
+    'drops a bank alert from %s, unstored: a number never vouches for a text',
+    async (_label, sender, amount) => {
+      const text = purchase(amount);
+      await expect(send(text, sender)).resolves.toStrictEqual({ status: 202, body: { status: 'dropped' } });
+      await expect(stored(text)).resolves.toStrictEqual([]);
+    },
+  );
+
+  it('drops an OTP from a number first, as an OTP', async () => {
+    const otp = `${OTP} [number]`;
+    await expect(send(otp, '+94 77 000 0000')).resolves.toStrictEqual({
+      status: 202,
+      body: { status: 'dropped' },
+    });
+    const rows = await testSql()<{ outcome: string }[]>`
+      select detail->>'outcome' as outcome from nett.audit_log
+      where owner_id = ${user.userId} and actor_id = ${deviceId} and detail->>'sender' = 'other'
+        and detail->>'outcome' = 'otp'`;
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    await expect(stored(otp)).resolves.toStrictEqual([]);
   });
 
   it('drops a personal text with no usable sender, unstored', async () => {
