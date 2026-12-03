@@ -28,12 +28,21 @@ describe('readDecimal', () => {
     expect(readDecimal(text)).toStrictEqual({ ok: true, whole, fraction });
   });
 
-  it.each(['2,5', '35,4554', '1,00,000', ',5', '1,', '1,2345', '1,234,56', '12,34.5', '1.2,3'])(
-    'refuses %j: a comma that is not a thousands separator',
-    (text) => {
-      expect(readDecimal(text)).toStrictEqual({ ok: false, reason: 'misplaced-comma' });
-    },
-  );
+  it.each([
+    '2,5',
+    '35,4554',
+    '1,00,000',
+    ',5',
+    '1,',
+    '1,2345',
+    '1,234,56',
+    '12,34.5',
+    '1.2,3',
+    '1234,567',
+    '12345,678.9',
+  ])('refuses %j: a comma that is not a thousands separator', (text) => {
+    expect(readDecimal(text)).toStrictEqual({ ok: false, reason: 'misplaced-comma' });
+  });
 
   it.each(['', 'abc', '1.2.3', '-1', '1e3', '12.', '.5', 'Rs 5'])('refuses %j: not a number', (text) => {
     expect(readDecimal(text)).toStrictEqual({ ok: false, reason: 'not-a-number' });
@@ -62,6 +71,15 @@ describe('readDecimal', () => {
           });
         },
       ),
+    );
+  });
+
+  // '1234,567' is no thousands grouping: the first group has at most three digits.
+  it('refuses a first group of more than three digits before a comma', () => {
+    assert(
+      property(stringMatching(/^[1-9]\d{3,8}$/u), stringMatching(/^\d{3}$/u), (whole, group) => {
+        expect(readDecimal(`${whole},${group}`)).toStrictEqual({ ok: false, reason: 'misplaced-comma' });
+      }),
     );
   });
 });
