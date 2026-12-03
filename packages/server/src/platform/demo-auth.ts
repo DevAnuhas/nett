@@ -7,10 +7,11 @@
  * The minted token is only handed over when the user it belongs to is the demo workspace
  * (profiles.is_demo): a misconfigured DEMO_USER_EMAIL can never sign visitors into a real account.
  */
-import { audited, maybeOne } from '../db.ts';
+import { audited, maybeOne, withUser } from '../db.ts';
 import type { Actor, Sql } from '../db.ts';
 import { NettError } from '../errors.ts';
 import type { AuthAdmin } from './auth-admin.ts';
+import { isUuid } from './validate.ts';
 
 export interface DemoSignIn {
   tokenHash: string;
@@ -43,4 +44,23 @@ export async function demoSignIn(
     },
   );
   return { tokenHash: minted.tokenHash, type: 'magiclink' };
+}
+
+/**
+ * Whether this account is the shared demo workspace (profiles.is_demo), read as the user through
+ * RLS. Email-link sign-in refuses the demo: anyone can hold a fresh demo session ("Explore the
+ * demo"), so its tokens must never sign another browser in. No profile: not the demo.
+ */
+export async function isDemoWorkspace(sql: Sql, userId: string): Promise<boolean> {
+  if (!isUuid(userId)) throw new RangeError('isDemoWorkspace: invalid user id');
+  const actor: Actor = { type: 'web', userId, id: 'email-link', label: 'Email link sign-in' };
+  return withUser(
+    sql,
+    actor,
+    async ({ tx }) => {
+      const profile = maybeOne(await tx<{ is_demo: boolean }[]>`select is_demo from nett.profiles`);
+      return profile?.is_demo === true;
+    },
+    { readOnly: true },
+  );
 }

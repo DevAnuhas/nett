@@ -127,3 +127,15 @@ export async function oldestAuthEmailSendSince(sql: Sql | TxSql, since: Date): P
   const rows = await sql<{ oldest: Date | null }[]>`select nett.oldest_auth_email_send(${since}) as oldest`;
   return rows[0]?.oldest ?? null;
 }
+
+/**
+ * Whether a Supabase Auth session still exists and has not reached its end time
+ * (nett.session_is_active). The web app asks on every request on top of the access token's
+ * signature, so a token whose session was ended (a link tapped, Sign out) stops working at once.
+ * Throws when the database cannot answer: callers treat that as signed out.
+ */
+export async function sessionIsActive(sql: Sql | TxSql, sessionId: string): Promise<boolean> {
+  if (!isUuid(sessionId)) return false;
+  const rows = await sql<{ active: boolean }[]>`select nett.session_is_active(${sessionId}) as active`;
+  return rows[0]?.active === true;
+}
