@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isPublicPath,
-  parseEmailOtpType,
-  requestOrigin,
-  safeNextPath,
-  signInErrorPath,
-  signInPath,
-} from './paths.ts';
+import { isPublicPath, requestOrigin, safeNextPath, signInErrorPath, signInPath } from './paths.ts';
 
 describe('isPublicPath', () => {
   it.each([
@@ -73,18 +66,6 @@ describe('signInErrorPath', () => {
     expect([signInErrorPath('link-here', '/'), signInErrorPath('link-here', '//evil.example')]).toStrictEqual(
       ['/sign-in?error=link-here', '/sign-in?error=link-here'],
     );
-  });
-});
-
-describe('parseEmailOtpType', () => {
-  it('accepts the email link types Supabase sends', () => {
-    expect(parseEmailOtpType('magiclink')).toBe('magiclink');
-    expect(parseEmailOtpType('recovery')).toBe('recovery');
-  });
-
-  it('refuses anything else', () => {
-    expect(parseEmailOtpType('sms')).toBeNull();
-    expect(parseEmailOtpType(null)).toBeNull();
   });
 });
 

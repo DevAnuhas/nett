@@ -33,7 +33,7 @@ const LINK_MESSAGES = new Map<string, string>([
 ]);
 
 /**
- * The line above "Continue as o•••@…" on an email link's landing (/auth/continue, /auth/confirm).
+ * The line above "Continue as …" on an email link's landing (/auth/continue).
  * Anyone can send someone a link that signs into an account of their own (login CSRF): the button
  * names the account, and this says to check it.
  */

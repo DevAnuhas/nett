@@ -43,14 +43,6 @@ export function signInErrorPath(error: 'link-here' | 'link-spent', next: string)
   return `${back}${back.includes('?') ? '&' : '?'}error=${error}`;
 }
 
-const EMAIL_OTP_TYPES = ['magiclink', 'signup', 'invite', 'recovery', 'email_change', 'email'] as const;
-export type EmailOtpTypeName = (typeof EMAIL_OTP_TYPES)[number];
-
-/** The `type` of an emailed token_hash link (/auth/confirm), or null when it is not one we accept. */
-export function parseEmailOtpType(value: string | null): EmailOtpTypeName | null {
-  return EMAIL_OTP_TYPES.find((t) => t === value) ?? null;
-}
-
 /** Public origin of this request, for links in emails. Prefers the configured app URL. */
 export function requestOrigin(
   configured: string | undefined,

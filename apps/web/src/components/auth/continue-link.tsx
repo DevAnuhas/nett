@@ -1,10 +1,10 @@
 'use client';
 import { useEffect, useSyncExternalStore } from 'react';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { linkArrival, linkErrorCode } from '@/lib/auth/link-arrival';
 import type { LinkArrival } from '@/lib/auth/link-arrival';
 import { safeNextPath, signInErrorPath } from '@/lib/auth/paths';
-import { ContinueAsForm } from './continue-as-form';
 
 type Captured = LinkArrival & { next: string };
 
@@ -57,9 +57,12 @@ export function ContinueLink() {
     );
   }
   return (
-    <ContinueAsForm action="/auth/continue/session" account={arrival.account}>
+    <form method="post" action="/auth/continue/session" className="flex flex-col gap-4">
       <input type="hidden" name="access_token" value={arrival.accessToken} />
       <input type="hidden" name="next" value={arrival.next} />
-    </ContinueAsForm>
+      <Button type="submit" size="lg">
+        Continue as {arrival.account}
+      </Button>
+    </form>
   );
 }

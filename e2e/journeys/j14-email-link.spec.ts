@@ -21,10 +21,10 @@ import {
   linkTokensIn,
   magicLinkTokenHash,
   passwordSession,
+  tokenHashVerifies,
 } from '../support/admin.ts';
 import { e2eEnv } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { confirmPath } from '../support/session.ts';
 
 const continueTo = (next: string) => `${e2eEnv.baseUrl}/auth/continue?next=${encodeURIComponent(next)}`;
 /** Journey users are e2e-…@nett.test: the button names the account, masked. */
@@ -119,25 +119,37 @@ test('J14 after an email link, the shell offers a passkey', async ({ page, makeU
   await expect(page.getByRole('region', { name: 'Sign in faster next time: add a passkey' })).toBeVisible();
 });
 
-test('J14 opening /auth/confirm signs nobody in and spends nothing until the tap', async ({
-  page,
+test('J14 /auth/confirm is retired: a GET answers every token hash alike, signs nobody in, spends nothing', async ({
   request,
   makeUser,
 }) => {
+  // It used to name the account for a live hash: with the hash sha224(email + 6 digits), that
+  // was an oracle for guessing a live link (review-6). Now it verifies nothing and says nothing.
   const user = await makeUser('j14-confirm');
-  const path = confirmPath(await magicLinkTokenHash(user));
-  // A scanner, or a link someone else sent: a GET alone must neither sign in nor use the token up.
-  const fetched = await request.get(path, { maxRedirects: 0 });
-  expect({
-    status: fetched.status(),
-    session: fetched
-      .headersArray()
-      .some((h) => h.name.toLowerCase() === 'set-cookie' && /-auth-token/u.test(h.value)),
-  }).toStrictEqual({ status: 200, session: false });
-  await page.goto(path);
-  const go = page.getByRole('button', { name: CONTINUE_AS });
-  await expect(go).toBeVisible();
-  await go.click();
-  await page.waitForURL((url) => url.pathname === '/');
-  await expect(page.getByRole('link', { name: 'Home' }).first()).toBeVisible();
+  const live = await magicLinkTokenHash(user);
+  const answers = await Promise.all(
+    [live, 'f'.repeat(56), ''].map(async (hash) => {
+      const res = await request.get(
+        `/auth/confirm?token_hash=${hash}&type=magiclink&next=${encodeURIComponent('/plan')}`,
+        { maxRedirects: 0 },
+      );
+      return {
+        status: res.status(),
+        location: res.headers().location ?? null,
+        session: res
+          .headersArray()
+          .some((h) => h.name.toLowerCase() === 'set-cookie' && /-auth-token/u.test(h.value)),
+        body: await res.text(),
+      };
+    }),
+  );
+  const signInPlan = {
+    status: 307,
+    location: `${e2eEnv.baseUrl}/sign-in?next=%2Fplan`,
+    session: false,
+    body: '',
+  };
+  expect(answers).toStrictEqual([signInPlan, signInPlan, signInPlan]);
+  // Not used up: Auth still verifies the token.
+  await expect(tokenHashVerifies(live)).resolves.toBe(true);
 });
