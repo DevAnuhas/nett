@@ -22,7 +22,22 @@ One ComBank CSV for 1 Aug - 30 Nov 2026 with 40 card purchases and no SMS, impor
 - Questions on a ledger with no rules: 40 (categorize 40).
 - People after the assumed answers (positive = they owe me): Ama Perera Rs 0.00, Kamal Silva Rs 0.00, Nimal Fernando Rs 0.00.
 
+## Review queue
+
+Groups, largest total first (one answer files each and saves a rule):
+
+- SAMPLE FILLING STATION: 9 purchases, Rs 58,500.00, 2026-08-05 to 2026-11-25.
+- SAMPLE HARDWARE: 7 purchases, Rs 45,700.00, 2026-08-09 to 2026-11-15.
+- SAMPLE GYM: 4 purchases, Rs 26,000.00, 2026-08-03 to 2026-11-03.
+- SAMPLE BOOK SHOP: 6 purchases, Rs 14,700.00, 2026-08-14 to 2026-11-19.
+- SAMPLE BAKEHOUSE: 12 purchases, Rs 9,270.00, 2026-08-02 to 2026-11-09.
+
+Singles:
+
+- SAMPLE FLORIST: Rs 4,750.00 on 2026-09-10.
+- SAMPLE OPTICIANS: Rs 18,500.00 on 2026-10-18.
+
 ## Notes
 
-- Every purchase is more than 14 days before an import in December: none of its questions sends an instant push.
-- Answering each group (its `answer` below) files every purchase in it and saves one rule; only the two singles stay open.
+- Imported on or after 10 Dec 2026 (the DB tests import on 1 Feb 2027), every purchase is more than 14 days old, so none of its questions sends an instant push.
+- Answering each group with its purchases' `answer` (expected.json `questions`) files every purchase in it and saves one rule; only the two singles stay open.
