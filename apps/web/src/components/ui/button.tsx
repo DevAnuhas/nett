@@ -10,18 +10,19 @@ import { Slot } from 'radix-ui';
 const HIT_AREA = "before:absolute before:-inset-1 before:content-['']";
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,transform,opacity] duration-[var(--nett-dur-fast)] ease-out outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:not-aria-busy:opacity-45 aria-busy:animate-pulse-soft aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[background-color,border-color,color,transform,opacity] duration-[var(--nett-dur-fast)] ease-out outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:not-aria-busy:text-subtle aria-busy:animate-pulse-soft aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/88',
+        default:
+          'bg-primary text-primary-foreground hover:bg-primary/88 disabled:not-aria-busy:border-border disabled:not-aria-busy:bg-muted',
         outline:
-          'border-border-strong bg-card text-foreground hover:border-input hover:bg-muted aria-expanded:bg-muted',
+          'border-border-strong bg-card text-foreground hover:border-input hover:bg-muted aria-expanded:bg-muted disabled:not-aria-busy:border-border disabled:not-aria-busy:bg-muted',
         secondary:
-          'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_6%)] aria-expanded:bg-secondary',
+          'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_6%)] aria-expanded:bg-secondary disabled:not-aria-busy:border-border disabled:not-aria-busy:bg-muted',
         ghost: 'text-foreground hover:bg-muted aria-expanded:bg-muted',
         destructive:
-          'border-destructive/35 bg-attention-tint text-destructive hover:border-destructive focus-visible:ring-destructive',
+          'border-destructive/35 bg-attention-tint text-destructive hover:border-destructive focus-visible:ring-destructive disabled:not-aria-busy:border-border disabled:not-aria-busy:bg-muted',
         link: 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground',
       },
       size: {

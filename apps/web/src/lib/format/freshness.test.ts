@@ -14,6 +14,15 @@ function investment(valueAsOf: string | null): Place {
   return { kind: 'investment', verification: null, lastCountedOn: null, valueAsOf };
 }
 
+type Holding = Parameters<typeof freshnessChips>[1];
+
+function held(
+  holdingKind: 'mmf' | 'manual_asset' | 'fixed_deposit',
+  maturesOn: string | null = null,
+): Holding {
+  return { holdingKind, maturesOn };
+}
+
 describe('freshnessChips: cash', () => {
   it('says when the cash was last counted', () => {
     expect(freshnessChips(cash('2026-12-02'), null, TODAY)).toStrictEqual([
@@ -40,22 +49,40 @@ describe('freshnessChips: cash', () => {
 
 describe('freshnessChips: holdings', () => {
   it('dates an MMF by its price and a manual asset by its valuation', () => {
-    expect(freshnessChips(investment('2026-11-28'), 'mmf', TODAY)).toStrictEqual([
+    expect(freshnessChips(investment('2026-11-28'), held('mmf'), TODAY)).toStrictEqual([
       { kind: 'neutral', label: 'Price as of 28 Nov' },
     ]);
-    expect(freshnessChips(investment('2026-11-28'), 'manual_asset', TODAY)).toStrictEqual([
+    expect(freshnessChips(investment('2026-11-28'), held('manual_asset'), TODAY)).toStrictEqual([
       { kind: 'neutral', label: 'Value as of 28 Nov' },
     ]);
   });
 
   it('goes stale more than 7 days back', () => {
-    expect(freshnessChips(investment('2026-11-20'), 'mmf', TODAY)).toStrictEqual([
+    expect(freshnessChips(investment('2026-11-20'), held('mmf'), TODAY)).toStrictEqual([
       { kind: 'stale', label: 'Price as of 20 Nov' },
     ]);
   });
 
-  it('shows nothing for a fixed deposit, whose value follows from its terms', () => {
-    expect(freshnessChips(investment(null), 'fixed_deposit', TODAY)).toStrictEqual([]);
+  it('dates a fixed deposit by its terms: accrued to today, and when it matures (never a price)', () => {
+    expect(freshnessChips(investment(null), held('fixed_deposit', '2027-01-15'), TODAY)).toStrictEqual([
+      { kind: 'neutral', label: 'Accrued to today' },
+      { kind: 'neutral', label: 'Matures 15 Jan 2027' },
+    ]);
+    expect(freshnessChips(investment(null), held('fixed_deposit', '2026-12-20'), TODAY)).toStrictEqual([
+      { kind: 'neutral', label: 'Accrued to today' },
+      { kind: 'neutral', label: 'Matures 20 Dec' },
+    ]);
+  });
+
+  it('says a fixed deposit has matured, and says so when its maturity date is not known', () => {
+    expect(freshnessChips(investment(null), held('fixed_deposit', '2026-11-10'), TODAY)).toStrictEqual([
+      { kind: 'neutral', label: 'Accrued to today' },
+      { kind: 'neutral', label: 'Matured 10 Nov' },
+    ]);
+    expect(freshnessChips(investment(null), held('fixed_deposit'), TODAY)).toStrictEqual([
+      { kind: 'neutral', label: 'Accrued to today' },
+      { kind: 'neutral', label: 'Maturity date unavailable' },
+    ]);
   });
 
   it('says Value when the holding kind is not known', () => {

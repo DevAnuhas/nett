@@ -272,6 +272,7 @@ describe('payee alias on a row that confirms an estimate (§5.5, D-025)', () => 
               classify: {
                 rules: [],
                 history: new Map(),
+                placeCurrencies: new Map(),
                 templates: [
                   {
                     id: 'tpl',

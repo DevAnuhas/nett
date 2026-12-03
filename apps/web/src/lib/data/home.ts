@@ -10,7 +10,7 @@ import type { HomeFailure } from '@/lib/home/failures';
 import { load } from './load';
 import type { Loaded } from './load';
 import { loadHoldings } from './plan';
-import { loadReviewQueue } from './questions';
+import { loadGroupedQueue } from './questions';
 
 /** Cached per request: the hero and the failure check share one read. */
 export const loadSafeToSpend = cache(async (): Promise<Loaded<SafeToSpend>> =>
@@ -31,6 +31,7 @@ export const loadBalances = cache(async (): Promise<Loaded<AccountSummary[]>> =>
     real: async (ctx) => accounts.getBalances(ctx),
     fixture: async (scenario) => {
       const f = await import('@/dev/fixtures');
+      if (scenario === 'demo') return f.demoAccounts;
       return scenario === 'empty' ? [] : f.accounts;
     },
   }),
@@ -50,7 +51,7 @@ export const loadCycleSpending = cache(async (): Promise<Loaded<SpendingReport>>
 /** Whether Home's failures collapse into one notice. Only a failing section waits for this. */
 export const loadHomeHealth = cache(async (): Promise<HomeFailure> =>
   homeFailures(
-    await Promise.all([loadSafeToSpend(), loadBalances(), loadCycleSpending(), loadReviewQueue()]),
+    await Promise.all([loadSafeToSpend(), loadBalances(), loadCycleSpending(), loadGroupedQueue()]),
   ),
 );
 

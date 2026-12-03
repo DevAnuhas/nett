@@ -29,6 +29,9 @@ export const profile: ProfileView = {
   isDemo: false,
 };
 
+/** The shared demo workspace (the 'demo' scenario): it never offers setup (D-034). */
+export const demoProfile: ProfileView = { ...profile, isDemo: true };
+
 /** A new owner (the 'empty' scenario): nothing set up yet. */
 export const newProfile: ProfileView = {
   ...profile,

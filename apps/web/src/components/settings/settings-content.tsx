@@ -1,5 +1,5 @@
 import { loadSettings } from '@/lib/data/settings';
-import { getViewer } from '@/lib/data/viewer';
+import { AccountsSection } from './accounts-section';
 import { ActivitySection } from './activity-section';
 import { AgentsSection } from './agents-section';
 import { DevicesSection } from './devices-section';
@@ -10,7 +10,8 @@ import { orFailed } from './section-failed';
 import { SignOutSection } from './sign-out-section';
 
 export async function SettingsContent() {
-  const [viewer, data] = await Promise.all([getViewer(), loadSettings()]);
+  const data = await loadSettings();
+  const { viewer } = data;
   const { today, timeZone } = viewer;
   // When the profile cannot be read, offer the actions: the server still refuses them in the demo.
   const demo = data.profile.ok && data.profile.data.isDemo;
@@ -18,6 +19,9 @@ export async function SettingsContent() {
     <div className="flex flex-col gap-(--nett-section-gap)">
       {orFailed(data.profile, { id: 'profile', title: 'Profile' }, (profile) => (
         <ProfileSection profile={profile} />
+      ))}
+      {orFailed(data.places, { id: 'accounts', title: 'Accounts' }, (places) => (
+        <AccountsSection places={places} />
       ))}
       {orFailed(data.devices, { id: 'devices', title: 'Devices' }, (devices) => (
         <DevicesSection devices={devices} today={today} timeZone={timeZone} demo={demo} />

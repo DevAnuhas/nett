@@ -4,114 +4,36 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ingestSms } from '../../../src/ingest.ts';
-import { importStatement } from '../../../src/imports.ts';
-import { answerGroup, getReviewQueue, listOpenQuestions, listRules, undoRule } from '../../../src/review.ts';
-import type { QuestionGroup, ReviewQueue } from '../../../src/contracts.ts';
-import { NettError } from '../../../src/errors.ts';
+import { answerGroup, listOpenQuestions, undoRule } from '../../../src/review.ts';
 import { swapParsersForTests } from '../../../src/engine/parsers.ts';
-import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
+import { asUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
-import { createBank, linesOf, NOW, placeId, questionsOf, transactionsOf } from './helpers.ts';
-import { sms, statementFile, testBank } from './testbank.ts';
+import { createBank, linesOf, NOW, questionsOf, transactionsOf } from './helpers.ts';
+import { sms, testBank } from './testbank.ts';
 import type { FileRow } from './testbank.ts';
+import {
+  CAFE,
+  MART,
+  NOVEMBER,
+  OPENING,
+  category,
+  countOf,
+  groupUser,
+  groupsOf,
+  importRows,
+  keysOf,
+  openAbout,
+  optionFor,
+  outcome,
+  queueOf,
+  rulesOf,
+} from './groups-kit.ts';
 
-const ACCOUNT = '8000000001';
 const OTHER_ACCOUNT = '8000000002';
-const OPENING = 10_000_000;
-const MART = 'm:debit:SAMPLE MART';
-const CAFE = 'm:debit:SAMPLE CAFE';
-
-const NOVEMBER: FileRow[] = [
-  { date: '2026-11-03', desc: 'PURCHASE SAMPLE CAFE', amount: -85_000 },
-  { date: '2026-11-05', desc: 'PURCHASE SAMPLE MART', amount: -300_000 },
-  { date: '2026-11-10', desc: 'PURCHASE SAMPLE CAFE', amount: -92_000 },
-  { date: '2026-11-12', desc: 'PURCHASE SAMPLE BOOKS', amount: -10_000 },
-  { date: '2026-11-20', desc: 'PURCHASE SAMPLE CAFE', amount: -40_000 },
-  { date: '2026-11-25', desc: 'PURCHASE SAMPLE MART', amount: -250_000 },
-];
-
-async function importRows(
-  user: TestUser,
-  rows: readonly FileRow[],
-  opts: { account?: string; opening?: number; period?: [string, string] } = {},
-) {
-  const period = opts.period ?? ['2026-11-01', '2026-11-30'];
-  const bytes = statementFile({
-    account: opts.account ?? ACCOUNT,
-    opening: opts.opening ?? OPENING,
-    period,
-    rows,
-  });
-  return asUser(
-    user,
-    async (ctx) =>
-      importStatement(ctx, { fileName: `${period[0]}.txt`, bytes, mimeType: 'text/plain', via: 'test' }),
-    { now: NOW },
-  );
-}
-
-async function queueOf(user: TestUser, limit?: number): Promise<ReviewQueue> {
-  return asUser(user, async (ctx) => getReviewQueue(ctx, limit === undefined ? {} : { limit }), { now: NOW });
-}
-
-/** The open questions' group keys by their transaction's description. */
-async function keysOf(user: TestUser): Promise<[string, string | null][]> {
-  return asUser(user, async (ctx) => {
-    const rows = await ctx.tx<{ description: string; group_key: string | null }[]>`
-      select t.description, q.group_key from nett.questions q join nett.transactions t on t.id = q.transaction_id
-      where q.status = 'open' order by t.purchase_date, t.id`;
-    return rows.map((r) => [r.description, r.group_key]);
-  });
-}
-
-async function category(user: TestUser, name: string): Promise<{ type: 'categorize'; categoryId: string }> {
-  return { type: 'categorize', categoryId: await asUser(user, async (ctx) => placeId(ctx, name)) };
-}
-
-async function groupsOf(user: TestUser): Promise<QuestionGroup[]> {
-  const queue = await queueOf(user);
-  return queue.groups;
-}
-
-/** The open questions about payments with this description, oldest payment first. */
-async function openAbout(user: TestUser, description: string): Promise<{ id: string; txn: string }[]> {
-  return asUser(user, async (ctx) => [
-    ...(await ctx.tx<{ id: string; txn: string }[]>`
-      select q.id, q.transaction_id as txn from nett.questions q join nett.transactions t on t.id = q.transaction_id
-      where q.status = 'open' and t.description = ${description} order by t.purchase_date, t.id`),
-  ]);
-}
-
-/** The group's option that files into this category. */
-function optionFor(group: QuestionGroup | undefined, categoryId: string): string {
-  const option = group?.options.find(
-    (o) => o.action.type === 'categorize' && o.action.categoryId === categoryId,
-  );
-  if (option === undefined) throw new Error('no option for that category');
-  return option.id;
-}
-
-async function countOf(user: TestUser, status: string): Promise<number> {
-  const rows = await questionsOf(user, status);
-  return rows.length;
-}
-
-async function rulesOf(user: TestUser): Promise<[string, number][]> {
-  const rules = await asUser(user, async (ctx) => listRules(ctx));
-  return rules.map((r) => [r.summary, r.hitCount]);
-}
-
-/** The error code a call fails with ('ok' when it does not fail). */
-async function outcome(call: Promise<unknown>): Promise<string> {
-  try {
-    await call;
-    return 'ok';
-  } catch (error) {
-    return error instanceof NettError ? error.code : String(error);
-  }
-}
+const DOLLAR_ACCOUNT = '8000000003';
 
 const shop = (date: string): FileRow => ({ date, desc: 'PURCHASE SAMPLE SHOP', amount: -50_000 });
+const topUp = (date: string, amount: number): FileRow => ({ date, desc: 'PURCHASE SAMPLE TOPUP', amount });
 
 /** Transactions (by id) with their description and the rule that filed them. */
 async function ruleIdsOf(user: TestUser, ids: readonly string[]): Promise<(string | null)[]> {
@@ -131,16 +53,9 @@ describe('question groups', () => {
   });
 
   async function setup(label: string): Promise<{ user: TestUser; bank: string }> {
-    const user = await createTestUser(label);
-    users.push(user);
-    const bank = await createBank(user, {
-      name: 'Test savings',
-      aliases: [
-        { kind: 'account_number', value: ACCOUNT },
-        { kind: 'card_last4', value: '1234' },
-      ],
-    });
-    return { user, bank };
+    const made = await groupUser(label);
+    users.push(made.user);
+    return made;
   }
 
   it('keys questions when raised; groups by total, then the singles, with progress', async () => {
@@ -206,15 +121,18 @@ describe('question groups', () => {
     ]);
   });
 
-  it('caps groups and singles together, groups first', async () => {
+  it('caps groups and singles together, groups first, keeping slots for the singles', async () => {
     const { user } = await setup('grp-limit');
     await importRows(user, NOVEMBER);
-    const [one, three] = [await queueOf(user, 1), await queueOf(user, 3)];
+    const [one, two, three] = [await queueOf(user, 1), await queueOf(user, 2), await queueOf(user, 3)];
     expect([
       [one.groups.map((g) => g.key), one.singles.length, one.progress],
+      [two.groups.map((g) => g.key), two.singles.length],
       [three.groups.map((g) => g.key), three.singles.length],
     ]).toStrictEqual([
       [[MART], 0, { taught: 0, total: 2 }],
+      // Two groups would fill the limit; the single keeps a slot.
+      [[MART], 1],
       [[MART, CAFE], 1],
     ]);
   });
@@ -277,7 +195,12 @@ describe('question groups', () => {
     const optionId = optionFor(cafe, eating.categoryId);
     const result = await asUser(
       user,
-      async (ctx) => answerGroup(ctx, { groupKey: CAFE, answer: { optionId } }),
+      async (ctx) =>
+        answerGroup(ctx, {
+          groupKey: CAFE,
+          questionId: cafe?.representativeQuestionId,
+          answer: { optionId },
+        }),
       {
         now: NOW,
       },
@@ -398,6 +321,53 @@ describe('question groups', () => {
       rules: await rulesOf(user),
       stamped: txns.filter((t) => t.rule_id !== null),
     }).toStrictEqual({ open: before, rules: [], stamped: [] });
+  });
+
+  it('keeps a transfer rule to its currency: the same merchant in dollars stays open, and still imports', async () => {
+    const { user } = await setup('grp-currency');
+    const current = await createBank(user, {
+      name: 'Test current',
+      aliases: [{ kind: 'account_number', value: OTHER_ACCOUNT }],
+    });
+    await createBank(user, {
+      name: 'Test dollars',
+      currency: 'USD',
+      aliases: [{ kind: 'account_number', value: DOLLAR_ACCOUNT }],
+    });
+    const dollars = { account: DOLLAR_ACCOUNT, currency: 'USD' };
+    await importRows(user, [topUp('2026-11-03', -50_000), topUp('2026-11-04', -50_000)]);
+    await importRows(user, [topUp('2026-11-05', -1000)], dollars);
+    // "Moved to Test current" files the rupee payments; it cannot move dollars into a rupee account.
+    const answered = await outcome(
+      asUser(
+        user,
+        async (ctx) =>
+          answerGroup(ctx, {
+            groupKey: 'm:debit:SAMPLE TOPUP',
+            answer: { custom: { type: 'transfer', toAccountId: current } },
+          }),
+        { now: NOW },
+      ),
+    );
+    // The next dollar statement names the merchant again: it imports and asks.
+    const later = await outcome(
+      importRows(user, [topUp('2026-12-01', -2000)], {
+        ...dollars,
+        opening: OPENING - 1000,
+        period: ['2026-12-01', '2026-12-01'],
+      }),
+    );
+    const open = await asUser(user, async (ctx) => [
+      ...(await ctx.tx<{ currency: string }[]>`
+        select trim(q.currency) as currency from nett.questions q
+        join nett.transactions t on t.id = q.transaction_id
+        where q.status = 'open' and t.description = 'PURCHASE SAMPLE TOPUP'`),
+    ]);
+    expect({ answered, later, open: open.map((q) => q.currency) }).toStrictEqual({
+      answered: 'ok',
+      later: 'ok',
+      open: ['USD', 'USD'],
+    });
   });
 
   it('regroups a question when the statement names the payee an SMS did not', async () => {

@@ -4,8 +4,8 @@
  * agree). Built-ins (4) and the question (5) are decided by the caller, which knows the row class.
  */
 import type { Rule, RuleAction } from '../types.ts';
-import { compareRules, historyAgreement, ruleMatches, templateMatches } from './match.ts';
-import type { ClassifySubject, SharedBillTemplate } from './match.ts';
+import { actionFits, compareRules, historyAgreement, ruleMatches, templateMatches } from './match.ts';
+import type { ClassifySubject, PlaceCurrencies, SharedBillTemplate } from './match.ts';
 
 export const CONFIDENCE = {
   rule: 95,
@@ -27,6 +27,8 @@ export interface ClassifyContext {
   templates: readonly SharedBillTemplate[];
   /** Normalised merchant -> its most recent classifications (most recent first). */
   history: ReadonlyMap<string, readonly RuleAction[]>;
+  /** Each money place's currency: a transfer never files a payment across currencies (actionFits). */
+  placeCurrencies: PlaceCurrencies;
 }
 
 interface Common {
@@ -52,7 +54,9 @@ function isClassifying(action: RuleAction): action is ClassifyingAction {
 }
 
 export function classify(subject: ClassifySubject, ctx: ClassifyContext): Classification {
-  const matching = ctx.rules.filter((r) => ruleMatches(r, subject)).toSorted(compareRules);
+  const matching = ctx.rules
+    .filter((r) => ruleMatches(r, subject) && actionFits(r.action, subject, ctx.placeCurrencies))
+    .toSorted(compareRules);
   const classifying = matching.find((r) => isClassifying(r.action));
   const tag = matching.find((r) => r.action.type === 'tag');
   const projectId = tag?.action.type === 'tag' ? tag.action.projectId : null;
@@ -86,7 +90,7 @@ export function classify(subject: ClassifySubject, ctx: ClassifyContext): Classi
   }
   const recent = subject.merchant === null ? undefined : ctx.history.get(subject.merchant);
   const agreed = recent ? historyAgreement(recent) : null;
-  if (agreed && isClassifying(agreed)) {
+  if (agreed && isClassifying(agreed) && actionFits(agreed, subject, ctx.placeCurrencies)) {
     return {
       source: 'history',
       action: agreed,

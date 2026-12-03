@@ -5,7 +5,10 @@
  */
 import { z } from 'zod';
 import { isIsoDate, normalizePattern } from '@nett/core/planning/index.ts';
+import { institutionByCode } from '@nett/core/institutions.ts';
+import type { InstitutionKind } from '@nett/core/institutions.ts';
 import { isCurrency } from '@nett/core/money.ts';
+import type { AccountKind } from '@nett/core/types.ts';
 import { NettError } from '../errors.ts';
 
 const id = z.uuid();
@@ -34,14 +37,16 @@ export const aliasSchema = z.strictObject({
   value: z.string().min(1).max(80),
 });
 
+/** An institution code (packages/core/src/institutions.ts); the registry check is assertInstitution. */
+const institutionCode = z
+  .string()
+  .regex(/^[a-z][a-z0-9_-]{1,30}$/u, 'must be a bank or wallet code such as combank');
+
 export const createAccountSchema = z.strictObject({
   kind: z.enum(['bank', 'credit_card', 'cash', 'wallet', 'investment', 'person', 'income', 'expense']),
   name,
   currency: currency.optional(),
-  bankCode: z
-    .string()
-    .regex(/^[a-z][a-z0-9_-]{1,30}$/u, 'must be a bank plug-in id such as combank')
-    .optional(),
+  bankCode: institutionCode.optional(),
   numberMasked: z.string().trim().min(1).max(40).optional(),
   isSpendable: z.boolean().optional(),
   icon: z.string().trim().min(1).max(40).optional(),
@@ -51,6 +56,7 @@ export const createAccountSchema = z.strictObject({
 
 export const updateAccountSchema = z.strictObject({
   name: name.optional(),
+  bankCode: institutionCode.optional(),
   icon: z.string().trim().min(1).max(40).optional(),
   isSpendable: z.boolean().optional(),
   numberMasked: z.string().trim().min(1).max(40).optional(),
@@ -181,4 +187,33 @@ export function parseInput<T>(schema: z.ZodType<T>, input: unknown, what: string
   throw new NettError('invalid_input', `Invalid ${what}. ${problems.join('; ')}`, {
     issues: result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
   });
+}
+
+/** Which institutions a place kind can belong to: banks for accounts and cards, providers for wallets. */
+const INSTITUTION_KIND: Partial<Record<AccountKind, InstitutionKind>> = {
+  bank: 'bank',
+  credit_card: 'bank',
+  wallet: 'wallet',
+};
+
+/** bank_code must be a listed institution of the place's kind (contracts §B). */
+export function assertInstitution(kind: AccountKind, bankCode: string | undefined): void {
+  if (bankCode === undefined) return;
+  const expected = INSTITUTION_KIND[kind];
+  if (expected === undefined) {
+    throw new NettError(
+      'invalid_input',
+      'Only bank accounts, credit cards and wallets have a bank or provider',
+    );
+  }
+  const institution = institutionByCode(bankCode);
+  if (institution === null) throw new NettError('invalid_input', `Unknown bank or wallet: ${bankCode}`);
+  if (institution.kind !== expected) {
+    throw new NettError(
+      'invalid_input',
+      expected === 'wallet'
+        ? `${institution.name} is a bank, not a wallet provider`
+        : `${institution.name} is a wallet, not a bank`,
+    );
+  }
 }

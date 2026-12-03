@@ -120,7 +120,7 @@ function eventContext(profile: Profile): PlanContext {
   return {
     env: { thresholdMajor: profile.thresholdMajor },
     pool: { categories: [], people: [], ownPlaces: [], incomeSources: [] },
-    classify: { rules: [], templates: [], history: new Map() },
+    classify: { rules: [], templates: [], history: new Map(), placeCurrencies: new Map() },
     people: [],
     incomeProfiles: [],
     ownPlaces: [],

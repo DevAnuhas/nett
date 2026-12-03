@@ -6,7 +6,7 @@
 import type { Ctx } from '../db.ts';
 import type { AnswerGroupInput, AnswerGroupResult } from '../contracts.ts';
 import { NettError } from '../errors.ts';
-import { chosen } from './answer-choice.ts';
+import { chosen, optionSource } from './answer-choice.ts';
 import { applyAction, isClassifying } from './answers.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces } from './places.ts';
@@ -15,9 +15,13 @@ import { lockGroupMembers } from './review-queue.ts';
 import { bumpRuleHits } from './write.ts';
 
 export async function answerGroupImpl(ctx: Ctx, input: AnswerGroupInput): Promise<AnswerGroupResult> {
-  const [representative, ...others] = await lockGroupMembers(ctx, input.groupKey);
-  if (representative === undefined) throw new NettError('not_found', 'no open question in this group');
-  const pick = chosen(representative, input.answer);
+  const members = await lockGroupMembers(ctx, input.groupKey);
+  const [representative, ...others] = members;
+  const source = optionSource(members, input);
+  if (representative === undefined || source === undefined) {
+    throw new NettError('not_found', 'no open question in this group');
+  }
+  const pick = chosen(source, input.answer);
   if (!isClassifying(pick.action) || !pick.rulable) {
     throw new NettError(
       'invalid_input',
@@ -29,9 +33,12 @@ export async function answerGroupImpl(ctx: Ctx, input: AnswerGroupInput): Promis
   }
   const places = await loadPlaces(ctx);
   const otherIds = others.map((r) => r.id);
+  // Each member stores the action it was filed with: an option id means something else in each
+  // member's own list, so history and Undo would otherwise describe another answer.
+  const resolved = { custom: pick.action, saveAsRule: true };
   // Every other member first, exactly as answering it alone would (answered, filed at full
   // confidence), so the rule saved below files only payments outside the group.
-  await markAnswered(ctx, otherIds, input.answer);
+  await markAnswered(ctx, otherIds, resolved);
   const memberTxns: string[] = [];
   for (const row of others) {
     // oxlint-disable-next-line no-await-in-loop -- each member rewrites its own transaction's lines
@@ -39,7 +46,7 @@ export async function answerGroupImpl(ctx: Ctx, input: AnswerGroupInput): Promis
     if (applied.transactionId !== null) memberTxns.push(applied.transactionId);
   }
   const answered = await answerRow(ctx, places, representative, {
-    answer: input.answer,
+    answer: resolved,
     pick: { ...pick, saveAsRule: true },
     sourceGroupKey: representative.group_key,
   });

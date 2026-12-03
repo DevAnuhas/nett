@@ -61,6 +61,27 @@ export function ruleMatches(rule: Rule, subject: ClassifySubject): boolean {
   );
 }
 
+/** Each money place's currency, by place id (the ledger keeps their lines in it). */
+export type PlaceCurrencies = ReadonlyMap<string, string>;
+
+/**
+ * Whether an action can file this subject: a transfer never moves a payment into a place that holds
+ * another currency (the same amount would land in the wrong currency, which the ledger refuses).
+ * Merchant rules and merchant history are not scoped to a place, so the same merchant on a dollar
+ * account must stay a question rather than fail the import. Every other action fits; so does a
+ * place whose currency is not known here.
+ */
+export function actionFits(
+  action: RuleAction,
+  subject: ClassifySubject,
+  currencies: PlaceCurrencies,
+): boolean {
+  if (action.type !== 'transfer' || subject.accountId === null) return true;
+  const from = currencies.get(subject.accountId);
+  const to = currencies.get(action.toAccountId);
+  return from === undefined || to === undefined || from === to;
+}
+
 const OP_RANK: Record<Rule['matchOp'], number> = { equals: 0, starts_with: 1, contains: 2 };
 
 /**

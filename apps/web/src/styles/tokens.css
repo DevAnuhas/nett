@@ -52,40 +52,46 @@
   --nett-toast-muted: #b9c6be; /* 10.1:1 */
   --nett-toast-border: transparent;
   --nett-shadow-color: 150deg 20% 10%;
+  /* Bank and wallet logos are drawn for white: they sit on a white plate in both themes. */
+  --nett-logo-plate: #ffffff;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --nett-canvas: #0a130e;
-  --nett-surface: #111c16;
-  --nett-sunken: #18261f;
-  --nett-scrim: rgb(0 0 0 / 0.56);
-  --nett-text: #e5eee8;
-  --nett-text-2: #a2b3a9;
-  --nett-text-3: #81938a; /* 4.9:1 on sunken */
-  --nett-line: #22332a;
-  --nett-line-strong: #33473c;
-  --nett-line-control: #647769; /* 3.3:1 on sunken */
-  --nett-mint: #86e3a8;
-  --nett-mint-tint: #16301f;
-  --nett-on-mint: #0a130e;
+  /* Near-black with a faint green tint (design review 2). Layers are told apart by hairlines, not
+     by lighter fills: page, surface (cards, sheets) and raised (fills, toasts) stay close. Every
+     text pair below is AA on all three; ratios are on raised, the lightest. */
+  --nett-canvas: #070b09;
+  --nett-surface: #0d1310;
+  --nett-sunken: #121a16; /* raised: chip and control fills, toasts */
+  --nett-scrim: rgb(0 0 0 / 0.64);
+  --nett-text: #e6ede9; /* off-white: 14.9:1 */
+  --nett-text-2: #a2b3a9; /* 8.1:1 */
+  --nett-text-3: #879990; /* 5.9:1; 4.7:1 on the mint tint, the lowest of its grounds */
+  --nett-line: #1e2a24; /* hairlines between layers */
+  --nett-line-strong: #2c3b33;
+  --nett-line-control: #647769; /* input borders, 3.7:1 */
+  --nett-mint: #86e3a8; /* 11.5:1 */
+  --nett-mint-tint: #16301f; /* mint 9.2:1 and text 12.0:1 on it */
+  --nett-on-mint: #070b09;
   --nett-primary: #86e3a8;
-  --nett-on-primary: #0a130e;
+  --nett-on-primary: #070b09; /* 12.8:1 */
   --nett-positive: #86e3a8;
-  --nett-attention: #e9b860;
+  --nett-attention: #e9b860; /* 8.4:1 on its tint */
   --nett-attention-tint: #2e2410;
-  --nett-warning: #f0c45c; /* 9.0:1 on its tint, 10.6:1 on surface */
+  --nett-warning: #f0c45c; /* 9.0:1 on its tint, 11.4:1 on surface */
   --nett-warning-tint: #2e2710;
   --nett-focus: #86e3a8;
-  --nett-inverse-accent: #86e3a8; /* toast action: mint on the raised dark toast, 10.2:1 */
-  /* Toast: a raised dark surface with a hairline, not a bright inverted slab (the loudest thing
-     on screen in a dark app, UX review P8). */
-  --nett-toast-bg: #18261f;
-  --nett-toast-text: #e5eee8; /* 13.3:1 */
-  --nett-toast-muted: #a2b3a9; /* 7.2:1 */
-  --nett-toast-border: #33473c;
+  --nett-inverse-accent: #86e3a8; /* toast action: mint on the raised toast, 11.5:1 */
+  /* Toast: a raised surface with a hairline, not a bright inverted slab (the loudest thing on
+     screen in a dark app, UX review P8). */
+  --nett-toast-bg: #121a16;
+  --nett-toast-text: #e6ede9; /* 14.9:1 */
+  --nett-toast-muted: #a2b3a9; /* 8.1:1 */
+  --nett-toast-border: #2c3b33;
   --nett-shadow-color: 150deg 40% 2%;
+  --nett-logo-plate: #ffffff;
 }
 
 /* Layer 2: shadcn's semantic variables, pointing at the nett palette. */
@@ -127,6 +133,7 @@
   --toast-text: var(--nett-toast-text);
   --toast-muted: var(--nett-toast-muted);
   --toast-border: var(--nett-toast-border);
+  --logo-plate: var(--nett-logo-plate);
 
   /* Motion: quick and quiet. Durations collapse under prefers-reduced-motion (globals.css). */
   --nett-dur-fast: 120ms;
@@ -181,6 +188,7 @@
   --color-warning: var(--warning);
   --color-warning-tint: var(--warning-tint);
   --color-inverse-accent: var(--inverse-accent);
+  --color-logo-plate: var(--logo-plate);
   --color-black: #000;
   --color-white: #fff;
   --color-transparent: transparent;
