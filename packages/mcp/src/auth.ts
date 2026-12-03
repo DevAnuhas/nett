@@ -7,6 +7,11 @@
  *    project JWKS (signature, issuer, audience `authenticated`, expiry, a `client_id` claim), then
  *    the user's active Nett grant for that client decides the scope. A plain Supabase session JWT
  *    (no client_id) is not an MCP credential.
+ *
+ * When the key set itself cannot be read (Auth down or slow, a non-200, junk, a malformed set),
+ * the token can be checked neither way: that is `unavailable` (the adapter answers 503 with
+ * Retry-After), never `invalid_token`, which would make an MCP client drop or re-authorise a
+ * connection that is fine.
  */
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
@@ -38,16 +43,78 @@ export interface AuthConfig {
   oauth: OAuthConfig | null;
 }
 
-export type AuthResult =
-  | { ok: true; principal: AgentPrincipal }
-  /** error null = no credential presented (RFC 6750: challenge without an error code). */
-  | { ok: false; error: 'invalid_token' | 'invalid_request' | null; description: string };
+/** error null = no credential presented (RFC 6750: challenge without an error code). */
+export interface AuthRefused {
+  ok: false;
+  error: 'invalid_token' | 'invalid_request' | null;
+  description: string;
+}
+
+/** The credential could not be checked just now (the key set is unreadable): retry, it may be fine. */
+export interface AuthUnavailable {
+  ok: false;
+  error: 'unavailable';
+  description: string;
+  retryAfterSeconds: number;
+}
+
+export type AuthResult = { ok: true; principal: AgentPrincipal } | AuthRefused | AuthUnavailable;
+
+/** Seconds a client should wait before retrying after a key-set outage. */
+export const KEY_SET_RETRY_AFTER_SECONDS = 5;
+
+const UNAVAILABLE: AuthUnavailable = {
+  ok: false,
+  error: 'unavailable',
+  description: 'Nett could not check the access token just now. Try again in a few seconds.',
+  retryAfterSeconds: KEY_SET_RETRY_AFTER_SECONDS,
+};
+
+/**
+ * jose's codes for a key set that could not be read: a non-200 or non-JSON answer
+ * (ERR_JOSE_GENERIC), a timeout, a set that is not a valid JWKS. A token's own problems (no key
+ * for its kid, an algorithm the set does not offer) have other codes and stay invalid_token.
+ */
+const KEY_SET_OUTAGE_CODES: ReadonlySet<string> = new Set([
+  'ERR_JOSE_GENERIC',
+  'ERR_JWKS_TIMEOUT',
+  'ERR_JWKS_INVALID',
+]);
+
+/** Thrown by the guarded key set when it cannot be read, so it is not taken for a bad token. */
+class KeySetUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super('the key set could not be read', { cause });
+    this.name = 'KeySetUnavailableError';
+  }
+}
+
+/** True for a failure to read the key set: a jose outage code, or fetch itself failing (a TypeError). */
+function isKeySetOutage(error: unknown): boolean {
+  if (error instanceof joseErrors.JOSEError) return KEY_SET_OUTAGE_CODES.has(error.code);
+  return error instanceof TypeError;
+}
+
+/**
+ * The key set, with its read failures marked. Only errors thrown while getting a key are looked at,
+ * so a bad signature, claim, issuer, audience or expiry can never pass for an outage.
+ */
+function guardedKeySet(jwks: JWTVerifyGetKey): JWTVerifyGetKey {
+  return async (header, token) => {
+    try {
+      return await jwks(header, token);
+    } catch (error) {
+      if (isKeySetOutage(error)) throw new KeySetUnavailableError(error);
+      throw error;
+    }
+  };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u;
 const INVALID = 'The access token is invalid, revoked or expired.';
 
-function fail(error: 'invalid_token' | 'invalid_request' | null, description: string): AuthResult {
+function fail(error: AuthRefused['error'], description: string): AuthRefused {
   return { ok: false, error, description };
 }
 
@@ -63,10 +130,15 @@ async function patPrincipal(sql: Sql, token: string): Promise<AuthResult> {
   };
 }
 
-/** Verified claims, or null when the JWT fails verification for any reason. */
-async function verifiedClaims(oauth: OAuthConfig, token: string): Promise<Record<string, unknown> | null> {
+type Verified =
+  | { kind: 'verified'; payload: Record<string, unknown> }
+  | { kind: 'invalid' }
+  | { kind: 'unavailable' };
+
+/** Verified claims; `invalid` when the JWT fails verification, `unavailable` when the key set does. */
+async function verifiedClaims(oauth: OAuthConfig, token: string): Promise<Verified> {
   try {
-    const verified = await jwtVerify(token, oauth.jwks, {
+    const verified = await jwtVerify(token, guardedKeySet(oauth.jwks), {
       issuer: oauth.issuer,
       audience: oauth.audience,
       // Asymmetric only: a shared-secret (HS*) token is never accepted, whatever its header says.
@@ -74,16 +146,19 @@ async function verifiedClaims(oauth: OAuthConfig, token: string): Promise<Record
       requiredClaims: ['exp', 'sub'],
       clockTolerance: 5,
     });
-    return verified.payload;
+    return { kind: 'verified', payload: verified.payload };
   } catch (error) {
-    if (error instanceof joseErrors.JOSEError) return null;
+    if (error instanceof KeySetUnavailableError) return { kind: 'unavailable' };
+    if (error instanceof joseErrors.JOSEError) return { kind: 'invalid' };
     throw error;
   }
 }
 
 async function oauthPrincipal(sql: Sql, oauth: OAuthConfig, token: string): Promise<AuthResult> {
-  const payload = await verifiedClaims(oauth, token);
-  if (payload === null) return fail('invalid_token', INVALID);
+  const verified = await verifiedClaims(oauth, token);
+  if (verified.kind === 'unavailable') return UNAVAILABLE;
+  if (verified.kind === 'invalid') return fail('invalid_token', INVALID);
+  const { payload } = verified;
   const { sub } = payload;
   const clientId: unknown = payload.client_id;
   if (typeof sub !== 'string' || !UUID.test(sub)) return fail('invalid_token', INVALID);
