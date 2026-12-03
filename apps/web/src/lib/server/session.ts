@@ -1,8 +1,22 @@
-/** Resolves the signed-in user for server code. The JWT is verified (getClaims checks the JWKS signature). */
+/**
+ * Resolves the signed-in user for server code. The JWT is verified (getClaims checks the JWKS
+ * signature), and its session must still exist (nett.session_is_active, D-046 hardened): an access
+ * token outlives its session by up to an hour, so a token from an ended session (an email link's,
+ * after the tap; any, after Sign out) would otherwise keep working.
+ *
+ * Fail closed, never destructively: when the check cannot be made, nobody is signed in, but the
+ * answer is "unknown", not "ended". /auth/session-ended signs out a session it is told has ended,
+ * so reading an outage (or a web deploy ahead of its migration) as "ended" would end every live
+ * session that loaded a page meanwhile, for good.
+ */
 import 'server-only';
 import { redirect } from 'next/navigation';
 import type { Actor } from '@nett/server';
+import { sessionIsActive } from '@nett/server/system.ts';
+import { isAuthOutage } from '@/lib/auth/auth-outage';
 import { createSupabaseServer } from '@/lib/supabase/server';
+import { getSql, keepAlive } from './db.ts';
+import { logServerError } from './log.ts';
 
 export interface SessionUser {
   userId: string;
@@ -10,24 +24,90 @@ export interface SessionUser {
   sessionId: string | null;
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
-  const supabase = await createSupabaseServer();
-  const { data, error } = await supabase.auth.getClaims();
-  if (error !== null || data === null) return null;
-  const { claims } = data;
-  if (typeof claims.sub !== 'string') return null;
+export type SessionCheck =
+  /** A verified token whose session still exists. */
+  | { kind: 'active'; user: SessionUser }
+  /** No token, a token Auth refuses or that names no session, or a session that has ended. */
+  | { kind: 'signed-out' }
+  /** Auth or the database could not answer: sign nobody in, and end nothing. */
+  | { kind: 'unknown' };
+
+const SIGNED_OUT: SessionCheck = { kind: 'signed-out' };
+const UNKNOWN: SessionCheck = { kind: 'unknown' };
+
+/** What getClaims gave: verified claims, or why not (`error` null and no data: no token at all). */
+export interface VerifiedClaims {
+  data: { claims: Record<string, unknown> } | null;
+  error: unknown;
+}
+
+/** Whether the verified token's session still exists, asked only when the token names one. */
+export async function sessionCheck(
+  verified: VerifiedClaims,
+  isActive: (sessionId: string) => Promise<boolean>,
+): Promise<SessionCheck> {
+  if (verified.error !== null && verified.error !== undefined) {
+    return isAuthOutage(verified.error) ? UNKNOWN : SIGNED_OUT;
+  }
+  if (verified.data === null) return SIGNED_OUT;
+  const { sub, email, session_id: sessionId } = verified.data.claims;
+  if (typeof sub !== 'string' || typeof sessionId !== 'string' || sessionId === '') return SIGNED_OUT;
+  try {
+    if (!(await isActive(sessionId))) return SIGNED_OUT;
+  } catch (error) {
+    logServerError('session.check', error);
+    return UNKNOWN;
+  }
   return {
-    userId: claims.sub,
-    email: typeof claims.email === 'string' ? claims.email : null,
-    sessionId: typeof claims.session_id === 'string' ? claims.session_id : null,
+    kind: 'active',
+    user: { userId: sub, email: typeof email === 'string' ? email : null, sessionId },
   };
 }
 
-/** For pages and actions that need a user: redirects to /sign-in otherwise. */
+/** The signed-in user, only for a session known to be live (fail closed). */
+export function signedInUser(check: SessionCheck): SessionUser | null {
+  return check.kind === 'active' ? check.user : null;
+}
+
+/**
+ * What /auth/session-ended does: sign out (clear the cookies, end the session) only a session known
+ * to have ended. A live one, or one nobody could check, goes home: a link to the page signs nobody
+ * out, and neither does an outage.
+ */
+export function sessionEndedStep(check: SessionCheck): 'home' | 'sign-out' {
+  return check.kind === 'signed-out' ? 'sign-out' : 'home';
+}
+
+async function sessionStillActive(sessionId: string): Promise<boolean> {
+  return keepAlive(sessionIsActive(getSql(), sessionId));
+}
+
+export async function getSessionCheck(): Promise<SessionCheck> {
+  const supabase = await createSupabaseServer();
+  return sessionCheck(await supabase.auth.getClaims(), sessionStillActive);
+}
+
+export async function getSessionUser(): Promise<SessionUser | null> {
+  return signedInUser(await getSessionCheck());
+}
+
+/** The session could not be checked: the screen fails ("This screen didn't load"), nothing is ended. */
+export class SessionCheckUnavailableError extends Error {
+  override name = 'SessionCheckUnavailableError';
+}
+
+/**
+ * For pages and actions that need a user. Signed out, the browser goes through
+ * /auth/session-ended, which clears a dead session's cookies: the proxy reads only the token's
+ * signature, so it would otherwise keep sending the "signed-in" browser away from /sign-in. When
+ * the check could not be made, this throws instead, so the page's error boundary offers Try again
+ * and the session is left alone.
+ */
 export async function requireUser(): Promise<SessionUser> {
-  const user = await getSessionUser();
-  if (user === null) redirect('/sign-in');
-  return user;
+  const check = await getSessionCheck();
+  if (check.kind === 'unknown') throw new SessionCheckUnavailableError('the session could not be checked');
+  if (check.kind === 'signed-out') redirect('/auth/session-ended');
+  return check.user;
 }
 
 export function webActor(user: SessionUser): Actor {

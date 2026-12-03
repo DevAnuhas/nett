@@ -7,6 +7,8 @@
  * sign-in (a new session) never sees it, and the demo (minted elsewhere) never gets the cookie.
  */
 
+import { unverifiedClaims } from './link-account.ts';
+
 export const PASSKEY_OFFER_COOKIE = 'nett-passkey-offer';
 /** The cookie outlives the moment of signing in by a little, then the offer is gone. */
 export const PASSKEY_OFFER_SECONDS = 15 * 60;
@@ -19,17 +21,8 @@ export const NOT_NOW_DAYS = 30;
 
 /** The session id inside a Supabase access token, read without verifying (it came straight from Auth). */
 export function sessionIdOf(accessToken: string | null | undefined): string | null {
-  const payload = accessToken?.split('.')[1];
-  if (payload === undefined || payload === '') return null;
-  try {
-    const json = atob(payload.replaceAll('-', '+').replaceAll('_', '/'));
-    const claims: unknown = JSON.parse(json);
-    const id: unknown =
-      typeof claims === 'object' && claims !== null ? Reflect.get(claims, 'session_id') : null;
-    return typeof id === 'string' && id !== '' ? id : null;
-  } catch {
-    return null;
-  }
+  const id = unverifiedClaims(accessToken)?.session_id;
+  return typeof id === 'string' && id !== '' ? id : null;
 }
 
 /** What "Not now" stores: 30 days from now. */
