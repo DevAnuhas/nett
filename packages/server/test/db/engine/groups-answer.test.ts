@@ -81,6 +81,15 @@ async function transactionOf(user: TestUser, questionId: string): Promise<string
   });
 }
 
+/** The answer each question stores. */
+async function storedAnswers(user: TestUser, questionIds: readonly string[]): Promise<unknown[]> {
+  return asUser(user, async (ctx) => {
+    const rows = await ctx.tx<{ id: string; answer: unknown }[]>`
+      select id, answer from nett.questions where id = any(${[...questionIds]}::uuid[])`;
+    return questionIds.map((id) => rows.find((r) => r.id === id)?.answer);
+  });
+}
+
 /** Where each payment was filed (the second line's place). */
 async function filedTo(user: TestUser, txnIds: readonly string[]): Promise<(string | undefined)[]> {
   const lines = await Promise.all(txnIds.map(async (id) => linesOf(user, id)));
@@ -135,6 +144,30 @@ describe('answering a group by option', () => {
       filed: txns.map(() => option.label),
       rule: `Merchant is "SAMPLE MART" -> ${option.label}`,
     });
+  });
+
+  it('stores on every member the action it was filed with, never the option id', async () => {
+    const user = await setup('grp-opt-stored');
+    const [mart] = await groupsOf(user);
+    const option = categoryOption(mart);
+    await newerMart(user);
+    const grown = await groupNamed(user, MART);
+    // The newest member's option at that position now means something else.
+    await shiftOptions(user, grown.representativeQuestionId, anotherCategory(option.label));
+    const result = await asUser(
+      user,
+      async (ctx) =>
+        answerGroup(ctx, {
+          groupKey: MART,
+          questionId: mart?.representativeQuestionId,
+          answer: { optionId: option.id },
+        }),
+      { now: NOW },
+    );
+    const members = result.resolvedQuestionIds;
+    await expect(storedAnswers(user, members)).resolves.toStrictEqual(
+      members.map(() => ({ custom: option.action, saveAsRule: true })),
+    );
   });
 
   it('refuses an option without its question, or once that question has left the group', async () => {
