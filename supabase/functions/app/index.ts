@@ -1,0 +1,30 @@
+/**
+ * App API for the iPhone app (docs/ios/ARCHITECTURE.md §4). A thin adapter: auth, routing, limits,
+ * audit and every endpoint live in packages/app-api (createAppApiHandler), tested in Node.
+ * Served at /functions/v1/app; requests arrive as /app/v1/...
+ */
+import { createDb, createSupabaseBlobStore, registerBlobStore } from '@nett/server';
+import { supabaseOAuth } from '@nett/mcp/auth.ts';
+import { createAppApiHandler } from '../../../packages/app-api/src/index.ts';
+import { functionEnv } from '../_shared/env.ts';
+
+const env = functionEnv();
+if (env.storageKey !== null) {
+  registerBlobStore(createSupabaseBlobStore({ url: env.SUPABASE_URL, secretKey: env.storageKey }));
+}
+
+// Tokens carry the public issuer; the key set may be reached through the runtime's own URL
+// (local stack: http://kong:8000), as in the mcp function.
+const publicUrl = (env.NETT_PUBLIC_SUPABASE_URL ?? env.SUPABASE_URL).replace(/\/+$/u, '');
+const jwksUrl = `${env.SUPABASE_URL.replace(/\/+$/u, '')}/auth/v1/.well-known/jwks.json`;
+
+Deno.serve(
+  createAppApiHandler({
+    sql: createDb(env.NETT_DB_URL, { max: 2 }),
+    auth: supabaseOAuth(`${publicUrl}/auth/v1`, jwksUrl),
+    onError: (error) => {
+      // Never the request: only what failed.
+      console.error('app api error', error instanceof Error ? `${error.name}: ${error.message}` : 'unknown');
+    },
+  }),
+);
