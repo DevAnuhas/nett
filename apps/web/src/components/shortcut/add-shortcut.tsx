@@ -19,7 +19,9 @@ type Phase =
 interface AddShortcutProps {
   /**
    * The device this setup already made, which no shortcut has used yet: the button re-issues its
-   * token instead of making a second device (D-054). Null: the button makes a new device.
+   * token instead of making a second device (D-054). Null: the button makes a new device. If a
+   * shortcut uses it before the tap, the server keeps its token (conflict) and the button makes a
+   * new device from then on.
    */
   device: { id: string; name: string } | null;
   /** Names already used, so a new device gets a fresh one ("iPhone", "iPhone 2", …). */
@@ -55,6 +57,9 @@ export function AddShortcut({
   const openLink = useRef<HTMLAnchorElement>(null);
   const fallbackTitle = useRef<HTMLParagraphElement>(null);
   const newName = useMemo(() => nextDeviceName(takenNames), [takenNames]);
+  // A device the server refused to re-issue because a shortcut now uses it: never asked again.
+  const [inUseId, setInUseId] = useState<string | null>(null);
+  const setupDevice = device !== null && device.id !== inUseId ? device : null;
 
   useEffect(() => {
     const next = {
@@ -67,7 +72,8 @@ export function AddShortcut({
   }, [phase]);
 
   const handleAdd = useCallback(() => {
-    const creating = device === null ? createDevice(newName) : reissueToken(device.id);
+    const reissuing = setupDevice?.id ?? null;
+    const creating = reissuing === null ? createDevice(newName) : reissueToken(reissuing);
     const token = tokenOf(creating);
     // Inside the tap, before anything is awaited: iOS Safari drops a later clipboard write.
     const copying = copyWhenReady(token, {
@@ -77,6 +83,7 @@ export function AddShortcut({
     startTransition(async () => {
       const result = await creating;
       if (!result.ok) {
+        if (reissuing !== null && result.error.code === 'conflict') setInUseId(reissuing);
         setPhase({ kind: 'failed', error: result.error });
         return;
       }
@@ -88,20 +95,20 @@ export function AddShortcut({
         setPhase({ kind: 'copy-failed', token: result.data.token });
       }
     });
-  }, [device, newName, onCreated, createDevice, reissueToken]);
+  }, [setupDevice, newName, onCreated, createDevice, reissueToken]);
 
   return (
     <>
       <p className="text-muted-foreground">
-        {device === null ? (
+        {setupDevice === null ? (
           <>
             Adds the nett shortcut to this iPhone and copies a token for it. nett lists it under Devices as “
             {newName}”.
           </>
         ) : (
           <>
-            Adds the nett shortcut for <strong className="text-foreground">{device.name}</strong> and copies a
-            new token for it, replacing the one shown when you added it.
+            Adds the nett shortcut for <strong className="text-foreground">{setupDevice.name}</strong> and
+            copies a new token for it, replacing the one shown when you added it.
           </>
         )}{' '}
         When Shortcuts asks for the token, paste it.

@@ -63,6 +63,11 @@ function stayOnPage(): void {
   // Nothing to do: the test only checks what was asked for.
 }
 
+/** What the step says, as one line. */
+function flatText(container: Element): string {
+  return (container.textContent ?? '').replaceAll(/\s+/gu, ' ');
+}
+
 function renderAdd(result: Created, device: GuideDevice | null = null) {
   const createDevice = vi.fn<(name: unknown) => Promise<Created>>(async () => result);
   const reissueToken = vi.fn<(id: unknown) => Promise<Created>>(async () => result);
@@ -80,7 +85,7 @@ function renderAdd(result: Created, device: GuideDevice | null = null) {
     createDevice,
     reissueToken,
     onCreated,
-    text: (container.textContent ?? '').replaceAll(/\s+/gu, ' '),
+    text: flatText(container),
     button: screen.getByRole('button', { name: 'Add the nett Shortcut' }),
   };
 }
@@ -124,6 +129,48 @@ describe('<AddShortcut>', () => {
       createDevice.mock.calls.length,
       onCreated.mock.calls.length,
     ]).toStrictEqual([[[TYPED.id]], 0, 1]);
+  });
+
+  // A shortcut used the device between the page loading and the tap: the server keeps its token
+  // (conflict). Tapping again must not ask for the same refusal: it makes a new device instead.
+  it('after a refusal to re-issue a device now in use, makes a new device on the next tap', async () => {
+    clipboard(false);
+    vi.spyOn(globalThis.location, 'assign').mockImplementation(stayOnPage);
+    const reissueToken = vi.fn<(id: unknown) => Promise<Created>>(async () => ({
+      ok: false,
+      error: uiError('conflict'),
+    }));
+    const createDevice = vi.fn<(name: unknown) => Promise<Created>>(async () => created());
+    const { container } = render(
+      <AddShortcut
+        device={TYPED}
+        takenNames={NO_NAMES}
+        onCreated={vi.fn<(secret: CreatedSecret<DeviceView>) => void>()}
+        createDevice={createDevice}
+        reissueToken={reissueToken}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add the nett Shortcut' }));
+    await screen.findByRole('alert');
+    expect(flatText(container)).toContain('nett lists it under Devices as “iPhone”');
+    await userEvent.click(screen.getByRole('button', { name: 'Add the nett Shortcut' }));
+    await screen.findByText('Token copied');
+    expect([reissueToken.mock.calls, createDevice.mock.calls]).toStrictEqual([[[TYPED.id]], [['iPhone']]]);
+  });
+
+  it('keeps setting up the same device after any other refusal', async () => {
+    clipboard(false);
+    const { reissueToken, createDevice, button } = renderAdd(
+      { ok: false, error: uiError('unexpected') },
+      TYPED,
+    );
+    await userEvent.click(button);
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Add the nett Shortcut' }));
+    await vi.waitFor(() => {
+      expect(reissueToken).toHaveBeenCalledTimes(2);
+    });
+    expect(createDevice).not.toHaveBeenCalled();
   });
 
   it('names the new device when there is none to set up', () => {
