@@ -54,6 +54,8 @@ export async function addPersonAction(input: unknown): Promise<ActionResult<Acco
       archived: false,
       balances: [],
       verification: null,
+      lastCountedOn: null,
+      valueAsOf: null,
     }),
     target: (r) => ({ type: 'account', id: r.id }),
   });

@@ -51,7 +51,10 @@ export function QuestionCard({
   return (
     <article
       aria-labelledby={headingId}
-      className={cn('flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-5', className)}
+      className={cn(
+        'flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm md:p-5 pointer-fine:gap-3 pointer-fine:md:p-4',
+        className,
+      )}
     >
       <header className="flex flex-col gap-1.5">
         {flag === null ? null : (

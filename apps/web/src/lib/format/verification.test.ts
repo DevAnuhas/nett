@@ -109,3 +109,25 @@ describe('verificationChips for an account known only from SMS', () => {
     ).toStrictEqual([{ kind: 'unverified', label: 'No statement yet' }]);
   });
 });
+
+describe('verificationChips when the statement is old (design review 2)', () => {
+  const v = {
+    verifiedAsOf: '2026-11-24',
+    verifiedBalance: null,
+    pendingCount: 0,
+    estimatedSince: null,
+    balanceKnown: true,
+  };
+
+  it('stays verified up to 7 days back', () => {
+    expect(verificationChips(v, '2026-12-01')).toStrictEqual([
+      { kind: 'verified', label: 'Verified to 24 Nov' },
+    ]);
+  });
+
+  it('goes stale (amber) more than 7 days back', () => {
+    expect(verificationChips(v, '2026-12-02')).toStrictEqual([
+      { kind: 'stale', label: 'Verified to 24 Nov' },
+    ]);
+  });
+});

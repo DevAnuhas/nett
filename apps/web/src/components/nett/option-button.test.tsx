@@ -25,4 +25,18 @@ describe('<OptionButton> accessible name (e2e contract: the option label, exactl
     render(<OptionButton label="Shopping" />);
     expect(screen.getByRole('button', { name: 'Shopping' }).hasAttribute('aria-describedby')).toBe(false);
   });
+
+  it('shows the best guess with a visible label without marking it chosen (design review 2)', () => {
+    render(<OptionButton label="Rent" bestGuess />);
+    const button = screen.getByRole('button', { name: 'Rent' });
+    expect(button.getAttribute('aria-label')).toBe('Rent');
+    expect(button.dataset.selected).toBe('false');
+    expect(screen.getByText('Best guess').getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByText('Best guess.').id).toBe(button.getAttribute('aria-describedby'));
+  });
+
+  it('marks the best guess chosen only when it is selected', () => {
+    render(<OptionButton label="Rent" bestGuess selected />);
+    expect(screen.getByRole('button', { name: 'Rent' }).dataset.selected).toBe('true');
+  });
 });
