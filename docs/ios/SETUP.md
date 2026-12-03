@@ -44,8 +44,8 @@ Words used below:
    Success: `git log --oneline -1` shows the newest commit from the PR.
 3. **The publishable key.** nett needs the Supabase project's _publishable_ key (public; the web
    sends it to every browser). Find it in the Supabase dashboard → your project → **Project
-   Settings** → **API Keys** → "Publishable key" (starts with `sb_publishable_`). Create the file
-   `apps/ios/Config/Secrets.xcconfig` with one line:
+   Settings** → **API Keys** → "Publishable key" (starts with `sb_publishable_`). Copy
+   `apps/ios/Config/Secrets.example.xcconfig` to `apps/ios/Config/Secrets.xcconfig` and set:
    ```
    NETT_SUPABASE_PUBLISHABLE_KEY = sb_publishable_…
    ```
@@ -169,7 +169,8 @@ No Simulator is needed for this.
    - If the iPhone says **"Untrusted Developer"**: iPhone **Settings → General → VPN & Device
      Management** → the Arno & Co. developer app → **Trust**. Press ▶ again.
 5. **Success:** nett opens on the sign-in screen. Tap **Sign in with a passkey**: the iPhone offers
-   the passkey you made on the web (Face ID). You land on the signed-in screen.
+   the passkey you made on the web (Face ID). You land on Home (or on Setup the first time, which
+   mirrors the web's onboarding). The tab bar is Home · Timeline · + · Questions · More.
 6. **If the passkey sheet says the app is not associated with the domain** (the AASA file is not on
    Apple's CDN yet): iPhone **Settings → Developer → Associated Domains Development** → on. Then in
    `apps/ios/Config/Nett.entitlements` add `?mode=developer` to both domains (e.g.
@@ -182,27 +183,40 @@ To stop the app: **■** in Xcode. To see what it logs: the debug area at the bo
 
 ## Part 6: turn on text capture (10 min)
 
-In nett: **Settings → Text capture**.
+nett for iPhone saves bank texts with its own **Save to nett** action (no token to paste). In nett:
+**More → Settings → Text capture**.
 
-1. nett has already connected this iPhone (one device named after the model, e.g. "iPhone 14 Pro").
+1. **This iPhone** is already connected: one device named after the model (e.g. "iPhone 14 Pro").
 2. Tap **Test it**. Success: "Connected · just now". Nothing is stored; the server only notes that
    this iPhone was heard from.
-3. Make the automation (iOS 27: an automation is a shortcut that starts with a trigger):
-   - Either add the prebuilt one: tap **Add the automation** (it opens the signed
-     `nett-automation.shortcut`; signing is step 4 below),
-   - or by hand: **Shortcuts** app → **Library** → **nett** → **Edit** → tap **›** on the first line
-     → **Automation** on → choose **When I receive a message** where **Message contains** a space →
-     **Confirm Before Run** off → **Done**. The second line is **Save to nett** with Message =
-     the message's content.
-4. **Sign the prebuilt automation** (once, on this Mac):
+3. **If you used the web's nett Shortcut before** (v3 or v4), turn its automation off first:
+   Shortcuts → Library → the old **nett** shortcut → Edit → › on the first line → Automation off.
+   Otherwise every bank text is sent twice.
+4. **Sign the prebuilt automation once, on this Mac** (it is built but unsigned; signing needs your
+   Mac, not the developer account):
    ```sh
    shortcuts sign --mode anyone \
      --input apps/ios/Shortcut/nett-automation.unsigned.shortcut \
-     --output apps/web/public/shortcuts/nett-automation-v1.shortcut
+     --output apps/web/public/shortcuts/nett-app-automation.shortcut
    ```
    Success: the file exists and starts with `AEA1`
-   (`head -c 4 apps/web/public/shortcuts/nett-automation-v1.shortcut`). Commit it through the web
-   PR process.
+   (`head -c 4 apps/web/public/shortcuts/nett-app-automation.shortcut`). It must be served at
+   `https://nett-ledger.vercel.app/shortcuts/nett-app-automation.shortcut`, which is where the app's
+   **Add the automation** button points: commit it through a small web PR (the main thread's), with
+   the same download headers as the other `.shortcut` files.
+5. **Add it on the iPhone:** in nett, Text capture → **Add the automation** → Shortcuts opens →
+   **Add Shortcut**. Then turn it on (iOS 27: an automation is a shortcut whose first line is its
+   trigger): Shortcuts → **Library** → the new automation → **Edit** → tap **›** on the first line
+   ("When I receive a message where Message contains ' '") → **Automation** on → **Confirm Before
+   Run** off → **Allow Running When Locked** on → back. The guide in the app shows each screen.
+6. **Check it:** in Shortcuts, run it once by hand with any text and choose **Always Allow** if iOS
+   asks to let it use nett, so the first real alert does not wait on that question.
+
+What can only be checked on the phone: that the trigger passes the message text and sender to Save
+to nett as expected (the file is built the way exported shortcuts look; Apple does not document the
+format). If the imported automation looks wrong, build it by hand in Shortcuts: New Shortcut → add
+the trigger **When I receive a message**, Message contains a space → action **Save to nett** with
+Message = Shortcut Input's Content, Sender = Shortcut Input's Sender.
 
 ## Part 7: upload to TestFlight (45 min)
 
