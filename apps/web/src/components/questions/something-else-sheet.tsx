@@ -1,13 +1,13 @@
 'use client';
 import { useCallback, useId, useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import type { QuestionCard } from '@nett/server/contracts.ts';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Segmented, SegmentedItem } from '@/components/nett/segmented';
 import type { PickerData, PlaceOption } from '@/lib/data/types';
 import type { CustomAnswer, PickerAnswer } from '@/lib/questions/answers';
-import { PICKER_TAB_LABEL, pickerTabs, ruleSubject } from '@/lib/questions/card';
+import { PICKER_TAB_LABEL } from '@/lib/questions/card';
 import type { PickerTab } from '@/lib/questions/card';
+import type { PickerTarget } from '@/lib/questions/options';
 import { AssetSaleChoice } from './asset-sale-choice';
 import { PlacePicker } from './place-picker';
 import { VoidPicker } from './void-picker';
@@ -15,7 +15,8 @@ import { VoidPicker } from './void-picker';
 export type { PickerAnswer } from '@/lib/questions/answers';
 
 interface SomethingElseSheetProps {
-  question: QuestionCard | null;
+  /** One question or a whole group (picker-target.ts); null when closed. */
+  target: PickerTarget | null;
   picker: PickerData | null;
   onOpenChange: (open: boolean) => void;
   onAnswer: (custom: PickerAnswer, saveAsRule: boolean, label: string) => void;
@@ -37,13 +38,17 @@ function customFor(tab: PickerTab, id: string): CustomAnswer | null {
   return null;
 }
 
-/** File a question under anything: a category or income source, a person, an own account, or void it. */
-export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }: SomethingElseSheetProps) {
-  const tabs = useMemo(() => (question === null ? [] : pickerTabs(question)), [question]);
+/**
+ * File a question under anything: a category or income source, a person, an own account, or void
+ * it. A group is filed only where a rule can follow, and its rule is always saved.
+ */
+export function SomethingElseSheet({ target, picker, onOpenChange, onAnswer }: SomethingElseSheetProps) {
+  const tabs = useMemo(() => target?.tabs ?? [], [target]);
   const [tab, setTab] = useState<PickerTab>('category');
   const [remember, setRemember] = useState(true);
   const activeTab = tabs.includes(tab) ? tab : (tabs[0] ?? 'category');
-  const subject = question === null ? null : ruleSubject(question);
+  const subject = target?.subject ?? null;
+  const alwaysRule = target?.alwaysRule === true;
   const rememberId = useId();
 
   const handleTab = useCallback(
@@ -61,9 +66,9 @@ export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }:
   const handlePlace = useCallback(
     (place: PlaceOption) => {
       const custom = customFor(activeTab, place.id);
-      if (custom !== null) onAnswer(custom, remember, place.name);
+      if (custom !== null) onAnswer(custom, alwaysRule || remember, place.name);
     },
-    [activeTab, onAnswer, remember],
+    [activeTab, alwaysRule, onAnswer, remember],
   );
 
   const handleVoid = useCallback(
@@ -75,10 +80,10 @@ export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }:
 
   return (
     <ResponsiveSheet
-      open={question !== null}
+      open={target !== null}
       onOpenChange={onOpenChange}
       title="Something else"
-      description={question?.prompt}
+      description={target?.prompt}
     >
       <div className="flex flex-col gap-4">
         <Segmented label="File it as" value={activeTab} onValueChange={handleTab}>
@@ -92,13 +97,19 @@ export function SomethingElseSheet({ question, picker, onOpenChange, onAnswer }:
           <VoidPicker onVoid={handleVoid} />
         ) : (
           <>
-            {activeTab === 'income' ? <AssetSaleChoice onPick={onAnswer} /> : null}
+            {activeTab === 'income' && !alwaysRule ? <AssetSaleChoice onPick={onAnswer} /> : null}
             <PlacePicker
               tab={activeTab}
               places={picker === null ? null : placesFor(activeTab, picker)}
               onPick={handlePlace}
             />
-            {subject === null ? null : (
+            {subject !== null && alwaysRule ? (
+              <p className="rounded-md bg-muted px-3.5 py-3 text-sm text-muted-foreground">
+                Saved as a rule for {subject}, so it files every one of them now and next time. You can undo
+                it.
+              </p>
+            ) : null}
+            {subject === null || alwaysRule ? null : (
               <div className="flex min-h-11 items-start gap-3 rounded-md p-1 text-sm">
                 <input
                   id={rememberId}
