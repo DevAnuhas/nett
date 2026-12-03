@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { isOtp } from '@nett/core/parsers/otp.ts';
 import { SHORTCUT_PATTERNS, shortcutDecision } from '@nett/core/parsers/shortcut.ts';
 import { canonicalJson } from '../../../../../scripts/shortcut/files.ts';
-import { IMPORT_QUESTION, buildNettShortcut } from '../../../../../scripts/shortcut/workflow.ts';
+import {
+  IMPORT_QUESTION,
+  buildNettShortcut,
+  shippedUrlProblem,
+} from '../../../../../scripts/shortcut/workflow.ts';
 import { PHONE_GAPS, SHORTCUT_CORPUS } from './corpus.ts';
 import { runWorkflow } from './run-workflow.ts';
 
@@ -256,6 +260,16 @@ describe('the nett Shortcut workflow', () => {
       expect.arrayContaining(['WFStringContentItem', 'WFMessageContentItem']),
     );
     expect(canonicalJson(buildNettShortcut(INPUTS))).toBe(canonicalJson(buildNettShortcut(INPUTS)));
+  });
+
+  it('ships only https: an http URL is for local --out builds', () => {
+    expect([
+      shippedUrlProblem('https://project.example.test/functions/v1/ingest'),
+      shippedUrlProblem('http://127.0.0.1:54321/functions/v1/ingest'),
+    ]).toStrictEqual([
+      null,
+      'the shipped shortcut must call an https ingest URL, not http://127.0.0.1:54321/functions/v1/ingest (http is for --out builds only)',
+    ]);
   });
 
   it('refuses a URL that is not http(s) and a version that is not a positive whole number', () => {

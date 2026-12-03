@@ -19,6 +19,8 @@ export interface ShortcutManifest {
   ingestUrl: string;
   /** Every pattern the shortcut runs, by step (SHORTCUT_PATTERNS when it was built). */
   patterns: Record<string, string>;
+  /** The leaf certificate `shortcuts sign` used: re-sign before it expires (docs/shortcut.md). */
+  signingCertificate: { subject: string; expiresAt: string };
   /** sha256 of the workflow plist as canonical JSON (what the generator built). */
   workflowSha256: string;
   unsigned: { path: string; sha256: string };

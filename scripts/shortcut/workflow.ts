@@ -314,6 +314,16 @@ function actions(inputs: ShortcutInputs): Dict[] {
   ];
 }
 
+/**
+ * Why a URL may not go into the shipped shortcut: it must be https. An http URL is only for a
+ * local verification build (`--out`), which never reaches the repo or the site.
+ */
+export function shippedUrlProblem(ingestUrl: string): string | null {
+  return parseUrl(ingestUrl).protocol === 'https:'
+    ? null
+    : `the shipped shortcut must call an https ingest URL, not ${ingestUrl} (http is for --out builds only)`;
+}
+
 /** The workflow plist for `inputs`. Throws RangeError on a bad URL or version. */
 export function buildNettShortcut(inputs: ShortcutInputs): Dict {
   assertInputs(inputs);
