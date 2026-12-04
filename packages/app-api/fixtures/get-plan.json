@@ -1,0 +1,172 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/plan",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "plan": {
+        "savings": {
+          "mode": "fixed",
+          "value": 2000000,
+          "fromAccountId": "<account:combank>",
+          "toAccountId": "<account:sampath>"
+        },
+        "reserved": {
+          "minor": 1500000,
+          "currency": "LKR",
+          "formatted": "Rs 15,000.00"
+        },
+        "defaultCycleDays": 30,
+        "incomeProfiles": [
+          {
+            "accountId": "<income:salary>",
+            "name": "Salary",
+            "isSalary": true,
+            "payerPattern": "ACME HOLDINGS",
+            "expected": null,
+            "expectedDay": 25
+          }
+        ],
+        "caps": [
+          {
+            "categoryId": "<category:groceries>",
+            "name": "Groceries",
+            "cap": {
+              "minor": 4000000,
+              "currency": "LKR",
+              "formatted": "Rs 40,000.00"
+            },
+            "spent": {
+              "minor": 986040,
+              "currency": "LKR",
+              "formatted": "Rs 9,860.40"
+            }
+          }
+        ],
+        "sharedBills": [],
+        "projects": []
+      },
+      "safeToSpend": {
+        "today": {
+          "minor": 229174,
+          "currency": "LKR",
+          "formatted": "Rs 2,291.74"
+        },
+        "overBy": null,
+        "cycle": {
+          "id": "<id:1>",
+          "startsOn": "2026-11-25",
+          "endsOn": "2026-12-24",
+          "daysLeft": 24,
+          "income": {
+            "minor": 25000000,
+            "currency": "LKR",
+            "formatted": "Rs 250,000.00"
+          },
+          "savings": {
+            "proposed": {
+              "minor": 0,
+              "currency": "LKR",
+              "formatted": "Rs 0.00"
+            },
+            "status": "none"
+          },
+          "reserved": {
+            "minor": 1500000,
+            "currency": "LKR",
+            "formatted": "Rs 15,000.00"
+          },
+          "spentPersonal": {
+            "minor": 1899802,
+            "currency": "LKR",
+            "formatted": "Rs 18,998.02"
+          },
+          "spentToday": {
+            "minor": 700000,
+            "currency": "LKR",
+            "formatted": "Rs 7,000.00"
+          },
+          "remaining": {
+            "minor": 21600198,
+            "currency": "LKR",
+            "formatted": "Rs 216,001.98"
+          }
+        },
+        "provisional": false,
+        "spendableBalance": {
+          "minor": 31017948,
+          "currency": "LKR",
+          "formatted": "Rs 310,179.48"
+        },
+        "explanation": "Rs 9,291.74 a day until 24 Dec: Rs 216,001.98 left of this cycle after savings and set-asides, over 24 days."
+      },
+      "goals": [
+        {
+          "id": "<id:2>",
+          "name": "Sample laptop",
+          "target": {
+            "minor": 45000000,
+            "currency": "LKR",
+            "formatted": "Rs 450,000.00"
+          },
+          "fullPrice": {
+            "minor": 45000000,
+            "currency": "LKR",
+            "formatted": "Rs 450,000.00"
+          },
+          "saved": {
+            "minor": 0,
+            "currency": "LKR",
+            "formatted": "Rs 0.00"
+          },
+          "progressBps": 0,
+          "monthlySavingRate": {
+            "minor": 2000000,
+            "currency": "LKR",
+            "formatted": "Rs 20,000.00"
+          },
+          "projectedDate": "2028-11-01",
+          "targetDate": null,
+          "onTrack": null,
+          "explanation": "At your planned Rs 20,000.00 a month you reach it in Nov 2028.",
+          "unitLabel": null,
+          "unitPrice": null,
+          "quantityMilli": null,
+          "depositBps": null
+        }
+      ],
+      "holdings": [
+        {
+          "id": "<id:3>",
+          "accountId": "<id:4>",
+          "kind": "manual_asset",
+          "name": "Sample gold coin",
+          "value": {
+            "minor": 12500000,
+            "currency": "LKR",
+            "formatted": "Rs 125,000.00"
+          },
+          "costBasis": {
+            "minor": 0,
+            "currency": "LKR",
+            "formatted": "Rs 0.00"
+          },
+          "gain": {
+            "minor": 12500000,
+            "currency": "LKR",
+            "formatted": "Rs 125,000.00"
+          },
+          "priceAsOf": "2026-11-30",
+          "priceStale": false,
+          "maturityDate": null,
+          "daysToMaturity": null,
+          "detail": "Valued at Rs 125,000.00 on 30 Nov 2026"
+        }
+      ]
+    }
+  }
+}

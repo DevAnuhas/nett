@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/accounts/<account:card>",
+    "query": {},
+    "body": {
+      "name": "Sample travel card",
+      "icon": "airplane"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "<account:card>",
+      "kind": "credit_card",
+      "name": "Sample travel card",
+      "currency": "LKR",
+      "bankCode": "sampath",
+      "numberMasked": "••4321",
+      "systemRole": null,
+      "isSpendable": false,
+      "icon": "airplane",
+      "archived": false,
+      "balances": [
+        {
+          "minor": 0,
+          "currency": "LKR",
+          "formatted": "Rs 0.00"
+        }
+      ],
+      "verification": {
+        "verifiedAsOf": null,
+        "verifiedBalance": null,
+        "pendingCount": 0,
+        "estimatedSince": null,
+        "balanceKnown": false
+      },
+      "lastCountedOn": null,
+      "valueAsOf": null
+    }
+  }
+}

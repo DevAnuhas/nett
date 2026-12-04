@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/questions/<question:single>/answer",
+    "query": {},
+    "body": {
+      "optionId": "<option:single>",
+      "saveAsRule": true
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "questionId": "<question:single>",
+      "transactionId": "<id:1>",
+      "rule": {
+        "id": "<rule:answered>",
+        "summary": "Merchant is \"SAMPLE FASHION\" -> Groceries"
+      },
+      "autoResolvedQuestionIds": []
+    }
+  }
+}

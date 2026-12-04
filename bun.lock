@@ -52,6 +52,17 @@
         "tailwindcss": "4.3.3",
       },
     },
+    "packages/app-api": {
+      "name": "@nett/app-api",
+      "version": "0.1.0",
+      "dependencies": {
+        "@nett/core": "workspace:*",
+        "@nett/mcp": "workspace:*",
+        "@nett/server": "workspace:*",
+        "jose": "6.2.19",
+        "zod": "4.6.7",
+      },
+    },
     "packages/core": {
       "name": "@nett/core",
       "version": "0.1.0",
@@ -224,6 +235,8 @@
     "@modelcontextprotocol/core": ["@modelcontextprotocol/core@2.4.0", "", { "dependencies": { "zod": "^4.2.0" } }, "sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q=="],
 
     "@modelcontextprotocol/server": ["@modelcontextprotocol/server@2.4.0", "", { "dependencies": { "@modelcontextprotocol/core": "2.4.0", "zod": "^4.2.0" } }, "sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q=="],
+
+    "@nett/app-api": ["@nett/app-api@workspace:packages/app-api"],
 
     "@nett/core": ["@nett/core@workspace:packages/core"],
 

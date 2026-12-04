@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/people",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "people": [
+        {
+          "personId": "<person:ama>",
+          "name": "Ama Perera",
+          "balances": [],
+          "lastActivity": null
+        },
+        {
+          "personId": "<person:kamal>",
+          "name": "Kamal Silva",
+          "balances": [],
+          "lastActivity": null
+        },
+        {
+          "personId": "<person:nimal>",
+          "name": "Nimal Fernando",
+          "balances": [],
+          "lastActivity": null
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/transactions/<transaction:added>/void",
+    "query": {},
+    "body": {
+      "reason": "Entered twice"
+    }
+  },
+  "response": {
+    "status": 204,
+    "body": null
+  }
+}

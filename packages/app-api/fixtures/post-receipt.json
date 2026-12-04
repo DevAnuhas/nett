@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/receipts",
+    "query": {},
+    "body": {
+      "fileName": "receipt.jpg",
+      "mimeType": "image/jpeg",
+      "contentBase64": "/9j/4AAQSkZJRgAB",
+      "extracted": {
+        "merchant": "SAMPLE BAKERY",
+        "date": "2026-11-30",
+        "total": {
+          "minor": 64000,
+          "currency": "LKR"
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "originalId": "<id:1>",
+      "transactionId": "<id:2>",
+      "created": true,
+      "joined": false
+    }
+  }
+}

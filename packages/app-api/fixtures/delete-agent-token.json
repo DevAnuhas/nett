@@ -1,0 +1,12 @@
+{
+  "request": {
+    "method": "DELETE",
+    "path": "/v1/agent-tokens/<agent-token:created>",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 204,
+    "body": null
+  }
+}

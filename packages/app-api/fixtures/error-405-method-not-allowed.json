@@ -1,0 +1,20 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/v1/me",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 405,
+    "headers": {
+      "allow": "GET, PATCH"
+    },
+    "body": {
+      "error": {
+        "code": "method_not_allowed",
+        "message": "Use GET or PATCH here."
+      }
+    }
+  }
+}
