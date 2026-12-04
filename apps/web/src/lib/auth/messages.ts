@@ -3,6 +3,8 @@
  * (D-046): with codes off the email carries only a link, so no message may mention a code.
  */
 import { codeExpired, secondsUntil } from './limits.ts';
+import { canOfferPasskey } from './passkey-reach.ts';
+import type { PasskeyReach } from './passkey-reach.ts';
 import type { SendFailure } from './limits.ts';
 
 const MESSAGES = new Map<string, string>([
@@ -151,13 +153,29 @@ export function verifyLimitMessage(retryAt: Date, now: Date): string {
     : `Too many tries. Try again in ${inSeconds(seconds)}.`;
 }
 
+/**
+ * Adding a passkey failed in a browser that cannot use this address's passkeys (D-104: the new
+ * domain, without Related Origin Requests). (New wording: the owner's to confirm.)
+ */
+export const PASSKEY_ADD_ELSEWHERE = "This browser can't add a passkey at this address yet.";
+
+/**
+ * Why a passkey sign-in failed, or null when the person closed the sheet. `reach`: whether passkeys
+ * can work at this address in this browser (lib/auth/passkey-reach.ts); where they cannot, the
+ * failure is the browser's, not a missing passkey, and adding one would fail too.
+ */
 export function passkeyFailure(
   name: string | undefined,
   code: string | undefined,
   codes: boolean,
+  reach: PasskeyReach = 'native',
 ): string | null {
   // The person closed the browser's passkey sheet: not an error worth a message.
   if (name === 'NotAllowedError' || name === 'AbortError' || code === 'ERROR_CEREMONY_ABORTED') return null;
+  if (!canOfferPasskey(reach)) {
+    // (New wording: the owner's to confirm.)
+    return `This browser can't use your passkey at this address yet. Sign in with an email ${codes ? 'code' : 'link'} instead.`;
+  }
   if (code === 'webauthn_challenge_expired') return 'That took too long. Try the passkey again.';
   return `No passkey worked for this site. Sign in with an email ${codes ? 'code' : 'link'}, then add a passkey.`;
 }

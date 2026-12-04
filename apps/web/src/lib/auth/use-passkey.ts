@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { uiFixturesEnabled } from '@/env';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { passkeyFailure } from './messages';
+import { passkeyReachHere } from './register-passkey';
 
 /**
  * What a finished autofill (conditional mediation) attempt should do. It runs in the background on
@@ -37,14 +38,15 @@ export function usePasskeySignIn(next: string, codes: boolean) {
   const autofill = useRef<AbortController | null>(null);
 
   const finish = useCallback(
-    (failure: unknown) => {
+    async (failure: unknown) => {
       if (failure === null) {
         router.replace(next);
         router.refresh();
         return;
       }
       const { name, code } = errorParts(failure);
-      setError(passkeyFailure(name, code, codes));
+      // Whether passkeys can work at this address at all, for the words (D-104).
+      setError(passkeyFailure(name, code, codes, await passkeyReachHere()));
     },
     [next, router, codes],
   );
@@ -60,7 +62,7 @@ export function usePasskeySignIn(next: string, codes: boolean) {
         const { error: failure } = await createSupabaseBrowser().auth.signInWithPasskey({
           options: { mediation: 'conditional', signal: controller.signal },
         });
-        if (!controller.signal.aborted && autofillOutcome(failure) === 'signed-in') finish(null);
+        if (!controller.signal.aborted && autofillOutcome(failure) === 'signed-in') await finish(null);
       } catch {
         // Autofill is a convenience: the button below still works.
       }
@@ -83,10 +85,10 @@ export function usePasskeySignIn(next: string, codes: boolean) {
     try {
       const { error: failure } = await createSupabaseBrowser().auth.signInWithPasskey();
       setPending(false);
-      finish(failure);
+      await finish(failure);
     } catch (error_) {
       setPending(false);
-      finish(error_);
+      await finish(error_);
     }
   }, [finish, next, router]);
 

@@ -4,7 +4,9 @@ import type { ActionResult } from '@/lib/data/result';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { uiError } from '@/lib/ui-error';
 import { useHydrated } from '@/lib/use-hydrated';
-import { registerPasskey } from './register-passkey.ts';
+import { PASSKEY_ADD_ELSEWHERE } from './messages.ts';
+import { canOfferPasskey } from './passkey-reach.ts';
+import { passkeyReachHere, registerPasskey } from './register-passkey.ts';
 
 export interface PasskeyItem {
   id: string;
@@ -55,7 +57,11 @@ export function usePasskeys(fixture: boolean) {
       if (fixture) return;
       const added = await registerPasskey();
       if (added === 'added') await load();
-      else if (added === 'failed') setError('That passkey was not added. Try again.');
+      else if (added === 'failed') {
+        // A browser that cannot use this address's passkeys fails every try (D-104): say so.
+        const here = canOfferPasskey(await passkeyReachHere());
+        setError(here ? 'That passkey was not added. Try again.' : PASSKEY_ADD_ELSEWHERE);
+      }
     });
   }, [fixture, load]);
 

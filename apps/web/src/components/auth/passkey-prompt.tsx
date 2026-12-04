@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { dismissPasskeyOfferAction } from '@/lib/actions/auth';
 import { NOT_NOW_KEY, PASSKEY_OFFER_BODY, notNowHolds, notNowUntil } from '@/lib/auth/passkey-offer';
-import { platformPasskeyAvailable, registerPasskey } from '@/lib/auth/register-passkey';
+import { canOfferPasskey } from '@/lib/auth/passkey-reach';
+import { passkeyReachHere, platformPasskeyAvailable, registerPasskey } from '@/lib/auth/register-passkey';
 
 type Phase = 'checking' | 'hidden' | 'offer' | 'added' | 'failed';
 
@@ -26,7 +27,9 @@ function rememberNotNow(): void {
 
 /**
  * "Sign in faster next time: add a passkey", once, after a code or link sign-in, on a device that
- * can make one with its own lock, unless "Not now" was chosen here in the last 30 days.
+ * can make one with its own lock, at an address where this browser can use the passkey (D-104),
+ * unless "Not now" was chosen here in the last 30 days. After a domain move this is the
+ * re-enrolment: a code sign-in where no passkey worked is followed by this offer.
  */
 export function PasskeyPrompt({ fixture }: { fixture: boolean }) {
   const [phase, setPhase] = useState<Phase>('checking');
@@ -35,7 +38,11 @@ export function PasskeyPrompt({ fixture }: { fixture: boolean }) {
   useEffect(() => {
     let current = true;
     async function decide(): Promise<void> {
-      const show = !notNowHolds(readNotNow(), new Date()) && (await platformPasskeyAvailable());
+      // Not where this browser cannot use this address's passkeys (D-104): adding one would fail.
+      const show =
+        !notNowHolds(readNotNow(), new Date()) &&
+        (await platformPasskeyAvailable()) &&
+        canOfferPasskey(await passkeyReachHere());
       if (current) setPhase(show ? 'offer' : 'hidden');
     }
     // oxlint-disable-next-line no-void -- fire-and-forget; decide() cannot throw

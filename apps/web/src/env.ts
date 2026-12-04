@@ -65,6 +65,16 @@ export function publicEnv(): PublicEnv {
   });
 }
 
+/**
+ * The passkey relying party ID Supabase Auth is set to (D-104): `nett-ledger.vercel.app` in
+ * production, `localhost` locally. Unset means each host is its own RP ID, as before the second
+ * domain. Read literally so Next inlines it into client bundles.
+ */
+export function passkeyRpId(): string | undefined {
+  const value = process.env.NEXT_PUBLIC_PASSKEY_RP_ID;
+  return value === undefined || value.trim() === '' ? undefined : value.trim().toLowerCase();
+}
+
 /** Validates server variables from `source` (exported for tests; the app uses serverEnv()). */
 export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
   return serverSchema.parse(source);

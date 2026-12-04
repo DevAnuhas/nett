@@ -143,4 +143,18 @@ describe('passkeyFailure', () => {
     expect(passkeyFailure('AuthError', 'webauthn_verification_failed', true)).toMatch(/email code/u);
     expect(passkeyFailure('AuthError', 'webauthn_verification_failed', false)).toMatch(/email link/u);
   });
+
+  it('blames the browser, not a missing passkey, where passkeys cannot work at this address (D-104)', () => {
+    expect([
+      passkeyFailure('SecurityError', undefined, true, 'unknown'),
+      passkeyFailure('SecurityError', undefined, false, 'none'),
+      passkeyFailure('NotAllowedError', undefined, true, 'none'),
+      passkeyFailure('AuthError', 'webauthn_verification_failed', true, 'related'),
+    ]).toStrictEqual([
+      "This browser can't use your passkey at this address yet. Sign in with an email code instead.",
+      "This browser can't use your passkey at this address yet. Sign in with an email link instead.",
+      null,
+      'No passkey worked for this site. Sign in with an email code, then add a passkey.',
+    ]);
+  });
 });

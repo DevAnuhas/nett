@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { databaseUrlProblem, demoConfigured, parseServerEnv, uiFixturesEnabled } from './env.ts';
+import { databaseUrlProblem, demoConfigured, parseServerEnv, passkeyRpId, uiFixturesEnabled } from './env.ts';
 
 describe('uiFixturesEnabled', () => {
   afterEach(() => {
@@ -92,5 +92,21 @@ describe('databaseUrlProblem', () => {
         DATABASE_URL: 'postgresql://nett_app:synthetic@db.example.test:5432/postgres',
       }).DATABASE_URL,
     ).toBe('postgresql://nett_app:synthetic@db.example.test:5432/postgres');
+  });
+});
+
+describe('passkeyRpId (D-104)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('reads the RP ID Auth is set to, trimmed and lower-case', () => {
+    vi.stubEnv('NEXT_PUBLIC_PASSKEY_RP_ID', ' Nett-Ledger.vercel.app ');
+    expect(passkeyRpId()).toBe('nett-ledger.vercel.app');
+  });
+
+  it('is unset when blank: each host is then its own RP ID, as before', () => {
+    vi.stubEnv('NEXT_PUBLIC_PASSKEY_RP_ID', ' ');
+    expect(passkeyRpId()).toBeUndefined();
   });
 });
