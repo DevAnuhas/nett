@@ -1,0 +1,34 @@
+[
+  {
+    "id": "r1000000-0000-4000-8000-000000000001",
+    "summary": "Merchant equals \"SAMPLE CAFE\" -> Eating out",
+    "accountId": null,
+    "matchField": "merchant",
+    "matchOp": "equals",
+    "pattern": "SAMPLE CAFE",
+    "direction": "debit",
+    "action": { "type": "categorize", "categoryId": "b1000000-0000-4000-8000-000000000002" },
+    "hitCount": 12,
+    "lastHitAt": "2026-11-30T09:04:01.000Z",
+    "active": true,
+    "createdVia": "answer",
+    "createdAt": "2026-12-01T08:00:00.000Z",
+    "undoneAt": null
+  },
+  {
+    "id": "r1000000-0000-4000-8000-000000000002",
+    "summary": "Description contains \"K PERERA\" on ComBank -> Rent",
+    "accountId": "a1000000-0000-4000-8000-000000000001",
+    "matchField": "description",
+    "matchOp": "regex",
+    "pattern": "K PERERA",
+    "direction": "any",
+    "action": { "type": "categorize", "categoryId": "b1000000-0000-4000-8000-000000000008" },
+    "hitCount": 0,
+    "lastHitAt": null,
+    "active": false,
+    "createdVia": "import",
+    "createdAt": "2026-10-01T08:00:00.000Z",
+    "undoneAt": "2026-10-02T08:00:00.000Z"
+  }
+]

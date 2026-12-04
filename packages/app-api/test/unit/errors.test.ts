@@ -96,7 +96,7 @@ describe('toApiError', () => {
     expect(toApiError(pg('23505')).code).toBe('conflict');
     expect(toApiError(pg('23514'))).toStrictEqual({
       code: 'invalid_input',
-      message: 'nett refused this change: it would break a ledger rule.',
+      message: 'Nett refused this change: it would break a ledger rule.',
     });
     expect(toApiError(pg('57014'))).toStrictEqual({ code: 'internal', message: INTERNAL_MESSAGE });
   });

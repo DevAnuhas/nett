@@ -1,4 +1,4 @@
-# nett app API (`/functions/v1/app/v1/...`)
+# Nett app API (`/functions/v1/app/v1/...`)
 
 The JSON API the iPhone app talks to. The contract is `docs/ios/ARCHITECTURE.md` §4; this page is
 the reference for people (and the behaviour the contract leaves open). Code: `packages/app-api`
@@ -25,9 +25,11 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
 - **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'nett for iPhone' }`
   through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in
   `audited('app.<name>')`; a write whose input is refused is audited too (outcome `error`). Audit
-  details are counts or enums only (never names, text or amounts).
+  details are counts or enums only (never names, text or amounts). A switched-off endpoint is
+  refused before any of that: it is neither audited nor counted toward the rate limit.
 - **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer (401)
-  → rate limit (429) → body (400 / 413) → input (400) → the use-case.
+  → switched-off endpoint (409, see `features`) → rate limit (429) → body (400 / 413) → input (400)
+  → the use-case.
 - **Paths.** The Edge runtime passes `/app/v1/...`; `/v1/...` and `/functions/v1/app/v1/...` are
   accepted too, and a trailing slash is ignored. A path `:id` that is not a UUID is **404**, like an
   id that does not exist or is someone else's (a missing row is never a leak).
@@ -104,7 +106,7 @@ curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
 
 `AccountsView.categories`, `incomeSources` and `people` are `{ id, name, systemRole }`: the lists
 MCP `get_balances` gives (same order, archived places left out), each with its `SystemRole` or
-`null` for a place the owner made. The ones nett makes are `uncategorised`, `bank_fees`, `tax` and
+`null` for a place the owner made. The ones Nett makes are `uncategorised`, `bank_fees`, `tax` and
 `cash_untracked` (categories) and `interest` and `other_income` (income sources). **Hide
 `uncategorised`, `unidentified` and `cash_untracked` from every picker**, as the web does
 (`NOT_AN_ANSWER` in `apps/web/src/lib/data/picker.ts`): filing something under "we don't know yet"
@@ -137,10 +139,12 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
 
 **Switched off for the first release (review-21).** Both refile routes answer **409 `conflict`
 "Change category isn't available yet."** before anything runs, unless the handler is created with
-`features: { refile: true }`; the Edge function turns nothing on. The installed app shows that line
-under the category picked and keeps the button off (no sign-out, nothing written). The ranking fix
-is in (see "Which rule" below); the switch stays off until the owner decides, after the fix's own
-review. The contract below (and its fixtures) is the switched-on one.
+`features: { refile: true }`; the Edge function turns nothing on. It is neither audited nor counted
+toward the rate limit. The installed app shows "Couldn't check what this files. Change category
+isn't available yet." under the category picked and keeps the button off (no sign-out, nothing
+written); the wording is the owner's call. The ranking fix is in (see "Which rule" below); the
+switch stays off until the owner answers Q82 and a switch-on PR passes its own review. The contract
+below (and its fixtures) is the switched-on one.
 
 **Change category saves a rule** (owner, 4 Dec). `POST /v1/transactions/:id/refile` files the
 payment under the category and saves the rule an answer would (core `ruleFromAnswer`, what `PATCH`

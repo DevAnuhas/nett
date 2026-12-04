@@ -1,0 +1,467 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1A0000000000000000000001 /* NettKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1B0000000000000000000001 /* NettKit */; };
+		1A0000000000000000000002 /* NettKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1B0000000000000000000002 /* NettKit */; };
+		1A0000000000000000000003 /* NettKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1B0000000000000000000003 /* NettKit */; };
+		1A0000000000000000000004 /* NettWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0C0000000000000000000002 /* NettWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1A0000000000000000000005 /* NettShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0C0000000000000000000003 /* NettShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		1D0000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0E0000000000000000000002;
+			remoteInfo = NettWidgets;
+		};
+		1D0000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0E0000000000000000000003;
+			remoteInfo = NettShare;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0F0000000000000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1A0000000000000000000004 /* NettWidgets.appex in Embed Foundation Extensions */,
+				1A0000000000000000000005 /* NettShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0C0000000000000000000001 /* Nett.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nett.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0C0000000000000000000002 /* NettWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NettWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0C0000000000000000000003 /* NettShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NettShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0D0000000000000000000001 /* Identity.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Identity.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000002 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000003 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000004 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000005 /* Nett.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Nett.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000006 /* NettWidgets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = NettWidgets.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000007 /* NettShare.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = NettShare.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000008 /* Secrets.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.example.xcconfig; sourceTree = "<group>"; };
+		0D0000000000000000000009 /* Nett-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Nett-Info.plist"; sourceTree = "<group>"; };
+		0D000000000000000000000A /* NettWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "NettWidgets-Info.plist"; sourceTree = "<group>"; };
+		0D000000000000000000000B /* NettShare-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "NettShare-Info.plist"; sourceTree = "<group>"; };
+		0D000000000000000000000C /* Nett.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Nett.entitlements; sourceTree = "<group>"; };
+		0D000000000000000000000D /* NettWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NettWidgets.entitlements; sourceTree = "<group>"; };
+		0D000000000000000000000E /* NettShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NettShare.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		0B0000000000000000000001 /* Nett */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Nett;
+			sourceTree = "<group>";
+		};
+		0B0000000000000000000002 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		0B0000000000000000000003 /* NettWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NettWidgets;
+			sourceTree = "<group>";
+		};
+		0B0000000000000000000004 /* NettShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NettShare;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0F0000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A0000000000000000000001 /* NettKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F0000000000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A0000000000000000000002 /* NettKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F0000000000000000000022 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A0000000000000000000003 /* NettKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0A0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				0A0000000000000000000004 /* Config */,
+				0B0000000000000000000001 /* Nett */,
+				0B0000000000000000000002 /* Shared */,
+				0B0000000000000000000003 /* NettWidgets */,
+				0B0000000000000000000004 /* NettShare */,
+				0A0000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		0A0000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0C0000000000000000000001 /* Nett.app */,
+				0C0000000000000000000002 /* NettWidgets.appex */,
+				0C0000000000000000000003 /* NettShare.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		0A0000000000000000000004 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				0D0000000000000000000001 /* Identity.xcconfig */,
+				0D0000000000000000000002 /* Base.xcconfig */,
+				0D0000000000000000000003 /* Debug.xcconfig */,
+				0D0000000000000000000004 /* Release.xcconfig */,
+				0D0000000000000000000005 /* Nett.xcconfig */,
+				0D0000000000000000000006 /* NettWidgets.xcconfig */,
+				0D0000000000000000000007 /* NettShare.xcconfig */,
+				0D0000000000000000000008 /* Secrets.example.xcconfig */,
+				0D0000000000000000000009 /* Nett-Info.plist */,
+				0D000000000000000000000A /* NettWidgets-Info.plist */,
+				0D000000000000000000000B /* NettShare-Info.plist */,
+				0D000000000000000000000C /* Nett.entitlements */,
+				0D000000000000000000000D /* NettWidgets.entitlements */,
+				0D000000000000000000000E /* NettShare.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0E0000000000000000000001 /* Nett */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B0000000000000000000002 /* Build configuration list for PBXNativeTarget "Nett" */;
+			buildPhases = (
+				0F0000000000000000000001 /* Sources */,
+				0F0000000000000000000002 /* Frameworks */,
+				0F0000000000000000000003 /* Resources */,
+				0F0000000000000000000004 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1E0000000000000000000001 /* PBXTargetDependency */,
+				1E0000000000000000000002 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				0B0000000000000000000001 /* Nett */,
+				0B0000000000000000000002 /* Shared */,
+			);
+			name = Nett;
+			packageProductDependencies = (
+				1B0000000000000000000001 /* NettKit */,
+			);
+			productName = Nett;
+			productReference = 0C0000000000000000000001 /* Nett.app */;
+			productType = "com.apple.product-type.application";
+		};
+		0E0000000000000000000002 /* NettWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B0000000000000000000003 /* Build configuration list for PBXNativeTarget "NettWidgets" */;
+			buildPhases = (
+				0F0000000000000000000011 /* Sources */,
+				0F0000000000000000000012 /* Frameworks */,
+				0F0000000000000000000013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0B0000000000000000000002 /* Shared */,
+				0B0000000000000000000003 /* NettWidgets */,
+			);
+			name = NettWidgets;
+			packageProductDependencies = (
+				1B0000000000000000000002 /* NettKit */,
+			);
+			productName = NettWidgets;
+			productReference = 0C0000000000000000000002 /* NettWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		0E0000000000000000000003 /* NettShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B0000000000000000000004 /* Build configuration list for PBXNativeTarget "NettShare" */;
+			buildPhases = (
+				0F0000000000000000000021 /* Sources */,
+				0F0000000000000000000022 /* Frameworks */,
+				0F0000000000000000000023 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0B0000000000000000000004 /* NettShare */,
+			);
+			name = NettShare;
+			packageProductDependencies = (
+				1B0000000000000000000003 /* NettKit */,
+			);
+			productName = NettShare;
+			productReference = 0C0000000000000000000003 /* NettShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0A0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					0E0000000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					0E0000000000000000000002 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					0E0000000000000000000003 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = 2B0000000000000000000001 /* Build configuration list for PBXProject "Nett" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 0A0000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				1C0000000000000000000001 /* XCLocalSwiftPackageReference "NettKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0A0000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0E0000000000000000000001 /* Nett */,
+				0E0000000000000000000002 /* NettWidgets */,
+				0E0000000000000000000003 /* NettShare */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0F0000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F0000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F0000000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0F0000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F0000000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F0000000000000000000021 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1E0000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0E0000000000000000000002 /* NettWidgets */;
+			targetProxy = 1D0000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		1E0000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0E0000000000000000000003 /* NettShare */;
+			targetProxy = 1D0000000000000000000002 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2A0000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000003 /* Debug.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		2A0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000004 /* Release.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		2A0000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000005 /* Nett.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		2A0000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000005 /* Nett.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		2A0000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000006 /* NettWidgets.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		2A0000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000006 /* NettWidgets.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		2A0000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000007 /* NettShare.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		2A0000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0D0000000000000000000007 /* NettShare.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2B0000000000000000000001 /* Build configuration list for PBXProject "Nett" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A0000000000000000000001 /* Debug */,
+				2A0000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2B0000000000000000000002 /* Build configuration list for PBXNativeTarget "Nett" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A0000000000000000000003 /* Debug */,
+				2A0000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2B0000000000000000000003 /* Build configuration list for PBXNativeTarget "NettWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A0000000000000000000005 /* Debug */,
+				2A0000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2B0000000000000000000004 /* Build configuration list for PBXNativeTarget "NettShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A0000000000000000000007 /* Debug */,
+				2A0000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		1C0000000000000000000001 /* XCLocalSwiftPackageReference "NettKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = NettKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1B0000000000000000000001 /* NettKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NettKit;
+		};
+		1B0000000000000000000002 /* NettKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NettKit;
+		};
+		1B0000000000000000000003 /* NettKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NettKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 0A0000000000000000000001 /* Project object */;
+}

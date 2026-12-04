@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Widget extension Info.plist keys (merged with the generated ones). Same Nett* keys as the app. -->
+<plist version="1.0">
+<dict>
+	<key>NettSupabaseURL</key>
+	<string>$(NETT_SUPABASE_URL)</string>
+	<key>NettSupabasePublishableKey</key>
+	<string>$(NETT_SUPABASE_PUBLISHABLE_KEY)</string>
+	<key>NettAppAPIURL</key>
+	<string>$(NETT_APP_API_URL)</string>
+	<key>NettIngestURL</key>
+	<string>$(NETT_INGEST_URL)</string>
+	<key>NettWebURL</key>
+	<string>$(NETT_WEB_URL)</string>
+	<key>NettEmailLinkMode</key>
+	<string>$(NETT_EMAIL_LINK_MODE)</string>
+	<key>NettAppGroup</key>
+	<string>$(NETT_APP_GROUP)</string>
+	<key>NettKeychainGroup</key>
+	<string>$(DEVELOPMENT_TEAM).$(NETT_KEYCHAIN_GROUP_SUFFIX)</string>
+	<key>NettURLScheme</key>
+	<string>$(NETT_URL_SCHEME)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+</dict>
+</plist>

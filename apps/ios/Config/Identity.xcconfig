@@ -1,0 +1,33 @@
+// Identity.xcconfig: every owner-changeable identifier of the iPhone app, in ONE place.
+// PLACEHOLDERS until the owner decides (docs/ios/DECISIONS-FOR-OWNER.md). Change a value here and
+// the bundle ids, Info.plists and entitlements of all three targets follow. apps/ios/README.md
+// says what else to touch (the Apple Developer portal, the AASA file on the web).
+//
+// xcconfig treats "//" as a comment, even inside a value: URLs spell it $(SLASH)$(SLASH).
+SLASH = /
+
+// Apple team that signs the app (Arno & Co. LLC).
+DEVELOPMENT_TEAM = FMS4W53T57
+
+// Bundle ids: the app is the prefix; the extensions are <prefix>.widgets and <prefix>.share.
+NETT_BUNDLE_ID_PREFIX = com.arnoandco.nett
+
+// The name under the icon on the Home Screen, in the share sheet and in permission prompts.
+// Capitalised on the owner's call (A1, 4 Dec 2026). The product is written "Nett" everywhere people
+// read it, in-app copy included (owner, 4 Dec 2026); ProductNameScanTests holds the app to it.
+NETT_DISPLAY_NAME = Nett
+
+// App Group the app, widgets and share extension share files through (snapshot, pending route).
+NETT_APP_GROUP = group.$(NETT_BUNDLE_ID_PREFIX)
+
+// Keychain access group, after the team prefix: $(AppIdentifierPrefix)<this>.
+NETT_KEYCHAIN_GROUP_SUFFIX = $(NETT_BUNDLE_ID_PREFIX).shared
+
+// Custom URL scheme: nett://auth/callback (email sign-in), nett://open/... (deep links).
+NETT_URL_SCHEME = nett
+
+// The web app's host: passkeys (webcredentials) and universal links (applinks).
+NETT_WEB_HOST = nett-ledger.vercel.app
+
+// Supabase project host (auth, the app API, ingest).
+NETT_SUPABASE_HOST = qvyiwmqswyertmqhqugc.supabase.co

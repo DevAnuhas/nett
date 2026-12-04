@@ -1,0 +1,26 @@
+[
+  { "type": "categorize", "categoryId": "b1000000-0000-4000-8000-000000000001" },
+  { "type": "person", "personId": "p1000000-0000-4000-8000-000000000001" },
+  {
+    "type": "split",
+    "categoryId": "b1000000-0000-4000-8000-000000000003",
+    "shares": [{ "personId": "p1000000-0000-4000-8000-000000000001", "weight": 1 }],
+    "myWeight": 1
+  },
+  { "type": "transfer", "toAccountId": "a1000000-0000-4000-8000-000000000002" },
+  { "type": "income", "incomeAccountId": "b1000000-0000-4000-8000-000000000010" },
+  { "type": "asset_sale" },
+  { "type": "void", "reason": "Test charge" },
+  { "type": "keep" },
+  { "type": "void_transaction", "transactionId": "t1000000-0000-4000-8000-000000000010" },
+  { "type": "route_account", "accountId": "a1000000-0000-4000-8000-000000000001" },
+  { "type": "new_account", "kind": "credit_card", "bankCode": "combank" },
+  { "type": "fee_split", "feeMinor": 3000 },
+  { "type": "no_fee" },
+  { "type": "accept_statement_amount" },
+  { "type": "confirm_savings", "amountMinor": 5000000 },
+  { "type": "skip_savings" },
+  { "type": "cash_count" },
+  { "type": "something_else" },
+  { "type": "ask_later", "remindInDays": 3, "why": ["busy", null, true, 1.5] }
+]

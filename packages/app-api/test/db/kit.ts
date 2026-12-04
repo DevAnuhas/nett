@@ -201,11 +201,11 @@ export interface AuditRow {
   detail: Record<string, unknown>;
 }
 
-/** The user's audit rows written by the app (label 'nett for iPhone'), oldest first. */
+/** The user's audit rows written by the app (label 'Nett for iPhone'), oldest first. */
 export async function appAudit(user: TestUser): Promise<AuditRow[]> {
   const rows = await testSql()<AuditRow[]>`
     select action, outcome, actor_type::text, actor_label, target_type, target_id, detail
-    from nett.audit_log where owner_id = ${user.userId} and actor_label = 'nett for iPhone' order by id`;
+    from nett.audit_log where owner_id = ${user.userId} and actor_label = 'Nett for iPhone' order by id`;
   return [...rows];
 }
 

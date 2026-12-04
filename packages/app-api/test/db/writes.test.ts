@@ -1,6 +1,6 @@
 /**
  * Every write endpoint except questions and files (questions.test.ts, files.test.ts): the result,
- * the audit row (`app.<name>`, actor web / 'nett for iPhone', a target, count-only detail) and the
+ * the audit row (`app.<name>`, actor web / 'Nett for iPhone', a target, count-only detail) and the
  * refusals that matter. Each test seeds its own user, so the tests share no state.
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -58,7 +58,7 @@ describe('app API writes', () => {
     });
     const rows = await appAudit(s.seeded.user);
     expect(rows.map((r) => [r.action, r.outcome, r.actor_type, r.actor_label])).toStrictEqual([
-      ['app.update_profile', 'ok', 'web', 'nett for iPhone'],
+      ['app.update_profile', 'ok', 'web', 'Nett for iPhone'],
     ]);
   });
 
@@ -330,7 +330,7 @@ describe('app API writes', () => {
     expect(field(next, 'entries', 0)).toMatchObject({
       action: 'app.update_profile',
       actorType: 'web',
-      actorLabel: 'nett for iPhone',
+      actorLabel: 'Nett for iPhone',
     });
   });
 

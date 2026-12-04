@@ -1,0 +1,108 @@
+import Foundation
+import Synchronization
+
+/// Small settings this iPhone keeps for itself (not the server's profile): the app lock choice,
+/// local onboarding progress, "Not now" on the passkey offer, whether text capture was stopped,
+/// the push token last registered. Never a secret: tokens and sessions live in the Keychain.
+public protocol PreferenceStore: Sendable {
+  func data(forKey key: String) -> Data?
+  func set(_ data: Data?, forKey key: String)
+}
+
+/// The app's `UserDefaults` (standard suite, never the App Group: widgets have no use for these).
+public struct UserDefaultsPreferenceStore: PreferenceStore {
+  private let suiteName: String?
+
+  /// `suiteName` nil is `UserDefaults.standard`.
+  public init(suiteName: String? = nil) {
+    self.suiteName = suiteName
+  }
+
+  // `UserDefaults` is documented thread-safe but not `Sendable`; resolve it per call instead of
+  // holding one across isolation domains.
+  private var defaults: UserDefaults { suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard }
+
+  public func data(forKey key: String) -> Data? { defaults.data(forKey: key) }
+
+  public func set(_ data: Data?, forKey key: String) {
+    if let data { defaults.set(data, forKey: key) } else { defaults.removeObject(forKey: key) }
+  }
+}
+
+/// Tests and previews.
+public final class InMemoryPreferenceStore: PreferenceStore {
+  private let values = Mutex<[String: Data]>([:])
+
+  public init() {}
+
+  public func data(forKey key: String) -> Data? { values.withLock { $0[key] } }
+
+  public func set(_ data: Data?, forKey key: String) {
+    values.withLock { $0[key] = data }
+  }
+
+  /// Every key currently set (tests check what sign-out clears).
+  public var keys: Set<String> { values.withLock { Set($0.keys) } }
+}
+
+/// A typed key: the value is stored as JSON, so a value that no longer decodes (an older or newer
+/// format) reads as nil instead of crashing.
+public struct PreferenceKey<Value: Codable & Sendable>: Sendable {
+  public let name: String
+
+  public init(_ name: String) {
+    self.name = name
+  }
+}
+
+/// Typed access over a `PreferenceStore`, and the one list of keys the shell uses.
+public struct Preferences: Sendable {
+  public let store: any PreferenceStore
+
+  public init(store: any PreferenceStore) {
+    self.store = store
+  }
+
+  public static func inMemory() -> Preferences { Preferences(store: InMemoryPreferenceStore()) }
+
+  public func value<Value>(_ key: PreferenceKey<Value>) -> Value? {
+    guard let data = store.data(forKey: key.name) else { return nil }
+    return try? JSONDecoder().decode(Value.self, from: data)
+  }
+
+  public func set<Value>(_ value: Value?, for key: PreferenceKey<Value>) {
+    store.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: key.name)
+  }
+
+  public func remove<Value>(_ key: PreferenceKey<Value>) {
+    store.set(nil, forKey: key.name)
+  }
+}
+
+extension PreferenceKey {
+  /// Per-user keys: progress made by one account never shows for another on the same iPhone.
+  static func perUser(_ base: String, _ userId: String) -> PreferenceKey {
+    PreferenceKey("\(base).\(userId.lowercased())")
+  }
+}
+
+/// Every key the shell writes, in one place.
+public enum PreferenceKeys {
+  public static let appLock = PreferenceKey<AppLockSettings>("nett.appLock")
+  /// The passkey offer's "Not now" (this iPhone, any account, like the web's localStorage).
+  public static let passkeyOfferNotNowUntil = PreferenceKey<Date>("nett.passkeyOffer.notNowUntil")
+  /// The APNs token this iPhone last registered, so sign-out can remove it.
+  public static let registeredPushToken = PreferenceKey<String>("nett.push.registeredToken")
+  /// A token sign-out could not remove from the server: tried again at launch and before the next
+  /// registration, and kept until the server confirms.
+  public static let pendingPushRemoval = PreferenceKey<String>("nett.push.pendingRemoval")
+
+  public static func onboarding(userId: String) -> PreferenceKey<OnboardingLocalState> {
+    .perUser("nett.onboarding", userId)
+  }
+
+  /// "Stop saving texts" was chosen: never recreate the device on its own.
+  public static func captureStopped(userId: String) -> PreferenceKey<Bool> {
+    .perUser("nett.capture.stopped", userId)
+  }
+}
