@@ -8,7 +8,7 @@
  * the signature, and sessionCheck asks only whether the session is live, so a connected agent app
  * (even one granted `read`) can put its access token in the `sb-…-auth-token` cookie and be
  * signed in to the web app as the person: Settings › Delete account included. The app API
- * (packages/app-api/src/auth.ts actorFromClaims) and MCP (packages/mcp/src/auth.ts) already tell
+ * (packages/app-api/src/auth.ts appSignIn) and MCP (packages/mcp/src/auth.ts) already tell
  * the two apart; the web must refuse the same tokens the app API refuses.
  */
 import { describe, expect, it } from 'vitest';
