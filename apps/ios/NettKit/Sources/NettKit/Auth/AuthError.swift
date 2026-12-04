@@ -16,6 +16,7 @@ public enum AuthError: Error, Equatable, Sendable {
   case emailNotAllowed
   case emailNotSent
   /// The link (code or token hash) was wrong, expired or already used: GoTrue does not say which.
+  /// Also a link that comes back after this iPhone's 15 minutes ran out (refused before a request).
   case linkExpired
   /// An email link this iPhone did not ask for: nothing pending, a code link without its verifier,
   /// or a link that signed in another address than the one it was sent to.

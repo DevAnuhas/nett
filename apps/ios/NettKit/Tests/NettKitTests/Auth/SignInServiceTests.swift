@@ -191,14 +191,36 @@ struct SignInServiceTests {
     #expect(await h.sessions.currentSession != nil)
   }
 
-  @Test("guard: what is pending lasts 15 minutes; after that a link is refused before any request", arguments: Shape.allCases)
+  @Test(
+    "guard: what is pending lasts 15 minutes; after that a link is refused as expired, before any request",
+    arguments: Shape.allCases)
   func pendingExpired(shape: Shape) async throws {
     let h = harness([Self.sent, Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
     clock.advance(by: PendingPKCEStore.lifetime + 1)
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(shape.url()) }
+    await #expect(throws: AuthError.linkExpired) { try await h.service.handle(shape.url()) }
+    await #expect(throws: AuthError.linkExpired, "the same link again says the same") {
+      try await h.service.handle(shape.url())
+    }
     #expect(h.transport.requests.count == 1)
     #expect(await h.sessions.state == .signedOut)
+  }
+
+  @Test("the email this iPhone waits on: its address and time, never the verifier; none once done or late")
+  func sentEmail() async throws {
+    let h = harness([Self.sent, Self.session])
+    #expect(await h.service.sentEmail() == nil)
+    _ = try await h.service.sendEmail(to: "Person@Example.com")
+    let sentAt = clock.date
+    clock.advance(by: 30)
+    #expect(await h.service.sentEmail() == SentEmail(email: "Person@Example.com", sentAt: sentAt))
+    try await h.service.verifyCode("000000", email: "person@example.com")
+    #expect(await h.service.sentEmail() == nil, "spent by the sign-in")
+
+    let late = harness([Self.sent])
+    _ = try await late.service.sendEmail(to: "person@example.com")
+    clock.advance(by: PendingPKCEStore.lifetime + 1)
+    #expect(await late.service.sentEmail() == nil)
   }
 
   @Test("guard: a code link against an item without a verifier (an earlier build's) is refused before any request")

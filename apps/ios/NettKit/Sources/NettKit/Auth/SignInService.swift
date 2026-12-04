@@ -33,6 +33,13 @@ public actor SignInService {
     return request
   }
 
+  /// The sign-in email this iPhone sent and still waits on (15 minutes), without its verifier: what
+  /// "Check your email" shows again when Nett was closed meanwhile.
+  public func sentEmail() async -> SentEmail? {
+    guard let waiting = await pending.active() else { return nil }
+    return SentEmail(email: waiting.email, sentAt: waiting.createdAt)
+  }
+
   /// Checks a typed code for `email`, the address on the "Check your email" step. The person typed
   /// both, so no pending request is needed; nobody may be signed in, and the session must be for
   /// that address.
@@ -152,5 +159,16 @@ public actor SignInService {
     } catch {
       throw .storageFailed
     }
+  }
+}
+
+/// A sign-in email this iPhone sent: the address and when (never the verifier).
+public struct SentEmail: Sendable, Equatable {
+  public var email: String
+  public var sentAt: Date
+
+  public init(email: String, sentAt: Date) {
+    self.email = email
+    self.sentAt = sentAt
   }
 }

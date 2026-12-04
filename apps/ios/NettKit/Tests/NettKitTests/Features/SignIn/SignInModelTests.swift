@@ -8,9 +8,12 @@ import Testing
 struct SignInModelTests {
   let clock = TestClock()
 
-  func model(_ replies: [RecordingTransport.Reply]) -> (SignInModel, SessionManager, RecordingTransport) {
+  /// `keychain`: pass the same one to two models for a send, then a relaunch.
+  func model(
+    _ replies: [RecordingTransport.Reply], keychain: InMemoryKeychain = InMemoryKeychain()
+  ) -> (SignInModel, SessionManager, RecordingTransport) {
     let (client, sessions, transport, _) = Shell.auth(replies, signedIn: false, clock: clock)
-    let pending = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
+    let pending = PendingPKCEStore(keychain: keychain, now: clock.now)
     let service = SignInService(client: client, sessions: sessions, pending: pending)
     return (SignInModel(service: service, now: clock.now), sessions, transport)
   }
@@ -67,6 +70,7 @@ struct SignInModelTests {
     #expect(model.message == nil)
     #expect(model.code.isEmpty)
     #expect(!model.showsVerifyButton)
+    #expect(model.emailsSent == 1, "the success haptic's trigger")
     #expect(model.secondsUntilResend(at: clock.date) == 60)
     #expect(model.resendLabel(at: clock.date) == "Send again in 60 s")
     let request = try #require(transport.requests.first)
@@ -159,6 +163,82 @@ struct SignInModelTests {
     #expect(model.message == nil)
     #expect(model.code.isEmpty)
     #expect(model.codeMessage == nil)
+  }
+
+  // MARK: After a relaunch
+
+  @Test("relaunched within 15 minutes of a send: Check your email comes back for that address; nothing is sent")
+  func resumeAfterRelaunch() async throws {
+    let keychain = InMemoryKeychain()
+    let (before, _, _) = model([Self.sentReply], keychain: keychain)
+    before.email = "person@example.com"
+    await before.sendEmail()
+    clock.advance(by: 20)
+
+    let (after, sessions, transport) = model([Self.session], keychain: keychain)
+    await after.resumeSentEmail()
+    #expect(after.stage == .sent(email: "person@example.com"))
+    #expect(after.email == "person@example.com", "Use a different email keeps it")
+    #expect(transport.requests.isEmpty)
+    #expect(after.secondsUntilResend(at: clock.date) == 40, "the countdown goes on from the send")
+    #expect(after.emailsSent == 0, "no success haptic for a step that came back")
+    after.code = "000000"
+    await after.verifyCode()
+    #expect(await sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+  }
+
+  @Test("after a relaunch a refused code is still worded from when the email went out")
+  func resumedCodeWording() async {
+    let keychain = InMemoryKeychain()
+    let (before, _, _) = model([Self.sentReply], keychain: keychain)
+    before.email = "person@example.com"
+    await before.sendEmail()
+    clock.advance(by: 14 * 60)
+    let (after, _, _) = model([Self.wrongCode], keychain: keychain)
+    await after.resumeSentEmail()
+    clock.advance(by: 2 * 60)
+    after.code = "000000"
+    await after.verifyCode()
+    #expect(after.codeMessage == "That code has expired. Send the link again for a new code.")
+  }
+
+  @Test("nothing comes back without an email sent here in the last 15 minutes")
+  func noResume() async {
+    let keychain = InMemoryKeychain()
+    let (before, _, _) = model([Self.sentReply], keychain: keychain)
+    before.email = "person@example.com"
+    await before.sendEmail()
+    clock.advance(by: 15 * 60 + 1)
+    let (late, _, lateTransport) = model([], keychain: keychain)
+    await late.resumeSentEmail()
+    #expect(late.stage == .enterEmail)
+    #expect(late.email.isEmpty)
+    #expect(lateTransport.requests.isEmpty)
+
+    let (fresh, _, _) = model([])
+    await fresh.resumeSentEmail()
+    #expect(fresh.stage == .enterEmail)
+  }
+
+  @Test("once per launch, and never over an address being typed")
+  func resumeOnce() async {
+    let keychain = InMemoryKeychain()
+    let (before, _, _) = model([Self.sentReply], keychain: keychain)
+    before.email = "person@example.com"
+    await before.sendEmail()
+
+    let (after, _, _) = model([], keychain: keychain)
+    await after.resumeSentEmail()
+    #expect(after.stage == .sent(email: "person@example.com"))
+    after.useDifferentEmail()
+    await after.resumeSentEmail()
+    #expect(after.stage == .enterEmail, "Use a different email is not undone")
+
+    let (typing, _, _) = model([], keychain: keychain)
+    typing.email = "other@"
+    await typing.resumeSentEmail()
+    #expect(typing.stage == .enterEmail)
+    #expect(typing.email == "other@")
   }
 
   // MARK: The code (secondary)

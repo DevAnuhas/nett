@@ -47,6 +47,8 @@ struct SignInScreen: View {
       }
     }
     .onAppear(perform: startAutoFill)
+    // Nett may have been closed while the person was in Mail: "Check your email" comes back.
+    .task { await model.resumeSentEmail() }
     .onDisappear(perform: stopAutoFill)
     .onChange(of: model.stage) { _, stage in
       if stage == .enterEmail { startAutoFill() } else { stopAutoFill() }
@@ -55,7 +57,7 @@ struct SignInScreen: View {
     .onChange(of: model.code) { _, code in
       if codeText != code { codeText = code }
     }
-    .sensoryFeedback(.success, trigger: model.stage) { _, new in new != .enterEmail }
+    .sensoryFeedback(.success, trigger: model.emailsSent)
     .sensoryFeedback(.warning, trigger: model.codeMessage) { _, new in new != nil }
   }
 

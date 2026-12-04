@@ -36,6 +36,9 @@ public actor PendingPKCEStore {
   private let account: String
   private let now: @Sendable () -> Date
   private var memory: PendingPKCE?
+  /// The last pending sign-in ran out of time while this store was looking (and was removed then):
+  /// a link for it is expired, not one from another iPhone. Reset by the next send or by `clear`.
+  private var lapsed = false
 
   public init(
     keychain: any KeychainStore, account: String = KeychainItems.pendingPKCEAccount,
@@ -59,21 +62,30 @@ public actor PendingPKCEStore {
   public func save(_ request: EmailSignInRequest) {
     let pending = PendingPKCE(verifier: request.pkce.verifier, email: request.email, createdAt: now())
     memory = pending
+    lapsed = false
     if let data = try? JSONEncoder().encode(pending) {
       try? keychain.set(data, for: account)
     }
   }
 
-  /// The pending sign-in a returning link belongs to, or `linkFromAnotherDevice` when there is
-  /// none (or it expired: an expired one is removed).
+  /// The pending sign-in a returning link belongs to. Throws `linkExpired` when it ran out of time
+  /// (15 minutes, or a clock moved far back; it is removed then), and `linkFromAnotherDevice` when
+  /// this iPhone has none.
   public func current() throws(AuthError) -> PendingPKCE {
-    guard let pending = valid() else { throw .linkFromAnotherDevice }
-    return pending
+    if let pending = valid() { return pending }
+    throw lapsed ? AuthError.linkExpired : AuthError.linkFromAnotherDevice
+  }
+
+  /// The pending sign-in while it is still in time, or nil: what "Check your email" shows again
+  /// after a relaunch.
+  public func active() -> PendingPKCE? {
+    valid()
   }
 
   /// Done with it: a completed sign-in, or sign-out.
   public func clear() {
     memory = nil
+    lapsed = false
     try? keychain.remove(account)
   }
 
@@ -83,6 +95,7 @@ public actor PendingPKCEStore {
     let age = now().timeIntervalSince(pending.createdAt)
     guard age >= -Self.skew, age <= Self.lifetime else {
       clear()
+      lapsed = true
       return nil
     }
     memory = pending

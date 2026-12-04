@@ -53,6 +53,9 @@ public final class SignInModel {
   public private(set) var linkError: String?
   /// Bumped after every successful email sign-in, by link or code.
   public private(set) var emailSignIns = 0
+  /// Bumped after every email that went out from here (the success haptic), not when "Check your
+  /// email" comes back after a relaunch.
+  public private(set) var emailsSent = 0
   /// Called after every successful email sign-in (the gate offers a passkey once).
   @ObservationIgnored public var onEmailSignIn: (@MainActor () -> Void)?
   private(set) var limit: Limit?
@@ -63,6 +66,8 @@ public final class SignInModel {
   private var codeDigits = ""
   /// The code last checked, so the field submits a complete code once (an edited one again).
   private var lastSubmittedCode: String?
+  /// This launch already looked for an email sent before Nett was closed.
+  private var lookedForSentEmail = false
 
   private let service: SignInService
   private let now: @Sendable () -> Date
@@ -113,6 +118,27 @@ public final class SignInModel {
     await send(to: address)
   }
 
+  /// "Check your email" again after a relaunch: when this iPhone sent a sign-in email in the last
+  /// 15 minutes and Nett was closed meanwhile (the person went to Mail), the step comes back for
+  /// that address, so the email's code can still be typed and the resend countdown goes on from
+  /// the send. Nothing is sent. Once per launch, and never over an address being typed, a send,
+  /// or a link being finished.
+  public func resumeSentEmail() async {
+    guard !lookedForSentEmail else { return }
+    lookedForSentEmail = true
+    guard stage == .enterEmail, email.isEmpty else { return }
+    let signIns = emailSignIns
+    guard let sent = await service.sentEmail() else { return }
+    guard stage == .enterEmail, email.isEmpty, !isSending, !isCompletingLink, emailSignIns == signIns else {
+      return
+    }
+    email = sent.email
+    sentAt = sent.sentAt
+    resendAvailableAt = sent.sentAt.addingTimeInterval(TimeInterval(Self.resendSeconds))
+    clearCode()
+    stage = .sent(email: sent.email)
+  }
+
   /// Back to the email field, keeping what was typed.
   public func useDifferentEmail() {
     stage = .enterEmail
@@ -135,6 +161,7 @@ public final class SignInModel {
       sentAt = at
       clearCode()
       stage = .sent(email: request.email)
+      emailsSent += 1
     } catch {
       refused(error)
     }
