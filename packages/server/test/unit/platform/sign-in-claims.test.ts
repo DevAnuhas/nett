@@ -30,7 +30,8 @@ describe('signInClaims: a person’s own sign-in passes', () => {
   });
 
   it('takes every way a person signs in (email code or link, passkey): the method is not looked at', () => {
-    for (const method of ['otp', 'magiclink', 'webauthn', 'password']) {
+    // GoTrue's own names (v2.199.0): a passkey sign-in is `passkey`.
+    for (const method of ['otp', 'magiclink', 'passkey', 'password']) {
       const token = { ...personClaims(), amr: [{ method, timestamp: 1_796_380_777 }] };
       expect(signInClaims(token)).toMatchObject({ ok: true, userId: SIGN_IN_USER_ID });
     }

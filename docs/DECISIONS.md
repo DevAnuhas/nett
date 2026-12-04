@@ -874,6 +874,15 @@ MCP and the app API already refused these tokens; only the web didn't.
 - The normal refresh (`/token?grant_type=refresh_token`, the proxy's) refuses an OAuth refresh token: `400 invalid_client`. A client's session therefore never yields a token without `client_id`.
 - `/oauth/token` refreshes keep `client_id`.
 - `/logout` and Auth's own consent endpoints (`/oauth/authorizations/…`) refuse a client's token (`403 no_authorization`), but `/user` answers for it. So Nett's own consent action, `recordGrantAction`, was the open door for a client to raise its own scope.
+- **A client can't turn its token into a sign-in.** Nett uses Auth's own passkeys. If a client's token could set a password or register a passkey, the client would get an ordinary sign-in that no claims check could tell apart. Auth refuses a client's token with `403 no_authorization` on:
+  - `PUT /user` (password, email, metadata);
+  - passkey registration;
+  - `/factors`;
+  - identity linking;
+  - `/reauthenticate`;
+  - `/logout`.
+
+  The person's own token may start a passkey registration (independent review-31, GoTrue v2.199.0). **This fix depends on those refusals**, and hosted Auth upgrades on Supabase's schedule, not ours. The probe script below asserts each one.
 
 **The fix: one claims check**, `signInClaims` in `packages/server/src/platform/sign-in-claims.ts`. It's pure and runs on Node and Deno.
 
@@ -906,9 +915,16 @@ MCP doesn't use it. MCP takes the opposite credential (an OAuth client's token w
 - the real Server Actions (`recordGrantAction`, `createAgentTokenAction`, a `load` read) and the real proxy, each given an ES256-signed cookie that real `getClaims` verifies (`apps/web/src/lib/testing/session-cookies.ts`);
 - the Continue route.
 
-An automated test against a real OAuth server isn't possible here: the DB tests and CI use bare Postgres without GoTrue. After an Auth upgrade, `scripts/auth/check-oauth-token-shape.ts` re-confirms the facts above against the local stack. It mints real tokens for a synthetic user and client and deletes them, and it exits 1 when a fact no longer holds.
+An automated test against a real OAuth server isn't possible here: the DB tests and CI use bare Postgres without GoTrue. Instead, `scripts/auth/check-oauth-token-shape.ts` re-confirms the facts above against the local stack. It covers the claim shapes, the refreshes and each refusal listed above, with the person's own passkey registration as the control.
+
+**Run it after every Supabase CLI upgrade** (the CLI pins the local Auth version). It checks the nearest Auth version we can run, not production.
+
+It mints real tokens for a synthetic user and client and deletes them, and fails if either delete fails. Auth keeps each deleted client's row marked deleted, which is accepted: the script has Auth API access only, and `bun run db:reset` clears the rows. It exits 1 when a fact no longer holds.
 
 **Not done:**
 
-- **Refusing OAuth sessions in `nett.session_is_active`** (`oauth_client_id is null`) as a second layer. Auth never gives a client's session a token without `client_id`. A migration that names a GoTrue column could also make every web session "unknown" if the hosted schema ever differed. It's a follow-up if the owner wants the depth.
+- **Refusing OAuth sessions in `nett.session_is_active`** (`oauth_client_id is null`) as a second layer. Auth never gives a client's session a token without `client_id`. On its own it would catch only a GoTrue bug that drops `client_id` on refresh, which the probe already pins. And because the function is plpgsql naming a GoTrue column, a hosted rename would turn every web session "unknown" (the web goes down).
+  - **Recommendation (review-31):** if the owner wants the depth, add it to the planned overload that binds the session to `sub`, as one migration and one query (session id, user id, and `oauth_client_id is null`).
+  - That change would add the column to `packages/server/test/db/fixtures/gotrue-sessions.sql`, and have the probe assert the column exists, as the early warning. The column is present on v2.199.0.
+- **Logging a client's token seen as a web cookie.** It's a strong sign of a misbehaving client. It's optional, and the owner's call.
 - **Direct use of a client's token against Supabase's own APIs.** PostgREST exposes only `public` and `graphql_public`, which hold nothing of Nett's (D-002). Storage has no `storage.objects` policies for signed-in users. That left the web as the only door into Nett's data.

@@ -1,13 +1,17 @@
 /**
  * D-111: re-confirms, against the LOCAL stack's Auth only, what tells an MCP client's OAuth access
  * token apart from a person's sign-in, and that signInClaims (the web session's and the app API's
- * check) still accepts the one and refuses the other. Run it after a Supabase Auth upgrade, with
- * the local stack up (`bun run db:start`; supabase/config.jsonc turns the OAuth server on).
+ * check) still accepts the one and refuses the other. Run it after every Supabase CLI upgrade (the
+ * CLI pins the local Auth version), with the local stack up (`bun run db:start`;
+ * supabase/config.jsonc turns the OAuth server on). Hosted Auth upgrades on Supabase's schedule, so
+ * this checks the nearest version we can run, not production itself.
  *
  * It creates a synthetic user and a public OAuth client, signs the user in with a password, runs the
- * authorization code flow with PKCE for the client, then deletes both (Auth keeps the client's row,
- * marked deleted). It prints claims, never a token. Exits 1 when any expectation fails. Any Auth URL
- * that is not loopback is refused.
+ * authorization code flow with PKCE for the client, then deletes both, and fails if either delete
+ * does. Auth keeps a deleted client's row, marked deleted: each run leaves one such row on the local
+ * stack. That is accepted: the script talks only to Auth's API and has no database access, and
+ * `bun run db:reset` clears the rows. It prints claims, never a token. Exits 1 when any expectation
+ * fails. Any Auth URL that is not loopback is refused.
  *
  * It also confirms that Auth's own account endpoints refuse the client's token. signInClaims holds
  * only while the client cannot turn its token into a person's sign-in: setting a password or
@@ -51,12 +55,20 @@ const ACCOUNT_ENDPOINTS: readonly { method: Method; path: string; json?: unknown
     path: '/user/identities/authorize?provider=github&skip_http_redirect=true',
     what: 'link another identity',
   },
+  { method: 'GET', path: '/reauthenticate', what: 'ask for a reauthentication code' },
+  // Refused, so the client's session survives for the refresh checks below. Were it ever allowed,
+  // those checks would fail too: loud either way.
+  { method: 'POST', path: '/logout', what: 'end the person’s sessions' },
 ];
 
 function env(name: string): string {
   const value = process.env[name];
   if (value === undefined || value === '') throw new Error(`set ${name} (see the usage at the top)`);
   return value;
+}
+
+function isSuccess(status: number): boolean {
+  return status >= 200 && status < 300;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -265,8 +277,15 @@ async function main(): Promise<void> {
     const refreshed = claimsOf(text(clientRefresh.body, 'access_token'));
     expectThat(refreshed.client_id === clientId, 'the client’s own refresh keeps client_id');
   } finally {
-    if (clientId !== null) await call('DELETE', `/admin/oauth/clients/${clientId}`, { admin: true });
-    if (userId !== null) await call('DELETE', `/admin/users/${userId}`, { admin: true });
+    // A cleanup that fails leaves a synthetic user or client behind: that fails the run too.
+    if (clientId !== null) {
+      const removed = await call('DELETE', `/admin/oauth/clients/${clientId}`, { admin: true });
+      expectThat(isSuccess(removed.status), `cleanup: the OAuth client is deleted (${removed.status})`);
+    }
+    if (userId !== null) {
+      const removed = await call('DELETE', `/admin/users/${userId}`, { admin: true });
+      expectThat(isSuccess(removed.status), `cleanup: the synthetic user is deleted (${removed.status})`);
+    }
   }
   if (failures.length > 0) {
     process.stderr.write(
