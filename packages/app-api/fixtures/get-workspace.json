@@ -40,24 +40,19 @@
       ],
       "keeps": [
         {
-          "label": "Your sign-in, passkeys and settings",
-          "rows": 10
+          "label": "Your sign-in, passkeys and settings"
         },
         {
-          "label": "Phones that forward SMS, with their tokens",
-          "rows": 2
+          "label": "Phones that forward SMS, with their tokens"
         },
         {
-          "label": "Agent tokens and connected apps",
-          "rows": 2
+          "label": "Agent tokens and connected apps"
         },
         {
-          "label": "Alerts on your devices",
-          "rows": 0
+          "label": "Alerts on your devices"
         },
         {
-          "label": "The activity log",
-          "rows": 33
+          "label": "The activity log"
         }
       ],
       "trackFrom": null,
