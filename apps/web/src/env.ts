@@ -114,6 +114,15 @@ export function demoConfigured(): boolean {
   return Boolean(process.env.DEMO_USER_EMAIL);
 }
 
+/**
+ * This build's service-worker version (D-063), or null when the build set none. next.config.ts
+ * resolves it at build time and Next inlines it, in the browser too. Public: it names a build.
+ */
+export function workerVersion(): string | null {
+  const version = process.env.NETT_WORKER_VERSION;
+  return version === undefined || version === '' ? null : version;
+}
+
 /** Web push public key, or null when push is not configured. Safe in the browser (public). */
 export function publicVapidKey(): string | null {
   const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;

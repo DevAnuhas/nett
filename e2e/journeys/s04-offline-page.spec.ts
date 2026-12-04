@@ -5,16 +5,11 @@
  * engine that the worker sees the device's state both ways, which apps/web/src/sw.test.ts stubs.
  */
 import { expect, test } from '@playwright/test';
+import { controlledByWorker } from '../support/worker.ts';
 
 test('S04 a page load while offline shows the saved offline page', async ({ page, context }) => {
   await page.goto('/sign-in');
-  // Production builds register the worker once the page hydrates; registering here as well makes the
-  // check the same against a development build, which never registers it.
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
-    await navigator.serviceWorker.ready;
-  });
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await controlledByWorker(page);
 
   await context.setOffline(true);
   const offline = await page.goto('/timeline');

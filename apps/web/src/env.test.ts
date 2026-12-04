@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { databaseUrlProblem, demoConfigured, parseServerEnv, uiFixturesEnabled } from './env.ts';
+import {
+  databaseUrlProblem,
+  demoConfigured,
+  parseServerEnv,
+  uiFixturesEnabled,
+  workerVersion,
+} from './env.ts';
 
 describe('uiFixturesEnabled', () => {
   afterEach(() => {
@@ -35,6 +41,19 @@ describe('demoConfigured', () => {
     expect(demoConfigured()).toBe(false);
     vi.stubEnv('DEMO_USER_EMAIL', 'demo@example.com');
     expect(demoConfigured()).toBe(true);
+  });
+});
+
+describe('workerVersion', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is the build's worker version that next.config.ts set (D-063), or null without one", () => {
+    vi.stubEnv('NETT_WORKER_VERSION', 'dpl_Abc123');
+    const set = workerVersion();
+    vi.stubEnv('NETT_WORKER_VERSION', '');
+    expect([set, workerVersion()]).toStrictEqual(['dpl_Abc123', null]);
   });
 });
 

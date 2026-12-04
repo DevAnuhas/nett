@@ -17,6 +17,7 @@ describe('proxy matcher', () => {
     '/shortcuts/nett-v3.shortcut',
     '/icons/icon-192.png',
     '/_next/static/chunks/app.js',
+    '/sw.js',
     '/api/cron/tick',
   ])('leaves public file %s alone (no redirect to sign-in)', (path) => {
     expect(runsOn(path)).toBe(false);

@@ -685,3 +685,51 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 - **WebKit** checks after a page load, and the new worker answered loads from about a second after the deploy.
 - **Chromium** holds its check back while the page keeps making requests. With a request every 300 ms (prefetches, soft navigations), the old worker still answered full page loads 20 s after the deploy; it went only after about 1.5 s with no requests.
 - **So the registrar asks.** On a device that already has a worker, every page load calls `registration.update()` (`service-worker-registrar.tsx`). The old worker then answered only the first page load after the deploy, in both engines, with or without 20 s of requests.
+
+## D-063 Each build has its own worker, which saves the whole offline page; "Try again" is a real link
+
+Anik's call, 4 Dec (the owner may veto it). The offline page's "Try again" was flaky, for two reasons:
+
+- **A page without its files.** `sw.js` saved only the `/offline` HTML and two icons. Its scripts, stylesheets and font were cached only if an earlier page had happened to load them. Offline, the page could render unstyled, and `ReloadButton` never hydrated: a dead button.
+- **A worker that never changed.** `sw.js` is a static file whose bytes stayed the same across deploys (`VERSION = 'nett-sw-1'`). `registration.update()` installs a new worker only when they change, so the saved page was never refreshed after a deploy, and `/_next/static`, cached cache-first, grew without bound (an earlier review's follow-up).
+
+**What changed:**
+
+- **The page's own files, read from the page (option A).** At install the worker fetches `/offline` once (`cache: 'no-cache'`). It takes the page's files from three places:
+  - `<script src>`, except `nomodule` (every browser with service workers skips it);
+  - `<link rel=stylesheet|preload|modulepreload href>`;
+  - the `Link` response header. On a `next build` the font preload is only there (and in the page's flight data), never a tag.
+
+  It keeps same-origin `/_next/static/` and `/icons/` URLs (the cache-first paths), resolved against the page, each once (`Cache.addAll` refuses duplicates). Pages, data and other sites are never saved.
+
+- **Why not a build-time manifest (option B).** Next 16 and Turbopack keep their manifests internal, and they change between versions. Reading the page the build actually serves cannot drift from it, and needs no build step on Vercel.
+- **Fonts: only the preloaded subset.** That is Inter's latin file (73 KB), not the six other subsets the stylesheet declares (about 270 KB more per deploy). Offline, a glyph outside latin falls back to a system font.
+- **All or nothing.** One `addAll` for every file, then the page itself last, in this build's cache. So a cache that has the page has all of its files.
+  - **A failed install.** Any failed fetch fails the install. The browser keeps the worker it has, with its own complete cache, and tries again on a later page load (the registrar registers on every load). The retry overwrites what the failed attempt left. Files without their page never answer anything, and go at the next take-over.
+  - **One fetch of the page.** The page saved is the very response its file list was read from. A second fetch could land on another deploy.
+- **One worker and one cache per build.**
+  - **The version.** `next.config.ts` takes `NETT_BUILD_ID`, else `VERCEL_DEPLOYMENT_ID`, else the git commit (`apps/web/src/lib/service-worker/version.ts`). `scripts/deploy-web.sh` passes the commit, because its `git archive` has no `.git`. A production build with none of them fails: its worker would never be replaced.
+  - **The URL.** The version reaches the browser as `NETT_WORKER_VERSION`, and the registrar registers `/sw.js?v=<version>`. A new script URL makes the browser install the worker even though `sw.js` is the same file.
+  - **The cache.** The worker reads its version back from its own URL (`workerVersion`, the same pattern as the build's) and calls its cache `nett-<version>`.
+  - **Taking over.** On activate it deletes every other cache, except a newer worker's that is installing or waiting behind it. It lists the caches first and reads the registration after: a newer worker shows as installing before it makes its cache, so a cache that worker made is always spared.
+- **Why the URL and not the worker's bytes.** Next has no public build ID at runtime: `process.env.__NEXT_BUILD_ID` is set by the webpack config only, and with a `deploymentId` the build ID stays the same across builds. Serving `sw.js` from a route handler would need the worker's source as a string. A query on the static file keeps `public/sw.js` a plain file, with its headers, its tests and the proxy's exclusion unchanged.
+- **Offline, only this build's cache answers** (`caches.match(…, { cacheName })`). Another build's page would ask for files this cache lacks.
+- **`/_next/static` is bounded.** What the worker caches as pages load goes in the build's cache, and that cache goes at the next deploy. Within a build, it holds at most that build's files. This settles the follow-up.
+- **"Try again" is a link.** It is an `<a href="">` drawn as the button: an empty href is the page's own URL, query string included. A `<form method="get">` would not do: submitting it replaces the query with the form's (empty) fields.
+  - **Without JavaScript,** the link reloads that URL. Offline the worker answers with the offline page again; online the network answers.
+  - **With JavaScript,** a tap while the device is still offline stays on the page and says "Still offline." in a status region, afresh on each tap. Online, it calls `location.reload()` and shows the button busy.
+- **Upgrading from `nett-sw-1`.** Those devices registered the plain `/sw.js`. The next page load registers `/sw.js?v=…`, a new URL, so the new worker installs and, on taking over, deletes `nett-sw-1-static`. While the new one installs, the old worker keeps answering from its own cache: its `caches.match` searches caches in the order they were made, its own first.
+- **Dropped:** `/icon.svg` from the saved files. The worker never served it (it is not a cache-first path).
+
+**Limits:**
+
+- **An old tab that hydrates after a deploy** registers its older URL and puts the older worker back. The next page load of the new build replaces it again. Only a page loaded just before the deploy can do this.
+- **The same commit deployed twice** keeps the same version, so the saved page is not refreshed. It stays consistent: the page and its own files.
+- **No reload when the connection returns.** The page does not retry by itself (an owner question).
+
+**Evidence so far** (local production build, 4 Dec):
+
+- **Unit:** the asset list, version names, cache clean-up, install, take-over, page loads and the link (`sw-offline-assets.test.ts`, `sw.test.ts`, `version.test.ts`, `reload-button.test.tsx`, the registrar's and `env.ts`'s tests). Reordering the clean-up (registration read before the cache list) or saving the page before its files each fails them.
+- **Journeys S03 to S06, both projects:** 10 of 10 passed. S05 is the retry: offline at `/timeline?month=…`, the page is served by the worker at that address, styled (44 px button, weight 600, Inter loaded), and "Still offline." after a tap; back online the retry asks the server for that exact URL. It runs with and without JavaScript. S06 is the per-build worker: from the plain `/sw.js` with `nett-sw-1-static` left behind, to a new `/sw.js?v=…` that saves the page, its files and its font and leaves only its own cache.
+- **Against main's worker** (`sw.js` swapped back under the same build): S05 and S06 fail. In S05 the page even looked styled (Chromium's HTTP cache), but its own chunk was never saved, so "Try again" stayed dead: the reported bug.
+- **Still to run:** the full journey suite on a production build against a full local stack (the release gate). The run was paused for machine load.

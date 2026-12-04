@@ -43,7 +43,7 @@ Each step depends on the one before it, so the order is fixed:
    VERCEL_CONFIG_DIR=<your Vercel CLI config dir> scripts/deploy-web.sh
    ```
 
-   It deploys a `git archive` of `HEAD` (D-032), then starts `e2e-production.yml` for that commit (D-037). `HEAD` must be pushed or CI cannot check it out; the script says so and prints the command to start the run by hand.
+   It deploys a `git archive` of `HEAD` (D-032) with `NETT_BUILD_ID` set to that commit (the service worker's version, D-063), then starts `e2e-production.yml` for that commit (D-037). `HEAD` must be pushed or CI cannot check it out; the script says so and prints the command to start the run by hand.
 
 5. **Post-deploy journeys.** Follow the run with `gh run list --workflow e2e-production.yml`. If it was not started: `gh workflow run e2e-production.yml --ref main -f sha=<deployed commit>`.
 

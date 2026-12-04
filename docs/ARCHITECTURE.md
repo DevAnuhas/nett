@@ -405,8 +405,11 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 | `NETT_DB_URL`                                                      | functions               | `nett_app` role; never `SUPABASE_DB_URL`      |
 | `SUPABASE_URL`                                                     | functions (auto)        |                                               |
 | `NETT_APP_URL`                                                     | functions               | links in tool results                         |
+| `NETT_BUILD_ID`                                                    | web (build)             | worker version (D-063); see below             |
 
 Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/functions/_shared/env.ts`) and validated at startup.
+
+`NETT_BUILD_ID` is read by `apps/web/next.config.ts` at build time only. It names the build for the service worker (D-063): unset, the build takes `VERCEL_DEPLOYMENT_ID`, then the git commit, and a production build with none of them fails. `scripts/deploy-web.sh` passes the commit it deploys. The result reaches the app as `NETT_WORKER_VERSION` (`env.ts` `workerVersion()`).
 
 ## 9. MCP tools
 
