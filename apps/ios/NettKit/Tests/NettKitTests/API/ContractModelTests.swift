@@ -27,8 +27,38 @@ struct ContractModelTests {
       expected = inner
     }
     let actual = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder.nett.encode(value))
-    let differences = Self.differences(expected: expected, actual: actual, at: "")
+    let (excused, differences) = Self.excusing(contract.unread, from: Self.differences(expected: expected, actual: actual, at: ""))
     #expect(differences.isEmpty, "\(name):\n\(differences.joined(separator: "\n"))")
+    let stale = Set(contract.unread.keys).subtracting(excused)
+    #expect(stale.isEmpty, "\(name): no longer in the fixture, remove from `unread`: \(stale.sorted())")
+  }
+
+  /// Splits off the differences that are a field the client does not read on purpose (`unread`):
+  /// only its absence from the model, at that path with any index. Returns the paths that excused
+  /// something, and what is left.
+  static func excusing(_ unread: [String: String], from differences: [String]) -> (Set<String>, [String]) {
+    var excused: Set<String> = []
+    let left = differences.filter { difference in
+      guard difference.hasSuffix(", model (missing)"), let colon = difference.firstIndex(of: ":") else { return true }
+      let path = String(difference[..<colon]).replacing(/\[\d+\]/, with: "[]")
+      guard unread[path] != nil else { return true }
+      excused.insert(path)
+      return false
+    }
+    return (excused, left)
+  }
+
+  @Test("a field the client does not read on purpose is excused only when the model lacks it")
+  func unreadIsNarrow() {
+    let unread = ["deletes[].rows": "why"]
+    let (excused, left) = Self.excusing(unread, from: [
+      "deletes[0].rows: server 10, model (missing)",
+      "deletes[1].rows: server 2, model (missing)",
+      "deletes[0].label: server \"a\", model (missing)",
+      "deletes[0].rows: server 10, model 3",
+    ])
+    #expect(excused == ["deletes[].rows"])
+    #expect(left == ["deletes[0].label: server \"a\", model (missing)", "deletes[0].rows: server 10, model 3"])
   }
 
   @Test("the comparison sees a dropped key, a changed value and an extra key")
