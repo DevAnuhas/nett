@@ -5,7 +5,7 @@
 /// `NSRegularExpression` (ICU, as the Shortcuts app runs them). docs/ios/ARCHITECTURE.md §5.1.
 public enum SMSPatterns {
   /// The manifest version these patterns come from.
-  public static let manifestVersion = 3
+  public static let manifestVersion = 4
 
   /// Step 1: zero-width characters and the soft hyphen, removed.
   public static let invisible = #"[\u200B-\u200D\u2060\uFEFF\u00AD]"#
