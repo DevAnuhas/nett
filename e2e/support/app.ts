@@ -31,6 +31,12 @@ function toastList(page: Page): Locator {
 const SWIPED_OUT_MS = 2000;
 
 /**
+ * How long reaching a toast may take (hovering it, measuring it, reading its swipe state). Every
+ * step on the toast is bounded: a toast that closed by itself meanwhile must never hold the test.
+ */
+const REACH_TOAST_MS = 10_000;
+
+/**
  * Runs `gesture` with text selection off on the page, after clearing any selection. A finger swiping
  * a toast selects nothing, but a mouse drag does: on WebKit it selected the page text under J13's
  * toasts, and sonner ignores every swipe move while any text is selected.
@@ -62,30 +68,49 @@ async function withoutTextSelection(page: Page, gesture: () => Promise<void>): P
  * - sonner locks a swipe's direction in React state on its first move and counts moves only after
  *   that render, so a busy page can miss a quick swipe. The pointer nudges until sonner shows it
  *   counted one (`data-swiped`), then finishes the swipe.
+ * - The goal is the toast gone, by the swipe or by itself. A plain toast closes on its own after 4 s
+ *   (an action toast after 10 s), so it can go while the swipe is still being set up: on J15's
+ *   mobile run (5 Dec) hovering took 4.3 s, the toast closed, and measuring it then waited for it
+ *   until the test timed out. If a step fails and the toast is already gone, it is cleared; if it
+ *   fails with the toast still up, the failure stands.
  */
 async function clearToast(page: Page, toast: Locator): Promise<void> {
-  await toast.hover();
-  const box = await toast.boundingBox();
+  try {
+    await swipeAway(page, toast);
+  } catch (error) {
+    if (!(await toast.isHidden())) throw error;
+  }
+  await page.mouse.move(0, 0);
+  await expect(toast).toBeHidden({ timeout: SWIPED_OUT_MS });
+}
+
+/** The swipe itself, every step bounded (see `clearToast`). The pointer is always released. */
+async function swipeAway(page: Page, toast: Locator): Promise<void> {
+  await toast.hover({ timeout: REACH_TOAST_MS });
+  const box = await toast.boundingBox({ timeout: REACH_TOAST_MS });
   if (box === null) throw new Error('the toast to clear is not on screen');
   const y = box.y + box.height / 2;
   const x = box.x + 8;
   await page.mouse.move(x, y);
   await withoutTextSelection(page, async () => {
     await page.mouse.down();
-    await expect(toast).toHaveAttribute('data-swiping', 'true');
-    let nudge = 0;
-    await expect
-      .poll(async () => {
-        nudge = nudge === 10 ? 14 : 10;
-        await page.mouse.move(x + nudge, y);
-        return toast.evaluate((element) => element.dataset.swiped);
-      })
-      .toBe('true');
-    await page.mouse.move(x + 160, y, { steps: 4 });
-    await page.mouse.up();
+    try {
+      await expect(toast).toHaveAttribute('data-swiping', 'true');
+      let nudge = 0;
+      await expect
+        .poll(async () => {
+          nudge = nudge === 10 ? 14 : 10;
+          await page.mouse.move(x + nudge, y);
+          return toast.evaluate((element) => element.dataset.swiped, undefined, {
+            timeout: REACH_TOAST_MS,
+          });
+        })
+        .toBe('true');
+      await page.mouse.move(x + 160, y, { steps: 4 });
+    } finally {
+      await page.mouse.up();
+    }
   });
-  await page.mouse.move(0, 0);
-  await expect(toast).toBeHidden({ timeout: SWIPED_OUT_MS });
 }
 
 /**
