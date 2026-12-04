@@ -207,11 +207,11 @@ public final class AppLockModel {
   // MARK: Settings
 
   /// Turning the lock on or off asks first, so only the owner of the phone can change it. With no
-  /// passcode it cannot be turned on (it shows as off even when the stored choice is on).
+  /// passcode it is off already and nothing can change it (turning it on says what to do first).
   public func setEnabled(_ enabled: Bool) async {
     guard !isAuthenticating else { return }
-    if enabled, method == .unavailable {
-      message = Self.setPasscodeFirst
+    if method == .unavailable {
+      if enabled { message = Self.setPasscodeFirst }
       return
     }
     guard enabled != settings.isEnabled else { return }

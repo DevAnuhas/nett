@@ -305,6 +305,16 @@ struct AppLockModelTests {
     #expect(preferences.value(PreferenceKeys.appLock) == stored)
   }
 
+  @Test("without a passcode, turning it off asks nothing, says nothing and keeps the choice")
+  func noPasscodeOff() async {
+    let stored = AppLockSettings(isEnabled: true, delay: .fifteenMinutes)
+    let (lock, auth, _, preferences) = model([.success], stored: stored, method: .unavailable)
+    await lock.setEnabled(false)
+    #expect(auth.reasons.isEmpty)
+    #expect(lock.message == nil)
+    #expect(preferences.value(PreferenceKeys.appLock) == stored)
+  }
+
   @Test("a passcode removed while locked lets the owner in and turns the lock off")
   func passcodeRemoved() async {
     let (lock, _, _, preferences) = model([.unavailable], stored: AppLockSettings(isEnabled: true))
