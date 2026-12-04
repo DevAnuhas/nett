@@ -4,8 +4,8 @@ import SwiftUI
 import UserNotifications
 
 /// The shell's composition: the guarded services, the gate (sign-in → setup → tabs), the launch
-/// splash, the lock, the router, the Undo center and the small services Settings needs. Built once per launch
-/// (`live`) or for a preview (`preview`). No logic of its own beyond wiring and the badge.
+/// splash, the lock, the router, the Undo center and the small services Settings needs. Built once
+/// per launch (`live`) or for a preview (`preview`). No logic of its own beyond wiring and the badge.
 @MainActor
 @Observable
 final class ShellContext {

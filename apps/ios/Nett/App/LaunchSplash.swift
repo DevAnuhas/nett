@@ -11,7 +11,10 @@ struct LaunchSplash: View {
   let model: SplashModel
   /// Space between the mark and the wordmark, scaled with the text.
   @ScaledMetric(relativeTo: .largeTitle) private var gap: CGFloat = 12
-  @State private var wordmarkHeight: CGFloat = 0
+  /// How far the mark rises as the wordmark comes in: half of the wordmark's line (41 pt at the
+  /// default text size) and the gap, so the pair ends up centred. A scaled value, not a measured
+  /// one: a measurement lands in a later, unanimated update and would make the mark jump.
+  @ScaledMetric(relativeTo: .largeTitle) private var lift: CGFloat = 26.5
 
   var body: some View {
     // A value, not `self.gap`: the alignment guide's closure is Sendable.
@@ -26,7 +29,7 @@ struct LaunchSplash: View {
           // Hangs under the mark without moving it: the overlay's bottom sits `gap` above its top.
           wordmark.alignmentGuide(.bottom) { $0[.top] - spacing }
         }
-        .offset(y: isLifted ? -(wordmarkHeight + gap) / 2 : 0)
+        .offset(y: isLifted ? -lift : 0)
     }
     .ignoresSafeArea()
     .opacity(model.stage == .leaving ? 0 : 1)
@@ -46,11 +49,10 @@ struct LaunchSplash: View {
       .fixedSize()
       .opacity(model.showsWordmark ? 1 : 0)
       .offset(y: model.showsWordmark ? 0 : gap)
-      .onGeometryChange(for: CGFloat.self, of: \.size.height) { wordmarkHeight = $0 }
   }
 
-  /// Once the wordmark shows, the mark rises by half of it so the pair ends up centred. Never with
-  /// Reduce Motion: the mark stays where the launch screen put it.
+  /// Once the wordmark shows, the mark rises to keep the pair centred. Never with Reduce Motion: the
+  /// mark stays where the launch screen put it.
   private var isLifted: Bool { model.showsWordmark && !model.reduceMotion }
 
   private var animation: Animation? {
