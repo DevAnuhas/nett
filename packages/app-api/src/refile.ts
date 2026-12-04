@@ -45,8 +45,14 @@ export interface RefilePreview {
 export interface RefileResult {
   /** The payment, filed under the category. */
   transaction: TransactionDetail;
-  /** The rule saved (Undo: POST /v1/rules/:id/undo); null when none could be (as in the preview). */
-  rule: { id: string; summary: string } | null;
+  /**
+   * The rule this refile files by; null when none could be derived (as in the preview).
+   * `created`: true when this refile saved it, false when an identical active rule (one the owner
+   * already had) was reused. Undo never reverses more than the action did, so the app's Undo
+   * removes the rule (POST /v1/rules/:id/undo) only when `created` is true; otherwise it only
+   * files the payment back and the rule stays.
+   */
+  rule: { id: string; summary: string; created: boolean } | null;
   /** Other waiting payments the rule filed (their questions auto-resolved). */
   alsoFiledTransactionIds: string[];
 }
@@ -157,7 +163,7 @@ export async function refile(ctx: Ctx, input: RefileInput): Promise<RefileResult
     await afterPosted(ctx, applied.transactionIds);
     return {
       transaction,
-      rule: { id: existing.id, summary: ruleSummary(existing, await nameMap(ctx, places)) },
+      rule: { id: existing.id, summary: ruleSummary(existing, await nameMap(ctx, places)), created: false },
       alsoFiledTransactionIds: applied.transactionIds,
     };
   }
@@ -171,7 +177,7 @@ export async function refile(ctx: Ctx, input: RefileInput): Promise<RefileResult
   await afterPosted(ctx, made.filed);
   return {
     transaction,
-    rule: { id: made.rule.id, summary: made.summary },
+    rule: { id: made.rule.id, summary: made.summary, created: true },
     alsoFiledTransactionIds: made.filed,
   };
 }

@@ -110,7 +110,8 @@
       },
       "rule": {
         "id": "<rule:refile>",
-        "summary": "Merchant is \"SAMPLE SUPERMARKET\" -> Groceries"
+        "summary": "Merchant is \"SAMPLE SUPERMARKET\" -> Groceries",
+        "created": true
       },
       "alsoFiledTransactionIds": ["<id:6>"]
     }

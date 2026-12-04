@@ -167,10 +167,49 @@ describe('change category with a rule through the app API', () => {
     const retried = await refile(s, m.filed, groceries);
     expect({
       statuses: [first.status, retried.status],
+      created: [field(first, 'rule', 'created'), field(retried, 'rule', 'created')],
       sameRule: text(retried, 'rule', 'id') === text(first, 'rule', 'id'),
       summary: field(retried, 'rule', 'summary'),
       active: await activeMarketRules(s.seeded.user),
-    }).toStrictEqual({ statuses: [200, 200], sameRule: true, summary: MARKET_RULE, active: 1 });
+    }).toStrictEqual({
+      statuses: [200, 200],
+      created: [true, false],
+      sameRule: true,
+      summary: MARKET_RULE,
+      active: 1,
+    });
+  });
+
+  it("a reused rule survives the app's Undo: only this payment is filed back (created: false)", async () => {
+    const s = await setup('app-refile-reused-undo');
+    const m = await market(s);
+    const groceries = ref(s, 'category:groceries');
+    const eatingOut = ref(s, 'category:eating-out');
+    // The owner's rule: the first refile saves it (and files the waiting payment with it).
+    const first = await refile(s, m.filed, groceries);
+    // The other payment is moved to Eating out by hand, then changed to Groceries again.
+    await s.api.call(s.seeded.user, 'PATCH', `/v1/transactions/${m.waiting}`, {
+      body: { classify: { type: 'categorize', categoryId: eatingOut }, saveAsRule: false },
+    });
+    const again = await refile(s, m.waiting, groceries);
+    // The app's Undo for `again`: it saved no rule, so only the payment goes back.
+    const back = await s.api.call(s.seeded.user, 'PATCH', `/v1/transactions/${m.waiting}`, {
+      body: { classify: { type: 'categorize', categoryId: eatingOut }, saveAsRule: false },
+    });
+    const filed = await s.api.call(s.seeded.user, 'GET', `/v1/transactions/${m.filed}`);
+    expect({
+      created: [field(first, 'rule', 'created'), field(again, 'rule', 'created')],
+      sameRule: text(again, 'rule', 'id') === text(first, 'rule', 'id'),
+      backCategories: categoryNames(back.body),
+      filedCategories: categoryNames(filed.body),
+      activeRules: await activeMarketRules(s.seeded.user),
+    }).toStrictEqual({
+      created: [true, false],
+      sameRule: true,
+      backCategories: ['Eating out'],
+      filedCategories: ['Groceries'],
+      activeRules: 1,
+    });
   });
 
   it('files the payment and saves the rule, which files exactly what the preview said', async () => {
@@ -229,9 +268,14 @@ describe('change category with a rule through the app API', () => {
   it("the app's Undo, step 1: undoing the rule sends what it filed back to Questions and leaves the payment", async () => {
     const s = await setup('app-refile-undo');
     const m = await market(s);
-    const ruleId = text(await refile(s, m.filed, ref(s, 'category:groceries')), 'rule', 'id');
+    const saved = await refile(s, m.filed, ref(s, 'category:groceries'));
+    const ruleId = text(saved, 'rule', 'id');
     const undone = await s.api.call(s.seeded.user, 'POST', `/v1/rules/${ruleId}/undo`);
-    expect(undone.body).toStrictEqual({ ruleId, revertedTransactionIds: [m.waiting] });
+    // Created by this refile, so the app's Undo removes it.
+    expect({ created: field(saved, 'rule', 'created'), undone: undone.body }).toStrictEqual({
+      created: true,
+      undone: { ruleId, revertedTransactionIds: [m.waiting] },
+    });
     const kept = await s.api.call(s.seeded.user, 'GET', `/v1/transactions/${m.filed}`);
     const waiting = await s.api.call(s.seeded.user, 'GET', `/v1/transactions/${m.waiting}`);
     expect({
