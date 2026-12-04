@@ -35,7 +35,10 @@ Each step depends on the one before it, so the order is fixed:
 
    A changed secret goes in with `supabase secrets set` before the deploy ([supabase/functions/README.md](../../supabase/functions/README.md)). The app API function arrives with the native PRs, with its own deploy line.
 
-3. **Auth settings**, only if they changed: the email templates and limits per [email.md](../email.md) (dry run first, then `--apply`).
+3. **Auth settings**, only if they changed, and only through the scripts: `scripts/auth/cutover.ts` for the move to Resend and nettledger.com ([domain-cutover.md](domain-cutover.md)), `scripts/auth/push-email-config.ts` for the code settings ([email.md](../email.md)). Dry run first, then `--apply`.
+
+   > [!CAUTION]
+   > **Never run `supabase config push` against production.** `supabase/config.jsonc` is the local stack: it would set the Site URL and the passkey RP ID to localhost (every passkey would stop working) and SMTP to a mail catcher that does not exist there. The scripts above are the only path.
 
 4. **Web app.**
 
