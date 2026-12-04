@@ -1,9 +1,9 @@
-import { formatMoney } from '@nett/core/money.ts';
 import type { PlanView } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { SectionHeader } from '@/components/nett/section-header';
 import type { PlaceOption } from '@/lib/data/types';
-import { savingsSentence } from '@/lib/plan/format';
+import { incomeLine, savingsSentence } from '@/lib/plan/format';
+import { IncomeForm } from './forms/income-form';
 import { ReservedForm } from './forms/reserved-form';
 import { SavingsForm } from './forms/savings-form';
 import { PlanSheet } from './plan-sheet';
@@ -13,26 +13,26 @@ interface PaydaySectionProps {
   accounts: PlaceOption[];
 }
 
-function ordinal(day: number): string {
-  if (day % 100 >= 11 && day % 100 <= 13) return `${day}th`;
-  return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`;
-}
-
 /** Income, savings first, and what is set aside before Safe to spend. */
 export function PaydaySection({ plan, accounts }: PaydaySectionProps) {
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   return (
     <section id="payday" aria-labelledby="payday-title" className="scroll-mt-6">
-      <SectionHeader id="payday-title" title="Payday and savings" />
+      <SectionHeader id="payday-title" title="Payday and savings">
+        <PlanSheet trigger="Add income" title="Add income">
+          <IncomeForm />
+        </PlanSheet>
+      </SectionHeader>
       <div className="flex flex-col divide-y rounded-lg border bg-card">
         {plan.incomeProfiles.map((income) => (
-          <div key={income.accountId} className="flex flex-col gap-0.5 p-4">
-            <span className="font-medium">{income.name}</span>
-            <span className="text-sm text-muted-foreground">
-              {income.expected === null ? 'Amount varies' : formatMoney(income.expected)}
-              {income.expectedDay === null ? '' : `, around the ${ordinal(income.expectedDay)}`}
-              {income.payerPattern === null ? '' : `, from ${income.payerPattern}`}
-            </span>
+          <div key={income.accountId} className="flex items-start justify-between gap-3 p-4">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium">{income.name}</span>
+              <span className="text-sm text-muted-foreground">{incomeLine(income)}</span>
+            </div>
+            <PlanSheet trigger="Edit" label={`Edit ${income.name}`} title="Income">
+              <IncomeForm income={income} />
+            </PlanSheet>
           </div>
         ))}
         <div className="flex items-start justify-between gap-3 p-4">

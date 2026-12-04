@@ -9,6 +9,8 @@ import { useHydrated } from '@/lib/use-hydrated';
 
 interface PlanSheetProps {
   trigger: string;
+  /** The trigger's accessible name when its visible text needs the row's name ("Edit Salary"). */
+  label?: string;
   title: string;
   description?: string;
   icon?: LucideIcon;
@@ -19,6 +21,7 @@ interface PlanSheetProps {
 /** A button that opens one Plan form in a sheet; the form closes it when saved. */
 export function PlanSheet({
   trigger,
+  label,
   title,
   description,
   icon: Icon,
@@ -35,7 +38,14 @@ export function PlanSheet({
   }, []);
   return (
     <>
-      <Button variant={variant} size="sm" onClick={handleOpen} disabled={!hydrated} aria-busy={!hydrated}>
+      <Button
+        variant={variant}
+        size="sm"
+        onClick={handleOpen}
+        disabled={!hydrated}
+        aria-busy={!hydrated}
+        aria-label={label}
+      >
         {Icon === undefined ? null : <Icon aria-hidden="true" />}
         {trigger}
       </Button>

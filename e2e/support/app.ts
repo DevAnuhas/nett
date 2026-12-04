@@ -109,15 +109,23 @@ export async function createDeviceToken(page: Page, deviceName: string): Promise
   return readSecret(page, 'Device token');
 }
 
+/** When a new agent token stops working: Settings' "Expires" choices (Never unless chosen). */
+export type TokenExpiryChoice = 'Never' | 'After 30 days' | 'After 90 days' | 'After a year';
+
 export async function createAgentToken(
   page: Page,
   tokenName: string,
   scope: 'Read only' | 'Read and write',
+  expires?: TokenExpiryChoice,
 ): Promise<string> {
   await gotoApp(page, '/settings');
   await page.getByRole('button', { name: 'Create agent token' }).click();
   await page.getByRole('textbox', { name: 'Token name' }).fill(tokenName);
   await page.getByRole('radio', { name: scope }).check();
+  if (expires !== undefined) {
+    await page.getByRole('combobox', { name: 'Expires' }).click();
+    await page.getByRole('option', { name: expires, exact: true }).click();
+  }
   await page.getByRole('button', { name: 'Create token' }).click();
   return readSecret(page, 'Agent token');
 }

@@ -1,92 +1,78 @@
 'use client';
 import { useCallback, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { PlanView } from '@nett/server/contracts.ts';
 import { PlaceSelect } from '@/components/people/place-select';
 import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import type { PlaceOption } from '@/lib/data/types';
+import { addOrSaveLabel, sharedBillFields, sharedBillInput, sharesProblem } from '@/lib/plan/edit';
 import { useSetPlan } from '@/lib/plan/use-set-plan';
+import { PatternField } from './pattern-field';
+import { PlanNameField } from './plan-name-field';
 import { ShareWeights } from './share-weights';
 
 interface SharedBillFormProps {
   categories: PlaceOption[];
   people: PlaceOption[];
+  /** Editing this bill; adding a new one when left out. */
+  bill?: PlanView['sharedBills'][number] | null;
 }
 
-/** A bill split by weights every time its description appears: your share to a category, theirs owed to you. */
-export function SharedBillForm({ categories, people }: SharedBillFormProps) {
+/**
+ * A bill split by weights every time its description appears: your share to a category, theirs
+ * owed to you. Added or edited (the iPhone app's shared bill sheet).
+ */
+export function SharedBillForm({ categories, people, bill = null }: SharedBillFormProps) {
   const { save, pending } = useSetPlan();
-  const [name, setName] = useState('');
-  const [pattern, setPattern] = useState('');
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [weights, setWeights] = useState<Record<string, number>>(() =>
-    Object.fromEntries([['me', 1], ...people.map((p) => [p.id, 1] as const)]),
-  );
-  const shares = people
-    .filter((p) => (weights[p.id] ?? 0) > 0)
-    .map((p) => ({ personId: p.id, weight: weights[p.id] ?? 0 }));
-  const ready = name.trim() !== '' && pattern.trim() !== '' && categoryId !== null && shares.length > 0;
+  const [fields, setFields] = useState(() => sharedBillFields(bill, people));
+  const input = sharedBillInput(fields, people, bill);
 
-  const handleName = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-    setName(e.currentTarget.value);
+  const handleName = useCallback((name: string) => {
+    setFields((f) => ({ ...f, name }));
   }, []);
-  const handlePattern = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-    setPattern(e.currentTarget.value);
+  const handlePattern = useCallback((pattern: string) => {
+    setFields((f) => ({ ...f, pattern }));
+  }, []);
+  const handleCategory = useCallback((categoryId: string) => {
+    setFields((f) => ({ ...f, categoryId }));
   }, []);
   const handleWeight = useCallback((id: string, weight: number) => {
-    setWeights((w) => ({ ...w, [id]: weight }));
+    setFields((f) => ({ ...f, weights: { ...f.weights, [id]: weight } }));
   }, []);
   const handleSave = useCallback(() => {
-    if (!ready || categoryId === null) return;
-    save(
-      {
-        section: 'shared_bill',
-        template: {
-          name: name.trim(),
-          matchPattern: pattern.trim().toUpperCase(),
-          myCategoryId: categoryId,
-          myWeight: weights.me ?? 1,
-          shares,
-        },
-      },
-      `Saved ${name.trim()}`,
-    );
-  }, [categoryId, name, pattern, ready, save, shares, weights.me]);
+    if (input !== null) save(input, `Saved ${fields.name.trim()}`);
+  }, [fields.name, input, save]);
 
   return (
     <form action={handleSave} className="flex flex-col gap-5">
-      <Field>
-        <FieldLabel htmlFor="bill-name">Name</FieldLabel>
-        <Input
-          id="bill-name"
-          value={name}
-          onChange={handleName}
-          placeholder="Home internet"
-          autoComplete="off"
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="bill-pattern">Matches description containing</FieldLabel>
-        <Input
-          id="bill-pattern"
-          value={pattern}
-          onChange={handlePattern}
-          placeholder="SAMPLE TELCO"
-          autoComplete="off"
-          className="uppercase placeholder:normal-case"
-        />
-        <FieldDescription>As it appears in the SMS or on the statement.</FieldDescription>
-      </Field>
+      <PlanNameField
+        id="bill-name"
+        label="Name"
+        value={fields.name}
+        placeholder="Home internet"
+        onChange={handleName}
+      />
+      <PatternField
+        id="bill-pattern"
+        label="Matches description containing"
+        value={fields.pattern}
+        placeholder="SAMPLE TELCO"
+        hint="As it appears in the SMS or on the statement."
+        onChange={handlePattern}
+      />
       <PlaceSelect
         label="My share category"
         places={categories}
-        value={categoryId}
-        onChange={setCategoryId}
+        value={fields.categoryId}
+        onChange={handleCategory}
       />
-      <ShareWeights people={people} weights={weights} onWeight={handleWeight} />
-      <Button type="submit" size="lg" disabled={pending || !ready} aria-busy={pending}>
-        Save shared bill
+      <ShareWeights
+        people={people}
+        weights={fields.weights}
+        onWeight={handleWeight}
+        problem={sharesProblem(fields, people)}
+      />
+      <Button type="submit" size="lg" disabled={pending || input === null} aria-busy={pending}>
+        {addOrSaveLabel('shared bill', fields.name, bill !== null)}
       </Button>
     </form>
   );

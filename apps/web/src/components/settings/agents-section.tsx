@@ -1,10 +1,10 @@
 import type { AgentTokenView, OAuthGrantView } from '@nett/server/contracts.ts';
 import { Chip } from '@/components/nett/chip';
 import { SectionHeader } from '@/components/nett/section-header';
-import { formatShortDate } from '@/lib/format/dates';
 import { mcpServerUrl } from '@/lib/server/endpoints';
-import { CopyField } from './copy-field';
 import { sectionActions } from '@/lib/settings/demo';
+import { lastUsedLine, tokenLine } from '@/lib/settings/token-expiry';
+import { CopyField } from './copy-field';
 import { CreateAgentToken } from './create-agent-token';
 import { DemoNote } from './demo-note';
 import { RevokeButton } from './revoke-buttons';
@@ -12,17 +12,15 @@ import { RevokeButton } from './revoke-buttons';
 interface AgentsSectionProps {
   tokens: AgentTokenView[];
   grants: OAuthGrantView[];
+  now: Date;
   today: string;
+  timeZone: string;
   /** The shared demo: no new agent tokens (the server refuses them). */
   demo: boolean;
 }
 
-function used(at: string | null, today: string): string {
-  return at === null ? 'Not used yet' : `Last used ${formatShortDate(at.slice(0, 10), today)}`;
-}
-
 /** Your own AI agent reads and answers through nett's MCP server, with a token or an OAuth app. */
-export function AgentsSection({ tokens, grants, today, demo }: AgentsSectionProps) {
+export function AgentsSection({ tokens, grants, now, today, timeZone, demo }: AgentsSectionProps) {
   const mcpUrl = mcpServerUrl();
   const activeTokens = tokens.filter((t) => t.revokedAt === null);
   const actions = sectionActions(demo, activeTokens.length);
@@ -43,9 +41,7 @@ export function AgentsSection({ tokens, grants, today, demo }: AgentsSectionProp
                   <span className="truncate font-medium">{t.name}</span>
                   <Chip>{t.scope === 'read' ? 'Read only' : 'Read and write'}</Chip>
                 </span>
-                <span className="text-sm text-subtle">
-                  {used(t.lastUsedAt, today)}. Token {t.tokenPrefix}…
-                </span>
+                <span className="text-sm text-subtle">{tokenLine(t, { now, today, timeZone })}</span>
               </span>
               <RevokeButton kind="agent" id={t.id} name={t.name} />
             </li>
@@ -65,7 +61,7 @@ export function AgentsSection({ tokens, grants, today, demo }: AgentsSectionProp
                     <span className="truncate font-medium">{g.clientName ?? 'Unnamed app'}</span>
                     <Chip>{g.scope === 'read' ? 'Read only' : 'Read and write'}</Chip>
                   </span>
-                  <span className="text-sm text-subtle">{used(g.lastUsedAt, today)}</span>
+                  <span className="text-sm text-subtle">{lastUsedLine(g.lastUsedAt, today, timeZone)}</span>
                 </span>
                 <RevokeButton kind="grant" id={g.id} name={g.clientName ?? 'Unnamed app'} />
               </li>

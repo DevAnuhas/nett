@@ -6,7 +6,7 @@ import { getViewer } from '@/lib/data/viewer';
 import { CapsSection } from './caps-section';
 import { GoalsSection } from './goals-section';
 import { HoldingsSection } from './holdings-section';
-import { PaydaySection } from './payday-section';
+import { PaydaySections } from './payday-sections';
 import { PlanMore } from './plan-more';
 
 const NO_PICKER: PickerData = { categories: [], incomeSources: [], people: [], accounts: [] };
@@ -23,7 +23,7 @@ export async function PlanContent() {
   const lists = picker.ok ? picker.data : NO_PICKER;
   return (
     <div className="flex flex-col gap-[var(--nett-section-gap)]">
-      <PaydaySection plan={plan.data} accounts={lists.accounts} />
+      <PaydaySections plan={plan.data} accounts={lists.accounts} />
       <CapsSection caps={plan.data.caps} categories={lists.categories} />
       {goals.ok ? (
         <GoalsSection goals={goals.data} today={viewer.today} />
