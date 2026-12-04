@@ -14,7 +14,7 @@ interface StartOverButtonProps {
 
 /**
  * Start over wired to the server: on success setup begins again in onboarding; a refusal is a
- * toast in the error's own words (the limit in the app's, with the wait). The sheet hands over no
+ * toast in the error's own words (the limit's with the wait, as the app shows them). The sheet hands over no
  * text (it enables its button only once "start over" is typed), so the phrase is sent as such: the
  * action still refuses any call without it.
  */

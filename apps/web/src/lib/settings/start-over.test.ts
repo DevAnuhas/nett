@@ -80,33 +80,20 @@ describe('startOver (the server action, before anything is wiped)', () => {
   });
 });
 
-function limited(retryAfter: unknown): NettError {
-  return new NettError('rate_limited', 'You started over 3 times in the last hour.', {
-    retryAfter,
-    resets: 3,
-  });
-}
-
-describe('startOverRefusal (the limit, in the app’s words)', () => {
-  it.each([
-    [1200, 'You can start over 3 times an hour. Try again in 20 minutes.'],
-    [1199, 'You can start over 3 times an hour. Try again in 20 minutes.'],
-    [61, 'You can start over 3 times an hour. Try again in 2 minutes.'],
-    [60, 'You can start over 3 times an hour. Try again in 1 minute.'],
-    [5, 'You can start over 3 times an hour. Try again in 1 minute.'],
-    [3600, 'You can start over 3 times an hour. Try again in 60 minutes.'],
-  ])('says a wait of %i seconds as %j', (retryAfter, message) => {
-    expect(startOverRefusal(limited(retryAfter))).toStrictEqual({ title: 'Too many requests', message });
+describe('startOverRefusal (the limit, in the server’s words, as the app shows them)', () => {
+  it('says the limit with its wait', () => {
+    const limited = new NettError(
+      'rate_limited',
+      'You started over 3 times in the last hour. Try again in 20 minutes.',
+      { retryAfter: 1200, resets: 3 },
+    );
+    expect(startOverRefusal(limited)).toStrictEqual({
+      title: 'Too many requests',
+      message: 'You started over 3 times in the last hour. Try again in 20 minutes.',
+    });
   });
 
-  it('keeps the generic words for a limit without a wait it can read', () => {
-    expect([startOverRefusal(limited(null)), startOverRefusal(limited('20 minutes'))]).toStrictEqual([
-      undefined,
-      undefined,
-    ]);
-  });
-
-  it('leaves every other refusal to its own words', () => {
+  it('leaves every other refusal to the web’s copy for its code', () => {
     expect(startOverRefusal(new NettError('permission_denied', 'Not in the demo'))).toBeUndefined();
   });
 });

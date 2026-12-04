@@ -86,7 +86,7 @@ test('J16 refuses a fourth start over in an hour, saying when to try again', asy
     await page.waitForURL((url) => url.pathname === '/onboarding');
   }
   await startOver(page);
-  await expectToast(page, /^You can start over 3 times an hour\. Try again in \d+ minutes?\.$/u);
+  await expectToast(page, /^You started over 3 times in the last hour\. Try again in \d+ minutes?\.$/u);
   // Refused: still in Settings, and the activity log says so.
   expect(new URL(page.url()).pathname).toBe('/settings');
   await gotoApp(page, '/settings');

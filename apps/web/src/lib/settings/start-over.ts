@@ -1,13 +1,12 @@
 /**
  * Start over's server step (Settings): the typed confirmation and the first day are checked here
- * too, since the sheet is not the only guard, and the limit's refusal is said in the app's words.
+ * too, since the sheet is not the only guard, and the limit's refusal keeps the server's words.
  * Pure, so the action and its tests agree.
  */
 import { z } from 'zod';
 import { ISO_DATE_FORMAT } from '@nett/core/ledger/dates.ts';
 import { isStartOverConfirmation } from '@nett/core/typed-phrase.ts';
 import type { NettError } from '@nett/server/errors.ts';
-import { RESETS_PER_HOUR } from '@nett/server/workspace.ts';
 import type { ActionResult } from '@/lib/data/result';
 import { uiError } from '@/lib/ui-error';
 
@@ -40,17 +39,10 @@ export async function startOver<T>(input: unknown, steps: StartOverSteps<T>): Pr
 }
 
 /**
- * The limit's refusal in the app's words (StartOverModel): "You can start over 3 times an hour. Try
- * again in 20 minutes.", the wait rounded up to whole minutes. Other refusals keep their own copy.
+ * The limit's refusal in the server's own words, as the app shows them: "You started over 3 times
+ * in the last hour. Try again in 20 minutes." (workspace.resetWorkspace). Other refusals keep the
+ * web's copy for their code.
  */
 export function startOverRefusal(error: NettError): { title: string; message: string } | undefined {
-  const wait = error.detail?.retryAfter;
-  if (error.code !== 'rate_limited' || typeof wait !== 'number' || !Number.isFinite(wait) || wait <= 0) {
-    return undefined;
-  }
-  const minutes = Math.ceil(wait / 60);
-  return {
-    title: 'Too many requests',
-    message: `You can start over ${RESETS_PER_HOUR} times an hour. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
-  };
+  return error.code === 'rate_limited' ? { title: 'Too many requests', message: error.message } : undefined;
 }

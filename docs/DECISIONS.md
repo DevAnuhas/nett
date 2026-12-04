@@ -1011,7 +1011,7 @@ The owner's rule: the web and the iPhone app have the same features; port the mi
 3. the first day (`requireTrackFrom`, as before);
 4. the demo.
 
-A refusal is `NettError('rate_limited')` with `detail.retryAfter`: the seconds until the hour holds fewer than the limit, which is when the (resets − limit + 1)-th oldest leaves it, not the oldest. `audited` logs it as `denied` for both callers. The app API sends it as before (429, `Retry-After`, the same words). The web says it in the app's words: "You can start over 3 times an hour. Try again in 20 minutes." DB tests run a web and an app reset of one owner at once, and count both callers toward one limit.
+A refusal is `NettError('rate_limited')` with `detail.retryAfter`: the seconds until the hour holds fewer than the limit, which is when the (resets − limit + 1)-th oldest leaves it, not the oldest. `audited` logs it as `denied` for both callers. The app API sends it as before (429, `Retry-After`, the same words), and the app shows those words. So does the web, in its toast: "You started over 3 times in the last hour. Try again in 20 minutes." DB tests run a web and an app reset of one owner at once, and count both callers toward one limit.
 
 **The web picks the first day.** Under "Then", the shared DatePicker "Start counting from", any day up to today in the owner's zone, with the app's explanation. It starts on the first of this month, what the web used before, so nothing changes for someone who leaves it. The sheet's consequence names the day, as the app's does: "Then Nett counts from 1 Nov and you set it up again." The server checks the day as before.
 
