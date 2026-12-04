@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatMoneyWhole,
   formatPlain,
+  groupThousands,
   impliedRatePpm,
   MINUS,
   MoneyError,
@@ -271,5 +272,23 @@ describe('roundToWholeMajor / formatMoneyWhole (display only: whole rupees, half
         expect(Math.abs(rounded - minor)).toBeLessThanOrEqual(50);
       }),
     );
+  });
+});
+
+describe('groupThousands', () => {
+  it.each([
+    ['0', '0'],
+    ['7', '7'],
+    ['999', '999'],
+    ['1000', '1,000'],
+    ['1240', '1,240'],
+    ['100000', '100,000'],
+    ['1234567', '1,234,567'],
+  ])('groups %j as %j, as formatPlain does', (digits, grouped) => {
+    expect(groupThousands(digits)).toBe(grouped);
+  });
+
+  it.each(['', '-1', '1.5', '1,000', ' 12', 'x'])('refuses %j: digits only', (text) => {
+    expect(() => groupThousands(text)).toThrow(RangeError);
   });
 });

@@ -162,12 +162,18 @@ export function parseAmount(text: string, currency: Currency = 'LKR'): Minor {
   return assertSafe(n === 0 ? 0 : n);
 }
 
+/** Digits with a comma between groups of three: '1240' -> '1,240'. Amounts and counts share it. */
+export function groupThousands(digits: string): string {
+  if (!/^\d+$/u.test(digits)) throw new RangeError(`not digits: "${digits}"`);
+  return digits.replaceAll(/\B(?=(?:\d{3})+(?!\d))/gu, ',');
+}
+
 /** '12,450.00' (no symbol, no sign). */
 export function formatPlain(minor: Minor, currency: Currency): string {
   const exp = exponent(currency);
   const abs = BigInt(Math.abs(assertSafe(minor)));
   const base = 10n ** BigInt(exp);
-  const intPart = (abs / base).toString().replaceAll(/\B(?=(?:\d{3})+(?!\d))/gu, ',');
+  const intPart = groupThousands((abs / base).toString());
   if (exp === 0) return intPart;
   const frac = (abs % base).toString().padStart(exp, '0');
   return `${intPart}.${frac}`;
