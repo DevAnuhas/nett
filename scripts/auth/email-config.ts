@@ -367,7 +367,10 @@ function shown(value: unknown): string {
 }
 
 /** What the patch would change on the hosted project, one block per key. Secrets never print. */
-export function configDiff(current: Record<string, unknown>, patch: AuthConfigPatch): string[] {
+export function configDiff(
+  current: Readonly<Record<string, unknown>>,
+  patch: Readonly<Record<string, string | number | boolean | null>>,
+): string[] {
   const out: string[] = [];
   for (const [key, next] of Object.entries(patch)) {
     const now = current[key];
