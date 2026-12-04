@@ -14,7 +14,7 @@ const DATA: AddFormData = {
     accounts: [{ id: 'cash', name: 'Cash', systemRole: 'cash_wallet', kind: 'cash', currency: 'LKR' }],
   },
   projects: [],
-  timeZone: 'Asia/Colombo',
+  today: '2026-12-04',
 };
 
 function choices(overrides: Partial<EntryChoices>): EntryChoices {

@@ -29,13 +29,7 @@ export async function PeopleContent() {
       {people.ok && people.data.length > 0 && (
         <ul aria-label="People" className="flex flex-col divide-y rounded-lg border bg-card">
           {people.data.map((person) => (
-            <PersonRow
-              key={person.personId}
-              person={person}
-              accounts={accounts}
-              today={viewer.today}
-              timeZone={viewer.timeZone}
-            />
+            <PersonRow key={person.personId} person={person} accounts={accounts} today={viewer.today} />
           ))}
         </ul>
       )}

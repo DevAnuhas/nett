@@ -13,6 +13,7 @@ import type {
 } from '@nett/server/contracts.ts';
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
+import { explainFutureDate } from '@/lib/entries/refusals';
 import { FIXTURE_VERSION, UNDO_FAILED_TITLE } from '@/lib/entries/undo';
 import { uiError } from '@/lib/ui-error';
 
@@ -44,6 +45,8 @@ export async function addTransactionAction(input: unknown): Promise<ActionResult
       return { detail, undo: { transactionId: detail.id, flow: 'add' as const, version: FIXTURE_VERSION } };
     },
     target: (r) => ({ type: 'transaction', id: r.detail.id }),
+    // The iPhone app's alert title for a refused Add.
+    explain: explainFutureDate('Not added'),
   });
   if (result.ok) refresh();
   return result;

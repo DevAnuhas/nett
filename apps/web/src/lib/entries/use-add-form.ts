@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import { addFormAction } from '@/lib/actions/picker';
 import type { AddFormData } from '@/lib/data/types';
-import { todayInZone } from '@/lib/format/dates';
 import type { UiError } from '@/lib/ui-error';
 import { entryView } from './entry-form';
 import type { EntryChoices, EntryView } from './entry-form';
@@ -26,7 +25,7 @@ export interface AddForm {
   /** Null until the lists have loaded. */
   data: AddFormData | null;
   loadError: UiError | null;
-  /** Today in the owner's time zone, worked out when the sheet opened: the latest day allowed. */
+  /** Today in the owner's time zone by the server's clock, read when the sheet opened: the latest day allowed. */
   today: string | null;
   choices: EntryChoices;
   view: EntryView;
@@ -36,8 +35,8 @@ export interface AddForm {
 
 /**
  * The Add sheet's state: loads its lists each time it opens (new places and projects show, and
- * "today" is worked out again in the owner's time zone), keeps what was picked, and derives the
- * rest through the pure entry-form rules.
+ * "today" is read again from the server, so a device clock that is off never moves it), keeps what
+ * was picked, and derives the rest through the pure entry-form rules.
  */
 export function useAddForm(open: boolean): AddForm {
   const [data, setData] = useState<AddFormData | null>(null);
@@ -56,7 +55,7 @@ export function useAddForm(open: boolean): AddForm {
       }
       setLoadError(null);
       setData(loaded.data);
-      setToday(todayInZone(new Date(), loaded.data.timeZone));
+      setToday(loaded.data.today);
     });
   }, [open]);
 

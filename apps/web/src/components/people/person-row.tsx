@@ -9,12 +9,11 @@ import { SettleUpSheet } from './settle-up-sheet';
 interface PersonRowProps {
   person: PersonBalance;
   accounts: MoneyPlaceOption[];
+  /** Today in the owner's time zone, by the server's clock when the page loaded. */
   today: string;
-  /** The owner's time zone, for the settlement's day. */
-  timeZone: string;
 }
 
-export function PersonRow({ person, accounts, today, timeZone }: PersonRowProps) {
+export function PersonRow({ person, accounts, today }: PersonRowProps) {
   const balance = person.balances[0] ?? null;
   const standing = personStanding(person.name, balance);
   return (
@@ -38,7 +37,7 @@ export function PersonRow({ person, accounts, today, timeZone }: PersonRowProps)
             name={person.name}
             standing={standing}
             accounts={accounts}
-            timeZone={timeZone}
+            today={today}
           />
         )}
         <ChevronLink href={`/timeline?person=${person.personId}`}>History</ChevronLink>

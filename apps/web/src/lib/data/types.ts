@@ -24,10 +24,10 @@ export interface PickerData {
   accounts: MoneyPlaceOption[];
 }
 
-/** What the Add sheet offers: the picker lists, the active projects, and the owner's time zone (for "today"). */
+/** What the Add sheet offers: the picker lists, the active projects, and today. */
 export interface AddFormData {
   picker: PickerData;
   projects: PlaceOption[];
-  /** IANA zone the entry's date is in: the profile's. */
-  timeZone: string;
+  /** Today in the owner's time zone, by the server's clock: the default and latest day (D-071). */
+  today: string;
 }

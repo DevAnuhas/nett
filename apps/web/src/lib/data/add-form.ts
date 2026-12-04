@@ -15,13 +15,13 @@ export async function loadAddForm(): Promise<Loaded<AddFormData>> {
       return {
         picker: toPickerData(places),
         projects: activeProjects(plan.projects),
-        timeZone: viewer.timeZone,
+        today: viewer.today,
       };
     },
     fixture: async (scenario, viewer) => {
       const f = await import('@/dev/fixtures');
       const plan = scenario === 'empty' ? f.planEmpty : f.plan;
-      return { picker: f.pickerData, projects: activeProjects(plan.projects), timeZone: viewer.timeZone };
+      return { picker: f.pickerData, projects: activeProjects(plan.projects), today: viewer.today };
     },
   });
 }

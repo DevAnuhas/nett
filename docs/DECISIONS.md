@@ -729,7 +729,7 @@ The iPhone app's Add and Settle up never offer a future day (parity, 4 Dec). The
 
 `entries.addTransaction` and `entries.settlePerson` now refuse a date after today in the **owner's** time zone (`pastEntryDate`: `invalid_input`, "the date can't be in the future"), as `updateProfile` already does for Track from. Without a date they take today in that zone, as before. The server's own date is never the reference: at 20:00 UTC on 2 Dec it is already 3 Dec in Colombo (allowed), and at 05:00 UTC it is still 1 Dec in Los Angeles (2 Dec refused).
 
-The web works "today" out in the owner's zone each time the sheet opens (`todayInZone` with the profile's zone, read with the lists), so a tab left open overnight offers the new day. Receipts are unchanged: an agent's extracted date is not checked here.
+The web takes "today" from the server (`viewer.today`: the server's clock in the owner's zone), never the device's, so a phone or laptop whose clock is off can neither default to tomorrow nor block today (review-22). The Add sheet reads it with its lists each time it opens, and Settle up asks again when it opens (`ownerTodayAction`, keeping the page's day if it cannot), so a tab left open overnight offers the new day. A refused future day says "The date can't be in the future." (the app's words; the server marks it `detail: { field: 'date', reason: 'future' }`). Receipts are unchanged: an agent's extracted date is not checked here.
 
 ## D-072 Add has the iPhone app's fields; the one-line amount stays
 
@@ -748,7 +748,7 @@ The one-line "850 lunch" field stays: the brief was to add what is missing, and 
 Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place from every money place, with "Record settlement". The server already took a date and a note; the web never sent them. Now, as in the app:
 
 - **Places in the settled currency only**, the cash wallet first (the app's default). A line on a money place is in its currency, so the server refused every other one after the tap; investment places, which it also refuses, are left out.
-- **Date**, the shared `DatePicker`, up to today in the owner's time zone (D-071), worked out each time the sheet opens.
+- **Date**, the shared `DatePicker`, up to today in the owner's time zone by the server's clock (D-071), asked again each time the sheet opens.
 - **Note (optional)**, kept trimmed, at most 500 characters (what the server stores).
 - **The button names the outcome:** "Record Rs 2,000.00 from Ama" / "… to Ama"; "Record settlement" until an amount is typed.
 - **Each opening starts from what is owed now.** The sheet kept its first amount while the page refreshed under it, so a second settlement showed one amount in the field and sent another.

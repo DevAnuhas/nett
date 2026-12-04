@@ -7,6 +7,7 @@ import { accounts, entries } from '@nett/server';
 import type { AccountSummary, TransactionDetail, UndoTicket } from '@nett/server/contracts.ts';
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
+import { explainFutureDate } from '@/lib/entries/refusals';
 import { FIXTURE_VERSION } from '@/lib/entries/undo';
 import { uiError } from '@/lib/ui-error';
 
@@ -35,6 +36,8 @@ export async function settlePersonAction(input: unknown): Promise<ActionResult<S
       };
     },
     target: (r) => ({ type: 'transaction', id: r.detail.id }),
+    // The iPhone app's alert title for a refused write on these screens.
+    explain: explainFutureDate("That didn't work"),
   });
   if (result.ok) refresh();
   return result;

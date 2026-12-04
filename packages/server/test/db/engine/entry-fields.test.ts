@@ -54,6 +54,7 @@ describe('entry fields', () => {
     await expect(spendOn(user, '2026-12-04', LATE_UTC)).rejects.toMatchObject({
       code: 'invalid_input',
       message: "the date can't be in the future",
+      detail: { field: 'date', reason: 'future' },
     });
   });
 
