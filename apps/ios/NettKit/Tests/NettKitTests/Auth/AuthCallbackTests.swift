@@ -34,7 +34,7 @@ struct AuthCallbackTests {
   }
 
   @Test(
-    "a percent-encoded host is not the host: never a sign-in link or the app callback (review-30)",
+    "a percent-encoded host is not the host: never a sign-in link or the app callback",
     arguments: [
       "https://nettledger%2Ecom/auth/confirm?token_hash=abc&type=email&via=app",
       "https://nett-ledger%2Evercel.app/auth/confirm?token_hash=abc&type=email&via=app",

@@ -155,7 +155,7 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
   -d '{"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch"}'
 ```
 
-**Switched off for the first release (review-21).** Both refile routes answer **409 `conflict`
+**Switched off for the first release.** Both refile routes answer **409 `conflict`
 "Change category isn't available yet."** before anything runs, unless the handler is created with
 `features: { refile: true }`; the Edge function turns nothing on. It is neither audited nor counted
 toward the rate limit. The installed app shows "Couldn't check what this files. Change category
@@ -181,16 +181,16 @@ interface RefileResult {
 }
 ```
 
-- **Which payments (review-19):** only one filed under exactly one plain category, not void, with
+- **Which payments:** only one filed under exactly one plain category, not void, with
   no open question. Anything else is **409 `conflict`** from both routes, the preview included, so
   the preview never promises what the write refuses. A split bill would lose the people's shares (the
   core edit replaces the whole classification side), money for a person would stop being owed, and
   a transfer or a payment in two currencies cannot take a category. A cash count's gap (filed under
-  Cash, untracked) is refused too, until the owner decides (review-20). Whether a split should keep
+  Cash, untracked) is refused too, until the owner decides. Whether a split should keep
   its shares and swap only its category is an owner question, not built. The write locks the
   payment's row first, so an edit elsewhere cannot turn it into a split between the check and the
   edit.
-- **Which rule, and reusing one (review-21, fixed):** the rule must file the next payment like
+- **Which rule, and reusing one:** the rule must file the next payment like
   this one under the new category in the core's order (place-scoped before any place, `is` before
   `starts with` before `contains`, the longer pattern, then the newest). The rule an answer would
   save does, unless the rule that files the payment now is more specific. Then the rule saved takes
@@ -322,7 +322,7 @@ interface StartOverLine {
   rows: number; // rows stored across the tables the line covers: a size, not a count of things
 }
 interface KeptLine {
-  label: string; // no rows: the kept tables are mostly counters and the activity log (review-32)
+  label: string; // no rows: the kept tables are mostly counters and the activity log
 }
 interface WorkspaceView {
   deletes: StartOverLine[]; // workspace.startOverList('wiped'), in its order
@@ -420,7 +420,7 @@ curl -s -X POST "$NETT_APP_API/v1/workspace/reset" -H "authorization: Bearer $TO
 - **B-002 Strict queries, lenient JSON bodies.** Unknown query keys are 400 (a typo in a filter would
   otherwise silently list everything); bodies validated with MCP schemas drop unknown keys as MCP
   does, while app-only bodies (`PATCH /v1/me`, edits, push tokens, devices) are strict.
-- **B-003 JWKS outage is 503 with Retry-After (was 500 until review-19).** A 401 makes the app sign
+- **B-003 JWKS outage is 503 with Retry-After (it used to be 500).** A 401 makes the app sign
   out; an Auth outage must not. The handler logs it through `onError`, with its cause (jose's code
   and words, or fetch's error; Auth's HTTP status needs the shared key set to pass a `customFetch`).
   Any other failure while verifying (a library bug) is a 500, never a 401.

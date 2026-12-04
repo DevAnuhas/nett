@@ -63,7 +63,7 @@ struct TransactionDetailModelTests {
     #expect(!rule.active && rule.createdVia == .manual)
   }
 
-  @Test("a cash count's gap is never offered Change category (the server refuses it, review-20)")
+  @Test("a cash count's gap is never offered Change category (the server refuses it)")
   func cashGapNotOffered() async throws {
     let model = try await loaded(MockNettAPI()) { $0.kind == .cashGap }
     #expect(model.currentCategory == nil && !model.canChangeCategory)
