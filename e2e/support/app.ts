@@ -178,9 +178,13 @@ export async function answerQuestion(
   await card.getByRole('button', { name: optionLabel }).click();
 }
 
-/** Opens the timeline filtered by a search term and returns the visible line items. */
-export async function searchTimeline(page: Page, term: string): Promise<Locator> {
-  await gotoApp(page, `/timeline?q=${encodeURIComponent(term)}`);
+/**
+ * Opens the timeline filtered by a search term and returns the visible line items. The timeline
+ * leaves void transactions out unless asked for them: pass `state: 'void'` to list only those.
+ */
+export async function searchTimeline(page: Page, term: string, state?: 'void'): Promise<Locator> {
+  const filter = state === undefined ? '' : `&state=${state}`;
+  await gotoApp(page, `/timeline?q=${encodeURIComponent(term)}${filter}`);
   return page.getByRole('main').getByRole('listitem');
 }
 

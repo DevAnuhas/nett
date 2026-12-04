@@ -60,14 +60,15 @@ test('J20 Settle up on a chosen day with a note, then Undo a settlement', async 
   // Ama owes Rs 2,000.00 for tickets.
   await gotoApp(page, '/');
   await page.getByRole('button', { name: 'Add a payment' }).first().click();
-  const sheet = page.getByRole('dialog');
-  await sheet.getByRole('textbox', { name: 'Amount and what for' }).fill('2000 j20 tickets');
-  await sheet.getByRole('combobox', { name: 'Person' }).click();
+  const add = page.getByRole('dialog', { name: 'Add a payment' });
+  await add.getByRole('textbox', { name: 'Amount and what for' }).fill('2000 j20 tickets');
+  await add.getByRole('combobox', { name: 'Person' }).click();
   await page.getByRole('option', { name: 'Ama Perera', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Add Rs 2,000.00 spend' }).click();
+  await add.getByRole('button', { name: 'Add Rs 2,000.00 spend' }).click();
   await expectToast(page, 'Added Rs 2,000.00, j20 tickets');
 
   // The button names the outcome; the places are the rupee ones, cash first.
+  const sheet = page.getByRole('dialog', { name: 'Settle up with Ama Perera' });
   await openSettleUp(page);
   await expect(sheet.getByRole('button', { name: 'Record Rs 2,000.00 from Ama Perera' })).toBeVisible();
   await sheet.getByRole('textbox', { name: 'Amount' }).fill('500');
@@ -83,7 +84,7 @@ test('J20 Settle up on a chosen day with a note, then Undo a settlement', async 
   const repaid = await searchTimeline(page, 'Ama Perera paid me back');
   await expect(repaid).toHaveCount(1);
   await repaid.first().click();
-  await expect(page.getByRole('dialog')).toContainText('j20 coffee money');
+  await expect(page.getByRole('dialog').filter({ hasText: 'j20 coffee money' })).toBeVisible();
   await gotoApp(page, '/people');
   await expect(page.getByRole('listitem').filter({ hasText: 'Ama Perera' })).toContainText('1,500.00');
 
@@ -94,8 +95,9 @@ test('J20 Settle up on a chosen day with a note, then Undo a settlement', async 
   await expectToast(page, 'Undone');
   await gotoApp(page, '/people');
   await expect(page.getByRole('listitem').filter({ hasText: 'Ama Perera' })).toContainText('1,500.00');
-  const settlements = await searchTimeline(page, 'Ama Perera paid me back');
-  await expect(settlements).toHaveCount(2);
-  await settlements.filter({ hasText: 'Void' }).click();
-  await expect(page.getByRole('dialog')).toContainText('Void: Settlement undone');
+  await expect(await searchTimeline(page, 'Ama Perera paid me back')).toHaveCount(1);
+  const undone = await searchTimeline(page, 'Ama Perera paid me back', 'void');
+  await expect(undone).toHaveCount(1);
+  await undone.first().click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Void: Settlement undone' })).toBeVisible();
 });

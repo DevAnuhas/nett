@@ -36,7 +36,7 @@ function firstOfThisMonth(): string {
 }
 
 async function choose(page: Page, field: string, option: string): Promise<void> {
-  await page.getByRole('dialog').getByRole('combobox', { name: field }).click();
+  await page.getByRole('dialog', { name: 'Add a payment' }).getByRole('combobox', { name: field }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
@@ -61,7 +61,7 @@ test('J19 Add: a split spend with a project and a day, money in, and a person pa
 
   // A spend: each pays half, so your share needs a category before it can be added.
   await openAdd(page);
-  const sheet = page.getByRole('dialog');
+  const sheet = page.getByRole('dialog', { name: 'Add a payment' });
   await sheet.getByRole('textbox', { name: 'Amount and what for' }).fill('850.01 j19 market');
   await choose(page, 'Person', 'Ama Perera');
   await expect(sheet).toContainText('Ama Perera owes you all of it.');
@@ -79,8 +79,9 @@ test('J19 Add: a split spend with a project and a day, money in, and a person pa
   const market = await searchTimeline(page, 'j19 market');
   await expect(market).toHaveCount(1);
   await market.first().click();
-  await expect(page.getByRole('dialog')).toContainText('425.01');
-  await expect(page.getByRole('dialog')).toContainText('425.00');
+  const detail = page.getByRole('dialog').filter({ hasText: '425.01' });
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText('425.00');
   await gotoApp(page, '/people');
   await expect(page.getByRole('listitem').filter({ hasText: 'Ama Perera' })).toContainText('425.00');
 
