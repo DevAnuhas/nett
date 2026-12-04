@@ -116,6 +116,37 @@ describe('resetUser', () => {
   });
 });
 
+describe('deleteUser', () => {
+  it('hard-deletes the user with the secret key and says it is deleted', async () => {
+    const fake = fakeFetch({ [`DELETE /users/${USER}`]: [200, {}] });
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser(USER)).resolves.toBe('deleted');
+    expect(
+      fake.calls.map((c) => [c.method, c.url.split('/admin')[1], bodyField(c, 'should_soft_delete'), c.auth]),
+    ).toStrictEqual([['DELETE', `/users/${USER}`, false, 'Bearer sb_secret_synthetic_key']]);
+  });
+
+  it('takes a user that no longer exists as already gone, so a retry finishes', async () => {
+    const fake = fakeFetch({
+      [`DELETE /users/${USER}`]: [404, { code: 404, error_code: 'user_not_found', msg: 'User not found' }],
+    });
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser(USER)).resolves.toBe('gone');
+  });
+
+  it('never takes another 404 (a wrong URL, a proxy) as gone', async () => {
+    const wrongRoute = fakeFetch({ [`DELETE /users/${USER}`]: [404, { message: 'no Route matched' }] });
+    const noBody = fakeFetch({ [`DELETE /users/${USER}`]: [404, null] });
+    await expect(createAuthAdmin(CONFIG, wrongRoute.impl).deleteUser(USER)).rejects.toThrow('404');
+    await expect(createAuthAdmin(CONFIG, noBody.impl).deleteUser(USER)).rejects.toThrow('404');
+  });
+
+  it('fails loudly on any other status, and refuses a malformed id before calling', async () => {
+    const fake = fakeFetch({ [`DELETE /users/${USER}`]: [500, { msg: 'down' }] });
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser(USER)).rejects.toThrow('delete user');
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser('../users')).rejects.toThrow(RangeError);
+    expect(fake.calls.map((c) => c.method)).toStrictEqual(['DELETE']);
+  });
+});
+
 describe('unguessablePassword', () => {
   it('is long, varied and different every time', () => {
     const passwords = Array.from({ length: 50 }, () => unguessablePassword());

@@ -685,3 +685,61 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 - **WebKit** checks after a page load, and the new worker answered loads from about a second after the deploy.
 - **Chromium** holds its check back while the page keeps making requests. With a request every 300 ms (prefetches, soft navigations), the old worker still answered full page loads 20 s after the deploy; it went only after about 1.5 s with no requests.
 - **So the registrar asks.** On a device that already has a worker, every page load calls `registration.update()` (`service-worker-registrar.tsx`). The old worker then answered only the first page load after the deploy, in both engines, with or without 20 s of requests.
+
+## D-107 Delete account: one shared use-case, ordered so a stop never strands data
+
+**Owner decision, 4 Dec 2026:** "…plus in-app account deletion on web if it's missing." It was missing: Supabase's cascade worked (`account-deletion.test.ts`), but no use-case or screen used it. Everything below is engineering, or a proposal marked for him.
+
+**One use-case for both apps.** `accountDeletion.deleteAccount(sql, actor, ports, opts)` (`packages/server/src/account-deletion.ts`) runs in Node and Deno, so the iPhone app's API can call the same thing.
+
+- **Ports:** `storage`, the Storage REST settings with the secret key; `authAdmin.deleteUser`; `onStepError`, the adapter's log.
+- **Actors:** only a `web` actor (the web, or the iPhone app's session) or `system` may delete. A phone, an agent token or an OAuth client is refused, and the refusal is audited.
+
+**The order.** Deleting spans the database, Storage and Auth, so it can't be one transaction. Each step is safe to repeat, and none leaves data that nobody can reach or ask about:
+
+1. **Switch off every way in but the session.** One transaction as the owner, audited `account.delete`:
+   - refuse the demo workspace;
+   - revoke phones, agent tokens and OAuth grants;
+   - delete web push subscriptions and iPhone push tokens.
+
+   From here no SMS, agent or app adds data, and no alert goes out. A failure throws, and nothing changed.
+
+2. **Remove the stored files** under `<userId>/` (`removeOwnerObjects`, as Start over does). This goes first because a failure here still leaves an account the person can sign in to: a retry removes the rest. Deleting the account first would strand the files (statements!) with no one able to ask for them.
+3. **Delete the auth user** through the Admin API, the system path, with no soft delete. Postgres cascades every row in one transaction: sessions, identities, passkeys, and all 35 owner tables, the activity log included. Every session ends there, so every browser is signed out by the session check (§8.1).
+   - Auth's 404 counts as already gone only when it says `user_not_found`, so a wrong URL never reads as deleted.
+   - A read as the owner then confirms their profile is gone. If it is still there, the result is stopped, whatever Auth answered.
+4. **Sweep the files again.** An upload that started before step 3, such as an import in another tab, can land after step 2. Best effort, because the account is already gone.
+   - If this sweep fails, the result is still deleted, with `lateFilesRemoved: null`.
+   - The web logs the owner id (`account.delete.late_files owner=<id>`) so an operator can run `removeOwnerObjects` for it. That id is the only trace kept of a deleted account, and only in that case.
+
+**Failure modes:**
+
+| Stops at                   | What is gone                                                    | What is still there                                           | What the person sees                                                                |
+| -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| step 1 (throws)            | nothing                                                         | everything                                                    | "Nothing was deleted", or the demo refusal                                          |
+| `files`                    | phones, agents, apps and alerts are off; some files may be gone | the account, sign-in, ledger, SMS and the remaining files     | "Your account isn't deleted yet… some of your files may already be gone… Try again" |
+| `account`                  | phones, agents, apps and alerts are off; every file is gone     | the account, sign-in, ledger and SMS                          | the same, "your files are deleted"                                                  |
+| deleted, late sweep failed | the account and every row                                       | at most an upload that landed during the deletion, in Storage | done; the server log names the owner id for an operator                             |
+
+**Contract changes** (new, nothing removed):
+
+- `DeleteAccountResult` and `RevokedAccess` (`contracts-account.ts`).
+- `AuthAdmin.deleteUser(userId) → 'deleted' | 'gone'`.
+- The audit actions `account.delete` and `account.delete_stopped`, with labels. On a deletion that completes, both go with the account.
+
+**For the iPhone app** (its owner wires the route):
+
+- Call `deleteAccount` with the app's actor.
+- Map `stopped` to the same three messages.
+- On `deleted`, drop the keychain session. The app's access token stays signature-valid until it expires, but it reads nothing: RLS finds no rows, and writes fail on the missing user.
+
+**Web:**
+
+- Settings › Delete account sits after Start over and before Sign out. It lists everything that goes: every Start over list, wiped and kept, from `WORKSPACE_TABLES`.
+- It is confirmed in the ConfirmSheet with the typed phrase "delete my account". Start over and Delete account now share `TypedConfirmButton`.
+- The action refuses a call without the phrase, clears this browser's cookies (local sign-out), and redirects (replace) to the public `/account-deleted`.
+- It doesn't go through `mutate`: the use-case spans several transactions and audits itself.
+
+**Not added (proposal):** a record that "an account was deleted". A row without the email can't show that a particular person's request was honoured, so it would not prove an erasure. A row with the email keeps personal data after erasure. The owner decides whether either is wanted.
+
+**Not run:** the e2e journey on both Playwright projects. The machine had 17 GiB free, under the 18 GiB a full stack needs. The DB tests cover the server side. The Admin API's `user_not_found` body was not checked against a live GoTrue here.

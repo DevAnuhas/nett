@@ -3,24 +3,24 @@
  * role with no access to schema nett; the deferred balance check must still pass at commit.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, one } from '../../src/db.ts';
+import { one } from '../../src/db.ts';
 import type { Sql } from '../../src/db.ts';
-import { asUser, createTestUser, deleteTestUsers, TEST_DATABASE_URL, testSql } from './helpers.ts';
+import {
+  asUser,
+  createTestUser,
+  deleteAsAuth,
+  deleteTestUsers,
+  supabaseAdminSql,
+  testSql,
+} from './helpers.ts';
 import type { TestUser } from './helpers.ts';
-
-/** supabase_admin (superuser in the local/CI image) can act as supabase_auth_admin, the role Supabase Auth deletes users with. */
-function adminSql(): Sql {
-  const url = new URL(TEST_DATABASE_URL);
-  url.username = 'supabase_admin';
-  return createDb(url.toString(), { max: 1 });
-}
 
 describe('account deletion', () => {
   const users: TestUser[] = [];
   let admin: Sql;
 
   beforeAll(() => {
-    admin = adminSql();
+    admin = supabaseAdminSql();
   });
 
   afterAll(async () => {
@@ -45,10 +45,7 @@ describe('account deletion', () => {
       await tx`insert into nett.ledger_lines (transaction_id, account_id, amount_minor, currency)
                values (${txn}, ${bank}, -245000, 'LKR'), (${txn}, ${cat}, 245000, 'LKR')`;
     });
-    await admin.begin(async (tx) => {
-      await tx.unsafe('set local role supabase_auth_admin');
-      await tx`delete from auth.users where id = ${user.userId}`;
-    });
+    await deleteAsAuth(admin, user.userId);
     const left = await testSql()<{ n: number }[]>`
       select count(*)::int as n from nett.ledger_lines where owner_id = ${user.userId}`;
     expect(one(left).n).toBe(0);

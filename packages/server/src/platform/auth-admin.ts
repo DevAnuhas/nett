@@ -1,7 +1,8 @@
 /**
- * The few Supabase Auth Admin API calls the demo workspace needs (secret key, server side only).
- * Plain fetch against the GoTrue REST API, so it runs in Node, Deno and the web app alike; the
- * fetch is injectable for tests.
+ * The few Supabase Auth Admin API calls nett needs (secret key, server side only): the demo
+ * workspace's sign-in and nightly reset, and deleting an account (account-deletion.ts). Plain fetch
+ * against the GoTrue REST API, so it runs in Node, Deno and the web app alike; the fetch is
+ * injectable for tests.
  */
 import { isUuid } from './validate.ts';
 import { randomBase62 } from './tokens.ts';
@@ -28,6 +29,12 @@ export interface AuthAdmin {
    * password nobody knows, not banned, demo metadata, and no MFA factors or passkeys.
    */
   resetUser: (userId: string, email: string | null) => Promise<void>;
+  /**
+   * Deletes the auth user for good (no soft delete). Postgres then cascades every row that
+   * references it: sessions, identities, passkeys, and every nett table (`on delete cascade`).
+   * 'gone' when Auth no longer knows the user (a retry after a delete that went through).
+   */
+  deleteUser: (userId: string) => Promise<'deleted' | 'gone'>;
 }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -119,6 +126,20 @@ export function createAuthAdmin(config: AuthAdminConfig, fetchImpl: Fetch = fetc
       );
       await deleteAll(userId, 'factors');
       await deleteAll(userId, 'passkeys');
+    },
+
+    async deleteUser(userId) {
+      if (!isUuid(userId)) throw new RangeError('deleteUser: invalid user id');
+      const res = await call('DELETE', `/users/${userId}`, { should_soft_delete: false });
+      // Only Auth's own "no such user" is gone. Any other 404 (a wrong URL, a proxy) is a failure:
+      // taking it as gone would report an account deleted that still exists.
+      if (res.status === 404) {
+        const body: unknown = await res.json().catch(() => null);
+        if (field(body, 'error_code') === 'user_not_found') return 'gone';
+        throw new Error('auth admin delete user failed: 404');
+      }
+      await expectOk(res, 'delete user');
+      return 'deleted';
     },
   };
 }
