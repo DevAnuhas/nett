@@ -1,12 +1,12 @@
 # History migration
 
-The repository's commit messages were rewritten to the `type(scope): description` format once, on 4 December 2026. This page says what changed, what did not, and how to carry on from a checkout made before it.
+The repository's commit messages were rewritten in two passes on 4 December 2026: first to the `type(scope): description` format, then to remove AI co-author trailers. This page says what changed, what did not, and how to carry on from a checkout made before either pass.
 
 ## What was rewritten, and why
 
 - **Scope:** 588 commits, every commit reachable from any branch. That covered 49 branches on GitHub and every local branch of the working checkouts.
   - 28 commits already had a conforming subject and kept their message unchanged.
-  - Every other commit got a new subject, with its original message kept word for word as the body. Co-author lines stay.
+  - Every other commit got a new subject, with its original message kept word for word as the body. Co-author lines stayed in this pass; the [second pass](#second-pass-ai-co-author-trailers-removed) removed the AI ones.
 - **Changed:** commit messages, and so every commit's SHA.
 - **Identical:** every tree (the files at every commit), every author and committer with their timestamps, and the topology (parents, merges, roots and first-parent chains).
 - **Verified twice:** by the orchestrator's check and by an independent checker written separately. Both compared every old and new commit and every branch tip. The diffs of the three open pull requests (#27–#29) were byte-identical before and after.
@@ -14,13 +14,25 @@ The repository's commit messages were rewritten to the `type(scope): description
 
 Nothing was deployed by the rewrite. Vercel isn't connected to the repository, and the CI workflow was paused while the stale branches were pushed. It was on again when `main` and the open pull-request branches went out, so each got a fresh CI run.
 
+## Second pass: AI co-author trailers removed
+
+The owner decided that no commit credits an AI agent ([AGENTS.md](../../AGENTS.md#commits), enforced for new PRs by the `pr-hygiene` check). The second pass, published at 05:24 UTC on 4 December 2026, applied that to the existing history.
+
+- **Scope:** 741 commits, every commit reachable from any branch, local or on GitHub.
+  - Ten messages each lost one line, a `Co-authored-by: Claude … <noreply@anthropic.com>` trailer.
+  - Nothing else in any message changed. History held no human co-author trailers, and prose that mentions an AI tool, such as the commits that describe the `pr-hygiene` check, stays.
+- **Counted across every branch:** 10 AI co-author lines in 10 commits before, 0 after.
+- **Identical, as in the first pass:** trees, authors and committers with their timestamps, and topology. Two checkers confirmed it, the second written independently. The merge-base diffs of the open PRs #28, #29 and #32 were byte-identical before and after.
+- **Protection:** `main`'s ruleset blocks force-pushes, so it was suspended for that one push. It was then restored and read back. Its rules, conditions, bypass list and enforcement matched the copy saved before the push.
+- **SHAs:** every commit from the first trailer onwards has a new SHA again. `main` moved from `b149df9` to `7655160`, with the same tree.
+
 ## Old SHAs
 
 The map from each old SHA to its new one is kept privately by the owner, not in this repo, together with a verified backup of the old history. SHAs quoted in older PRs, issues, decisions and docs refer to the old history. Ask the owner when one needs translating.
 
 ## What GitHub keeps
 
-- **Pull request refs.** GitHub keeps `refs/pull/<n>/head` for every pull request, and they can't be pushed to or deleted. For the closed and merged PRs #1–#26 they still point at the old commits, so those commits stay on GitHub. For the open PRs the ref followed the rewritten branch.
+- **Pull request refs.** GitHub keeps `refs/pull/<n>/head` for every pull request, and they can't be pushed to or deleted. For PRs that were already closed or merged at either pass, they still point at the old commits, so those commits stay on GitHub. That includes old commits with an AI co-author trailer. For the open PRs the ref followed the rewritten branch.
 - **Old commits by SHA.** An old commit that a PR ref still reaches stays viewable at `/commit/<old sha>`, marked as not on any branch. Only GitHub Support can purge it.
 - **History that quotes SHAs.** These keep the old SHAs, and their links keep working:
   - PR timelines ("merged commit …", "force-pushed from … to …")
@@ -28,12 +40,12 @@ The map from each old SHA to its new one is kept privately by the owner, not in 
   - issue and PR text
   - docs that cite an old SHA
 - **Actions.** Past runs, logs, artifacts and check results stay attached to the old SHAs. The new SHAs started with no checks.
-- **Signatures.** 22 commits that GitHub signed (web merges) lost their signature and no longer show Verified. The signed originals are in the private backup.
-- **The backup tag.** `backup/main-before-redate` (an earlier re-dating of history) was left as it is, so that older graph stays reachable.
+- **Signatures.** Commits that GitHub signed (web merges) lost their signature and no longer show Verified: 22 in the first pass and 13 in the second. The signed originals are in the private backup.
+- **The backup tag.** `backup/main-before-redate` (an earlier re-dating of history) was left as it is in both passes, so that older graph stays reachable. That includes 5 commits with an AI co-author trailer. Whether to delete the tag is the owner's decision.
 
 ## Resuming from an older checkout
 
-Branches on GitHub were moved to the rewritten history in place. Because the trees are identical, only branch pointers have to move. Never use `git reset --hard` to resume: it throws away uncommitted work and isn't needed. In a checkout made before 4 December 2026, fetch first:
+Branches on GitHub were moved to the rewritten history in place. Because the trees are identical, only branch pointers have to move. Never use `git reset --hard` to resume: it throws away uncommitted work and isn't needed. The steps are the same after either pass, and a checkout from before both needs them only once. In a checkout made before 05:24 UTC on 4 December 2026, fetch first:
 
 ```sh
 git fetch --prune origin   # remote branches move to the new history; refs of branches deleted on GitHub go
