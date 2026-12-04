@@ -74,7 +74,8 @@ final class ShellContext {
   static func preview(api: MockNettAPI = .preview(), lockEnabled: Bool = false) -> ShellContext {
     let services = AppServices.preview(api: api)
     let preferences = Preferences.inMemory()
-    if lockEnabled { preferences.set(AppLockSettings(isEnabled: true), for: PreferenceKeys.appLock) }
+    // The lock is on by default; previews store the choice so they show the screen, not the lock.
+    preferences.set(AppLockSettings(isEnabled: lockEnabled), for: PreferenceKeys.appLock)
     let noWidgets = WidgetSnapshotWriter(directory: nil, reload: {})
     let sessionGuard = SessionGuard(sessions: services.sessions, snapshots: noWidgets)
     return assemble(

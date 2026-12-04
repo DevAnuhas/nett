@@ -119,7 +119,7 @@ struct SettingsScreen: View {
       if let message = shell.lock.message {
         Text(message).foregroundStyle(Color.palette.danger)
       } else {
-        Text("The lock asks for \(shell.lock.method.name) when nett opens and when you come back to it.")
+        Text(shell.lock.explanation)
       }
     }
   }
@@ -224,18 +224,19 @@ private struct ProfileSection: View {
   }
 }
 
-/// The lock toggle and, when it is on, how soon it asks again.
+/// The lock toggle and, when it is on, how soon it asks again. With no passcode on the iPhone the
+/// lock is off and the toggle can't be changed; the section's footer says why.
 private struct AppLockRows: View {
   let lock: AppLockModel
 
   var body: some View {
     Toggle(
-      isOn: Binding(get: { lock.settings.isEnabled }, set: { on in Task { await lock.setEnabled(on) } })
+      isOn: Binding(get: { lock.isEnabled }, set: { on in Task { await lock.setEnabled(on) } })
     ) {
       Label("Lock with \(lock.method.name)", systemImage: lock.method == .touchID ? "touchid" : "faceid")
     }
-    .disabled(lock.isAuthenticating)
-    if lock.settings.isEnabled {
+    .disabled(lock.isAuthenticating || lock.method == .unavailable)
+    if lock.isEnabled {
       Picker("Ask again", selection: Binding(get: { lock.settings.delay }, set: { lock.setDelay($0) })) {
         ForEach(AppLockDelay.allCases) { Text($0.label).tag($0) }
       }
