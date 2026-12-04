@@ -4,14 +4,14 @@
  * Served at /functions/v1/app; requests arrive as /app/v1/...
  */
 import { createDb, createSupabaseBlobStore, registerBlobStore } from '@nett/server';
+import { removeOwnerObjects } from '@nett/server/platform/demo-storage.ts';
 import { supabaseOAuth } from '@nett/mcp/auth.ts';
 import { createAppApiHandler } from '../../../packages/app-api/src/index.ts';
 import { functionEnv } from '../_shared/env.ts';
 
 const env = functionEnv();
-if (env.storageKey !== null) {
-  registerBlobStore(createSupabaseBlobStore({ url: env.SUPABASE_URL, secretKey: env.storageKey }));
-}
+const storage = env.storageKey === null ? null : { url: env.SUPABASE_URL, secretKey: env.storageKey };
+if (storage !== null) registerBlobStore(createSupabaseBlobStore(storage));
 
 // Tokens carry the public issuer; the key set may be reached through the runtime's own URL
 // (local stack: http://kong:8000), as in the mcp function.
@@ -27,5 +27,9 @@ Deno.serve(
       // oxlint-disable-next-line no-console -- the one log sink of this function
       console.error('app api error', error instanceof Error ? `${error.name}: ${error.message}` : 'unknown');
     },
+    // Start over: the owner's statement files and receipt photos, after the reset committed (as
+    // the web's startOverAction). Without a Storage key the handler logs that they stayed.
+    removeOwnerFiles:
+      storage === null ? undefined : async (userId: string) => removeOwnerObjects(storage, userId),
   }),
 );

@@ -54,6 +54,8 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['DELETE', '/v1/agent-tokens/:id', 'app.revoke_agent_token'],
   ['DELETE', '/v1/oauth-grants/:id', 'app.revoke_grant'],
   ['GET', '/v1/audit', null],
+  ['GET', '/v1/workspace', null],
+  ['POST', '/v1/workspace/reset', 'app.reset_workspace'],
 ];
 
 describe('the route table', () => {
@@ -78,6 +80,13 @@ describe('the route table', () => {
   it('takes base64 files only on imports and receipts', () => {
     const files = ROUTES.filter((r) => r.body === 'file').map((r) => `${r.method} ${r.pattern}`);
     expect(files.toSorted()).toStrictEqual(['POST /v1/imports', 'POST /v1/receipts']);
+  });
+
+  it('removes stored files after the commit only for Start over, as the web does', () => {
+    const after = ROUTES.filter((r) => r.afterCommit !== null).map(
+      (r) => `${r.method} ${r.pattern} ${String(r.afterCommit)}`,
+    );
+    expect(after).toStrictEqual(['POST /v1/workspace/reset remove_owner_files']);
   });
 
   it('answers 204 exactly for the routes whose result is nothing', () => {
