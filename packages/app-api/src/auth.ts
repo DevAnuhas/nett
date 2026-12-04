@@ -27,7 +27,7 @@ export const ALGORITHMS = ['ES256', 'RS256', 'EdDSA'] as const;
 export type AppAuthResult =
   | { ok: true; actor: Actor }
   | { ok: false; kind: 'unauthorized'; message: string }
-  | { ok: false; kind: 'unavailable' };
+  | { ok: false; kind: 'unavailable'; cause: KeySetUnavailableError };
 
 /** Seconds the app should wait before retrying after a key-set outage (MCP uses the same). */
 export const KEY_SET_RETRY_AFTER_SECONDS = 5;
@@ -60,10 +60,18 @@ const KEY_SET_OUTAGE_CODES: ReadonlySet<string> = new Set([
   'ERR_JWKS_INVALID',
 ]);
 
+/** What made the key set unreadable, for the log line: jose's code and words, or fetch's error. */
+function describeCause(cause: unknown): string {
+  if (cause instanceof joseErrors.JOSEError) return `${cause.code}: ${cause.message}`;
+  if (cause instanceof Error) return `${cause.name}: ${cause.message}`;
+  return 'unknown cause';
+}
+
 /** Thrown by the guarded key set when it cannot be read, so it is never taken for a bad token. */
 export class KeySetUnavailableError extends Error {
   constructor(cause: unknown) {
-    super('the key set could not be read', { cause });
+    // The message carries the cause, so the function's one log line says why (review-20).
+    super(`the key set could not be read (${describeCause(cause)})`, { cause });
     this.name = 'KeySetUnavailableError';
   }
 }
@@ -89,7 +97,7 @@ function guardedKeySet(jwks: JWTVerifyGetKey): JWTVerifyGetKey {
   };
 }
 
-type Verified = { ok: true; payload: JWTPayload } | { ok: false; outage: boolean };
+type Verified = { ok: true; payload: JWTPayload } | { ok: false; outage: KeySetUnavailableError | null };
 
 async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
   try {
@@ -103,8 +111,12 @@ async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
     });
     return { ok: true, payload };
   } catch (error) {
-    // Only the key set failing is an outage; everything jwtVerify finds wrong with the token is a 401.
-    return { ok: false, outage: error instanceof KeySetUnavailableError };
+    // Only the key set failing is an outage; what jose finds wrong with the token is a 401.
+    if (error instanceof KeySetUnavailableError) return { ok: false, outage: error };
+    if (error instanceof joseErrors.JOSEError) return { ok: false, outage: null };
+    // Anything else is a bug or a library failure, not the token's fault: a 500, never a sign-out
+    // (as MCP, review-20).
+    throw error;
   }
 }
 
@@ -131,7 +143,9 @@ export async function authenticateApp(header: string | null, config: AppAuthConf
   if (token.length > MAX_TOKEN_CHARS || !JWT_SHAPE.test(token)) return refuse(AUTH_MESSAGES.invalid);
   const verified = await verify(config, token);
   if (!verified.ok) {
-    return verified.outage ? { ok: false, kind: 'unavailable' } : refuse(AUTH_MESSAGES.invalid);
+    return verified.outage === null
+      ? refuse(AUTH_MESSAGES.invalid)
+      : { ok: false, kind: 'unavailable', cause: verified.outage };
   }
   const actor = actorFromClaims(verified.payload);
   return typeof actor === 'string' ? refuse(actor) : { ok: true, actor };

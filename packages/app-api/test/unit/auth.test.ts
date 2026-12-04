@@ -5,8 +5,15 @@
 import { SignJWT, createRemoteJWKSet, customFetch, errors as joseErrors, generateKeyPair } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { APP_ACTOR_LABEL, AUTH_MESSAGES, actorFromClaims, authenticateApp } from '../../src/auth.ts';
-import type { AppAuthConfig } from '../../src/auth.ts';
+import type { AppAuthConfig, AppAuthResult } from '../../src/auth.ts';
 import { ISSUER, jwtKit } from './jwt-kit.ts';
+
+/** An outage's cause, as the function logs it; anything else is shown whole, so a test names what it got. */
+function outageCause(result: AppAuthResult): string {
+  return result.ok || result.kind !== 'unavailable'
+    ? `not an outage: ${JSON.stringify(result)}`
+    : `${result.cause.name}: ${result.cause.message}`;
+}
 
 const USER = '0b9f2c1e-4d5a-4f6b-8c7d-9e0f1a2b3c4d';
 
@@ -171,8 +178,25 @@ describe('authenticateApp', () => {
         throw new TypeError('fetch failed');
       },
     };
-    await expect(authenticateApp(token, timeout)).resolves.toStrictEqual({ ok: false, kind: 'unavailable' });
-    await expect(authenticateApp(token, network)).resolves.toStrictEqual({ ok: false, kind: 'unavailable' });
+    // The cause travels with the outage, for the function's log line (review-20).
+    expect([
+      outageCause(await authenticateApp(token, timeout)),
+      outageCause(await authenticateApp(token, network)),
+    ]).toStrictEqual([
+      'KeySetUnavailableError: the key set could not be read (ERR_JWKS_TIMEOUT: request timed out)',
+      'KeySetUnavailableError: the key set could not be read (TypeError: fetch failed)',
+    ]);
+  });
+
+  it('rethrows a failure that is neither the key set nor the token (a 500, never a sign-out)', async () => {
+    const kit = await jwtKit();
+    const broken: AppAuthConfig = {
+      ...kit.auth,
+      jwks: async () => {
+        throw new RangeError('a library bug');
+      },
+    };
+    await expect(authenticateApp(bearer(await kit.token(USER)), broken)).rejects.toThrow(RangeError);
   });
 
   it('reports a key set that answers an error or junk as unavailable, never as a bad token', async () => {
@@ -184,25 +208,30 @@ describe('authenticateApp', () => {
         [customFetch]: async () => response(),
       }),
     });
-    const outage = { ok: false, kind: 'unavailable' };
-    await expect(
-      authenticateApp(
-        token,
-        answering(() => new Response('down', { status: 503 })),
+    expect(
+      outageCause(
+        await authenticateApp(
+          token,
+          answering(() => new Response('down', { status: 503 })),
+        ),
       ),
-    ).resolves.toStrictEqual(outage);
-    await expect(
-      authenticateApp(
-        token,
-        answering(() => new Response('slow down', { status: 429 })),
+    ).toMatch(/^KeySetUnavailableError: the key set could not be read \(ERR_JOSE_GENERIC: /u);
+    expect(
+      outageCause(
+        await authenticateApp(
+          token,
+          answering(() => new Response('slow down', { status: 429 })),
+        ),
       ),
-    ).resolves.toStrictEqual(outage);
-    await expect(
-      authenticateApp(
-        token,
-        answering(() => new Response('<html>', { status: 200 })),
+    ).toMatch(/^KeySetUnavailableError: the key set could not be read \(ERR_JOSE_GENERIC: /u);
+    expect(
+      outageCause(
+        await authenticateApp(
+          token,
+          answering(() => new Response('<html>', { status: 200 })),
+        ),
       ),
-    ).resolves.toStrictEqual(outage);
+    ).toMatch(/^KeySetUnavailableError: the key set could not be read \(ERR_JOSE_GENERIC: /u);
   });
 });
 

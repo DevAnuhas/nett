@@ -155,12 +155,21 @@ interface RefileResult {
   no open question. Anything else is **409 `conflict`** from both routes, the preview included, so
   the preview never promises what the write refuses. A split bill would lose the people's shares (the
   core edit replaces the whole classification side), money for a person would stop being owed, and
-  a transfer or a payment in two currencies cannot take a category. Whether a split should keep its
-  shares and swap only its category is an owner question, not built.
+  a transfer or a payment in two currencies cannot take a category. A cash count's gap (filed under
+  Cash, untracked) is refused too, until the owner decides (review-20). Whether a split should keep
+  its shares and swap only its category is an owner question, not built. The write locks the
+  payment's row first, so an edit elsewhere cannot turn it into a split between the check and the
+  edit.
 - **One rule, never twins:** an identical active rule (same match, no amount bounds, same action)
   is reused and its id returned with `created: false`, so a retried POST or a second payment from
-  the same merchant never stacks a duplicate.
-- **Ids** in bodies and queries are lower-cased (as path ids), so an upper-case UUID still matches.
+  the same merchant never stacks a duplicate, but only while it is the rule that files payments
+  like this one (the core's order: most specific, then newest). When a newer, different rule
+  outranks it, a new rule is saved (`created: true`) so the owner's latest choice wins, and Undo
+  puts the order back (review-20). Refiles that would save the same rule wait for each other (a
+  transaction-scoped advisory lock), so two at once never save twins.
+- **Ids:** every JSON body has its UUIDs under id keys (`id`, `…Id`, `…Ids`, at any depth)
+  lower-cased before it is read, as path ids and queries are, so an upper-case UUID (Swift's
+  `uuidString`) still matches. Free text is never touched.
 - **What the rule files:** the payment's merchant (`is`, any place) or, without one, its
   description without digits and references (`contains`, on its place), in its direction. Payments
   still waiting for an answer (an open categorize / transfer_or_spend question) that it matches are
@@ -276,7 +285,9 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
   otherwise silently list everything); bodies validated with MCP schemas drop unknown keys as MCP
   does, while app-only bodies (`PATCH /v1/me`, edits, push tokens, devices) are strict.
 - **B-003 JWKS outage is 503 with Retry-After (was 500 until review-19).** A 401 makes the app sign
-  out; an Auth outage must not. The handler logs it through `onError`.
+  out; an Auth outage must not. The handler logs it through `onError`, with its cause (jose's code
+  and words, or fetch's error; Auth's HTTP status needs the shared key set to pass a `customFetch`).
+  Any other failure while verifying (a library bug) is a 500, never a 401.
 - **B-004 Every write attempt is audited**, invalid input included (as MCP); a rate-limited window
   only once (as ingest), so refusals cannot become an unbounded write path.
 - **B-005 Demo refusal of push tokens in server code**, as the web's `claim_push_subscription`

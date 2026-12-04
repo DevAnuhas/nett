@@ -26,7 +26,7 @@ import { loadSnapshot, loadSnapshots, subjectOf } from '@nett/server/engine/recl
 import type { TxnSnapshot } from '@nett/server/engine/reclassify.ts';
 import { ruleFromAnswer } from '@nett/server/engine/rule-from-answer.ts';
 import { CLASSIFY_KINDS, applyRuleToWaiting, nameMap } from '@nett/server/engine/rules.ts';
-import { draftFor, identicalRule } from './refile-rule.ts';
+import { lockRuleKey, reusableRule, ruleBasis } from './refile-rule.ts';
 
 export interface RefileInput {
   transactionId: string;
@@ -63,6 +63,8 @@ const NOT_AN_ANSWER: ReadonlySet<SystemRole> = new Set(['uncategorised', 'uniden
 export const REFILE_MESSAGES = {
   notOneCategory:
     'Change category works only for a payment filed under one category. A split bill, money for a person, a transfer or income keeps its shares: change it in Questions or on the web.',
+  cashGap:
+    'This is the gap a cash count found, not a payment to a category: Change category does not apply to it.',
 } as const;
 
 /**
@@ -85,6 +87,12 @@ async function checkRefile(ctx: Ctx, places: Places, input: RefileInput): Promis
   const txn = await loadSnapshot(ctx, places, input.transactionId);
   if (actionFromLines(txn.lines)?.type !== 'categorize') {
     throw new NettError('conflict', REFILE_MESSAGES.notOneCategory);
+  }
+  // A cash count's gap sits under Cash, untracked: a plain line, but no category the owner chose.
+  // Interim until the owner decides (refile it without a rule, or refuse): refused (review-20).
+  const filedUnder = txn.lines.find((l) => l.kind === 'expense')?.systemRole ?? null;
+  if (txn.kind === 'cash_gap' || (filedUnder !== null && NOT_AN_ANSWER.has(filedUnder))) {
+    throw new NettError('conflict', REFILE_MESSAGES.cashGap);
   }
   const category = places.get(input.categoryId);
   if (category.kind !== 'expense' || category.archived) {
@@ -124,10 +132,10 @@ async function waitingMatches(ctx: Ctx, places: Places, rule: Rule, sourceId: st
 export async function previewRefile(ctx: Ctx, input: RefileInput): Promise<RefilePreview> {
   const places = await loadPlaces(ctx);
   const txn = await checkRefile(ctx, places, input);
-  const draft = await draftFor(ctx, txn, input.categoryId);
-  if (draft === null) return { rule: null, alsoFiledTransactionIds: [] };
+  const basis = await ruleBasis(ctx, txn, input.categoryId);
+  if (basis === null) return { rule: null, alsoFiledTransactionIds: [] };
   const rule: Rule = {
-    ...draft,
+    ...basis.draft,
     id: '', // not saved: only matched
 
     amountMinMinor: null,
@@ -142,18 +150,23 @@ export async function previewRefile(ctx: Ctx, input: RefileInput): Promise<Refil
 }
 
 export async function refile(ctx: Ctx, input: RefileInput): Promise<RefileResult> {
+  // The payment's row first: an edit elsewhere (a split made on the web) cannot slip in between
+  // the plain-category check and the edit (review-20). RLS keeps the lock to the owner's rows.
+  await ctx.tx`select 1 from nett.transactions where id = ${input.transactionId} for update`;
   const places = await loadPlaces(ctx);
   const txn = await checkRefile(ctx, places, input);
   const action = { type: 'categorize', categoryId: input.categoryId } as const;
   // The subject (merchant, description, direction) does not change with the category.
-  const draft = await draftFor(ctx, txn, input.categoryId);
+  const basis = await ruleBasis(ctx, txn, input.categoryId);
+  if (basis !== null) await lockRuleKey(ctx, basis.draft);
   // The core edit files it (and runs the post-posting hooks for it) ...
   const transaction = await entries.editTransaction(ctx, {
     transactionId: input.transactionId,
     classify: action,
   });
-  // ... then the rule: an identical active one is reused, as ruleFromAnswer would use a new one.
-  const existing = draft === null ? null : await identicalRule(ctx, draft);
+  // ... then the rule: the identical rule that already files payments like it is reused, else
+  // a new one is saved as ruleFromAnswer saves it.
+  const existing = basis === null ? null : await reusableRule(ctx, places, basis);
   if (existing !== null) {
     await ctx.tx`update nett.rules set hit_count = hit_count + 1, last_hit_at = ${ctx.now} where id = ${existing.id}`;
     const applied = await applyRuleToWaiting(ctx, places, existing, {
