@@ -8,12 +8,33 @@ import Foundation
 actor ScriptedAPI: NettAPI {
   let base: MockNettAPI
   private var failures: [String: [any Error]] = [:]
+  /// `transactions` from a cancelled task ends in `CancellationError`, as a URLSession request does.
+  private var cancelsLikeURLSession = false
+  private var holdsNextTransactions = false
+  private var held: CheckedContinuation<Void, Never>?
+  private var heldWaiter: CheckedContinuation<Void, Never>?
 
   init(base: MockNettAPI = MockNettAPI()) { self.base = base }
 
   /// The next call to `method` throws `error` (queued per method).
   func fail(_ method: String, with error: any Error) {
     failures[method, default: []].append(error)
+  }
+
+  func cancelLikeURLSession() { cancelsLikeURLSession = true }
+
+  /// The next `transactions` call waits (after its query is sent) until `releaseHeld()`.
+  func holdNextTransactions() { holdsNextTransactions = true }
+
+  /// Returns once the held `transactions` call is waiting.
+  func held() async {
+    if held != nil { return }
+    await withCheckedContinuation { heldWaiter = $0 }
+  }
+
+  func releaseHeld() {
+    held?.resume()
+    held = nil
   }
 
   private func check(_ method: String) throws {
@@ -61,6 +82,15 @@ actor ScriptedAPI: NettAPI {
 
   func transactions(_ filter: TransactionFilter) async throws -> Page<TransactionListItem> {
     try check("transactions")
+    if holdsNextTransactions {
+      holdsNextTransactions = false
+      await withCheckedContinuation { continuation in
+        held = continuation
+        heldWaiter?.resume()
+        heldWaiter = nil
+      }
+    }
+    if cancelsLikeURLSession { try Task.checkCancellation() }
     return try await base.transactions(filter)
   }
 

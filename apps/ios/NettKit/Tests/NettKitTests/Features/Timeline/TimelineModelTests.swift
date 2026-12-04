@@ -177,6 +177,37 @@ struct TimelineModelTests {
     #expect(rows(model).count == TimelineModel.pageSize)
   }
 
+  @Test("a filter reload cancelled before it runs never stands in for the search that replaced it")
+  func cancelledReloadBeforeItRuns() async throws {
+    let api = ScriptedAPI()
+    await api.cancelLikeURLSession()
+    let model = TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in try Task.checkCancellation() })
+    await model.load()
+    model.filters.state = .estimated  // reload, replaced at once by the search below
+    model.searchText = "sample bakery"
+    await model.pendingReload?.value
+    #expect(model.query(cursor: nil).state == [.estimated] && model.query(cursor: nil).search == "sample bakery")
+    #expect(!rows(model).isEmpty)
+    #expect(rows(model).allSatisfy { $0.item.state == .estimated && $0.item.merchant == "SAMPLE BAKERY" })
+  }
+
+  @Test("a reload cancelled in flight leaves the rows to the next one, even when the search is as it sent it")
+  func cancelledReloadInFlight() async throws {
+    let api = ScriptedAPI()
+    await api.cancelLikeURLSession()
+    let model = TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in try Task.checkCancellation() })
+    await model.load()
+    await api.holdNextTransactions()
+    model.filters.state = .estimated
+    await api.held()  // the filter's request is on its way
+    model.searchText = "x"  // cancels it; the search waits ...
+    model.searchText = ""  // ... and is typed away again: back to what the cancelled request sent
+    await api.releaseHeld()  // the cancelled request ends as URLSession's does
+    await model.pendingReload?.value
+    #expect(model.phase == .loaded && model.isFiltered)
+    #expect(!rows(model).isEmpty && rows(model).allSatisfy { $0.item.state == .estimated })
+  }
+
   @Test("a failed first load says why, and loading again recovers")
   func firstLoadFails() async throws {
     let api = MockNettAPI()
