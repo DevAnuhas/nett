@@ -999,3 +999,46 @@ It's D-062's failure for a chunk instead of a page. The intermittent "J7 mobile 
 - **A hand-written static `offline.html` with inline styles:** a second copy of the offline page's design that drifts, and the page's look is the owner's.
 
 **Proposed, not built: refresh the snapshot after a deploy.** The registrar would post the worker a message after a production page load, at most once a day. The worker would load `/offline` and compare the assets it names with the saved ones. If they differ, it would install a new snapshot and replace the old one only once all of it is saved. That's network work on page loads and a message protocol to test end to end, so it isn't trivial, and it isn't built.
+
+## D-114 Start over is the same on the web and the iPhone
+
+The owner's rule: the web and the iPhone app have the same features; port the missing side, never remove. The app's Start over differed from the web's in two ways: a limit of three resets an hour, which only the app enforced, and a first day the person picks, where the web always used the first of the month. And the two took their locks in opposite orders: the app locked the owner's profile and then wiped, the web wiped and then updated the profile. A web and an app reset of one owner at the same moment could deadlock (40P01): one of them answered 500, and nothing was corrupted.
+
+**One limit and one lock order, in the use-case.** `workspace.resetWorkspace` now does, in this order, each refusal before anything is wiped:
+
+1. lock the owner's profile row (`FOR UPDATE`), so resets of one owner queue there;
+2. allow at most `RESETS_PER_HOUR` (3) `workspace.reset` rows in the last hour (database time), whoever made them: the web, the app, the operator script (a dry run's row rolls back with it, so only `--apply` counts);
+3. the first day (`requireTrackFrom`, as before);
+4. the demo.
+
+A refusal is `NettError('rate_limited')` with `detail.retryAfter`: the seconds until the hour holds fewer than the limit, which is when the (resets − limit + 1)-th oldest leaves it, not the oldest. `audited` logs it as `denied` for both callers. The app API sends it as before (429, `Retry-After`, the same words). The web says it in the app's words: "You can start over 3 times an hour. Try again in 20 minutes." DB tests run a web and an app reset of one owner at once, and count both callers toward one limit.
+
+**The web picks the first day.** Under "Then", the shared DatePicker "Start counting from", any day up to today in the owner's zone, with the app's explanation. It starts on the first of this month, what the web used before, so nothing changes for someone who leaves it. The sheet's consequence names the day, as the app's does: "Then Nett counts from 1 Nov and you set it up again." The server checks the day as before.
+
+**Counts per line, in things a person counts.** Under each line Start over deletes, what it holds today: "1,204 transactions", "4 questions, 3 rules". The things are named on the tables that hold them (`WORKSPACE_TABLES` `things`), so the lines and their counts come from one list, and `countStartOverThings` counts them through RLS in one query. Table row counts couldn't say this:
+
+- `accounts` holds accounts, categories and people, plus the 28 places every new owner gets;
+- `sms_events` holds only declined and cancelled alerts (the SMS themselves are `originals`);
+- one payment is several rows.
+
+So accounts are money places without a system role, categories are the ones beyond the 15 every owner starts with (`NEW_OWNER_CATEGORIES`, held to a new owner's by a DB test), texts and photos are `originals` by kind, statements are imports, and every other thing is its table's rows. A new owner's workspace counts nothing, so no line says anything. The words come from `@nett/core` `countText`: singular and plural, thousands grouped as money is. Kept lines stay labels only. If the counts can't be read, the lists still show.
+
+**One typed-phrase rule and one date shape.** `@nett/core` `typed-phrase.ts` (the rule and Start over's phrase) and `ledger/dates.ts` `ISO_DATE_FORMAT`, imported by the web's ConfirmSheet and actions and by the app API. The copies are gone, and so is the test that read the web's source as text.
+
+**Files that stay are traceable on both sides.** After the commit, `platform/start-over-files.ts` removes the owner's stored files for both callers. A failure writes one log line naming Start over and the owner (never a path) and one outcome row: `web.start_over_files` or `app.reset_workspace_files`, outcome `error`, detail `{ error: 'storage_failed' | 'no_storage_key' }`. The planned scheduled clean-up of Storage must remove these too. They belong to owners who still exist, so a sweep of folders whose owner is gone won't find them: it must also compare a live owner's objects with the files their rows still name.
+
+**The activity log names the app's actions.** The web reads every `app.*` action in the words of the app's own activity screen, with "You, on the iPhone" as who. Its source scan now covers `packages/app-api`, the route table's writes and the app's own rows, so a new app action without a label fails the test.
+
+**Contract changes** (nothing removed or renamed):
+
+- `workspace.resetWorkspace` can refuse with `rate_limited` (`detail.retryAfter`, `detail.resets`). The app API's answer is unchanged.
+- New in `workspace.ts`: `RESETS_PER_HOUR`, `START_OVER_THINGS` / `StartOverThing`, `countStartOverThings(ctx)`, `startOverCountText(counts)` (`{ label, summary }` per Deletes line), `NEW_OWNER_CATEGORIES`. `WORKSPACE_TABLES` entries gain optional `things`.
+- The app API's `GET /v1/workspace` still sends `rows` per line. The app takes the same `summary` in its own change.
+
+**Proposed, for the owner:**
+
+- The nouns and what each counts: account, category, person, transaction, statement, text, photo, question, rule, cap, shared bill, income source, goal, project, investment, cash count, alert. Answered questions, undone rules and voided transactions are counted, since they go too. Income sources are counted with the plan.
+- Start over's day under "Then" with the label "Start counting from", the same as Profile's Track from on the same page (both are the app's words).
+- The limit toast's title, "Too many requests" (the web's title for every limit).
+- Activity log words without an app precedent: "You changed a payment’s category" (the app's Change category), "Too many requests in a minute" (the app's per-minute limit), "Stored files stayed after Start over".
+- The operator script is held to the limit too.

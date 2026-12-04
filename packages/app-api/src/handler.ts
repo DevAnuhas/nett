@@ -100,7 +100,7 @@ interface Deps {
  * After a reset committed: the owner's stored statement files and receipt photos (AfterCommit
  * `remove_owner_files`), through the clean-up the web's Start over shares
  * (platform/start-over-files.ts). A failure is reported, never answered: the reset has happened and
- * the response says so. It can be traced (review-32): the log line names Start over and the owner,
+ * the response says so. It can be traced: the log line names Start over and the owner,
  * and an `app.reset_workspace_files` row (outcome `error`, detail `{ error }`) follows the reset's
  * own rows in the activity log.
  */
