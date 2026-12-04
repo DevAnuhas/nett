@@ -617,3 +617,25 @@ With `cacheComponents` and `partialPrefetching`, every `<Link>` prefetches its r
 - **Why not `io()` or `"use cache: private"`.** `io()` would also keep it out of prerenders, but the session check is about this request's session and must never be answered for anything else. A private cache would put the token check and the session query back into every prefetch.
 - **Evidence and limits.** On a production build (`next build && next start`, and a server that gives `after()` a `waitUntil` the way Vercel does) the fix leaves no `Date.now()` errors, no `after()` work in prefetches, and the full suite passes. The 300-second function timeouts were not reproduced locally: a plain production build of the batch passes there too, and with database latency added both the old and the new build slow down alike. Check a preview deployment with the journeys before promoting.
 - **Real requests paid twice too** (review-14, same build and stack). Before the fix, a real page load logged the same `Date.now()` error and did its session and data work twice: `/` cost 34 statements in 16 transactions with 2 session queries, against 17, 8 and 1 after. A prefetch's work did not stop with its response either: the 19 prefetches Home makes ran 44 transactions in the background, against none after. J2 on desktop went from 489 transactions and 142 session queries to 75 and 28.
+
+## D-061 Page reads get their own pool, and nothing waits on the database forever
+
+After D-060 shipped (4 Dec), 52 of 58 journeys passed in production, but 6 page loads (`/onboarding`, `/import`, `/settings`) hung until Vercel ended them at 300 s. One session check was cancelled by a statement timeout, although the same query averages 1.3 ms.
+
+**Reproduced locally:** a production build in one process behind Supavisor in transaction mode, 50 ms per round trip, four Playwright workers at once. 53 passed and 5 failed, in 9.6 min, with production's `page.goto` timeouts on `/import` and `/onboarding`. Pool instrumentation showed:
+
+- 1,535 waits over 300 ms for a connection (p50 1.0 s, p90 2.3 s, max 5.6 s), with up to 22 transactions queued behind 3 connections.
+- Server Actions held a connection for seconds: question groups 6.8 s on average (9.1 s at most), statement imports 6.0 s (8.2 s). Both are many short statements in one transaction.
+- Session checks waited up to 3.8 s.
+- No deadlock, and no `after()` work left pending.
+
+**Cause:** one pool of three per instance, which Fluid compute shares between page renders (each needs several short pooled trips) and Server Actions (some hold a connection for seconds). Nothing bounded a wait or a statement, so any connection that stalls (a slow statement, a pooler connection gone quiet) stalls every request queued behind it, up to the platform's 300 s.
+
+**What changed:**
+
+- **Two pools.** Reads (`getReadSql`, 4 connections: the session check, the viewer's profile, every section's loader) never queue behind writes (`getSql`, 3: Server Actions and route handlers).
+- **Give up in time, run nothing.** `withUser` and `audited` take `acquireTimeoutMs`: reads 8 s, writes 15 s. A missed deadline is `PoolBusyError` before the use-case starts. The queued transaction ends without running once it gets a connection, so nothing is half-written. A use-case that has started is never cut short. 8 s is above the worst wait measured (5.6 s) and below the journeys' 15 s expectations; 15 s outlasts the longest hold measured (9.1 s).
+- **Bounded statements.** `nett_app` gets `statement_timeout = 15s` and `lock_timeout = 5s` (migration `20261204200000`). Real statements take well under a second.
+- **One session check per request.** `getSessionCheck` is wrapped in React's `cache()`, so the shell's passkey offer and the page share one check.
+
+**Not yet shown:** the same harness after the fix (the run stopped when free disk fell below 15 GB), and production. Open: who set the statement timeout that cancelled the session check in production (`nett_app` had none).

@@ -319,7 +319,7 @@ A long history import raises a question per payment; most of them are the same f
 
 `system.ts` is the only module using the raw connection: token resolution (`nett.resolve_*_token`, security definer) and job enumeration.
 
-Connections: Next.js on Vercel → Supavisor **transaction pooler** (`DATABASE_URL`, port 6543, `prepare: false`). Edge Functions → `SUPABASE_DB_URL`. In the web app every promise that opens a transaction (`withUser`, `audited`, route handlers) goes through `keepAlive` (`apps/web/src/lib/server/db.ts`), which registers it with Next's `after()`, so Vercel never suspends an instance mid-transaction. Backstop: `nett_app` has `idle_in_transaction_session_timeout = 30s` (D-035).
+Connections: Next.js on Vercel → Supavisor **transaction pooler** (`DATABASE_URL`, port 6543, `prepare: false`). Two pools per instance (D-061): page reads (`getReadSql`, 4) and writes (`getSql`, 3: Server Actions, route handlers), each giving up on a busy pool in time (reads 8 s, writes 15 s, `acquireTimeoutMs`) before anything runs; `nett_app` statements stop at 15 s and lock waits at 5 s. Edge Functions → `SUPABASE_DB_URL`. In the web app every promise that opens a transaction (`withUser`, `audited`, route handlers) goes through `keepAlive` (`apps/web/src/lib/server/db.ts`), which registers it with Next's `after()`, so Vercel never suspends an instance mid-transaction. Backstop: `nett_app` has `idle_in_transaction_session_timeout = 30s` (D-035).
 
 ### 7.2 Errors
 
