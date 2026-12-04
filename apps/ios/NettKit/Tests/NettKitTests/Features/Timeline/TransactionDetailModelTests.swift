@@ -63,6 +63,12 @@ struct TransactionDetailModelTests {
     #expect(!rule.active && rule.createdVia == .manual)
   }
 
+  @Test("a cash count's gap is never offered Change category (the server refuses it, review-20)")
+  func cashGapNotOffered() async throws {
+    let model = try await loaded(MockNettAPI()) { $0.kind == .cashGap }
+    #expect(model.currentCategory == nil && !model.canChangeCategory)
+  }
+
   @Test("a rule the owner already had is reused, and Undo files the payment back but leaves the rule")
   func reusedRuleSurvivesUndo() async throws {
     let api = MockNettAPI()

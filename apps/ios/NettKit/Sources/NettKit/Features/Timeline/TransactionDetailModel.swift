@@ -153,7 +153,9 @@ public final class TransactionDetailModel {
 
   /// The category it is filed under, when "Change category" applies (see the type's notes).
   public var currentCategory: NamedRef? {
-    guard let detail, detail.state != .void, !detail.hasOpenQuestion else { return nil }
+    // A cash count's gap sits under "Cash, untracked", not a category the owner chose: the server
+    // refuses to re-file it until the owner decides (review-20), so it is never offered.
+    guard let detail, detail.state != .void, !detail.hasOpenQuestion, detail.kind != .cashGap else { return nil }
     let sideLines = detail.lines.filter { !Self.moneyKinds.contains($0.accountKind) }
     guard sideLines.count == 1, let line = sideLines.first, line.accountKind == .expense else { return nil }
     return NamedRef(id: line.accountId, name: line.accountName)
