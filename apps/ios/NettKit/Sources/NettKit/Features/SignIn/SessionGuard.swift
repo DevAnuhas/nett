@@ -104,6 +104,12 @@ public struct GuardedNettAPI: NettAPI {
   }
   public func rules() async throws -> [RuleView] { try await guarded { try await base.rules() } }
   public func undoRule(id: String) async throws -> UndoRuleResult { try await guarded { try await base.undoRule(id: id) } }
+  public func refilePreview(id: String, categoryId: String) async throws -> RefilePreview {
+    try await guarded { try await base.refilePreview(id: id, categoryId: categoryId) }
+  }
+  public func refile(id: String, categoryId: String) async throws -> RefileResult {
+    try await guarded { try await base.refile(id: id, categoryId: categoryId) }
+  }
   public func importStatement(_ input: StatementUpload) async throws -> ImportResult {
     try await guarded { try await base.importStatement(input) }
   }

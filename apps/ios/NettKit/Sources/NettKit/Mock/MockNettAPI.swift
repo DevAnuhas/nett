@@ -100,6 +100,14 @@ public actor MockNettAPI: NettAPI {
     try await call("editTransaction") { try $0.editTransaction(id: id, input) }
   }
 
+  public func refilePreview(id: String, categoryId: String) async throws -> RefilePreview {
+    try await call("refilePreview") { try $0.refilePreview(id: id, categoryId: categoryId) }
+  }
+
+  public func refile(id: String, categoryId: String) async throws -> RefileResult {
+    try await call("refile") { try $0.refile(id: id, categoryId: categoryId) }
+  }
+
   public func reviewQueue(limit: Int?) async throws -> ReviewQueue {
     try await call("reviewQueue") { try $0.reviewQueue(limit: MockState.limit(limit, default: 50, max: 200)) }
   }

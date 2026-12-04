@@ -50,4 +50,7 @@ public protocol NettAPI: Sendable {
   // Follow-up (app-api f469569): one open question by id, for `?q=` links to any group member.
   // A closed, missing or someone else's question is `.notFound` (B-008).
   func question(id: String) async throws -> QuestionCard
+  // Change category saves a rule (owner, 4 Dec): what it would do, then do it.
+  func refilePreview(id: String, categoryId: String) async throws -> RefilePreview
+  func refile(id: String, categoryId: String) async throws -> RefileResult
 }

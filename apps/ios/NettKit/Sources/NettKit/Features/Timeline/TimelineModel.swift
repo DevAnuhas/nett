@@ -7,6 +7,9 @@ import Observation
 /// - Nothing loads until `load()` (the screen's `.task`).
 /// - Search waits `debounce` after the last keystroke (the web waits 250 ms), trimmed, at most 100
 ///   characters; filters reload at once. A response for an older query is dropped.
+/// - The rows answer `shown`, the query whose first page last landed. A reload that is cancelled or
+///   superseded never counts as shown, so the reload after it always brings the rows to the
+///   current filters and search (`pendingReload` is that one reload).
 /// - `refresh()` keeps the rows on screen while it runs and reports a failure apart.
 @MainActor
 @Observable
@@ -19,26 +22,37 @@ public final class TimelineModel {
   }
 
   /// What the rows are narrowed to. `kind` has no control on the web (contract only); `personId`
-  /// comes only from a scope (Person "See all").
+  /// comes only from a scope (Person "See all"). `from` / `to` are purchase dates (the owner's
+  /// calendar days, as the web's From / To), either end open; set both with `setDates`.
   public struct Filters: Hashable, Sendable {
     public var accountId: String?
     public var categoryId: String?
     public var personId: String?
     public var state: TxnState?
     public var kind: TxnKind?
+    public var from: LocalDate?
+    public var to: LocalDate?
 
     public init(
       accountId: String? = nil, categoryId: String? = nil, personId: String? = nil, state: TxnState? = nil,
-      kind: TxnKind? = nil
+      kind: TxnKind? = nil, from: LocalDate? = nil, to: LocalDate? = nil
     ) {
       self.accountId = accountId
       self.categoryId = categoryId
       self.personId = personId
       self.state = state
       self.kind = kind
+      self.from = from
+      self.to = to
     }
 
     public var isActive: Bool { self != Filters() }
+  }
+
+  /// What a first page asks for: the search as sent (`normalisedSearch`) and the filters.
+  struct Query: Equatable, Sendable {
+    var search: String?
+    var filters: Filters
   }
 
   public struct Row: Identifiable, Equatable, Sendable {
@@ -91,7 +105,8 @@ public final class TimelineModel {
   private var ownPlaces: [String]?
   /// Bumped by every new query, so an older query's response is dropped.
   private var generation = 0
-  private var appliedSearch: String?
+  /// The query the rows on screen answer; set only when its first page lands.
+  private var shown: Query?
 
   /// The place the timeline was opened for, if any (its name labels the chip).
   public let scope: TimelineScope?
@@ -126,6 +141,9 @@ public final class TimelineModel {
     }
     if let state = filters.state { chips.append(.init(field: .state, label: "State: \(TransactionText.stateName(state))")) }
     if let kind = filters.kind { chips.append(.init(field: .kind, label: "Kind: \(TransactionText.kindName(kind))")) }
+    if let dates = TimelineDates.label(from: filters.from, to: filters.to, today: today) {
+      chips.append(.init(field: .dates, label: dates, spoken: TimelineDates.spoken(dates)))
+    }
     return chips
   }
 
@@ -137,7 +155,22 @@ public final class TimelineModel {
     case .category: filters.categoryId = nil
     case .state: filters.state = nil
     case .kind: filters.kind = nil
+    case .dates: setDates(from: nil, to: nil)
     }
+  }
+
+  /// Narrows to purchase dates `from`…`to` (either may be nil; both nil clears), in one reload.
+  /// Ends given the wrong way round are swapped.
+  public func setDates(from: LocalDate?, to: LocalDate?) {
+    var next = filters
+    if let from, let to, from > to {
+      next.from = to
+      next.to = from
+    } else {
+      next.from = from
+      next.to = to
+    }
+    filters = next
   }
 
   private func name(of id: String, in options: [NamedRef], scoped kind: TimelineScope.Kind) -> String {
@@ -147,7 +180,11 @@ public final class TimelineModel {
 
   public var today: LocalDate { LocalDate(containing: now(), in: timeZone) }
   public var isEmpty: Bool { phase == .loaded && sections.isEmpty }
-  public var isFiltered: Bool { filters.isActive || appliedSearch != nil }
+  /// Whether the rows shown are narrowed (before anything is shown: whether they will be).
+  public var isFiltered: Bool {
+    let query = shown ?? wanted
+    return query.filters.isActive || query.search != nil
+  }
   public var hasMore: Bool { nextCursor != nil }
 
   // MARK: - Loading
@@ -180,13 +217,13 @@ public final class TimelineModel {
 
   /// The next page, when there is one and none is loading.
   public func loadMore() async {
-    guard phase == .loaded, let cursor = nextCursor, !isLoadingMore else { return }
+    guard phase == .loaded, let cursor = nextCursor, let shown, !isLoadingMore else { return }
     let token = generation
     isLoadingMore = true
     loadMoreError = nil
     defer { if token == generation { isLoadingMore = false } }
     do {
-      let page = try await api.transactions(query(cursor: cursor))
+      let page = try await api.transactions(request(shown, cursor: cursor))
       guard token == generation else { return }
       let known = Set(items.map(\.id))
       items += page.items.filter { !known.contains($0.id) }
@@ -206,11 +243,19 @@ public final class TimelineModel {
 
   // MARK: - Queries
 
-  func query(cursor: String?) -> TransactionFilter {
-    TransactionFilter(
+  /// The filters and the search as typed now.
+  var wanted: Query { Query(search: Self.normalisedSearch(searchText), filters: filters) }
+
+  /// The request for the current filters and search (a first page when `cursor` is nil).
+  func query(cursor: String?) -> TransactionFilter { request(wanted, cursor: cursor) }
+
+  func request(_ query: Query, cursor: String?) -> TransactionFilter {
+    let filters = query.filters
+    return TransactionFilter(
       accountId: filters.accountId, categoryId: filters.categoryId, personId: filters.personId,
-      state: filters.state.map { [$0] },
-      kind: filters.kind.map { [$0] }, search: appliedSearch, limit: Self.pageSize, cursor: cursor)
+      state: filters.state.map { [$0] }, kind: filters.kind.map { [$0] },
+      from: filters.from?.description, to: filters.to?.description,
+      search: query.search, limit: Self.pageSize, cursor: cursor)
   }
 
   /// The search as sent: trimmed, at most 100 characters, nil when empty.
@@ -230,33 +275,37 @@ public final class TimelineModel {
     }
   }
 
+  /// Fetches unless the rows already answer the query as it is now (the same search typed again).
   private func applySearchAndFetch() async {
-    guard Self.normalisedSearch(searchText) != appliedSearch || phase != .loaded else { return }
+    guard wanted != shown || phase != .loaded else { return }
     await fetchFirstPage(showLoading: phase != .loaded)
   }
 
+  /// A reload cancelled before it starts (a later change replaced it) sends nothing.
   private func reloadNow() {
     pendingReload?.cancel()
     pendingReload = Task { [weak self] in
+      guard !Task.isCancelled else { return }
       await self?.fetchFirstPage(showLoading: false)
     }
   }
 
   /// Every first-page fetch sends the search as typed now (a filter change or refresh replaces a
-  /// search still waiting for its debounce).
+  /// search still waiting for its debounce). Its query counts as shown only once its page lands.
   private func fetchFirstPage(showLoading: Bool) async {
     generation += 1
     let token = generation
-    appliedSearch = Self.normalisedSearch(searchText)
+    let query = wanted
     if showLoading { phase = .loading }
     refreshError = nil
     loadMoreError = nil
     isLoadingMore = false
     do {
-      let page = try await api.transactions(query(cursor: nil))
+      let page = try await api.transactions(request(query, cursor: nil))
       guard token == generation else { return }
       items = page.items
       nextCursor = page.nextCursor
+      shown = query
       rebuild()
       phase = .loaded
     } catch {
@@ -289,7 +338,7 @@ public final class TimelineModel {
   }
 
   private func rebuild() {
-    sections = Self.sections(items, today: today, ownPlaces: ownPlaces, scopedTo: filters.accountId)
+    sections = Self.sections(items, today: today, ownPlaces: ownPlaces, scopedTo: shown?.filters.accountId)
   }
 
   /// Rows grouped by purchase day in the order they arrive (newest first); a day that comes back

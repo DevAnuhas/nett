@@ -4,10 +4,11 @@ import Observation
 /// One transaction with its evidence, lines and links (the detail sheet), and the three writes it
 /// offers:
 ///
-/// - **Change category** (`editTransaction`): reversible, so it is applied at once and Undo
-///   re-files it under the category it had. Offered for a transaction filed under one category
-///   with no open question (an open question is answered in Questions, where the answer can also
-///   teach a rule).
+/// - **Change category** (`refile`, owner 4 Dec): files it under the category and saves a rule for
+///   its merchant, like a group answer, so nett learns. Before the tap the sheet says what the rule
+///   will file (`checkRefile`); after it, Undo removes the rule (what it filed goes back to
+///   Questions) and re-files the payment under the category it had. Offered for a transaction
+///   filed under one category with no open question (an open question is answered in Questions).
 /// - **This never happened** (`voidTransaction`): irreversible; the screen confirms first. Offered
 ///   only where the server allows it (`TransactionText.canVoid`).
 /// - **Undo rule** (`undoRule`): irreversible; the confirmation says how many go back to Questions.
@@ -32,8 +33,34 @@ public final class TransactionDetailModel {
     public var transactionId: String
     public var from: NamedRef
     public var to: NamedRef
-    /// "Filed as Groceries".
-    public var message: String { "Filed as \(to.name)" }
+    /// The rule saved with it, until Undo removes it (nil: none could be saved, or already removed).
+    public var rule: RuleRef?
+    /// How many waiting payments the rule filed with it.
+    public var alsoFiled: Int
+    /// "Filed as Groceries · Saved as a rule" (RefileText.filed).
+    public var message: String { RefileText.filed(as: to.name, rule: rule, alsoFiled: alsoFiled) }
+  }
+
+  /// What the Change category sheet knows about the category picked: being checked, what filing
+  /// there will do, or why it can't say (then it can't file either).
+  public enum RefileCheck: Equatable, Sendable {
+    case checking(NamedRef)
+    case ready(NamedRef, RefilePreview)
+    case failed(NamedRef, String)
+
+    public var category: NamedRef {
+      switch self {
+      case .checking(let category), .ready(let category, _), .failed(let category, _): category
+      }
+    }
+  }
+
+  /// How an Undo of a category change went.
+  public enum UndoOutcome: Equatable, Sendable {
+    /// Everything is back; `announcement` says what went back to Questions, if anything did.
+    case undone(announcement: String?)
+    /// Something is not back yet: `message` says what, and Try again runs `remaining`.
+    case failed(remaining: CategoryChange, message: String)
   }
 
   /// What the Undo-rule confirmation says.
@@ -55,6 +82,8 @@ public final class TransactionDetailModel {
   public var actionError: String?
   /// How many transactions the rule has filed (for the confirmation), once known.
   public private(set) var ruleHitCount: Int?
+  /// The Change category sheet's pick and what filing there will do.
+  public private(set) var refileCheck: RefileCheck?
   public private(set) var timeZone: TimeZone
 
   private let api: any NettAPI
@@ -144,32 +173,92 @@ public final class TransactionDetailModel {
 
   // MARK: - Change category
 
-  /// Files the transaction under `category`. Returns what Undo needs, or nil when it failed
-  /// (`actionError` says why).
+  /// Asks what filing under `category` would do, for the sheet to say before the tap. A later pick
+  /// replaces it (an answer for an earlier pick is dropped).
+  public func checkRefile(_ category: NamedRef) async {
+    refileCheck = .checking(category)
+    do {
+      let preview = try await api.refilePreview(id: id, categoryId: category.id)
+      guard refileCheck?.category == category else { return }
+      refileCheck = .ready(category, preview)
+    } catch {
+      guard let message = MoneyFeatures.message(error), refileCheck?.category == category else { return }
+      refileCheck = .failed(category, message)
+    }
+  }
+
+  /// Forgets the sheet's pick (it closed).
+  public func clearRefileCheck() { refileCheck = nil }
+
+  /// What the sheet says under the pick, once known.
+  public var refileConsequence: String? {
+    switch refileCheck {
+    case .ready(_, let preview)?: RefileText.consequence(preview)
+    case .failed(_, let message)?: "Couldn't check what this files. \(message)"
+    case .checking?: "Checking what this files…"
+    case nil: nil
+    }
+  }
+
+  /// Filing is offered once the sheet has said what it does for that very category.
+  public func canFile(as category: NamedRef) -> Bool {
+    guard work == nil, case .ready(let checked, _)? = refileCheck else { return false }
+    return checked == category
+  }
+
+  /// Files the transaction under `category` and saves the rule the sheet described. Returns what
+  /// Undo needs, or nil when it failed (`actionError` says why).
   public func changeCategory(to category: NamedRef) async -> CategoryChange? {
-    guard work == nil, let from = currentCategory, from.id != category.id else { return nil }
+    guard canFile(as: category), let from = currentCategory, from.id != category.id else { return nil }
     work = .changingCategory
     defer { work = nil }
     do {
-      detail = try await api.editTransaction(
-        id: id, EditTransactionInput(classify: .classify(.categorize(categoryId: category.id)), saveAsRule: false))
-      return CategoryChange(transactionId: id, from: from, to: category)
+      let result = try await api.refile(id: id, categoryId: category.id)
+      detail = result.transaction
+      refileCheck = nil
+      return CategoryChange(
+        transactionId: id, from: from, to: category, rule: result.rule, alsoFiled: result.alsoFiledTransactionIds.count)
     } catch {
       actionError = MoneyFeatures.message(error)
       return nil
     }
   }
 
-  /// Undo: files it back under the category it had.
-  public func undo(_ change: CategoryChange) async {
+  /// Undo, in this order so a failure never leaves a rule filing new payments the owner took back:
+  /// 1. the rule is removed (`undoRule`): what it filed goes back to Questions, each with a fresh
+  ///    question; the re-filed payment is not linked to it, so it stays;
+  /// 2. the payment is filed back under the category it had (`editTransaction`, no rule).
+  /// A failure says what is not back yet and leaves Try again only the step that remains.
+  public func undo(_ change: CategoryChange) async -> UndoOutcome {
+    var remaining = change
+    var announcement: String?
+    if let rule = change.rule {
+      do {
+        let undone = try await api.undoRule(id: rule.id)
+        announcement = undone.revertedTransactionIds.isEmpty ? nil : QuestionText.undone(undone)
+        remaining.rule = nil
+      } catch {
+        return .failed(remaining: change, message: "Couldn't undo that. \(Self.reason(error))")
+      }
+    }
     do {
       let restored = try await api.editTransaction(
         id: change.transactionId,
         EditTransactionInput(classify: .classify(.categorize(categoryId: change.from.id)), saveAsRule: false))
       if restored.id == id { detail = restored }
+      return .undone(announcement: announcement)
     } catch {
-      actionError = MoneyFeatures.message(error)
+      let message =
+        change.rule == nil
+        ? "Couldn't put it back under \(change.from.name). \(Self.reason(error))"
+        : "The rule is removed, but the payment is still under \(change.to.name). \(Self.reason(error))"
+      return .failed(remaining: remaining, message: message)
     }
+  }
+
+  /// A failure's words; a cancellation reads as a generic failure here (Undo must say something).
+  private static func reason(_ error: any Error) -> String {
+    MoneyFeatures.message(error) ?? APIError.server("").userMessage
   }
 
   // MARK: - Void

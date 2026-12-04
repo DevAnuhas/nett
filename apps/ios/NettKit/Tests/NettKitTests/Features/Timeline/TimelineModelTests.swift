@@ -177,6 +177,91 @@ struct TimelineModelTests {
     #expect(rows(model).count == TimelineModel.pageSize)
   }
 
+  @Test("a filter reload cancelled before it runs never stands in for the search that replaced it")
+  func cancelledReloadBeforeItRuns() async throws {
+    let api = ScriptedAPI()
+    await api.cancelLikeURLSession()
+    let model = TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in try Task.checkCancellation() })
+    await model.load()
+    model.filters.state = .estimated  // reload, replaced at once by the search below
+    model.searchText = "sample bakery"
+    await model.pendingReload?.value
+    #expect(model.query(cursor: nil).state == [.estimated] && model.query(cursor: nil).search == "sample bakery")
+    #expect(!rows(model).isEmpty)
+    #expect(rows(model).allSatisfy { $0.item.state == .estimated && $0.item.merchant == "SAMPLE BAKERY" })
+  }
+
+  @Test("a reload cancelled in flight leaves the rows to the next one, even when the search is as it sent it")
+  func cancelledReloadInFlight() async throws {
+    let api = ScriptedAPI()
+    await api.cancelLikeURLSession()
+    let model = TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in try Task.checkCancellation() })
+    await model.load()
+    await api.holdNextTransactions()
+    model.filters.state = .estimated
+    await api.held()  // the filter's request is on its way
+    model.searchText = "x"  // cancels it; the search waits ...
+    model.searchText = ""  // ... and is typed away again: back to what the cancelled request sent
+    await api.releaseHeld()  // the cancelled request ends as URLSession's does
+    await model.pendingReload?.value
+    #expect(model.phase == .loaded && model.isFiltered)
+    #expect(!rows(model).isEmpty && rows(model).allSatisfy { $0.item.state == .estimated })
+  }
+
+  // MARK: Dates
+
+  @Test("a date range reloads once with only purchase days in it, and shows as a chip")
+  func dateRange() async throws {
+    let api = MockNettAPI()
+    let model = model(api)
+    await model.load()
+    let from = try #require(LocalDate("2026-11-20"))
+    let to = try #require(LocalDate("2026-11-30"))
+    let before = await api.calls.filter { $0 == "transactions" }.count
+    model.setDates(from: from, to: to)
+    await model.pendingReload?.value
+    #expect(await api.calls.filter { $0 == "transactions" }.count == before + 1)
+    #expect(model.query(cursor: nil).from == "2026-11-20" && model.query(cursor: nil).to == "2026-11-30")
+    #expect(!rows(model).isEmpty)
+    #expect(rows(model).allSatisfy { $0.item.purchaseDate >= "2026-11-20" && $0.item.purchaseDate <= "2026-11-30" })
+    #expect(model.isFiltered)
+    let chip = try #require(model.chips.last)
+    #expect(chip.field == .dates && chip.label == "20–30 Nov")
+    #expect(chip.accessibilityLabel == "Filtered by dates 20 to 30 Nov")
+  }
+
+  @Test("dates given the wrong way round are swapped; an open end narrows one side")
+  func dateRangeEnds() async throws {
+    let model = model(MockNettAPI())
+    let early = try #require(LocalDate("2026-11-01"))
+    let late = try #require(LocalDate("2026-11-30"))
+    model.setDates(from: late, to: early)
+    #expect(model.filters.from == early && model.filters.to == late)
+    model.setDates(from: nil, to: late)
+    await model.pendingReload?.value
+    #expect(model.query(cursor: nil).from == nil && model.query(cursor: nil).to == "2026-11-30")
+    #expect(model.chips.map(\.label) == ["Until 30 Nov"])
+  }
+
+  @Test("the dates chip clears both ends; Clear filters clears the dates too")
+  func clearDates() async throws {
+    let model = model(MockNettAPI())
+    await model.load()
+    let all = rows(model).count
+    let first = try #require(LocalDate("2026-12-01"))
+    let third = try #require(LocalDate("2026-12-03"))
+    model.setDates(from: first, to: third)
+    model.filters.state = .estimated
+    await model.pendingReload?.value
+    model.clear(.dates)
+    await model.pendingReload?.value
+    #expect(model.filters == .init(state: .estimated) && model.chips.map(\.field) == [.state])
+    model.setDates(from: first, to: nil)
+    model.clearFilters()
+    await model.pendingReload?.value
+    #expect(model.filters == .init() && !model.isFiltered && rows(model).count == all)
+  }
+
   @Test("a failed first load says why, and loading again recovers")
   func firstLoadFails() async throws {
     let api = MockNettAPI()

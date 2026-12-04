@@ -106,6 +106,12 @@ actor GatedAPI: NettAPI {
     try await mock.editTransaction(id: id, input)
   }
   func rules() async throws -> [RuleView] { try await mock.rules() }
+  func refilePreview(id: String, categoryId: String) async throws -> RefilePreview {
+    try await mock.refilePreview(id: id, categoryId: categoryId)
+  }
+  func refile(id: String, categoryId: String) async throws -> RefileResult {
+    try await mock.refile(id: id, categoryId: categoryId)
+  }
   func importStatement(_ input: StatementUpload) async throws -> ImportResult { try await mock.importStatement(input) }
   func importResult(id: String) async throws -> ImportResult { try await mock.importResult(id: id) }
   func attachReceipt(_ input: ReceiptUpload) async throws -> AttachReceiptResult { try await mock.attachReceipt(input) }

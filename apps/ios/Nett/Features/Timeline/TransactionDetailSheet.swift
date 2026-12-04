@@ -92,11 +92,9 @@ private struct TransactionDetailContent: View {
         }
       }
     }
-    .sheet(isPresented: $showsCategories) {
+    .sheet(isPresented: $showsCategories, onDismiss: { model.clearRefileCheck() }) {
       if let current = model.currentCategory {
-        ChangeCategorySheet(current: current, choices: model.categoryChoices, isWorking: model.work == .changingCategory) {
-          category in await fileUnder(category)
-        }
+        ChangeCategorySheet(model: model, current: current) { category in await fileUnder(category) }
       }
     }
     .confirmationDialog("Void this transaction?", isPresented: $confirmsVoid, titleVisibility: .visible) {
@@ -144,9 +142,30 @@ private struct TransactionDetailContent: View {
   private func fileUnder(_ category: NamedRef) async -> Bool {
     guard let change = await model.changeCategory(to: category) else { return false }
     successes += 1
-    let model = model
-    undo.show(change.message) { await model.undo(change) }
+    Self.offerUndo(change, model: model, undo: undo)
     return true
+  }
+
+  /// "Filed as Groceries · Saved as a rule" with Undo for 8 s. Undo removes the rule and files the
+  /// payment back; what is not back after a failure stays on screen with Try again.
+  private static func offerUndo(
+    _ change: TransactionDetailModel.CategoryChange, model: TransactionDetailModel, undo: UndoCenter
+  ) {
+    undo.show(change.message) { await runUndo(change, model: model, undo: undo) }
+  }
+
+  private static func runUndo(
+    _ change: TransactionDetailModel.CategoryChange, model: TransactionDetailModel, undo: UndoCenter
+  ) async {
+    switch await model.undo(change) {
+    case .undone(let announcement):
+      if let announcement { AccessibilityNotification.Announcement(announcement).post() }
+    case .failed(let remaining, let message):
+      // UndoCenter clears its snackbar once this action returns: say it failed right after.
+      Task { @MainActor in
+        undo.show(message, actionLabel: "Try again") { await runUndo(remaining, model: model, undo: undo) }
+      }
+    }
   }
 
   // MARK: - Sections
@@ -212,8 +231,9 @@ private struct TransactionDetailContent: View {
           Button(role: .destructive) {
             confirmsRuleUndo = true
           } label: {
-            workingLabel("Undo rule", systemImage: "arrow.uturn.backward", working: model.work == .undoingRule)
+            WorkingLabel("Undo rule", systemImage: "arrow.uturn.backward")
           }
+          .buttonWork(.working(when: model.work == .undoingRule))
           .disabled(model.work != nil)
         }
         .listRowBackground(Color.palette.card)
@@ -224,16 +244,18 @@ private struct TransactionDetailContent: View {
             Button {
               showsCategories = true
             } label: {
-              workingLabel("Change category", systemImage: "tag", working: model.work == .changingCategory)
+              WorkingLabel("Change category", systemImage: "tag")
             }
+            .buttonWork(.working(when: model.work == .changingCategory))
             .disabled(model.work != nil)
           }
           if model.canVoid {
             Button(role: .destructive) {
               confirmsVoid = true
             } label: {
-              workingLabel("This never happened", systemImage: "xmark.circle", working: model.work == .voiding)
+              WorkingLabel("This never happened", systemImage: "xmark.circle")
             }
+            .buttonWork(.working(when: model.work == .voiding))
             .disabled(model.work != nil)
           }
         }
@@ -280,15 +302,6 @@ private struct TransactionDetailContent: View {
     }
   }
 
-  private func workingLabel(_ title: String, systemImage: String, working: Bool) -> some View {
-    HStack {
-      Label(title, systemImage: systemImage)
-      if working {
-        Spacer()
-        ProgressView()
-      }
-    }
-  }
 }
 
 /// One piece of evidence: what it is, when it arrived, and its content.
@@ -384,11 +397,12 @@ private struct LedgerLineRow: View {
   }
 }
 
-/// Pick another category, then "File as <category>"; the detail offers Undo afterwards.
+/// Pick another category; the sheet says what filing there does (the rule it saves and what else
+/// that files, `RefileText`) before "File as <category>", which is offered only once it has said
+/// so. The detail offers Undo afterwards.
 struct ChangeCategorySheet: View {
+  let model: TransactionDetailModel
   let current: NamedRef
-  let choices: [NamedRef]
-  let isWorking: Bool
   /// Files the transaction; true when it worked (the sheet then closes).
   let file: (NamedRef) async -> Bool
   @Environment(\.dismiss) private var dismiss
@@ -397,6 +411,7 @@ struct ChangeCategorySheet: View {
 
   private var filtered: [NamedRef] {
     let query = search.trimmingCharacters(in: .whitespaces)
+    let choices = model.categoryChoices
     return query.isEmpty ? choices : choices.filter { $0.name.localizedCaseInsensitiveContains(query) }
   }
 
@@ -434,14 +449,28 @@ struct ChangeCategorySheet: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
       }
       .safeAreaInset(edge: .bottom) {
-        PrimaryButton(selection.map { "File as \($0.name)" } ?? "Pick a category", work: .working(when: isWorking)) {
-          guard let selection else { return }
-          Task { if await file(selection) { dismiss() } }
+        VStack(alignment: .leading, spacing: 12) {
+          if selection != nil, let consequence = model.refileConsequence {
+            Text(consequence)
+              .font(.footnote)
+              .foregroundStyle(Color.palette.textMuted)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          PrimaryButton(
+            selection.map { "File as \($0.name)" } ?? "Pick a category",
+            work: .working(when: model.work == .changingCategory)
+          ) {
+            guard let selection else { return }
+            Task { if await file(selection) { dismiss() } }
+          }
+          .controlSize(.large)
+          .disabled(selection.map { !model.canFile(as: $0) } ?? true)
         }
-        .controlSize(.large)
-        .disabled(selection == nil)
         .padding()
         .background(.bar)
+      }
+      .task(id: selection) {
+        if let selection { await model.checkRefile(selection) }
       }
     }
     .presentationDetents([.medium, .large])
@@ -472,8 +501,9 @@ struct ChangeCategorySheet: View {
 }
 
 #Preview("Change category") {
-  ChangeCategorySheet(
-    current: NamedRef(id: "1", name: "Eating out"),
-    choices: SampleData.accountsView.categories.map(\.ref), isWorking: false
-  ) { _ in true }
+  let model = TransactionDetailModel(
+    id: SampleData.transactionDetails.first { $0.merchant == "SAMPLE CAFE" && !$0.hasOpenQuestion }?.id ?? "",
+    api: MockNettAPI.preview())
+  ChangeCategorySheet(model: model, current: NamedRef(id: SampleData.Ids.eatingOut, name: "Eating out")) { _ in true }
+    .task { await model.load() }
 }

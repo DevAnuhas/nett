@@ -63,11 +63,20 @@ enum ContractCases {
       try await api.voidTransaction(id: try f.segment(2), reason: try f.body(VoidTransactionInput.self).reason)
       return nil
     },
+    "get-transaction-refile-preview": ContractCase { api, f in
+      try await api.refilePreview(id: try f.segment(2), categoryId: f.query("categoryId") ?? "")
+    },
+    "post-transaction-refile": ContractCase { api, f in
+      try await api.refile(id: try f.segment(2), categoryId: try f.body(RefileInput.self).categoryId)
+    },
 
     // Questions and rules
     "get-questions": ContractCase { api, f in try await api.reviewQueue(limit: try f.queryInt("limit")) },
     "get-question": ContractCase { api, f in try await api.question(id: try f.segment(2)) },
     "post-question-answer": ContractCase { api, f in
+      try await api.answerQuestion(id: try f.segment(2), try f.body(QuestionAnswer.self))
+    },
+    "post-question-answer-custom": ContractCase { api, f in
       try await api.answerQuestion(id: try f.segment(2), try f.body(QuestionAnswer.self))
     },
     "post-question-dismiss": ContractCase { api, f in
