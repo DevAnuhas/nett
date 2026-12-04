@@ -1,0 +1,67 @@
+[
+  {
+    "section": "savings",
+    "mode": "percent",
+    "value": 2000,
+    "fromAccountId": "a1000000-0000-4000-8000-000000000001",
+    "toAccountId": "a1000000-0000-4000-8000-000000000002"
+  },
+  { "section": "reserved", "amountMinor": 4500000 },
+  {
+    "section": "income",
+    "isSalary": true,
+    "name": "Sample Employer",
+    "payerPattern": null,
+    "expectedMinor": 25000000,
+    "expectedDay": 25
+  },
+  { "section": "cap", "categoryId": "b1000000-0000-4000-8000-000000000001", "capMinor": 4000000 },
+  { "section": "cap", "categoryId": "b1000000-0000-4000-8000-000000000002", "capMinor": null },
+  {
+    "section": "shared_bill",
+    "template": {
+      "name": "Electricity",
+      "matchPattern": "SAMPLE POWER",
+      "accountId": null,
+      "myCategoryId": "b1000000-0000-4000-8000-000000000005",
+      "myWeight": 1,
+      "shares": [{ "personId": "p1000000-0000-4000-8000-000000000001", "weight": 1 }]
+    }
+  },
+  {
+    "section": "goal",
+    "goal": {
+      "name": "Laptop",
+      "targetMode": "fixed",
+      "targetMinor": 45000000,
+      "targetDate": null,
+      "depositBps": 2000
+    }
+  },
+  {
+    "section": "holding",
+    "holding": {
+      "kind": "fixed_deposit",
+      "name": "Sample FD",
+      "principalMinor": 100000000,
+      "rateBps": 900,
+      "startDate": "2026-06-01",
+      "maturityDate": "2027-06-01"
+    }
+  },
+  {
+    "section": "holding_price",
+    "holdingId": "h1000000-0000-4000-8000-000000000001",
+    "priceMicro": 35456700,
+    "asOf": "2026-11-28",
+    "source": "manual"
+  },
+  { "section": "project", "project": { "name": "Home office", "budgetMinor": null, "status": "active" } },
+  {
+    "section": "savings_decision",
+    "cycleId": "c1000000-0000-4000-8000-000000000001",
+    "decision": "confirm",
+    "amountMinor": 5000000
+  },
+  { "section": "auto_sweep", "enabled": true }
+]

@@ -7,9 +7,9 @@
  * error the agent can fix, not a silently ignored key.
  */
 import { z } from 'zod';
+import { uuid } from './uuid.ts';
 import type { SetPlanInput } from '@nett/server/contracts.ts';
 
-const uuid = z.uuid();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'YYYY-MM-DD');
 const currency = z.string().regex(/^[A-Z]{3}$/u, 'ISO 4217, e.g. LKR');
 const minor = z.number().int().refine(Number.isSafeInteger, 'safe integer');

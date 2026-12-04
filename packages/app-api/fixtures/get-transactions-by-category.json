@@ -1,0 +1,44 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/transactions",
+    "query": {
+      "categoryId": "<category:transport>",
+      "limit": "3"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "<id:1>",
+          "kind": "purchase",
+          "state": "confirmed",
+          "source": "sms",
+          "purchaseDate": "2026-11-13",
+          "postedDate": "2026-11-17",
+          "occurredAt": "2026-12-01T04:30:00.000Z",
+          "description": "SAMPLE RIDES COLOMBO 07 LK",
+          "merchant": "SAMPLE RIDES",
+          "account": {
+            "id": "<account:combank>",
+            "name": "ComBank savings"
+          },
+          "amount": {
+            "minor": -146000,
+            "currency": "LKR",
+            "formatted": "−Rs 1,460.00"
+          },
+          "counterpartLabel": "Transport",
+          "projectId": null,
+          "confidence": 95,
+          "hasOpenQuestion": false,
+          "original": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

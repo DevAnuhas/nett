@@ -1,0 +1,65 @@
+import SwiftUI
+
+/// A button's label that shows `ButtonWork` without changing the button's size.
+///
+/// The idle label is always laid out, so every state has the same frame:
+/// - with an icon, the icon is hidden in place and the spinner or checkmark is drawn over it, so the
+///   mark takes the icon's slot and the title stays;
+/// - without one, the title is hidden in place and the mark is drawn over its centre.
+///
+/// The spinner is `.small` whatever the button's control size: a `.large` one is 37 pt, taller than
+/// the text, which is what made buttons grow while loading. Colours come from the button style
+/// (`PrimaryButtonStyle` sets foreground and tint to the on-accent colour). Digits are monospaced
+/// (amounts in labels don't jitter) and VoiceOver reads amounts in words, then the state.
+public struct WorkingLabel: View {
+  let title: String
+  let systemImage: String?
+  @Environment(\.buttonWork) private var work
+
+  /// `title` names the outcome ("Record Rs 4,500.00 counted"); `systemImage` is an SF Symbol.
+  public init(_ title: String, systemImage: String? = nil) {
+    self.title = title
+    self.systemImage = systemImage
+  }
+
+  public var body: some View {
+    Group {
+      if let systemImage {
+        Label {
+          Text(title)
+        } icon: {
+          slot(Image(systemName: systemImage))
+        }
+      } else {
+        slot(Text(title))
+      }
+    }
+    .monospacedDigit()
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(MoneyFormatter.speakingAmounts(in: title))
+    .accessibilityValue(work.spokenValue)
+  }
+
+  /// `content` keeps its place and size in every state; the state's mark is drawn over it.
+  private func slot(_ content: some View) -> some View {
+    content
+      .opacity(work == .idle ? 1 : 0)
+      .overlay { WorkMark(work: work) }
+  }
+}
+
+/// The spinner or the checkmark drawn over a hidden icon or title.
+struct WorkMark: View {
+  let work: ButtonWork
+
+  var body: some View {
+    switch work {
+    case .idle:
+      EmptyView()
+    case .working:
+      ProgressView().controlSize(.small)
+    case .done:
+      Image(systemName: "checkmark")
+    }
+  }
+}

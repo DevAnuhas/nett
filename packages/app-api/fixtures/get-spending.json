@@ -1,0 +1,91 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/spending",
+    "query": {
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "groupBy": "category"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "currency": "LKR",
+      "total": {
+        "minor": 4142527,
+        "currency": "LKR",
+        "formatted": "Rs 41,425.27"
+      },
+      "groups": [
+        {
+          "key": "<category:groceries>",
+          "label": "Groceries",
+          "total": {
+            "minor": 2411115,
+            "currency": "LKR",
+            "formatted": "Rs 24,111.15"
+          },
+          "count": 3,
+          "cap": {
+            "minor": 4000000,
+            "currency": "LKR",
+            "formatted": "Rs 40,000.00"
+          },
+          "capUsedBps": 6027
+        },
+        {
+          "key": "<id:1>",
+          "label": "Uncategorised",
+          "total": {
+            "minor": 1567150,
+            "currency": "LKR",
+            "formatted": "Rs 15,671.50"
+          },
+          "count": 17,
+          "cap": null,
+          "capUsedBps": null
+        },
+        {
+          "key": "<category:transport>",
+          "label": "Transport",
+          "total": {
+            "minor": 146000,
+            "currency": "LKR",
+            "formatted": "Rs 1,460.00"
+          },
+          "count": 1,
+          "cap": null,
+          "capUsedBps": null
+        },
+        {
+          "key": "<id:2>",
+          "label": "Bank fees",
+          "total": {
+            "minor": 17500,
+            "currency": "LKR",
+            "formatted": "Rs 175.00"
+          },
+          "count": 5,
+          "cap": null,
+          "capUsedBps": null
+        },
+        {
+          "key": "<id:3>",
+          "label": "Tax",
+          "total": {
+            "minor": 762,
+            "currency": "LKR",
+            "formatted": "Rs 7.62"
+          },
+          "count": 1,
+          "cap": null,
+          "capUsedBps": null
+        }
+      ]
+    }
+  }
+}

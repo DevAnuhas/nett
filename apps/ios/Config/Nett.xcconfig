@@ -1,0 +1,23 @@
+// Nett.xcconfig: the iPhone app target (both configurations).
+PRODUCT_NAME = $(TARGET_NAME)
+PRODUCT_BUNDLE_IDENTIFIER = $(NETT_BUNDLE_ID_PREFIX)
+INFOPLIST_FILE = Config/Nett-Info.plist
+CODE_SIGN_ENTITLEMENTS = Config/Nett.entitlements
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+ENABLE_PREVIEWS = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+
+// Generated Info.plist keys (merged with Config/Nett-Info.plist).
+INFOPLIST_KEY_CFBundleDisplayName = $(NETT_DISPLAY_NAME)
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.finance
+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
+INFOPLIST_KEY_NSFaceIDUsageDescription = Unlock $(NETT_DISPLAY_NAME) with Face ID.
+INFOPLIST_KEY_NSCameraUsageDescription = Take a photo of a receipt to attach it.
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+
+// App Intents (Save to Nett, Count cash, App Shortcuts) live in this target and Shared/. Linked
+// explicitly so the build's App Intents metadata step always finds the framework.
+OTHER_LDFLAGS = $(inherited) -framework AppIntents

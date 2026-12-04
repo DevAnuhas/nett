@@ -1,0 +1,20 @@
+{
+  "name": "@nett/app-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "export-fixtures": "sh scripts/export-fixtures.sh"
+  },
+  "dependencies": {
+    "@nett/core": "workspace:*",
+    "@nett/mcp": "workspace:*",
+    "@nett/server": "workspace:*",
+    "jose": "6.2.19",
+    "zod": "4.6.7"
+  }
+}

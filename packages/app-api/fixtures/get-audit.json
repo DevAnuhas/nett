@@ -1,0 +1,67 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/audit",
+    "query": {
+      "limit": "5"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "entries": [
+        {
+          "id": 30,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "Nett for iPhone",
+          "action": "app.revoke_grant",
+          "targetType": "oauth_grant",
+          "targetId": "<grant:seed>",
+          "outcome": "ok"
+        },
+        {
+          "id": 29,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "Nett for iPhone",
+          "action": "app.revoke_agent_token",
+          "targetType": "agent_token",
+          "targetId": "<agent-token:created>",
+          "outcome": "ok"
+        },
+        {
+          "id": 28,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "Nett for iPhone",
+          "action": "app.create_agent_token",
+          "targetType": "agent_token",
+          "targetId": "<agent-token:created>",
+          "outcome": "ok"
+        },
+        {
+          "id": 27,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "Nett for iPhone",
+          "action": "app.unregister_push",
+          "targetType": null,
+          "targetId": null,
+          "outcome": "ok"
+        },
+        {
+          "id": 26,
+          "at": "2026-12-01T04:30:00.000Z",
+          "actorType": "web",
+          "actorLabel": "Nett for iPhone",
+          "action": "app.register_push",
+          "targetType": "apns_token",
+          "targetId": "<id:1>",
+          "outcome": "ok"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["FMS4W53T57.com.arnoandco.nett"],
+        "components": [{ "/": "/auth/app/*", "comment": "email sign-in for the iPhone app" }]
+      }
+    ]
+  },
+  "webcredentials": { "apps": ["FMS4W53T57.com.arnoandco.nett"] }
+}

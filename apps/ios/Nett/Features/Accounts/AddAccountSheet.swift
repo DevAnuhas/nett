@@ -1,0 +1,222 @@
+import NettKit
+import SwiftUI
+
+/// Add a bank account, credit card or wallet (web `components/onboarding/add-account.tsx`): the
+/// kind, the bank or wallet from a searchable picker, a name, card ending and account number (or a
+/// wallet's currency), and an optional starting balance. Refusals are the web's; the button names
+/// the outcome ("Add Everyday account"). The form is the preview (trust rule 2).
+struct AddAccountSheet: View {
+  @Environment(AppServices.self) private var services
+  private let kind: AddAccountForm.Kind
+  private let onAdded: ((AccountSummary) -> Void)?
+
+  init(kind: AddAccountForm.Kind = .bank, onAdded: ((AccountSummary) -> Void)? = nil) {
+    self.kind = kind
+    self.onAdded = onAdded
+  }
+
+  var body: some View {
+    AddAccountForm_(api: services.api, kind: kind, onAdded: onAdded)
+  }
+}
+
+// Named with a trailing underscore: `AddAccountForm` is NettKit's form state.
+private struct AddAccountForm_: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var model: AddAccountModel
+  @State private var problem: String?
+  @State private var added = 0
+  @State private var error: APIError?
+  let onAdded: ((AccountSummary) -> Void)?
+
+  init(api: any NettAPI, kind: AddAccountForm.Kind, onAdded: ((AccountSummary) -> Void)?) {
+    _model = State(initialValue: AddAccountModel(api: api, kind: kind))
+    self.onAdded = onAdded
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          Picker("Type", selection: kindBinding) {
+            ForEach(AddAccountForm.Kind.allCases) { Text($0.label).tag($0) }
+          }
+          .pickerStyle(.segmented)
+        }
+        Section {
+          let copy = InstitutionSearch.copy(model.form.kind.institutionKind)
+          NavigationLink {
+            InstitutionPicker(kind: model.form.kind.institutionKind, options: model.options, selection: $model.form.bankCode)
+          } label: {
+            HStack(spacing: 12) {
+              if let chosen = model.chosen {
+                InstitutionLogo(code: chosen.code, name: chosen.name, shortCode: chosen.shortCode)
+                Text(chosen.name)
+              } else {
+                Text(copy.label)
+                Spacer()
+                Text(copy.choose).foregroundStyle(Color.palette.textMuted)
+              }
+            }
+          }
+          .accessibilityLabel(model.chosen.map { "\(copy.label), \($0.name)" } ?? "\(copy.label), \(copy.choose)")
+        } footer: {
+          if let error = model.loadError { Text(error.userMessage).foregroundStyle(Color.palette.danger) }
+        }
+        Section("Account name") {
+          TextField("Account name", text: $model.form.name, prompt: Text(model.form.kind.namePlaceholder))
+        }
+        if model.form.kind == .wallet {
+          Section {
+            Picker("Currency", selection: currencyBinding) {
+              Text("Rupees").tag("LKR")
+              Text("US dollars").tag("USD")
+            }
+          }
+        } else {
+          Section {
+            TextField("Card ending", text: $model.form.cardLast4, prompt: Text("Card ending"))
+              .keyboardType(.numberPad)
+            TextField("Account number", text: $model.form.accountNumber, prompt: Text("Account number"))
+              .keyboardType(.numberPad)
+          } header: {
+            Text("How texts and statements find it")
+          } footer: {
+            Text("Card ending: the 4 digits bank SMS show. Account number: from a statement; matches statement files.")
+          }
+        }
+        Section {
+          PlacesAmountRow(
+            title: model.form.kind.balanceTitle, input: balanceBinding, hint: model.form.kind.balanceHint,
+            emptyText: "None")
+        } footer: {
+          Text(model.form.kind.balanceHint)
+        }
+      }
+      .placesListBackground()
+      .safeAreaInset(edge: .bottom) {
+        PlacesSheetFooter(problem: problem, title: model.form.primaryLabel, working: model.isSaving) {
+          Task { await submit() }
+        }
+      }
+      .navigationTitle("Add account")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+      }
+      .placesErrorAlert($error)
+      .sensoryFeedback(.success, trigger: added)
+      .task { await model.load() }
+    }
+  }
+
+  private var kindBinding: Binding<AddAccountForm.Kind> {
+    Binding(get: { model.form.kind }, set: { model.form.setKind($0) })
+  }
+
+  private var currencyBinding: Binding<String> {
+    Binding(get: { model.form.walletCurrency }, set: { model.form.setWalletCurrency($0) })
+  }
+
+  private var balanceBinding: Binding<AmountInput> {
+    Binding(get: { model.form.startingBalance }, set: { model.form.setStartingBalance($0) })
+  }
+
+  private func submit() async {
+    switch model.form.validate() {
+    case .failure(let refused):
+      problem = refused.message
+    case .success(let input):
+      problem = nil
+      do throws(APIError) {
+        let account = try await model.create(input)
+        added += 1
+        AccessibilityNotification.Announcement("\(account.name) added").post()
+        onAdded?(account)
+        dismiss()
+      } catch {
+        self.error = placesShown(error)
+      }
+    }
+  }
+}
+
+/// The native bank or wallet picker (D-050, ARCHITECTURE §10): a searchable list whose rows are
+/// "logo, full name, short code, support badge", read by VoiceOver as "<name>, <short code>,
+/// <badge>". Search matches the start of any word of the name, short code or an alias, exactly
+/// like the web. No default bank: nothing is chosen until a row is tapped.
+struct InstitutionPicker: View {
+  let kind: InstitutionKind
+  let options: [InstitutionView]
+  @Binding var selection: String?
+  @Environment(\.dismiss) private var dismiss
+  @State private var query = ""
+
+  init(kind: InstitutionKind, options: [InstitutionView], selection: Binding<String?>) {
+    self.kind = kind
+    self.options = options
+    _selection = selection
+  }
+
+  var body: some View {
+    let copy = InstitutionSearch.copy(kind)
+    let shown = InstitutionSearch.filter(options, query: query)
+    List(shown) { institution in
+      Button {
+        selection = institution.code
+        dismiss()
+      } label: {
+        HStack(spacing: 12) {
+          InstitutionLogo(code: institution.code, name: institution.name, shortCode: institution.shortCode)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(institution.name).foregroundStyle(Color.palette.textPrimary)
+            Text("\(institution.shortCode) · \(InstitutionSearch.badge(institution.support))")
+              .font(.subheadline)
+              .foregroundStyle(Color.palette.textMuted)
+          }
+          Spacer()
+          if selection == institution.code {
+            Image(systemName: "checkmark").foregroundStyle(Color.palette.accent).accessibilityHidden(true)
+          }
+        }
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(InstitutionSearch.accessibilityLabel(institution))
+      .accessibilityAddTraits(selection == institution.code ? [.isButton, .isSelected] : .isButton)
+    }
+    .placesListBackground()
+    .overlay {
+      if shown.isEmpty {
+        if options.isEmpty {
+          ProgressView()
+        } else {
+          ContentUnavailableView(copy.none(query), systemImage: "magnifyingglass")
+        }
+      }
+    }
+    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: copy.search)
+    .navigationTitle(copy.choose)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+#Preview("Add account") {
+  AddAccountSheet().placesPreview()
+}
+
+#Preview("Add wallet, dark") {
+  AddAccountSheet(kind: .wallet).placesPreview().preferredColorScheme(.dark)
+}
+
+#Preview("Add account, largest text") {
+  AddAccountSheet().placesPreview().dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Bank picker") {
+  @Previewable @State var code: String? = "combank"
+  NavigationStack {
+    InstitutionPicker(kind: .bank, options: SampleData.institutions.filter { $0.kind == .bank }, selection: $code)
+  }
+}

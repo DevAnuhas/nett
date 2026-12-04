@@ -467,6 +467,7 @@
     // run it before `supabase functions serve` and `supabase functions deploy`.
     "ingest": { "verify_jwt": false, "entrypoint": "./functions/ingest/bundle.js" },
     "mcp": { "verify_jwt": false, "entrypoint": "./functions/mcp/bundle.js" },
+    "app": { "verify_jwt": false, "entrypoint": "./functions/app/bundle.js" },
   },
 
   "edge_runtime": {

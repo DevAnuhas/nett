@@ -1,0 +1,309 @@
+{
+  "safeToSpend": {
+    "today": {
+      "minor": 245000,
+      "currency": "LKR",
+      "formatted": "Rs 2,450.00"
+    },
+    "overBy": null,
+    "cycle": {
+      "id": "c1000000-0000-4000-8000-000000000001",
+      "startsOn": "2026-11-25",
+      "endsOn": "2026-12-24",
+      "daysLeft": 21,
+      "income": {
+        "minor": 25000000,
+        "currency": "LKR",
+        "formatted": "Rs 250,000.00"
+      },
+      "savings": {
+        "proposed": {
+          "minor": 5000000,
+          "currency": "LKR",
+          "formatted": "Rs 50,000.00"
+        },
+        "status": "confirmed"
+      },
+      "reserved": {
+        "minor": 4500000,
+        "currency": "LKR",
+        "formatted": "Rs 45,000.00"
+      },
+      "spentPersonal": {
+        "minor": 9850050,
+        "currency": "LKR",
+        "formatted": "Rs 98,500.50"
+      },
+      "spentToday": {
+        "minor": 85000,
+        "currency": "LKR",
+        "formatted": "Rs 850.00"
+      },
+      "remaining": {
+        "minor": 5149950,
+        "currency": "LKR",
+        "formatted": "Rs 51,499.50"
+      }
+    },
+    "provisional": false,
+    "spendableBalance": {
+      "minor": 18840000,
+      "currency": "LKR",
+      "formatted": "Rs 188,400.00"
+    },
+    "explanation": "Rs 51,499.50 left for 21 days, after savings and reserved bills."
+  },
+  "accounts": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "kind": "bank",
+      "name": "ComBank debit",
+      "currency": "LKR",
+      "bankCode": "combank",
+      "numberMasked": "**0001",
+      "systemRole": null,
+      "isSpendable": true,
+      "icon": null,
+      "archived": false,
+      "balances": [
+        {
+          "minor": 14250050,
+          "currency": "LKR",
+          "formatted": "Rs 142,500.50"
+        }
+      ],
+      "verification": {
+        "verifiedAsOf": "2026-11-28",
+        "verifiedBalance": {
+          "minor": 15000000,
+          "currency": "LKR",
+          "formatted": "Rs 150,000.00"
+        },
+        "pendingCount": 7,
+        "estimatedSince": "2026-11-29",
+        "balanceKnown": true
+      },
+      "lastCountedOn": null,
+      "valueAsOf": null
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "kind": "cash",
+      "name": "Cash",
+      "currency": "LKR",
+      "bankCode": null,
+      "numberMasked": null,
+      "systemRole": "cash_wallet",
+      "isSpendable": true,
+      "icon": null,
+      "archived": false,
+      "balances": [
+        {
+          "minor": 450000,
+          "currency": "LKR",
+          "formatted": "Rs 4,500.00"
+        }
+      ],
+      "verification": null,
+      "lastCountedOn": "2026-12-01",
+      "valueAsOf": null
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000009",
+      "kind": "investment",
+      "name": "Sample Money Market Fund",
+      "currency": "LKR",
+      "bankCode": null,
+      "numberMasked": null,
+      "systemRole": null,
+      "isSpendable": false,
+      "icon": "chart.line.uptrend.xyaxis",
+      "archived": false,
+      "balances": [
+        {
+          "minor": 51234567,
+          "currency": "LKR",
+          "formatted": "Rs 512,345.67"
+        }
+      ],
+      "verification": null,
+      "lastCountedOn": null,
+      "valueAsOf": "2026-11-28"
+    }
+  ],
+  "holdings": [
+    {
+      "id": "h1000000-0000-4000-8000-000000000001",
+      "accountId": "a1000000-0000-4000-8000-000000000009",
+      "kind": "mmf",
+      "name": "SAMPLE MMF",
+      "value": {
+        "minor": 12500000,
+        "currency": "LKR",
+        "formatted": "Rs 125,000.00"
+      },
+      "costBasis": {
+        "minor": 12000000,
+        "currency": "LKR",
+        "formatted": "Rs 120,000.00"
+      },
+      "gain": {
+        "minor": 500000,
+        "currency": "LKR",
+        "formatted": "Rs 5,000.00"
+      },
+      "priceAsOf": "2026-11-30",
+      "priceStale": false,
+      "maturityDate": null,
+      "daysToMaturity": null,
+      "detail": "3,525.123456 units x Rs 35.4554 (30 Nov)"
+    }
+  ],
+  "queue": {
+    "groups": [
+      {
+        "key": "merchant:SAMPLE CAFE",
+        "label": "SAMPLE CAFE",
+        "kind": "categorize",
+        "count": 12,
+        "total": {
+          "minor": 1420000,
+          "currency": "LKR",
+          "formatted": "Rs 14,200.00"
+        },
+        "firstDate": "2026-09-03",
+        "lastDate": "2026-11-30",
+        "options": [
+          {
+            "id": "a",
+            "label": "Eating out",
+            "action": {
+              "type": "categorize",
+              "categoryId": "b1000000-0000-4000-8000-000000000002"
+            },
+            "rulable": true
+          },
+          {
+            "id": "b",
+            "label": "Groceries",
+            "action": {
+              "type": "categorize",
+              "categoryId": "b1000000-0000-4000-8000-000000000001"
+            },
+            "rulable": true
+          },
+          {
+            "id": "other",
+            "label": "Something else",
+            "action": {
+              "type": "something_else"
+            },
+            "rulable": false
+          }
+        ],
+        "bestOptionId": "a",
+        "representativeQuestionId": "q1000000-0000-4000-8000-000000000001",
+        "sample": [
+          {
+            "id": "t1000000-0000-4000-8000-000000000001",
+            "kind": "purchase",
+            "state": "estimated",
+            "source": "sms",
+            "purchaseDate": "2026-11-30",
+            "postedDate": null,
+            "occurredAt": "2026-11-30T09:04:00.000Z",
+            "description": "SAMPLE CAFE COLOMBO 05 LK",
+            "merchant": "SAMPLE CAFE",
+            "account": {
+              "id": "a1000000-0000-4000-8000-000000000001",
+              "name": "ComBank debit"
+            },
+            "amount": {
+              "minor": -120000,
+              "currency": "LKR",
+              "formatted": "−Rs 1,200.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 60,
+            "hasOpenQuestion": true,
+            "original": null
+          }
+        ]
+      }
+    ],
+    "singles": [
+      {
+        "id": "q1000000-0000-4000-8000-000000000020",
+        "kind": "cash_count",
+        "prompt": "How much cash do you have right now?",
+        "detail": null,
+        "options": [
+          {
+            "id": "a",
+            "label": "Count it",
+            "action": {
+              "type": "cash_count"
+            },
+            "rulable": false
+          }
+        ],
+        "bestOptionId": "a",
+        "amount": null,
+        "urgent": false,
+        "transaction": null,
+        "createdAt": "2026-12-01T03:30:00.000Z"
+      }
+    ],
+    "progress": {
+      "taught": 3,
+      "total": 9
+    }
+  },
+  "cycleSpending": {
+    "from": "2026-11-25",
+    "to": "2026-12-24",
+    "currency": "LKR",
+    "total": {
+      "minor": 9850050,
+      "currency": "LKR",
+      "formatted": "Rs 98,500.50"
+    },
+    "groups": [
+      {
+        "key": "b1000000-0000-4000-8000-000000000001",
+        "label": "Groceries",
+        "total": {
+          "minor": 3200000,
+          "currency": "LKR",
+          "formatted": "Rs 32,000.00"
+        },
+        "count": 14,
+        "cap": {
+          "minor": 4000000,
+          "currency": "LKR",
+          "formatted": "Rs 40,000.00"
+        },
+        "capUsedBps": 8000
+      },
+      {
+        "key": "uncategorised",
+        "label": "Uncategorised",
+        "total": {
+          "minor": 1420000,
+          "currency": "LKR",
+          "formatted": "Rs 14,200.00"
+        },
+        "count": 12,
+        "cap": null,
+        "capUsedBps": null
+      }
+    ]
+  },
+  "profile": {
+    "displayName": "Sample Owner",
+    "baseCurrency": "LKR",
+    "timeZone": "Asia/Colombo",
+    "isDemo": false
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/rules/<rule:group>/undo",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ruleId": "<rule:group>",
+      "revertedTransactionIds": ["<id:1>", "<transaction:cafe>", "<id:2>", "<id:3>"]
+    }
+  }
+}

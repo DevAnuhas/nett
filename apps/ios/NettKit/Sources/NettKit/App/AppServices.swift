@@ -1,0 +1,116 @@
+import Foundation
+import Observation
+
+/// Hands out a valid access token for app API calls (`SessionManager` in the app).
+public protocol AccessTokenProviding: Sendable {
+  func validAccessToken() async throws(AuthError) -> String
+  /// After an app API 401: refresh once and return the new token.
+  func forceRefresh() async throws(AuthError) -> String
+}
+
+extension SessionManager: AccessTokenProviding {}
+
+/// The app's composition root: one place that builds every service from `NettConfig`. Views and
+/// view models receive what they need from here (or from `preview()` in previews and tests).
+@MainActor
+@Observable
+public final class AppServices {
+  public let config: NettConfig
+  public let api: any NettAPI
+  public let sessions: SessionManager
+  /// The GoTrue client sign-in uses (signed-in passkey calls use it too).
+  public let goTrue: GoTrueClient
+  public let signIn: SignInService
+  /// The email link on its way; sign-out clears it.
+  public let pendingSignIn: PendingPKCEStore
+  public let ingest: IngestGate
+  public let deviceStore: DeviceTokenStore
+  public let registrar: DeviceRegistrar
+  /// The App Group container (widget snapshot, pending routes); nil when the group is unavailable.
+  public let appGroupURL: URL?
+
+  public init(
+    config: NettConfig, api: any NettAPI, sessions: SessionManager, goTrue: GoTrueClient, signIn: SignInService,
+    pendingSignIn: PendingPKCEStore, ingest: IngestGate, deviceStore: DeviceTokenStore, registrar: DeviceRegistrar,
+    appGroupURL: URL?
+  ) {
+    self.config = config
+    self.api = api
+    self.sessions = sessions
+    self.goTrue = goTrue
+    self.signIn = signIn
+    self.pendingSignIn = pendingSignIn
+    self.ingest = ingest
+    self.deviceStore = deviceStore
+    self.registrar = registrar
+    self.appGroupURL = appGroupURL
+  }
+
+  /// Production wiring: Keychain stores in the shared access group, URLSession transports.
+  public static func live(config: NettConfig) -> AppServices {
+    let transport = URLSessionTransport()
+    let goTrue = GoTrueClient(
+      config: GoTrueConfig(supabaseURL: config.supabaseURL, publishableKey: config.publishableKey),
+      transport: transport
+    )
+    let sessions = SessionManager(
+      refresher: goTrue, store: KeychainSessionStore.system(accessGroup: config.keychainGroup))
+    let pending = PendingPKCEStore(keychain: SystemKeychain.session(accessGroup: config.keychainGroup))
+    let api = LiveNettAPI(
+      baseURL: config.appAPIURL, transport: transport, tokens: sessions, client: config.client)
+    let deviceStore = DeviceTokenStore.system(accessGroup: config.keychainGroup)
+    return AppServices(
+      config: config,
+      api: api,
+      sessions: sessions,
+      goTrue: goTrue,
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: config.emailLinkMode),
+      pendingSignIn: pending,
+      // Saving a text runs inside an App Intent with a hard deadline: short timeouts.
+      ingest: IngestGate(
+        client: IngestClient(url: config.ingestURL, transport: URLSessionTransport(timeouts: .short))),
+      deviceStore: deviceStore,
+      registrar: registrar(store: deviceStore, api: api),
+      appGroupURL: AppGroup.containerURL(identifier: config.appGroup)
+    )
+  }
+
+  /// Previews and tests: `MockNettAPI`, in-memory keychains, and transports that never reach the
+  /// network (sign-in and ingest calls fail as if offline).
+  public static func preview(api: any NettAPI = MockNettAPI.preview()) -> AppServices {
+    let config = NettConfig.preview
+    let offline = RecordingTransport(handler: { _ in .failure(.offline) })
+    let goTrue = GoTrueClient(
+      config: GoTrueConfig(supabaseURL: config.supabaseURL, publishableKey: "preview"),
+      transport: offline
+    )
+    let sessions = SessionManager(
+      refresher: goTrue, store: KeychainSessionStore(keychain: InMemoryKeychain()))
+    let deviceStore = DeviceTokenStore(keychain: InMemoryKeychain())
+    let pending = PendingPKCEStore(keychain: InMemoryKeychain())
+    return AppServices(
+      config: config,
+      api: api,
+      sessions: sessions,
+      goTrue: goTrue,
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: .pkce),
+      pendingSignIn: pending,
+      ingest: IngestGate(client: IngestClient(url: config.ingestURL, transport: offline)),
+      deviceStore: deviceStore,
+      registrar: registrar(store: deviceStore, api: api),
+      appGroupURL: nil
+    )
+  }
+
+  private static func registrar(store: DeviceTokenStore, api: any NettAPI) -> DeviceRegistrar {
+    DeviceRegistrar(
+      store: store,
+      listDevices: { try await api.devices().map { ServerDevice(id: $0.id, revoked: $0.revokedAt != nil) } },
+      createDevice: { name in
+        let created = try await api.createDevice(name: name)
+        return DeviceRegistrar.Created(id: created.item.id, token: created.token)
+      },
+      revokeDevice: { id in try await api.revokeDevice(id: id) }
+    )
+  }
+}
