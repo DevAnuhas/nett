@@ -60,8 +60,6 @@ struct StartOverScreen: View {
         }
       } header: {
         Text("Deletes")
-      } footer: {
-        if let note = model.deletesFootnote { Text(note) }
       }
       Section("Keeps") {
         ForEach(view.keeps) { line in

@@ -37,16 +37,6 @@ struct StartOverModelTests {
     #expect(model.consequence.contains("Nett counts from 15 Nov"))
   }
 
-  @Test("the footnote counts every row the reset deletes, in words")
-  func footnote() async {
-    #expect(StartOverModel.deletesFootnote(rows: 0) == nil)
-    #expect(StartOverModel.deletesFootnote(rows: 1) == "1 record in all.")
-    #expect(StartOverModel.deletesFootnote(rows: 1_240) == "1,240 records in all.")
-    let (model, _) = await loaded()
-    #expect(model.deletedRows == model.view?.deletes.reduce(0) { $0 + $1.rows })
-    #expect(model.deletesFootnote == StartOverModel.deletesFootnote(rows: model.deletedRows))
-  }
-
   @Test("the button works only once the phrase matches, with a day up to today")
   func gating() async {
     let (model, _) = await loaded()
@@ -135,14 +125,19 @@ struct StartOverModelTests {
     #expect(model.selection?.description == "2026-10-02")
   }
 
-  @Test("kept lines decode as labels only, as the server sends them; deletes keep their rows (review-32)")
-  func keptLinesAreLabels() throws {
-    let json = #"""
-      {"deletes":[{"label":"Every transaction","rows":3}],"keeps":[{"label":"The activity log"}],
-       "trackFrom":null,"defaultTrackFrom":"2026-12-01","today":"2026-12-04","phrase":"start over","isDemo":false}
-      """#
-    let view = try JSONDecoder().decode(WorkspaceView.self, from: Data(json.utf8))
-    #expect(view.keeps == [WorkspaceView.KeptLine(label: "The activity log")])
-    #expect(view.deletes == [WorkspaceView.Line(label: "Every transaction", rows: 3)])
+  @Test("lines decode by label only: a server's per-line rows are ignored, today and once they are gone")
+  func linesAreLabels() throws {
+    func decode(_ deletes: String) throws -> WorkspaceView {
+      let json = #"""
+        {"deletes":[\#(deletes)],"keeps":[{"label":"The activity log"}],
+         "trackFrom":null,"defaultTrackFrom":"2026-12-01","today":"2026-12-04","phrase":"start over","isDemo":false}
+        """#
+      return try JSONDecoder().decode(WorkspaceView.self, from: Data(json.utf8))
+    }
+    let withRows = try decode(#"{"label":"Every transaction","rows":3}"#)
+    let withoutRows = try decode(#"{"label":"Every transaction"}"#)
+    #expect(withRows == withoutRows)
+    #expect(withRows.deletes == [WorkspaceView.Line(label: "Every transaction")])
+    #expect(withRows.keeps == [WorkspaceView.Line(label: "The activity log")])
   }
 }

@@ -24,20 +24,11 @@ extension MockState {
   ]
   static let startOverPhrase = "start over"
 
-  /// `GET /v1/workspace`, with row counts taken from what the mock holds.
+  /// `GET /v1/workspace`: the web's two lists, by label.
   func workspace() -> WorkspaceView {
-    let deletes = [
-      accounts.count + categories.count + incomeSources.count + people.count,
-      transactions.count,
-      imports.count,
-      questions.count + rules.count,
-      plan.caps.count + plan.incomeProfiles.count + plan.sharedBills.count + plan.projects.count + goals.count + 1,
-      holdings.count,
-      0,
-    ]
-    return WorkspaceView(
-      deletes: zip(Self.startOverDeletes, deletes).map { WorkspaceView.Line(label: $0, rows: $1) },
-      keeps: Self.startOverKeeps.map { WorkspaceView.KeptLine(label: $0) },
+    WorkspaceView(
+      deletes: Self.startOverDeletes.map { WorkspaceView.Line(label: $0) },
+      keeps: Self.startOverKeeps.map { WorkspaceView.Line(label: $0) },
       trackFrom: profile.trackFrom, defaultTrackFrom: today.firstOfMonth.description, today: today.description,
       phrase: Self.startOverPhrase, isDemo: profile.isDemo)
   }

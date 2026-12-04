@@ -6,23 +6,11 @@ import Foundation
 /// `GET /v1/workspace`: what Start over deletes and keeps, in the web's words, and the days its
 /// picker needs.
 public struct WorkspaceView: Codable, Hashable, Sendable {
-  /// One line of the web's Start over lists, with the rows stored behind it today (a size, not a
-  /// count of things: one payment is several rows).
+  /// One line of the web's Start over lists: its words. The app reads nothing else from a line:
+  /// the per-item counts ("120 transactions, 3 rules", owner decision of 4 Dec) arrive as their own
+  /// field on deleted lines, on the web and here together, so an installed build never depends on
+  /// the server's table-row sizes.
   public struct Line: Codable, Hashable, Sendable, Identifiable {
-    public var label: String
-    public var rows: Int
-
-    public init(label: String, rows: Int) {
-      self.label = label
-      self.rows = rows
-    }
-
-    public var id: String { label }
-  }
-
-  /// One line of what Start over keeps: the label only. The kept tables are mostly request counters
-  /// and the activity log, whose rows would mean nothing to a person (review-32).
-  public struct KeptLine: Codable, Hashable, Sendable, Identifiable {
     public var label: String
 
     public init(label: String) {
@@ -35,7 +23,7 @@ public struct WorkspaceView: Codable, Hashable, Sendable {
   /// What Start over deletes, in the web's order.
   public var deletes: [Line]
   /// What it keeps, in the web's order.
-  public var keeps: [KeptLine]
+  public var keeps: [Line]
   /// The first day Nett counts now (YYYY-MM-DD; nil: everything counts).
   public var trackFrom: String?
   /// The first of this month in the owner's time zone: where the picker starts, as on the web.
@@ -48,7 +36,7 @@ public struct WorkspaceView: Codable, Hashable, Sendable {
   public var isDemo: Bool
 
   public init(
-    deletes: [Line], keeps: [KeptLine], trackFrom: String?, defaultTrackFrom: String, today: String, phrase: String,
+    deletes: [Line], keeps: [Line], trackFrom: String?, defaultTrackFrom: String, today: String, phrase: String,
     isDemo: Bool
   ) {
     self.deletes = deletes

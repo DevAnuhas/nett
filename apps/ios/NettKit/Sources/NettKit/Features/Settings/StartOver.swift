@@ -64,19 +64,6 @@ public final class StartOverModel {
   /// False in the demo, and until the lists are known.
   public var isAvailable: Bool { view.map { !$0.isDemo } ?? false }
 
-  /// Every row the reset deletes, for the footnote under Deletes.
-  public var deletedRows: Int { view?.deletes.reduce(0) { $0 + $1.rows } ?? 0 }
-
-  /// "1,240 records in all." under Deletes; nil while there is nothing to delete.
-  public var deletesFootnote: String? { Self.deletesFootnote(rows: deletedRows) }
-
-  /// The footnote for `rows` deleted rows. Pure.
-  public static func deletesFootnote(rows: Int) -> String? {
-    guard rows > 0 else { return nil }
-    let count = rows.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
-    return "\(count) \(rows == 1 ? "record" : "records") in all."
-  }
-
   /// "Type start over to confirm" (the web's label; the view sets the phrase in bold).
   public var phrasePrompt: String { "Type \(phrase) to confirm" }
 
