@@ -149,6 +149,17 @@ struct ImportResultPresentationTests {
     #expect(words.retryLabel == "Import another file")
   }
 
+  @Test("held before nett starts counting: the web's words, nothing imported")
+  func heldBeforeTrackFrom() {
+    let before = ImportResultPresentation(
+      result(.held, held: .beforeTrackFrom(.init(message: "m", trackFrom: "2026-11-01", lastRowDate: "2026-10-31"))),
+      today: today)
+    #expect(before.title == "Held: before nett starts counting")
+    #expect(before.why == "nett starts counting from 1 Nov, and this statement ends on 31 Oct. Nothing was imported.")
+    #expect(before.nextStep == "Import a statement that covers 1 Nov or later.")
+    #expect(before.facts.isEmpty && before.retryLabel == "Import another file")
+  }
+
   @Test("held as already verified, for an unknown account, or another currency")
   func heldWithoutNumbers() {
     let older = ImportResultPresentation(

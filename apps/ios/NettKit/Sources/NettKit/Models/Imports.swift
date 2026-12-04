@@ -126,12 +126,27 @@ public enum HeldReason: Codable, Hashable, Sendable {
     }
   }
 
+  public struct BeforeTrackFrom: Codable, Hashable, Sendable {
+    public var message: String
+    /// The first day nett counts (YYYY-MM-DD).
+    public var trackFrom: String
+    public var lastRowDate: String
+
+    public init(message: String, trackFrom: String, lastRowDate: String) {
+      self.message = message
+      self.trackFrom = trackFrom
+      self.lastRowDate = lastRowDate
+    }
+  }
+
   /// The file does not add up with itself.
   case selfCheckFailed(message: String)
   /// A gap between statements, or with data already verified.
   case openingMismatch(OpeningMismatch)
   case closingMismatch(ClosingMismatch)
   case olderThanVerified(OlderThanVerified)
+  /// The statement ends before the first day nett counts: nothing was imported.
+  case beforeTrackFrom(BeforeTrackFrom)
   case unknownAccount(message: String, accountRef: String)
   case currencyMismatch(message: String)
   /// Status `failed`: no bank plug-in can read the file.
@@ -147,6 +162,7 @@ public enum HeldReason: Codable, Hashable, Sendable {
     case .openingMismatch(let payload): payload.message
     case .closingMismatch(let payload): payload.message
     case .olderThanVerified(let payload): payload.message
+    case .beforeTrackFrom(let payload): payload.message
     case .unknown(let object): object["message"]?.stringValue
     }
   }
@@ -158,6 +174,7 @@ public enum HeldReason: Codable, Hashable, Sendable {
     case "opening_mismatch": self = .openingMismatch(try OpeningMismatch(from: decoder))
     case "closing_mismatch": self = .closingMismatch(try ClosingMismatch(from: decoder))
     case "older_than_verified": self = .olderThanVerified(try OlderThanVerified(from: decoder))
+    case "before_track_from": self = .beforeTrackFrom(try BeforeTrackFrom(from: decoder))
     case "unknown_account":
       self = .unknownAccount(
         message: try container.decode(String.self, forKey: "message"),
@@ -182,6 +199,9 @@ public enum HeldReason: Codable, Hashable, Sendable {
     case .olderThanVerified(let payload):
       _ = try TaggedCoding.container(encoder, tag: "kind", "older_than_verified")
       try payload.encode(to: encoder)
+    case .beforeTrackFrom(let payload):
+      _ = try TaggedCoding.container(encoder, tag: "kind", "before_track_from")
+      try payload.encode(to: encoder)
     case .unknownAccount(let message, let accountRef):
       var container = try TaggedCoding.container(encoder, tag: "kind", "unknown_account")
       try container.encode(message, forKey: "message")
@@ -203,6 +223,8 @@ public struct ImportSummary: Codable, Hashable, Sendable {
   public var rows: Int
   /// Rows already imported by an overlapping statement.
   public var skippedDuplicates: Int
+  /// Rows dated before the first day nett counts (`profiles.track_from`), left out.
+  public var beforeStart: Int
   /// SMS / manual estimates confirmed.
   public var matchedEstimates: Int
   /// Rows with no estimate (missed SMS, fees, interest, tax).
@@ -218,12 +240,13 @@ public struct ImportSummary: Codable, Hashable, Sendable {
   public var openingAdjusted: Bool
 
   public init(
-    rows: Int, skippedDuplicates: Int = 0, matchedEstimates: Int = 0, created: Int = 0, feesSplit: Int = 0,
+    rows: Int, skippedDuplicates: Int = 0, beforeStart: Int = 0, matchedEstimates: Int = 0, created: Int = 0, feesSplit: Int = 0,
     feeLines: Int = 0, transfersPaired: Int = 0, refundsLinked: Int = 0, fxReplaced: Int = 0,
     flaggedNeverPosted: Int = 0, questionsRaised: Int = 0, openingAdjusted: Bool = false
   ) {
     self.rows = rows
     self.skippedDuplicates = skippedDuplicates
+    self.beforeStart = beforeStart
     self.matchedEstimates = matchedEstimates
     self.created = created
     self.feesSplit = feesSplit
@@ -306,10 +329,13 @@ public struct ImportStatusView: Codable, Hashable, Sendable {
     }
   }
 
+  /// The first day nett counts: statement rows and SMS before it are left out (nil: everything).
+  public var trackFrom: String?
   public var imports: [ImportResult]
   public var accounts: [AccountStatus]
 
-  public init(imports: [ImportResult], accounts: [AccountStatus]) {
+  public init(trackFrom: String? = nil, imports: [ImportResult], accounts: [AccountStatus]) {
+    self.trackFrom = trackFrom
     self.imports = imports
     self.accounts = accounts
   }

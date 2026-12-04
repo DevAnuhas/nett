@@ -118,8 +118,10 @@ struct ScreenModelTests {
   @Test("ImportStatusView: a reconciled import, a duplicate file with a row-balance failure, place status")
   func importStatus() throws {
     let status = try JSONDecoder.nett.decode(ImportStatusView.self, from: ModelFixture.member("importStatus", of: "access"))
+    #expect(status.trackFrom == "2026-11-01")
     #expect(status.imports.map(\.status) == [.reconciled, .duplicateFile])
     #expect(status.imports[0].summary?.matchedEstimates == 48 && status.imports[0].verifiedAsOf == "2026-11-28")
+    #expect(status.imports[0].summary?.beforeStart == 0)
     #expect(status.imports[1].importId == nil && status.imports[1].previousImportId != nil)
     guard case .rowBalance(let failure) = status.imports[1].selfCheck?.failure else { Issue.record("no failure"); return }
     #expect(failure.seq == 12 && failure.difference == lkr(10_000))

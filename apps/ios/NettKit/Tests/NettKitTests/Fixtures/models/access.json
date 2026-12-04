@@ -72,6 +72,7 @@
     }
   ],
   "importStatus": {
+    "trackFrom": "2026-11-01",
     "imports": [
       {
         "importId": "i1000000-0000-4000-8000-000000000001",
@@ -90,6 +91,7 @@
         "summary": {
           "rows": 61,
           "skippedDuplicates": 2,
+          "beforeStart": 0,
           "matchedEstimates": 48,
           "created": 11,
           "feesSplit": 0,

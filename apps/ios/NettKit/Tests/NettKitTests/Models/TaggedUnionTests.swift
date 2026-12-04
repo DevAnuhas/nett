@@ -131,6 +131,15 @@ struct TaggedUnionTests {
     #expect(try ModelFixture.encodesBack(reasons, to: data))
   }
 
+  @Test("HeldReason: a statement that ends before the first day nett counts")
+  func heldBeforeTrackFrom() throws {
+    let json = #"{"kind":"before_track_from","message":"This statement ends before 1 Nov.","trackFrom":"2026-11-01","lastRowDate":"2026-10-31"}"#
+    let reason = try JSONDecoder.nett.decode(HeldReason.self, from: Data(json.utf8))
+    #expect(reason == .beforeTrackFrom(.init(message: "This statement ends before 1 Nov.", trackFrom: "2026-11-01", lastRowDate: "2026-10-31")))
+    #expect(reason.message == "This statement ends before 1 Nov.")
+    #expect(ModelFixture.isEqualJSON(try ModelFixture.encoded(reason), try ModelFixture.json(json)))
+  }
+
   @Test("SelfCheckFailure: closing and an unknown kind")
   func selfCheckFailures() throws {
     let closing = #"{"kind":"closing","expected":{"minor":1,"currency":"LKR"},"printed":{"minor":2,"currency":"LKR"},"difference":{"minor":1,"currency":"LKR"}}"#

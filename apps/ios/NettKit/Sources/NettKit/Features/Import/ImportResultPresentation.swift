@@ -237,6 +237,12 @@ public struct ImportResultPresentation: Equatable, Sendable {
         title: "Held: already verified",
         why: "\(account) is verified to \(date(reason.verifiedAsOf)), and this statement ends on \(date(reason.lastRowDate)). It has nothing new.",
         facts: [], nextStep: "Import a statement that ends after the verified date.", action: "Import a newer statement")
+    case .beforeTrackFrom(let reason)?:
+      return Held(
+        title: "Held: before nett starts counting",
+        why: "nett starts counting from \(date(reason.trackFrom)), and this statement ends on \(date(reason.lastRowDate)). Nothing was imported.",
+        facts: [], nextStep: "Import a statement that covers \(date(reason.trackFrom)) or later.",
+        action: "Import another file")
     case .unknownAccount(_, let accountRef)?:
       return Held(
         title: "Held: account not set up yet",
