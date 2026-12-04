@@ -17,6 +17,7 @@
  */
 import postgres from 'postgres';
 import type { ActorType, TokenScope } from '@nett/core/types.ts';
+import { withinTime } from './deadline.ts';
 import { NettError } from './errors.ts';
 
 export type Sql = postgres.Sql;
@@ -184,6 +185,16 @@ async function beginWithin<T>(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * A single pooled query (not a transaction), given up after `ms` with PoolBusyError. The work gets
+ * a signal that aborts at the deadline: pass it to the query (`.signal()`), so one still waiting for
+ * a connection is withdrawn, never sent, and one already running is cancelled. (Transactions get
+ * the same through withUser's `acquireTimeoutMs`.)
+ */
+export async function withinDeadline<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  return withinTime(work, ms, () => new PoolBusyError(`no database answer within ${ms} ms`));
 }
 
 /** One RLS-scoped transaction as the actor. `readOnly` is decided by the caller. */

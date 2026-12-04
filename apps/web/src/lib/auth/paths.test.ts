@@ -10,11 +10,27 @@ describe('isPublicPath', () => {
     '/shortcuts/nett-v1.shortcut',
     '/institutions/combank.svg',
     '/.well-known/apple-app-site-association',
+    '/terms',
+    '/privacy',
+    '/support',
+    '/account-deleted',
   ])('lets %s through', (path) => {
     expect(isPublicPath(path)).toBe(true);
   });
 
-  it.each(['/', '/timeline', '/import/abc', '/sign-inx', '/devtools', '/authz'])('protects %s', (path) => {
+  it.each([
+    '/',
+    '/timeline',
+    '/import/abc',
+    '/sign-inx',
+    '/devtools',
+    '/authz',
+    '/settings',
+    '/termsx',
+    '/privacy-settings',
+    '/supporting',
+    '/account-deleted-x',
+  ])('protects %s', (path) => {
     expect(isPublicPath(path)).toBe(false);
   });
 });

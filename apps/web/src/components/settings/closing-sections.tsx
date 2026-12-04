@@ -1,4 +1,6 @@
 import type { StartOverLineText } from '@nett/server/workspace.ts';
+import { LegalLinks } from '@/components/legal/legal-links';
+import { DeleteAccountSection } from './delete-account-section';
 import { SignOutSection } from './sign-out-section';
 import { StartOverSection } from './start-over-section';
 
@@ -11,12 +13,14 @@ interface ClosingSectionsProps {
   startOver: readonly StartOverLineText[] | null;
 }
 
-/** The last sections of Settings: Start over, then Sign out. */
+/** The last sections of Settings: Start over, Delete account, Sign out, then help and the legal pages. */
 export function ClosingSections({ email, demo, today, startOver }: ClosingSectionsProps) {
   return (
     <>
       <StartOverSection demo={demo} today={today} deletes={startOver} />
+      <DeleteAccountSection demo={demo} />
       <SignOutSection email={email} />
+      <LegalLinks />
     </>
   );
 }

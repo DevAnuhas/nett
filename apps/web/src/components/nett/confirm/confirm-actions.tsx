@@ -12,7 +12,8 @@ interface ConfirmActionsProps {
   tone: 'default' | 'destructive';
   typedPhrase?: string;
   pending: boolean;
-  onConfirm: () => void;
+  /** Called with what was typed in the phrase field ('' when no phrase is asked for). */
+  onConfirm: (typed: string) => void;
   onCancel: () => void;
 }
 
@@ -40,9 +41,9 @@ export function ConfirmActions({
   const handleSubmit = useCallback(
     (event: SubmitEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (confirmed && !pending) onConfirm();
+      if (confirmed && !pending) onConfirm(typing ? typed : '');
     },
-    [confirmed, onConfirm, pending],
+    [confirmed, onConfirm, pending, typed, typing],
   );
 
   return (

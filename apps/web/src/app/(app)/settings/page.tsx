@@ -6,6 +6,14 @@ import { SettingsContent } from '@/components/settings/settings-content';
 
 export const metadata: Metadata = { title: 'Settings' };
 
+/**
+ * The page's Server Actions run under this limit, Delete account's included (D-107). Its worst case:
+ * a 15 s wait for a connection, then 20 s for Storage, 20 s for Auth, 15 s each for the check and
+ * the purge, and 20 s for the sweep: about 105 s, plus query time. 300 s needs Fluid compute on
+ * Hobby (as the cron route does); without it the build fails, loudly.
+ */
+export const maxDuration = 300;
+
 const FALLBACK = <SectionSkeleton label="Loading settings" rows={4} />;
 
 const JUMPS = [

@@ -14,14 +14,14 @@ function viewport(wide: boolean): void {
   }));
 }
 
-async function started(_day: string): Promise<void> {
+async function started(_typed: string, _day: string): Promise<void> {
   // The server answers at once.
 }
 
 const TODAY = '2026-12-04';
 const FIRST_OF_MONTH = '2026-12-01';
 
-function renderStartOver(onStartOver = vi.fn<(day: string) => Promise<void>>(started)) {
+function renderStartOver(onStartOver = vi.fn<(typed: string, day: string) => Promise<void>>(started)) {
   render(
     <StartOverConfirm disabled={false} today={TODAY} defaultDay={FIRST_OF_MONTH} onStartOver={onStartOver} />,
   );
@@ -69,7 +69,7 @@ async function openRendered(onStartOver: ReturnType<typeof renderStartOver>) {
 }
 
 /** Renders Start over with the day left as it starts, and opens its sheet. */
-async function openSheet(onStartOver = vi.fn<(day: string) => Promise<void>>(started)) {
+async function openSheet(onStartOver = vi.fn<(typed: string, day: string) => Promise<void>>(started)) {
   return openRendered(renderStartOver(onStartOver));
 }
 
@@ -97,7 +97,8 @@ describe('start over (the shared ConfirmSheet)', () => {
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onStartOver.mock.calls).toStrictEqual([[FIRST_OF_MONTH]]);
+    // What was typed goes on, so the server checks it too, with the day picked.
+    expect(onStartOver.mock.calls).toStrictEqual([['Start over ', FIRST_OF_MONTH]]);
   });
 
   it('closes on Cancel without starting over', async () => {
@@ -116,7 +117,7 @@ describe('start over (the shared ConfirmSheet)', () => {
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onStartOver.mock.calls).toStrictEqual([[FIRST_OF_MONTH]]);
+    expect(onStartOver.mock.calls).toStrictEqual([['start over', FIRST_OF_MONTH]]);
   });
 
   it('cannot be opened in the demo, which offers no day either', async () => {
@@ -173,7 +174,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onStartOver.mock.calls).toStrictEqual([['2026-11-20']]);
+    expect(onStartOver.mock.calls).toStrictEqual([['start over', '2026-11-20']]);
   });
 
   it('on a phone, picks the day in the bottom sheet with the same names', async () => {
@@ -185,7 +186,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onStartOver.mock.calls).toStrictEqual([['2026-11-30']]);
+    expect(onStartOver.mock.calls).toStrictEqual([['Start over', '2026-11-30']]);
   });
 
   it('has no native date input', () => {

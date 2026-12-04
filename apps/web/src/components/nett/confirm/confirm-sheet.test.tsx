@@ -24,7 +24,7 @@ async function renderSheet(overrides: Overrides = {}): Promise<void> {
         confirmLabel="Revoke Synthetic Phone"
         tone={overrides.tone ?? 'destructive'}
         typedPhrase={overrides.typedPhrase}
-        onConfirm={overrides.onConfirm ?? vi.fn<() => Promise<void>>(settled)}
+        onConfirm={overrides.onConfirm ?? vi.fn<(typed: string) => Promise<void>>(settled)}
       />,
     );
   });
@@ -50,7 +50,7 @@ describe('<ConfirmSheet>', () => {
   it('runs the action once, stays busy and undismissable until it settles, then closes', async () => {
     stubViewport(true);
     const action = deferred<null>();
-    const onConfirm = vi.fn<() => Promise<void>>(async () => {
+    const onConfirm = vi.fn<(typed: string) => Promise<void>>(async () => {
       await action.promise;
     });
     const onOpenChange = vi.fn<(open: boolean) => void>();
@@ -68,13 +68,14 @@ describe('<ConfirmSheet>', () => {
       action.resolve(null);
       await action.promise;
     });
-    expect(onConfirm.mock.calls).toStrictEqual([[]]);
+    // No phrase asked for, so nothing typed.
+    expect(onConfirm.mock.calls).toStrictEqual([['']]);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('closes on Cancel without running anything', async () => {
     stubViewport(true);
-    const onConfirm = vi.fn<() => Promise<void>>(settled);
+    const onConfirm = vi.fn<(typed: string) => Promise<void>>(settled);
     const onOpenChange = vi.fn<(open: boolean) => void>();
     await renderSheet({ onConfirm, onOpenChange });
     await act(async () => {
@@ -96,7 +97,7 @@ describe('<ConfirmSheet>', () => {
 
   it('with a typed phrase: focuses the field, and the action works only once the phrase matches', async () => {
     stubViewport(true);
-    const onConfirm = vi.fn<() => Promise<void>>(settled);
+    const onConfirm = vi.fn<(typed: string) => Promise<void>>(settled);
     await renderSheet({ onConfirm, typedPhrase: 'start over' });
     const field = screen.getByRole('textbox', { name: 'Type start over to confirm' });
     await vi.waitFor(() => {
@@ -109,7 +110,8 @@ describe('<ConfirmSheet>', () => {
     await act(async () => {
       fireEvent.submit(field);
     });
-    expect(onConfirm.mock.calls).toStrictEqual([[]]);
+    // What the person typed, as typed: the server checks it again, by the same rule.
+    expect(onConfirm.mock.calls).toStrictEqual([['Start over ']]);
   });
 
   it('on a phone, is a bottom sheet with the same [alertdialog] role, with focus inside', async () => {

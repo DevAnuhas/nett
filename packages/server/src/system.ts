@@ -1,7 +1,7 @@
 /**
  * Owner: platform builder. The ONLY module that uses the raw connection (postgres role).
- * Token resolution (before the owner is known) and job enumeration. Nothing here reads user data
- * beyond ids.
+ * Token resolution (before the owner is known), job enumeration, and what deleting an account asks
+ * of Supabase Auth's own tables. Nothing here reads user data beyond ids.
  */
 import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
@@ -145,4 +145,49 @@ export async function sessionIsActive(
   const rows = await sql<{ active: boolean }[]>`
     select nett.session_is_active(${sessionId}) as active`.signal(opts.signal);
   return rows[0]?.active === true;
+}
+
+/**
+ * Whether the auth user still exists (nett.auth_user_exists). Deleting an account asks this after
+ * Auth's delete instead of trusting Auth's answer, which can be lost on the way back (D-107). Throws
+ * when the database cannot answer: the caller reads that as unknown, never as gone or still here.
+ * `signal` withdraws the query, as for sessionIsActive.
+ */
+export async function authUserExists(
+  sql: Sql | TxSql,
+  userId: string,
+  opts: { signal?: AbortSignal } = {},
+): Promise<boolean> {
+  if (!isUuid(userId)) throw new RangeError('authUserExists: invalid user id');
+  const rows = await sql<{ present: boolean }[]>`
+    select nett.auth_user_exists(${userId}) as present`.signal(opts.signal);
+  const present = rows[0]?.present;
+  if (typeof present !== 'boolean') throw new TypeError('authUserExists: no answer');
+  return present;
+}
+
+/**
+ * The id GoTrue names as the actor of every Admin API event (the secret key's service actor). No
+ * auth user has it, so it must never be purged: that would erase every account's Admin API trail.
+ */
+const AUTH_SERVICE_ACTOR = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * Removes Supabase Auth's audit log entries (auth.audit_log_entries) that name a deleted user: their
+ * id, email and IP address, which nothing cascades (nett.purge_auth_audit). Refused while the user
+ * still exists, and for Auth's service actor (the nil id), here and in the function itself. Returns
+ * how many entries went. `signal` withdraws the query.
+ */
+export async function purgeAuthAuditLog(
+  sql: Sql | TxSql,
+  userId: string,
+  opts: { signal?: AbortSignal } = {},
+): Promise<number> {
+  if (!isUuid(userId)) throw new RangeError('purgeAuthAuditLog: invalid user id');
+  if (userId.toLowerCase() === AUTH_SERVICE_ACTOR) {
+    throw new RangeError('purgeAuthAuditLog: the nil id is Auth’s service actor, not a user');
+  }
+  const rows = await sql<{ removed: number }[]>`
+    select nett.purge_auth_audit(${userId}) as removed`.signal(opts.signal);
+  return rows[0]?.removed ?? 0;
 }
