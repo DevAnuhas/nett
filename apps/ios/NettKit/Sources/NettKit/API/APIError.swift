@@ -24,7 +24,8 @@ public enum APIError: Error, Equatable, Sendable {
   /// The response did not decode: a bug, or a server newer than this app.
   case decoding(String)
 
-  /// Maps the server's error `code` (§4.1). Unknown codes, `internal` and `method_not_allowed` (a
+  /// Maps the server's error `code` (§4.1). Unknown codes, `internal`, `unavailable` (an Auth outage,
+  /// 503 with Retry-After: retryable, never a sign-out) and `method_not_allowed` (a
   /// client bug) become `.server`.
   public init(serverCode code: String, message: String, retryAfter: Int? = nil) {
     switch code {

@@ -161,7 +161,7 @@ enum ContractCases {
       try await api.addTransaction(try f.body(AddTransactionInput.self))
     },
     "error-429-rate-limited": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
-    "error-500-internal": ContractCase { api, f in try await api.home(queueLimit: try f.queryInt("queueLimit")) },
+    "error-503-unavailable": ContractCase { api, f in try await api.home(queueLimit: try f.queryInt("queueLimit")) },
   ]
 
   /// Every case name, sorted (the parameterised tests run over these).

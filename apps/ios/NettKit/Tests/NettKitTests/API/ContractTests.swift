@@ -100,7 +100,7 @@ struct ContractTests {
     let statuses = [
       "invalid_input": 400, "unauthorized": 401, "permission_denied": 403, "not_found": 404,
       "method_not_allowed": 405, "conflict": 409, "payload_too_large": 413, "unsupported": 422,
-      "rate_limited": 429, "internal": 500,
+      "rate_limited": 429, "internal": 500, "unavailable": 503,
     ]
     #expect(statuses[envelope.code] == fixture.response.status)
     #expect(!envelope.message.isEmpty)
