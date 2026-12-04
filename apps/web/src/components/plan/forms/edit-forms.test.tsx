@@ -69,6 +69,12 @@ const INTERNET: PlanView['sharedBills'][number] = {
   hitCount: 3,
 };
 
+/** A bill an agent set up with a share the form's 0-99 cannot show (the server allows 1000). */
+const HEAVY: PlanView['sharedBills'][number] = {
+  ...INTERNET,
+  shares: [{ personId: PEOPLE[0]!.id, weight: 150 }],
+};
+
 function inputValue(element: HTMLElement): string {
   return element instanceof HTMLInputElement ? element.value : '';
 }
@@ -152,5 +158,11 @@ describe('plan forms that add and edit', () => {
     );
     expect(weights).toStrictEqual(['2', '1', '0']);
     expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', false);
+  });
+
+  it('says why a share an agent set over 99 keeps Save from working', () => {
+    render(<SharedBillForm categories={CATEGORIES} people={PEOPLE} bill={HEAVY} />);
+    expect(screen.getByRole('alert').textContent).toBe('Shares are whole numbers from 0 to 99.');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', true);
   });
 });

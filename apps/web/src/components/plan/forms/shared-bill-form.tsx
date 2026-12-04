@@ -4,7 +4,7 @@ import type { PlanView } from '@nett/server/contracts.ts';
 import { PlaceSelect } from '@/components/people/place-select';
 import { Button } from '@/components/ui/button';
 import type { PlaceOption } from '@/lib/data/types';
-import { addOrSaveLabel, sharedBillFields, sharedBillInput } from '@/lib/plan/edit';
+import { addOrSaveLabel, sharedBillFields, sharedBillInput, sharesProblem } from '@/lib/plan/edit';
 import { useSetPlan } from '@/lib/plan/use-set-plan';
 import { PatternField } from './pattern-field';
 import { PlanNameField } from './plan-name-field';
@@ -65,7 +65,12 @@ export function SharedBillForm({ categories, people, bill = null }: SharedBillFo
         value={fields.categoryId}
         onChange={handleCategory}
       />
-      <ShareWeights people={people} weights={fields.weights} onWeight={handleWeight} />
+      <ShareWeights
+        people={people}
+        weights={fields.weights}
+        onWeight={handleWeight}
+        problem={sharesProblem(fields, people)}
+      />
       <Button type="submit" size="lg" disabled={pending || input === null} aria-busy={pending}>
         {addOrSaveLabel('shared bill', fields.name, bill !== null)}
       </Button>

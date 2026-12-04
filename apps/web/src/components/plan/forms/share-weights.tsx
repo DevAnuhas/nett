@@ -9,10 +9,12 @@ interface ShareWeightsProps {
   people: PlaceOption[];
   weights: Record<string, number>;
   onWeight: (id: string, weight: number) => void;
+  /** Why the shares cannot be saved ("Shares are whole numbers from 0 to 99."), or null. */
+  problem?: string | null;
 }
 
 /** Whole-number weights: 1 each splits evenly; 2 for someone takes twice the share; 0 leaves them out. */
-export function ShareWeights({ people, weights, onWeight }: ShareWeightsProps) {
+export function ShareWeights({ people, weights, onWeight, problem = null }: ShareWeightsProps) {
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       const { id } = event.currentTarget.dataset;
@@ -48,6 +50,11 @@ export function ShareWeights({ people, weights, onWeight }: ShareWeightsProps) {
         </div>
       ))}
       <p className="text-sm text-subtle">1 each splits evenly. 0 leaves someone out.</p>
+      {problem === null ? null : (
+        <p role="alert" className="text-sm font-medium text-attention">
+          {problem}
+        </p>
+      )}
     </fieldset>
   );
 }

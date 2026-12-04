@@ -3,6 +3,7 @@ import type { GoalView, PlanView } from '@nett/server/contracts.ts';
 import {
   EXPECTED_DAY_OPTIONS,
   ME,
+  SHARES_PROBLEM,
   addOrSaveLabel,
   addedOrSaved,
   depositBps,
@@ -18,8 +19,10 @@ import {
   projectInput,
   projectStatus,
   projectStatusSuffix,
+  editedShares,
   sharedBillFields,
   sharedBillInput,
+  sharesProblem,
 } from './edit';
 import { formatMilli, incomeLine, ordinal } from './format';
 
@@ -492,5 +495,44 @@ describe('shared bills', () => {
     ]) {
       expect(sharedBillInput(bad, PEOPLE, INTERNET)).toBeNull();
     }
+  });
+
+  it('keeps the bill’s order: shares it had, then people the form adds', () => {
+    const reversed = { ...INTERNET, shares: INTERNET.shares.toReversed() };
+    const fields = {
+      ...sharedBillFields(reversed, PEOPLE),
+      weights: { [ME]: 1, [AMA.id]: 2, [KAMAL.id]: 3, [NIMAL.id]: 1 },
+    };
+    expect(editedShares(fields, PEOPLE, reversed)).toStrictEqual([
+      { personId: KAMAL.id, weight: 3 },
+      { personId: AMA.id, weight: 2 },
+      { personId: NIMAL.id, weight: 1 },
+    ]);
+  });
+
+  it('keeps an unlisted person’s share as it is, whatever its weight, and lets the listed ones change', () => {
+    const heavy = { ...INTERNET, shares: [...INTERNET.shares, { personId: NIMAL.id, weight: 150 }] };
+    const listed = [AMA, KAMAL];
+    const fields = { ...sharedBillFields(heavy, listed), weights: { [ME]: 1, [AMA.id]: 0, [KAMAL.id]: 2 } };
+    expect(sharesProblem(fields, listed)).toBeNull();
+    expect(sharedBillInput(fields, listed, heavy)).toMatchObject({
+      template: {
+        shares: [
+          { personId: KAMAL.id, weight: 2 },
+          { personId: NIMAL.id, weight: 150 },
+        ],
+      },
+    });
+  });
+
+  it('says why a share over 99 cannot be saved, in the app’s words', () => {
+    const big = { ...INTERNET, shares: [{ personId: AMA.id, weight: 150 }] };
+    const fields = sharedBillFields(big, PEOPLE);
+    expect([sharesProblem(fields, PEOPLE), SHARES_PROBLEM]).toStrictEqual([
+      'Shares are whole numbers from 0 to 99.',
+      'Shares are whole numbers from 0 to 99.',
+    ]);
+    expect(sharedBillInput(fields, PEOPLE, big)).toBeNull();
+    expect(sharesProblem({ ...fields, weights: { ...fields.weights, [AMA.id]: 99 } }, PEOPLE)).toBeNull();
   });
 });

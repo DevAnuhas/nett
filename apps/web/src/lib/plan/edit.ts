@@ -275,6 +275,39 @@ function weightOk(weight: number): boolean {
   return Number.isInteger(weight) && weight >= 0 && weight <= MAX_WEIGHT;
 }
 
+/** The app's words when a share the form edits is not a whole number from 0 to 99. */
+export const SHARES_PROBLEM = `Shares are whole numbers from 0 to ${MAX_WEIGHT}.`;
+
+/** SHARES_PROBLEM when a weight the form shows is out of range (an agent may set up to 1000). */
+export function sharesProblem(fields: SharedBillFields, people: readonly { id: string }[]): string | null {
+  const shown = [fields.weights[ME] ?? 1, ...people.map((p) => fields.weights[p.id] ?? 0)];
+  return shown.every((w) => weightOk(w)) ? null : SHARES_PROBLEM;
+}
+
+/**
+ * The bill's shares after the edit, in the bill's own order: a listed person's weight from the form
+ * (0 leaves them out), anyone the form does not list unchanged (archived since: the picker leaves
+ * them out, but the engine still splits to them, so an edit must not drop them), then the people
+ * the form adds.
+ */
+export function editedShares(
+  fields: SharedBillFields,
+  people: readonly { id: string }[],
+  bill: SharedBill | null,
+): { personId: string; weight: number }[] {
+  const listed = new Set(people.map((p) => p.id));
+  const existing = bill?.shares ?? [];
+  const inBill = new Set(existing.map((s) => s.personId));
+  const kept = existing.map((s) => ({
+    personId: s.personId,
+    weight: listed.has(s.personId) ? (fields.weights[s.personId] ?? 0) : s.weight,
+  }));
+  const added = people
+    .filter((p) => !inBill.has(p.id))
+    .map((p) => ({ personId: p.id, weight: fields.weights[p.id] ?? 0 }));
+  return [...kept, ...added].filter((s) => s.weight > 0);
+}
+
 export function sharedBillInput(
   fields: SharedBillFields,
   people: readonly { id: string }[],
@@ -282,16 +315,13 @@ export function sharedBillInput(
 ): SetPlanInput | null {
   const pattern = normalizePattern(fields.pattern);
   const myWeight = fields.weights[ME] ?? 1;
-  const shares = people
-    .map((p) => ({ personId: p.id, weight: fields.weights[p.id] ?? 0 }))
-    .filter((s) => s.weight > 0);
+  const shares = editedShares(fields, people, bill);
   const ready =
     nameOk(fields.name) &&
     pattern.length >= 2 &&
     pattern.length <= 120 &&
     fields.categoryId !== null &&
-    weightOk(myWeight) &&
-    shares.every((s) => weightOk(s.weight)) &&
+    sharesProblem(fields, people) === null &&
     shares.length > 0;
   if (!ready || fields.categoryId === null) return null;
   return {
