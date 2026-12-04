@@ -303,7 +303,7 @@ struct MockState: Sendable {
     let nextAudit = (auditLog.map(\.id).max() ?? 0) + 1
     auditLog.insert(
       AuditEntryView(
-        id: nextAudit, at: now, actorType: .web, actorLabel: "nett for iPhone", action: "app.\(action)", targetType: target,
+        id: nextAudit, at: now, actorType: .web, actorLabel: "Nett for iPhone", action: "app.\(action)", targetType: target,
         targetId: id, outcome: .ok),
       at: 0)
   }

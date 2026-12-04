@@ -33,7 +33,7 @@ public enum TransactionText {
     "cancel_ambiguous": "A cancellation matched more than one purchase",
     "amount_mismatch": "The statement amount differs from the SMS",
     "possible_duplicate": "May be a duplicate",
-    "unrouted": "The SMS named an account nett does not know",
+    "unrouted": "The SMS named an account Nett does not know",
   ]
 
   /// The state in plain words: "Estimated from an SMS", "Confirmed by a statement", "Void: …".
@@ -51,7 +51,7 @@ public enum TransactionText {
       let cleared = lines.contains { $0.clearState == .cleared }
       return StateLine(tone: .verified, text: cleared ? "Confirmed by a statement" : "Confirmed")
     case .unknown:
-      return StateLine(tone: .neutral, text: "Updated by a newer nett")
+      return StateLine(tone: .neutral, text: "Updated by a newer Nett")
     }
   }
 
@@ -78,7 +78,7 @@ public enum TransactionText {
     case .confirmed: "Confirmed"
     case .needsReview: "Needs a look"
     case .void: "Void"
-    case .unknown: "Updated by a newer nett"
+    case .unknown: "Updated by a newer Nett"
     }
   }
 

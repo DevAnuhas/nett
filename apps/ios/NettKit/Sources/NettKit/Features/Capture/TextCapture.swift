@@ -90,10 +90,10 @@ public final class TextCaptureModel {
     self.now = now
   }
 
-  public static let intro = "This iPhone sends each bank alert to nett the moment it arrives. Its token can only send texts: it can never read your ledger."
+  public static let intro = "This iPhone sends each bank alert to Nett the moment it arrives. Its token can only send texts: it can never read your ledger."
   public static let stopTitle = "Stop saving texts?"
   public static let stopMessage =
-    "This iPhone stops sending bank texts to nett at once. Texts already saved stay. You can start again here."
+    "This iPhone stops sending bank texts to Nett at once. Texts already saved stay. You can start again here."
 
   public var isConnected: Bool {
     if case .connected = status { return true }
@@ -113,7 +113,7 @@ public final class TextCaptureModel {
     do {
       stored = try deviceStore.load()
     } catch {
-      status = .failed("nett could not read this iPhone's connection. Unlock the iPhone and try again.")
+      status = .failed("Nett could not read this iPhone's connection. Unlock the iPhone and try again.")
       return
     }
     guard let stored, stored.userId == userId else {

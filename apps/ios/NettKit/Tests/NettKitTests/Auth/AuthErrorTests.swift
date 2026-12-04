@@ -95,12 +95,12 @@ struct AuthErrorTests {
   func wording() {
     #expect(
       AuthError.hourlyEmailLimit.message
-        == "nett can only send a few sign-in emails an hour right now. Try again within the hour, or use a passkey.")
+        == "Nett can only send a few sign-in emails an hour right now. Try again within the hour, or use a passkey.")
     #expect(AuthError.tooManyRequests(retryAfter: 10).message == "Too many tries from here just now. Try again in 10 seconds.")
     #expect(AuthError.tooManyRequestsMessage(seconds: 0) == "You can try again now.")
     #expect(AuthError.linkExpired.message == "That sign-in link has expired or was already used. Ask for a new link.")
     #expect(AuthError.linkFromAnotherDevice.message == "Open the link on the iPhone that asked for it.")
-    #expect(AuthError.noPasskey.message == "No passkey worked for nett. Sign in with an email link, then add a passkey.")
+    #expect(AuthError.noPasskey.message == "No passkey worked for Nett. Sign in with an email link, then add a passkey.")
     #expect(AuthError.passkeyChallengeExpired.message == "That took too long. Try the passkey again.")
     #expect(AuthError.offline.message == "No connection. Check you're online and try again.")
     #expect(AuthError.invalidEmail.message == "Enter an email address, like you@example.com.")

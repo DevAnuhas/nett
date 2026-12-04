@@ -438,7 +438,7 @@ extension MockState {
         difference: Money(minor: -30_000, currency: currency), selfCheck: SelfCheckResult(ok: true, rowsChecked: 24),
         heldReason: .closingMismatch(
           .init(
-            message: "The statement closes Rs 300.00 lower than nett's records.", statementClosing: Money(minor: 9_985_000, currency: currency),
+            message: "The statement closes Rs 300.00 lower than Nett's records.", statementClosing: Money(minor: 9_985_000, currency: currency),
             ledgerClosing: Money(minor: 10_015_000, currency: currency), difference: Money(minor: -30_000, currency: currency),
             suspects: [])),
         createdAt: now)
@@ -493,7 +493,7 @@ extension MockState {
       return AttachReceiptResult(originalId: originalId, transactionId: transactionId, created: false, joined: false)
     }
     guard let total = upload.extracted?.total, total.minor > 0 else {
-      throw .invalidInput("Type the receipt's total so nett can file it.")
+      throw .invalidInput("Type the receipt's total so Nett can file it.")
     }
     let date = upload.extracted?.date ?? today.description
     // A card line with the same amount within a day is the same purchase: join it.

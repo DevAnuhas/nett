@@ -21,7 +21,7 @@ public enum SaveTextResult: Sendable, Equatable {
     switch self {
     case .oneTimeCode: "One-time code, nothing sent"
     case .notBankAlert: "Not a bank alert, nothing sent"
-    case .notConnected: "Text capture is off on this iPhone. Open nett to turn it on."
+    case .notConnected: "Text capture is off on this iPhone. Open Nett to turn it on."
     case .sent(let outcome): outcome.message
     }
   }

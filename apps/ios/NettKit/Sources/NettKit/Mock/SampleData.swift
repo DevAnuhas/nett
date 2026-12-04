@@ -274,12 +274,12 @@ public enum SampleData {
 
   static let startingAudit: [AuditEntryView] = {
     let rows: [(Int, Int, ActorType, String?, String, String?, AuditOutcome)] = [
-      (1_000, 32, .web, "nett for iPhone", "app.create_device", "device", .ok),
+      (1_000, 32, .web, "Nett for iPhone", "app.create_device", "device", .ok),
       (1_001, 28, .oauth, "Sample Assistant", "mcp.get_balances", nil, .ok),
       (1_002, 14, .device, "iPhone 14 Pro", "ingest.sms", "original", .ok),
-      (1_003, 9, .web, "nett on the web", "web.record_cash_count", "cash_count", .ok),
+      (1_003, 9, .web, "Nett on the web", "web.record_cash_count", "cash_count", .ok),
       (1_004, 2, .agentToken, "Laptop agent", "mcp.add_transaction", nil, .denied),
-      (1_005, 1, .web, "nett on the web", "web.import_statement", "statement_import", .ok),
+      (1_005, 1, .web, "Nett on the web", "web.import_statement", "statement_import", .ok),
       (1_006, 1, .system, nil, "system.never_posted_sweep", nil, .ok),
     ]
     // Newest first, as the API lists them.
@@ -325,7 +325,7 @@ public enum SampleData {
       selfCheck: SelfCheckResult(ok: true, rowsChecked: 42),
       heldReason: .closingMismatch(
         .init(
-          message: "The statement closes at Rs 99,850.00 but nett has Rs 100,150.00: Rs 300.00 doesn't add up.",
+          message: "The statement closes at Rs 99,850.00 but Nett has Rs 100,150.00: Rs 300.00 doesn't add up.",
           statementClosing: lkr(9_985_000), ledgerClosing: lkr(10_015_000), difference: lkr(-30_000),
           suspects: [])),
       createdAt: instant(daysAgo: 1, hour: 15, minute: 45)),

@@ -132,9 +132,9 @@ public struct PendingRoute: Codable, Sendable, Equatable {
 /// The widget's words (proposed wording; the web has no widget). Pure.
 public enum WidgetText {
   public static let title = "Safe to spend"
-  public static let signedOut = "Open nett and sign in to see what’s safe to spend."
-  public static let noBasis = "Add an account in nett to see what’s safe to spend."
-  public static let staleHint = "Open nett to update"
+  public static let signedOut = "Open Nett and sign in to see what’s safe to spend."
+  public static let noBasis = "Add an account in Nett to see what’s safe to spend."
+  public static let staleHint = "Open Nett to update"
 
   /// "22 days left", "Last day", "No payday yet" (the cycle line under the figure).
   public static func cycleLine(_ snapshot: WidgetSnapshot) -> String {
@@ -161,7 +161,7 @@ public enum WidgetText {
   /// units rounded down, never up (it must never overstate what is safe); once stale the line asks
   /// to open nett instead of repeating an old "safe today".
   public static func inlineLine(_ snapshot: WidgetSnapshot, isStale: Bool) -> (text: String, spoken: String) {
-    if isStale { return ("nett: open to update", "nett: open to update") }
+    if isStale { return ("Nett: open to update", "Nett: open to update") }
     let floored = flooredToWholeMajor(snapshot.safeToday)
     return ("\(MoneyFormatter.formatWhole(floored)) safe today", "\(floored.spokenDescription) safe to spend today")
   }

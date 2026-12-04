@@ -158,7 +158,7 @@ public final class AccountDetailModel {
 
   public var archiveMessage: String {
     "It leaves Accounts and Home and stops counting toward Safe to spend. Its history stays in the "
-      + "Timeline. You can't bring it back from the app. nett only archives an account with nothing left in it."
+      + "Timeline. You can't bring it back from the app. Nett only archives an account with nothing left in it."
   }
 
   public var archiveButton: String { "Archive \(account?.name ?? "account")" }

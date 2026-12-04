@@ -25,7 +25,7 @@ struct CashCountTests {
   func summaries() {
     #expect(
       CashCountWording.summary(result(expected: 325_000, counted: 325_000))
-        == .init(tone: .match, title: "Matches to the cent", detail: "Your wallet and nett agree.", gap: lkr(0)))
+        == .init(tone: .match, title: "Matches to the cent", detail: "Your wallet and Nett agree.", gap: lkr(0)))
     let short = CashCountWording.summary(result(expected: 325_000, counted: 300_000))
     #expect(short.tone == .short && short.title == "Rs 250.00 went untracked" && short.gap == lkr(25_000))
     #expect(short.detail == "Filed as Cash, untracked, so the balance matches your wallet. Count again any time.")

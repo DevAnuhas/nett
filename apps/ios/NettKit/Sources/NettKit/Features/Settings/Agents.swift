@@ -74,9 +74,9 @@ public final class AgentsModel {
     mcpURL = supabaseURL.appending(path: "functions/v1/mcp")
   }
 
-  public static let intro = "nett has no AI of its own. Your agent does the judgement through this MCP server."
+  public static let intro = "Nett has no AI of its own. Your agent does the judgement through this MCP server."
   public static let maxName = 60
-  public static let shownOnce = "Shown once: nett keeps only a fingerprint of it."
+  public static let shownOnce = "Shown once: Nett keeps only a fingerprint of it."
   public static let copyWarning = "Copy it now. Anyone with this token can use your ledger as your agent."
   /// A copied token leaves the clipboard after this long (the security review: 2 minutes).
   public static let secretClipboardSeconds: TimeInterval = 120
@@ -198,6 +198,6 @@ public final class AgentsModel {
     public static let tokenTitle = "Revoke this token?"
     public static let tokenMessage = "Any agent using it loses access at once. This cannot be undone."
     public static let grantTitle = "Disconnect this app?"
-    public static let grantMessage = "It loses access to nett at once. It can ask again, and you choose again."
+    public static let grantMessage = "It loses access to Nett at once. It can ask again, and you choose again."
   }
 }

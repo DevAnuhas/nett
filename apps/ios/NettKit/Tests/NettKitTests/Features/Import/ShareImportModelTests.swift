@@ -26,7 +26,7 @@ struct ShareImportModelTests {
     let model = model(api, signedIn: false)
     await model.start { Issue.record("read the file while signed out"); return .failure(.empty) }
     #expect(model.phase == .signedOut)
-    #expect(ShareImportModel.signedOutTitle == "Open nett and sign in first")
+    #expect(ShareImportModel.signedOutTitle == "Open Nett and sign in first")
     #expect(await api.calls.isEmpty)
   }
 

@@ -48,7 +48,7 @@ public enum HeroText {
     guard let cycle = safe.cycle else {
       return Subline(
         facts: "\(MoneyFormatter.formatWhole(atLeastZero(safe.spendableBalance))) to spend · no payday yet",
-        detail: "Shared over 30 days until nett sees a payday.")
+        detail: "Shared over 30 days until Nett sees a payday.")
     }
     let late = isLate(cycle, today: today)
     return Subline(
@@ -74,7 +74,7 @@ public enum HeroText {
   }
 
   /// Shown instead of the figure when there is no basis (the web's wording).
-  public static let noBasis = "Add an account and your first statement, and nett works out what’s safe to spend."
+  public static let noBasis = "Add an account and your first statement, and Nett works out what’s safe to spend."
 
   private static func atLeastZero(_ money: Money) -> Money {
     money.minor < 0 ? .zero(money.currency) : money

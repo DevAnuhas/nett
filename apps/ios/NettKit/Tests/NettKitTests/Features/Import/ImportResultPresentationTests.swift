@@ -56,14 +56,14 @@ struct ImportResultPresentationTests {
         refundsLinked: 1, fxReplaced: 1, flaggedNeverPosted: 1, questionsRaised: 1))
     #expect(one.map(\.text) == [
       "1 row checked against the running balance", "1 SMS estimate confirmed",
-      "1 transaction added that no SMS had shown", "1 row was already in nett from an earlier statement",
+      "1 transaction added that no SMS had shown", "1 row was already in Nett from an earlier statement",
       "1 bank fee recorded", "1 ATM fee separated from the cash", "1 transfer between your accounts paired",
       "1 refund linked to the purchase", "1 foreign purchase set to the rupee amount charged",
       "1 estimate never reached the statement", "1 question for you",
     ])
     let many = ImportResultPresentation.summaryLines(ImportSummary(rows: 2, skippedDuplicates: 3, feesSplit: 2, flaggedNeverPosted: 4))
     #expect(many.map(\.text) == [
-      "2 rows checked against the running balance", "3 rows were already in nett from an earlier statement",
+      "2 rows checked against the running balance", "3 rows were already in Nett from an earlier statement",
       "2 ATM fees separated from the cash", "4 estimates never reached the statement",
     ])
     #expect(ImportResultPresentation.summaryLines(ImportSummary(rows: 0)).isEmpty)
@@ -129,7 +129,7 @@ struct ImportResultPresentationTests {
     #expect(words.title == "Held: Rs 1,000.00 doesn’t add up")
     #expect(words.why == "This statement does not start where the verified history of ComBank debit ends. Usually a statement in between is missing.")
     #expect(moneyFacts(words.facts) == [
-      "This statement opens at: Rs 9,000.00", "Verified by nett on 31 Oct: Rs 10,000.00", "Difference: −Rs 1,000.00 !",
+      "This statement opens at: Rs 9,000.00", "Verified by Nett on 31 Oct: Rs 10,000.00", "Difference: −Rs 1,000.00 !",
     ])
     #expect(words.nextStep == "Import the statement that covers the days after 31 Oct first, then this one again.")
     #expect(words.retryLabel == "Import the missing statement")
@@ -142,10 +142,10 @@ struct ImportResultPresentationTests {
     let words = ImportResultPresentation(result(.held, held: reason), today: today)
     #expect(words.title == "Held: Rs 3.00 doesn’t add up")
     #expect(moneyFacts(words.facts) == [
-      "The statement closes at: Rs 1.00", "nett would close at: Rs 4.00", "Difference: −Rs 3.00 !",
+      "The statement closes at: Rs 1.00", "Nett would close at: Rs 4.00", "Difference: −Rs 3.00 !",
       "Rows to look at: row 3", ": row 9", ": row 11",
     ])
-    #expect(words.why?.hasSuffix("This is nett’s fault, not yours, and it has been recorded.") == true)
+    #expect(words.why?.hasSuffix("This is Nett’s fault, not yours, and it has been recorded.") == true)
     #expect(words.retryLabel == "Import another file")
   }
 
@@ -154,8 +154,8 @@ struct ImportResultPresentationTests {
     let before = ImportResultPresentation(
       result(.held, held: .beforeTrackFrom(.init(message: "m", trackFrom: "2026-11-01", lastRowDate: "2026-10-31"))),
       today: today)
-    #expect(before.title == "Held: before nett starts counting")
-    #expect(before.why == "nett starts counting from 1 Nov, and this statement ends on 31 Oct. Nothing was imported.")
+    #expect(before.title == "Held: before Nett starts counting")
+    #expect(before.why == "Nett starts counting from 1 Nov, and this statement ends on 31 Oct. Nothing was imported.")
     #expect(before.nextStep == "Import a statement that covers 1 Nov or later.")
     #expect(before.facts.isEmpty && before.retryLabel == "Import another file")
   }
@@ -171,7 +171,7 @@ struct ImportResultPresentationTests {
     let unknown = ImportResultPresentation(
       result(.held, held: .unknownAccount(message: "m", accountRef: "••4417"), account: nil), today: today)
     #expect(unknown.title == "Held: account not set up yet")
-    #expect(unknown.why == "This statement is for account ••4417, which nett does not know yet.")
+    #expect(unknown.why == "This statement is for account ••4417, which Nett does not know yet.")
     #expect(unknown.context == "Unknown account, 1–30 Nov")
     #expect(unknown.nextStep == "Add it as an account, then import this file again.")
 
@@ -195,7 +195,7 @@ struct ImportResultPresentationTests {
   func failed() {
     let words = ImportResultPresentation(result(.failed, held: .unsupported(message: "m"), account: nil), today: today)
     #expect(words.tone == .failed && !words.isSuccess)
-    #expect(words.title == "nett couldn’t read this file")
+    #expect(words.title == "Nett couldn’t read this file")
     #expect(words.lead == "It was kept, but no bank format matched it, so nothing in your ledger changed.")
     #expect(words.readableFormats == ["ComBank: the CSV statement from Internet Banking", "Sampath: the XLSX statement from Vishwa"])
     #expect(words.retryLabel == "Try another file")
@@ -205,7 +205,7 @@ struct ImportResultPresentationTests {
   func unknownStatus() {
     let words = ImportResultPresentation(result(.unknown("partial")), today: today)
     #expect(words.tone == .held && !words.isSuccess)
-    #expect(words.title == "Imported by a newer nett")
+    #expect(words.title == "Imported by a newer Nett")
   }
 
   @Test("statuses have the web's labels")

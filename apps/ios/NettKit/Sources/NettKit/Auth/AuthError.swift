@@ -54,7 +54,7 @@ public enum AuthError: Error, Equatable, Sendable {
     case .invalidEmail: "Enter an email address, like you@example.com."
     case .emailResendWait(let seconds): Self.resendWaitMessage(seconds: seconds)
     case .hourlyEmailLimit:
-      "nett can only send a few sign-in emails an hour right now. Try again within the hour, or use a passkey."
+      "Nett can only send a few sign-in emails an hour right now. Try again within the hour, or use a passkey."
     case .tooManyRequests(let seconds): Self.tooManyRequestsMessage(seconds: seconds)
     case .emailNotAllowed: "This email cannot sign in here."
     case .emailNotSent: "The email could not be sent. Try again in a moment."
@@ -62,9 +62,9 @@ public enum AuthError: Error, Equatable, Sendable {
     case .linkFromAnotherDevice: "Open the link on the iPhone that asked for it."
     case .alreadySignedIn: "You're already signed in. To use another account, sign out first."
     case .passkeyCancelled, .cancelled: nil
-    case .noPasskey: "No passkey worked for nett. Sign in with an email link, then add a passkey."
+    case .noPasskey: "No passkey worked for Nett. Sign in with an email link, then add a passkey."
     case .passkeyChallengeExpired: "That took too long. Try the passkey again."
-    case .passkeyAlreadyAdded: "This iPhone already has a passkey for nett."
+    case .passkeyAlreadyAdded: "This iPhone already has a passkey for Nett."
     case .passkeyUnavailable:
       "This iPhone cannot make a passkey yet. Turn on a passcode and iCloud Keychain in Settings."
     case .passkeyNotAdded: "The passkey was not added. Try again."
@@ -72,7 +72,7 @@ public enum AuthError: Error, Equatable, Sendable {
     case .sessionExpired: "You were signed out. Sign in again."
     case .unauthorized: "Sign in again to do that."
     case .signedOut: "Sign in first."
-    case .storageFailed: "nett could not keep you signed in on this iPhone. Try again."
+    case .storageFailed: "Nett could not keep you signed in on this iPhone. Try again."
     case .offline: "No connection. Check you're online and try again."
     case .server, .invalidResponse: "Sign-in did not work. Try again."
     }

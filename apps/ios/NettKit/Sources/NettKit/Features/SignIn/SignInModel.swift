@@ -65,9 +65,9 @@ public final class SignInModel {
   public var sentBody: String {
     switch mode {
     case .pkce:
-      "Open the sign-in link from nett on this iPhone within \(Self.linkMinutes) minutes; it works once. It opens in Safari first: tap Open when Safari asks to open nett."
+      "Open the sign-in link from Nett on this iPhone within \(Self.linkMinutes) minutes; it works once. It opens in Safari first: tap Open when Safari asks to open Nett."
     case .tokenHash:
-      "Open the sign-in link from nett on this iPhone within \(Self.linkMinutes) minutes; it works once and opens nett."
+      "Open the sign-in link from Nett on this iPhone within \(Self.linkMinutes) minutes; it works once and opens Nett."
     }
   }
 

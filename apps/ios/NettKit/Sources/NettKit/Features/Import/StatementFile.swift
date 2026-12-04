@@ -101,7 +101,7 @@ public enum StatementFileError: Error, Equatable, Sendable {
       "\(ext.isEmpty ? "This file" : "A .\(ext) file") is not a statement export. Use the CSV or XLSX your bank lets you download."
     case .empty: "This file is empty. Download the statement again and retry."
     case .tooLarge: "This file is larger than 5 MB. Export one month or one account at a time."
-    case .unreadable: "nett couldn't open this file. Save it to Files, then pick it again."
+    case .unreadable: "Nett couldn't open this file. Save it to Files, then pick it again."
     }
   }
 }

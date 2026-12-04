@@ -6,7 +6,7 @@ public enum RefileText {
   /// Under the pick, before "File as Groceries": the rule, and what else it files.
   public static func consequence(_ preview: RefilePreview) -> String {
     guard let rule = preview.rule else {
-      return "Files only this payment: nett has nothing in it to match, so no rule is saved."
+      return "Files only this payment: Nett has nothing in it to match, so no rule is saved."
     }
     let also: String
     switch preview.alsoFiledTransactionIds.count {

@@ -136,7 +136,7 @@ public final class ReceiptModel {
   /// Why it can't be attached yet; nil when it can.
   public var problem: String? {
     if photo == nil { return isPreparingPhoto ? "Preparing the photo." : "Add a photo of the receipt." }
-    if total.minor <= 0 { return "Type the receipt's total so nett can file it." }
+    if total.minor <= 0 { return "Type the receipt's total so Nett can file it." }
     if trimmedMerchant.count > Self.maxMerchantLength {
       return "Keep the merchant under \(Self.maxMerchantLength) characters."
     }
@@ -189,7 +189,7 @@ public final class ReceiptModel {
   }
 
   static func message(_ result: AttachReceiptResult, total: Money) -> String {
-    if result.joined { return "Receipt attached to the \(MoneyFormatter.format(total)) payment nett already had" }
+    if result.joined { return "Receipt attached to the \(MoneyFormatter.format(total)) payment Nett already had" }
     if result.created { return "Receipt saved as a new \(MoneyFormatter.format(total)) spend" }
     return "Receipt attached"
   }

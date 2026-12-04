@@ -236,7 +236,7 @@ public struct VoidReason: Hashable, Sendable, Identifiable, CaseIterable {
   public var id: String { reason }
 
   public static let allCases: [VoidReason] = [
-    VoidReason(reason: "duplicate", label: "It is a duplicate", hint: "The same money is already in nett"),
+    VoidReason(reason: "duplicate", label: "It is a duplicate", hint: "The same money is already in Nett"),
     VoidReason(reason: "never_happened", label: "It never happened", hint: "A cancelled or test charge"),
   ]
 

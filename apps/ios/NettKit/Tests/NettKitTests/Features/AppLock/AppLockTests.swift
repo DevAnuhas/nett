@@ -127,7 +127,7 @@ struct AppLockModelTests {
     #expect(preferences.value(PreferenceKeys.appLock) == nil, "the default is not stored as a choice")
     await lock.unlock()
     #expect(!lock.isLocked)
-    #expect(auth.reasons == ["Unlock nett"])
+    #expect(auth.reasons == ["Unlock Nett"])
   }
 
   @Test("a stored off is respected: not locked at launch, no cover")
@@ -207,11 +207,11 @@ struct AppLockModelTests {
 
   @Test("the explanation names the method, or says why the lock is off")
   func explanation() {
-    #expect(model(method: .faceID).0.explanation == "The lock asks for Face ID when nett opens and when you come back to it.")
-    #expect(model(method: .passcode).0.explanation == "The lock asks for passcode when nett opens and when you come back to it.")
+    #expect(model(method: .faceID).0.explanation == "The lock asks for Face ID when Nett opens and when you come back to it.")
+    #expect(model(method: .passcode).0.explanation == "The lock asks for passcode when Nett opens and when you come back to it.")
     #expect(
       model(method: .unavailable).0.explanation
-        == "This iPhone has no passcode, so nett can't lock. Set a passcode in the iPhone's Settings to use the lock.")
+        == "This iPhone has no passcode, so Nett can't lock. Set a passcode in the iPhone's Settings to use the lock.")
   }
 
   @Test("on: locked at launch; Face ID unlocks")
@@ -221,7 +221,7 @@ struct AppLockModelTests {
     #expect(lock.showsPrivacyCover(isActive: true))
     await lock.unlock()
     #expect(!lock.isLocked)
-    #expect(auth.reasons == ["Unlock nett"])
+    #expect(auth.reasons == ["Unlock Nett"])
   }
 
   @Test("cancelling stays locked and says nothing; a failure says so")
@@ -277,7 +277,7 @@ struct AppLockModelTests {
     await lock.setEnabled(true)
     #expect(lock.settings.isEnabled)
     #expect(preferences.value(PreferenceKeys.appLock)?.isEnabled == true)
-    #expect(auth.reasons == ["Turn on the lock for nett", "Turn on the lock for nett"])
+    #expect(auth.reasons == ["Turn on the lock for Nett", "Turn on the lock for Nett"])
     #expect(!lock.isLocked, "turning it on does not lock the open app")
   }
 
@@ -290,7 +290,7 @@ struct AppLockModelTests {
     #expect(lock.message == "That didn't work, so nothing changed.")
     await lock.setEnabled(false)
     #expect(!lock.settings.isEnabled)
-    #expect(auth.reasons.last == "Turn off the lock for nett")
+    #expect(auth.reasons.last == "Turn off the lock for Nett")
   }
 
   @Test(

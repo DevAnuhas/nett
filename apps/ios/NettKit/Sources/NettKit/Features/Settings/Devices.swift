@@ -29,13 +29,13 @@ public final class DevicesModel {
   public static let intro = "Each phone gets a token that can only send bank SMS. It can never read your ledger."
   public static let thisIPhone = "This iPhone"
   public static let thisIPhoneNote = "To stop this iPhone saving texts, use Text capture."
-  public static let empty = "No phones send texts to nett yet."
+  public static let empty = "No phones send texts to Nett yet."
 
   /// The web's RevokeButton copy for a device.
   public enum Confirm {
     public static let title = "Revoke this device?"
     public static let message =
-      "Its Shortcut stops sending SMS to nett at once. You can add the phone again with a new token."
+      "Its Shortcut stops sending SMS to Nett at once. You can add the phone again with a new token."
     public static func button(_ device: DeviceView) -> String { "Revoke \(device.name)" }
   }
 

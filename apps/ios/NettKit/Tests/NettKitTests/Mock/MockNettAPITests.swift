@@ -505,7 +505,7 @@ struct MockNettAPITests {
     await MockCheck.fails("notFound") { try await api.revokeOAuthGrant(id: "nope") }
     let audit = try await api.audit(limit: 3, before: nil)
     #expect(audit.map(\.action) == ["app.revoke_grant", "app.revoke_agent_token", "app.create_agent_token"])
-    #expect(audit.allSatisfy { $0.actorLabel == "nett for iPhone" })
+    #expect(audit.allSatisfy { $0.actorLabel == "Nett for iPhone" })
     let older = try await api.audit(limit: 50, before: audit[2].id)
     #expect(older.first?.id == 1_006 && older.count == 7)
     await MockCheck.fails("invalidInput") { try await api.audit(limit: 500, before: nil) }

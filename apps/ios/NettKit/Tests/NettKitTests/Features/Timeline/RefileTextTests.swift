@@ -19,7 +19,7 @@ struct RefileTextTests {
         == #"Saves a rule: Merchant is "SAMPLE CAFE" -> Groceries. It also files the 3 payments waiting in Questions; ones already filed stay as they are."#)
     #expect(
       RefileText.consequence(RefilePreview(rule: nil, alsoFiledTransactionIds: []))
-        == "Files only this payment: nett has nothing in it to match, so no rule is saved.")
+        == "Files only this payment: Nett has nothing in it to match, so no rule is saved.")
   }
 
   @Test("the snackbar reads like the Questions screen's")

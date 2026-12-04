@@ -45,8 +45,8 @@ struct QuestionTextTests {
 
   @Test("progress reads Teach nett, merchant singular and plural")
   func progress() {
-    #expect(QuestionText.progress(ReviewProgress(taught: 3, total: 9)) == "Teach nett: 3 of 9 merchants")
-    #expect(QuestionText.progress(ReviewProgress(taught: 0, total: 1)) == "Teach nett: 0 of 1 merchant")
+    #expect(QuestionText.progress(ReviewProgress(taught: 3, total: 9)) == "Teach Nett: 3 of 9 merchants")
+    #expect(QuestionText.progress(ReviewProgress(taught: 0, total: 1)) == "Teach Nett: 0 of 1 merchant")
   }
 
   @Test("the group snackbar's count is the card's; anything else the rule filed is said apart")

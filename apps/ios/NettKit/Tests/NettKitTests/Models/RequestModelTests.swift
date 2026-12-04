@@ -84,7 +84,7 @@ struct RequestModelTests {
   func userMessages() {
     #expect(APIError.invalidInput("Name is required").userMessage == "Name is required")
     #expect(APIError.invalidInput("  ").userMessage == "Something in that isn't right. Check it and try again.")
-    #expect(APIError.server("relation \"x\" does not exist").userMessage.contains("nett's side"))
+    #expect(APIError.server("relation \"x\" does not exist").userMessage.contains("Nett's side"))
     #expect(APIError.decoding("keyNotFound").userMessage.contains("Update the app"))
     #expect(APIError.offline.userMessage.contains("offline"))
     #expect(APIError.unauthorized.userMessage.contains("Sign in"))

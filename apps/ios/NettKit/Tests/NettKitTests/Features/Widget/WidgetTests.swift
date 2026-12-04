@@ -240,7 +240,7 @@ struct WidgetTextTests {
     #expect(fresh.text == "Rs 6,658 safe today", "6,658.99 is never shown as 6,659")
     #expect(fresh.spoken == "6,658 rupees safe to spend today")
     let stale = WidgetText.inlineLine(snapshot, isStale: true)
-    #expect(stale.text == "nett: open to update" && !stale.text.contains("safe today"))
+    #expect(stale.text == "Nett: open to update" && !stale.text.contains("safe today"))
     #expect(WidgetText.flooredToWholeMajor(Today.lkr(-1_240)) == Today.lkr(-1_300))
     #expect(WidgetText.flooredToWholeMajor(Today.lkr(-1_200)) == Today.lkr(-1_200))
     #expect(WidgetText.flooredToWholeMajor(Money(minor: 1_234, currency: "JPY")) == Money(minor: 1_234, currency: "JPY"))

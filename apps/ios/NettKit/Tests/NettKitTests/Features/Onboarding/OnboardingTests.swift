@@ -68,12 +68,12 @@ struct OnboardingModelTests {
   @Test("Continue marks the step done here and moves on; the eyebrow counts")
   func continueStep() async {
     let (model, preferences) = model()
-    #expect(model.eyebrow == "Set up nett · Step 1 of 4")
+    #expect(model.eyebrow == "Set up Nett · Step 1 of 4")
     await model.continueStep()
     #expect(model.step == .textCapture)
     #expect(model.isDone(.accounts))
     #expect(preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))?.continued == [.accounts])
-    #expect(model.eyebrow == "Set up nett · Step 2 of 4")
+    #expect(model.eyebrow == "Set up Nett · Step 2 of 4")
   }
 
   @Test("Skip moves on without marking anything")

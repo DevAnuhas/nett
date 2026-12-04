@@ -64,7 +64,7 @@ struct TransactionTextTests {
     #expect(state(.needsReview, review: "cancel_ambiguous").text == "A cancellation matched more than one purchase")
     #expect(state(.needsReview, review: "amount_mismatch").text == "The statement amount differs from the SMS")
     #expect(state(.needsReview, review: "possible_duplicate").text == "May be a duplicate")
-    #expect(state(.needsReview, review: "unrouted").text == "The SMS named an account nett does not know")
+    #expect(state(.needsReview, review: "unrouted").text == "The SMS named an account Nett does not know")
     #expect(state(.needsReview, review: "something_new") == StateLine(tone: .attention, text: "Needs a look"))
     #expect(state(.needsReview).text == "Needs a look")
   }
@@ -89,7 +89,7 @@ struct TransactionTextTests {
   @Test("a state from a newer server is neutral, not an error")
   func unknownState() {
     #expect(state(.unknown("archived")).tone == .neutral)
-    #expect(TransactionText.stateName(.unknown("archived")) == "Updated by a newer nett")
+    #expect(TransactionText.stateName(.unknown("archived")) == "Updated by a newer Nett")
   }
 
   @Test("each state has a short name and a glyph")

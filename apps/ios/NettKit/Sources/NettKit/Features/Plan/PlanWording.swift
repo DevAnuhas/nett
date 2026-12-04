@@ -169,12 +169,12 @@ public enum PlanWording {
 
     /// The confirmation that states what confirming does.
     public var confirmMessage: String {
-      "nett records an estimated transfer of \(MoneyFormatter.format(amount))"
+      "Nett records an estimated transfer of \(MoneyFormatter.format(amount))"
         + (fromName.map { " from \($0)" } ?? "") + (toName.map { " to \($0)" } ?? "")
         + ". Your statements confirm it later. If it doesn't happen, void it from its transaction in Timeline."
     }
 
-    public let skipMessage = "Nothing moves to savings this cycle, and nett won't ask again until the next payday."
+    public let skipMessage = "Nothing moves to savings this cycle, and Nett won't ask again until the next payday."
   }
 
   /// The proposal to decide, when the current cycle has one.

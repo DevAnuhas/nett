@@ -29,7 +29,7 @@ public enum QuestionText {
 
   /// "Teach nett: 12 of 38 merchants".
   public static func progress(_ progress: ReviewProgress) -> String {
-    "Teach nett: \(progress.taught) of \(progress.total) \(progress.total == 1 ? "merchant" : "merchants")"
+    "Teach Nett: \(progress.taught) of \(progress.total) \(progress.total == 1 ? "merchant" : "merchants")"
   }
 
   /// The snackbar after a group answer. "Filed <n>" is the card's count (fewer when some were
@@ -79,7 +79,7 @@ public enum QuestionText {
   public static let pageIntro =
     "Short answers that keep your ledger exact. Each answer is remembered, so the same question does not come back."
   public static let singlesTitle = "One at a time"
-  public static let teachTitle = "Teach nett"
+  public static let teachTitle = "Teach Nett"
   public static let allAnsweredTitle = "All answered"
   public static let allAnswered =
     "Nothing left to ask. New questions appear here when an SMS or a statement needs you."
@@ -91,7 +91,7 @@ public enum QuestionText {
   /// A link to a question that is answered, dismissed or gone (the server's 404, B-008).
   public static let linkClosed = "This question is no longer open."
   /// A link whose question could not be read (offline, a server error).
-  public static let linkUnreadable = "nett couldn't open that question. Check you're online and try again."
+  public static let linkUnreadable = "Nett couldn't open that question. Check you're online and try again."
 
   /// Home's section title: a group counts once, because it is one answer.
   public static func homeTitle(count: Int) -> String {

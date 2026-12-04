@@ -440,7 +440,7 @@ extension SampleData {
       card = QuestionCard(
         id: id, kind: .feePattern,
         prompt: "\(money) from the ATM on \(when). Was \(MoneyFormatter.format(lkr(feeMinor))) of it a fee?",
-        detail: "Sampath adds its ATM fee to the withdrawal. nett asks once per new amount.",
+        detail: "Sampath adds its ATM fee to the withdrawal. Nett asks once per new amount.",
         options: [
           QuestionOption(id: "a", label: "Yes, \(MoneyFormatter.format(lkr(feeMinor))) was a fee", action: .feeSplit(feeMinor: feeMinor), rulable: false),
           QuestionOption(id: "b", label: "No, it was all cash", action: .noFee, rulable: false),

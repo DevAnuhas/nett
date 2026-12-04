@@ -20,9 +20,9 @@ extension MockState {
     let institution = SampleData.institutions.first { $0.code == code }
     switch kind {
     case .bank, .creditCard:
-      guard institution?.kind == .bank else { throw .invalidInput("\(code) is not a bank nett knows.") }
+      guard institution?.kind == .bank else { throw .invalidInput("\(code) is not a bank Nett knows.") }
     case .wallet:
-      guard institution?.kind == .wallet else { throw .invalidInput("\(code) is not a wallet nett knows.") }
+      guard institution?.kind == .wallet else { throw .invalidInput("\(code) is not a wallet Nett knows.") }
     default:
       throw .invalidInput("Only banks, cards and wallets belong to an institution.")
     }

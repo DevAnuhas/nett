@@ -56,7 +56,7 @@ public enum APIError: Error, Equatable, Sendable {
     case .conflict(let message):
       return Self.prefer(message, or: "That changed in the meantime. Refresh and try again.")
     case .unsupported(let message):
-      return Self.prefer(message, or: "nett can't read that yet.")
+      return Self.prefer(message, or: "Nett can't read that yet.")
     case .payloadTooLarge(let message):
       return Self.prefer(message, or: "That file is too big. Files can be up to 5 MB.")
     case .rateLimited(let retryAfter):
@@ -65,11 +65,11 @@ public enum APIError: Error, Equatable, Sendable {
       let minutes = (seconds + 59) / 60
       return "Too many requests at once. Try again in \(minutes) \(minutes == 1 ? "minute" : "minutes")."
     case .server:
-      return "Something went wrong on nett's side. Your data is safe; try again in a moment."
+      return "Something went wrong on Nett's side. Your data is safe; try again in a moment."
     case .offline:
       return "You're offline. Check your connection and try again."
     case .decoding:
-      return "This version of the app can't read nett's answer. Update the app, then try again."
+      return "This version of the app can't read Nett's answer. Update the app, then try again."
     }
   }
 

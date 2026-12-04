@@ -35,13 +35,13 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable, Identifiabl
   public var intro: String {
     switch self {
     case .accounts:
-      "Add each bank account and credit card you want nett to follow. Cash is already here. The card ending matches SMS; the account number matches statements."
+      "Add each bank account and credit card you want Nett to follow. Cash is already here. The card ending matches SMS; the account number matches statements."
     case .textCapture:
-      "Save to nett sends each bank alert from this iPhone the moment it arrives, so spending shows up within seconds."
+      "Save to Nett sends each bank alert from this iPhone the moment it arrives, so spending shows up within seconds."
     case .importStatement:
-      "Download a statement from internet banking and import it here. nett checks every row and verifies the balance to the cent."
+      "Download a statement from internet banking and import it here. Nett checks every row and verifies the balance to the cent."
     case .agent:
-      "nett has no AI of its own. Your agent reads your ledger and answers questions through nett’s MCP server."
+      "Nett has no AI of its own. Your agent reads your ledger and answers questions through Nett’s MCP server."
     }
   }
 
@@ -165,7 +165,7 @@ public final class OnboardingModel {
   public var isLastStep: Bool { step.next == nil }
 
   /// "Set up nett · Step 2 of 4".
-  public var eyebrow: String { "Set up nett · Step \(stepNumber) of \(stepCount)" }
+  public var eyebrow: String { "Set up Nett · Step \(stepNumber) of \(stepCount)" }
 
   public func isDone(_ step: OnboardingStep) -> Bool { progress.isDone(step) }
 

@@ -74,7 +74,7 @@ struct TextCaptureModelTests {
     let revoked = harness([.json(401, "{}")])
     await revoked.model.start()
     await revoked.model.runTest()
-    #expect(revoked.model.test == .failed("This iPhone is no longer connected. Open nett to reconnect."))
+    #expect(revoked.model.test == .failed("This iPhone is no longer connected. Open Nett to reconnect."))
   }
 
   @Test("Stop saving texts revokes, forgets the token, and is remembered so nothing recreates it")
@@ -164,7 +164,7 @@ struct SaveToNettTests {
     let (runner, transport) = try runner([.json(202, #"{"status":"accepted"}"#)], device: device)
     let outcome = await runner.run(message: Self.alert, sender: "SAMPLEBANK")
     #expect(outcome == .result(.sent(.accepted)))
-    #expect(outcome.message == "Saved to nett")
+    #expect(outcome.message == "Saved to Nett")
     #expect(outcome.isSuccess)
     let body = try #require(KitJSON.object(transport.requests.first?.httpBody))
     #expect(body["sender"] as? String == "SAMPLEBANK")
@@ -196,7 +196,7 @@ struct SaveToNettTests {
   @Test("the §5 dialogs for refusals")
   func dialogs() async throws {
     let (revoked, _) = try runner([.json(401, "{}")], device: device)
-    #expect(await revoked.run(message: Self.alert, sender: nil).message == "This iPhone is no longer connected. Open nett to reconnect.")
+    #expect(await revoked.run(message: Self.alert, sender: nil).message == "This iPhone is no longer connected. Open Nett to reconnect.")
     let (limited, _) = try runner([.json(429, "{}")], device: device)
     #expect(await limited.run(message: Self.alert, sender: nil).message == "Too many texts at once, try later")
     #expect(SaveToNettOutcome.result(.notBankAlert).message == "Not a bank alert, nothing sent")
@@ -220,12 +220,12 @@ private struct LockedKeychain: KeychainStore {
 
 @Suite("Text capture: the automation guide")
 struct AutomationGuideTests {
-  @Test("iOS 27: Library → nett → Edit → › → switches → Allow Running When Locked → back")
+  @Test("iOS 27: Library → Nett → Edit → › → switches → Allow Running When Locked → back")
   func iOS27() {
     #expect(AutomationGuide.iOS27.map(\.sketch) == [.library, .trigger, .switches, .locked, .back])
     let text = AutomationGuide.iOS27.map(\.text).joined(separator: " ")
     for words in [
-      "**Library**", "**nett**", "**Edit**", "**›**", "**Automation** on", "**Confirm Before Run** off",
+      "**Library**", "**Nett**", "**Edit**", "**›**", "**Automation** on", "**Confirm Before Run** off",
       "**Allow Running When Locked**", "Tap back.",
     ] {
       #expect(text.contains(words), "\(words)")
@@ -234,7 +234,7 @@ struct AutomationGuideTests {
 
   @Test("iOS 26 ends on the Save to nett action bound to the message")
   func iOS26() {
-    #expect(AutomationGuide.iOS26.last?.text.contains("**Save to nett**") == true)
+    #expect(AutomationGuide.iOS26.last?.text.contains("**Save to Nett**") == true)
     #expect(AutomationGuide.iOS26.last?.text.contains("**Shortcut Input** › **Content**") == true)
   }
 
@@ -242,7 +242,7 @@ struct AutomationGuideTests {
   func warning() {
     #expect(
       AutomationGuide.duplicateWarning
-        == "Already using the nett Shortcut from the web? Turn its automation off, or every alert is sent twice.")
+        == "Already using the Nett Shortcut from the web? Turn its automation off, or every alert is sent twice.")
     #expect(
       AutomationGuide.shortcutURL(webURL: URL(string: "https://nett-ledger.vercel.app")!).absoluteString
         == "https://nett-ledger.vercel.app/shortcuts/nett-app-automation.shortcut")

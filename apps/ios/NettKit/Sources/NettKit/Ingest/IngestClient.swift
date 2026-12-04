@@ -39,17 +39,17 @@ public enum IngestOutcome: Sendable, Equatable {
   /// Words for the intent's result dialog and the Settings screen. Never ledger data.
   public var message: String {
     switch self {
-    case .accepted: "Saved to nett"
-    case .duplicate: "Already saved to nett"
-    case .dropped: "nett did not keep this text"
+    case .accepted: "Saved to Nett"
+    case .duplicate: "Already saved to Nett"
+    case .dropped: "Nett did not keep this text"
     case .test: "Connected"
-    case .disconnected: "This iPhone is no longer connected. Open nett to reconnect."
+    case .disconnected: "This iPhone is no longer connected. Open Nett to reconnect."
     case .rateLimited: "Too many texts at once, try later"
-    case .tooLong: "This text is too long for nett"
-    case .rejected: "nett could not take this text. Check the iPhone's date and time."
+    case .tooLong: "This text is too long for Nett"
+    case .rejected: "Nett could not take this text. Check the iPhone's date and time."
     case .notAllowed: "This account cannot save texts"
-    case .unavailable: "nett is not taking texts right now. Try later."
-    case .failed: "nett could not save this text. Try later."
+    case .unavailable: "Nett is not taking texts right now. Try later."
+    case .failed: "Nett could not save this text. Try later."
     case .offline: "No connection. The text was not sent."
     case .cancelled: "Not sent"
     }

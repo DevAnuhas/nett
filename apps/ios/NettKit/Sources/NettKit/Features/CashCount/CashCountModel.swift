@@ -36,7 +36,7 @@ public enum CashCountWording {
   public static func summary(_ result: CashCountResult) -> Summary {
     let gap = result.gap
     if gap.minor == 0 {
-      return Summary(tone: .match, title: "Matches to the cent", detail: "Your wallet and nett agree.", gap: gap)
+      return Summary(tone: .match, title: "Matches to the cent", detail: "Your wallet and Nett agree.", gap: gap)
     }
     if gap.minor > 0 {
       return Summary(

@@ -16,7 +16,7 @@ public struct SignOutReport: Equatable, Sendable {
   public var notice: String? {
     deviceRevoked
       ? nil
-      : "Signed out. nett could not be reached to disconnect this iPhone: remove it under Devices in Settings on the web."
+      : "Signed out. Nett could not be reached to disconnect this iPhone: remove it under Devices in Settings on the web."
   }
 }
 

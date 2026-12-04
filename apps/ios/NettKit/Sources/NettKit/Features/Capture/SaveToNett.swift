@@ -9,7 +9,7 @@ public enum SaveToNettOutcome: Sendable, Equatable {
   public var message: String {
     switch self {
     case .result(let result): result.message
-    case .keychainLocked: "Unlock this iPhone once, then nett can save texts again. Nothing was sent."
+    case .keychainLocked: "Unlock this iPhone once, then Nett can save texts again. Nothing was sent."
     }
   }
 

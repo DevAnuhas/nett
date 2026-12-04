@@ -18,7 +18,7 @@ public enum ActivityLabels {
     var all: [String: String] = [
       "ingest.sms": "Phone sent a bank SMS",
       "ingest.test": "Phone sent a test alert",
-      "mcp.unknown_tool": "Agent asked for something nett does not have",
+      "mcp.unknown_tool": "Agent asked for something Nett does not have",
       "system.backfill_question_groups": "Open questions grouped by merchant (one-off update)",
     ]
     let agent: [String: String] = [
@@ -109,8 +109,8 @@ public enum ActivityLabels {
     "web": "You made a change",
     "app": "You made a change",
     "mcp": "Your agent made a request",
-    "cron": "nett ran a scheduled task",
-    "ingest": "A device sent nett something",
+    "cron": "Nett ran a scheduled task",
+    "ingest": "A device sent Nett something",
   ]
 
   /// A name the owner gave (device, token, app), or nil when there is none to show.
@@ -133,7 +133,7 @@ public enum ActivityLabels {
     case .device: who = name.map { "Device: \($0)" } ?? "A device"
     case .agentToken: who = name.map { "Agent token: \($0)" } ?? "An agent token"
     case .oauth: who = name.map { "Connected app: \($0)" } ?? "A connected app"
-    case .system: who = "nett"
+    case .system: who = "Nett"
     case .unknown: who = "Someone"
     }
     let outcome: String

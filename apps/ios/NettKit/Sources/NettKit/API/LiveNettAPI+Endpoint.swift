@@ -145,7 +145,7 @@ extension LiveNettAPI {
     do {
       return try JSONEncoder.nett.encode(body)
     } catch {
-      throw .invalidInput("This change could not be sent: it has a value nett cannot read.")
+      throw .invalidInput("This change could not be sent: it has a value Nett cannot read.")
     }
   }
 

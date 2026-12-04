@@ -144,11 +144,11 @@ public final class AppLockModel {
   public var explanation: String {
     method == .unavailable
       ? Self.noPasscodeExplanation
-      : "The lock asks for \(method.name) when nett opens and when you come back to it."
+      : "The lock asks for \(method.name) when Nett opens and when you come back to it."
   }
 
   static let noPasscodeExplanation =
-    "This iPhone has no passcode, so nett can't lock. Set a passcode in the iPhone's Settings to use the lock."
+    "This iPhone has no passcode, so Nett can't lock. Set a passcode in the iPhone's Settings to use the lock."
   static let setPasscodeFirst = "Set a passcode in the iPhone's Settings first."
 
   private var inForce: AppLockSettings { AppLockPolicy.effective(stored: settings, method: method) }
@@ -187,7 +187,7 @@ public final class AppLockModel {
     guard isLocked, !isAuthenticating else { return }
     isAuthenticating = true
     defer { isAuthenticating = false }
-    switch await authenticator.authenticate(reason: "Unlock nett") {
+    switch await authenticator.authenticate(reason: "Unlock Nett") {
     case .success:
       isLocked = false
       message = nil
@@ -217,7 +217,7 @@ public final class AppLockModel {
     guard enabled != settings.isEnabled else { return }
     isAuthenticating = true
     defer { isAuthenticating = false }
-    let reason = enabled ? "Turn on the lock for nett" : "Turn off the lock for nett"
+    let reason = enabled ? "Turn on the lock for Nett" : "Turn off the lock for Nett"
     switch await authenticator.authenticate(reason: reason) {
     case .success:
       save(AppLockSettings(isEnabled: enabled, delay: settings.delay))

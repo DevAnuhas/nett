@@ -136,7 +136,7 @@ public final class NotificationsModel {
     case nil: "Checking this iPhone."
     case .notDetermined?, .allowed?:
       "Large amounts and anything that does not add up reach you at once. Everything else waits for the evening digest."
-    case .denied?: "Notifications are off for nett in the iPhone's Settings. Turn them on there, then come back."
+    case .denied?: "Notifications are off for Nett in the iPhone's Settings. Turn them on there, then come back."
     }
   }
 

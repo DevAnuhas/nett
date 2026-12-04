@@ -79,7 +79,7 @@ struct ReceiptModelTests {
     #expect(model.problem == "Add a photo of the receipt.")
     await model.setPhoto(Data("photo".utf8))
     #expect(model.photo == Self.encoded("photo"))
-    #expect(model.problem == "Type the receipt's total so nett can file it.")
+    #expect(model.problem == "Type the receipt's total so Nett can file it.")
     type("1250", into: model)
     #expect(model.problem == nil && model.canAttach)
     model.date = LocalDate("2026-12-04")!
@@ -129,7 +129,7 @@ struct ReceiptModelTests {
     type("650", into: model)
     model.date = LocalDate("2026-12-02")!
     let attached = try #require(await model.attach())
-    #expect(attached.message == "Receipt attached to the Rs 650.00 payment nett already had")
+    #expect(attached.message == "Receipt attached to the Rs 650.00 payment Nett already had")
     #expect(!attached.canUndo)
     #expect(await model.undo(attached) == false)
     #expect(await !api.calls.contains("voidTransaction"))

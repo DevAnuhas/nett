@@ -84,7 +84,7 @@ public struct ImportResultPresentation: Equatable, Sendable {
     switch result.status {
     case .unknown:
       tone = .held
-      title = "Imported by a newer nett"
+      title = "Imported by a newer Nett"
       lead = "Update the app to see what this import did. Nothing is lost."
       facts = []
       retryLabel = "Import another"
@@ -114,7 +114,7 @@ public struct ImportResultPresentation: Equatable, Sendable {
       retryLabel = held.action
     case .failed:
       tone = .failed
-      title = "nett couldn’t read this file"
+      title = "Nett couldn’t read this file"
       lead = "It was kept, but no bank format matched it, so nothing in your ledger changed."
       facts = []
       readableFormats = Self.readableFormatList
@@ -144,7 +144,7 @@ public struct ImportResultPresentation: Equatable, Sendable {
     add(summary.rows, "row", "rows", "checked against the running balance")
     add(summary.matchedEstimates, "SMS estimate", "SMS estimates", "confirmed")
     add(summary.created, "transaction", "transactions", "added that no SMS had shown")
-    add(summary.skippedDuplicates, "row was", "rows were", "already in nett from an earlier statement")
+    add(summary.skippedDuplicates, "row was", "rows were", "already in Nett from an earlier statement")
     add(summary.feeLines, "bank fee", "bank fees", "recorded")
     add(summary.feesSplit, "ATM fee", "ATM fees", "separated from the cash")
     add(summary.transfersPaired, "transfer", "transfers", "between your accounts paired")
@@ -214,7 +214,7 @@ public struct ImportResultPresentation: Equatable, Sendable {
         why: "This statement does not start where the verified history of \(account) ends. Usually a statement in between is missing.",
         facts: [
           money("This statement opens at", reason.statementOpening, false),
-          money("Verified by nett on \(date(reason.ledgerVerifiedAsOf))", reason.ledgerVerifiedBalance, false),
+          money("Verified by Nett on \(date(reason.ledgerVerifiedAsOf))", reason.ledgerVerifiedBalance, false),
           money("Difference", reason.difference, true),
         ],
         nextStep: "Import the statement that covers the days after \(date(reason.ledgerVerifiedAsOf)) first, then this one again.",
@@ -225,10 +225,10 @@ public struct ImportResultPresentation: Equatable, Sendable {
       }
       return Held(
         title: heldTitle(reason.difference, fallback: "Held: the closing balance does not match"),
-        why: "After applying every row, nett’s ledger would not close where the statement does. This is nett’s fault, not yours, and it has been recorded.",
+        why: "After applying every row, Nett’s ledger would not close where the statement does. This is Nett’s fault, not yours, and it has been recorded.",
         facts: [
           money("The statement closes at", reason.statementClosing, false),
-          money("nett would close at", reason.ledgerClosing, false), money("Difference", reason.difference, true),
+          money("Nett would close at", reason.ledgerClosing, false), money("Difference", reason.difference, true),
         ] + suspects,
         nextStep: "Nothing was changed. Try again later, or ask your agent to look at the rows above.",
         action: "Import another file")
@@ -239,14 +239,14 @@ public struct ImportResultPresentation: Equatable, Sendable {
         facts: [], nextStep: "Import a statement that ends after the verified date.", action: "Import a newer statement")
     case .beforeTrackFrom(let reason)?:
       return Held(
-        title: "Held: before nett starts counting",
-        why: "nett starts counting from \(date(reason.trackFrom)), and this statement ends on \(date(reason.lastRowDate)). Nothing was imported.",
+        title: "Held: before Nett starts counting",
+        why: "Nett starts counting from \(date(reason.trackFrom)), and this statement ends on \(date(reason.lastRowDate)). Nothing was imported.",
         facts: [], nextStep: "Import a statement that covers \(date(reason.trackFrom)) or later.",
         action: "Import another file")
     case .unknownAccount(_, let accountRef)?:
       return Held(
         title: "Held: account not set up yet",
-        why: "This statement is for account \(accountRef), which nett does not know yet.",
+        why: "This statement is for account \(accountRef), which Nett does not know yet.",
         facts: [], nextStep: "Add it as an account, then import this file again.", action: "Import another file")
     case .currencyMismatch?:
       return Held(

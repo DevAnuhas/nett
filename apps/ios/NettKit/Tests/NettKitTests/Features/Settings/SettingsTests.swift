@@ -401,7 +401,7 @@ struct ActivityTests {
     #expect(ActivityLabels.row(entry("ingest.sms", actor: .device, label: "iPhone 14 Pro")).who == "Device: iPhone 14 Pro")
     #expect(ActivityLabels.row(entry("mcp.x", actor: .oauth, label: "0b5c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3")).who == "A connected app")
     #expect(ActivityLabels.row(entry("mcp.x", actor: .agentToken, label: "  ")).who == "An agent token")
-    #expect(ActivityLabels.row(entry("cron.digest", actor: .system, label: "Scheduler")).who == "nett")
+    #expect(ActivityLabels.row(entry("cron.digest", actor: .system, label: "Scheduler")).who == "Nett")
     #expect(ActivityLabels.row(entry("x.y", actor: .unknown("robot"))).who == "Someone")
   }
 

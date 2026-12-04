@@ -129,7 +129,7 @@ struct IngestTests {
 
   @Test("the contract's words for a revoked token and a burst")
   func messages() {
-    #expect(IngestOutcome.disconnected.message == "This iPhone is no longer connected. Open nett to reconnect.")
+    #expect(IngestOutcome.disconnected.message == "This iPhone is no longer connected. Open Nett to reconnect.")
     #expect(IngestOutcome.rateLimited(retryAfter: 60).message == "Too many texts at once, try later")
     #expect(SaveTextResult.notBankAlert.message == "Not a bank alert, nothing sent")
     #expect(SaveTextResult.oneTimeCode.message == "One-time code, nothing sent")

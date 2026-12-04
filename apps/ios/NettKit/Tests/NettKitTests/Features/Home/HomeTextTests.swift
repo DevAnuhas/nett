@@ -61,7 +61,7 @@ struct HomeTextTests {
   func sublineProvisional() {
     let subline = HeroText.subline(Today.safe(cycle: nil, spendable: 1_840_049), today: today)
     #expect(subline.facts == "Rs 18,400 to spend · no payday yet")
-    #expect(subline.detail == "Shared over 30 days until nett sees a payday.")
+    #expect(subline.detail == "Shared over 30 days until Nett sees a payday.")
     let negative = HeroText.subline(Today.safe(cycle: nil, spendable: -500), today: today)
     #expect(negative.facts == "Rs 0 to spend · no payday yet")
   }

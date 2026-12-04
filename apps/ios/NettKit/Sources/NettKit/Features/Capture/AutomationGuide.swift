@@ -21,7 +21,7 @@ public struct AutomationGuideStep: Identifiable, Sendable, Equatable {
 /// the iOS 26 lines adapt the web's to the Save to nett action: PROPOSED.
 public enum AutomationGuide {
   public static let iOS27: [AutomationGuideStep] = [
-    .init(sketch: .library, text: "Open **Shortcuts**, tap **Library**, then **nett**."),
+    .init(sketch: .library, text: "Open **Shortcuts**, tap **Library**, then **Nett**."),
     .init(
       sketch: .trigger,
       text:
@@ -43,7 +43,7 @@ public enum AutomationGuide {
     .init(
       sketch: .action,
       text:
-        "Choose **New Blank Automation**, add **Save to nett**, and set **Message** to **Shortcut Input** › **Content** and **Sender** to **Shortcut Input** › **Sender**."
+        "Choose **New Blank Automation**, add **Save to Nett**, and set **Message** to **Shortcut Input** › **Content** and **Sender** to **Shortcut Input** › **Sender**."
     ),
   ]
 
@@ -55,14 +55,14 @@ public enum AutomationGuide {
   }
 
   public static let addShortcut =
-    "Add the nett automation to Shortcuts. Its first line is the trigger, “When I receive a message where Message contains ‘ ’”, and its one step is **Save to nett**."
+    "Add the Nett automation to Shortcuts. Its first line is the trigger, “When I receive a message where Message contains ‘ ’”, and its one step is **Save to Nett**."
 
   /// Two automations would send every alert twice (ingest drops the duplicate, but the phone
   /// still sends both): the web's Shortcut must go. No version numbers in anything the app says
   /// about the Shortcut (owner, D6).
   public static let duplicateWarning =
-    "Already using the nett Shortcut from the web? Turn its automation off, or every alert is sent twice."
+    "Already using the Nett Shortcut from the web? Turn its automation off, or every alert is sent twice."
 
   public static let filterNote =
-    "Save to nett stops on one-time codes and only sends texts that look like a bank alert. nett keeps only real alerts and never stores anything else."
+    "Save to Nett stops on one-time codes and only sends texts that look like a bank alert. Nett keeps only real alerts and never stores anything else."
 }

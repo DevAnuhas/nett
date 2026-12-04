@@ -110,7 +110,7 @@ struct TransactionDetailModelTests {
     let model = TransactionDetailModel(id: added.id, api: api, now: { SampleData.now })
     await model.load()
     let groceries = try await pick("Groceries", in: model)
-    #expect(model.refileConsequence == "Files only this payment: nett has nothing in it to match, so no rule is saved.")
+    #expect(model.refileConsequence == "Files only this payment: Nett has nothing in it to match, so no rule is saved.")
     let rulesBefore = try await api.rules().count
     let change = try #require(await model.changeCategory(to: groceries))
     #expect(change.message == "Filed as Groceries" && change.rule == nil)
