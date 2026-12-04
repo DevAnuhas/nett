@@ -24,7 +24,7 @@ export function PasskeysSection({ fixture, today, demo }: PasskeysSectionProps) 
   const actions = sectionActions(demo, items?.length ?? 1);
   return (
     <section id="passkeys" aria-labelledby="passkeys-title" className="flex scroll-mt-6 flex-col gap-3">
-      <SectionHeader id="passkeys-title" title="Passkeys" />
+      <SectionHeader id="passkeys-title" title="Passkeys" focusable />
       <p className="-mt-2 text-sm text-muted-foreground">
         Sign in with Face ID, Touch ID or a security key. No email needed.
       </p>

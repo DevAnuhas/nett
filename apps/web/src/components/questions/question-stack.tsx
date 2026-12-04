@@ -41,6 +41,7 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
     cancelVoid: handleCancelVoid,
   } = stack;
   const page = variant === 'page';
+  const { root, returnFocus } = stack;
   const container = useRef<HTMLDivElement>(null);
   const focusNext = useRef(false);
 
@@ -80,7 +81,7 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
 
   if (current === null) {
     return (
-      <div className="flex flex-col gap-4">
+      <div ref={root} className="flex flex-col gap-4">
         {missed}
         <EmptyState title="All answered" tone="done">
           Nothing left to ask. New questions appear here when an SMS or a statement needs you.
@@ -90,35 +91,39 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
   }
 
   return (
-    <div ref={container} className="flex flex-col gap-4">
-      {missed}
-      {page ? <StackHeader position={position} total={visible.length} onGo={go} /> : null}
-      <StackCard
-        question={current}
-        depth={visible.length}
-        selectedIndex={stack.shownSelection}
-        confirmingVoid={stack.confirmingVoid}
-        onConfirmVoid={handleConfirmVoid}
-        onCancelVoid={handleCancelVoid}
-        interactive={page}
-        onGo={go}
-        onChoose={handleChoose}
-        onSomethingElse={handleSomethingElse}
-        onCashCount={handleCashCount}
-      />
-      <StackFooter
-        variant={variant}
-        position={position}
-        total={visible.length}
-        optionCount={stack.optionCount}
-        onSkip={skip}
-      />
-      <SomethingElseSheet
-        target={stack.pickerTarget}
-        picker={picker}
-        onOpenChange={handlePickerOpenChange}
-        onAnswer={handleCustom}
-      />
+    <div ref={root}>
+      <div ref={container} className="flex flex-col gap-4">
+        {missed}
+        {page ? <StackHeader position={position} total={visible.length} onGo={go} /> : null}
+        <StackCard
+          question={current}
+          depth={visible.length}
+          selectedIndex={stack.shownSelection}
+          confirmingVoid={stack.confirmingVoid}
+          onConfirmVoid={handleConfirmVoid}
+          onCancelVoid={handleCancelVoid}
+          returnFocus={returnFocus}
+          interactive={page}
+          onGo={go}
+          onChoose={handleChoose}
+          onSomethingElse={handleSomethingElse}
+          onCashCount={handleCashCount}
+        />
+        <StackFooter
+          variant={variant}
+          position={position}
+          total={visible.length}
+          optionCount={stack.optionCount}
+          onSkip={skip}
+        />
+        <SomethingElseSheet
+          target={stack.pickerTarget}
+          picker={picker}
+          onOpenChange={handlePickerOpenChange}
+          onAnswer={handleCustom}
+          returnFocus={returnFocus}
+        />
+      </div>
     </div>
   );
 }

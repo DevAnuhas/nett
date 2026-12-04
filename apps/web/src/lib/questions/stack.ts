@@ -8,6 +8,19 @@
  * or adds new ones can never produce a stale or duplicated card.
  */
 
+import { sectionHeading } from '@/lib/focus-after-removal';
+
+/**
+ * Where focus goes once the front question has been answered (voided, filed under Something else)
+ * and its card has left: the next card's question (QuestionCard's `question-<id>` heading), else the
+ * section's heading (the owner's rule, D-115). Asked when the sheet closes, since the next card
+ * only renders after the answer.
+ */
+export function stackFocusTarget(root: Element | null): HTMLElement | null {
+  if (root === null) return null;
+  return root.querySelector<HTMLElement>('[id^="question-"]') ?? sectionHeading(root);
+}
+
 export interface StackState {
   /** Answered (in flight or confirmed) or auto-resolved: never shown again in this session. */
   readonly hidden: readonly string[];
