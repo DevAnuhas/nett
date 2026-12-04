@@ -100,19 +100,19 @@ export function PrivacySharing() {
           </li>
           <li>
             If a step of the deletion fails, Nett’s server logs your account’s id (a random code, not your
-            name or email) so Nett can finish it by hand. Those logs are kept up to a day too.
+            name or email). Those logs are kept for about an hour.
           </li>
           <li>
-            If the deletion is cut off just after your account goes, the audit log records above stay until
-            Nett removes them by hand.
+            If the deletion is cut off just after your account goes, the audit log records above can stay:
+            Nett doesn’t clean them up on its own yet.
           </li>
           <li>
             A file still uploading from another tab or device while your account is deleted can be left in
-            storage until Nett removes it by hand.
+            storage: Nett doesn’t clean such files up on its own yet.
           </li>
         </ul>
-        {/* Once the scheduled clean-up of files left by a deleted account runs (D-107),
-            say how soon it removes them. */}
+        {/* Once the scheduled clean-up of what a deleted account leaves runs (D-107), say how soon it
+            removes the audit records and files above. */}
         <p>
           No database backup holds your data afterwards: there are none (above). The demo workspace can’t be
           deleted.

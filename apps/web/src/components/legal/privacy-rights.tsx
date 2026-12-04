@@ -12,8 +12,8 @@ export function PrivacyRights() {
             Each account’s rows are walled off by the database itself, so one account can’t read another’s.
           </li>
           <li>
-            Tokens are never stored whole: Nett keeps a one-way hash and the first characters for display.
-            One-time passwords are never stored.
+            Phone and agent tokens are never stored whole: Nett keeps a one-way hash and the first characters
+            for display. One-time passwords are never stored.
           </li>
           <li>Your files are private and shown to you only through links that expire within minutes.</li>
           <li>

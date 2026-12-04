@@ -120,6 +120,13 @@ describe('legal pages (drafts)', () => {
       everywhere: today.includes('signing out ends it everywhere'),
       signOut: section('security').includes('doesn’t disconnect'),
       connectedApps: section('security').includes('can’t renew'),
+      // Nothing alerts anyone when a step after the account fails: no promise of a hand clean-up, and
+      // the server log that names the account is Vercel's, kept about an hour.
+      byHand: today.includes('by hand'),
+      serverLogNamesId: section('deletion').includes('server logs your account’s id'),
+      serverLogHour: section('deletion').includes('kept for about an hour'),
+      // Push subscriptions and passkey keys are stored whole: only phone and agent tokens are not.
+      tokensWhole: section('security').includes('Phone and agent tokens are never stored whole'),
     }).toStrictEqual({
       resend: false,
       openAi: false,
@@ -137,6 +144,10 @@ describe('legal pages (drafts)', () => {
       everywhere: false,
       signOut: true,
       connectedApps: true,
+      byHand: false,
+      serverLogNamesId: true,
+      serverLogHour: true,
+      tokensWhole: true,
     });
   });
 
@@ -188,13 +199,15 @@ describe('legal pages (drafts)', () => {
       sweptFilesGone: swept.includes('statement files, receipt photos'),
       leftPublic: isPublicPath('/account-deleted/files-left'),
       leftFilesGone: left.includes('statement files, receipt photos'),
-      leftSaysSo: left.includes('except a file that was still uploading'),
+      leftSaysSo: left.includes('except any file that was still uploading'),
+      leftByHand: left.includes('by hand'),
       leftHeading: screen.getByRole('heading', { level: 1 }).textContent,
     }).toStrictEqual({
       sweptFilesGone: true,
       leftPublic: true,
       leftFilesGone: false,
       leftSaysSo: true,
+      leftByHand: false,
       leftHeading: 'Your account is deleted',
     });
   });

@@ -16,8 +16,8 @@ export function AccountDeleted({ filesLeft }: { filesLeft: boolean }) {
         {filesLeft ? (
           <p>
             Your ledger, SMS, phones, agent tokens, passkeys and activity log are gone, and you are signed out
-            on every device. Your statement files and receipt photos are deleted too, except a file that was
-            still uploading as your account went: Nett removes it by hand.
+            on every device. Your statement files and receipt photos are deleted too, except any file that was
+            still uploading as your account went, which can stay in storage for now.
           </p>
         ) : (
           <p>

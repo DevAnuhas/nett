@@ -2,18 +2,14 @@
  * Account deletion (D-107) at its edges: Auth's audit purge and the service actor, and calls to Auth
  * or Storage that never answer.
  *
- * 1. nett.purge_auth_audit promises it "can never erase a live account's trail, whoever calls it",
- *    because it refuses while the user exists. GoTrue writes every Admin API event (user_signedup,
- *    user_modified, user_deleted) with the nil id as its actor (the secret key's service actor), and
- *    no auth user has that id. So a purge for the nil id passes the check and erases the Admin API
- *    trail of every account, live ones included.
- * 2. Every database step has a deadline (acquireTimeoutMs), but the Auth and Storage calls have
- *    none. When Auth's answer never comes back (a connection that goes silent after the request is
- *    sent), the use-case never settles: the sheet stays busy until the platform kills the request,
- *    and the person sees the error page instead of deleted, stopped or unconfirmed. If Auth did
- *    delete the user, step 4 never runs and no log line names the owner, so Auth's audit entries
- *    (email, IP address) stay with nothing to find them by. A Storage call that never answers does
- *    the same at step 2, after phones and agents were already disconnected.
+ * 1. nett.purge_auth_audit refuses GoTrue's service actor: GoTrue names the nil id as the actor of
+ *    every Admin API event (user_signedup, user_modified, user_deleted), and no auth user has it, so
+ *    a purge for it would pass the "user still exists" check and erase every account's Admin API
+ *    trail. A live person's entry must survive the attempt.
+ * 2. A call to Auth or Storage that never answers (a connection gone silent after the request was
+ *    sent) still ends the deletion within its step deadline, with an answer the person can act on:
+ *    deleted when Auth had deleted the user, so step 4 runs and the log names the owner; stopped at
+ *    the files when Storage is the one that is silent.
  *
  * Synthetic users, a fake Storage (test/support/fake-storage.ts) and an Auth fake that deletes as
  * Supabase Auth does (auth-audit-kit.ts). Each test owns its users. The nil-id purge runs inside a

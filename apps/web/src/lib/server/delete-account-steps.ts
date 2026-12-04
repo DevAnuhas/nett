@@ -4,18 +4,22 @@
  * In dev fixture mode nothing is deleted.
  */
 import 'server-only';
+import { cookies } from 'next/headers';
 import { accountDeletion, NettError } from '@nett/server';
 import type { Actor } from '@nett/server';
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
-import { DELETE_ACCOUNT_PHRASE, isDeleteAccountConfirmation } from '@nett/server/typed-confirmation.ts';
 import { publicEnv, serverEnv } from '@/env';
+import { clearSessionCookies } from '@/lib/auth/clear-session';
 import type { Viewer } from '@/lib/data/viewer';
 import { getSql, keepAlive, WRITE_ACQUIRE_TIMEOUT_MS } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
-import { deleteStepLogScope } from '@/lib/settings/delete-account';
+import {
+  DELETE_ACCOUNT_PHRASE,
+  deleteStepLogScope,
+  isDeleteAccountConfirmation,
+} from '@/lib/settings/delete-account';
 import type { DeleteAccountSteps } from '@/lib/settings/delete-account';
 import { sleep } from '@/lib/sleep';
-import { createSupabaseServer } from '@/lib/supabase/server';
 
 /**
  * How long each call to Storage or Auth may take while deleting (the files, the auth user, the sweep
@@ -65,10 +69,9 @@ function realSteps(actor: Actor, now: Date): DeleteAccountSteps {
         }),
       ),
     signOut: async () => {
-      const supabase = await createSupabaseServer();
-      // Local: every session already ended with the account. supabase-js removes the cookies before
-      // it calls Auth, and takes Auth's 404 for the deleted user as signed out.
-      await supabase.auth.signOut({ scope: 'local' });
+      // Every session already ended with the account: clear this browser's cookies without asking
+      // Auth, so a silent Auth can't leave a finished deletion on the error page.
+      clearSessionCookies(await cookies(), publicEnv().NEXT_PUBLIC_SUPABASE_URL);
     },
     log: logServerError,
   };
