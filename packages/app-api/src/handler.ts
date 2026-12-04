@@ -23,10 +23,11 @@ import {
   parseJsonBytes,
   readBodyLimited,
 } from '@nett/server/platform/http.ts';
-import { KEY_SET_RETRY_AFTER_SECONDS, KeySetUnavailableError, authenticateApp } from './auth.ts';
+import { KEY_SET_RETRY_AFTER_SECONDS, authenticateApp } from './auth.ts';
 import type { AppAuthConfig } from './auth.ts';
 import { ROUTES } from './endpoints.ts';
 import { AppApiError, UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
+import { lowerCaseIds } from './ids.ts';
 import { APP_LIMITS } from './limits.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
@@ -68,7 +69,7 @@ async function readJsonBody(req: Request, route: Route): Promise<unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new AppApiError('invalid_input', 'The body must be a JSON object.');
   }
-  return value;
+  return lowerCaseIds(value);
 }
 
 function tooLarge(route: Route): string {
@@ -170,7 +171,7 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
     if (authed.kind === 'unavailable') {
       // Logged (the function's one log line), answered 503 with Retry-After and no challenge, so the
       // app retries and never signs anyone out during an Auth outage (as MCP, D-059).
-      deps.onError?.(new KeySetUnavailableError(null));
+      deps.onError?.(authed.cause);
       return errorResponse(
         { code: 'unavailable', message: UNAVAILABLE_MESSAGE },
         { 'retry-after': String(KEY_SET_RETRY_AFTER_SECONDS), 'cache-control': 'no-store' },

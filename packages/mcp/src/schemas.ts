@@ -8,7 +8,8 @@
  */
 import { z } from 'zod';
 
-const uuid = z.uuid();
+/** Ids are lower-case everywhere in Nett; an upper-case UUID (Swift's uuidString) finds the same row (review-20). */
+const uuid = z.uuid().transform((value) => value.toLowerCase());
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'YYYY-MM-DD');
 const currency = z.string().regex(/^[A-Z]{3}$/u, 'ISO 4217, e.g. LKR');
 const minor = z.number().int().refine(Number.isSafeInteger, 'safe integer');
