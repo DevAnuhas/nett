@@ -99,9 +99,9 @@ All three targets carry the same `Nett*` keys (values from the xcconfigs): `Nett
 
 ### The Supabase publishable key
 
-Public by design (the web bundle has it) but kept out of git until the owner confirms. Copy
-`Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig` (gitignored) and paste the key.
-`Base.xcconfig` includes it with `#include?`, so builds work without it (the key is then empty).
+Public by design (the web bundle has it) and committed in `Base.xcconfig` (owner, D13). An
+untracked `Config/Secrets.xcconfig` (see `Secrets.example.xcconfig`, included with `#include?`) can
+override it to point a build at another Supabase project.
 
 ## Colours
 

@@ -10,10 +10,10 @@ NETT_INGEST_URL = $(NETT_SUPABASE_URL)/functions/v1/ingest
 NETT_WEB_URL = https:$(SLASH)$(SLASH)$(NETT_WEB_HOST)
 // pkce (works today) or token_hash (once custom SMTP lets the email template change), §3.2.
 NETT_EMAIL_LINK_MODE = pkce
-// The Supabase publishable key is public by design (it is in the web bundle) but stays out of
-// git until the owner confirms: set it in the untracked Config/Secrets.xcconfig (see
-// Secrets.example.xcconfig). Empty here; the optional include below overrides it.
-NETT_SUPABASE_PUBLISHABLE_KEY =
+// The Supabase publishable key: public by design (the web bundle carries it), committed on the
+// owner's call (DECISIONS-FOR-OWNER D13). Never a secret or service-role key here. An untracked
+// Config/Secrets.xcconfig (optional include below) can still override it, e.g. for another project.
+NETT_SUPABASE_PUBLISHABLE_KEY = sb_publishable_HuXLDOobZgXZFoiq1lSaXw_U7ZAnUPu
 
 // ----- Platform -----
 SDKROOT = iphoneos

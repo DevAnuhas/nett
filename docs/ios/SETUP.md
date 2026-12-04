@@ -42,14 +42,11 @@ Words used below:
    git switch native/ios
    ```
    Success: `git log --oneline -1` shows the newest commit from the PR.
-3. **The publishable key.** nett needs the Supabase project's _publishable_ key (public; the web
-   sends it to every browser). Find it in the Supabase dashboard → your project → **Project
-   Settings** → **API Keys** → "Publishable key" (starts with `sb_publishable_`). Copy
-   `apps/ios/Config/Secrets.example.xcconfig` to `apps/ios/Config/Secrets.xcconfig` and set:
-   ```
-   NETT_SUPABASE_PUBLISHABLE_KEY = sb_publishable_…
-   ```
-   (Or answer D13 "commit it" and we put it in `Base.xcconfig`.) This file is ignored by git.
+3. **The publishable key.** Nothing to do: the Supabase project's _publishable_ key (public; the
+   web sends it to every browser) is committed in `apps/ios/Config/Base.xcconfig` (your call, D13).
+   Only to point a build at another Supabase project: copy
+   `apps/ios/Config/Secrets.example.xcconfig` to `apps/ios/Config/Secrets.xcconfig` (ignored by git)
+   and set the other key there.
 
 ## Part 1: Xcode in five minutes
 
