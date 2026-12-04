@@ -58,9 +58,10 @@ public enum AutomationGuide {
     "Add the nett automation to Shortcuts. Its first line is the trigger, “When I receive a message where Message contains ‘ ’”, and its one step is **Save to nett**."
 
   /// Two automations would send every alert twice (ingest drops the duplicate, but the phone
-  /// still sends both): the web's Shortcut must go.
+  /// still sends both): the web's Shortcut must go. No version numbers in anything the app says
+  /// about the Shortcut (owner, D6).
   public static let duplicateWarning =
-    "Already using the nett Shortcut from the web (v3 or v4)? Turn its automation off, or every alert is sent twice."
+    "Already using the nett Shortcut from the web? Turn its automation off, or every alert is sent twice."
 
   public static let filterNote =
     "Save to nett stops on one-time codes and only sends texts that look like a bank alert. nett keeps only real alerts and never stores anything else."

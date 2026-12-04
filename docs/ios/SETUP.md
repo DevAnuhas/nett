@@ -186,7 +186,7 @@ nett for iPhone saves bank texts with its own **Save to nett** action (no token 
 1. **This iPhone** is already connected: one device named after the model (e.g. "iPhone 14 Pro").
 2. Tap **Test it**. Success: "Connected · just now". Nothing is stored; the server only notes that
    this iPhone was heard from.
-3. **If you used the web's nett Shortcut before** (v3 or v4), turn its automation off first:
+3. **If you used the web's nett Shortcut before**, turn its automation off first:
    Shortcuts → Library → the old **nett** shortcut → Edit → › on the first line → Automation off.
    Otherwise every bank text is sent twice.
 4. **Sign the prebuilt automation once, on this Mac** (it is built but unsigned; signing needs your
