@@ -425,8 +425,8 @@ interface DeleteAccountInput {
 }
 type DeleteAccountAnswer =
   | { status: 'deleted'; filesLeft: boolean } // gone (here, or by another deletion that won the race)
-  | { status: 'stopped'; stoppedAt: 'files' | 'account' } // the account is still here: try again
-  | { status: 'unconfirmed' }; // Auth's answer was lost and could not be checked: try again
+  | { status: 'stopped'; stoppedAt: 'files' | 'account'; title: string; message: string } // still here: try again
+  | { status: 'unconfirmed'; title: string; message: string }; // Auth's answer was lost: try again
 ```
 
 - **Errors mean nothing changed; answers mean something did.** The deletion's first step (one
@@ -443,17 +443,26 @@ type DeleteAccountAnswer =
     is still there; the files are gone). Trying again finishes the job.
   - `unconfirmed`: Auth was asked and its answer lost, and whether the user is gone could not be
     checked in time. Never "still here": trying again finishes it, or finds the account gone.
-- **The words are the web's.** The answers carry states, not sentences; the app shows the web's
-  sentences for each (`delete-account.ts`: `NOTHING_DELETED`, `STOPPED`, `UNCONFIRMED_ERROR`).
+- **The words are the web's, sent with the answer.** `stopped` and `unconfirmed` carry the heading
+  and sentences the web shows for them (`packages/server/src/account-deletion-words.ts`, which the
+  web's `lib/settings/delete-account.ts` re-exports), and the app shows them as they come. The
+  refusals' messages are the use-case's own (`Type delete my account to confirm.`).
 - **After `deleted`.** Every Supabase Auth session ended with the account (the cascade deletes
   them), so the app signs out locally only: it clears its Keychain session and widget snapshot and
   does not call Auth (there is no session left to end). The same token is refused from then on with
   401 (the live-session rule, D-090), so a second phone signed in to the account signs itself out on
   its next call.
 - **Retries are safe.** Every step can run again: a retry after `stopped` or `unconfirmed` picks up
-  where it stopped, and a retry after the account went is refused 401 by the session check before
-  it reaches the deletion. An answer lost on the way back (the phone went offline) is the same as
-  `unconfirmed` for the app: it says it could not confirm and offers Try again.
+  where it stopped. An answer lost on the way back (the phone went offline, the request was cut)
+  is a lost answer for the app: it says it got no answer and offers Try again.
+- **A 401 here means "probably deleted".** If Auth deleted the user before an answer was lost, the
+  retry never reaches the deletion (or `already_deleted`): the session ended with the account, so the
+  session check refuses it with 401 (the refresh the app tries first is refused too). So a 401 on
+  `POST /v1/account/delete` is not the usual "session ended": the app signs out locally (no
+  `/logout`, past the session guard) and says "You're signed out. Your account was deleted or is
+  being deleted; signing in again will show whether it still exists." The server keeps its one
+  401 for an ended session on every route; it cannot tell a deleted account from a session ended
+  another way without looking up the user for a session it has refused.
 - **Time.** Each database step waits for a connection at most 5 s and each call to Storage or Auth
   at most 15 s (`DELETE_ACQUIRE_TIMEOUT_MS`, `DELETE_STEP_TIMEOUT_MS`): at most three such calls
   and a handful of database steps, so about 70 s in the worst case, inside the Edge function's

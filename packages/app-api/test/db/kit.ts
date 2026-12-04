@@ -19,6 +19,7 @@ import { vi } from 'vitest';
 import { filesOf, ports } from '../../../server/test/db/account/deletion-kit.ts';
 import { supabaseAdminSql, testSql } from '../../../server/test/db/helpers.ts';
 import { fakeStorage } from '../../../server/test/support/fake-storage.ts';
+import type { StorageFaults } from '../../../server/test/support/fake-storage.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import type { JWTPayload } from 'jose';
 import { ISSUER, jwtKit } from '../unit/jwt-kit.ts';
@@ -170,8 +171,11 @@ export async function appApi(
 /** The handler with Delete account's Storage and Auth Admin: the server tests' fakes. */
 export interface DeletionApi {
   api: Api;
-  /** Runs `fn` with a fake bucket holding `user`'s stored files as the global fetch, then removes it. */
-  withFiles: <T>(user: TestUser, fn: () => Promise<T>) => Promise<T>;
+  /**
+   * Runs `fn` with a fake bucket holding `user`'s stored files as the global fetch (failing as
+   * `faults` say), then removes it.
+   */
+  withFiles: <T>(user: TestUser, fn: () => Promise<T>, faults?: StorageFaults) => Promise<T>;
   /** Closes the pool the Auth fake deletes users with. */
   end: () => Promise<void>;
 }
@@ -190,8 +194,8 @@ export async function appApiForDeletion(opts: { now?: () => Date } = {}): Promis
   });
   return {
     api,
-    withFiles: async (user, fn) => {
-      fakeStorage(filesOf(user.userId));
+    withFiles: async (user, fn, faults) => {
+      fakeStorage(filesOf(user.userId), faults);
       try {
         return await fn();
       } finally {

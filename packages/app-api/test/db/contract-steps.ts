@@ -11,6 +11,7 @@
  */
 import { APP_LIMITS } from '../../src/limits.ts';
 import { field } from './kit.ts';
+import type { StorageFaults } from '../../../server/test/support/fake-storage.ts';
 
 /**
  * Who sends the request: the seeded owner, nobody, a demo user, a user who is over the limit, or
@@ -29,6 +30,8 @@ export interface Step {
   status: number;
   /** New refs from the response body. */
   capture?: (body: unknown) => Record<string, string>;
+  /** The deleter's fake Storage fails these calls (a deletion that stops partway). */
+  storageFaults?: StorageFaults;
 }
 
 function str(value: unknown, what: string): string {
@@ -511,7 +514,17 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 200,
     },
     { name: 'get-account-deletion', method: 'GET', path: '/v1/account/deletion', status: 200 },
-    // Delete account last, as its own user: it takes the account it runs for with it.
+    // Delete account last, as its own user: it takes the account it runs for with it. First it
+    // stops at the files (Storage fails), which leaves the account, then it goes.
+    {
+      name: 'post-account-delete-stopped',
+      caller: 'deleter',
+      method: 'POST',
+      path: '/v1/account/delete',
+      body: { confirmation: 'delete my account' },
+      storageFaults: { failDelete: 1 },
+      status: 200,
+    },
     {
       name: 'post-account-delete',
       caller: 'deleter',

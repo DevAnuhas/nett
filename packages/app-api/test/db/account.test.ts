@@ -6,6 +6,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { accountDeletion } from '@nett/server';
+import { stoppedWords } from '@nett/server/account-deletion-words.ts';
 import { DELETE_ACCOUNT_PHRASE } from '@nett/server/typed-confirmation.ts';
 import { authUserLeft, filesOf, under } from '../../../server/test/db/account/deletion-kit.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
@@ -75,6 +76,12 @@ describe('delete account (app)', () => {
     // Every session ended with the account: the app's own token is now refused (D-090).
     const after = await api.call(me, 'GET', '/v1/me');
     expect([after.status, errorCode(after)]).toStrictEqual([401, 'unauthorized']);
+    // So is the same deletion sent again (an answer cut on its way back): the app reads that 401
+    // as "probably deleted" and signs out locally (docs/ios/API.md "Delete account").
+    const again = await api.call(me, 'POST', '/v1/account/delete', {
+      body: { confirmation: DELETE_ACCOUNT_PHRASE },
+    });
+    expect([again.status, errorCode(again)]).toStrictEqual([401, 'unauthorized']);
   });
 
   it('refuses another phrase before anything changes', async () => {
@@ -109,7 +116,10 @@ describe('delete account (app)', () => {
     const stopped = await api.call(me, 'POST', '/v1/account/delete', {
       body: { confirmation: DELETE_ACCOUNT_PHRASE },
     });
-    expect([stopped.status, stopped.body]).toStrictEqual([200, { status: 'stopped', stoppedAt: 'files' }]);
+    expect([stopped.status, stopped.body]).toStrictEqual([
+      200,
+      { status: 'stopped', stoppedAt: 'files', ...stoppedWords('files') },
+    ]);
     await expect(authUserLeft(me.userId)).resolves.toBe(1);
     vi.unstubAllGlobals();
     fakeStorage(filesOf(me.userId));

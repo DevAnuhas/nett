@@ -78,8 +78,10 @@ async function send(run: Run, step: Step): Promise<Reply> {
   if (caller === 'deleter') {
     // The deletion removes the stored files through Storage: a fake bucket, for this call only.
     const { deleter } = run.users;
-    return run.deletion.withFiles(deleter, async () =>
-      run.deletion.api.call(deleter, step.method, path, opts),
+    return run.deletion.withFiles(
+      deleter,
+      async () => run.deletion.api.call(deleter, step.method, path, opts),
+      step.storageFaults,
     );
   }
   if (caller !== 'burst') return run.api.call(run.users[caller], step.method, path, opts);

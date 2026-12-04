@@ -8,9 +8,12 @@
  *   phrase, and whether this is the demo.
  * - `POST /v1/account/delete { confirmation }`: runs the deletion. A refusal in its first step
  *   (the phrase, the demo, the database) changed nothing and is an error; every outcome after it
- *   is an answer: deleted, stopped at a named step, or unconfirmed.
+ *   is an answer: deleted, stopped at a named step, or unconfirmed. The last two carry the web's
+ *   words for them (account-deletion-words.ts), which the app shows as they come.
  */
 import { access, accountDeletion } from '@nett/server';
+import { UNCONFIRMED_WORDS, deleteStepLogScope, stoppedWords } from '@nett/server/account-deletion-words.ts';
+import type { DeleteAccountWords } from '@nett/server/account-deletion-words.ts';
 import type { DeleteAccountResult } from '@nett/server/contracts.ts';
 import type { Ctx } from '@nett/server/db.ts';
 import { DELETE_ACCOUNT_PHRASE } from '@nett/server/typed-confirmation.ts';
@@ -40,7 +43,10 @@ export interface AccountDeletionView {
   isDemo: boolean;
 }
 
-/** POST /v1/account/delete: what happened, once the deletion got past its first step. */
+/**
+ * POST /v1/account/delete: what happened, once the deletion got past its first step. Every answer
+ * but `deleted` carries the web's heading and sentences for it.
+ */
 export type DeleteAccountAnswer =
   | {
       /** The account is gone (here, or by another deletion that finished first). */
@@ -48,15 +54,15 @@ export type DeleteAccountAnswer =
       /** The sweep after the account failed, so a stored file may be left (the web's "files left"). */
       filesLeft: boolean;
     }
-  | {
+  | ({
       /** Stopped partway: the account and its ledger are still there; trying again finishes it. */
       status: 'stopped';
       stoppedAt: 'files' | 'account';
-    }
-  | {
+    } & DeleteAccountWords)
+  | ({
       /** Auth's answer was lost and the check could not be made: trying again settles it. */
       status: 'unconfirmed';
-    };
+    } & DeleteAccountWords);
 
 export async function accountDeletionView(ctx: Ctx): Promise<AccountDeletionView> {
   const profile = await access.getProfile(ctx);
@@ -67,24 +73,14 @@ export async function accountDeletionView(ctx: Ctx): Promise<AccountDeletionView
   };
 }
 
-/** The use-case's outcome as the app is told it: no counts it has no use for. */
+/** The use-case's outcome as the app is told it: the web's words, no counts it has no use for. */
 export function answerFor(result: DeleteAccountResult): DeleteAccountAnswer {
-  if (result.status === 'stopped') return { status: 'stopped', stoppedAt: result.stoppedAt };
-  if (result.status === 'unconfirmed') return { status: 'unconfirmed' };
+  if (result.status === 'stopped') {
+    return { status: 'stopped', stoppedAt: result.stoppedAt, ...stoppedWords(result.stoppedAt) };
+  }
+  if (result.status === 'unconfirmed') return { status: 'unconfirmed', ...UNCONFIRMED_WORDS };
   // Deleted here, or already deleted by another deletion that finished first: gone either way.
   return { status: 'deleted', filesLeft: result.lateFilesRemoved === null };
-}
-
-/** Steps whose failure can concern an account already gone: only the owner id says whose. */
-const AFTER_ACCOUNT: ReadonlySet<accountDeletion.DeleteAccountStep> = new Set([
-  'confirm',
-  'auth_log',
-  'late_files',
-]);
-
-/** The log line's scope for a failed step, as the web scopes it (the owner id only once it matters). */
-export function deleteStepScope(userId: string, step: accountDeletion.DeleteAccountStep): string {
-  return AFTER_ACCOUNT.has(step) ? `account.delete.${step} owner=${userId}` : `account.delete.${step}`;
 }
 
 /**
@@ -107,7 +103,7 @@ export async function deleteAccountFromApp(env: OwnEnv, confirmation: string): P
       ...services,
       onStepError: (step, error) => {
         const reason = error instanceof Error ? error.message : 'unknown cause';
-        env.onError(new Error(`${deleteStepScope(env.actor.userId, step)}: ${reason}`));
+        env.onError(new Error(`${deleteStepLogScope(env.actor.userId, step)}: ${reason}`));
       },
     },
     {
