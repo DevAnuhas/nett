@@ -34,8 +34,10 @@ export async function RulesContent() {
               >
                 <div className="flex min-w-0 flex-col gap-1">
                   <p className="font-medium text-pretty">{rule.summary}</p>
-                  <p className="text-sm text-muted-foreground">{ruleUsage(rule, viewer.today)}</p>
-                  <p className="text-sm text-subtle">{ruleOrigin(rule, viewer.today)}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {ruleUsage(rule, viewer.today, viewer.timeZone)}
+                  </p>
+                  <p className="text-sm text-subtle">{ruleOrigin(rule, viewer.today, viewer.timeZone)}</p>
                 </div>
                 <UndoRuleButton ruleId={rule.id} summary={rule.summary} hitCount={rule.hitCount} />
               </li>
@@ -50,7 +52,7 @@ export async function RulesContent() {
             {undone.map((rule) => (
               <li key={rule.id} className="flex flex-col gap-1 p-4 text-muted-foreground">
                 <p className="text-pretty">{rule.summary}</p>
-                <p className="text-sm">{ruleUndone(rule, viewer.today)}</p>
+                <p className="text-sm">{ruleUndone(rule, viewer.today, viewer.timeZone)}</p>
               </li>
             ))}
           </ul>
