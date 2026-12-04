@@ -2,7 +2,7 @@
 import 'server-only';
 import { after } from 'next/server';
 import { createDb, createSupabaseBlobStore, PoolBusyError, registerBlobStore } from '@nett/server';
-import type { Sql } from '@nett/server';
+import type { DbOptions, Sql } from '@nett/server';
 import { serverEnv } from '@/env';
 import { keepAliveWith } from '@/lib/keep-alive';
 
@@ -22,9 +22,15 @@ export const keepAlive = keepAliveWith(after);
  *
  * With one shared pool of three, Fluid compute's concurrent requests queued page renders behind
  * imports: up to 22 waiting, 5.6 s at worst, at 50 ms per round trip.
+ *
+ * Only reads get a client query limit: 20 s, above nett_app's 15 s statement_timeout, so while the
+ * server answers its own limit comes first (and says what happened); the client one is for a
+ * pooler connection gone silent, which would otherwise hold a page until the platform's 300 s. A
+ * read-only transaction cut short has no unknown outcome. A write's COMMIT would: writes rely on
+ * the server's 15 s.
  */
-const READ_POOL_MAX = 4;
-const WRITE_POOL_MAX = 3;
+export const READ_POOL = { max: 4, queryTimeoutMs: 20_000 } as const satisfies DbOptions;
+export const WRITE_POOL = { max: 3 } as const satisfies DbOptions;
 
 /**
  * How long work waits for a free connection before giving up and saying so (PoolBusyError: nothing
@@ -39,43 +45,46 @@ export const WRITE_ACQUIRE_TIMEOUT_MS = 15_000;
 let writeSql: Sql | null = null;
 let readSql: Sql | null = null;
 
-function pool(max: number): Sql {
+function pool(options: DbOptions): Sql {
   const env = serverEnv();
   registerBlobStore(
     createSupabaseBlobStore({ url: env.NEXT_PUBLIC_SUPABASE_URL, secretKey: env.SUPABASE_SECRET_KEY }),
   );
-  return createDb(env.DATABASE_URL, { max });
+  return createDb(env.DATABASE_URL, options);
 }
 
 /** The write pool: Server Actions and route handlers. */
 export function getSql(): Sql {
-  writeSql ??= pool(WRITE_POOL_MAX);
+  writeSql ??= pool(WRITE_POOL);
   return writeSql;
 }
 
 /** The read pool: page renders (session check, viewer, section loaders). */
 export function getReadSql(): Sql {
-  readSql ??= pool(READ_POOL_MAX);
+  readSql ??= pool(READ_POOL);
   return readSql;
 }
 
 /**
- * A single pooled query (not a transaction), given up after `ms`: postgres.js cannot take a queued
- * query back, so a read that misses its deadline still runs later, harmlessly, and is ignored.
+ * A single pooled query (not a transaction), given up after `ms` with PoolBusyError. The work gets
+ * a signal that aborts at the deadline: pass it to the query (`.signal()`), so one still waiting for
+ * a connection is withdrawn, never sent, and one already running is cancelled.
  */
-export async function withinDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+export async function withinDeadline<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const busy = new PoolBusyError(`no database answer within ${ms} ms`);
   const expired = new AbortController();
   const timer = setTimeout(() => {
-    expired.abort();
+    expired.abort(busy);
   }, ms);
   // oxlint-disable-next-line promise/avoid-new -- a timer racing the pool: no promise API offers one
   const deadline = new Promise<never>((_resolve, reject) => {
     expired.signal.addEventListener('abort', () => {
-      reject(new PoolBusyError(`no database answer within ${ms} ms`));
+      reject(busy);
     });
   });
   try {
-    return await Promise.race([work, deadline]);
+    // race subscribes to the work, so its rejection once withdrawn is handled, not unhandled.
+    return await Promise.race([work(expired.signal), deadline]);
   } finally {
     clearTimeout(timer);
   }

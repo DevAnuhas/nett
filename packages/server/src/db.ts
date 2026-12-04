@@ -68,6 +68,14 @@ export class PoolBusyError extends Error {
 export interface DbOptions {
   /** Max pool size. Serverless: keep small. */
   max?: number;
+  /**
+   * Client limit per query, waiting and running together (postgres.js `query_timeout`; inside a
+   * transaction, from when the query is sent). The backstop for a connection that goes silent,
+   * where the server's statement_timeout cannot help: the query rejects with QUERY_TIMEOUT once
+   * this and postgres.js's 5 s cancel wait have passed, and the pool connects again. Only for pools
+   * that never write: a COMMIT cut short this way has an unknown outcome. Default: no limit.
+   */
+  queryTimeoutMs?: number;
 }
 
 /** int8 text → safe integer. Exported for tests. */
@@ -83,6 +91,7 @@ export function createDb(url: string, opts: DbOptions = {}): Sql {
     max: opts.max ?? 3,
     idle_timeout: 20,
     connect_timeout: 10,
+    query_timeout: opts.queryTimeoutMs === undefined ? 0 : opts.queryTimeoutMs / 1000,
     types: {
       // int8 → JS number, refusing anything beyond Number.MAX_SAFE_INTEGER (a lost cent is worse
       // than an error). numeric (e.g. sum(bigint)) still arrives as a string: cast it `::bigint`.
@@ -256,6 +265,19 @@ export async function audit(
   );
 }
 
+/**
+ * How long the error row after a PoolBusyError waits for a connection (never longer than the call's
+ * own deadline). The call already waited out its whole deadline; its error row is best effort and
+ * must not make the caller wait that long a second time, but is still written when the pool frees.
+ */
+export const BUSY_ERROR_AUDIT_WAIT_MS = 2000;
+
+/** The error row's wait: short after PoolBusyError, otherwise the call's own deadline. */
+function errorAuditWait(error: unknown, acquireTimeoutMs: number | undefined): number | undefined {
+  if (!(error instanceof PoolBusyError)) return acquireTimeoutMs;
+  return Math.min(BUSY_ERROR_AUDIT_WAIT_MS, acquireTimeoutMs ?? BUSY_ERROR_AUDIT_WAIT_MS);
+}
+
 export interface AuditedCall<T> extends WithUserOptions {
   /** e.g. 'mcp.get_balances', 'ingest.sms', 'web.answer_question' */
   action: string;
@@ -290,10 +312,9 @@ export async function audited<T>(
     });
     return result;
   } catch (error) {
-    // Best effort, and never waiting longer than the call itself was willing to: when the pool was
-    // too busy for the use-case, it is too busy for this row too. (The ok row above waits as long
-    // as it takes: its use-case has committed, and failing now would report a write that happened
-    // as one that did not.)
+    // Best effort, and never waiting longer than the call itself was willing to; after a busy pool,
+    // only briefly (errorAuditWait). (The ok row above waits as long as it takes: its use-case has
+    // committed, and failing now would report a write that happened as one that did not.)
     await audit(
       sql,
       actor,
@@ -302,7 +323,7 @@ export async function audited<T>(
         outcome: isPermissionError(error) ? 'denied' : 'error',
         detail: { ...call.detail, error: errorCode(error) },
       },
-      { acquireTimeoutMs: call.acquireTimeoutMs },
+      { acquireTimeoutMs: errorAuditWait(error, call.acquireTimeoutMs) },
     ).catch(() => null);
     throw error;
   }
