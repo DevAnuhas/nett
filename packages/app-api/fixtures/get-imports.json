@@ -10,6 +10,7 @@
   "response": {
     "status": 200,
     "body": {
+      "trackFrom": null,
       "imports": [
         {
           "importId": "<import:reconciled>",
@@ -53,6 +54,7 @@
             "feeLines": 2,
             "feesSplit": 0,
             "fxReplaced": 0,
+            "beforeStart": 0,
             "refundsLinked": 1,
             "openingAdjusted": true,
             "questionsRaised": 0,
@@ -106,6 +108,7 @@
             "feeLines": 2,
             "feesSplit": 0,
             "fxReplaced": 1,
+            "beforeStart": 0,
             "refundsLinked": 1,
             "openingAdjusted": true,
             "questionsRaised": 6,

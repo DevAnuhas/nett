@@ -89,11 +89,15 @@ describe('app API reads', () => {
     expect(field(await get('/v1/home', undefined, plain), 'holdings')).toStrictEqual([]);
   });
 
-  it('get /v1/me is the profile, with no trackFrom until the server has one', async () => {
+  it('get /v1/me is the profile, with trackFrom null until the owner picks a first day', async () => {
     const me = await get('/v1/me');
     expect(me.status).toBe(200);
-    expect(me.body).toMatchObject({ userId: seeded.user.userId, email: seeded.user.email, isDemo: false });
-    expect(me.body).not.toHaveProperty('trackFrom');
+    expect(me.body).toMatchObject({
+      userId: seeded.user.userId,
+      email: seeded.user.email,
+      isDemo: false,
+      trackFrom: null,
+    });
   });
 
   it('get /v1/accounts is MCP get_balances: places, categories, income sources, people', async () => {
