@@ -124,25 +124,43 @@ export async function revokeDeviceAction(id: unknown): Promise<ActionResult<null
   return result;
 }
 
-const AGENT_TOKEN = z.object({ name: NAME, scope: z.enum(['read', 'read_write']) });
+/** As the app API's POST /v1/agent-tokens: an expiry of 1 to 365 days, or none (never). */
+const AGENT_TOKEN = z.object({
+  name: NAME,
+  scope: z.enum(['read', 'read_write']),
+  expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
+});
+const DAY_MS = 86_400_000;
 
 export async function createAgentTokenAction(
   input: unknown,
 ): Promise<ActionResult<CreatedSecret<AgentTokenView>>> {
   const parsed = AGENT_TOKEN.safeParse(input);
   if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const { name, scope } = parsed.data;
+  const expiresInDays = parsed.data.expiresInDays ?? null;
   const result = await mutate({
     action: 'create_agent_token',
-    real: async (ctx) => access.createAgentToken(ctx, { ...parsed.data, expiresInDays: null }),
+    real: async (ctx) => access.createAgentToken(ctx, { name, scope, expiresInDays }),
     fixture: async () => {
       const f = await import('@/dev/fixtures');
+      const now = new Date(f.FIXTURE_NOW);
       return {
-        item: { ...f.sampleAgentToken, id: crypto.randomUUID(), ...parsed.data, lastUsedAt: null },
+        item: {
+          ...f.sampleAgentToken,
+          id: crypto.randomUUID(),
+          name,
+          scope,
+          createdAt: now.toISOString(),
+          lastUsedAt: null,
+          expiresAt:
+            expiresInDays === null ? null : new Date(now.getTime() + expiresInDays * DAY_MS).toISOString(),
+        },
         token: f.FIXTURE_AGENT_TOKEN,
       };
     },
     target: (r) => ({ type: 'agent_token', id: r.item.id }),
-    detail: { scope: parsed.data.scope },
+    detail: { scope },
   });
   if (result.ok) refresh();
   return result;
