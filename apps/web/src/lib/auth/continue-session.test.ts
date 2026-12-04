@@ -21,6 +21,8 @@ const USER: LinkUser = { id: '7d0f3c2e-5b1a-4c8e-9f20-3a6b8c1d2e4f', email: 'som
 function accessToken(sessionId: string, claims: Record<string, unknown> = {}): string {
   const payload = btoa(
     JSON.stringify({
+      aud: 'authenticated',
+      role: 'authenticated',
       session_id: sessionId,
       sub: USER.id,
       amr: [{ method: 'otp', timestamp: NOW.getTime() / 1000 - 20 }],
@@ -191,6 +193,14 @@ describe('continueWithLink', () => {
       ['a token for another user than Auth reports', { sub: '00000000-0000-4000-8000-000000000000' }],
     ])('refuses %s: ends that session, signs nobody in', async (_label, claims) => {
       const token = accessToken('attacker-session', claims);
+      const result = await run(post({ access_token: token }, FROM_SITE), { good: token });
+      expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke'] });
+    });
+
+    it('refuses an MCP client’s OAuth token, even one Auth answers for and lets end (D-111)', async () => {
+      // Auth's /user answers for an OAuth client's token. Its amr is `oauth_provider/…` and Auth
+      // refuses it at /logout, so today it never gets this far; the claims check alone must refuse it.
+      const token = accessToken('agent-session', { client_id: '72e6417c-131a-42bc-9396-be0dba5672b7' });
       const result = await run(post({ access_token: token }, FROM_SITE), { good: token });
       expect(result).toStrictEqual({ ...SPENT, steps: ['userOf', 'revoke'] });
     });
