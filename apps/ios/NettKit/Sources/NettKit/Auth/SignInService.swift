@@ -12,8 +12,14 @@ public actor SignInService {
   private let client: GoTrueClient
   private let sessions: SessionManager
   private let pending: PendingPKCEStore
-  /// Callbacks already being handled or handled: opening the same link twice is not an error.
-  private var seen: Set<String> = []
+  /// Links already used to sign in: the same one opened again is quietly done, not an error.
+  private var completed: Set<String> = []
+  /// Links being finished right now. The same link opened again meanwhile (a tap and its
+  /// universal-link continuation) waits for that attempt and gets its outcome: never a second
+  /// request, and never "signed in" before the first attempt has signed anyone in.
+  private var attempts: [String: Task<Result<Void, AuthError>, Never>] = [:]
+  /// How many callers wait on an attempt right now (tests set up the race with it).
+  private(set) var linkWaiters = 0
 
   public init(client: GoTrueClient, sessions: SessionManager, pending: PendingPKCEStore) {
     self.client = client
@@ -78,7 +84,9 @@ public actor SignInService {
   /// - nobody is signed in (another account goes through Sign out; a link never switches accounts),
   /// - a sign-in to an address is pending (15 minutes, used once), with its verifier for a code,
   /// - the session it gives is for that address. Otherwise that session is signed out at once.
-  /// The same link opened twice (a tap and its universal-link continuation) completes once, quietly.
+  /// The same link opened twice (a tap and its universal-link continuation) completes once: a second
+  /// open while the first is finishing waits for it and shares its outcome; one after it worked is
+  /// quietly done; one after it failed tries again (offline, say).
   public func complete(_ callback: AuthCallback) async throws(AuthError) {
     let credential: LinkCredential
     switch callback {
@@ -88,13 +96,37 @@ public actor SignInService {
     case .code(let code): credential = .code(code)
     case .tokenHash(let hash, let type): credential = .tokenHash(hash, type: type)
     }
-    guard seen.insert(credential.key).inserted else { return }
-    do {
-      try await finish(credential)
-    } catch {
-      seen.remove(credential.key)
-      throw error
+    let key = credential.key
+    if completed.contains(key) { return }
+    let attempt = attempts[key] ?? start(credential)
+    linkWaiters += 1
+    let result = await attempt.value
+    linkWaiters -= 1
+    if case .failure(let error) = result { throw error }
+  }
+
+  /// Starts finishing a link, once per link at a time.
+  private func start(_ credential: LinkCredential) -> Task<Result<Void, AuthError>, Never> {
+    let key = credential.key
+    let task = Task<Result<Void, AuthError>, Never> {
+      let result: Result<Void, AuthError>
+      do throws(AuthError) {
+        try await self.finish(credential)
+        result = .success(())
+      } catch {
+        result = .failure(error)
+      }
+      self.settle(key, result)
+      return result
     }
+    attempts[key] = task
+    return task
+  }
+
+  /// An attempt has ended: a link that signed in stays done; one that failed may be tried again.
+  private func settle(_ key: String, _ result: Result<Void, AuthError>) {
+    attempts[key] = nil
+    if case .success = result { completed.insert(key) }
   }
 
   /// What a sign-in link carries, once it passed every check that needs no lookup.

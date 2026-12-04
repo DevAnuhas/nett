@@ -20,7 +20,10 @@ struct SignInServiceTests {
   }
 
   func harness(_ replies: [RecordingTransport.Reply]) -> Harness {
-    let transport = RecordingTransport(replies)
+    harness(transport: RecordingTransport(replies))
+  }
+
+  func harness(transport: RecordingTransport) -> Harness {
     let client = GoTrueClient(config: testConfig, transport: transport, now: clock.now)
     let store = MemorySessionStore()
     let sessions = SessionManager(refresher: client, store: store, now: clock.now)
@@ -35,6 +38,14 @@ struct SignInServiceTests {
     403, #"{"code":"otp_expired","message":"Token has expired or is invalid"}"#)
   static let linkRefused = RecordingTransport.Reply.json(
     403, #"{"code":"otp_expired","message":"Email link is invalid or has expired"}"#)
+
+  /// GoTrue refusing a used or expired link, as each shape meets it: the code exchange answers 404
+  /// `flow_state_not_found`, the token-hash verify 403 `otp_expired`.
+  static func refused(_ shape: Shape) -> RecordingTransport.Reply {
+    shape == .pkceCallback
+      ? .json(404, #"{"code":"flow_state_not_found","message":"invalid flow state"}"#)
+      : linkRefused
+  }
 
   /// The two shapes a sign-in email's link comes back in, both always handled.
   enum Shape: String, CaseIterable, CustomTestStringConvertible {
@@ -179,10 +190,7 @@ struct SignInServiceTests {
     "guard: an expired or used link says so; the same email's code (or other link) still works",
     arguments: Shape.allCases)
   func expiredLink(shape: Shape) async throws {
-    let refused = shape == .pkceCallback
-      ? RecordingTransport.Reply.json(404, #"{"code":"flow_state_not_found","message":"invalid flow state"}"#)
-      : Self.linkRefused
-    let h = harness([Self.sent, refused, Self.session])
+    let h = harness([Self.sent, Self.refused(shape), Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
     await #expect(throws: AuthError.linkExpired) { try await h.service.handle(shape.url("old")) }
     #expect(await h.sessions.state == .signedOut)
@@ -246,6 +254,51 @@ struct SignInServiceTests {
     try await h.service.handle(shape.url())
     try await h.service.handle(shape.url())
     #expect(h.transport.requests.count == 2)
+  }
+
+  /// How GoTrue answers the link a race is about.
+  enum Finish: String, CaseIterable, CustomTestStringConvertible {
+    case signsIn, refused
+    var testDescription: String { rawValue }
+    func reply(_ shape: Shape) -> RecordingTransport.Reply {
+      self == .signsIn ? SignInServiceTests.session : SignInServiceTests.refused(shape)
+    }
+    /// What every open of the link ends with: nil when it signed in.
+    var outcome: AuthError? { self == .signsIn ? nil : .linkExpired }
+  }
+
+  @Test(
+    "the same link opened again while the first is finishing waits for it and shares its outcome",
+    arguments: Shape.allCases, Finish.allCases)
+  func duplicateWhileFinishing(shape: Shape, finish: Finish) async throws {
+    let gate = TestGate()
+    let transport = RecordingTransport { request in
+      // The send answers at once; GoTrue's answer to the link waits until both opens are in.
+      if request.url?.lastPathComponent == "otp" { return Self.sent }
+      await gate.wait()
+      return finish.reply(shape)
+    }
+    let h = harness(transport: transport)
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    let outcomes = await withTaskGroup(of: AuthError?.self) { group in
+      for _ in 0..<2 {
+        group.addTask {
+          do throws(AuthError) {
+            try await h.service.handle(shape.url())
+            return nil
+          } catch {
+            return error
+          }
+        }
+      }
+      while await h.service.linkWaiters < 2 { await Task.yield() }
+      await gate.open()
+      return await group.reduce(into: [AuthError?]()) { $0.append($1) }
+    }
+    #expect(outcomes == [finish.outcome, finish.outcome], "neither open reports a sign-in that has not happened")
+    #expect(transport.requests.count == 2, "the send and one answer to the link, never a second request")
+    #expect(await h.service.linkWaiters == 0)
+    #expect((await h.sessions.state != .signedOut) == (finish == .signsIn))
   }
 
   @Test("offline while finishing: the same link can be tried again", arguments: Shape.allCases)
