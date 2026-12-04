@@ -48,6 +48,20 @@ extension TokenScope {
 public final class AgentsModel {
   public private(set) var tokens: [AgentTokenView] = []
   public private(set) var grants: [OAuthGrantView] = []
+
+  /// What VoiceOver focus can move to after a revoke or a disconnect.
+  public enum Focus: Hashable, Sendable {
+    case token(String)
+    case grant(String)
+    /// "Agent tokens".
+    case tokensHeading
+    /// "Connected apps".
+    case appsHeading
+  }
+
+  /// Where focus goes after a revoke or disconnect: the next item in the same list, else its
+  /// heading. When the last connected app goes, its section goes with it: then "Agent tokens".
+  public private(set) var focusAfterRevoke: FocusRequest<Focus>?
   public private(set) var hasLoaded = false
   public private(set) var isLoading = false
   public private(set) var loadError: String?
@@ -144,6 +158,12 @@ public final class AgentsModel {
   @discardableResult
   public func revoke(token: AgentTokenView) async -> Bool {
     await revoke(id: token.id) { try await self.api.revokeAgentToken(id: token.id) } done: {
+      let next: Focus =
+        switch RemovalFocus.after(removing: token.id, from: self.tokens.map(\.id)) {
+        case .item(let id): .token(id)
+        case .heading: .tokensHeading
+        }
+      self.focusAfterRevoke = FocusRequest(next, serial: self.writes + 1)
       self.tokens.removeAll { $0.id == token.id }
     }
   }
@@ -152,6 +172,12 @@ public final class AgentsModel {
   @discardableResult
   public func revoke(grant: OAuthGrantView) async -> Bool {
     await revoke(id: grant.id) { try await self.api.revokeOAuthGrant(id: grant.id) } done: {
+      let next: Focus =
+        switch RemovalFocus.after(removing: grant.id, from: self.grants.map(\.id)) {
+        case .item(let id): .grant(id)
+        case .heading: self.grants.count > 1 ? .appsHeading : .tokensHeading
+        }
+      self.focusAfterRevoke = FocusRequest(next, serial: self.writes + 1)
       self.grants.removeAll { $0.id == grant.id }
     }
   }

@@ -7,6 +7,8 @@ struct DevicesScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var model: DevicesModel?
   @State private var revoking: DeviceView?
+  /// After a revoke: the next phone, else the heading (owner, 4 Dec 2026).
+  @AccessibilityFocusState private var focus: RemovalFocus<String>?
 
   var body: some View {
     Group {
@@ -37,17 +39,20 @@ struct DevicesScreen: View {
           Text(DevicesModel.empty).foregroundStyle(Color.palette.textMuted)
         }
         ForEach(model.devices) { device in
-          if model.isThisIPhone(device) {
-            NavigationLink(value: AppRoute.textCapture) {
-              DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: true)
+          Group {
+            if model.isThisIPhone(device) {
+              NavigationLink(value: AppRoute.textCapture) {
+                DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: true)
+              }
+            } else {
+              DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: false)
+                .revokable(busy: model.revoking.contains(device.id)) { revoking = device }
             }
-          } else {
-            DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: false)
-              .revokable(busy: model.revoking.contains(device.id)) { revoking = device }
           }
+          .accessibilityFocused($focus, equals: .item(device.id))
         }
       } header: {
-        Text("Phones that send bank texts")
+        Text("Phones that send bank texts").accessibilityFocused($focus, equals: .heading)
       } footer: {
         if let error = model.loadError ?? model.actionError {
           Text(error).foregroundStyle(Color.palette.danger)
@@ -62,6 +67,9 @@ struct DevicesScreen: View {
     .scrollContentBackground(.hidden)
     .refreshable { await model.load() }
     .sensoryFeedback(.success, trigger: model.writes)
+    .onChange(of: model.focusAfterRevoke) { _, request in
+      if let request { focus = request.target }
+    }
     .confirmationDialog(
       DevicesModel.Confirm.title,
       isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }),
