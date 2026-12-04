@@ -31,6 +31,12 @@ enum ButtonSourceRules {
     "a ProgressView inside a styled button changes its size: use WorkingLabel with .buttonWork(.working(when:))"
   static let swipe =
     "iOS draws swipe-action labels white, 1.5:1 on mint: tint swipe actions with Color.palette.swipeAccent"
+  static let destructiveTone =
+    "iOS draws a destructive title red but a list tints its icon and spinner mint: add .actionTone(.destructive) (owner rule: a red label's icon is the same red)"
+
+  /// Containers that already colour a destructive action as one (title and icon red together), so
+  /// `.actionTone` is not needed inside them.
+  static let nativeDestructive = #"\.swipeActions\b|\.contextMenu\b|\.confirmationDialog\b|\.alert\b|(?<![A-Za-z0-9_.])Menu(?=\s*[({])"#
 
   /// Styles whose buttons must show work through `WorkingLabel`, never a hand-rolled spinner.
   static let styledButton = #"\.nettPrimary\b|PrimaryButtonStyle\(|\.bordered\b|\.borderedProminent\b|\.glass(Prominent)?\b"#
@@ -59,6 +65,14 @@ enum ButtonSourceRules {
     }
     for action in source.swipeActions where action.content.contains("palette.accent") {
       found.append(at(action.line, swipe))
+    }
+    let native = source.spans(of: nativeDestructive)
+    for button in source.buttonCalls
+    where button.call.range(of: #"\brole:\s*\.destructive\b"#, options: .regularExpression) != nil
+      && !native.contains(where: { $0.contains(button.offset) })
+      && !(button.call + button.modifiers).contains(".actionTone(.destructive)")
+    {
+      found.append(at(button.line, destructiveTone))
     }
     return found
   }

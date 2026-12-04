@@ -175,6 +175,7 @@ struct SettingsScreen: View {
           }
         }
       }
+      .actionTone(.destructive)
       .disabled(gate.isSigningOut)
     } footer: {
       Text(gate.email.map { "Signed in as \($0)." } ?? "Signed in.")

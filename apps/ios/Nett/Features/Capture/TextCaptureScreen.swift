@@ -127,6 +127,7 @@ struct TextCaptureList: View {
         }
       }
     }
+    .actionTone(.destructive)
     .disabled(model.isStopping)
   }
 

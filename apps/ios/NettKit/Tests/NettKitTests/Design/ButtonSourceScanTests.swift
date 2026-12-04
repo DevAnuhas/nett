@@ -127,6 +127,7 @@ struct ButtonSourceRulesTests {
       Button(role: .destructive) { confirm = true } label: {
         HStack { Text("Sign out"); if signingOut { ProgressView() } }
       }
+      .actionTone(.destructive)
       .disabled(signingOut)
       """
     #expect(Self.violations(listRow).isEmpty, "a list row's trailing spinner doesn't resize the row")
@@ -136,6 +137,40 @@ struct ButtonSourceRulesTests {
       ProgressView()
       """
     #expect(Self.violations(separate).isEmpty, "a spinner next to the button is not in it")
+  }
+
+  @Test("a destructive action outside the native containers must take .actionTone (red label, red icon)")
+  func destructiveTone() {
+    let mismatched = """
+      Button(role: .destructive) { confirm = true } label: {
+        WorkingLabel("Undo rule", systemImage: "arrow.uturn.backward")
+      }
+      .buttonWork(.working(when: undoing))
+      """
+    #expect(Self.violations(mismatched) == [ButtonSourceRules.destructiveTone])
+    let inline = #"Button("Remove photo", systemImage: "trash", role: .destructive) { remove() }"#
+    #expect(Self.violations(inline) == [ButtonSourceRules.destructiveTone])
+    let matched = """
+      Button(role: .destructive) { confirm = true } label: {
+        WorkingLabel("This never happened", systemImage: "xmark.circle")
+      }
+      .actionTone(.destructive)
+      .buttonWork(.working(when: voiding))
+      """
+    #expect(Self.violations(matched).isEmpty)
+    let standard = """
+      Button { showsCategories = true } label: { WorkingLabel("Change category", systemImage: "tag") }
+      """
+    #expect(Self.violations(standard).isEmpty, "a standard action keeps the accent")
+    let native = """
+      row
+        .swipeActions { Button("Revoke", systemImage: "xmark.circle", role: .destructive) { revoke() } }
+        .contextMenu { Button("Revoke", systemImage: "xmark.circle", role: .destructive) { revoke() } }
+        .confirmationDialog("Void it?", isPresented: $asking) { Button("Void it", role: .destructive) { void() } }
+        .alert("Remove?", isPresented: $alerting) { Button("Remove", role: .destructive) { remove() } }
+      Menu { Button("Delete", systemImage: "trash", role: .destructive) { delete() } } label: { Text("More") }
+      """
+    #expect(Self.violations(native).isEmpty, "the system already colours these as one")
   }
 
   @Test("an accent swipe action is caught")

@@ -164,6 +164,7 @@ struct SomethingElseSheet: View {
       } label: {
         Text("Void it").frame(maxWidth: .infinity)
       }
+      .actionTone(.destructive)
       .disabled(voidReason == nil)
     }
   }

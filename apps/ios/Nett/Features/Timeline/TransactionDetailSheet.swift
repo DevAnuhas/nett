@@ -233,6 +233,7 @@ private struct TransactionDetailContent: View {
           } label: {
             WorkingLabel("Undo rule", systemImage: "arrow.uturn.backward")
           }
+          .actionTone(.destructive)
           .buttonWork(.working(when: model.work == .undoingRule))
           .disabled(model.work != nil)
         }
@@ -255,6 +256,7 @@ private struct TransactionDetailContent: View {
             } label: {
               WorkingLabel("This never happened", systemImage: "xmark.circle")
             }
+            .actionTone(.destructive)
             .buttonWork(.working(when: model.work == .voiding))
             .disabled(model.work != nil)
           }

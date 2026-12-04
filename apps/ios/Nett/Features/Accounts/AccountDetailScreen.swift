@@ -188,6 +188,7 @@ private struct AccountDetail: View {
           if archiving { ProgressView() }
         }
       }
+      .actionTone(.destructive)
       .disabled(archiving)
       .frame(minHeight: 44)
     } footer: {
