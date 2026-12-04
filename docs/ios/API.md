@@ -146,7 +146,7 @@ interface RefilePreview {
 }
 interface RefileResult {
   transaction: TransactionDetail; // filed under the category; not linked to the rule (rule: null)
-  rule: { id: string; summary: string } | null;
+  rule: { id: string; summary: string; created: boolean } | null; // created: false = an identical rule the owner already had was reused
   alsoFiledTransactionIds: string[];
 }
 ```
@@ -158,8 +158,8 @@ interface RefileResult {
   a transfer or a payment in two currencies cannot take a category. Whether a split should keep its
   shares and swap only its category is an owner question, not built.
 - **One rule, never twins:** an identical active rule (same match, no amount bounds, same action)
-  is reused and its id returned, so a retried POST or a second payment from the same merchant never
-  stacks a duplicate that Undo would leave running.
+  is reused and its id returned with `created: false`, so a retried POST or a second payment from
+  the same merchant never stacks a duplicate.
 - **Ids** in bodies and queries are lower-cased (as path ids), so an upper-case UUID still matches.
 - **What the rule files:** the payment's merchant (`is`, any place) or, without one, its
   description without digits and references (`contains`, on its place), in its direction. Payments
@@ -167,8 +167,10 @@ interface RefileResult {
   filed at once and their questions auto-resolve; payments already filed stay as they are; new ones
   are filed as they arrive. `GET …/refile-preview` runs the same derivation and matching and writes
   nothing (a DB test holds the two to the same ids).
-- **Undo** (the app's, within 8 s): `POST /v1/rules/:id/undo`, then `PATCH` the payment back to its
-  previous category with `saveAsRule: false`. Undoing the rule sends what it filed back to
+- **Undo** (the app's, within 8 s) never reverses more than the refile did. When `rule.created`
+  is true: `POST /v1/rules/:id/undo`, then `PATCH` the payment back to its previous category with
+  `saveAsRule: false`. When it is false (the rule was the owner's already): only the `PATCH`; the
+  rule stays and so does everything it filed. Undoing the rule sends what it filed back to
   Questions (Uncategorised for a merchant rule, Unidentified for a description rule, each with a
   fresh question) and leaves the re-filed payment alone, because it is not linked to the rule.
 - **Refused:** a void payment or one with an open question (409: answer it in Questions, where the
