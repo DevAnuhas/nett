@@ -1,6 +1,5 @@
 'use client';
-import { useCallback, useId, useMemo, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Segmented, SegmentedItem } from '@/components/nett/segmented';
 import type { PickerData, PlaceOption } from '@/lib/data/types';
@@ -9,7 +8,7 @@ import { PICKER_TAB_LABEL } from '@/lib/questions/card';
 import type { PickerTab } from '@/lib/questions/card';
 import type { PickerTarget } from '@/lib/questions/options';
 import { AssetSaleChoice } from './asset-sale-choice';
-import { PlacePicker } from './place-picker';
+import { PlaceStep } from './place-step';
 import { VoidPicker } from './void-picker';
 
 export type { PickerAnswer } from '@/lib/questions/answers';
@@ -49,7 +48,6 @@ export function SomethingElseSheet({ target, picker, onOpenChange, onAnswer }: S
   const activeTab = tabs.includes(tab) ? tab : (tabs[0] ?? 'category');
   const subject = target?.subject ?? null;
   const alwaysRule = target?.alwaysRule === true;
-  const rememberId = useId();
 
   const handleTab = useCallback(
     (value: string) => {
@@ -58,10 +56,6 @@ export function SomethingElseSheet({ target, picker, onOpenChange, onAnswer }: S
     },
     [tabs],
   );
-
-  const handleRemember = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    setRemember(event.currentTarget.checked);
-  }, []);
 
   const handlePlace = useCallback(
     (place: PlaceOption) => {
@@ -98,37 +92,15 @@ export function SomethingElseSheet({ target, picker, onOpenChange, onAnswer }: S
         ) : (
           <>
             {activeTab === 'income' && !alwaysRule ? <AssetSaleChoice onPick={onAnswer} /> : null}
-            <PlacePicker
+            <PlaceStep
               tab={activeTab}
               places={picker === null ? null : placesFor(activeTab, picker)}
               onPick={handlePlace}
+              subject={subject}
+              alwaysRule={alwaysRule}
+              remember={remember}
+              onRemember={setRemember}
             />
-            {subject !== null && alwaysRule ? (
-              <p className="rounded-md bg-muted px-3.5 py-3 text-sm text-muted-foreground">
-                Saved as a rule for {subject}, so it files every one of them now and next time. You can undo
-                it.
-              </p>
-            ) : null}
-            {subject === null || alwaysRule ? null : (
-              <div className="flex min-h-11 items-start gap-3 rounded-md p-1 text-sm">
-                <input
-                  id={rememberId}
-                  type="checkbox"
-                  checked={remember}
-                  onChange={handleRemember}
-                  aria-describedby={`${rememberId}-hint`}
-                  className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]"
-                />
-                <div className="flex flex-col gap-0.5">
-                  <label htmlFor={rememberId} className="cursor-pointer font-medium">
-                    Remember for {subject}
-                  </label>
-                  <span id={`${rememberId}-hint`} className="text-subtle">
-                    Saved as a rule, so the same question does not come back. You can undo it.
-                  </span>
-                </div>
-              </div>
-            )}
           </>
         )}
       </div>

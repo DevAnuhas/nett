@@ -79,7 +79,8 @@ describe('emailConfigPatch', () => {
 
 describe('smtpConfigPatch', () => {
   const input = {
-    apiKey: 're_test_key',
+    provider: 'resend' as const,
+    secret: 're_test_key',
     senderEmail: 'nett@mail.example.com',
     senderName: 'nett',
     emailsPerHour: 30,
@@ -102,7 +103,7 @@ describe('smtpConfigPatch', () => {
   });
 
   it.each([
-    [{ apiKey: 'sk_live' }, 'RESEND_API_KEY'],
+    [{ secret: 'sk_live' }, 'RESEND_API_KEY'],
     [{ senderEmail: 'nett' }, 'NETT_SMTP_SENDER'],
     [{ emailsPerHour: 0 }, 'NETT_SMTP_EMAILS_PER_HOUR'],
   ])('refuses %j', (bad, message) => {
@@ -158,5 +159,43 @@ describe('emailKeysToPush (D-046: templates need custom SMTP)', () => {
 
   it('splits the email keys into code settings and templates with nothing left over', () => {
     expect([...OTP_KEYS, ...TEMPLATE_KEYS].toSorted()).toStrictEqual([...EMAIL_KEYS].toSorted());
+  });
+});
+
+describe('smtpConfigPatch presets (Zoho Mail, Gmail)', () => {
+  const base = { senderEmail: 'nett@example.com', senderName: 'nett', emailsPerHour: 30 };
+
+  it('zoho uses its data-centre host, the mailbox as user and the app password', () => {
+    expect(
+      smtpConfigPatch({ ...base, provider: 'zoho', secret: 'abcd1234efgh', host: 'smtp.zoho.in' }),
+    ).toMatchObject({ smtp_host: 'smtp.zoho.in', smtp_port: '465', smtp_user: 'nett@example.com' });
+    expect(smtpConfigPatch({ ...base, provider: 'zoho', secret: 'abcd1234efgh' })).toMatchObject({
+      smtp_host: 'smtp.zoho.com',
+    });
+  });
+
+  it('zoho refuses an unknown host or a too-short secret', () => {
+    expect(() =>
+      smtpConfigPatch({ ...base, provider: 'zoho', secret: 'abcd1234efgh', host: 'smtp.evil.test' }),
+    ).toThrow(/NETT_SMTP_HOST/u);
+    expect(() => smtpConfigPatch({ ...base, provider: 'zoho', secret: 'short' })).toThrow(/app password/u);
+  });
+
+  it('gmail uses smtp.gmail.com and a 16-letter app password, spaces dropped', () => {
+    expect(
+      smtpConfigPatch({
+        ...base,
+        provider: 'gmail',
+        secret: 'abcd efgh ijkl mnop',
+        senderEmail: 'someone@gmail.com',
+      }),
+    ).toMatchObject({
+      smtp_host: 'smtp.gmail.com',
+      smtp_user: 'someone@gmail.com',
+      smtp_pass: 'abcdefghijklmnop',
+    });
+    expect(() => smtpConfigPatch({ ...base, provider: 'gmail', secret: 'not-an-app-password' })).toThrow(
+      /16-letter/u,
+    );
   });
 });

@@ -1082,6 +1082,262 @@
         {
           "id": "<id:25>",
           "kind": "categorize",
+          "prompt": "Rs 4,000.00 at SAMPLE TELCO PLC on 15 Nov. What was it?",
+          "detail": null,
+          "options": [
+            {
+              "id": "a",
+              "hint": "Looks like a phone or internet bill",
+              "label": "Phone & internet",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<id:26>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "b",
+              "label": "Groceries",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<category:groceries>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "c",
+              "label": "Eating out",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<category:eating-out>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "d",
+              "label": "Transport",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<category:transport>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "other",
+              "label": "Something else",
+              "action": {
+                "type": "something_else"
+              },
+              "rulable": false
+            }
+          ],
+          "bestOptionId": "a",
+          "amount": {
+            "minor": 400000,
+            "currency": "LKR",
+            "formatted": "Rs 4,000.00"
+          },
+          "urgent": false,
+          "transaction": {
+            "id": "<id:27>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-15",
+            "postedDate": "2026-11-16",
+            "occurredAt": null,
+            "description": "PURCHASE SAMPLE TELCO PLC",
+            "merchant": "SAMPLE TELCO PLC",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -400000,
+              "currency": "LKR",
+              "formatted": "−Rs 4,000.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          "createdAt": "2026-12-01T04:30:00.000Z"
+        },
+        {
+          "id": "<id:28>",
+          "kind": "categorize",
+          "prompt": "Rs 1,120.00 at SAMPLE PHARMACY on 3 Nov. What was it?",
+          "detail": null,
+          "options": [
+            {
+              "id": "a",
+              "hint": "Looks like a pharmacy or hospital",
+              "label": "Health",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<id:29>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "b",
+              "label": "Groceries",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<category:groceries>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "c",
+              "label": "Eating out",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<category:eating-out>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "d",
+              "label": "Transport",
+              "action": {
+                "type": "categorize",
+                "categoryId": "<category:transport>"
+              },
+              "rulable": true
+            },
+            {
+              "id": "other",
+              "label": "Something else",
+              "action": {
+                "type": "something_else"
+              },
+              "rulable": false
+            }
+          ],
+          "bestOptionId": "a",
+          "amount": {
+            "minor": 112000,
+            "currency": "LKR",
+            "formatted": "Rs 1,120.00"
+          },
+          "urgent": false,
+          "transaction": {
+            "id": "<id:30>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-03",
+            "postedDate": "2026-11-04",
+            "occurredAt": null,
+            "description": "PURCHASE SAMPLE PHARMACY",
+            "merchant": "SAMPLE PHARMACY",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -112000,
+              "currency": "LKR",
+              "formatted": "−Rs 1,120.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          "createdAt": "2026-12-01T04:30:00.000Z"
+        },
+        {
+          "id": "<id:31>",
+          "kind": "person_overpaid",
+          "prompt": "Kamal Silva sent Rs 1,000.00 on 21 Nov but owed you Rs 0.00. What was the other Rs 1,000.00?",
+          "detail": null,
+          "options": [
+            {
+              "id": "a",
+              "label": "I owe Kamal Silva Rs 1,000.00",
+              "action": {
+                "type": "person",
+                "personId": "<person:kamal>"
+              },
+              "rulable": false
+            },
+            {
+              "id": "b",
+              "label": "Other income",
+              "action": {
+                "type": "income",
+                "incomeAccountId": "<id:32>"
+              },
+              "rulable": false
+            },
+            {
+              "id": "c",
+              "label": "Sold something (not income)",
+              "action": {
+                "type": "asset_sale"
+              },
+              "rulable": false
+            },
+            {
+              "id": "d",
+              "label": "Salary",
+              "action": {
+                "type": "income",
+                "incomeAccountId": "<income:salary>"
+              },
+              "rulable": false
+            },
+            {
+              "id": "other",
+              "label": "Something else",
+              "action": {
+                "type": "something_else"
+              },
+              "rulable": false
+            }
+          ],
+          "bestOptionId": "a",
+          "amount": {
+            "minor": 100000,
+            "currency": "LKR",
+            "formatted": "Rs 1,000.00"
+          },
+          "urgent": false,
+          "transaction": {
+            "id": "<id:33>",
+            "kind": "settlement",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-20",
+            "postedDate": "2026-11-21",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "DIGITAL BANKING DIVISION",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": 100000,
+              "currency": "LKR",
+              "formatted": "Rs 1,000.00"
+            },
+            "counterpartLabel": "Unidentified money",
+            "projectId": null,
+            "confidence": 85,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          "createdAt": "2026-12-01T04:30:00.000Z"
+        },
+        {
+          "id": "<id:34>",
+          "kind": "categorize",
           "prompt": "Rs 640.00 at SAMPLE BAKERY on 19 Nov. What was it?",
           "detail": null,
           "options": [
@@ -1130,7 +1386,7 @@
           },
           "urgent": false,
           "transaction": {
-            "id": "<id:26>",
+            "id": "<id:35>",
             "kind": "purchase",
             "state": "confirmed",
             "source": "statement",
@@ -1147,262 +1403,6 @@
               "minor": -64000,
               "currency": "LKR",
               "formatted": "−Rs 640.00"
-            },
-            "counterpartLabel": "Uncategorised",
-            "projectId": null,
-            "confidence": 30,
-            "hasOpenQuestion": true,
-            "original": null
-          },
-          "createdAt": "2026-12-01T04:30:00.000Z"
-        },
-        {
-          "id": "<id:27>",
-          "kind": "categorize",
-          "prompt": "Rs 1,120.00 at SAMPLE PHARMACY on 3 Nov. What was it?",
-          "detail": null,
-          "options": [
-            {
-              "id": "a",
-              "hint": "Looks like a pharmacy or hospital",
-              "label": "Health",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<id:28>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "b",
-              "label": "Groceries",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<category:groceries>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "c",
-              "label": "Eating out",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<category:eating-out>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "d",
-              "label": "Transport",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<category:transport>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "other",
-              "label": "Something else",
-              "action": {
-                "type": "something_else"
-              },
-              "rulable": false
-            }
-          ],
-          "bestOptionId": "a",
-          "amount": {
-            "minor": 112000,
-            "currency": "LKR",
-            "formatted": "Rs 1,120.00"
-          },
-          "urgent": false,
-          "transaction": {
-            "id": "<id:29>",
-            "kind": "purchase",
-            "state": "confirmed",
-            "source": "statement",
-            "purchaseDate": "2026-11-03",
-            "postedDate": "2026-11-04",
-            "occurredAt": null,
-            "description": "PURCHASE SAMPLE PHARMACY",
-            "merchant": "SAMPLE PHARMACY",
-            "account": {
-              "id": "<account:combank>",
-              "name": "ComBank savings"
-            },
-            "amount": {
-              "minor": -112000,
-              "currency": "LKR",
-              "formatted": "−Rs 1,120.00"
-            },
-            "counterpartLabel": "Uncategorised",
-            "projectId": null,
-            "confidence": 30,
-            "hasOpenQuestion": true,
-            "original": null
-          },
-          "createdAt": "2026-12-01T04:30:00.000Z"
-        },
-        {
-          "id": "<id:30>",
-          "kind": "person_overpaid",
-          "prompt": "Kamal Silva sent Rs 1,000.00 on 21 Nov but owed you Rs 0.00. What was the other Rs 1,000.00?",
-          "detail": null,
-          "options": [
-            {
-              "id": "a",
-              "label": "I owe Kamal Silva Rs 1,000.00",
-              "action": {
-                "type": "person",
-                "personId": "<person:kamal>"
-              },
-              "rulable": false
-            },
-            {
-              "id": "b",
-              "label": "Other income",
-              "action": {
-                "type": "income",
-                "incomeAccountId": "<id:31>"
-              },
-              "rulable": false
-            },
-            {
-              "id": "c",
-              "label": "Sold something (not income)",
-              "action": {
-                "type": "asset_sale"
-              },
-              "rulable": false
-            },
-            {
-              "id": "d",
-              "label": "Salary",
-              "action": {
-                "type": "income",
-                "incomeAccountId": "<income:salary>"
-              },
-              "rulable": false
-            },
-            {
-              "id": "other",
-              "label": "Something else",
-              "action": {
-                "type": "something_else"
-              },
-              "rulable": false
-            }
-          ],
-          "bestOptionId": "a",
-          "amount": {
-            "minor": 100000,
-            "currency": "LKR",
-            "formatted": "Rs 1,000.00"
-          },
-          "urgent": false,
-          "transaction": {
-            "id": "<id:32>",
-            "kind": "settlement",
-            "state": "confirmed",
-            "source": "sms",
-            "purchaseDate": "2026-11-20",
-            "postedDate": "2026-11-21",
-            "occurredAt": "2026-12-01T04:30:00.000Z",
-            "description": "DIGITAL BANKING DIVISION",
-            "merchant": null,
-            "account": {
-              "id": "<account:combank>",
-              "name": "ComBank savings"
-            },
-            "amount": {
-              "minor": 100000,
-              "currency": "LKR",
-              "formatted": "Rs 1,000.00"
-            },
-            "counterpartLabel": "Unidentified money",
-            "projectId": null,
-            "confidence": 85,
-            "hasOpenQuestion": true,
-            "original": null
-          },
-          "createdAt": "2026-12-01T04:30:00.000Z"
-        },
-        {
-          "id": "<id:33>",
-          "kind": "categorize",
-          "prompt": "Rs 4,000.00 at SAMPLE TELCO PLC on 15 Nov. What was it?",
-          "detail": null,
-          "options": [
-            {
-              "id": "a",
-              "hint": "Looks like a phone or internet bill",
-              "label": "Phone & internet",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<id:34>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "b",
-              "label": "Groceries",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<category:groceries>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "c",
-              "label": "Eating out",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<category:eating-out>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "d",
-              "label": "Transport",
-              "action": {
-                "type": "categorize",
-                "categoryId": "<category:transport>"
-              },
-              "rulable": true
-            },
-            {
-              "id": "other",
-              "label": "Something else",
-              "action": {
-                "type": "something_else"
-              },
-              "rulable": false
-            }
-          ],
-          "bestOptionId": "a",
-          "amount": {
-            "minor": 400000,
-            "currency": "LKR",
-            "formatted": "Rs 4,000.00"
-          },
-          "urgent": false,
-          "transaction": {
-            "id": "<id:35>",
-            "kind": "purchase",
-            "state": "confirmed",
-            "source": "statement",
-            "purchaseDate": "2026-11-15",
-            "postedDate": "2026-11-16",
-            "occurredAt": null,
-            "description": "PURCHASE SAMPLE TELCO PLC",
-            "merchant": "SAMPLE TELCO PLC",
-            "account": {
-              "id": "<account:combank>",
-              "name": "ComBank savings"
-            },
-            "amount": {
-              "minor": -400000,
-              "currency": "LKR",
-              "formatted": "−Rs 4,000.00"
             },
             "counterpartLabel": "Uncategorised",
             "projectId": null,

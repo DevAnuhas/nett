@@ -5,7 +5,7 @@
 - **Tokens.** The app registers its APNs device token with `POST /v1/push-tokens`
   (`{ token, environment, deviceId? }`) and removes it on sign-out with
   `DELETE /v1/push-tokens/:token`. Rows live in `nett.apns_tokens` (migration
-  `20261204100000_app_api.sql`): owner-only RLS, unique per owner, at most 10 per user (trigger), a
+  `20261204110000_app_api.sql`): owner-only RLS, unique per owner, at most 10 per user (trigger), a
   token registered by another account moves to it (security-definer trigger), never for the demo
   workspace (refused by the server, as the web refuses push subscriptions).
 - **Sender.** `packages/app-api/src/apns.ts`, runtime-agnostic and unit-tested

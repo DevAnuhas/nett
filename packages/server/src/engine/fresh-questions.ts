@@ -6,7 +6,7 @@ import type { QuestionDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { loadPlanContext } from './context.ts';
 import type { Places, Profile } from './places.ts';
-import { persistQuestion } from '../questions-store.ts';
+import { asked, persistQuestion } from '../questions-store.ts';
 import { moneySide } from './reclassify.ts';
 import type { TxnSnapshot } from './reclassify.ts';
 
@@ -69,7 +69,9 @@ export async function askAbout(
       draft: args.kind === 'categorize' ? categorizeQuestion(input) : transferOrSpendQuestion(input),
     };
   });
-  return Promise.all(
-    drafts.map(async (d) => persistQuestion(ctx, d.draft, { transactionId: d.transactionId })),
+  return asked(
+    await Promise.all(
+      drafts.map(async (d) => persistQuestion(ctx, d.draft, { transactionId: d.transactionId })),
+    ),
   );
 }

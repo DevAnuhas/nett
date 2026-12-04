@@ -44,31 +44,6 @@
         "items": [
           {
             "id": "<id:1>",
-            "kind": "tax",
-            "state": "confirmed",
-            "source": "statement",
-            "purchaseDate": "2026-11-30",
-            "postedDate": "2026-11-30",
-            "occurredAt": null,
-            "description": "ADVANCE INCOME TAX",
-            "merchant": null,
-            "account": {
-              "id": "<account:combank>",
-              "name": "ComBank savings"
-            },
-            "amount": {
-              "minor": -762,
-              "currency": "LKR",
-              "formatted": "−Rs 7.62"
-            },
-            "counterpartLabel": "Tax",
-            "projectId": null,
-            "confidence": 90,
-            "hasOpenQuestion": false,
-            "original": null
-          },
-          {
-            "id": "<id:2>",
             "kind": "interest",
             "state": "confirmed",
             "source": "statement",
@@ -87,6 +62,31 @@
               "formatted": "Rs 152.35"
             },
             "counterpartLabel": "Interest",
+            "projectId": null,
+            "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:2>",
+            "kind": "tax",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-30",
+            "postedDate": "2026-11-30",
+            "occurredAt": null,
+            "description": "ADVANCE INCOME TAX",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -762,
+              "currency": "LKR",
+              "formatted": "−Rs 7.62"
+            },
+            "counterpartLabel": "Tax",
             "projectId": null,
             "confidence": 90,
             "hasOpenQuestion": false,
@@ -169,31 +169,6 @@
           },
           {
             "id": "<id:6>",
-            "kind": "transfer",
-            "state": "confirmed",
-            "source": "statement",
-            "purchaseDate": "2026-11-23",
-            "postedDate": "2026-11-23",
-            "occurredAt": null,
-            "description": "K PERERA",
-            "merchant": null,
-            "account": {
-              "id": "<account:combank>",
-              "name": "ComBank savings"
-            },
-            "amount": {
-              "minor": -1500000,
-              "currency": "LKR",
-              "formatted": "−Rs 15,000.00"
-            },
-            "counterpartLabel": "Unidentified money",
-            "projectId": null,
-            "confidence": 30,
-            "hasOpenQuestion": true,
-            "original": null
-          },
-          {
-            "id": "<id:7>",
             "kind": "fee",
             "state": "confirmed",
             "source": "statement",
@@ -215,6 +190,31 @@
             "projectId": null,
             "confidence": 90,
             "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:7>",
+            "kind": "transfer",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-23",
+            "postedDate": "2026-11-23",
+            "occurredAt": null,
+            "description": "K PERERA",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -1500000,
+              "currency": "LKR",
+              "formatted": "−Rs 15,000.00"
+            },
+            "counterpartLabel": "Unidentified money",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
             "original": null
           },
           {
@@ -473,31 +473,6 @@
           },
           {
             "id": "<id:18>",
-            "kind": "transfer",
-            "state": "confirmed",
-            "source": "statement",
-            "purchaseDate": "2026-11-10",
-            "postedDate": "2026-11-10",
-            "occurredAt": null,
-            "description": "100000000001",
-            "merchant": null,
-            "account": {
-              "id": "<account:combank>",
-              "name": "ComBank savings"
-            },
-            "amount": {
-              "minor": -5000000,
-              "currency": "LKR",
-              "formatted": "−Rs 50,000.00"
-            },
-            "counterpartLabel": "To Sampath savings",
-            "projectId": null,
-            "confidence": 95,
-            "hasOpenQuestion": false,
-            "original": null
-          },
-          {
-            "id": "<id:19>",
             "kind": "fee",
             "state": "confirmed",
             "source": "statement",
@@ -518,6 +493,31 @@
             "counterpartLabel": "Bank fees",
             "projectId": null,
             "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:19>",
+            "kind": "transfer",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-10",
+            "postedDate": "2026-11-10",
+            "occurredAt": null,
+            "description": "100000000001",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -5000000,
+              "currency": "LKR",
+              "formatted": "−Rs 50,000.00"
+            },
+            "counterpartLabel": "To Sampath savings",
+            "projectId": null,
+            "confidence": 95,
             "hasOpenQuestion": false,
             "original": null
           },
@@ -547,7 +547,7 @@
             "original": null
           }
         ],
-        "nextCursor": "eyJkIjoiMjAyNi0xMS0wOCIsImMiOiIyMDI2LTEyLTA0IDA0OjEzOjM1LjYwNjgrMDAiLCJpIjoiOWQxNGE1YjgtOGQ5MC00MTBlLTgwODMtYmI3NTE1ODQzYjQwIn0"
+        "nextCursor": "eyJkIjoiMjAyNi0xMS0wOCIsImMiOiIyMDI2LTEyLTA0IDA0OjM4OjI1LjY4MjU3NiswMCIsImkiOiI3MGY2ZWYwYS01Y2YyLTRjOWItOTg1Yi02MTA1ODUzMTAyNDEifQ"
       }
     }
   }

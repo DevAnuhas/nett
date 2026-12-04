@@ -1,24 +1,15 @@
 'use client';
-import { useCallback, useState, useTransition } from 'react';
-import { toast } from 'sonner';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
+import { useCallback, useState } from 'react';
+import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/data/result';
+import { problemToast, showToast } from '@/lib/feedback/toasts';
 import { useHydrated } from '@/lib/use-hydrated';
 
 interface ConfirmButtonProps {
-  /** Accessible name of both the button and the confirming action, e.g. 'Revoke iPhone 15'. */
+  /** The outcome, e.g. 'Revoke iPhone 15': the row button's accessible name and the confirm label. */
   label: string;
+  /** The row button's short visible text ('Revoke'); its name is still the full label. */
   visibleLabel: string;
   title: string;
   description: string;
@@ -26,7 +17,11 @@ interface ConfirmButtonProps {
   onConfirm: () => Promise<ActionResult<unknown>>;
 }
 
-/** A destructive action behind a confirmation. Both buttons carry the same accessible name. */
+/**
+ * A row action that cannot be undone (revoke, disconnect, remove): a destructive button that opens
+ * the ConfirmSheet, whose confirm button says the outcome in full. Both carry the same accessible
+ * name (the e2e `clickAndConfirm` contract).
+ */
 export function ConfirmButton({
   label,
   visibleLabel,
@@ -37,39 +32,35 @@ export function ConfirmButton({
 }: ConfirmButtonProps) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const handleConfirm = useCallback(() => {
-    startTransition(async () => {
-      const result = await onConfirm();
-      setOpen(false);
-      if (result.ok) toast(done);
-      else toast(result.error.title, { description: result.error.message });
-    });
+  const handleOpen = useCallback(() => {
+    setOpen(true);
+  }, []);
+  const handleConfirm = useCallback(async () => {
+    const result = await onConfirm();
+    if (result.ok) showToast(done);
+    else problemToast(result.error);
   }, [done, onConfirm]);
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={label} disabled={!hydrated} aria-busy={!hydrated}>
-          {visibleLabel}
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={handleConfirm}
-            disabled={pending}
-            aria-label={label}
-          >
-            {visibleLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <Button
+        variant="destructive"
+        size="sm"
+        aria-label={label}
+        onClick={handleOpen}
+        disabled={!hydrated}
+        aria-busy={!hydrated}
+      >
+        {visibleLabel}
+      </Button>
+      <ConfirmSheet
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        consequence={description}
+        confirmLabel={label}
+        tone="destructive"
+        onConfirm={handleConfirm}
+      />
+    </>
   );
 }

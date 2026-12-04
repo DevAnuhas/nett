@@ -1,26 +1,15 @@
 /**
- * Email link (token hash) landing: /auth/confirm?token_hash=…&type=magiclink&next=/
- * Verifies the one-time token server-side, sets the session cookie, offers a passkey to that
- * session (the app shell's card), continues to `next`.
+ * Retired (D-046, hardened): /auth/confirm?token_hash=… used to verify the one-time token on a
+ * GET, then to name its account before a tap. A link's hash is sha224(email + 6-digit code), so a
+ * page that answers differently for a live hash is an oracle for guessing links (review-6). It now
+ * verifies nothing, looks nothing up and answers every request alike: to sign-in, keeping a safe
+ * `next`. Real sign-in emails land on /auth/continue.
  */
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { offerPasskey } from '@/lib/auth/passkey-offer-server';
-import { parseEmailOtpType, safeNextPath } from '@/lib/auth/paths';
-import { createSupabaseServer } from '@/lib/supabase/server';
+import { safeNextPath, signInPath } from '@/lib/auth/paths';
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+export function GET(request: NextRequest): NextResponse {
   const { searchParams, origin } = request.nextUrl;
-  const tokenHash = searchParams.get('token_hash');
-  const type = parseEmailOtpType(searchParams.get('type'));
-  const next = safeNextPath(searchParams.get('next'));
-  if (tokenHash !== null && tokenHash !== '' && type !== null) {
-    const supabase = await createSupabaseServer();
-    const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
-    if (error === null) {
-      await offerPasskey(data.session?.access_token);
-      return NextResponse.redirect(new URL(next, origin));
-    }
-  }
-  return NextResponse.redirect(new URL('/sign-in?error=link', origin));
+  return NextResponse.redirect(new URL(signInPath(safeNextPath(searchParams.get('next'))), origin));
 }

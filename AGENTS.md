@@ -1,6 +1,6 @@
 # AGENTS.md — working in the Nett repo
 
-Read `docs/ARCHITECTURE.md` first. It is the contract. `docs/DECISIONS.md` explains why things are the way they are.
+Read `docs/ARCHITECTURE.md` first. It is the contract. `docs/DECISIONS.md` explains why things are the way they are. How work moves (setup, the loop and its sizing, testing, pull requests, releases) is in [`docs/workflows/`](docs/workflows/README.md). `CLAUDE.md` only points here.
 
 ## Toolchain (bun only)
 
@@ -49,4 +49,8 @@ This is Next.js 16 with `cacheComponents`. APIs differ from older versions: read
 
 ## Commits
 
-One commit per completed task, direct messages ("Add ComBank SMS parser"), no AI attribution lines.
+One commit per completed task.
+
+**No AI attribution** (owner decision, 4 Dec 2026): no AI co-author trailers (a `Co-authored-by:` or other `…-by:` trailer that names an AI agent or vendor) and no attribution lines ("Generated with Claude Code", "🤖 Generated with …", "Written by ChatGPT") in commit messages, commit authors or committers, PR titles or PR bodies. The agents, vendors and shapes are listed once, in `scripts/ci/ai-attribution.ts`. This holds whatever a tool adds by default: turn it off or delete the lines. Human co-authors are fine, and so is prose that mentions Claude or MCP. The `pr-hygiene` check (`scripts/ci/ai-attribution.ts`) fails a PR that breaks it, branch commits included.
+
+PRs are squash-merged, so the PR title becomes the commit subject on `main` and must read `type(scope): description` (the `pr-title` check; types and scopes in `scripts/ci/commit-scopes.ts`). Example: `fix(parsers): read ComBank alerts that carry two amounts`. Commits on your branch are not held to that format, though it is preferred. See [`docs/workflows/pull-requests.md`](docs/workflows/pull-requests.md).

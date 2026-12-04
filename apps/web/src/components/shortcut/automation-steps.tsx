@@ -24,18 +24,26 @@ export function AutomationSteps(props: AutomationStepsProps) {
       <GuideStep n={2} id="manual-automation" title="Create the automation">
         <ul className={LIST}>
           <li>
-            Open <strong>Shortcuts</strong>, tap <strong>Automation</strong>, then{' '}
-            <strong>New Automation</strong>.
+            Open <strong>Shortcuts</strong>, tap <strong>Library</strong>, then <strong>Automation</strong>,
+            and tap <strong>+</strong>. If it opens on “Describe a shortcut”, tap <strong>Edit</strong>.
           </li>
           <li>
-            Choose <strong>Message</strong>. Leave <strong>Sender</strong> and{' '}
-            <strong>Message Contains</strong> empty: the next step picks the bank alerts.
+            Tap <strong>Automation</strong> and choose <strong>Message</strong>. Change{' '}
+            <strong>Sender</strong> to <strong>Message</strong> and type one space, so the first line reads
+            “When I receive a message where Message contains”: the next step picks the bank alerts.
           </li>
           <li>
-            Choose <strong>Run Immediately</strong>, turn off <strong>Notify When Run</strong>, tap{' '}
-            <strong>Next</strong>, then <strong>New Blank Automation</strong>.
+            Tap the <strong>›</strong> at the end of that line: keep <strong>Automation</strong> on and turn{' '}
+            <strong>Confirm Before Run</strong> off. Then tap <strong>ⓘ</strong>, <strong>Privacy</strong>,
+            and turn on <strong>Allow Running When Locked</strong>.
           </li>
         </ul>
+        <p className="text-sm text-muted-foreground">
+          On iOS 26: in the <strong>Automation</strong> tab tap <strong>+</strong>, choose{' '}
+          <strong>Message</strong>, type one space in <strong>Message Contains</strong>, choose{' '}
+          <strong>Run Immediately</strong> with <strong>Notify When Run</strong> off, tap{' '}
+          <strong>Next</strong>, then <strong>New Blank Automation</strong>.
+        </p>
       </GuideStep>
       <GuideStep n={3} id="manual-alerts" title="Only bank alerts">
         <ul className={LIST}>
@@ -52,7 +60,7 @@ export function AutomationSteps(props: AutomationStepsProps) {
         <ul className={LIST}>
           <li>
             Tap its text, choose <strong>Shortcut Input</strong>, tap that again and pick{' '}
-            <strong>Content</strong>.
+            <strong>Content</strong>. Shortcuts adds a <strong>Receive</strong> block at the top: leave it.
           </li>
           <li>
             Add <strong>If</strong>: <strong>Matches</strong> <strong>does not have any value</strong>. Inside
@@ -139,7 +147,8 @@ export function AutomationSteps(props: AutomationStepsProps) {
           <dd>Formatted Date</dd>
         </dl>
         <p className="text-sm text-muted-foreground">
-          Tap <strong>Done</strong>. The token can only send SMS: it can never read your ledger.
+          Tap back to save (<strong>Done</strong> on iOS 26). The token can only send SMS: it can never read
+          your ledger.
         </p>
       </GuideStep>
     </>

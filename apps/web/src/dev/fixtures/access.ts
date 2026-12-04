@@ -27,6 +27,7 @@ export const profile: ProfileView = {
     continued: { accountsDone: true, shortcutDone: false, firstImportDone: false, agentDone: false },
   },
   isDemo: false,
+  trackFrom: '2026-12-01',
 };
 
 /** The shared demo workspace (the 'demo' scenario): it never offers setup (D-034). */
@@ -55,7 +56,18 @@ export const sampleDevice: DeviceView = {
   revokedAt: null,
   smsCount: 412,
 };
-export const devices: DeviceView[] = [sampleDevice];
+/** Added in Settings, not used by any shortcut yet: the guide linked to it re-issues its token. */
+export const unusedDevice: DeviceView = {
+  id: '0b3f1c2e-0010-4000-8000-000000000002',
+  name: 'iPhone 14 Pro',
+  tokenPrefix: 'nett_dev_9TzM',
+  createdAt: '2026-12-03T21:10:00+05:30',
+  lastUsedAt: null,
+  revokedAt: null,
+  smsCount: 0,
+};
+// iPhone 15 first: the guide starts on it, and the connect-iphone screenshots expect that.
+export const devices: DeviceView[] = [sampleDevice, unusedDevice];
 
 export const sampleAgentToken: AgentTokenView = {
   id: '0b3f1c2e-0011-4000-8000-000000000001',

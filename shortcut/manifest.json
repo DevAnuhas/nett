@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "ingestUrl": "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest",
   "patterns": {
     "invisible": "[\\u200B-\\u200D\\u2060\\uFEFF\\u00AD]",
@@ -10,16 +10,16 @@
     "alert": "(?i)(purchase\\s+at\\s.{1,120}?\\s+for\\s+(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+on\\s+[0-9]{1,2}[/.-][0-9]{1,2}[/.-][0-9]{2,4}\\s+[0-9]{1,2}[:.][0-9]{2}(\\s*[ap]\\.?\\s*m\\.?)?\\s+has\\s+been\\s+authori[sz]ed\\s+on\\s+your\\s+((debit|credit)\\s+)?card\\s+ending\\s+(with\\s+)?#?\\s*[0-9]{4}|your\\s+card\\s+was\\s+declined[^.]*\\.\\s*the\\s+attempted\\s+transaction\\s+amount\\s+was\\s+(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+at\\s.{1,120}?\\s+on\\s+[0-9]{1,2}[/.-][0-9]{1,2}[/.-][0-9]{2,4}\\s+[0-9]{1,2}[:.][0-9]{2}(\\s*[ap]\\.?\\s*m\\.?)?|your\\s+transaction\\s+at\\s.{1,120}?\\s+on\\s+your\\s+((debit|credit)\\s+)?card\\s+ending\\s+(with\\s+)?#?\\s*[0-9]{4}\\s+has\\s+been\\s+cancell?ed|(cash\\s+)?withdrawal\\s+at\\s.{1,120}?\\s+for\\s+(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+on\\s+[0-9]{1,2}[/.-][0-9]{1,2}[/.-][0-9]{2,4}\\s+[0-9]{1,2}[:.][0-9]{2}(\\s*[ap]\\.?\\s*m\\.?)?\\s+from\\s+(your\\s+)?((debit|credit)\\s+)?card\\s+ending\\s+(with\\s+)?#?\\s*[0-9]{4}|credit\\s+for\\s+(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+to\\s+(a/?c\\s+)?[0-9x*]{4,}\\s+at\\s+[0-9]{1,2}[:.][0-9]{2}|(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+debited\\s+from\\s+a/?c\\s*[*x]*[0-9]{3,}\\s+(via\\s+pos\\s+at|for\\s+e-?com)\\s.{0,120}?\\s+[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}\\s+[0-9]{1,2}:[0-9]{2}|(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+debited\\s+from\\s+a/?c\\s*[*x]*[0-9]{3,}\\s+via\\s+atm\\s+at\\s.{0,120}?\\s+[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}\\s+[0-9]{1,2}:[0-9]{2}|(rs\\.?|[a-z]{3})\\s*[0-9][0-9,]*(\\.[0-9]+)?\\s+debited\\s+from\\s+a/?c\\s*[*x]*[0-9]{3,}\\s+for\\s+funds?\\b.{0,120}?\\s+[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}\\s+[0-9]{1,2}:[0-9]{2})"
   },
   "signingCertificate": {
-    "subject": "CN=19da612d546f498eb353d513c43d10b5, O=Apple Inc., C=US",
-    "expiresAt": "2027-12-22T20:05:19.000Z"
+    "subject": "CN=051d4624ff9045c4874a8e9f4a0f9a81, O=Apple Inc., C=US",
+    "expiresAt": "2027-12-16T19:45:13.000Z"
   },
-  "workflowSha256": "78dd27817dad19be773c3e55c2b5920af62395274513669a69a335e15914413e",
+  "workflowSha256": "b4928538e32dba00fdc8f2188885dcf5a0f842a3f4e07e5e0e19b7b0ebc3108b",
   "unsigned": {
     "path": "shortcut/nett.unsigned.shortcut",
-    "sha256": "35c9afb2bbec4adce57fbc5776d04b9dddd20256ffdc3e02cba9f2c63766b94b"
+    "sha256": "ef14be512ce070b226675e6941d4ffd1dd850467dddd5e7694e103c503d67223"
   },
   "signed": {
-    "path": "apps/web/public/shortcuts/nett-v3.shortcut",
-    "sha256": "770db3a3b272984c58a660c19a6b69ab265b57a35d429551336e7664b4664cfc"
+    "path": "apps/web/public/shortcuts/nett-v4.shortcut",
+    "sha256": "5777ddef06c06e632bbaf7aeebffd2e07a368c29f830af9140582a59bdd59bfa"
   }
 }

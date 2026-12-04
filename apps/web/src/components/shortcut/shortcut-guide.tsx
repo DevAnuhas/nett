@@ -1,7 +1,6 @@
 'use client';
-import { useCallback, useMemo, useState } from 'react';
-import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
 import type { GuideDevice } from '@/lib/shortcut/devices';
+import { useGuideDevices } from '@/lib/shortcut/use-guide-devices';
 import { AddShortcut } from './add-shortcut';
 import { CheckStep } from './check-step';
 import { GuideStep } from './guide-step';
@@ -11,6 +10,8 @@ import { MessageAutomation } from './message-automation';
 export interface ShortcutGuideProps {
   devices: readonly GuideDevice[];
   initialDeviceId: string | null;
+  /** The device step 1 sets up instead of making a new one (`guideDevices`, D-056). */
+  setupDeviceId: string | null;
   timeZone: string;
   /** The shared demo workspace refuses new devices: the steps show without the button. */
   demo: boolean;
@@ -24,20 +25,12 @@ export interface ShortcutGuideProps {
 
 const DEMO_LINE = 'Not available in the demo.';
 
-/** "Connect your iPhone": add the shortcut, make the automation, check it. Also onboarding step 2. */
+/** "Connect your iPhone": add the shortcut, turn it on, check it. Also onboarding step 2. */
 export function ShortcutGuide(props: ShortcutGuideProps) {
-  const { initialDeviceId, timeZone, demo } = props;
-  const [devices, setDevices] = useState(props.devices);
-  const [selectedId, setSelectedId] = useState(initialDeviceId ?? props.devices[0]?.id ?? null);
-  const [created, setCreated] = useState<{ deviceId: string; token: string } | null>(null);
-  const handleCreated = useCallback((secret: CreatedSecret<DeviceView>) => {
-    setDevices((list) => [{ id: secret.item.id, name: secret.item.name }, ...list]);
-    setSelectedId(secret.item.id);
-    setCreated({ deviceId: secret.item.id, token: secret.token });
-  }, []);
-  const takenNames = useMemo(() => devices.map((d) => d.name), [devices]);
-  const device = devices.find((d) => d.id === selectedId) ?? null;
-  const token = created !== null && created.deviceId === selectedId ? created.token : null;
+  const { timeZone, demo } = props;
+  const { devices, selectedId, select, device, setupDevice, token, takenNames, handleCreated } =
+    useGuideDevices(props);
+  const ingestHost = new URL(props.ingestUrl).host;
   return (
     <div className="flex flex-col gap-10">
       <ol className="flex flex-col gap-10">
@@ -45,19 +38,20 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
           {demo ? (
             <p className="text-muted-foreground">{DEMO_LINE}</p>
           ) : (
-            <AddShortcut takenNames={takenNames} onCreated={handleCreated} />
+            <AddShortcut device={setupDevice} takenNames={takenNames} onCreated={handleCreated} />
           )}
         </GuideStep>
-        <GuideStep n={2} id="connect-automation" title="Run it on every message">
+        <GuideStep n={2} id="connect-automation" title="Turn it on">
           <MessageAutomation />
         </GuideStep>
         <GuideStep n={3} id="connect-check" title="Check it works">
           <CheckStep
             devices={devices}
             device={device}
-            onSelect={setSelectedId}
+            onSelect={select}
             timeZone={timeZone}
             noDevice={demo ? DEMO_LINE : 'Add the nett Shortcut in step 1 first.'}
+            ingestHost={ingestHost}
           />
         </GuideStep>
       </ol>
@@ -70,7 +64,7 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
           ingestUrl={props.ingestUrl}
           devices={devices}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={select}
           token={token}
           onCreated={handleCreated}
         />

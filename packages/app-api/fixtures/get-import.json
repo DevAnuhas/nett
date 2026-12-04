@@ -49,6 +49,7 @@
         "feeLines": 2,
         "feesSplit": 0,
         "fxReplaced": 0,
+        "beforeStart": 0,
         "refundsLinked": 1,
         "openingAdjusted": true,
         "questionsRaised": 0,

@@ -50,10 +50,12 @@ const YOU: Record<string, string> = {
   create_device: 'You added a device',
   oauth_consent: 'You connected an app',
   record_cash_count: 'You counted your cash',
+  reissue_device_token: 'You gave a device a new token',
   revoke_agent_token: 'You revoked an agent token',
   revoke_device: 'You revoked a device',
   revoke_oauth_grant: 'You disconnected an app',
   set_plan: 'You changed your plan',
+  start_over: 'You started over',
   settle_person: 'You recorded a settlement',
   undo_rule: 'You undid a rule',
   update_profile: 'You updated your profile',
@@ -74,6 +76,7 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['mcp.unknown_tool', 'Agent asked for something nett does not have'],
   ...prefixed('cron', SCHEDULED),
   ...prefixed('web', YOU),
+  ['workspace.reset', 'Ledger wiped: nett starts counting again'],
   ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],
 ]);
 

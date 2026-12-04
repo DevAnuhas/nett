@@ -27,7 +27,12 @@ describe('testCheckCopy', () => {
   it('is kind when nothing came: tips and another go, no alarm glyph', () => {
     const copy = testCheckCopy({ kind: 'quiet' }, 'iPhone 15', ZONE);
     expect(copy).toMatchObject({ glyph: null, title: 'Nothing from iPhone 15 yet', action: 'Listen again' });
-    expect(copy.tips).toHaveLength(3);
+    expect(copy.tips).toStrictEqual([
+      'Automation is on for nett and Confirm Before Run is off (on iOS 26: the Message automation runs nett and is set to Run Immediately).',
+      'You chose Always Allow when iOS asked whether nett may connect.',
+      'You pasted the whole token when Shortcuts asked for it.',
+      'The message was a bank alert: the shortcut sends nothing else, by design.',
+    ]);
   });
 
   it('says plainly when the check itself failed', () => {

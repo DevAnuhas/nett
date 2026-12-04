@@ -1,7 +1,7 @@
 /** Route rules shared by the proxy and the auth pages. Pure. */
 
 /** Reachable without a session. Everything else redirects to /sign-in. */
-const PUBLIC_PREFIXES = ['/sign-in', '/auth/', '/offline', '/dev/', '/shortcuts/'] as const;
+const PUBLIC_PREFIXES = ['/sign-in', '/auth/', '/offline', '/dev/', '/shortcuts/', '/institutions/'] as const;
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((prefix) =>
@@ -37,12 +37,13 @@ export function signInPath(next: string): string {
   return safe === '/' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(safe)}`;
 }
 
-const EMAIL_OTP_TYPES = ['magiclink', 'signup', 'invite', 'recovery', 'email_change', 'email'] as const;
-export type EmailOtpTypeName = (typeof EMAIL_OTP_TYPES)[number];
-
-/** The `type` of an emailed token_hash link (/auth/confirm), or null when it is not one we accept. */
-export function parseEmailOtpType(value: string | null): EmailOtpTypeName | null {
-  return EMAIL_OTP_TYPES.find((t) => t === value) ?? null;
+/** /sign-in?error=…, keeping where the person was going (a failed link says what to do there). */
+export function signInErrorPath(
+  error: 'link-here' | 'link-spent' | 'link-unavailable',
+  next: string,
+): string {
+  const back = signInPath(next);
+  return `${back}${back.includes('?') ? '&' : '?'}error=${error}`;
 }
 
 /** Public origin of this request, for links in emails. Prefers the configured app URL. */
