@@ -8,6 +8,7 @@
  * the database's now(); the use-case's own clock (the first day's "today") is NOW.
  */
 import { afterAll, describe, expect, it } from 'vitest';
+import { APP_ACTOR_LABEL } from '../../../src/app-actor.ts';
 import type { Actor } from '../../../src/db.ts';
 import { NettError } from '../../../src/errors.ts';
 import { RESETS_PER_HOUR, resetWorkspace, workspaceCounts } from '../../../src/workspace.ts';
@@ -18,7 +19,7 @@ import { asWeb, webAudit } from '../web-path.ts';
 const NOW = new Date('2026-12-04T10:00:00+05:30');
 const DAY = '2026-11-01';
 /** The app API's actor: a web sign-in labelled as the iPhone app (packages/app-api auth.ts). */
-const APP: Partial<Actor> = { label: 'Nett for iPhone', id: 'app-session' };
+const APP: Partial<Actor> = { label: APP_ACTOR_LABEL, id: 'app-session' };
 
 /** A Start over made `minutesAgo` minutes ago: the row resetWorkspace writes. */
 async function pastReset(user: TestUser, minutesAgo: number): Promise<void> {

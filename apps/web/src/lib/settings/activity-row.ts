@@ -4,6 +4,7 @@
  * codes, no names of nett's own parts ("Scheduler"), no client ids. People's own names for their
  * devices, agent tokens and apps are shown as they typed them. Pure.
  */
+import { APP_ACTOR_LABEL } from '@nett/server/app-actor.ts';
 import type { AuditEntryView } from '@nett/server/contracts.ts';
 import { activityLabel } from './activity-labels';
 
@@ -39,9 +40,17 @@ function ownName(label: string | null): string | null {
  * Who, by actor type. The web actor's labels ("Demo sign-in") and the system's ("Scheduler", "Push
  * dispatcher", "Demo seed") name nett's own parts, so they are never shown: to the owner it is them or nett.
  */
-const WHO: Record<AuditEntryView['actorType'], (name: string | null, action: string) => string> = {
-  // The iPhone app signs in as the person (actor `web`); its actions are app.* (packages/app-api).
-  web: (_, action) => (action.startsWith('app.') ? 'You, on the iPhone' : 'You, on the web'),
+/**
+ * Whether the iPhone app wrote the row. Its calls sign in as the person (actor `web`) labelled
+ * APP_ACTOR_LABEL, the rows its use-cases write inside a call too (`workspace.reset`); an `app.`
+ * action names it when a row has no label.
+ */
+function fromIphone(entry: RowInput): boolean {
+  return entry.actorLabel === APP_ACTOR_LABEL || entry.action.startsWith('app.');
+}
+
+const WHO: Record<AuditEntryView['actorType'], (name: string | null, entry: RowInput) => string> = {
+  web: (_, entry) => (fromIphone(entry) ? 'You, on the iPhone' : 'You, on the web'),
   device: (name) => (name === null ? 'A device' : `Device: ${name}`),
   agent_token: (name) => (name === null ? 'An agent token' : `Agent token: ${name}`),
   oauth: (name) => (name === null ? 'A connected app' : `Connected app: ${name}`),
@@ -60,7 +69,7 @@ function what(action: string): string {
 export function activityRow(entry: RowInput): ActivityRowText {
   return {
     what: what(entry.action),
-    who: WHO[entry.actorType](ownName(entry.actorLabel), entry.action),
+    who: WHO[entry.actorType](ownName(entry.actorLabel), entry),
     outcome: OUTCOME[entry.outcome],
   };
 }

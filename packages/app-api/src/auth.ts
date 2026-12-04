@@ -17,13 +17,17 @@ import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import type { OAuthConfig } from '@nett/mcp/auth.ts';
 import type { Actor } from '@nett/server/db.ts';
 import { signInClaims } from '@nett/server/platform/sign-in-claims.ts';
+import { APP_ACTOR_LABEL } from '@nett/server/app-actor.ts';
 import { bearerToken } from '@nett/server/platform/tokens.ts';
 
 /** Same shape as MCP's OAuth config; build it with `supabaseOAuth(issuer, jwksUrl)` from @nett/mcp. */
 export type AppAuthConfig = OAuthConfig;
 
-/** The audit label of every call the app makes (I-005: actor type `web`, told apart by this). */
-export const APP_ACTOR_LABEL = 'Nett for iPhone';
+/**
+ * The audit label of every call the app makes (I-005: actor type `web`, told apart by this). It
+ * lives with the server, so the web's activity log reads it too.
+ */
+export { APP_ACTOR_LABEL } from '@nett/server/app-actor.ts';
 
 export const ALGORITHMS = ['ES256', 'RS256', 'EdDSA'] as const;
 

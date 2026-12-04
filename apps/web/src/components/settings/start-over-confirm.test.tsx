@@ -35,7 +35,7 @@ function renderStartOver(onStartOver = vi.fn<(typed: string, day: string) => Pro
  */
 async function pickDay(name: string, monthsBack = 0): Promise<void> {
   await act(async () => {
-    fireEvent.click(screen.getByRole('combobox', { name: 'Start counting from' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'After starting over, count from' }));
   });
   for (let i = 0; i < monthsBack; i += 1) {
     // oxlint-disable-next-line no-await-in-loop -- one month at a time, as a person taps
@@ -130,7 +130,7 @@ describe('start over (the shared ConfirmSheet)', () => {
     expect([
       button.hasAttribute('disabled'),
       screen.queryByRole('alertdialog'),
-      screen.queryByRole('combobox', { name: 'Start counting from' }),
+      screen.queryByRole('combobox', { name: 'After starting over, count from' }),
     ]).toStrictEqual([true, null, null]);
   });
 });
@@ -146,7 +146,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
   it('starts on the first of this month, says what the day does, and offers no day after today', async () => {
     viewport(true);
     renderStartOver();
-    const picker = screen.getByRole('combobox', { name: 'Start counting from' });
+    const picker = screen.getByRole('combobox', { name: 'After starting over, count from' });
     expect([
       picker.textContent,
       screen.queryByText(

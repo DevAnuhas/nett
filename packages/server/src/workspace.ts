@@ -198,8 +198,9 @@ export const NEW_OWNER_CATEGORIES = 15;
 
 /**
  * How many of each thing the owner has that Start over would delete, through RLS (the owner's rows
- * only). Their own places: money accounts, categories beyond the ones every owner starts with, and
- * people; never the system places a reset brings back. Texts are the SMS stored (the declined and
+ * only). Their own places: money accounts, categories (spending ones beyond the ones every owner
+ * starts with, and income ones no income source uses: an income source is counted with the plan),
+ * and people; never the system places a reset brings back. Texts are the SMS stored (the declined and
  * cancelled alerts among them are not counted twice); photos are receipts.
  */
 export async function countStartOverThings(ctx: Ctx): Promise<StartOverThingCounts> {
@@ -207,8 +208,11 @@ export async function countStartOverThings(ctx: Ctx): Promise<StartOverThingCoun
     select
       (select count(*) from nett.accounts
         where kind = any(${[...MONEY_KINDS]}::nett.account_kind[]) and system_role is null)::int as account,
-      greatest((select count(*) from nett.accounts where kind = 'expense' and system_role is null)
-               - ${NEW_OWNER_CATEGORIES}, 0)::int as category,
+      (greatest((select count(*) from nett.accounts where kind = 'expense' and system_role is null)
+                - ${NEW_OWNER_CATEGORIES}, 0)
+       + (select count(*) from nett.accounts a
+          where a.kind = 'income' and a.system_role is null
+            and not exists (select 1 from nett.income_profiles p where p.account_id = a.id)))::int as category,
       (select count(*) from nett.accounts where kind = 'person')::int as person,
       (select count(*) from nett.transactions)::int as transaction,
       (select count(*) from nett.statement_imports)::int as statement,

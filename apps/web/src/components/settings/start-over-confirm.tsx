@@ -19,8 +19,11 @@ interface StartOverConfirmProps {
   onStartOver: (typed: string, day: string) => Promise<void>;
 }
 
-/** The app's words for the day (TrackFromText), shared with Settings' Track from. */
-const DAY_LABEL = 'Start counting from';
+/**
+ * The picker's name: its own, since Settings' Track from (Profile) has a "Start counting from" picker
+ * on the same page and a screen reader must tell them apart. The hint is the app's words (TrackFromText).
+ */
+const DAY_LABEL = 'After starting over, count from';
 const DAY_HINT =
   'Statements and SMS from before this day are left out. A new date applies to what arrives from now on.';
 

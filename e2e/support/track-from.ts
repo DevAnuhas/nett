@@ -31,12 +31,13 @@ function dayButton(date: string): RegExp {
   return new RegExp(`^[A-Z][a-z]+ ${Number(date.slice(8))} ${month} ${date.slice(0, 4)}$`, 'u');
 }
 
-/**
- * Picks a day (YYYY-MM-DD) in the "Start counting from" DatePicker inside `scope`, paging back to its
- * month. Settings has two: Profile's Track from and Start over's first day, so the scope says which.
- */
-async function pickStartDay(page: Page, scope: Locator, date: string): Promise<void> {
-  await scope.getByRole('combobox', { name: 'Start counting from' }).click();
+/** Profile's Track from picker, and Start over's first day after the reset (named apart). */
+const TRACK_FROM_PICKER = 'Start counting from';
+const START_OVER_PICKER = 'After starting over, count from';
+
+/** Picks a day (YYYY-MM-DD) in the DatePicker called `picker` inside `scope`, paging back to its month. */
+async function pickStartDay(page: Page, scope: Locator, picker: string, date: string): Promise<void> {
+  await scope.getByRole('combobox', { name: picker }).click();
   const grid = page.getByRole('grid', {
     name: `${MONTHS[Number(date.slice(5, 7)) - 1] ?? ''} ${date.slice(0, 4)}`,
   });
@@ -59,7 +60,7 @@ export function dayText(date: string): RegExp {
 export async function chooseTrackFrom(page: Page, date: string): Promise<void> {
   await gotoApp(page, '/settings');
   const profile = page.getByRole('region', { name: 'Profile' });
-  await pickStartDay(page, profile, date);
+  await pickStartDay(page, profile, TRACK_FROM_PICKER, date);
   await profile.getByRole('button', { name: /^Count from /u }).click();
   // The chosen day, not the form's own line (which names the old date): only a finished save shows it.
   await expectToast(page, new RegExp(`^nett starts counting from ${dayWords(date)}$`, 'u'));
@@ -73,8 +74,8 @@ export async function startOver(page: Page, day?: string): Promise<string> {
   await gotoApp(page, '/settings');
   const section = page.getByRole('region', { name: 'Start over' });
   if (day !== undefined) {
-    await pickStartDay(page, section, day);
-    await expect(section.getByRole('combobox', { name: 'Start counting from' })).toHaveText(dayText(day));
+    await pickStartDay(page, section, START_OVER_PICKER, day);
+    await expect(section.getByRole('combobox', { name: START_OVER_PICKER })).toHaveText(dayText(day));
   }
   await section.getByRole('button', { name: 'Start over' }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Start over?' });
