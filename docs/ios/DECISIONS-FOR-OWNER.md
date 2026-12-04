@@ -64,6 +64,14 @@ extension and every message say Nett. Lower-case `nett` stays only in identifier
 paths). NettKit's `ProductNameScanTests` fails on a lower-case product name in any string the app
 is built from, its Info.plists or its xcconfig display strings.
 
+### Decided by you, later on 4 Dec 2026
+
+| #   | Decision (web register: docs/DECISIONS.md)                                                                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q71 | Change category reusing a rule you already had (`created: false`): Undo files the payment back, keeps the rule, and says "Filed back under X · the rule stays" (D-110)          |
+| Q72 | First build: Change category is refused (409) and not offered on a cash count's gap; no `CASH UNTRACKED` rule is saved. The cash count's adjustment itself is unchanged (D-110) |
+| —   | ComBank ePassbook stays out of the Nett product and these build sessions entirely: no NIC/IAC, no ePassbook dependency, no onboarding UI, no bank endpoint access (D-100)       |
+
 Your review of the builders' proposals is under **Owner review of proposed rows** at the end. Rows
 you did not review stand as proposed. Answers Anik gives are under **Provisional answers (Anik)**,
 also for your review.
