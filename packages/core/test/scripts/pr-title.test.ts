@@ -11,11 +11,11 @@ import {
   MAX_SUBJECT_LENGTH,
   UNKNOWN_PR_NUMBER,
   characterCount,
-  errorAnnotation,
   parsePrNumber,
   squashSuffix,
   validatePrTitle,
 } from '../../../../scripts/ci/pr-title.ts';
+import { errorAnnotation } from '../../../../scripts/ci/annotations.ts';
 import { repoText } from '../../../../scripts/ci/e2e-settings.ts';
 
 /** A two-digit PR number, as the next PRs have: GitHub appends " (#31)", six characters. */
@@ -279,11 +279,13 @@ describe('characterCount', () => {
 
 describe('errorAnnotation', () => {
   it('escapes the message as GitHub workflow commands require', () => {
-    expect(errorAnnotation('50% done\r\nnext')).toBe('::error title=PR title::50%25 done%0D%0Anext');
+    expect(errorAnnotation('PR title', '50% done\r\nnext')).toBe(
+      '::error title=PR title::50%25 done%0D%0Anext',
+    );
   });
 
   it('keeps title text inside the message, after the command', () => {
-    const line = errorAnnotation(reasonFor('feat(::warning::x): add a thing'));
+    const line = errorAnnotation('PR title', reasonFor('feat(::warning::x): add a thing'));
     expect(line.startsWith('::error title=PR title::unknown scope "::warning::x"')).toBe(true);
   });
 });
