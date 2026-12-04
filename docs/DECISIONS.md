@@ -701,4 +701,27 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 - Statement import (CSV/XLSX) is the authoritative path to "Verified to the cent".
 - Bank SMS, forwarded by the iOS Shortcut or the iPhone app, gives the estimate in between.
 
+**Out of the product, completely** (owner clarification, 4 Dec):
+
+- This repository and its build sessions contain no ePassbook dependency, no NIC/IAC handling, no onboarding UI for it, and no access to any bank endpoint.
+- Any personal automation the owner runs against his own bank lives outside this repository and adds no product scope.
+
 **Revisit** only if the bank publishes an official, documented API with consent-based access.
+
+## D-110 Change category: never on a cash-count gap, and Undo never removes a rule it didn't create
+
+**Owner answers, 4 Dec 2026** (owner questions 71 and 72). These apply to "Change category" on the iPhone app (app API `refile`, PR #28) and on the web when it gets the same action (parity).
+
+**Cash-count gaps are refused** (Q72):
+
+- A cash count's gap, the difference filed under "Cash, untracked", can't be changed through Change category.
+- Change category is refused (409) and isn't offered there, so no `CASH UNTRACKED` merchant rule is ever saved.
+- This is the first-build behaviour. The cash-count adjustment itself stays exactly as it is: counting cash still records its gap.
+
+**Undo when the rule already existed** (Q71):
+
+- Change category saves a rule. If the owner already had an identical active rule, and it's the one that files this payment, that rule is reused (`created: false`) instead of a twin being saved.
+- Undo then files the payment back and keeps the rule. The announcement reads **"Filed back under X · the rule stays"**, where X is the category the payment had before.
+- When Change category created the rule (`created: true`), Undo removes that rule first, as before.
+- Either way, Undo never reverses more than the change did.
+- Related refusals stay (independent reviews 19–21): Change category works only on a payment filed under exactly one plain category. Splits, money for a person, transfers, income and currency exchange are refused, with the preview and the save giving the same answer.
