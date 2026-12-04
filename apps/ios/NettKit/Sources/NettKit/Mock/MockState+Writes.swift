@@ -8,7 +8,7 @@ extension MockState {
 
   mutating func updateMe(_ patch: ProfilePatch) throws(APIError) -> ProfileView {
     let sendsProfile = patch.displayName != nil || patch.pushThresholdMajor != nil || patch.digestHour != nil
-      || patch.cashCheckWeekday != nil
+      || patch.cashCheckWeekday != nil || patch.trackFrom != nil
     if !sendsProfile, patch.onboarding?.isEmpty ?? true {
       throw .invalidInput("Send at least one setting to change.")
     }
@@ -17,6 +17,7 @@ extension MockState {
     }
     if let hour = patch.digestHour, !(0...23).contains(hour) { throw .invalidInput("digestHour must be 0 to 23.") }
     if let day = patch.cashCheckWeekday, !(0...6).contains(day) { throw .invalidInput("cashCheckWeekday must be 0 to 6.") }
+    let trackFrom = try patch.trackFrom.map { day throws(APIError) in try requireTrackFrom(day) }
     switch patch.displayName {
     case nil: break
     case .null?: profile.displayName = nil
@@ -28,9 +29,20 @@ extension MockState {
     profile.pushThresholdMajor = patch.pushThresholdMajor ?? profile.pushThresholdMajor
     profile.digestHour = patch.digestHour ?? profile.digestHour
     profile.cashCheckWeekday = patch.cashCheckWeekday ?? profile.cashCheckWeekday
+    profile.trackFrom = trackFrom ?? profile.trackFrom
     if let onboarding = patch.onboarding { applyOnboarding(onboarding) }
     record("update_profile", target: "profile", id: profile.userId)
     return profile
+  }
+
+  /// A first day Nett counts the server takes: a real day, today or earlier (`requireTrackFrom`,
+  /// with its words).
+  func requireTrackFrom(_ value: String) throws(APIError) -> String {
+    guard let day = LocalDate(value) else {
+      throw .invalidInput("pick a date (YYYY-MM-DD) for nett to start counting")
+    }
+    guard day <= today else { throw .invalidInput("nett can start counting today or earlier, not later") }
+    return value
   }
 
   /// The setup flags merge into the stored ones, as the server's `updateProfile` does: a step sent
