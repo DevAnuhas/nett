@@ -109,19 +109,9 @@ public final class StartOverModel {
       result = done
       return done
     } catch {
-      resetError = Self.message(for: error)
+      // The server's words, the reset limit's included: it names the limit and the real wait.
+      resetError = APIError.userMessage(for: error)
       return nil
     }
-  }
-
-  /// The server's words, except for the reset limit (3 an hour), which gets its own: a 429 carries
-  /// only when to try again. The per-minute request limit asks for at most 60 s, the reset limit
-  /// for up to an hour, so a longer wait is the reset limit.
-  static func message(for error: any Error) -> String? {
-    if case .rateLimited(let retryAfter?)? = error as? APIError, retryAfter > 60 {
-      let minutes = (retryAfter + 59) / 60
-      return "You can start over 3 times an hour. Try again in \(minutes) \(minutes == 1 ? "minute" : "minutes")."
-    }
-    return APIError.userMessage(for: error)
   }
 }

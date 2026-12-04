@@ -91,14 +91,14 @@ struct StartOverModelTests {
     #expect(try await api.transactions(TransactionFilter()).items.isEmpty == false)
   }
 
-  @Test("the reset limit has its own words; the minute limit keeps the usual ones")
-  func limits() {
-    #expect(
-      StartOverModel.message(for: APIError.rateLimited(retryAfter: 1_800))
-        == "You can start over 3 times an hour. Try again in 30 minutes.")
-    #expect(StartOverModel.message(for: APIError.rateLimited(retryAfter: 61)) == "You can start over 3 times an hour. Try again in 2 minutes.")
-    #expect(StartOverModel.message(for: APIError.rateLimited(retryAfter: 12)) == APIError.rateLimited(retryAfter: 12).userMessage)
-    #expect(StartOverModel.message(for: CancellationError()) == nil)
+  @Test("the reset limit is said in the server's words: one source for the limit and the real wait")
+  func limitInServerWords() {
+    let words = "You started over 4 times in the last hour. Try again in 20 minutes."
+    let refused = APIError(serverCode: "rate_limited", message: words, retryAfter: 1_200)
+    #expect(APIError.userMessage(for: refused) == words)
+    // Without server words (a bare 429, or GoTrue's limit), the usual wait in words.
+    #expect(APIError.rateLimited(retryAfter: 1_200).userMessage == "Too many requests at once. Try again in 20 minutes.")
+    #expect(APIError.userMessage(for: CancellationError()) == nil)
   }
 
   @Test("closing the confirmation forgets what was typed and the last failure")
