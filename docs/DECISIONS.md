@@ -819,3 +819,69 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 - When Change category created the rule (`created: true`), Undo removes that rule first, as before.
 - Either way, Undo never reverses more than the change did.
 - Related refusals stay (independent reviews 19–21): Change category works only on a payment filed under exactly one plain category. Splits, money for a person, transfers, income and currency exchange are refused, with the preview and the save giving the same answer.
+
+## D-111 A web session is a person's own sign-in, never an OAuth client's token
+
+**Pre-existing and live (high).** Found by independent review-27 of account deletion on 4 Dec 2026, and fixed on its own branch.
+
+**The hole.** The web's session check (`getClaims`, then `nett.session_is_active`) took any token signed with the project's keys whose session row was live. Supabase Auth's OAuth 2.1 server (D-015) signs an MCP client's access token with those same keys, issuer, `aud` and `role`, and backs it with a live `auth.sessions` row.
+
+So a connected agent app, even one granted only `read`, could put its access token in the `sb-…-auth-token` cookie and act as the person on the web. It could run every Server Action, including:
+
+- granting itself `read_write` (`recordGrantAction`, the consent page's action);
+- minting a personal access token;
+- Delete account, once that ships.
+
+MCP and the app API already refused these tokens; only the web didn't.
+
+**Confirmed with a real token**, on the local stack (GoTrue v2.199.0, OAuth server on). A synthetic user and a dynamically registered public client went through the authorization code flow with PKCE, and both were deleted afterwards. Compared with the same user's password sign-in:
+
+- **Only three claims differ:** `client_id` (the client's id), `scope` (`openid email`), and `amr[0].method` (`oauth_provider/authorization_code` instead of `password`).
+- **Everything else is the same:** key id, `alg`, `iss`, `aud`, `role` and `is_anonymous: false`.
+- **Its session is a real, live row:** its own `auth.sessions` row, with `oauth_client_id` and `scopes` set, and `nett.session_is_active` says true.
+- **`getClaims` accepts it** through the cookie.
+- **The `id_token` is accepted too.** The same token response's `id_token` is signed with the project key and `getClaims` accepts it. Its `aud` is the client, it carries `client_id`, and it has no `role` and no `session_id`.
+
+**How Auth itself treats these tokens:**
+
+- The normal refresh (`/token?grant_type=refresh_token`, the proxy's) refuses an OAuth refresh token: `400 invalid_client`. A client's session therefore never yields a token without `client_id`.
+- `/oauth/token` refreshes keep `client_id`.
+- `/logout` and Auth's own consent endpoints (`/oauth/authorizations/…`) refuse a client's token (`403 no_authorization`), but `/user` answers for it. So Nett's own consent action, `recordGrantAction`, was the open door for a client to raise its own scope.
+
+**The fix: one claims check**, `signInClaims` in `packages/server/src/platform/sign-in-claims.ts`. It's pure and runs on Node and Deno.
+
+It refuses, in this order:
+
+- a `sub` that is not a UUID (`invalid`);
+- any `client_id` claim, whatever its value;
+- an anonymous user;
+- a role other than `authenticated`;
+- an audience without `authenticated`.
+
+Everything after the first is `not_sign_in`.
+
+It's used by:
+
+- **The web's `sessionCheck`.** This covers every page and every Server Action (`mutate` and `load` reach `requireUser` through `getViewer`), and the route handlers and the shell (`getSessionUser`). A refused token is signed out, without asking the database.
+- **The proxy.** An OAuth cookie is sent to `/sign-in` like no cookie, and `/sign-in` is no longer bounced home, so there's no loop.
+- **The email-link Continue** (`/auth/continue/session`). Auth's `/user` answers for a client's token there. Until now only the `amr` check and Auth's `/logout` refusal stood between it and a fresh full session.
+- **The app API's `actorFromClaims`.** Its behaviour is unchanged: same refusals, same order, same messages. jose already enforces the audience. Only one unit test, which calls `actorFromClaims` directly, gained the `aud` every verified token has.
+
+MCP doesn't use it. MCP takes the opposite credential (an OAuth client's token with a Nett grant, or a PAT).
+
+**Signed out, not ended.** A browser holding a client's token goes to `/sign-in`, keeping its cookies until the person signs in. `/auth/session-ended` clears the cookie: supabase-js removes the local session before it calls `/logout`, and Auth's 403 is ignored. The client's grant session is never ended by the web.
+
+**Tests:**
+
+- unit tests for `signInClaims`, on the recorded claim shapes (`packages/server/test/support/sign-in-tokens.ts`), including a property over every `client_id` value;
+- review-27's `session-oauth.test.ts`;
+- `sessionCheck` refusing without a database query;
+- the real Server Actions (`recordGrantAction`, `createAgentTokenAction`, a `load` read) and the real proxy, each given an ES256-signed cookie that real `getClaims` verifies (`apps/web/src/lib/testing/session-cookies.ts`);
+- the Continue route.
+
+An automated test against a real OAuth server isn't possible here: the DB tests and CI use bare Postgres without GoTrue. After an Auth upgrade, `scripts/auth/check-oauth-token-shape.ts` re-confirms the facts above against the local stack. It mints real tokens for a synthetic user and client and deletes them, and it exits 1 when a fact no longer holds.
+
+**Not done:**
+
+- **Refusing OAuth sessions in `nett.session_is_active`** (`oauth_client_id is null`) as a second layer. Auth never gives a client's session a token without `client_id`. A migration that names a GoTrue column could also make every web session "unknown" if the hosted schema ever differed. It's a follow-up if the owner wants the depth.
+- **Direct use of a client's token against Supabase's own APIs.** PostgREST exposes only `public` and `graphql_public`, which hold nothing of Nett's (D-002). Storage has no `storage.objects` policies for signed-in users. That left the web as the only door into Nett's data.

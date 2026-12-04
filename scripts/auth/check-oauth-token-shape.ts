@@ -1,0 +1,224 @@
+/**
+ * D-111: re-confirms, against the LOCAL stack's Auth only, what tells an MCP client's OAuth access
+ * token apart from a person's sign-in, and that signInClaims (the web session's and the app API's
+ * check) still accepts the one and refuses the other. Run it after a Supabase Auth upgrade, with
+ * the local stack up (`bun run db:start`; supabase/config.jsonc turns the OAuth server on).
+ *
+ * It creates a synthetic user and a public OAuth client, signs the user in with a password, runs the
+ * authorization code flow with PKCE for the client, then deletes both (Auth keeps the client's row,
+ * marked deleted). It prints claims, never a token. Exits 1 when any expectation fails. Any Auth URL
+ * that is not loopback is refused.
+ *
+ *   env $(bunx supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY)=' | tr -d '"') \
+ *     bun scripts/auth/check-oauth-token-shape.ts
+ */
+import { signInClaims } from '../../packages/server/src/platform/sign-in-claims.ts';
+
+type Claims = Record<string, unknown>;
+
+interface AuthAnswer {
+  status: number;
+  location: string | null;
+  body: Record<string, unknown>;
+}
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const REDIRECT_URI = 'http://127.0.0.1:9/callback';
+/** Claims that differ between any two tokens (times, the session itself): left out of the diff. */
+const PER_TOKEN = new Set(['exp', 'iat', 'session_id']);
+
+function env(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value === '') throw new Error(`set ${name} (see the usage at the top)`);
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function text(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  if (typeof value !== 'string' || value === '') throw new Error(`Auth's answer has no ${key}`);
+  return value;
+}
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCodePoint(byte);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/[=]+$/u, '');
+}
+
+/** A JWT's claims, unverified: Auth on this machine just issued it. */
+function claimsOf(jwt: string): Claims {
+  const payload = jwt.split('.')[1] ?? '';
+  const parsed: unknown = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/')));
+  if (!isRecord(parsed)) throw new Error('a token without a claims object');
+  return parsed;
+}
+
+const failures: string[] = [];
+
+function say(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
+function expectThat(ok: boolean, what: string): void {
+  say(`${ok ? 'ok  ' : 'FAIL'}  ${what}`);
+  if (!ok) failures.push(what);
+}
+
+function auth(apiUrl: string, publishableKey: string, secretKey: string) {
+  return async (
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    opts: { bearer?: string; admin?: boolean; json?: unknown; form?: Record<string, string> } = {},
+  ): Promise<AuthAnswer> => {
+    const headers: Record<string, string> = { apikey: opts.admin === true ? secretKey : publishableKey };
+    if (opts.admin === true) headers.authorization = `Bearer ${secretKey}`;
+    if (opts.bearer !== undefined) headers.authorization = `Bearer ${opts.bearer}`;
+    const init: RequestInit = { method, headers, redirect: 'manual' };
+    if (opts.json !== undefined) {
+      headers['content-type'] = 'application/json';
+      init.body = JSON.stringify(opts.json);
+    }
+    if (opts.form !== undefined) {
+      headers['content-type'] = 'application/x-www-form-urlencoded';
+      init.body = new URLSearchParams(opts.form).toString();
+    }
+    const response = await fetch(`${apiUrl}/auth/v1${path}`, init);
+    const raw = await response.text();
+    let parsed: unknown = null;
+    try {
+      parsed = raw === '' ? null : JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+    return {
+      status: response.status,
+      location: response.headers.get('location'),
+      body: isRecord(parsed) ? parsed : {},
+    };
+  };
+}
+
+function printDiff(person: Claims, client: Claims): void {
+  say('\nclaims that differ (person’s sign-in → OAuth client’s token):');
+  const keys = new Set([...Object.keys(person), ...Object.keys(client)]);
+  for (const key of keys) {
+    if (PER_TOKEN.has(key)) continue;
+    const before = JSON.stringify(person[key]);
+    const after = JSON.stringify(client[key]);
+    if (before !== after) say(`  ${key}: ${before ?? '(absent)'} → ${after ?? '(absent)'}`);
+  }
+  say('');
+}
+
+async function main(): Promise<void> {
+  const apiUrl = env('API_URL');
+  if (!LOOPBACK.has(new URL(apiUrl).hostname)) throw new Error(`refusing ${apiUrl}: local stack only`);
+  const call = auth(apiUrl, env('PUBLISHABLE_KEY'), env('SECRET_KEY'));
+  const email = `oauth-shape-${crypto.randomUUID()}@example.com`;
+  const password = `${crypto.randomUUID()}-Aa1!`;
+  let userId: string | null = null;
+  let clientId: string | null = null;
+  try {
+    const user = await call('POST', '/admin/users', {
+      admin: true,
+      json: { email, password, email_confirm: true },
+    });
+    userId = text(user.body, 'id');
+    const signIn = await call('POST', '/token?grant_type=password', { json: { email, password } });
+    const person = claimsOf(text(signIn.body, 'access_token'));
+
+    const registered = await call('POST', '/oauth/clients/register', {
+      json: {
+        client_name: 'D-111 shape check',
+        redirect_uris: [REDIRECT_URI],
+        token_endpoint_auth_method: 'none',
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+      },
+    });
+    clientId = text(registered.body, 'client_id');
+
+    const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = base64Url(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))),
+    );
+    const query = new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: REDIRECT_URI,
+      state: 'shape-check',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      scope: 'openid email',
+    });
+    const authorize = await call('GET', `/oauth/authorize?${query.toString()}`);
+    const authorizationId = new URL(authorize.location ?? 'about:blank').searchParams.get('authorization_id');
+    if (authorizationId === null) {
+      throw new Error(`authorize answered ${authorize.status} with no authorization_id`);
+    }
+    // The consent page's two steps: read the request as the signed-in person (this binds it to
+    // them), then approve it.
+    const personToken = text(signIn.body, 'access_token');
+    await call('GET', `/oauth/authorizations/${authorizationId}`, { bearer: personToken });
+    const consent = await call('POST', `/oauth/authorizations/${authorizationId}/consent`, {
+      bearer: personToken,
+      json: { action: 'approve' },
+    });
+    const code = new URL(text(consent.body, 'redirect_url')).searchParams.get('code');
+    if (code === null) throw new Error('the consent redirect carries no code');
+    const issued = await call('POST', '/oauth/token', {
+      form: {
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: REDIRECT_URI,
+        client_id: clientId,
+        code_verifier: verifier,
+      },
+    });
+    const client = claimsOf(text(issued.body, 'access_token'));
+    printDiff(person, client);
+
+    expectThat(signInClaims(person).ok, 'a person’s sign-in passes signInClaims');
+    expectThat(client.client_id === clientId, 'the OAuth client’s token carries client_id = the client');
+    expectThat(
+      person.iss === client.iss && person.aud === client.aud && person.role === client.role,
+      'issuer, audience and role are the same as a sign-in’s (only the claims check tells them apart)',
+    );
+    expectThat(typeof client.session_id === 'string', 'the OAuth client’s token names a session');
+    expectThat(!signInClaims(client).ok, 'signInClaims refuses the OAuth client’s token');
+    const idToken = issued.body.id_token;
+    if (typeof idToken === 'string') {
+      expectThat(!signInClaims(claimsOf(idToken)).ok, 'signInClaims refuses its id_token');
+    }
+
+    const refreshToken = text(issued.body, 'refresh_token');
+    const webRefresh = await call('POST', '/token?grant_type=refresh_token', {
+      json: { refresh_token: refreshToken },
+    });
+    expectThat(
+      webRefresh.status >= 400 && webRefresh.status < 500,
+      `the web’s refresh refuses the client’s refresh token (${webRefresh.status})`,
+    );
+    const clientRefresh = await call('POST', '/oauth/token', {
+      form: { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId },
+    });
+    const refreshed = claimsOf(text(clientRefresh.body, 'access_token'));
+    expectThat(refreshed.client_id === clientId, 'the client’s own refresh keeps client_id');
+  } finally {
+    if (clientId !== null) await call('DELETE', `/admin/oauth/clients/${clientId}`, { admin: true });
+    if (userId !== null) await call('DELETE', `/admin/users/${userId}`, { admin: true });
+  }
+  if (failures.length > 0) {
+    process.stderr.write(
+      `\n${failures.length} expectation(s) failed: update D-111 and signInClaims before relying on them.\n`,
+    );
+    process.exitCode = 1;
+  }
+}
+
+// oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()
+await main();

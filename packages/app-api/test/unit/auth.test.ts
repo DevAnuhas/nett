@@ -236,8 +236,10 @@ describe('authenticateApp', () => {
 });
 
 describe('actorFromClaims', () => {
+  // Claims as jose hands them over: verified, so the audience is always `authenticated`.
   it('ignores an over-long session id', () => {
-    expect(actorFromClaims({ sub: USER, role: 'authenticated', session_id: 'x'.repeat(101) })).toStrictEqual({
+    const claims = { sub: USER, aud: 'authenticated', role: 'authenticated', session_id: 'x'.repeat(101) };
+    expect(actorFromClaims(claims)).toStrictEqual({
       type: 'web',
       userId: USER,
       id: undefined,
