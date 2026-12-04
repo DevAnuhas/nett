@@ -71,7 +71,7 @@ describe('review-19: refile on split bills and transfers', () => {
   async function setup(label: string): Promise<Setup> {
     const seeded = await seedLightUser(label);
     users.push(seeded.user);
-    return { seeded, api: await appApi({ now: tickingClock(API_START) }) };
+    return { seeded, api: await appApi({ now: tickingClock(API_START), features: { refile: true } }) };
   }
 
   it("never drops the people's shares of a split bill", async () => {

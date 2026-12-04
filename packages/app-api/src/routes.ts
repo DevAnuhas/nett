@@ -30,6 +30,12 @@ export interface Outcome {
   detail?: Record<string, unknown>;
 }
 
+/**
+ * Endpoints that can be switched off for a release: off unless the handler turns them on
+ * (`AppApiOptions.features`). A switched-off route answers 409 before anything runs.
+ */
+export type Feature = 'refile';
+
 export interface Route {
   method: Method;
   pattern: string;
@@ -40,12 +46,16 @@ export interface Route {
   action: string | null;
   /** 204 routes answer with no body. */
   status: 200 | 204;
+  /** The switch this route needs on (null: always served). */
+  feature: Feature | null;
   /** Validates the call (throws invalid_input) and returns what runs in the transaction. */
   prepare: (call: Call) => (ctx: Ctx) => Promise<Outcome>;
 }
 
 export interface ReadDef<I> {
   pattern: string;
+  /** The switch this route needs on, if any. */
+  feature?: Feature;
   /** Validates path and query; `noInput` for routes that take none. */
   parse: (call: Call) => I;
   run: (ctx: Ctx, input: I) => Promise<unknown>;
@@ -63,6 +73,8 @@ export interface WriteDef<I, O> {
   body?: BodyKind;
   /** The part after 'app.', e.g. 'add_transaction'. */
   name: string;
+  /** The switch this route needs on, if any. */
+  feature?: Feature;
   parse: (call: Call) => I;
   run: (ctx: Ctx, input: I) => Promise<O>;
   /** Answer 204 with no body (the output is only used for the audit row). */
@@ -85,6 +97,7 @@ export function read<I>(def: ReadDef<I>): Route {
     body: 'none',
     action: null,
     status: 200,
+    feature: def.feature ?? null,
     prepare: (call) => {
       const input = def.parse(call);
       return async (ctx) => ({ body: await def.run(ctx, input) });
@@ -101,6 +114,7 @@ export function write<I, O>(def: WriteDef<I, O>): Route {
     body: def.body ?? 'json',
     action: `app.${def.name}`,
     status: def.noContent === true ? 204 : 200,
+    feature: def.feature ?? null,
     prepare: (call) => {
       const input = def.parse(call);
       return async (ctx) => {
