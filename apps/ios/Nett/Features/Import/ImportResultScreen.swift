@@ -147,8 +147,7 @@ struct ImportResultContent: View {
   @ViewBuilder private var actions: some View {
     VStack(spacing: 10) {
       if let questions = words.questionsLabel {
-        Button(action: onQuestions) { Text(questions).frame(maxWidth: .infinity) }
-          .buttonStyle(.borderedProminent)
+        PrimaryButton(questions, action: onQuestions)
           .controlSize(.large)
       }
       if words.tone == .reconciled, let accountId = words.accountId {
@@ -163,8 +162,7 @@ struct ImportResultContent: View {
           .buttonStyle(.bordered)
           .controlSize(.large)
       } else {
-        Button(action: onRetry) { Text(words.retryLabel).frame(maxWidth: .infinity) }
-          .buttonStyle(.borderedProminent)
+        PrimaryButton(words.retryLabel, action: onRetry)
           .controlSize(.large)
       }
     }

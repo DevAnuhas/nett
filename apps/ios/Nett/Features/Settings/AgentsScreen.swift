@@ -187,16 +187,9 @@ private struct CreateTokenSection: View {
       Picker("Expires", selection: $model.newExpiry) {
         ForEach(TokenExpiry.allCases) { Text($0.label).tag($0) }
       }
-      Button {
+      PrimaryButton("Create token", work: .working(when: model.isCreating)) {
         Task { await model.create() }
-      } label: {
-        HStack {
-          if model.isCreating { ProgressView() }
-          Text("Create token")
-        }
-        .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
       .disabled(!model.canSubmit)
     } header: {
       Text("Create an agent token")

@@ -37,13 +37,8 @@ private struct ImportHistoryList: View {
           )
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)
-          Button {
-            router.open(.importFile)
-          } label: {
-            Label("Import a statement", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
-          }
-          .buttonStyle(.borderedProminent)
-          .controlSize(.large)
+          PrimaryButton("Import a statement", systemImage: "square.and.arrow.down") { router.open(.importFile) }
+            .controlSize(.large)
         }
         .padding(.vertical, 4)
       }

@@ -50,18 +50,10 @@ struct PasskeysScreen: View {
 
       if model.canAdd {
         Section {
-          Button {
+          PrimaryButton("Add a passkey", systemImage: "person.badge.key.fill", work: .working(when: model.isAdding)) {
             let sheets = PasskeySheets(controller: authorizationController)
             Task { await model.add(present: sheets.register) }
-          } label: {
-            HStack {
-              if model.isAdding { ProgressView() } else { Image(systemName: "person.badge.key.fill") }
-              Text("Add a passkey")
-            }
-            .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.borderedProminent)
-          .disabled(model.isAdding)
         }
       }
     }

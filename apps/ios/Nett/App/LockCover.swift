@@ -23,18 +23,10 @@ struct LockCover: View {
         if lock.isLocked, isActive {
           Text("nett is locked.")
             .foregroundStyle(Color.palette.textMuted)
-          Button {
+          PrimaryButton(lock.unlockLabel, work: .working(when: lock.isAuthenticating), fillsWidth: false) {
             Task { await lock.unlock() }
-          } label: {
-            if lock.isAuthenticating {
-              ProgressView()
-            } else {
-              Text(lock.unlockLabel)
-            }
           }
-          .buttonStyle(.borderedProminent)
           .controlSize(.large)
-          .disabled(lock.isAuthenticating)
           if let message = lock.message {
             Text(message)
               .font(.callout)

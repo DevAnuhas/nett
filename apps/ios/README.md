@@ -131,6 +131,13 @@ Xcode's generated `Color.Palette.<role>`. The status roles `moneyIn`, `warning` 
 defined in code (system colours in dark; darker light values that reach 4.5:1, proposed): never use
 the system `.green` / `.orange` / `.red` directly. To change dark mode, edit the colour sets.
 
+A filled accent button is `PrimaryButton` (or `.buttonStyle(.nettPrimary)`): NettKit's
+`PrimaryButtonStyle` with `accent` and `onAccent`, so its label, icon and spinner read on the fill in
+both modes. Show loading and done with `WorkingLabel` and `.buttonWork(_:)`: the spinner takes the
+icon's place (or covers the hidden title), so the button never changes size. `ButtonSourceScanTests`
+rejects `.borderedProminent`, `.confirmationAction`, white, accent swipe actions and spinners
+hand-rolled into buttons.
+
 ## Scripts
 
 | Command                                                  | Does                                                                                                                                                                       |

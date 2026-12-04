@@ -164,14 +164,10 @@ private struct TransactionDetailContent: View {
       header(detail)
       if let questionId = detail.questionId {
         Section {
-          Button {
+          PrimaryButton("Answer the question", systemImage: "questionmark.bubble") {
             close?()
             router.open(.questions(focus: questionId))
-          } label: {
-            Label("Answer the question", systemImage: "questionmark.bubble")
-              .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.borderedProminent)
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets())
         }
@@ -438,19 +434,12 @@ struct ChangeCategorySheet: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
       }
       .safeAreaInset(edge: .bottom) {
-        Button {
+        PrimaryButton(selection.map { "File as \($0.name)" } ?? "Pick a category", work: .working(when: isWorking)) {
           guard let selection else { return }
           Task { if await file(selection) { dismiss() } }
-        } label: {
-          HStack {
-            if isWorking { ProgressView() }
-            Text(selection.map { "File as \($0.name)" } ?? "Pick a category")
-          }
-          .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        .disabled(selection == nil || isWorking)
+        .disabled(selection == nil)
         .padding()
         .background(.bar)
       }

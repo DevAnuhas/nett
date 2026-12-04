@@ -51,17 +51,9 @@ struct NotificationsScreen: View {
     case nil:
       ProgressView().frame(maxWidth: .infinity)
     case .notDetermined?:
-      Button {
+      PrimaryButton("Allow notifications", systemImage: "bell.badge", work: .working(when: model.isRequesting)) {
         Task { await model.allow() }
-      } label: {
-        HStack {
-          if model.isRequesting { ProgressView() } else { Image(systemName: "bell.badge") }
-          Text("Allow notifications")
-        }
-        .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
-      .disabled(model.isRequesting)
     case .denied?:
       Button {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
@@ -96,14 +88,11 @@ private struct ThresholdSection: View {
       Button {
         Task { if let profile = await model.saveThreshold() { saved(profile) } }
       } label: {
-        HStack {
-          if model.isSaving { ProgressView() }
-          Text("Save threshold")
-        }
-        .frame(maxWidth: .infinity)
+        WorkingLabel("Save threshold").frame(maxWidth: .infinity)
       }
       .buttonStyle(.bordered)
-      .disabled(!model.hasChanges || model.isSaving)
+      .buttonWork(.working(when: model.isSaving))
+      .disabled(!model.hasChanges)
     } header: {
       Text(NotificationsModel.thresholdLabel)
     } footer: {

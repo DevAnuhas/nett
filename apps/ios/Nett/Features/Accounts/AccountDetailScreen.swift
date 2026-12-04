@@ -198,13 +198,13 @@ private struct AccountDetail: View {
   /// The screen's one primary action: Import statement for bank places, Count cash for cash.
   @ViewBuilder private var primaryAction: some View {
     if model.canImportStatement {
-      PlacesPrimaryButton(title: "Import statement") {
+      PrimaryButton("Import statement") {
         router.open(model.account.map { .importFileFor(accountId: $0.id) } ?? .importFile)
       }
         .padding(16)
         .background(.bar)
     } else if model.isCashPlace {
-      PlacesPrimaryButton(title: "Count cash") { sheet = .cashCount }
+      PrimaryButton("Count cash") { sheet = .cashCount }
         .padding(16)
         .background(.bar)
     }

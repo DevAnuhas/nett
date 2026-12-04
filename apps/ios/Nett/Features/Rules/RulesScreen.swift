@@ -142,14 +142,10 @@ private struct ActiveRuleRow: View {
       }
       .accessibilityElement(children: .combine)
       Button(role: .destructive, action: undo) {
-        HStack(spacing: 6) {
-          if undoing { ProgressView() }
-          Text(RuleWording.confirmButton)
-        }
-        .frame(minHeight: 32)
+        WorkingLabel(RuleWording.confirmButton).frame(minHeight: 32)
       }
       .buttonStyle(.bordered)
-      .disabled(undoing)
+      .buttonWork(.working(when: undoing))
     }
     .padding(.vertical, 4)
   }

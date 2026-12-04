@@ -93,28 +93,6 @@ struct PlacesRowButton<Label: View>: View {
   }
 }
 
-/// The one primary button of a sheet or screen (trust rules 1, 4, 5): named for its outcome,
-/// disabled with a spinner while it works.
-struct PlacesPrimaryButton: View {
-  let title: String
-  var working = false
-  var enabled = true
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 8) {
-        if working { ProgressView().tint(Color.palette.onAccent) }
-        Text(title).fontWeight(.semibold).multilineTextAlignment(.center)
-      }
-      .frame(maxWidth: .infinity, minHeight: 44)
-    }
-    .buttonStyle(.borderedProminent)
-    .disabled(working || !enabled)
-    .speakingAmounts(of: title)
-  }
-}
-
 /// The bottom bar of a form sheet: the refusal (if any) above the primary button.
 struct PlacesSheetFooter: View {
   let problem: String?
@@ -132,7 +110,8 @@ struct PlacesSheetFooter: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityLabel("Problem: \(problem)")
       }
-      PlacesPrimaryButton(title: title, working: working, enabled: enabled, action: action)
+      PrimaryButton(title, work: .working(when: working), action: action)
+        .disabled(!enabled)
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
@@ -209,7 +188,9 @@ struct PlacesAmountPage: View {
     .navigationTitle(title)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
-      ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      // Not `.confirmationAction`: iOS 26 draws that as a prominent glass button with a white
+      // glyph on the accent. The amount is already bound, so Done only goes back.
+      ToolbarItem(placement: .primaryAction) { Button("Done") { dismiss() } }
     }
   }
 }

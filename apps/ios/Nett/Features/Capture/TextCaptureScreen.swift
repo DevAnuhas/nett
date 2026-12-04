@@ -82,7 +82,7 @@ struct TextCaptureList: View {
             : "This iPhone is not saving bank texts to nett yet."
         )
         .foregroundStyle(Color.palette.textMuted)
-        actionButton("Start saving texts", systemImage: "message.badge.filled.fill", busy: model.isStarting) {
+        PrimaryButton("Start saving texts", systemImage: "message.badge.filled.fill", work: .working(when: model.isStarting)) {
           Task { await model.start() }
         }
       case .demo:
@@ -113,7 +113,7 @@ struct TextCaptureList: View {
     TimelineView(.periodic(from: .now, by: 30)) { context in
       testLine(at: context.date)
     }
-    actionButton("Test it", systemImage: "paperplane", busy: model.test == .testing) {
+    PrimaryButton("Test it", systemImage: "paperplane", work: .working(when: model.test == .testing)) {
       Task { await model.runTest() }
     }
     Button(role: .destructive) {
@@ -149,20 +149,6 @@ struct TextCaptureList: View {
     case .idle, .testing:
       EmptyView()
     }
-  }
-
-  private func actionButton(_ title: String, systemImage: String, busy: Bool, action: @escaping () -> Void)
-    -> some View
-  {
-    Button(action: action) {
-      HStack {
-        if busy { ProgressView() } else { Image(systemName: systemImage) }
-        Text(title)
-      }
-      .frame(maxWidth: .infinity)
-    }
-    .buttonStyle(.borderedProminent)
-    .disabled(busy)
   }
 
   // MARK: The automation

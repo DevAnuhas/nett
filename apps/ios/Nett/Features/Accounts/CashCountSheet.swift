@@ -64,11 +64,12 @@ private struct CashCount: View {
       .safeAreaInset(edge: .bottom) {
         Group {
           if model.result != nil {
-            PlacesPrimaryButton(title: "Done") { close() }
+            PrimaryButton("Done") { close() }
           } else if model.place != nil {
-            PlacesPrimaryButton(title: model.recordLabel, working: model.isRecording, enabled: model.canRecord) {
+            PrimaryButton(model.recordLabel, work: .working(when: model.isRecording)) {
               Task { await record() }
             }
+            .disabled(!model.canRecord)
           }
         }
         .padding(16)

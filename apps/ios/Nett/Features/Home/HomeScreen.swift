@@ -228,12 +228,9 @@ private struct HomeList: View {
           Text("Import a bank statement. nett sets up the account and verifies every balance to the cent.")
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
-          Button {
+          PrimaryButton("Import a statement", systemImage: "square.and.arrow.down", fillsWidth: false) {
             router.open(.importFile)
-          } label: {
-            Label("Import a statement", systemImage: "square.and.arrow.down")
           }
-          .buttonStyle(.borderedProminent)
         }
         .padding(.vertical, 4)
       }

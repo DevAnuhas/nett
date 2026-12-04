@@ -207,17 +207,10 @@ private struct ProfileSection: View {
       Picker("Cash count on", selection: $form.cashCheckWeekday) {
         ForEach(ProfileFormModel.weekdays, id: \.value) { Text($0.label).tag($0.value) }
       }
-      Button {
+      PrimaryButton("Save profile", work: .working(when: form.isSaving)) {
         Task { if let profile = await form.save() { saved(profile) } }
-      } label: {
-        HStack {
-          if form.isSaving { ProgressView() }
-          Text("Save profile")
-        }
-        .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
-      .disabled(!form.hasChanges || form.isSaving)
+      .disabled(!form.hasChanges)
     } header: {
       Text("Profile")
     } footer: {

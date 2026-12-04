@@ -82,7 +82,7 @@ private struct Person: View {
         let owes = model.standings.contains { $0.settles != nil }
         Group {
           if owes {
-            PlacesPrimaryButton(title: "Settle up with \(person.name)") { settling = model.settleForm() }
+            PrimaryButton("Settle up with \(person.name)") { settling = model.settleForm() }
           } else {
             Button {
               settling = model.settleForm()

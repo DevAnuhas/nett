@@ -131,16 +131,9 @@ private struct AddEntryFormContent: View {
       if let problem = model.problem, model.amount.minor > 0 {
         Text(problem).font(.footnote).foregroundStyle(Color.palette.textMuted)
       }
-      Button {
+      PrimaryButton(model.primaryLabel, work: .working(when: model.isSaving)) {
         Task { await save() }
-      } label: {
-        HStack {
-          if model.isSaving { ProgressView() }
-          Text(model.primaryLabel).monospacedDigit().speakingAmounts(of: model.primaryLabel)
-        }
-        .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
       .controlSize(.large)
       .disabled(!model.canSave)
     }

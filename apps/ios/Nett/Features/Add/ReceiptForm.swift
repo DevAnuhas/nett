@@ -160,16 +160,9 @@ private struct ReceiptFormContent: View {
       if let problem = model.problem, model.photo != nil {
         Text(problem).font(.footnote).foregroundStyle(Color.palette.textMuted)
       }
-      Button {
+      PrimaryButton(model.primaryLabel, work: .working(when: model.isAttaching)) {
         Task { await attach() }
-      } label: {
-        HStack {
-          if model.isAttaching { ProgressView() }
-          Text(model.primaryLabel)
-        }
-        .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
       .controlSize(.large)
       .disabled(!model.canAttach)
     }
