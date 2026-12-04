@@ -41,6 +41,8 @@ bunx playwright install chromium webkit   # once
 E2E_SUPABASE_URL=http://127.0.0.1:54321 E2E_SUPABASE_SECRET_KEY=<local secret key> bun run e2e
 ```
 
+Inside the local stack, the functions reach Postgres at host `db`. The `supabase_db_<project>` container name doesn't resolve from the edge runtime. The env file is in [supabase/functions/README.md](../../supabase/functions/README.md).
+
 `E2E_BASE_URL` defaults to http://localhost:3000. Every setting the journeys read is in `e2e/support/env.ts` and `playwright.config.ts`; a test keeps the production workflow passing all of them.
 
 ## Before you push
@@ -56,14 +58,14 @@ The pre-push hook (`.githooks/pre-push`) checks the format of the files you chan
 
 `.github/workflows/ci.yml` runs on every PR, and on pushes to `main` and `integrate/**` (D-028):
 
-| Job          | What                                                         |
-| ------------ | ------------------------------------------------------------ |
-| `lint`       | oxfmt check, oxlint with warnings denied                     |
-| `typecheck`  | `bun run typecheck`, then `deno check` of the edge functions |
-| `test-unit`  | `bun run test`                                               |
-| `migrations` | applies every migration, in order, to a fresh Postgres       |
-| `test-db`    | `bun run test:db` against its own freshly migrated Postgres  |
-| `build`      | `bun run build` of the web app                               |
+| Job          | What                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint`       | oxfmt check, oxlint with warnings denied                                                                                                          |
+| `typecheck`  | `bun run typecheck`, then `deno check` of the edge functions                                                                                      |
+| `test-unit`  | `bun run test`                                                                                                                                    |
+| `migrations` | applies every migration, in order, to a fresh Postgres                                                                                            |
+| `test-db`    | `bun run test:db` in two shards (`test-db shard 1/2`, `2/2`), each against its own freshly migrated Postgres; `test-db` passes only when both did |
+| `build`      | `bun run build` of the web app                                                                                                                    |
 
 `.github/workflows/pr-title.yml` adds `pr-title` ([pull-requests.md](pull-requests.md#the-title)) and `.github/workflows/pr-hygiene.yml` adds `pr-hygiene` ([pull-requests.md](pull-requests.md#no-ai-attribution)). Each job fails past its time budget (D-019); there are no retries.
 

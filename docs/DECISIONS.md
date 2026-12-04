@@ -779,3 +779,43 @@ Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place
 - **Each opening starts from what is owed now.** The sheet kept its first amount while the page refreshed under it, so a second settlement showed one amount in the field and sent another.
 
 Undo is D-070's ("Settlement undone"). A person owed in two currencies still shows only the first (unchanged; the app shows one standing per currency).
+
+## D-100 No ComBank ePassbook link: statement import stays the authoritative path
+
+**Owner decision, 4 Dec 2026** (after research 06): Nett will not connect to Commercial Bank's ePassbook.
+
+**Why:**
+
+- **Unofficial.** ePassbook's interface is a private API with no public documentation, terms or support for third parties. It can change or close at any time, and Nett's balances would then break without warning.
+- **Unsafe as built.** Using it would mean turning TLS certificate verification off, which leaves the connection open to interception. That's unacceptable for bank credentials and balances.
+- **Against the bank's terms.** Signing in needs the customer's NIC and internet banking credentials (IAC). Sharing those with a third party breaks the bank's terms, and it would make Nett hold the keys to the owner's bank, against the standing rule: no bank logins, no scraping, no storing credentials or OTPs.
+
+**What stays:**
+
+- Statement import (CSV/XLSX) is the authoritative path to "Verified to the cent".
+- Bank SMS, forwarded by the iOS Shortcut or the iPhone app, gives the estimate in between.
+
+**Out of the product, completely** (owner clarification, 4 Dec):
+
+- This repository and its build sessions contain no ePassbook dependency, no NIC/IAC handling, no onboarding UI for it, and no access to any bank endpoint.
+- Any personal automation the owner runs against his own bank lives outside this repository and adds no product scope.
+
+**Revisit** only if the bank publishes an official, documented API with consent-based access.
+
+## D-110 Change category: never on a cash-count gap, and Undo never removes a rule it didn't create
+
+**Owner answers, 4 Dec 2026** (owner questions 71 and 72). These apply to "Change category" on the iPhone app (app API `refile`, PR #28) and on the web when it gets the same action (parity).
+
+**Cash-count gaps are refused** (Q72):
+
+- A cash count's gap, the difference filed under "Cash, untracked", can't be changed through Change category.
+- Change category is refused (409) and isn't offered there, so no `CASH UNTRACKED` merchant rule is ever saved.
+- This is the first-build behaviour. The cash-count adjustment itself stays exactly as it is: counting cash still records its gap.
+
+**Undo when the rule already existed** (Q71):
+
+- Change category saves a rule. If the owner already had an identical active rule, and it's the one that files this payment, that rule is reused (`created: false`) instead of a twin being saved.
+- Undo then files the payment back and keeps the rule. The announcement reads **"Filed back under X · the rule stays"**, where X is the category the payment had before.
+- When Change category created the rule (`created: true`), Undo removes that rule first, as before.
+- Either way, Undo never reverses more than the change did.
+- Related refusals stay (independent reviews 19–21): Change category works only on a payment filed under exactly one plain category. Splits, money for a person, transfers, income and currency exchange are refused, with the preview and the save giving the same answer.

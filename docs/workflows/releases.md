@@ -52,13 +52,17 @@ Each step depends on the one before it, so the order is fixed:
 ### When the journeys go red
 
 1. **Roll the web app back first:** Vercel's Instant Rollback restores the previous production deployment.
-   - Find it with `vercel ls <project> --prod`.
+   - Find the last good deployment with `vercel ls <project> --prod`.
    - Roll back with `vercel rollback <previous deployment URL> --scope <team>`. Without `--scope` the CLI may answer "Deployment belongs to a different team".
-   - Then check that production serves the old build.
-2. **Then diagnose.**
+   - On the Hobby plan, `rollback` only goes back one deployment, and refuses with a 402 if the good one is further back. Use `vercel promote <good deployment URL> --scope <team>` instead.
+   - Then check that production serves the old build. Probe a route the bad release changed; the deployment list alone isn't proof.
+2. **After a rollback, the next deploy needs a promote.** Once production has been rolled back, a later `vercel deploy --prod` (what `deploy-web.sh` runs) builds but doesn't take the production domain. The post-deploy run then tests the old build.
+   - After that deploy, run `vercel promote <new deployment URL> --scope <team>`.
+   - Probe a route the release changed to confirm the new build is serving before you trust the post-deploy run. If the run started against the old build, cancel it and start it again.
+3. **Then diagnose.**
    - A failed run keeps its Playwright report and traces for 7 days.
    - A run cancelled at its time limit uploads nothing. Use the deployment's runtime logs instead: `vercel logs -d <deployment id> --no-follow -j`.
-3. **Fix forward if the database or functions are at fault.** A rollback covers the web app only:
+4. **Fix forward if the database or functions are at fault.** A rollback covers the web app only:
    - Migrations are never rolled back in place. Fix forward with a new migration.
    - Functions: redeploy the previous good commit's bundles with `bun run deploy:functions` from a separate worktree at that commit.
 
