@@ -494,11 +494,20 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 429,
     },
     { name: 'error-503-unavailable', caller: 'outage', method: 'GET', path: '/v1/home', status: 503 },
+    // Start over last: the reset wipes the ledger every step above shares.
+    { name: 'get-workspace', method: 'GET', path: '/v1/workspace', status: 200 },
     {
       name: 'patch-me-track-from',
       method: 'PATCH',
       path: '/v1/me',
       body: { trackFrom: '2026-11-01' },
+      status: 200,
+    },
+    {
+      name: 'post-workspace-reset',
+      method: 'POST',
+      path: '/v1/workspace/reset',
+      body: { trackFrom: '2026-12-01', confirmation: 'start over' },
       status: 200,
     },
   ];

@@ -56,6 +56,13 @@ describe('errorResponse', () => {
       error: { code: 'rate_limited', message: 'Slow down.' },
     });
   });
+
+  it('sends a refusal’s own Retry-After, and never its number in the body', async () => {
+    const res = errorResponse(toApiError(new AppApiError('rate_limited', 'Later.', { retryAfter: 1800 })));
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('1800');
+    await expect(res.json()).resolves.toStrictEqual({ error: { code: 'rate_limited', message: 'Later.' } });
+  });
 });
 
 describe('toApiError', () => {
@@ -84,6 +91,11 @@ describe('toApiError', () => {
     expect(toApiError(new AppApiError('payload_too_large', 'Too big.'))).toStrictEqual({
       code: 'payload_too_large',
       message: 'Too big.',
+    });
+    expect(toApiError(new AppApiError('rate_limited', 'Later.', { retryAfter: 60 }))).toStrictEqual({
+      code: 'rate_limited',
+      message: 'Later.',
+      retryAfter: 60,
     });
   });
 

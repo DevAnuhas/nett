@@ -51,6 +51,7 @@ describe('overLimit', () => {
       maxFileBytes: 5_250_000,
       requestsPerMinute: 120,
       writesPerMinute: 20,
+      resetsPerHour: 3,
     });
   });
 });

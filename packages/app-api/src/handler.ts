@@ -15,6 +15,7 @@
  *   7. body: JSON object, real size      -> 400 / 413
  *   8. input validation (zod)            -> 400; writes audit the refusal
  *   9. the use-case: reads in a read-only withUser, writes in audited('app.<name>')
+ *  10. after the commit, a route's AfterCommit (Start over: the owner's stored files)
  * Every Money in a response carries `formatted` (withFormattedMoney).
  */
 import { withFormattedMoney } from '@nett/mcp/format.ts';
@@ -51,6 +52,12 @@ export interface AppApiOptions {
    * one), until its fix is reviewed and the owner has answered. The Edge function turns none on.
    */
   features?: Readonly<Partial<Record<Feature, boolean>>>;
+  /**
+   * Deletes every stored object under the owner's folder (statement files, receipt photos):
+   * `removeOwnerObjects` with the project's Storage key, as the web's Start over. Absent when the
+   * function has no Storage key: a reset then reports that its files stayed (onError).
+   */
+  removeOwnerFiles?: (userId: string) => Promise<number>;
 }
 
 /** What a switched-off endpoint answers: 409, which the app shows in place and never signs out on. */
@@ -84,6 +91,25 @@ interface Deps {
   now: () => Date;
   onError?: ((error: unknown) => void) | undefined;
   features: Readonly<Partial<Record<Feature, boolean>>>;
+  removeOwnerFiles: ((userId: string) => Promise<number>) | null;
+}
+
+/**
+ * After a reset committed: the owner's stored statement files and receipt photos (AfterCommit
+ * `remove_owner_files`). A failure is reported, never answered: the reset has happened and the
+ * response says so, as the web's Start over logs a failed clean-up and carries on (starting over
+ * again removes what is left).
+ */
+async function removeOwnerFiles(deps: Deps, actor: Actor): Promise<void> {
+  if (deps.removeOwnerFiles === null) {
+    deps.onError?.(new Error('start over: no Storage key, the stored files were not removed'));
+    return;
+  }
+  try {
+    await deps.removeOwnerFiles(actor.userId);
+  } catch (error) {
+    deps.onError?.(error);
+  }
 }
 
 interface Matched {
@@ -145,6 +171,7 @@ async function runRoute(deps: Deps, m: Matched): Promise<Response> {
     },
     run,
   );
+  if (route.afterCommit === 'remove_owner_files') await removeOwnerFiles(deps, actor);
   return success(route, outcome);
 }
 
@@ -200,13 +227,14 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
     now: opts.now ?? (() => new Date()),
     onError: opts.onError,
     features: opts.features ?? {},
+    removeOwnerFiles: opts.removeOwnerFiles ?? null,
   };
   return async (req) => {
     try {
       return await handle(deps, opts.auth, req);
     } catch (error) {
       const apiError = toApiError(error);
-      if (apiError.code === 'internal') opts.onError?.(error);
+      if (apiError.code === 'internal') deps.onError(error);
       return errorResponse(apiError);
     }
   };

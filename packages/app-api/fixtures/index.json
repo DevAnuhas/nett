@@ -67,6 +67,8 @@
     "error-413-payload-too-large",
     "error-429-rate-limited",
     "error-503-unavailable",
-    "patch-me-track-from"
+    "get-workspace",
+    "patch-me-track-from",
+    "post-workspace-reset"
   ]
 }

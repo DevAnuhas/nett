@@ -133,6 +133,15 @@ export const profilePatch = z
   })
   .refine((v) => changesSomething(v), 'nothing to change');
 
+/**
+ * POST /v1/workspace/reset: the first day nett counts afterwards, and what the person typed
+ * (checked against the phrase by the route, with the web's rule: workspace.ts).
+ */
+export const resetBody = z.strictObject({
+  trackFrom,
+  confirmation: z.string().max(100),
+});
+
 /** CreateAccountInput, validated with the schema accounts.createAccount uses. */
 export { createAccountSchema as createAccountBody } from '@nett/server/planning/validate.ts';
 

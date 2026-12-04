@@ -59,6 +59,8 @@ import {
   openQuestion,
   planScreen,
 } from './views.ts';
+// oxlint-disable-next-line import/max-dependencies -- the route table takes each endpoint module once
+import { WORKSPACE_ROUTES } from './workspace.ts';
 
 /** The `:id` (or `:token`) path parameter; the router guarantees it exists. */
 function param(call: Call, name: 'id' | 'token'): string {
@@ -490,5 +492,11 @@ const ACCESS_WRITES: Route[] = [
   }),
 ];
 
-/** Every route, reads first. */
-export const ROUTES: readonly Route[] = [...READS, ...QUESTION_WRITES, ...LEDGER_WRITES, ...ACCESS_WRITES];
+/** Every route, reads first; Start over's read and write live with it (workspace.ts). */
+export const ROUTES: readonly Route[] = [
+  ...READS,
+  ...QUESTION_WRITES,
+  ...LEDGER_WRITES,
+  ...ACCESS_WRITES,
+  ...WORKSPACE_ROUTES,
+];
