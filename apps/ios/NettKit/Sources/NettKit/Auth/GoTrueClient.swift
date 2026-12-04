@@ -199,15 +199,15 @@ public struct GoTrueClient: Sendable {
     return try Self.decode([PasskeyInfo].self, from: data)
   }
 
-  /// The longest passkey name GoTrue keeps.
+  /// The longest passkey name GoTrue keeps, in Unicode code points (GoTrue counts runes, not characters).
   public static let maxPasskeyName = 120
 
-  /// `PATCH /passkeys/:id { friendly_name }` (Bearer). The name is trimmed; 1 to 120 characters.
+  /// `PATCH /passkeys/:id { friendly_name }` (Bearer). The name is trimmed; 1 to 120 code points.
   public func renamePasskey(
     id: String, friendlyName: String, accessToken: String
   ) async throws(AuthError) -> PasskeyInfo {
     let name = friendlyName.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !name.isEmpty, name.count <= Self.maxPasskeyName else { throw .invalidName }
+    guard !name.isEmpty, name.unicodeScalars.count <= Self.maxPasskeyName else { throw .invalidName }
     let data = try await perform(
       "PATCH", "/passkeys/\(try Self.passkeyPath(id))", body: ["friendly_name": name],
       bearer: accessToken, operation: .account)

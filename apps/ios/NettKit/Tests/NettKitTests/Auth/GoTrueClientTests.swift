@@ -241,6 +241,21 @@ struct GoTrueClientTests {
     #expect(transport.requests.isEmpty)
   }
 
+  @Test("a passkey name's length is counted as GoTrue counts it: code points, not characters (review-28)")
+  func renameCountsCodePoints() async throws {
+    // "කා" is one character on screen but two code points; GoTrue refuses over 120 code points.
+    let tooLong = String(repeating: "කා", count: 61)  // 61 characters, 122 code points
+    let (refused, refusedTransport) = client([])
+    await #expect(throws: AuthError.invalidName) {
+      try await refused.renamePasskey(id: "5a8e2f10-3c4d-4e5f-8a9b-000000000001", friendlyName: tooLong, accessToken: "a")
+    }
+    #expect(refusedTransport.requests.isEmpty)
+    let fits = String(repeating: "කා", count: 60)  // 120 code points: allowed
+    let (accepted, acceptedTransport) = client([.json(200, #"{"id":"5a8e2f10-3c4d-4e5f-8a9b-000000000001","friendly_name":"x","created_at":"2026-12-01T00:00:00Z"}"#)])
+    _ = try? await accepted.renamePasskey(id: "5a8e2f10-3c4d-4e5f-8a9b-000000000001", friendlyName: fits, accessToken: "a")
+    #expect(acceptedTransport.requests.count == 1)
+  }
+
   @Test("delete a passkey: DELETE /passkeys/:id with the bearer, no body")
   func deletePasskey() async throws {
     let (client, transport) = client([.empty(204)])
