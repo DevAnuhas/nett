@@ -622,14 +622,14 @@ With `cacheComponents` and `partialPrefetching`, every `<Link>` prefetches its r
 
 After D-060 shipped (4 Dec), 52 of 58 journeys passed in production, but 6 page loads (`/onboarding`, `/import`, `/settings`) hung until Vercel ended them at 300 s. One session check was cancelled by a statement timeout, although the same query averages 1.3 ms.
 
-**Reproduced locally:** a production build in one process behind Supavisor in transaction mode, 50 ms per round trip, four Playwright workers at once. 53 passed and 5 failed, in 9.6 min, with production's `page.goto` timeouts on `/import` and `/onboarding`. Pool instrumentation showed:
+**Reproduced locally:** a production build in one process behind Supavisor in transaction mode, 50 ms per round trip, four Playwright workers at once. 53 passed and 5 failed, in 9.6 min, with production's `page.goto` timeouts on `/import` and `/onboarding`. The hangs themselves turned out to be the service worker (D-062); the pool, below, is what made pages slow enough for it to bite. Pool instrumentation showed:
 
 - 1,535 waits over 300 ms for a connection (p50 1.0 s, p90 2.3 s, max 5.6 s), with up to 22 transactions queued behind 3 connections.
 - Server Actions held a connection for seconds: question groups 6.8 s on average (9.1 s at most), statement imports 6.0 s (8.2 s). Both are many short statements in one transaction.
 - Session checks waited up to 3.8 s.
 - No deadlock, and no `after()` work left pending.
 
-**Cause:** one pool of three per instance, which Fluid compute shares between page renders (each needs several short pooled trips) and Server Actions (some hold a connection for seconds). Nothing bounded a wait or a statement, so any connection that stalls (a slow statement, a pooler connection gone quiet) stalls every request queued behind it, up to the platform's 300 s.
+**Why pages were slow:** one pool of three per instance, which Fluid compute shares between page renders (each needs several short pooled trips) and Server Actions (some hold a connection for seconds). Nothing bounded a wait or a statement, so any connection that stalls (a slow statement, a pooler connection gone quiet) stalls every request queued behind it, up to the platform's 300 s.
 
 **What changed:**
 
@@ -638,4 +638,43 @@ After D-060 shipped (4 Dec), 52 of 58 journeys passed in production, but 6 page 
 - **Bounded statements.** `nett_app` gets `statement_timeout = 15s` and `lock_timeout = 5s` (migration `20261204200000`). Real statements take well under a second.
 - **One session check per request.** `getSessionCheck` is wrapped in React's `cache()`, so the shell's passkey offer and the page share one check.
 
-**Not yet shown:** the same harness after the fix (the run stopped when free disk fell below 15 GB), and production. Open: who set the statement timeout that cancelled the session check in production (`nett_app` had none).
+**After** (same harness, with D-062 too): 60 of 60 passed, in 6.3 min.
+
+- 1,026 waits over 300 ms (p50 0.7 s, p90 1.5 s, max 3.5 s), almost all for the read pool, with up to 25 queued behind its 4 connections. Writes rarely waited (17, at most 2 queued).
+- Session checks waited up to 3.2 s.
+- Writes held their connection as long as before (question groups 6.8 s on average, imports 6.1 s), now without blocking a page.
+- No request gave up, and no `after()` work was left pending.
+
+**A pooler connection gone quiet** (the latency proxy stopped for 16 s): `/timeline` and `/settings` showed their error screen after 8.0 s (`PoolBusyError`, then the session check unavailable), and loaded in 1.1 s and 1.5 s once it resumed.
+
+**Still open:**
+
+- Reads still queue. Each read transaction is about five round trips (begin, role, claims, the query, commit). Fewer trips per read, or fewer transactions per page, would shorten the queue.
+- Production is not yet shown.
+- Who set the statement timeout that cancelled the session check in production: `nett_app` had none.
+
+## D-062 The service worker never relays a page
+
+After D-061, the same harness still hung four page loads, all on the iPhone (WebKit) project. `page.goto('/onboarding')` waited 120 s for a `load` event that never came, and the page showed its shell with "Loading setup".
+
+- **Traces:** 0.6 s into the load, WebKit reported "Service Worker context closed".
+- **Server:** the connection was closed from the browser's side 0.6 to 4 s in, while the page was still streaming.
+- **Production (4 Dec, Chromium):** the same shape. The page and the worker's own fetch each got headers in 85 ms and never a body.
+
+**Cause:** `sw.js` answered every navigation with `respondWith(fetch(request))`, so every page streamed through the worker. A Next page streams for seconds while its data loads. If the browser stops the worker in that time, the page loses the rest of its stream: WebKit says so, Chromium just stalls. Slow pages made it likely, which is why it showed with D-061's pool queueing and on cold starts.
+
+**Evidence:**
+
+- **Workers blocked:** same build, harness and load, with service workers blocked in Playwright. 58 of 58 passed in 6.3 min, with more read queueing (up to 28) than in the failing run (24).
+- **This change, workers allowed:** 60 of 60 passed, with no page response left unfinished.
+
+**What changed:**
+
+- **Online,** the worker stays out of page loads, and the browser loads them itself.
+- **Offline** (`navigator.onLine` false), the worker answers a page load with the cached `/offline` page.
+- **Unchanged:** hashed build assets and icons are still cache-first, and push still works as before.
+- **Tests:** `apps/web/src/sw.test.ts` pins the worker's behaviour. Journey S03 checks in a real browser that a page load is not answered by the worker; it fails on the old worker in both WebKit and Chromium.
+
+**Trade-off:** when the device reports a connection but nett cannot be reached (nett is down, or a captive portal), the browser's own error page shows instead of "You are offline". Keeping "You are offline" for that case would put the worker back in every page load, which is the bug.
+
+**Rollout:** browsers check `sw.js` on navigation (`updateViaCache: 'none'`), and a new worker takes over at once (`skipWaiting`, `clients.claim`). So the old worker can relay only the first page load or two after the deploy.
