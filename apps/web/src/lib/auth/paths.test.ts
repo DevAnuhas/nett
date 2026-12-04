@@ -13,6 +13,7 @@ describe('isPublicPath', () => {
     '/terms',
     '/privacy',
     '/support',
+    '/account-deleted',
   ])('lets %s through', (path) => {
     expect(isPublicPath(path)).toBe(true);
   });
@@ -28,6 +29,7 @@ describe('isPublicPath', () => {
     '/termsx',
     '/privacy-settings',
     '/supporting',
+    '/account-deleted-x',
   ])('protects %s', (path) => {
     expect(isPublicPath(path)).toBe(false);
   });

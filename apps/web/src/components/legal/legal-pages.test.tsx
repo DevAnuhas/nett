@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import PrivacyPage from '@/app/(legal)/privacy/page';
 import SupportPage from '@/app/(legal)/support/page';
 import TermsPage from '@/app/(legal)/terms/page';
+import AccountDeletedPage from '@/app/account-deleted/page';
 import { isPublicPath } from '@/lib/auth/paths';
 import { LEGAL_LINKS } from './legal-links';
 
@@ -93,5 +94,22 @@ describe('legal pages (drafts)', () => {
         .map((a) => a.getAttribute('href')),
       public: LEGAL_LINKS.every((link) => isPublicPath(link.href)),
     }).toStrictEqual({ links: ['/support', '/privacy', '/terms'], public: true });
+  });
+
+  it('the deleted page opens signed out, says it is done, and links back to sign-in and help', () => {
+    render(<AccountDeletedPage />);
+    expect({
+      public: isPublicPath('/account-deleted'),
+      heading: screen.getByRole('heading', { level: 1 }).textContent,
+      signIn: screen.getByRole('link', { name: 'Back to sign in' }).getAttribute('href'),
+      help: within(screen.getByRole('navigation', { name: 'Help and legal' }))
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    }).toStrictEqual({
+      public: true,
+      heading: 'Your account is deleted',
+      signIn: '/sign-in',
+      help: ['/support', '/privacy', '/terms'],
+    });
   });
 });

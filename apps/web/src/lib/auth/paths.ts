@@ -5,10 +5,11 @@ const PUBLIC_PREFIXES = [
   '/sign-in',
   '/auth/',
   '/offline',
-  // Help and the legal pages (D-108), read before signing up.
+  // Help and the legal pages (D-108), read before signing up; and where Delete account lands (D-107).
   '/terms',
   '/privacy',
   '/support',
+  '/account-deleted',
   '/dev/',
   '/shortcuts/',
   '/institutions/',
