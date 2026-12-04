@@ -3,9 +3,11 @@
  * the browser lands, signed out, on the "deleted" page, and the phone's and the agent's tokens stop
  * working. Another tab of the same browser, still showing Settings, ends on sign-in at its next
  * Server Action call, never on the error page; another browser, with a session of its own,
- * ends on sign-in at its next page load, with no loop.
+ * ends on sign-in at its next page load, with no loop. Auth itself no longer knows the person, and
+ * its audit log keeps nothing that names them.
  */
 import { SHORTCUT_TEST_ALERT } from '../../packages/core/src/parsers/shortcut.ts';
+import { authAuditNaming, authUserState } from '../support/admin.ts';
 import { createAgentToken, createDeviceToken, gotoApp } from '../support/app.ts';
 import { e2eEnv } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
@@ -31,6 +33,11 @@ test('J26 delete account removes everything, and every other tab and browser end
   const elsewherePage = await elsewhere.newPage();
   await signIn(elsewherePage, user);
 
+  // Not vacuous: Auth knows the person, and its audit log has their sign-ins.
+  const before = { auth: await authUserState(user), audit: await authAuditNaming(user) };
+  expect(before.auth).toBe('present');
+  expect(before.audit).toBeGreaterThan(0);
+
   await gotoApp(page, '/settings');
   const section = page.getByRole('region', { name: 'Delete account' });
   await expect(section).toContainText('Every transaction');
@@ -44,6 +51,12 @@ test('J26 delete account removes everything, and every other tab and browser end
   await confirm.click();
   await page.waitForURL((url) => url.pathname === '/account-deleted');
   await expect(page.getByRole('heading', { name: 'Your account is deleted' })).toBeVisible();
+
+  // Auth's own lookup says the account is gone, and its audit log no longer names the person.
+  expect({ auth: await authUserState(user), audit: await authAuditNaming(user) }).toStrictEqual({
+    auth: 'gone',
+    audit: 0,
+  });
 
   // The phone's and the agent's tokens went with the account.
   const sms = await postSms(phone, {
