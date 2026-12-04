@@ -368,7 +368,7 @@ export async function audited<T>(
       actor,
       {
         action: call.action,
-        outcome: isPermissionError(error) ? 'denied' : 'error',
+        outcome: isRefusal(error) ? 'denied' : 'error',
         detail: retried === 0 ? detail : { ...detail, retried },
       },
       { acquireTimeoutMs: errorAuditWait(error, call.acquireTimeoutMs) },
@@ -385,6 +385,15 @@ function stringProp(value: unknown, key: string): string | null {
 }
 
 /** Postgres insufficient_privilege / read_only_sql_transaction, or a NettError permission_denied. */
+/**
+ * A refusal the system chose, not a failure: no permission (above), or over a limit (any error
+ * with `code: 'rate_limited'`, as the app API's Start over limit throws inside its write). Audited
+ * as `denied`, as the app API's per-minute limit is (review-32).
+ */
+export function isRefusal(error: unknown): boolean {
+  return isPermissionError(error) || stringProp(error, 'code') === 'rate_limited';
+}
+
 export function isPermissionError(error: unknown): boolean {
   if (error instanceof NettError) return error.code === 'permission_denied';
   const code = stringProp(error, 'code');
