@@ -9,6 +9,8 @@ import Observation
 @Observable
 public final class DevicesModel {
   public private(set) var devices: [DeviceView] = []
+  /// Where VoiceOver focus goes after a revoke: the next phone, else the section heading.
+  public private(set) var focusAfterRevoke: FocusRequest<RemovalFocus<String>>?
   public private(set) var hasLoaded = false
   public private(set) var isLoading = false
   public private(set) var loadError: String?
@@ -71,6 +73,7 @@ public final class DevicesModel {
       actionError = APIError.userMessage(for: error)
       return false
     }
+    focusAfterRevoke = FocusRequest(.after(removing: device.id, from: devices.map(\.id)), serial: writes + 1)
     devices.removeAll { $0.id == device.id }
     writes += 1
     return true
