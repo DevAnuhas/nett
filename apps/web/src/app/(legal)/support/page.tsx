@@ -67,8 +67,8 @@ export default function SupportPage() {
 
       <LegalSection id="where" title="Where your data lives">
         <p>
-          Your ledger, sign-in and files are stored by Supabase in Mumbai, India. The web app is hosted by
-          Vercel, and sign-in emails are sent by Resend from the United States. The{' '}
+          Your ledger, sign-in and files are stored by Supabase in Mumbai, India, and Supabase sends the
+          sign-in emails. The web app is hosted by Vercel. The{' '}
           <InlineLink href="/privacy">Privacy</InlineLink> page has the details.
         </p>
       </LegalSection>

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AuthPage } from '@/components/auth/auth-page';
+import { InlineLink } from '@/components/legal/inline-link';
 import { LegalLinks } from '@/components/legal/legal-links';
 import { ChevronLink } from '@/components/nett/chevron-link';
 
@@ -20,6 +21,11 @@ export default function AccountDeletedPage() {
         <p>
           Your phone’s Shortcut can’t send to Nett any more: you can delete it, and its automation, from the
           Shortcuts app.
+        </p>
+        <p>
+          The request logs of Nett’s hosting providers can keep traces of your last visits, such as your IP
+          address, for up to a day.{' '}
+          <InlineLink href="/privacy#deletion">What is left, and for how long</InlineLink>
         </p>
       </div>
       <div className="flex flex-col gap-2">

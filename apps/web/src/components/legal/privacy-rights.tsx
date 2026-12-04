@@ -13,7 +13,14 @@ export function PrivacyRights() {
           </li>
           <li>Tokens are stored only as one-way hashes, and one-time passwords are never stored.</li>
           <li>Your files are private and shown to you only through links that expire within minutes.</li>
-          <li>Every request checks that your sign-in is still live, so signing out ends it everywhere.</li>
+          <li>
+            The web app and the iPhone app check on every request that your sign-in is still live, so one that
+            has ended stops working at once.
+          </li>
+          <li>
+            Sign out (Settings) ends your sign-ins in every browser and on the iPhone app. It doesn’t
+            disconnect phones that forward your SMS, agents or connected apps: revoke those in Settings.
+          </li>
         </ul>
         <p>
           If a breach affects your data, Nett will tell the Data Protection Authority and, where its rules

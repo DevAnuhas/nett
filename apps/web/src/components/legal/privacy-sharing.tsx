@@ -10,21 +10,22 @@ export function PrivacySharing() {
         <ul>
           <li>
             <strong>Supabase</strong> stores the database, sign-in and your files, in its Mumbai, India region
-            (ap-south-1).
+            (ap-south-1). It also sends Nett’s sign-in emails, through Supabase Auth’s built-in email service,
+            which handles your email address and the sign-in link.
           </li>
           <li>
             <strong>Vercel</strong> hosts the web app. Its servers that run Nett are in Mumbai, India; pages
             reach you through its worldwide network.
           </li>
           <li>
-            <strong>Resend</strong> sends sign-in emails from the United States. It handles your email address
-            and the sign-in email.
-          </li>
-          <li>
             <strong>Push services</strong> run by your browser’s or phone’s maker (Apple, Google, Mozilla,
             Microsoft) deliver the alerts you turn on. Alerts never contain SMS text or full account numbers.
           </li>
         </ul>
+        {/* Not named until it sends. Before sign-in email moves to Resend (United States) with Nett's
+            own domain, name Resend here and under Outside Sri Lanka, with what it handles and for how long. */}
+        {/* Not named until AI questions ship. Before they do, name OpenAI here: what it receives, where,
+            and for how long. */}
         <p>
           When you connect an agent or app (Settings › Agents), it reads or changes your ledger as you
           allowed. You choose it, and its own terms apply. You can revoke it at any time.
@@ -34,10 +35,10 @@ export function PrivacySharing() {
 
       <LegalSection id="transfers" title="Outside Sri Lanka">
         <p>
-          Your data is stored and processed outside Sri Lanka: in India (Supabase, Vercel) and, for sign-in
-          emails, in the United States (Resend). Section 26 of the Act, as replaced by Act No. 22 of 2025,
-          allows this where the transfer is necessary to provide the service you asked for, or where Nett
-          ensures the Act’s protections apply with the safeguards the Data Protection Authority specifies.
+          Your data is stored and processed outside Sri Lanka, in India (Supabase, Vercel). Section 26 of the
+          Act, as replaced by Act No. 22 of 2025, allows this where the transfer is necessary to provide the
+          service you asked for, or where Nett ensures the Act’s protections apply with the safeguards the
+          Data Protection Authority specifies.
         </p>
         <p>
           <Placeholder>
@@ -51,21 +52,22 @@ export function PrivacySharing() {
         <ul>
           <li>
             Everything in your account stays until you delete it. Start over clears your ledger and keeps your
-            account; deleting your account removes everything.
+            account; deleting your account removes it (below says what is left for a while).
+          </li>
+          <li>
+            Supabase Auth’s audit log of your sign-ins, sign-outs and account changes stays until your account
+            is deleted.
           </li>
           <li>
             When sign-in emails were sent (no address, no account) is kept for a day, to enforce limits.
           </li>
           <li>
-            Copies in the database host’s backups: <Placeholder>backup retention period</Placeholder>.
+            Request logs: on Nett’s current plans, Supabase keeps its logs for a day and Vercel for an hour.
+            They can hold your IP address, user agent and email address, and your account’s id when deleting
+            your account, or removing your files after Start over, fails. They hold no SMS text, files or
+            balances.
           </li>
-          <li>
-            Server error logs: <Placeholder>log retention period</Placeholder>. They hold no SMS text, files
-            or balances.
-          </li>
-          <li>
-            Sign-in email records at Resend: <Placeholder>email log retention period</Placeholder>.
-          </li>
+          <li>Backups: on Nett’s current plan, Supabase keeps no backups of Nett’s database.</li>
         </ul>
       </LegalSection>
 
@@ -76,12 +78,40 @@ export function PrivacySharing() {
           <li>deletes your statement files and receipt photos;</li>
           <li>
             deletes your account, with your sign-in, passkeys, ledger, SMS and activity log, and signs you out
-            on every device.
+            on every device;
+          </li>
+          <li>
+            deletes what Supabase Auth’s audit log kept about you (your email address, account id and IP
+            addresses).
           </li>
         </ul>
         <p>
-          If it stops partway, Nett says what is already gone, and trying again finishes it. Nothing is kept
-          afterwards except what the backups above still hold until they expire. The demo workspace can’t be
+          If it stops partway, Nett says what is already gone, and trying again finishes it. If Nett can’t
+          confirm the account went, it says so: trying again finishes it, or signs you out if it did.
+        </p>
+        <p>Afterwards, for a while:</p>
+        <ul>
+          <li>
+            Supabase’s request logs (up to a day) and Vercel’s (up to an hour) can still hold your IP address,
+            user agent and email address from your last visits.
+          </li>
+          <li>
+            If a step of the deletion fails, Nett’s server logs your account’s id (a random code, not your
+            name or email) so Nett can finish it by hand. Those logs are kept up to a day too.
+          </li>
+          <li>
+            If the deletion is cut off just after your account goes, the audit log records above stay until
+            Nett removes them by hand.
+          </li>
+          <li>
+            A file still uploading from another tab or device while your account is deleted can be left in
+            storage until Nett removes it by hand.
+          </li>
+        </ul>
+        {/* Once the scheduled clean-up of files left by a deleted account runs (D-107),
+            say how soon it removes them. */}
+        <p>
+          No database backup holds your data afterwards: there are none (above). The demo workspace can’t be
           deleted.
         </p>
       </LegalSection>

@@ -688,61 +688,87 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 
 ## D-107 Delete account: one shared use-case, ordered so a stop never strands data
 
-**Owner decision, 4 Dec 2026:** "…plus in-app account deletion on web if it's missing." It was missing: Supabase's cascade worked (`account-deletion.test.ts`), but no use-case or screen used it. Everything below is engineering, or a proposal marked for him.
+**Owner decision, 4 Dec 2026:** "…plus in-app account deletion on web if it's missing." It was missing: Supabase's cascade worked (`account-deletion.test.ts`), but no use-case or screen used it. Everything below is engineering, or a proposal marked for the owner.
 
-**One use-case for both apps.** `accountDeletion.deleteAccount(sql, actor, ports, opts)` (`packages/server/src/account-deletion.ts`) runs in Node and Deno, so the iPhone app's API can call the same thing.
+**One use-case for both apps.** `accountDeletion.deleteAccount(sql, actor, ports, request)` (`packages/server/src/account-deletion.ts`) runs in Node and Deno, so the iPhone app's API can call the same thing.
 
 - **Ports:** `storage`, the Storage REST settings with the secret key; `authAdmin.deleteUser`; `onStepError`, the adapter's log.
+- **Request:** `confirmation`, what the person typed; `acquireTimeoutMs`, required, the wait for a free connection at every database step; `now`.
 - **Actors:** only a `web` actor (the web, or the iPhone app's session) or `system` may delete. A phone, an agent token or an OAuth client is refused, and the refusal is audited.
 
 **The order.** Deleting spans the database, Storage and Auth, so it can't be one transaction. Each step is safe to repeat, and none leaves data that nobody can reach or ask about:
 
 1. **Switch off every way in but the session.** One transaction as the owner, audited `account.delete`:
-   - refuse the demo workspace;
+   - refuse anyone but the person, then a confirmation that isn't "delete my account" (`invalid_input`, by the sheet's own rule, `typed-confirmation.ts`), then the demo workspace;
    - revoke phones, agent tokens and OAuth grants;
    - delete web push subscriptions and iPhone push tokens.
 
-   From here no SMS, agent or app adds data, and no alert goes out. A failure throws, and nothing changed.
+   From here no SMS, agent or app adds data, and no alert goes out. A failure throws, and nothing changed. The one exception: when the account is already gone (another tab's deletion won the race after this request's session check), the step fails on its activity-log row, and the result is `already_deleted` after step 4's clean-up.
 
 2. **Remove the stored files** under `<userId>/` (`removeOwnerObjects`, as Start over does). This goes first because a failure here still leaves an account the person can sign in to: a retry removes the rest. Deleting the account first would strand the files (statements!) with no one able to ask for them.
 3. **Delete the auth user** through the Admin API, the system path, with no soft delete. Postgres cascades every row in one transaction: sessions, identities, passkeys, and all 35 owner tables, the activity log included. Every session ends there, so every browser is signed out by the session check (§8.1).
-   - Auth's 404 counts as already gone only when it says `user_not_found`, so a wrong URL never reads as deleted.
-   - A read as the owner then confirms their profile is gone. If it is still there, the result is stopped, whatever Auth answered.
-4. **Sweep the files again.** An upload that started before step 3, such as an import in another tab, can land after step 2. Best effort, because the account is already gone.
-   - If this sweep fails, the result is still deleted, with `lateFilesRemoved: null`.
-   - The web logs the owner id (`account.delete.late_files owner=<id>`) so an operator can run `removeOwnerObjects` for it. That id is the only trace kept of a deleted account, and only in that case.
+   - Auth's 404 counts as gone only when it says `user_not_found` (a deletion that won the race), so a wrong URL never reads as deleted.
+   - Auth's answer is not the last word: it can be lost after Auth committed (a gateway timeout on the way back). The system path then asks whether the auth user still exists (`authUserExists`, `nett.auth_user_exists`), within the deadline:
+
+     | Auth answered   | The check says       | Result                              |
+     | --------------- | -------------------- | ----------------------------------- |
+     | success         | gone                 | `deleted`                           |
+     | success         | still there          | `stopped` at `account` (and logged) |
+     | success         | can't answer in time | `deleted`: Auth's own answer stands |
+     | failed, or lost | gone                 | `deleted`                           |
+     | failed, or lost | still there          | `stopped` at `account`              |
+     | failed, or lost | can't answer in time | `unconfirmed`, never "still here"   |
+
+4. **Clean up after the account**, once it is gone. Best effort, because the account already is:
+   - **Purge Supabase Auth's audit log** of the person (`purgeAuthAuditLog`, `nett.purge_auth_audit`). GoTrue writes every sign-in, sign-out and Admin API call to `auth.audit_log_entries` with the person's id, email and IP address, and nothing there references `auth.users`, so nothing cascades. The purge removes entries naming the user's id as the actor (their own events) or in `traits.user_id` (Admin API events about them, `user_deleted` included, which GoTrue writes in the delete's own transaction). The function refuses while the user exists, so whoever calls it can never erase a live account's trail. Shapes read from GoTrue v2.199's own rows (`auth-audit-kit.ts`). Auth's own configuration is unchanged: turning its database audit off would be a product decision of its own, not part of deletion.
+   - **Sweep the files again.** An upload that started before step 3, such as an import in another tab, can land after step 2.
+   - A failure in either is still `deleted`, with `authLogRemoved` or `lateFilesRemoved` null. The web logs the owner id (`account.delete.auth_log owner=<id>`, `account.delete.late_files owner=<id>`, and `account.delete.confirm owner=<id>` when the check failed) so an operator can finish by hand. The id is a random UUID; nothing else about the account is logged.
 
 **Failure modes:**
 
-| Stops at                   | What is gone                                                    | What is still there                                           | What the person sees                                                                |
-| -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| step 1 (throws)            | nothing                                                         | everything                                                    | "Nothing was deleted", or the demo refusal                                          |
-| `files`                    | phones, agents, apps and alerts are off; some files may be gone | the account, sign-in, ledger, SMS and the remaining files     | "Your account isn't deleted yet… some of your files may already be gone… Try again" |
-| `account`                  | phones, agents, apps and alerts are off; every file is gone     | the account, sign-in, ledger and SMS                          | the same, "your files are deleted"                                                  |
-| deleted, late sweep failed | the account and every row                                       | at most an upload that landed during the deletion, in Storage | done; the server log names the owner id for an operator                             |
+| Ends at                      | What is gone                                                    | What is still there                                                | What the person sees                                                                        |
+| ---------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| step 1 (throws)              | nothing                                                         | everything                                                         | "Nothing was deleted", the phrase refusal, or the demo refusal                              |
+| `stopped` at `files`         | phones, agents, apps and alerts are off; some files may be gone | the account, sign-in, ledger, SMS and the remaining files          | "Your account isn't deleted yet… some of your files may already be gone… Try again"         |
+| `stopped` at `account`       | phones, agents, apps and alerts are off; every file is gone     | the account, sign-in, ledger and SMS (checked)                     | the same, "your files are deleted"                                                          |
+| `unconfirmed`                | phones, agents, apps and alerts are off; every file is gone     | unknown: the account, or nothing (Auth's audit log, if it went)    | "Nett couldn't confirm your account is deleted… Try again: if it did, you'll be signed out" |
+| `deleted`, a clean-up failed | the account and every row                                       | Auth's audit entries, or an upload that landed during the deletion | done; the server log names the owner id for an operator                                     |
+| `already_deleted`            | everything (another deletion did it)                            | nothing this call could reach                                      | done, as `deleted`: signed out, on `/account-deleted`                                       |
 
-**Contract changes** (new, nothing removed):
+**Contract changes** (new or changed; none of it had shipped):
 
-- `DeleteAccountResult` and `RevokedAccess` (`contracts-account.ts`).
-- `AuthAdmin.deleteUser(userId) → 'deleted' | 'gone'`.
+- `DeleteAccountResult` and `RevokedAccess` (`contracts-account.ts`): statuses `deleted`, `already_deleted`, `stopped`, `unconfirmed`; `authLogRemoved` on the first two.
+- `deleteAccount(sql, actor, ports, request)` with `DeleteAccountRequest`; `DeleteAccountStep` adds `confirm` and `auth_log`.
+- `AuthAdmin.deleteUser(userId) → void`: resolves for a delete and for `user_not_found`, throws on anything else.
+- `system.ts`: `authUserExists`, `purgeAuthAuditLog`; migration `20261204230000_account_deletion_auth.sql` (both functions security definer, `nett_app` and `service_role` only).
+- `typed-confirmation.ts` (`matchesTypedPhrase`, `DELETE_ACCOUNT_PHRASE`, `isDeleteAccountConfirmation`), pure, so it can move to `@nett/core` with Start over's phrase, which lives in the web and in `packages/app-api/src/workspace.ts` for now.
+- `withinDeadline` moved from the web's `lib/server/db.ts` to `packages/server/src/db.ts` (the web re-exports it).
 - The audit actions `account.delete` and `account.delete_stopped`, with labels. On a deletion that completes, both go with the account.
 
 **For the iPhone app** (its owner wires the route):
 
-- Call `deleteAccount` with the app's actor.
-- Map `stopped` to the same three messages.
-- On `deleted`, drop the keychain session. The app's access token stays signature-valid until it expires, but it reads nothing: RLS finds no rows, and writes fail on the missing user.
+- Call `deleteAccount` with the app's actor, `confirmation` from the body (what the person typed), and an `acquireTimeoutMs`.
+- Map `invalid_input` to "Type delete my account to confirm", `stopped` to the same two messages, `unconfirmed` to the "couldn't confirm" one.
+- On `deleted` and `already_deleted`, drop the keychain session. The app API's session check (D-090) refuses the old token from then on.
 
 **Web:**
 
 - Settings › Delete account sits after Start over and before Sign out. It lists everything that goes: every Start over list, wiped and kept, from `WORKSPACE_TABLES`.
-- It is confirmed in the ConfirmSheet with the typed phrase "delete my account". Start over and Delete account now share `TypedConfirmButton`.
-- The action refuses a call without the phrase, clears this browser's cookies (local sign-out), and redirects (replace) to the public `/account-deleted`.
+- It is confirmed in the ConfirmSheet with the typed phrase "delete my account". Start over and Delete account share `TypedConfirmButton`. The sheet now hands its action what was typed (`ConfirmAction(typed)`), and both actions send that on, so the server checks what the person typed, not a constant.
+- The action passes the typed text to the use-case, clears this browser's cookies (local sign-out) on `deleted` and `already_deleted`, and redirects (replace) to the public `/account-deleted`.
 - It doesn't go through `mutate`: the use-case spans several transactions and audits itself.
+- **Other tabs.** Two tabs of one browser share the cookies, so the deleting tab's sign-out signs the other out too. Its next page load goes to sign-in. Its next Server Action call used to get the proxy's 307, which made the browser post the action again to `/sign-in`, where Next forwarded it to the page owning the action, met the redirect again, and gave the action client a response it can't read: the error page. The proxy now answers a signed-out action call (`POST` with `Next-Action`) as Next answers an action that called `redirect()`: 200, `x-action-redirect: /sign-in?next=…;replace`, no Location. The client then loads sign-in as a whole page, and the action never runs (D-111). This leans on Next 16's action protocol (`server-action-reducer`): `proxy-signed-out.test.ts` pins the header and J26 the behaviour, so an upgrade that changes it fails loudly. Another browser, with its own session, ends at `/auth/session-ended` and then sign-in (the session check), as after Sign out everywhere.
 
 **Not added (proposal):** a record that "an account was deleted". A row without the email can't show that a particular person's request was honoured, so it would not prove an erasure. A row with the email keeps personal data after erasure. The owner decides whether either is wanted.
 
-**Not run:** the e2e journey on both Playwright projects. The machine had 17 GiB free, under the 18 GiB a full stack needs. The DB tests cover the server side. The Admin API's `user_not_found` body was not checked against a live GoTrue here.
+**Follow-up, not built: a scheduled clean-up.** A file whose upload finishes after step 4's sweep (an import still uploading in another tab or device) is left in Storage under a `<userId>/` with no account, and no log names it. A scheduled job should find such folders (owner ids no longer in `auth.users`) and remove them. It must also:
+
+- remove Start over's leftovers: a failed file clean-up after the iPhone app's Start over logs `app.reset_workspace_files` (and an activity-log row), and the web's logs `web.start_over.files`;
+- purge Auth's audit entries of users no longer in `auth.users` whose purge never ran (an `unconfirmed` deletion, a request cut off after step 3), leaving the service actor's entries about live users alone.
+
+An alternative for the audit log: a trigger on `auth.users` delete that purges in the delete's own transaction, which no lost answer or cut-off can skip. Not taken: every write to Auth's tables stays in one module on the system path (`system.ts`), and a failing trigger would stop Auth's own delete.
+
+**Checked on a local stack (GoTrue v2.199), not against production:** the Admin API's `user_not_found` body, and that `postgres`, which owns the purge function, may delete from `auth.audit_log_entries`.
 
 ## D-108 Draft Terms, Privacy and Support pages, marked as drafts until the owner approves them
 
@@ -750,8 +776,16 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 
 - **Public pages.** `/terms`, `/privacy` and `/support` are public (`isPublicPath`), so the proxy never sends them to sign-in.
 - **The draft marker.** Each page opens with "Draft for review: not yet in effect", before its title, and an "In effect from [date, once approved]" line. Gaps the owner fills are visible placeholders (`[Owner legal name]`, `[contact email]`), never invented details.
-- **Privacy.** It answers every Schedule V item 1 point, and item 4 (data obtained through the person's bank), under the amended Act. It names Supabase (Mumbai, `ap-south-1`), Vercel (Mumbai functions, worldwide edge) and Resend (United States) as processors, and the push services as recipients. It discloses the transfer out of Sri Lanka under s. 26 as replaced by Act No. 22 of 2025. The research, the section-by-section mapping and what is unsure are in [`docs/legal/pdpa.md`](legal/pdpa.md).
-- **Claims.** The pages claim only what the code does: OTPs dropped, tokens hashed, RLS, five-minute file links, the session check. Encryption at rest and every retention period beyond the code's own are placeholders.
+- **Privacy.** It answers every Schedule V item 1 point, and item 4 (data obtained through the person's bank), under the amended Act. It names Supabase (Mumbai, `ap-south-1`, which also sends the sign-in emails through Supabase Auth's built-in email service) and Vercel (Mumbai functions, worldwide edge) as processors, and the push services as recipients. It discloses the transfer out of Sri Lanka under s. 26 as replaced by Act No. 22 of 2025. The research, the section-by-section mapping and what is unsure are in [`docs/legal/pdpa.md`](legal/pdpa.md).
+- **Claims.** The pages claim only what the code and the services do today: OTPs dropped, tokens hashed, RLS, five-minute file links, the session check. Encryption at rest is not claimed. What isn't verified is a visible placeholder.
+- **Amended, 4 Dec 2026: every sentence true of the running service.** The page is public, so it may claim only what the code and the services do now.
+  - **Sign-in email is Supabase's.** It goes through Supabase Auth's built-in mailer (the free tier, D-036). Resend comes with the move to Nett's own domain; it is named in the page's source as a TODO, not on the page, until it sends. Where Supabase's mailer processes email isn't stated: it isn't verified.
+  - **IP address and user agent are processed:** Supabase Auth keeps them with each session and the IP in its audit log; Supabase's and Vercel's request logs hold them; Nett keeps a push subscription's user agent. "What Nett keeps" says so.
+  - **Retention, with numbers for the current plans:** Supabase logs a day (free tier), Vercel runtime logs an hour (Hobby), and no managed backups on Supabase's free tier.
+  - **After deletion, what is left for a while is listed:** request logs (a day, an hour), the account id in a log when deleting the account or removing files after Start over fails, Auth's audit entries if a deletion is cut off just after the account goes, and a file still uploading during the deletion (until the scheduled clean-up, D-107's follow-up, exists). Auth's audit log itself is purged with the account (D-107).
+  - **Sign out is described as it is:** it ends the person's sign-ins in every browser and on the iPhone app (Supabase's global sign-out), and doesn't disconnect phones, agents or connected apps.
+  - **OpenAI is not named** until AI questions ship; the page's source carries the TODO.
+  - `legal-pages.test.tsx` pins these: no Resend or OpenAI on the page, IP address and user agent named, no "nothing kept", no "signing out ends it everywhere".
 - **Links (proposal).**
   - Sign-in, Settings (after Sign out), `/account-deleted` and each legal page end with "Help and support · Privacy · Terms" (`LegalLinks`).
   - Settings › Delete account links to `/privacy#deletion`.

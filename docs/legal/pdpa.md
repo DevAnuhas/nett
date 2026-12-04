@@ -34,7 +34,7 @@ Items 2, 3, 5 and 6 cover further processing, data already known, timing for ind
 
 ## Other sections used
 
-- **s. 2(3)(a):** the Act does not apply to "personal data processed purely for personal, domestic or household purposes by an individual". This covers the person keeping their own ledger. It probably doesn't cover Nett as the service. **Unsure:** whether Nett is the controller, or the user's processor, for third parties named in a user's ledger (payees in transfer descriptions, the people a bill is shared with). Owner question.
+- **s. 2(3)(a):** the Act does not apply to "personal data processed purely for personal, domestic or household purposes by an individual". This covers the person keeping their own ledger. It probably doesn't cover Nett as the service. **Unsure:** whether Nett is the controller, or the user's processor, for third parties named in a user's ledger (payees in transfer descriptions, the people a bill is shared with).
 - **Schedule I:** conditions for lawful processing. The page uses (b), "necessary for the performance of a contract to which the data subject is a party", and (f), legitimate interests. Item (h)(iv) counts network and information security as a legitimate interest. **Unsure:** whether counsel prefers consent (a) for anything, such as push alerts. The page treats alerts as part of the service the person turned on.
 - **s. 9:** keep data identifiable only as long as necessary for the purpose. The basis for "kept until you delete it", plus the backup and log placeholders.
 - **s. 10:** integrity and confidentiality through technical and organisational measures. Basis for "How it is protected". The page claims only what the code does. **Unsure:** encryption at rest by Supabase isn't verified in this repo, so it isn't claimed.
@@ -48,8 +48,8 @@ Items 2, 3, 5 and 6 cover further processing, data already known, timing for ind
   - The 2022 text said twenty-one working days; that is replaced.
 - **s. 17(6)**, as substituted: requests are "free of charge". The Authority may set rules for when a fee may be charged.
 - **s. 19**, as substituted: appeal to the Authority against a refusal.
-- **s. 20:** a Data Protection Officer is required only in listed cases, among them processing "which results in a risk of harm … as may be determined by the Authority by way of guidelines" (amended in 2025). **Unsure:** whether Nett must designate one. Owner question; the page leaves a placeholder.
-- **ss. 21, 22:** a controller uses only processors with appropriate measures, bound by contract or law, and processors act only on written instructions. Basis for "They process your data only to provide it". **Owner action:** confirm each processor's data processing terms (Supabase, Vercel, Resend).
+- **s. 20:** a Data Protection Officer is required only in listed cases, among them processing "which results in a risk of harm … as may be determined by the Authority by way of guidelines" (amended in 2025). **Unsure:** whether Nett must designate one. The page leaves a placeholder.
+- **ss. 21, 22:** a controller uses only processors with appropriate measures, bound by contract or law, and processors act only on written instructions. Basis for "They process your data only to provide it". **Not checked here:** each processor's data processing terms (Supabase, Vercel).
 - **s. 23:** breach notification to the Authority, and to data subjects where the Authority's rules say so. The page says that, no more.
 - **s. 26**, cross-border data flow, replaced in full by Act No. 22 of 2025, s. 10:
   - (1) A controller or processor may make cross-border data flows "only where such controller or processor, ensures compliance with the provisions of Part I, Part II and sections 20, 21, 22, 23, 24 and 25".
@@ -63,8 +63,8 @@ Items 2, 3, 5 and 6 cover further processing, data already known, timing for ind
     - (f) transit;
     - (g) other prescribed conditions.
   - "Third country" now means "any territory or country other than Sri Lanka" (s. 56, as amended). The 2022 adequacy-decision route is gone.
-  - The page names the transfers: India (Supabase, Vercel) and the United States (Resend). It says the Act allows them under (3)(b), or under (1) with (2) safeguards.
-  - **Unsure:** whether the Authority has issued the s. 33(c) directive, and which basis counsel prefers for each processor. Owner question.
+  - The page names the transfer: India (Supabase, Vercel). It says the Act allows it under (3)(b), or under (1) with (2) safeguards. Sign-in email goes through Supabase Auth's built-in mailer, whose processing location isn't verified; a US sender (Resend) would be added before it sends.
+  - **Unsure:** whether the Authority has issued the s. 33(c) directive, and which basis counsel prefers for each processor.
 - **Schedule II and the "special categories" definition (s. 56):** financial data isn't a special category, but "personal data relating to a child" is, and a child is under sixteen. Hence the minimum-age placeholder.
 
 ## When the Act applies

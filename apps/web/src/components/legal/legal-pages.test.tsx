@@ -25,6 +25,19 @@ function pageText(): string {
   return document.body.textContent ?? '';
 }
 
+/** The page's text outside the owner's placeholders: what it claims today. */
+function claims(): string {
+  const copy = document.body.cloneNode(true);
+  if (!(copy instanceof HTMLElement)) return '';
+  for (const mark of copy.querySelectorAll('mark')) mark.remove();
+  return copy.textContent ?? '';
+}
+
+/** The text of the section with this id. */
+function section(id: string): string {
+  return document.querySelector(`#${id}`)?.textContent ?? '';
+}
+
 /** The draft marker and the page title, in the order a reader meets them. */
 function readingOrder(): string[] {
   return [...document.querySelectorAll('aside[aria-label="Draft status"], h1')].map((el) => el.tagName);
@@ -59,8 +72,8 @@ describe('legal pages (drafts)', () => {
     expect({
       owner: placeholders().includes('[Owner legal name]'),
       contact: placeholders().includes('[contact email]'),
-      processors: ['Supabase', 'Vercel', 'Resend'].every((p) => text.includes(p)),
-      regions: ['Mumbai, India', 'ap-south-1', 'United States'].every((r) => text.includes(r)),
+      processors: ['Supabase', 'Vercel'].every((p) => text.includes(p)),
+      regions: ['Mumbai, India', 'ap-south-1'].every((r) => text.includes(r)),
       transfer: text.includes('Section 26 of the Act, as replaced by Act No. 22 of 2025'),
       otps: text.includes('One-time passwords are dropped before anything is stored'),
       deletionAnchor: document.querySelector('#deletion') !== null,
@@ -74,6 +87,39 @@ describe('legal pages (drafts)', () => {
       otps: true,
       deletionAnchor: true,
       complaint: 'https://www.dpa.gov.lk',
+    });
+  });
+
+  it('privacy claims only what is true of the running service', () => {
+    render(<PrivacyPage />);
+    const today = claims();
+    expect({
+      // Resend isn't live (sign-in email is Supabase Auth's built-in mailer), and AI questions
+      // haven't shipped: neither is named until it is.
+      resend: pageText().includes('Resend'),
+      openAi: pageText().includes('OpenAI'),
+      mailer: section('who-else').includes('Supabase Auth’s built-in email service'),
+      // IP address and user agent are processed (Auth, Vercel, Supabase logs).
+      technical: ['IP address', 'user agent'].every((t) => section('what').includes(t)),
+      // What is left after deletion, and roughly how long.
+      nothingKept: today.includes('Nothing is kept afterwards'),
+      leftAfter: ['an hour', 'a day', 'account’s id'].every((t) => section('deletion').includes(t)),
+      authLogPurged: section('deletion').includes('Supabase Auth’s audit log'),
+      lateUpload: section('deletion').includes('still uploading'),
+      // Sign out says what it does, and what it leaves.
+      everywhere: today.includes('signing out ends it everywhere'),
+      signOut: section('security').includes('doesn’t disconnect'),
+    }).toStrictEqual({
+      resend: false,
+      openAi: false,
+      mailer: true,
+      technical: true,
+      nothingKept: false,
+      leftAfter: true,
+      authLogPurged: true,
+      lateUpload: true,
+      everywhere: false,
+      signOut: true,
     });
   });
 
@@ -102,6 +148,7 @@ describe('legal pages (drafts)', () => {
       public: isPublicPath('/account-deleted'),
       heading: screen.getByRole('heading', { level: 1 }).textContent,
       signIn: screen.getByRole('link', { name: 'Back to sign in' }).getAttribute('href'),
+      whatIsLeft: screen.getByRole('link', { name: 'What is left, and for how long' }).getAttribute('href'),
       help: within(screen.getByRole('navigation', { name: 'Help and legal' }))
         .getAllByRole('link')
         .map((a) => a.getAttribute('href')),
@@ -109,6 +156,7 @@ describe('legal pages (drafts)', () => {
       public: true,
       heading: 'Your account is deleted',
       signIn: '/sign-in',
+      whatIsLeft: '/privacy#deletion',
       help: ['/support', '/privacy', '/terms'],
     });
   });
