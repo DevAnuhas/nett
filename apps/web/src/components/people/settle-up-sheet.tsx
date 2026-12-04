@@ -1,46 +1,70 @@
 'use client';
-import { useCallback, useState } from 'react';
-import { formatMoney, formatPlain } from '@nett/core/money.ts';
-import { AmountField } from '@/components/nett/amount-field';
+import { useCallback, useMemo, useState } from 'react';
+import { formatMoney } from '@nett/core/money.ts';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Button } from '@/components/ui/button';
-import { Segmented, SegmentedItem } from '@/components/nett/segmented';
-import { useSettle } from '@/lib/people/use-settle';
-import type { PlaceOption } from '@/lib/data/types';
+import type { MoneyPlaceOption } from '@/lib/data/types';
+import { todayInZone } from '@/lib/format/dates';
 import type { Standing } from '@/lib/format/person';
-import { PlaceSelect } from './place-select';
+import { recordLabel, settleInput, settlePlaces } from '@/lib/people/settle-form';
+import type { SettleDirection } from '@/lib/people/settle-form';
+import { useSettle } from '@/lib/people/use-settle';
+import { SettleUpFields } from './settle-up-fields';
 
 interface SettleUpSheetProps {
   personId: string;
   name: string;
   standing: Standing;
-  accounts: PlaceOption[];
+  accounts: MoneyPlaceOption[];
+  /** The owner's time zone: "today", the latest day allowed, is worked out in it when the sheet opens. */
+  timeZone: string;
 }
 
-type Direction = 'they_paid_me' | 'i_paid_them';
-
-/** Record money that moved between you and a person, either way. */
-export function SettleUpSheet({ personId, name, standing, accounts }: SettleUpSheetProps) {
+/**
+ * Record money that moved between you and a person, either way, on a day up to today, with an
+ * optional note (the iPhone app's Settle up, D-073). Only places in the settled currency are offered;
+ * the button names the outcome ("Record Rs 2,000.00 from Ama"). A toast offers Undo (D-070).
+ */
+export function SettleUpSheet({ personId, name, standing, accounts, timeZone }: SettleUpSheetProps) {
+  const { currency } = standing.amount;
+  const places = useMemo(() => settlePlaces(accounts, currency), [accounts, currency]);
   const [open, setOpen] = useState(false);
-  const [direction, setDirection] = useState<Direction>(standing.settles ?? 'they_paid_me');
+  const [direction, setDirection] = useState<SettleDirection>(standing.settles ?? 'they_paid_me');
   const [minor, setMinor] = useState<number | null>(standing.amount.minor > 0 ? standing.amount.minor : null);
-  const cash = accounts.find((a) => a.systemRole === 'cash_wallet');
-  const [accountId, setAccountId] = useState<string | null>(cash?.id ?? accounts[0]?.id ?? null);
+  const [accountId, setAccountId] = useState<string | null>(places[0]?.id ?? null);
+  const [today, setToday] = useState<string | null>(null);
+  // Null: today, worked out when the sheet opens.
+  const [date, setDate] = useState<string | null>(null);
 
+  // Every opening starts from what is owed now (the page refreshes after a settlement, but this
+  // component's state would otherwise keep the last one's amount), on today in the owner's zone.
   const handleOpen = useCallback(() => {
+    setDirection(standing.settles ?? 'they_paid_me');
+    setMinor(standing.amount.minor > 0 ? standing.amount.minor : null);
+    setAccountId((current) => (places.some((p) => p.id === current) ? current : (places[0]?.id ?? null)));
+    setToday(todayInZone(new Date(), timeZone));
+    setDate(null);
     setOpen(true);
-  }, []);
-  const handleDirection = useCallback((value: string) => {
-    if (value === 'they_paid_me' || value === 'i_paid_them') setDirection(value);
-  }, []);
+  }, [places, standing.amount.minor, standing.settles, timeZone]);
   const close = useCallback(() => {
     setOpen(false);
   }, []);
   const { settle, pending, ready } = useSettle(close);
-  const handleRecord = useCallback(() => {
-    if (minor === null || minor <= 0 || accountId === null) return;
-    settle({ personId, name, direction, accountId, amount: { minor, currency: standing.amount.currency } });
-  }, [accountId, direction, minor, name, personId, settle, standing.amount.currency]);
+  const day = date ?? today ?? '';
+  const choices = useMemo(
+    () => ({ personId, direction, minor, currency, accountId, date: day, note: '' }),
+    [accountId, currency, day, direction, minor, personId],
+  );
+  // The note never blocks recording; it is read from the form when the button is pressed.
+  const canRecord = settleInput(choices, today ?? '') !== null;
+  const handleRecord = useCallback(
+    (form: FormData) => {
+      const note = form.get('note');
+      const input = settleInput({ ...choices, note: typeof note === 'string' ? note : '' }, today ?? '');
+      if (input !== null) settle(input, name);
+    },
+    [choices, name, settle, today],
+  );
 
   return (
     <>
@@ -54,31 +78,21 @@ export function SettleUpSheet({ personId, name, standing, accounts }: SettleUpSh
         description={`${standing.text}${standing.settles === null ? '' : ` ${formatMoney(standing.amount)}`}.`}
       >
         <form action={handleRecord} className="flex flex-col gap-5">
-          <Segmented label="Who paid" value={direction} onValueChange={handleDirection}>
-            <SegmentedItem value="they_paid_me">{name} paid me</SegmentedItem>
-            <SegmentedItem value="i_paid_them">I paid {name}</SegmentedItem>
-          </Segmented>
-          <AmountField
-            label="Amount"
-            currency={standing.amount.currency}
-            defaultText={
-              standing.amount.minor > 0 ? formatPlain(standing.amount.minor, standing.amount.currency) : ''
-            }
-            onValueChange={setMinor}
+          <SettleUpFields
+            name={name}
+            direction={direction}
+            onDirection={setDirection}
+            owed={standing.amount}
+            onAmount={setMinor}
+            places={places}
+            accountId={accountId}
+            onAccount={setAccountId}
+            date={day}
+            today={today}
+            onDate={setDate}
           />
-          <PlaceSelect
-            label={direction === 'they_paid_me' ? 'Paid into' : 'Paid from'}
-            places={accounts}
-            value={accountId}
-            onChange={setAccountId}
-          />
-          <Button
-            type="submit"
-            size="lg"
-            disabled={pending || minor === null || accountId === null}
-            aria-busy={pending}
-          >
-            Record settlement
+          <Button type="submit" size="lg" disabled={pending || !canRecord} aria-busy={pending}>
+            {recordLabel(direction, minor === null || minor <= 0 ? null : { minor, currency }, name)}
           </Button>
         </form>
       </ResponsiveSheet>

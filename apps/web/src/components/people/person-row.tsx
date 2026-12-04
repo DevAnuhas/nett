@@ -1,18 +1,20 @@
 import type { PersonBalance } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { ChevronLink } from '@/components/nett/chevron-link';
-import type { PlaceOption } from '@/lib/data/types';
+import type { MoneyPlaceOption } from '@/lib/data/types';
 import { formatShortDate } from '@/lib/format/dates';
 import { personStanding } from '@/lib/format/person';
 import { SettleUpSheet } from './settle-up-sheet';
 
 interface PersonRowProps {
   person: PersonBalance;
-  accounts: PlaceOption[];
+  accounts: MoneyPlaceOption[];
   today: string;
+  /** The owner's time zone, for the settlement's day. */
+  timeZone: string;
 }
 
-export function PersonRow({ person, accounts, today }: PersonRowProps) {
+export function PersonRow({ person, accounts, today, timeZone }: PersonRowProps) {
   const balance = person.balances[0] ?? null;
   const standing = personStanding(person.name, balance);
   return (
@@ -36,6 +38,7 @@ export function PersonRow({ person, accounts, today }: PersonRowProps) {
             name={person.name}
             standing={standing}
             accounts={accounts}
+            timeZone={timeZone}
           />
         )}
         <ChevronLink href={`/timeline?person=${person.personId}`}>History</ChevronLink>

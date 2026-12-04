@@ -732,3 +732,15 @@ Parity (owner, 4 Dec). The web's Add had one line ("850 lunch"), Paid from (Cash
 - **The button names the outcome:** "Add Rs 850.00 spend", "Add Rs 2,000.00 money in". An amount with no words is saved as "Payment" or "Money in", and the toast leaves the words out ("Added Rs 850.00").
 
 The one-line "850 lunch" field stays: the brief was to add what is missing, and presentation stays native to each. The rules live in `lib/entries/entry-form.ts` (pure, unit-tested).
+
+## D-073 Settle up takes a day and a note, offers only the settled currency's places, and names its outcome
+
+Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place from every money place, with "Record settlement". The server already took a date and a note; the web never sent them. Now, as in the app:
+
+- **Places in the settled currency only**, the cash wallet first (the app's default). A line on a money place is in its currency, so the server refused every other one after the tap; investment places, which it also refuses, are left out.
+- **Date**, the shared `DatePicker`, up to today in the owner's time zone (D-071), worked out each time the sheet opens.
+- **Note (optional)**, kept trimmed, at most 500 characters (what the server stores).
+- **The button names the outcome:** "Record Rs 2,000.00 from Ama" / "… to Ama"; "Record settlement" until an amount is typed.
+- **Each opening starts from what is owed now.** The sheet kept its first amount while the page refreshed under it, so a second settlement showed one amount in the field and sent another.
+
+Undo is D-070's ("Settlement undone"). A person owed in two currencies still shows only the first (unchanged; the app shows one standing per currency).
