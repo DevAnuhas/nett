@@ -91,6 +91,11 @@ const ROBOT_START = /^[\s>*_#~`+-]*🤖/u;
 const LEADING_DECORATION = /^(?:[\s>*_#~`+-]|\p{Extended_Pictographic}|\u{FE0F}|\u{200D})+/u;
 const TRAILING_DECORATION = /(?:[\s*_~`]|\p{Extended_Pictographic}|\u{FE0F})+$/u;
 const MARKDOWN_LINK = /\[(?<text>[^\]]*)\]\([^)]*\)/gu;
+/**
+ * HTML comment markers and lowercase tags (`<sub>`, `</p>`). An address (`<a@b.c>`) is not a tag:
+ * a tag name ends at a space, `/` or `>`.
+ */
+const HTML_MARKUP = /<!--|-->|<\/?[a-z][a-z\d-]*(?:\s[^<>]*)?\/?>/gu;
 const CONVENTIONAL_PREFIX = /^[a-z]+(?:\([^()]*\))?!?:\s+/u;
 const PHRASE_END = /[,;:.()!?|]|\s[-–—]\s/u;
 
@@ -157,9 +162,14 @@ function undecorated(line: string): string {
   return line.replace(LEADING_DECORATION, '').replace(TRAILING_DECORATION, '');
 }
 
-/** The line without markdown links, decoration or a `type(scope):` prefix. */
+/** The line without HTML markup (a body may wrap a footer in `<sub>` or hide it in a comment), and with each markdown link replaced by its text. */
+function withoutMarkup(line: string): string {
+  return line.replaceAll(HTML_MARKUP, '').replaceAll(MARKDOWN_LINK, '$<text>');
+}
+
+/** The line without markup, decoration or a `type(scope):` prefix. */
 function plainText(line: string): string {
-  return undecorated(line.replaceAll(MARKDOWN_LINK, '$<text>')).replace(CONVENTIONAL_PREFIX, '');
+  return undecorated(withoutMarkup(line)).replace(CONVENTIONAL_PREFIX, '');
 }
 
 function isAttribution(line: string): boolean {
@@ -172,7 +182,7 @@ function isAttribution(line: string): boolean {
   const agent = ATTRIBUTION.exec(plain)?.groups?.agent;
   if (agent !== undefined && namesAiAgent(firstPhrase(agent))) return true;
   // "🤖 Claude Code": a robot that names an agent.
-  return ROBOT_START.test(line) && namesAiAgent(firstPhrase(plain));
+  return ROBOT_START.test(withoutMarkup(line)) && namesAiAgent(firstPhrase(plain));
 }
 
 /** Each line of `text` that attributes the change to an AI, trimmed, in order. */
