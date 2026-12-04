@@ -138,13 +138,14 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
 **Switched off for the first release (review-21).** Both refile routes answer **409 `conflict`
 "Change category isn't available yet."** before anything runs, unless the handler is created with
 `features: { refile: true }`; the Edge function turns nothing on. The installed app shows that line
-under the category picked and keeps the button off (no sign-out, nothing written). It comes back
-with the ranking fix, its own review and the owner's answer. The contract below (and its fixtures)
-is the switched-on one.
+under the category picked and keeps the button off (no sign-out, nothing written). The ranking fix
+is in (see "Which rule" below); the switch stays off until the owner decides, after the fix's own
+review. The contract below (and its fixtures) is the switched-on one.
 
 **Change category saves a rule** (owner, 4 Dec). `POST /v1/transactions/:id/refile` files the
 payment under the category and saves the rule an answer would (core `ruleFromAnswer`, what `PATCH`
-with `saveAsRule` runs), and answers which rule, so the app can offer Undo:
+with `saveAsRule` runs), or one that outranks a more specific rule (below), and answers which rule,
+so the app can offer Undo:
 
 ```ts
 interface RefilePreview {
@@ -153,7 +154,7 @@ interface RefilePreview {
 }
 interface RefileResult {
   transaction: TransactionDetail; // filed under the category; not linked to the rule (rule: null)
-  rule: { id: string; summary: string; created: boolean } | null; // created: false = an identical rule the owner already had was reused
+  rule: { id: string; summary: string; created: boolean } | null; // created: false = the owner's rule that already files it there was reused
   alsoFiledTransactionIds: string[];
 }
 ```
@@ -167,23 +168,33 @@ interface RefileResult {
   its shares and swap only its category is an owner question, not built. The write locks the
   payment's row first, so an edit elsewhere cannot turn it into a split between the check and the
   edit.
-- **Reusing a rule:** an identical active rule (same match, no amount bounds, same action) is
-  reused and its id returned with `created: false` while it is the rule that files payments like
-  this one (the core's order: most specific, then newest), so a retried POST or a second payment
-  from the same merchant does not stack a duplicate. When a newer, different rule outranks it, a
-  new rule is saved deliberately (`created: true`): it wins on recency, and Undo removes only it.
-  Refiles that would save the same rule wait for each other (a transaction-scoped advisory lock).
-  Known gap (review-21): a MORE specific rule (place-scoped, `starts_with`, a longer pattern) above
-  the draft still wins over a saved rule; the fix follows in its own PR, hence the switch below.
+- **Which rule, and reusing one (review-21, fixed):** the rule must file the next payment like
+  this one under the new category in the core's order (place-scoped before any place, `is` before
+  `starts with` before `contains`, the longer pattern, then the newest). The rule an answer would
+  save does, unless the rule that files the payment now is more specific. Then the rule saved takes
+  that rule's whole match (place, field, op, pattern, direction, amount bounds) with the new
+  category: it ties with that rule and wins as the newer one. Example: with the owner's
+  `Description starts with "SAMPLE BAKERY" on Cash -> Household`, a refile to Groceries saves
+  `Description starts with "SAMPLE BAKERY" on Cash -> Groceries`, not `contains`.
+  - When the rule that files the payment is already exactly that rule, it is reused and its id
+    returned with `created: false`, so a retried POST or a second payment from the same merchant
+    does not stack a duplicate.
+  - Otherwise a new rule is saved (`created: true`), even when an identical rule sits lower down:
+    that one files nothing now. Undo removes only the new rule, which puts the order back.
+  - Refiles that would save the same rule wait for each other: a transaction-scoped advisory lock on
+    the rule chosen, with the rules read again once it is held.
+  - The summary names the match, not amount bounds: a rule copied from an amount-bounded one reads
+    like an unbounded one. Its also-filed ids are exact.
 - **Ids:** every JSON body has its UUIDs under id keys (`id`, `…Id`, `…Ids`, at any depth)
   lower-cased before it is read, as path ids and queries are, so an upper-case UUID (Swift's
   `uuidString`) still matches. Free text is never touched.
 - **What the rule files:** the payment's merchant (`is`, any place) or, without one, its
-  description without digits and references (`contains`, on its place), in its direction. Payments
-  still waiting for an answer (an open categorize / transfer_or_spend question) that it matches are
-  filed at once and their questions auto-resolve; payments already filed stay as they are; new ones
-  are filed as they arrive. `GET …/refile-preview` runs the same derivation and matching and writes
-  nothing (a DB test holds the two to the same ids).
+  description without digits and references (`contains`, on its place), in its direction; or the
+  more specific rule's match (above). Payments still waiting for an answer (an open categorize /
+  transfer_or_spend question) that it matches are filed at once and their questions auto-resolve;
+  payments already filed stay as they are; new ones are filed as they arrive.
+  `GET …/refile-preview` runs the same choice and matching and writes nothing (DB tests hold the
+  two to the same rule summary and ids).
 - **Undo** (the app's, within 8 s) never reverses more than the refile did. When `rule.created`
   is true: `POST /v1/rules/:id/undo`, then `PATCH` the payment back to its previous category with
   `saveAsRule: false`. When it is false (the rule was the owner's already): only the `PATCH`; the
@@ -311,6 +322,7 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
 - **B-009 Refile is its own endpoint, not `PATCH … saveAsRule`.** The edit already saves the rule
   but answers a `TransactionDetail`, which has no room for the rule it saved (the payment is not
   linked to it), and the app needs the rule's id for Undo; changing `PATCH`'s answer would break
-  the contract. `refile.ts` builds on the core (`editTransaction`, `ruleFromAnswer`) and the
-  preview repeats the core's matching for waiting payments (`applyRuleToWaiting`), kept equal by a
-  DB test; both belong in `@nett/server` `entries` once the web gets the same action.
+  the contract. `refile.ts` builds on the core (`editTransaction`; `deriveRule` and `insertRule`, as
+  `ruleFromAnswer` saves a rule, with the ranking choice in `refile-rule.ts`) and the preview
+  repeats the core's matching for waiting payments (`applyRuleToWaiting`), kept equal by DB tests;
+  both belong in `@nett/server` `entries` once the web gets the same action.
