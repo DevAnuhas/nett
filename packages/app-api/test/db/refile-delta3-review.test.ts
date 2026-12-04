@@ -11,8 +11,9 @@
  *   the more specific rule sends it. With an identical rule already there, a twin is saved too.
  * - Bodies: `lowerCaseIds` recurses once per nesting level, so a deeply nested body (legal JSON,
  *   well under the 64 KB limit) overflows the stack: a 500 `internal` instead of a 4xx.
- * The two ranking repros fail until the refile follow-up's fix (the reviewer's recommendation:
- * save the new rule with the top-ranked rule's match plus the new action), then pass.
+ * The two ranking repros failed until the refile follow-up's fix (the reviewer's recommendation:
+ * save the new rule with the top-ranked rule's match plus the new action). With it, repro 1's rule
+ * is the more specific rule's match (starts with) filing under Groceries, so its summary says so.
  * - Guards (pass): a newer amount-bounded rule and a global rule are handled right, Undo restores
  *   the order, and the remaining body routes take upper-case ids.
  */
@@ -145,10 +146,10 @@ describe('review-21: refile ranking and body ids after the review-20 fixes', () 
       createdAt: '2026-10-01T09:00:00Z',
     });
     const done = await refile(s, id, groceries);
-    // The app is told a Groceries rule was saved ...
+    // The app is told a Groceries rule was saved, with the match that outranks the Household one ...
     expect({ status: done.status, summary: field(done, 'rule', 'summary') }).toStrictEqual({
       status: 200,
-      summary: 'Description contains "SAMPLE BAKERY" on Cash -> Groceries',
+      summary: 'Description starts with "SAMPLE BAKERY" on Cash -> Groceries',
     });
     // ... so the next Sample bakery payment must go to Groceries (it goes to Household).
     await expect(nextPaymentFiledUnder(s, 'Sample bakery')).resolves.toBe('Groceries');
