@@ -25,9 +25,11 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
 - **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'nett for iPhone' }`
   through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in
   `audited('app.<name>')`; a write whose input is refused is audited too (outcome `error`). Audit
-  details are counts or enums only (never names, text or amounts).
+  details are counts or enums only (never names, text or amounts). A switched-off endpoint is
+  refused before any of that: it is neither audited nor counted toward the rate limit.
 - **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer (401)
-  → rate limit (429) → body (400 / 413) → input (400) → the use-case.
+  → switched-off endpoint (409, see `features`) → rate limit (429) → body (400 / 413) → input (400)
+  → the use-case.
 - **Paths.** The Edge runtime passes `/app/v1/...`; `/v1/...` and `/functions/v1/app/v1/...` are
   accepted too, and a trailing slash is ignored. A path `:id` that is not a UUID is **404**, like an
   id that does not exist or is someone else's (a missing row is never a leak).
@@ -137,8 +139,10 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
 
 **Switched off for the first release (review-21).** Both refile routes answer **409 `conflict`
 "Change category isn't available yet."** before anything runs, unless the handler is created with
-`features: { refile: true }`; the Edge function turns nothing on. The installed app shows that line
-under the category picked and keeps the button off (no sign-out, nothing written). It comes back
+`features: { refile: true }`; the Edge function turns nothing on. It is neither audited nor counted
+toward the rate limit. The installed app shows "Couldn't check what this files. Change category
+isn't available yet." under the category picked and keeps the button off (no sign-out, nothing
+written); the wording is the owner's call. It comes back
 with the ranking fix, its own review and the owner's answer. The contract below (and its fixtures)
 is the switched-on one.
 

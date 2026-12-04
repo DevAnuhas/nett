@@ -20,7 +20,7 @@ import { bearerToken } from '@nett/server/platform/tokens.ts';
 export type AppAuthConfig = OAuthConfig;
 
 /** The audit label of every call the app makes (I-005: actor type `web`, told apart by this). */
-export const APP_ACTOR_LABEL = 'nett for iPhone';
+export const APP_ACTOR_LABEL = 'Nett for iPhone';
 
 export const ALGORITHMS = ['ES256', 'RS256', 'EdDSA'] as const;
 
@@ -38,9 +38,9 @@ const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u;
 const MAX_TOKEN_CHARS = 8192;
 
 export const AUTH_MESSAGES = {
-  missing: 'Sign in to nett first.',
+  missing: 'Sign in to Nett first.',
   invalid: 'Your session has ended. Sign in again.',
-  notApp: 'This token is not a nett sign-in.',
+  notApp: 'This token is not a Nett sign-in.',
 } as const;
 
 function refuse(message: string): AppAuthResult {
