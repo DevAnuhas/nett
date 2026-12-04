@@ -21,23 +21,24 @@ proceed, it implements the recommendation and marks it **proposed** there.
 
 ## 1. Identifiers
 
-| What                  | Value                                                                                               |
-| --------------------- | --------------------------------------------------------------------------------------------------- |
-| Team                  | Arno & Co. LLC, `DEVELOPMENT_TEAM = FMS4W53T57`                                                     |
-| App bundle id         | `com.arnoandco.nett`                                                                                |
-| Widget extension      | `com.arnoandco.nett.widgets`                                                                        |
-| Share extension       | `com.arnoandco.nett.share`                                                                          |
-| App Group             | `group.com.arnoandco.nett`                                                                          |
-| Keychain access group | `$(AppIdentifierPrefix)com.arnoandco.nett.shared` (= `FMS4W53T57.com.arnoandco.nett.shared`)        |
-| URL scheme            | `nett` (`nett://auth/callback`, `nett://open/...`)                                                  |
-| Associated domains    | `applinks:` and `webcredentials:` on `nettledger.com` and `nett-ledger.vercel.app` (§3.2, §11)      |
-| Push                  | `aps-environment = development` in the file (Xcode export switches it to production for TestFlight) |
-| Deployment target     | iOS 26.0 (Liquid Glass APIs; built with the iOS 27.2 SDK, Xcode 27.2)                               |
-| Swift                 | Swift 6 language mode, strict concurrency, zero warnings                                            |
-| Display name          | `Nett`                                                                                              |
-| Supabase project      | `https://qvyiwmqswyertmqhqugc.supabase.co`                                                          |
-| App API base          | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app`                                         |
-| Ingest                | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest` (existing, §8.2 of the main doc)     |
+| What                     | Value                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| Team                     | Arno & Co. LLC, `DEVELOPMENT_TEAM = FMS4W53T57`                                                     |
+| App bundle id            | `com.arnoandco.nett`                                                                                |
+| Widget extension         | `com.arnoandco.nett.widgets`                                                                        |
+| Share extension          | `com.arnoandco.nett.share`                                                                          |
+| App Group                | `group.com.arnoandco.nett`                                                                          |
+| Keychain access group    | `$(AppIdentifierPrefix)com.arnoandco.nett.shared` (= `FMS4W53T57.com.arnoandco.nett.shared`)        |
+| App's own Keychain group | `$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)`: the pending email sign-in only (§3.2)           |
+| URL scheme               | `nett` (`nett://auth/callback`, `nett://open/...`)                                                  |
+| Associated domains       | `applinks:` and `webcredentials:` on `nettledger.com` and `nett-ledger.vercel.app` (§3.2, §11)      |
+| Push                     | `aps-environment = development` in the file (Xcode export switches it to production for TestFlight) |
+| Deployment target        | iOS 26.0 (Liquid Glass APIs; built with the iOS 27.2 SDK, Xcode 27.2)                               |
+| Swift                    | Swift 6 language mode, strict concurrency, zero warnings                                            |
+| Display name             | `Nett`                                                                                              |
+| Supabase project         | `https://qvyiwmqswyertmqhqugc.supabase.co`                                                          |
+| App API base             | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app`                                         |
+| Ingest                   | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest` (existing, §8.2 of the main doc)     |
 
 Configuration lives in `apps/ios/Config/*.xcconfig` and reaches code through `Info.plist` keys
 `NettSupabaseURL`, `NettSupabasePublishableKey` (public by design: it is in the web bundle),
@@ -121,9 +122,10 @@ Credential JSON follows WebAuthn Level 3 `toJSON()` (what auth-js sends): base64
 
 `ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: <the server's rpId>)`: the
 app never names a relying party itself, it uses `options.rpId` (sign-in) and `options.rp.id` (add a
-passkey) as GoTrue sends them, and refuses options without a plain host name there (an app has no
-origin to fall back on). iOS refuses any relying party that is not a `webcredentials` domain of the
-app, so no list is kept in code. The RP id is `nett-ledger.vercel.app` **for good** (D-020; owner, 4
+passkey) as GoTrue sends them. It accepts only the hosts in `NETT_PASSKEY_RP_HOSTS`, exactly its
+`webcredentials` domains (`GoTrueClient`, review-30; `AppBundleTests` holds the two lists equal), and
+refuses options naming any other relying party or none (an app has no origin to fall back on); iOS
+refuses one that is not a `webcredentials` domain too. The RP id is `nett-ledger.vercel.app` **for good** (D-020; owner, 4
 Dec 2026): existing passkeys are bound to it, so it never moves to nettledger.com (the web reaches it
 from nettledger.com through Related Origin Requests), and both hosts stay `webcredentials` domains.
 Passkeys the owner made on the web in Safari (synced by iCloud Keychain) work in the app on day one. iOS reports `clientDataJSON.origin =
@@ -144,7 +146,10 @@ with no rebuild and no flip on the day.
   `{ email, create_user: true, code_challenge, code_challenge_method: "s256" }` with a fresh S256
   pair (a resend to the same address within 15 minutes reuses the pending one, so either email's
   link works). The verifier, the address and the time are kept (`PendingPKCEStore`, memory +
-  Keychain, 15 minutes). `nett://auth/callback` must be in the hosted project's Redirect URLs, or
+  Keychain, 15 minutes), in the **app's own Keychain group** (`NettAppKeychainGroup`, team prefix +
+  bundle id), never the group the share extension reads; an item left in the old shared place is
+  dropped at launch (review-30). The 15 minutes are this iPhone's clock, and a resend reuses the
+  verifier: both accepted, since GoTrue's own expiry and single use still apply. `nett://auth/callback` must be in the hosted project's Redirect URLs, or
   GoTrue falls back to the Site URL: the link would then open the web, and the template would not
   add `via=app`.
 - **Today's email** (Supabase's default template on the built-in mailer, D-046) has **only a link**,
@@ -192,12 +197,21 @@ Any app can open a `nett://` URL, and any email can link to the web's hosts, so 
    the pending verifier.
 4. The session it gives is for another address: logged out at once, never stored, refused; the
    person's own link still works.
-5. The app lock is up: the gate keeps the link and completes it after the unlock.
+5. At launch, before the session is known: the gate keeps the link and completes it once the app
+   knows nobody is signed in. (The app lock is never up while signed out, `AppLock`, so the launch
+   is the only wait.)
 
-The same link opened twice completes once, quietly. The pending sign-in is used once and cleared by
-any email sign-in and by sign-out. Tests: `SignInServiceTests` ("guard: …", every guard for both
-shapes and both hosts), `AppGateTests` (signed in, locked, launch), `AuthCallbackTests` (parsing),
-`SignInModelTests`, `AppBundleTests` (no mode anywhere; entitlements only from variables).
+The same link opened twice completes once: a second open while the first is finishing waits for it
+and gets its outcome; one after it worked is quietly done only while that person is still signed
+in, refused as used ("That sign-in link has expired or was already used…") once nobody is, and
+refused while someone else is (review-30). Every sign-in route (link, code, passkey) stores its
+session only if nobody is signed in, in one step, and ends the pending email sign-in; a session the
+iPhone will not keep (another route finished first, the Keychain refused it, another address) is
+ended at GoTrue (`/logout`, scope local). The pending sign-in is otherwise cleared by sign-out.
+Tests: `SignInServiceTests` ("guard: …", every guard for both shapes and both hosts),
+`SignInLeftoversTests` (review-30), `AppGateTests` (signed in, locked, launch), `AuthCallbackTests`
+(parsing, percent-encoded hosts refused), `SignInModelTests`, `AppBundleTests` (no mode anywhere;
+entitlements only from variables; the passkey relying parties equal the `webcredentials` domains).
 
 ### 3.3 Session storage
 
