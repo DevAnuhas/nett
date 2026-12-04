@@ -675,7 +675,7 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 
 - **Online,** the worker stays out of page loads, and the browser loads them itself.
 - **Offline** (`navigator.onLine` false), the worker answers a page load with the cached `/offline` page.
-- **Unchanged:** hashed build assets and icons are still cache-first, and push still works as before.
+- **Unchanged:** hashed build assets and icons are still cache-first, and push still works as before. (Superseded by D-112: online, the worker answers nothing, build assets included.)
 - **Tests:** `apps/web/src/sw.test.ts` pins the worker's behaviour. Journey S03 checks in a real browser that a page load is not answered by the worker; it fails on the old worker in both WebKit and Chromium. Journey S04 checks the offline side the same way: offline, the worker answers with the offline page at the page's own address; back online, the next load comes from the network.
 
 **Trade-off:** when the device reports a connection but nett cannot be reached (nett is down, or a captive portal), the browser's own error page shows instead of "You are offline". Keeping "You are offline" for that case would put the worker back in every page load, which is the bug.
@@ -846,3 +846,53 @@ The owner's rule (4 Dec): the web and the iPhone app have the same settings and 
 **Proposed, for the owner** (no precedent in either app): the toast "Passkey renamed"; "Cap saved" after a cap's Undo; the This payday sheet titles as questions ("Move Rs 50,000.00 to Sampath savings?"); a cap's Undo replacing, not joining, its confirmation.
 
 **Cost.** Plan reads Safe to spend once more per load, after the page's other reads (shared with Home's per-request cache). The e2e journeys J21 to J25 are written but not run here (no full local stack on this machine at the time); they run at the release gate.
+
+## D-112 The service worker never answers a request while online
+
+Supersedes D-062's "hashed build assets and icons are still cache-first".
+
+**The failure** (P2 release gate on main `d77e274`): J8 failed on mobile WebKit. `gotoApp` waited 30 s for `html[data-hydrated="true"]`, which never came. The trace:
+
+1. A fresh context. `/auth/continue` registers `/sw.js`, which installs, precaches, `skipWaiting`s and `clients.claim()`s.
+2. Continue lands on `/`. The registrar sees an active worker and calls `registration.update()`.
+3. The test's `goto('/')` starts a new load. Its main chunk, `/_next/static/chunks/1xo-….js`, goes through the worker's cache-first handler. On a miss, that's `fetch(request)` relayed through the worker.
+4. WebKit reports "Service Worker context closed", then "Cannot load", then "Failed to load resource". The chunk never arrives, React never hydrates, and the page's buttons are dead.
+
+It's D-062's failure for a chunk instead of a page. The intermittent "J7 mobile /settings stall under load" was very likely the same. iOS stops service workers aggressively, so a PWA user can hit it too.
+
+**The cache also grew forever.** Every hashed chunk of every deploy stayed on the device until `VERSION` changed.
+
+**The worker isn't needed online.** Production serves `/_next/static/*` with `cache-control: public, max-age=31536000, immutable`, so the browser's HTTP cache already gives cache-first, with no worker.
+
+**What changed** (`apps/web/public/sw.js`, `VERSION` `nett-sw-2`):
+
+- **Online** (`navigator.onLine`), the fetch handler returns at once for every request: pages, build assets, icons, data. Nothing is relayed, so a stopped worker can't take a response with it.
+- **Offline,** a page load gets the saved `/offline` page (as in D-062). A same-origin `/_next/static/*` or `/icons/*` request gets the saved copy, or else the network, which fails offline as it would without a worker.
+- **Install saves an offline snapshot that fits together:**
+  - It loads `/offline` past the HTTP cache (`cache: 'no-cache'`), so the assets it names are the live build's.
+  - It reads the same-origin `/_next/static/…` URLs in its HTML (`offlineAssetUrls`): script and stylesheet links, preloads and fonts, and the client chunks its inline RSC payload lists. It saves them with the page and the two notification icons.
+  - All or nothing (`cache.addAll`): any failure fails the install, and the registrar's update on the next page load tries again. A page that names no asset still installs. A failed or redirected `/offline` fails the install, because a redirected response can't answer a page load.
+  - Saved responses that aren't part of the new snapshot are deleted, so the cache holds exactly one snapshot, even when a changed `sw.js` installs again under the same `VERSION`.
+- **Storage:** activation deletes every other cache, matched by exact name. The old ever-growing `nett-sw-1-static` goes on the first activation.
+- **`/icon.svg` is no longer saved.** The page asks for it with a hash query, so the saved copy never matched and was never served.
+
+**Tests:**
+
+- `apps/web/src/sw.test.ts` covers the online and offline answers, install's snapshot, its parsing (absolute and relative URLs, other origins, query strings, `&amp;`, duplicates, look-alike paths, no matches) and failures, and activation. 13 of its 26 tests fail on the old worker.
+- A failing worker test used to crash Vitest instead of being reported: the evaluated script was named after the page URL, `/`, and Vitest read that folder as a source map (EISDIR). The test window now has the worker's own URL, `/sw.js`.
+- S03 also checks that once the worker controls the page, no `/_next/static` response of a full page load comes from the worker.
+- S04 checks offline that the page is styled by the app's CSS and hydrated, and that back online its Try again reloads from the network.
+
+**Trade-offs:**
+
+- **The snapshot is taken at install.** `sw.js` is byte-identical across deploys, so a device keeps the snapshot of the deploy it installed on until `sw.js` changes. The snapshot stays self-consistent (its own HTML and chunks), so the offline page works; it just doesn't pick up a redesign until then.
+- **Only fonts the HTML preloads are saved.** Inter's other subsets, named only in the CSS and loaded by unicode range, are not. The offline page's text uses the preloaded Latin subset.
+- **Lie-fi** (`onLine` true, no connection) shows the browser's own error, as D-062 accepts.
+- **The browser still wakes the worker** for each request's fetch event. The handler returns without answering, so nothing depends on the worker staying alive. Chromium's static routing (`addRoutes`) could skip even that, but WebKit doesn't support it.
+
+**Rejected:**
+
+- **Cache-first only for assets already saved** (an in-memory index): the worker still answers online, the index lags after a worker restart, and it's more code.
+- **A hand-written static `offline.html` with inline styles:** a second copy of the offline page's design that drifts, and the page's look is the owner's.
+
+**Proposed, not built: refresh the snapshot after a deploy.** The registrar would post the worker a message after a production page load, at most once a day. The worker would load `/offline` and compare the assets it names with the saved ones. If they differ, it would install a new snapshot and replace the old one only once all of it is saved. That's network work on page loads and a message protocol to test end to end, so it isn't trivial, and it isn't built.
