@@ -1,0 +1,118 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/transactions/<transaction:member>/refile",
+    "query": {},
+    "body": {
+      "categoryId": "<category:groceries>"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "transaction": {
+        "id": "<transaction:member>",
+        "kind": "purchase",
+        "state": "confirmed",
+        "source": "sms",
+        "purchaseDate": "2026-11-02",
+        "postedDate": "2026-11-03",
+        "occurredAt": "2026-12-01T04:30:00.000Z",
+        "description": "SAMPLE SUPERMARKET NUGEGODA COLK",
+        "merchant": "SAMPLE SUPERMARKET",
+        "account": {
+          "id": "<account:combank>",
+          "name": "ComBank savings"
+        },
+        "amount": {
+          "minor": -645075,
+          "currency": "LKR",
+          "formatted": "−Rs 6,450.75"
+        },
+        "counterpartLabel": "Groceries",
+        "projectId": null,
+        "confidence": 100,
+        "hasOpenQuestion": false,
+        "original": null,
+        "lines": [
+          {
+            "id": "<id:1>",
+            "accountId": "<account:combank>",
+            "accountName": "ComBank savings",
+            "accountKind": "bank",
+            "amount": {
+              "minor": -645075,
+              "currency": "LKR",
+              "formatted": "−Rs 6,450.75"
+            },
+            "memo": null,
+            "clearState": "cleared",
+            "clearedOn": "2026-11-03"
+          },
+          {
+            "id": "<id:2>",
+            "accountId": "<category:groceries>",
+            "accountName": "Groceries",
+            "accountKind": "expense",
+            "amount": {
+              "minor": 645075,
+              "currency": "LKR",
+              "formatted": "Rs 6,450.75"
+            },
+            "memo": null,
+            "clearState": null,
+            "clearedOn": null
+          }
+        ],
+        "evidence": [
+          {
+            "id": "<id:3>",
+            "role": "sms",
+            "createdAt": "2026-12-01T04:30:00.000Z",
+            "sms": {
+              "sender": "COMBANK",
+              "text": "Dear Cardholder, Purchase at SAMPLE SUPERMARKET NUGEGODA COLK for LKR 6,450.75 on 02/11/26 08:10 AM has been authorised on your debit card ending #1234.",
+              "receivedAt": "2026-12-01T04:30:00.000Z"
+            }
+          },
+          {
+            "id": "<id:4>",
+            "role": "statement_row",
+            "createdAt": "2026-12-01T04:30:00.000Z",
+            "statementRow": {
+              "importId": "<id:5>",
+              "fileName": "combank.csv",
+              "seq": 0,
+              "txnDate": "2026-11-03",
+              "valueDate": "2026-11-02",
+              "description": "PURCHASE SAMPLE SUPERMARKET",
+              "amount": {
+                "minor": -645075,
+                "currency": "LKR",
+                "formatted": "−Rs 6,450.75"
+              },
+              "balance": {
+                "minor": 8559925,
+                "currency": "LKR",
+                "formatted": "Rs 85,599.25"
+              }
+            }
+          }
+        ],
+        "links": [],
+        "events": [],
+        "rule": null,
+        "reviewReason": null,
+        "voidReason": null,
+        "note": null,
+        "fxRatePpm": null,
+        "questionId": null
+      },
+      "rule": {
+        "id": "<rule:refile>",
+        "summary": "Merchant is \"SAMPLE SUPERMARKET\" -> Groceries"
+      },
+      "alsoFiledTransactionIds": ["<id:6>"]
+    }
+  }
+}

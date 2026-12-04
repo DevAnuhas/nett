@@ -230,6 +230,32 @@ export function steps(heldStatementBase64: string): Step[] {
     },
     { name: 'get-question', method: 'GET', path: '/v1/questions/<question:member>', status: 200 },
     {
+      // A group member answered on its own without a rule: filed under Eating out, its group's
+      // representative still waiting. Change category re-files it next.
+      name: 'post-question-answer-custom',
+      method: 'POST',
+      path: '/v1/questions/<question:member>/answer',
+      body: { custom: { type: 'categorize', categoryId: '<category:eating-out>' }, saveAsRule: false },
+      status: 200,
+      capture: (body) => ({ 'transaction:member': str(field(body, 'transactionId'), 'transaction id') }),
+    },
+    {
+      name: 'get-transaction-refile-preview',
+      method: 'GET',
+      path: '/v1/transactions/<transaction:member>/refile-preview',
+      query: { categoryId: '<category:groceries>' },
+      status: 200,
+    },
+    {
+      // Saves "Merchant is SAMPLE SUPERMARKET -> Groceries", which files the waiting representative.
+      name: 'post-transaction-refile',
+      method: 'POST',
+      path: '/v1/transactions/<transaction:member>/refile',
+      body: { categoryId: '<category:groceries>' },
+      status: 200,
+      capture: (body) => ({ 'rule:refile': str(field(body, 'rule', 'id'), 'rule id') }),
+    },
+    {
       name: 'post-question-answer',
       method: 'POST',
       path: '/v1/questions/<question:single>/answer',
