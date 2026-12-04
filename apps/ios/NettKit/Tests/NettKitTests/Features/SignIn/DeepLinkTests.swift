@@ -95,18 +95,18 @@ struct PreferencesTests {
   @Test("typed values round-trip; removing forgets them")
   func roundTrip() {
     let preferences = Preferences.inMemory()
-    #expect(preferences.value(PreferenceKeys.appLock) == nil)
-    preferences.set(AppLockSettings(isEnabled: true, delay: .immediately), for: PreferenceKeys.appLock)
-    #expect(preferences.value(PreferenceKeys.appLock) == AppLockSettings(isEnabled: true, delay: .immediately))
-    preferences.remove(PreferenceKeys.appLock)
-    #expect(preferences.value(PreferenceKeys.appLock) == nil)
+    #expect(preferences.value(PreferenceKeys.appLock(userId: "User-A")) == nil)
+    preferences.set(AppLockSettings(isEnabled: true, delay: .immediately), for: PreferenceKeys.appLock(userId: "User-A"))
+    #expect(preferences.value(PreferenceKeys.appLock(userId: "User-A")) == AppLockSettings(isEnabled: true, delay: .immediately))
+    preferences.remove(PreferenceKeys.appLock(userId: "User-A"))
+    #expect(preferences.value(PreferenceKeys.appLock(userId: "User-A")) == nil)
   }
 
   @Test("a value that no longer decodes reads as nothing")
   func undecodable() {
     let store = InMemoryPreferenceStore()
-    store.set(Data("not json".utf8), forKey: PreferenceKeys.appLock.name)
-    #expect(Preferences(store: store).value(PreferenceKeys.appLock) == nil)
+    store.set(Data("not json".utf8), forKey: PreferenceKeys.appLock(userId: "User-A").name)
+    #expect(Preferences(store: store).value(PreferenceKeys.appLock(userId: "User-A")) == nil)
   }
 
   @Test("per-user keys never mix accounts")

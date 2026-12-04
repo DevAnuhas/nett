@@ -94,6 +94,9 @@ struct SpendingModelTests {
   func failedLoad() async {
     let api = MockNettAPI()
     let model = SpendingModel(api: api, today: PlacesFormat.sampleToday)
+    // `load` asks for the plan and the report at once, and either may reach the mock first: one
+    // failure each, so the report fails whatever the order (the plan's is ignored, as in the app).
+    await api.failNext(with: .rateLimited(retryAfter: 30))
     await api.failNext(with: .rateLimited(retryAfter: 30))
     await model.load()
     #expect(model.loadError == .rateLimited(retryAfter: 30))

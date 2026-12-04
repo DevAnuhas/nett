@@ -58,7 +58,7 @@ from the owner; they are not suggestions.
 
 ## 4. Design (owner's decisions and rules)
 
-- **Native first:** `NavigationStack`, `List`, `Form`, `Picker`, `Menu`, `.sheet` with detents,
+- **Native first:** `NavigationStack`, `List`, `Form`, `Picker`, `Menu`, `.nettSheet` (full height),
   `.confirmationDialog`, `.swipeActions`, `.contextMenu`, `.searchable`, `ShareLink`,
   `PhotosPicker`, `.refreshable`, SF Symbols, system fonts (Dynamic Type styles only, no fixed
   sizes). Liquid Glass comes from the system components; don't fake it.
@@ -67,8 +67,10 @@ from the owner; they are not suggestions.
   `#06130C`), system colours in light. Use `Palette.page` etc. for backgrounds the system does not
   already give you; prefer `List`/`Form` grouped styles with `.scrollContentBackground(.hidden)` +
   `Palette.page` so dark mode shows the owner's palette.
-- **Navigation (decided):** tab bar Home · Timeline · centre Add · Questions · More (Import,
-  Spending, People, Plan, Rules, Settings), as on the web (`apps/web/src/lib/nav.ts`).
+- **Navigation (decided; UI3, 4 Dec):** one pill with the four tabs Home · Timeline · Questions ·
+  More (Import, Spending, People, Plan, Rules, Settings), and a separate circular + beside it that
+  opens the Add sheet and is never a tab (`MainTabBar`, `Router.Tab` has exactly four cases). The
+  web keeps its centre + (`apps/web/src/lib/nav.ts`).
 - **Trust rules (the owner's words):**
   1. The label says the outcome ("File 12 as Groceries", "Record Rs 4,500.00 counted").
   2. Anything that writes shows a preview or offers **Undo for at least 8 s** (`UndoSnackbar`).
@@ -85,6 +87,20 @@ from the owner; they are not suggestions.
   6. Nothing fires on load or on one ambiguous tap.
   7. Links and row actions look tappable (chevron, accent tint, button styles), never plain muted
      text.
+- **Red actions (owner rule, 4 Dec):** a destructive action's title, icon and spinner are one
+  red: put `.actionTone(.destructive)` on every destructive button outside swipe actions, context
+  menus, dialogs, alerts and menus (`ButtonSourceScanTests` fails otherwise). Never a mint icon
+  beside red text; standard actions keep the accent.
+- **Sheets at full height (owner rule UI6, 4 Dec):** every sheet the app owns opens at the full
+  available height, every time, reopened and nested: present it with `.nettSheet(isPresented:)` /
+  `.nettSheet(item:)` (NettKit `SheetPolicy`, the large detent only). Never `.sheet`, never
+  `presentationDetents` or a detent selection of your own, never `fullScreenCover` for a sheet
+  (`SheetPolicyTests` fails on each). Content taller than the sheet scrolls; a fixed primary button
+  goes in `.safeAreaInset(edge: .bottom)` on the scrolling content. System alerts, dialogs, menus
+  and pickers keep the system's presentation.
+- **Editable rows (owner rule, 4 Dec):** an editable form row has a visible label on the left and
+  the field trailing, like its label/value neighbours (`LabeledFieldRow`); a placeholder alone is
+  not a label.
 - **Haptics:** `.sensoryFeedback(.success, trigger:)` when a write succeeds; `.warning` when an
   import is held.
 - **Accessibility:** every custom row has a VoiceOver label and value; swipe actions are mirrored by

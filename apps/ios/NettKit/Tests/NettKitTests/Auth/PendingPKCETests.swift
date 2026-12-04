@@ -7,8 +7,8 @@ import Testing
 struct PendingPKCETests {
   let clock = TestClock()
 
-  func request(_ email: String = "person@example.com", verifier: String = "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") -> EmailLinkRequest {
-    EmailLinkRequest(email: email, mode: .pkce, pkce: PKCE(verifier: verifier))
+  func request(_ email: String = "person@example.com", verifier: String = "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") -> EmailSignInRequest {
+    EmailSignInRequest(email: email, pkce: PKCE(verifier: verifier))
   }
 
   @Test("a sent link's verifier is kept in memory and in the Keychain")
@@ -30,16 +30,47 @@ struct PendingPKCETests {
     #expect(try await relaunched.current().verifier == "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
   }
 
-  @Test("valid for exactly 15 minutes, then gone from the Keychain too")
+  @Test("valid for exactly 15 minutes, then expired (said as expired, every time) and gone from the Keychain")
   func expires() async throws {
     let keychain = InMemoryKeychain()
     let store = PendingPKCEStore(keychain: keychain, now: clock.now)
     await store.save(request())
     clock.advance(by: 15 * 60)
     _ = try await store.current()
+    #expect(await store.active() != nil)
     clock.advance(by: 1)
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+    await #expect(throws: AuthError.linkExpired) { try await store.current() }
+    await #expect(throws: AuthError.linkExpired) { try await store.current() }
+    #expect(await store.active() == nil)
     #expect(keychain.accounts.isEmpty)
+    // A relaunch no longer knows it was ever there.
+    let relaunched = PendingPKCEStore(keychain: keychain, now: clock.now)
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await relaunched.current() }
+  }
+
+  @Test("a lapse is forgotten by the next send and by clear")
+  func lapseReset() async throws {
+    let store = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
+    await store.save(request())
+    clock.advance(by: 15 * 60 + 1)
+    await #expect(throws: AuthError.linkExpired) { try await store.current() }
+    await store.save(request())
+    _ = try await store.current()
+    await store.clear()
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+  }
+
+  @Test("active() is the pending sign-in while in time, from memory or after a relaunch, and nothing else")
+  func active() async throws {
+    let keychain = InMemoryKeychain()
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    #expect(await store.active() == nil)
+    await store.save(request())
+    clock.advance(by: 60)
+    let relaunched = PendingPKCEStore(keychain: keychain, now: clock.now)
+    let pending = try #require(await relaunched.active())
+    #expect(pending.email == "person@example.com")
+    #expect(pending.createdAt == clock.date.addingTimeInterval(-60))
   }
 
   @Test("no pending sign-in: open the link on the iPhone that asked for it")
@@ -83,7 +114,7 @@ struct PendingPKCETests {
     clock.advance(by: -30)
     _ = try await store.current()
     clock.advance(by: -60)
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await store.current() }
+    await #expect(throws: AuthError.linkExpired) { try await store.current() }
   }
 
   @Test("an unreadable Keychain item is dropped, never used")
@@ -94,15 +125,25 @@ struct PendingPKCETests {
     #expect(keychain.accounts.isEmpty)
   }
 
-  @Test("a token-hash request keeps its address and time (no verifier), also across a relaunch")
-  func tokenHashKeepsAddress() async throws {
+  @Test("a sent email keeps its address, time and verifier, also across a relaunch")
+  func keepsAddressAcrossRelaunch() async throws {
     let keychain = InMemoryKeychain()
     let store = PendingPKCEStore(keychain: keychain, now: clock.now)
-    await store.save(EmailLinkRequest(email: "person@example.com", mode: .tokenHash, pkce: nil))
+    let pair = PKCE(verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+    await store.save(EmailSignInRequest(email: "person@example.com", pkce: pair))
     let relaunched = PendingPKCEStore(keychain: keychain, now: clock.now)
     let pending = try await relaunched.current()
-    #expect(pending == PendingPKCE(verifier: nil, email: "person@example.com", createdAt: clock.date))
-    #expect(await relaunched.reusable(for: "person@example.com") == nil, "nothing to reuse without PKCE")
+    #expect(pending == PendingPKCE(verifier: pair.verifier, email: "person@example.com", createdAt: clock.date))
+    #expect(await relaunched.reusable(for: "person@example.com") == pair)
+  }
+
+  @Test("an item an earlier build kept without a verifier still reads, and offers nothing to reuse")
+  func itemWithoutVerifier() async throws {
+    let json = #"{"email":"person@example.com","createdAt":\#(clock.date.timeIntervalSinceReferenceDate)}"#
+    let keychain = InMemoryKeychain(["pkce": Data(json.utf8)])
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    #expect(try await store.current() == PendingPKCE(verifier: nil, email: "person@example.com", createdAt: clock.date))
+    #expect(await store.reusable(for: "person@example.com") == nil)
   }
 
   @Test("a pending item saved before token-hash links existed still reads")

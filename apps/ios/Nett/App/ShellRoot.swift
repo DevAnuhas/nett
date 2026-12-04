@@ -22,7 +22,7 @@ struct ShellRoot: View {
       .overlay {
         if shell.splash.isShowing { LaunchSplash(model: shell.splash) }
       }
-      .sheet(isPresented: passkeyOfferShown) {
+      .nettSheet(isPresented: passkeyOfferShown) {
         PasskeyOfferSheet(model: shell.gate.passkeyOffer)
           .shellEnvironment(shell)
           .privacyCover(shell.lock)
@@ -45,6 +45,12 @@ struct ShellRoot: View {
       .onChange(of: shell.gate.phase) { old, phase in phaseChanged(phase, from: old) }
       .onChange(of: shell.splash.isShowing) { _, showing in
         if !showing { splashEnded() }
+      }
+      .onChange(of: shell.lock.isResolved) { _, resolved in
+        // The gate has said who is signed in: a lock that is on asks now (never before).
+        if resolved, shell.lock.isLocked, scenePhase == .active, !shell.splash.isShowing {
+          Task { await shell.lock.unlock() }
+        }
       }
       .onChange(of: shell.lock.isLocked) { _, locked in
         guard !locked else { return }
@@ -70,7 +76,10 @@ struct ShellRoot: View {
     case .signedOut:
       SignInScreen()
     case .onboarding:
-      if let model = shell.gate.onboarding {
+      // Someone new to the lock here is asked about it first (owner, 4 Dec 2026), then setup.
+      if shell.gate.isOfferingLock {
+        AppLockOfferScreen()
+      } else if let model = shell.gate.onboarding {
         OnboardingScreen(model: model)
       } else {
         LaunchView()

@@ -19,7 +19,6 @@ struct TransactionDetailSheet: View {
           TransactionDetailView(id: link.id)
         }
     }
-    .presentationDetents([.medium, .large])
     .presentationDragIndicator(.visible)
     .environment(\.closeMoneySheet, CloseMoneySheet { dismiss() })
   }
@@ -92,7 +91,7 @@ private struct TransactionDetailContent: View {
         }
       }
     }
-    .sheet(isPresented: $showsCategories, onDismiss: { model.clearRefileCheck() }) {
+    .nettSheet(isPresented: $showsCategories, onDismiss: { model.clearRefileCheck() }) {
       if let current = model.currentCategory {
         ChangeCategorySheet(model: model, current: current) { category in await fileUnder(category) }
       }
@@ -233,6 +232,7 @@ private struct TransactionDetailContent: View {
           } label: {
             WorkingLabel("Undo rule", systemImage: "arrow.uturn.backward")
           }
+          .actionTone(.destructive)
           .buttonWork(.working(when: model.work == .undoingRule))
           .disabled(model.work != nil)
         }
@@ -255,6 +255,7 @@ private struct TransactionDetailContent: View {
             } label: {
               WorkingLabel("This never happened", systemImage: "xmark.circle")
             }
+            .actionTone(.destructive)
             .buttonWork(.working(when: model.work == .voiding))
             .disabled(model.work != nil)
           }
@@ -473,7 +474,6 @@ struct ChangeCategorySheet: View {
         if let selection { await model.checkRefile(selection) }
       }
     }
-    .presentationDetents([.medium, .large])
   }
 }
 

@@ -82,7 +82,7 @@ private struct PlanContent: View {
       }
     }
     .navigationTitle("Plan")
-    .sheet(item: $sheet) { sheet in
+    .nettSheet(item: $sheet) { sheet in
       PlanSheetView(sheet: sheet, model: model) { cap in await removeCap(cap) }
     }
     .confirmationDialog(

@@ -16,7 +16,7 @@ struct HomeModelTests {
     #expect(model.phase == .loaded)
     let content = try #require(model.content)
     #expect(content.today == SampleData.today)
-    #expect(content.greeting.hasSuffix(", Dilani"))
+    #expect(content.greeting.text.hasSuffix(", Dilani"))
     guard case .figure(let today, _, let subline, let provisional) = content.hero else {
       Issue.record("expected a figure, got \(content.hero)")
       return

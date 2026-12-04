@@ -52,7 +52,6 @@ struct QuestionCashCountSheet: View {
         }
       }
     }
-    .presentationDetents([.large])
     .task {
       guard expected == nil, let accounts = try? await services.api.accounts() else { return }
       expected = CashCountWording.expectedCash(in: accounts.accounts, currency: input.currency)

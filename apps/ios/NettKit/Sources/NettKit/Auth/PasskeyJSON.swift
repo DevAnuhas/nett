@@ -5,10 +5,6 @@ import Foundation
 // results go out as the `toJSON()` shape: base64url `id`, `rawId`, `response{…}`, `type`,
 // `clientExtensionResults: {}`, `authenticatorAttachment`.
 
-/// The relying party for nett's passkeys: the production web host (D-020), so passkeys made in
-/// Safari on the web work in the app.
-public let nettRelyingParty = "nett-ledger.vercel.app"
-
 /// A credential the server allows or excludes.
 public struct PasskeyCredentialDescriptor: Sendable, Equatable {
   public var id: Data
