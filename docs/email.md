@@ -1,8 +1,16 @@
-# Sign-in email
+# Auth email
 
-nett signs in with a 6-digit code from one email (D-046). This page covers what that email is,
-how its settings reach the hosted project, and how to move it from Supabase's built-in mailer to
-custom SMTP when the owner is ready. **Custom SMTP is prepared, not switched on.**
+Nett signs in with a 6-digit code from one email (D-046). This page covers that email and its
+siblings: what each says, how they are made, how they reach the hosted project, and the questions
+the owner still has to answer. **Resend is prepared, not switched on** (D-101): production still
+uses Supabase's built-in mailer until the cutover in
+[workflows/domain-cutover.md](workflows/domain-cutover.md).
+
+> [!CAUTION]
+> **Never run `supabase config push` against production.** `supabase/config.jsonc` is the local
+> stack: it would set the Site URL and the passkey RP ID to localhost and SMTP to a mail catcher.
+> Production auth settings change only through `scripts/auth/cutover.ts` or
+> `scripts/auth/push-email-config.ts`, dry run first.
 
 ## Today: the built-in mailer
 
@@ -12,168 +20,133 @@ Production auth config, read 3 Dec 2026:
 | ----------------------- | ----- | ------------------------------------------------------------------ |
 | `rate_limit_email_sent` | 2     | sign-in emails per hour, **project-wide** (every address together) |
 | `smtp_max_frequency`    | 60    | seconds before the **same address** may get another email          |
-| `mailer_otp_length`     | 6     | digits in the code (was 8; the push below sets 6)                  |
-| `mailer_otp_exp`        | 900   | seconds a code works: 15 minutes, as the email says (was 3600)     |
+| `mailer_otp_length`     | 6     | digits in the code                                                 |
+| `mailer_otp_exp`        | 900   | seconds a code works: 15 minutes, as the email says                |
 
-The built-in mailer also delivers only to members of the Supabase organisation. That is why the
-end-to-end journeys never send email: they mint the same code through the Admin API
-(`generate_link` returns `email_otp`).
+The built-in mailer delivers only to members of the Supabase organisation, about 2 an hour, and on
+the free tier its templates cannot change: the live email carries only Supabase's `/verify` link,
+and the code step stays off (`NETT_EMAIL_CODES` unset, D-046). When Supabase refuses a send, the
+sign-in screen says which limit it was and when trying again will work.
 
-When Supabase refuses a send, the sign-in screen says which limit it was and when trying again
-will work: the real seconds for the same address, and for the hourly limit the oldest send in the
-last hour (from nett's own log, `nett.auth_email_sends`, which holds no address and no user) plus
-one hour.
+## The emails (D-101)
 
-## The email and its settings
+Every email Supabase can send for this project, generated from one module:
 
-- Templates: `supabase/templates/magic-link.html` (existing account) and
-  `supabase/templates/confirmation.html` (first sign-in). The code is big, the one-tap link is
-  underneath, and the 15 minutes are stated. Inline styles only, and no text or background
-  colours, so dark-mode mail clients keep a readable pair.
-- Subjects carry the code (`{{ .Token }} is your nett sign-in code`), so it shows in the
-  notification and iOS can offer it as AutoFill from Mail.
-- Local Supabase reads all of it from `supabase/config.jsonc` (`auth.email`).
-- The hosted project gets the same values from the same files:
+| Supabase template   | File                                 | Subject                                       | Link `type`    |
+| ------------------- | ------------------------------------ | --------------------------------------------- | -------------- |
+| Magic link          | `supabase/templates/magic-link.html` | `{{ .Token }} is your Nett sign-in code`      | `email`        |
+| Confirm signup      | `confirmation.html`                  | `{{ .Token }} is your Nett code`              | `email`        |
+| Reset password      | `recovery.html`                      | `{{ .Token }} is your Nett sign-in code`      | `recovery`     |
+| Invite user         | `invite.html`                        | `{{ .Token }} is your Nett invite code`       | `invite`       |
+| Change email        | `email-change.html`                  | `{{ .Token }} confirms your new Nett address` | `email_change` |
+| Reauthentication    | `reauthentication.html`              | `{{ .Token }} is your Nett confirmation code` | (no link)      |
+| Notification emails | none                                 | all off (Supabase's default)                  |                |
 
-  ```sh
-  # SUPABASE_ACCESS_TOKEN first, by private prompt (see "Secrets" below), never on the command line
-  SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts          # dry run: prints a diff
-  SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --apply  # writes
-  ```
+- **Each shows the code big** and, but for reauthentication, a mint button to
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=<type>`, plus `&via=app` when the
+  iPhone app asked for the email (`.RedirectTo` is `nett://auth/callback`). On the web that page
+  verifies only on a tap (D-102); with `via=app` it opens the iPhone app instead (D-103).
+- **Design:** Deep forest with the mint button and dark text on it; tables, inline styles and a
+  `bgcolor` on every cell, so it stays readable in clients that drop or invert colours. No `<style>`,
+  no images, no web fonts, no written domain.
+- **Changing one:** edit `scripts/auth/email-templates.ts` (words, design, link), run
+  `bun scripts/auth/write-email-templates.ts`, and keep `auth.email.template.*.subject` in
+  `config.jsonc` in step. `packages/core/test/scripts/email-templates.test.ts` fails on a committed
+  file that differs, a missing code or link, a `/verify` link, an outside URL, or a lower-case
+  "nett".
+- **Locally** custom SMTP is on and points at the stack's mail catcher (Mailpit, `inbucket:1025`), so
+  every email goes through GoTrue's custom-SMTP path with these templates and no Resend key. Read them
+  in Mailpit's web UI on the `local_smtp` port; journey J18 reads them through its API
+  (`E2E_MAIL_CATCHER_URL`).
 
-  It PATCHes only `mailer_otp_length`, `mailer_otp_exp`, `mailer_subjects_magic_link`,
-  `mailer_subjects_confirmation`, `mailer_templates_magic_link_content` and
-  `mailer_templates_confirmation_content` (`PATCH /v1/projects/{ref}/config/auth`), and every dry
-  run also prints the current limits (`rate_limit_email_sent`, `smtp_max_frequency`,
-  `rate_limit_otp`, `rate_limit_verify`, …).
+## The limits (D-105)
 
-## What custom SMTP changes
+Resend's free plan allows 100 emails a UTC calendar day and 3,000 a month. GoTrue counts
+`rate_limit_email_sent` in fixed one-hour windows from its own start, only while email confirmations
+are on, and restarts with every auth config change. So the cutover sets **3 an hour**: at most 78 a
+UTC day and 2,328 a month, allowing one restart a day, and `mailer_autoconfirm` false so the limit
+applies at all. Locally the limit is 1,000 so the journeys never meet it.
 
-- **Mail reaches any address**, not only the organisation's members.
-- **The hourly limit can go up.** With custom SMTP, `rate_limit_email_sent` is ours to set; the
-  script sets 30 an hour. The per-address 60 seconds stay.
-- **Mail comes from your own domain**, signed with DKIM, which helps it land in the inbox.
+## Switching to Resend
 
-## Quickest options (pick one; nothing is switched on until you provide it)
+The owner's steps (domain, DNS, Resend, the key) and the one command that switches auth over are in
+[workflows/domain-cutover.md](workflows/domain-cutover.md). In short:
 
-The built-in mailer allows 2 sign-in emails an hour, project-wide, and the email can carry only the link (D-046). Any of these lifts both limits. The script sets the server for you; you supply only the sender and a secret.
+```sh
+# SUPABASE_ACCESS_TOKEN and RESEND_API_KEY by private prompt first ("Secrets" below)
+SUPABASE_PROJECT_REF=… NETT_SMTP_SENDER=hello@nettledger.com bun scripts/auth/cutover.ts   # dry run
+… bun scripts/auth/cutover.ts --apply --before-file ~/nett-cutover/before.json
+```
 
-**Never paste a password or key into chat.** nett asks for it in a private prompt, and it goes straight to Supabase.
+It sets Resend SMTP (`smtp.resend.com`, port 465 with TLS from the start, user `resend`, the API key
+as password), every subject and template, the limits, the Site URL, the redirect allow-list and the
+passkey origins in one change, and reads them back (D-106). Then `NETT_EMAIL_CODES=on` in Vercel
+and `E2E_EMAIL_CODES=on` as a GitHub repo variable.
 
-### Secrets: a private prompt, never the command line
+`scripts/auth/push-email-config.ts` still pushes the code settings alone (and keeps its Gmail and
+Zoho presets), but Resend is the owner's choice and the cutover is the way in.
+
+## Secrets: a private prompt, never the command line
 
 A secret typed into a command line stays in your shell history (`~/.zsh_history`). Read each one
-into the environment with a prompt that shows nothing and records nothing, then run the commands
-below without it. In zsh (the macOS default):
+into the environment with a prompt that shows nothing and records nothing. In zsh (the macOS
+default):
 
 ```sh
 read -rs "SUPABASE_ACCESS_TOKEN?Supabase access token: "; echo; export SUPABASE_ACCESS_TOKEN
-read -rs "NETT_SMTP_APP_PASSWORD?App password: "; echo; export NETT_SMTP_APP_PASSWORD   # Gmail or Zoho
-read -rs "RESEND_API_KEY?Resend API key: "; echo; export RESEND_API_KEY                 # Resend
+read -rs "RESEND_API_KEY?Resend API key: "; echo; export RESEND_API_KEY
 ```
 
-In bash, `read -rsp 'App password: ' NETT_SMTP_APP_PASSWORD; echo; export NETT_SMTP_APP_PASSWORD`.
-Close the terminal when you are done, and the secrets go with it. The script never prints them.
+In bash, `read -rsp 'Resend API key: ' RESEND_API_KEY; echo; export RESEND_API_KEY`. Close the
+terminal when you are done, and the secrets go with it. The scripts never print them: every secret
+a run holds is redacted from its output, error messages included. The Resend key ends up stored only
+in Supabase (the project's SMTP password); it is never in the repo, a file, Vercel or chat.
 
-### A. Gmail app password: fastest, no domain needed
+## What is proven, and what is not yet
 
-1. In your Google account, turn on **2-Step Verification** (myaccount.google.com → Security).
-2. Open **myaccount.google.com/apppasswords**, create an app password named "nett", and keep the 16 letters.
-3. **Provide:** the Gmail address to send from, and the app password.
-4. **Limits:** a personal Gmail account sends about 500 messages a day. Sign-in mail comes from that Gmail address.
+- **Proven on a local stack** (GoTrue v2.199.0, 4 Dec 2026): all six emails go out through custom
+  SMTP with these templates, subjects and sender "Nett"; `verifyOtp` takes each link's hash with its
+  type; a used link answers `403 otp_expired`; Go's own `html/template` renders the committed files
+  with `&via=app` exactly when the redirect is the app's.
+- **Needs the real key and domain:** that Resend accepts the login and delivers, DKIM, SPF and DMARC
+  passing, inbox placement, how Gmail, Outlook and Apple Mail render the design, and the hosted
+  project accepting every key. The runbook's checks cover them.
 
-```sh
-# NETT_SMTP_APP_PASSWORD (the 16 letters) and SUPABASE_ACCESS_TOKEN by private prompt first
-NETT_SMTP_PROVIDER=gmail NETT_SMTP_SENDER=<gmail address> \
-SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --smtp   # dry run
-```
+## Questions for the owner
 
-### B. Zoho Mail, from an address on your own domain
+Wording (D-101). Lines kept from the old templates are not listed; these are new:
 
-1. **Prerequisite:** a Zoho Mail mailbox on your domain whose plan allows SMTP from other apps. Check your plan: the Forever Free plan may not include it.
-2. In **accounts.zoho.com → Security → App Passwords**, create one named "nett".
-3. **Find your Zoho data centre's SMTP host.** It's one of `smtp.zoho.com`, `smtp.zoho.eu`, `smtp.zoho.in`, `smtp.zoho.com.au` or `smtp.zoho.jp`; match the domain you sign in to Zoho on.
-4. **Provide:** the sender address, the app password and the host.
-5. **DNS:** if the mailbox already sends mail, its SPF and DKIM are set. Confirm DKIM shows as verified in Zoho Mail's admin console.
+1. **Button labels:** "Open the sign-in link" (sign-in, first sign-in, recovery), "Accept the
+   invite", "Confirm the change". And the line above the button: "Or, on the device you are signing
+   in on:" (email change: "Or, on the device you asked from:").
+2. **Invite:** heading "You are invited to Nett"; "Type this code into Nett to accept and sign in
+   for the first time."; footer "Not expecting this? Ignore this email. No account is used without
+   the code."; subject "`CODE` is your Nett invite code".
+3. **Email change:** heading "Confirm your new address"; "Nett was asked to move this account from
+   `old` to `new`. This code confirms it."; footer "Did not ask for this? Ignore this email. The
+   address changes only once both the old and the new address confirm."; subject "`CODE` confirms
+   your new Nett address".
+4. **Reauthentication:** heading "Confirm it is you"; "Type this code into Nett to confirm it is
+   you."; footer "Did not ask for this? Ignore this email. Nothing changes without the code.";
+   subject "`CODE` is your Nett confirmation code".
+5. **Recovery** reuses the sign-in email's words: Nett has no passwords, so recovery signs in.
+6. **On /auth/confirm:** "Tap Continue to use the link from your email. Nothing is used up until
+   you do." and, after the first half of an email change, "This address is confirmed. To finish the
+   change, open the link in the email sent to your other address."
+7. **Passkeys at an address the browser can't use them** (D-104): "This browser can't use your
+   passkey at this address yet. Sign in with an email code instead." and, in Settings, "This browser
+   can't add a passkey at this address yet."
 
-```sh
-# NETT_SMTP_APP_PASSWORD and SUPABASE_ACCESS_TOKEN by private prompt first
-NETT_SMTP_PROVIDER=zoho NETT_SMTP_HOST=smtp.zoho.com NETT_SMTP_SENDER=<you@your-domain> \
-SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --smtp   # dry run
-```
+Sender and design:
 
-### C. Resend with your own domain
-
-Best deliverability. It needs DNS records; see below.
-
-### Then, for any of them
-
-1. `--smtp --apply` switches the sender on and raises the hourly limit to 30 (`NETT_SMTP_EMAILS_PER_HOUR`).
-2. `--templates` (dry run), then `--templates --apply`, puts the 6-digit code in the email (D-046).
-3. Ask for a sign-in on your phone, and check the email arrives with the code.
-4. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
-5. With templates changeable, the email's link can stop being Supabase's `/verify` (which hands a session to whoever fetches it first). That needs a nett page built with the template change (D-046, "When custom SMTP lands"): its GET reveals nothing about the token hash, its POST verifies the hash through Supabase, and the session then goes through the same "Continue as" step as today. Do not point templates at `/auth/confirm`: it is retired and only redirects to sign-in.
-
-## Resend, the default choice
-
-Read from [resend.com/pricing](https://resend.com/pricing) on 3 Dec 2026:
-
-- **Free:** $0 a month, 3,000 emails a month, **100 emails a day**, 3 domains, SMTP relay
-  included. The API's per-second rate limit is set per team and is the same on every plan.
-- **Pro:** $20 a month, 50,000 emails a month, no daily limit.
-
-Free is plenty for one person's sign-ins. Its 100-a-day cap is the real ceiling, whatever
-`rate_limit_email_sent` says.
-
-## What the owner must provide
-
-1. **A domain you control**, where you can add DNS records. `nett-ledger.vercel.app` cannot take
-   records (it is Vercel's domain), so this has to be your own, for example `example.com`.
-2. **A Resend account and API key** (`re_…`) that may send from that domain.
-3. **The sender address** on that domain, for example `nett@example.com`.
-4. **The DNS records Resend issues** when you add the domain. Copy the names and values exactly
-   from Resend's dashboard (they are made for your domain):
-   - **DKIM:** a TXT record (Resend names it, typically under `_domainkey`).
-   - **SPF:** a TXT record on the sending subdomain Resend chooses.
-   - **MX:** on the same sending subdomain (bounce and complaint feedback).
-   - **DMARC (optional):** a TXT record at `_dmarc.<your domain>`, for example `v=DMARC1; p=none;`.
-
-   Wait until Resend shows the domain as verified.
-
-## Switch on
-
-```sh
-# RESEND_API_KEY and SUPABASE_ACCESS_TOKEN by private prompt first ("Secrets" above)
-NETT_SMTP_SENDER=nett@example.com SUPABASE_PROJECT_REF=… \
-bun scripts/auth/push-email-config.ts --smtp            # dry run; the key is never printed
-# … then the same with --smtp --apply
-```
-
-This sets `smtp_host` `smtp.resend.com`, `smtp_port` 465 (TLS from the start), `smtp_user`
-`resend`, `smtp_pass` (the API key), `smtp_admin_email` (the sender), `smtp_sender_name` `nett`
-(`NETT_SMTP_SENDER_NAME` to change it) and `rate_limit_email_sent` 30 (`NETT_SMTP_EMAILS_PER_HOUR`).
-It sends the template keys too, so templates and SMTP always change together.
-
-Then sign in on the phone: the code should arrive from your domain, and the message headers
-should show `dkim=pass`.
-
-## Roll back
-
-- In the Supabase dashboard, **Authentication → Emails → SMTP Settings**, turn off **Enable custom
-  SMTP**. Sign-in emails go back to the built-in mailer (and its 2 an hour, members only). The
-  script does not script this step.
-- The dry run printed the values before the change. Set `rate_limit_email_sent` back to them if
-  the dashboard does not.
-- Revoke the Resend API key in Resend if it is no longer used.
-
-Nothing in the app changes either way: it reads the limits from Supabase's answers.
-
-## Email codes are off until this is done (D-046)
-
-On the free tier, Supabase does not allow template changes with the built-in mailer, so the live sign-in email carries only a link, and the code step stays off (`NETT_EMAIL_CODES` unset).
-
-After SMTP is switched on:
-
-1. `bun scripts/auth/push-email-config.ts --templates` (dry run), then add `--apply`.
-2. Request a code for an inbox you own and check that the email shows it.
-3. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
+8. **The sender:** `Nett <hello@nettledger.com>` (replies reach a person) or
+   `Nett <no-reply@nettledger.com>` (says none will), or another address; the name "Nett".
+9. **Always Deep forest,** or follow the reader's light mode with the light palette?
+10. **Two taps on /auth/confirm** (Continue, then Continue as <address>). One tap is possible with
+    the address in the link (`&email=`), which puts it in server logs and mail scanners.
+11. **An "email changed" notification** to the old address (Supabase has one, off by default)?
+12. **The limit:** 3 an hour (a day of sign-in emails fits Resend's free 100), or 1 (also fits a day
+    of nothing but email changes, which send two each; 2 would reach 104)?
+13. **The canonical address:** `nettledger.com` (recommended) or `www.nettledger.com`; the other
+    redirects.
+14. **DMARC:** start at `p=none`; when to tighten. **Resend's region** for the domain.
