@@ -33,13 +33,15 @@ struct MockDeleteAccountTests {
   @Test("a deletion that stops still switches every way in off, and trying again finishes it")
   func stopThenFinish() async throws {
     let api = MockNettAPI()
-    await api.scriptDeletion([.stopped(at: .files), .unconfirmed])
+    let stopped = DeleteAccountAnswer.stopped(at: .files, words: MockNettAPI.stoppedWords(at: .files))
+    let unconfirmed = DeleteAccountAnswer.unconfirmed(words: MockNettAPI.unconfirmedWords)
+    await api.scriptDeletion([stopped, unconfirmed])
     let input = DeleteAccountInput(confirmation: " Delete my  account ")
-    #expect(try await api.deleteAccount(input) == .stopped(at: .files))
+    #expect(try await api.deleteAccount(input) == stopped)
     #expect(try await api.devices().allSatisfy { $0.revokedAt != nil })
     let agents = try await api.agents()
     #expect(agents.tokens.allSatisfy { $0.revokedAt != nil } && agents.grants.allSatisfy { $0.revokedAt != nil })
-    #expect(try await api.deleteAccount(input) == .unconfirmed)
+    #expect(try await api.deleteAccount(input) == unconfirmed)
     #expect(try await api.deleteAccount(input) == .deleted(filesLeft: false))
   }
 

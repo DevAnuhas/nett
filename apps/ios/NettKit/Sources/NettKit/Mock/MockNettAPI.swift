@@ -60,6 +60,25 @@ public actor MockNettAPI: NettAPI {
     state.deletionScript = answers
   }
 
+  /// The server's words for a deletion that stopped (account-deletion-words.ts), for previews.
+  public static func stoppedWords(at step: DeleteAccountStop) -> DeleteAccountWords {
+    let message =
+      switch step {
+      case .files:
+        "Your phones, agents and alerts are disconnected, and some of your files may already be gone. Your account and your ledger are still here. Try again to finish."
+      case .account:
+        "Your phones, agents and alerts are disconnected, and your files are deleted. Your account and your ledger are still here. Try again to finish."
+      }
+    return DeleteAccountWords(title: "Your account isn’t deleted yet", message: message)
+  }
+
+  /// The server's words for a deletion it could not confirm, for previews.
+  public static let unconfirmedWords = DeleteAccountWords(
+    title: "Nett couldn’t confirm your account is deleted",
+    message:
+      "Your phones, agents and alerts are disconnected, and your files are deleted. Nett asked for your account to be deleted but couldn’t confirm it went through. Try again: if it did, you’ll be signed out."
+  )
+
   // MARK: - NettAPI
 
   public func home(queueLimit: Int?) async throws -> HomeView {

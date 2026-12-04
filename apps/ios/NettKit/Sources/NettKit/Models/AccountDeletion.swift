@@ -36,20 +36,33 @@ public enum DeleteAccountStop: String, Codable, Hashable, Sendable {
   case account
 }
 
+/// What the server says about a deletion that did not finish: the web's heading and sentences
+/// (`packages/server/src/account-deletion-words.ts`), shown as they come.
+public struct DeleteAccountWords: Codable, Hashable, Sendable {
+  public var title: String
+  public var message: String
+
+  public init(title: String, message: String) {
+    self.title = title
+    self.message = message
+  }
+}
+
 /// `POST /v1/account/delete`, once the deletion got past its first step (a refusal before that is
-/// an error and changed nothing). Every case but `deleted` is fixed by trying again.
+/// an error and changed nothing). Every case but `deleted` is fixed by trying again, and carries
+/// the server's words for it.
 public enum DeleteAccountAnswer: Hashable, Sendable {
   /// The account is gone. `filesLeft`: the sweep after it failed, so a file that was still
   /// uploading may be left in storage (the web's "files left" page).
   case deleted(filesLeft: Bool)
-  case stopped(at: DeleteAccountStop)
+  case stopped(at: DeleteAccountStop, words: DeleteAccountWords)
   /// Auth was asked and its answer was lost; whether the account is gone could not be checked.
-  case unconfirmed
+  case unconfirmed(words: DeleteAccountWords)
 }
 
 extension DeleteAccountAnswer: Codable {
   private enum CodingKeys: String, CodingKey {
-    case status, filesLeft, stoppedAt
+    case status, filesLeft, stoppedAt, title, message
   }
 
   /// A status this build does not know is a decoding error: the app then says it could not
@@ -57,10 +70,16 @@ extension DeleteAccountAnswer: Codable {
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let status = try container.decode(String.self, forKey: .status)
+    func words() throws -> DeleteAccountWords {
+      DeleteAccountWords(
+        title: try container.decode(String.self, forKey: .title),
+        message: try container.decode(String.self, forKey: .message))
+    }
     switch status {
     case "deleted": self = .deleted(filesLeft: try container.decode(Bool.self, forKey: .filesLeft))
-    case "stopped": self = .stopped(at: try container.decode(DeleteAccountStop.self, forKey: .stoppedAt))
-    case "unconfirmed": self = .unconfirmed
+    case "stopped":
+      self = .stopped(at: try container.decode(DeleteAccountStop.self, forKey: .stoppedAt), words: try words())
+    case "unconfirmed": self = .unconfirmed(words: try words())
     default:
       throw DecodingError.dataCorruptedError(
         forKey: .status, in: container, debugDescription: "Unknown deletion status \(status)")
@@ -73,11 +92,15 @@ extension DeleteAccountAnswer: Codable {
     case .deleted(let filesLeft):
       try container.encode("deleted", forKey: .status)
       try container.encode(filesLeft, forKey: .filesLeft)
-    case .stopped(let step):
+    case .stopped(let step, let words):
       try container.encode("stopped", forKey: .status)
       try container.encode(step, forKey: .stoppedAt)
-    case .unconfirmed:
+      try container.encode(words.title, forKey: .title)
+      try container.encode(words.message, forKey: .message)
+    case .unconfirmed(let words):
       try container.encode("unconfirmed", forKey: .status)
+      try container.encode(words.title, forKey: .title)
+      try container.encode(words.message, forKey: .message)
     }
   }
 }

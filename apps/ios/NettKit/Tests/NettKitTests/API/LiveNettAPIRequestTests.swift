@@ -385,19 +385,31 @@ struct LiveNettAPIRequestTests {
     #expect(list.timeoutInterval == untouched, "the session's 30 s applies")
   }
 
-  @Test("each deletion answer decodes; an unknown status is a decoding error, never a guess")
+  @Test("each deletion answer decodes with its words; an unknown status or missing words is a decoding error")
   func deleteAccountAnswers() async throws {
+    let words = DeleteAccountWords(title: "Sample heading", message: "Sample sentences.")
     let answers: [(String, DeleteAccountAnswer)] = [
       (#"{"status":"deleted","filesLeft":true}"#, .deleted(filesLeft: true)),
-      (#"{"status":"stopped","stoppedAt":"files"}"#, .stopped(at: .files)),
-      (#"{"status":"stopped","stoppedAt":"account"}"#, .stopped(at: .account)),
-      (#"{"status":"unconfirmed"}"#, .unconfirmed),
+      (
+        #"{"status":"stopped","stoppedAt":"files","title":"Sample heading","message":"Sample sentences."}"#,
+        .stopped(at: .files, words: words)
+      ),
+      (
+        #"{"status":"stopped","stoppedAt":"account","title":"Sample heading","message":"Sample sentences."}"#,
+        .stopped(at: .account, words: words)
+      ),
+      (#"{"status":"unconfirmed","title":"Sample heading","message":"Sample sentences."}"#, .unconfirmed(words: words)),
     ]
     for (body, expected) in answers {
       let (api, _) = APITest.api(answering: .json(200, body))
       #expect(try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account")) == expected)
     }
-    for body in [#"{"status":"paused"}"#, #"{"status":"deleted"}"#, #"{"status":"stopped","stoppedAt":"auth_log"}"#] {
+    let unreadable = [
+      #"{"status":"paused"}"#, #"{"status":"deleted"}"#,
+      #"{"status":"stopped","stoppedAt":"auth_log","title":"t","message":"m"}"#,
+      #"{"status":"stopped","stoppedAt":"files"}"#, #"{"status":"unconfirmed","title":"t"}"#,
+    ]
+    for body in unreadable {
       let (api, _) = APITest.api(answering: .json(200, body))
       do {
         let answer = try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account"))
@@ -416,7 +428,8 @@ struct LiveNettAPIRequestTests {
     encoder.outputFormatting = .sortedKeys
     func text(_ answer: DeleteAccountAnswer) throws -> String { String(decoding: try encoder.encode(answer), as: UTF8.self) }
     #expect(try text(.deleted(filesLeft: false)) == #"{"filesLeft":false,"status":"deleted"}"#)
-    #expect(try text(.stopped(at: .account)) == #"{"status":"stopped","stoppedAt":"account"}"#)
-    #expect(try text(.unconfirmed) == #"{"status":"unconfirmed"}"#)
+    let words = DeleteAccountWords(title: "T", message: "M.")
+    #expect(try text(.stopped(at: .account, words: words)) == #"{"message":"M.","status":"stopped","stoppedAt":"account","title":"T"}"#)
+    #expect(try text(.unconfirmed(words: words)) == #"{"message":"M.","status":"unconfirmed","title":"T"}"#)
   }
 }

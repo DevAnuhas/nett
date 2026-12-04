@@ -393,8 +393,8 @@ interface AccountDeletionView {
 }
 type DeleteAccountAnswer = // POST /v1/account/delete, past the deletion's first step
   | { status: 'deleted'; filesLeft: boolean }
-  | { status: 'stopped'; stoppedAt: 'files' | 'account' }
-  | { status: 'unconfirmed' };
+  | { status: 'stopped'; stoppedAt: 'files' | 'account'; title: string; message: string }
+  | { status: 'unconfirmed'; title: string; message: string }; // the web's words, shown as sent
 interface ResetWorkspaceInput {
   trackFrom: string; // YYYY-MM-DD, today or earlier in the owner's zone
   confirmation: string; // what was typed
