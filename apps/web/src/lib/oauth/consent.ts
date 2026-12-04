@@ -1,6 +1,6 @@
 /**
  * The OAuth consent page's data, from Supabase Auth's OAuth server. Pure, so every branch is
- * tested. Supabase's own scopes (openid, email) are not nett's: the owner picks nett's scope
+ * tested. Supabase's own scopes (openid, email) are not Nett's: the owner picks Nett's scope
  * (read or read and write) on the page. Client logos are not shown: an app picks its own logo,
  * and the name plus its site is what the owner should judge.
  */

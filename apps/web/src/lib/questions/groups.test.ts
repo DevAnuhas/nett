@@ -105,8 +105,8 @@ describe('groupAnswer', () => {
 
 describe('progressText', () => {
   it('counts merchants taught out of all in the backlog', () => {
-    expect(progressText({ taught: 12, total: 38 })).toBe('Teach nett: 12 of 38 merchants');
-    expect(progressText({ taught: 0, total: 1 })).toBe('Teach nett: 0 of 1 merchant');
+    expect(progressText({ taught: 12, total: 38 })).toBe('Teach Nett: 12 of 38 merchants');
+    expect(progressText({ taught: 0, total: 1 })).toBe('Teach Nett: 0 of 1 merchant');
   });
 });
 

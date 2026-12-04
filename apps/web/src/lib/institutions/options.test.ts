@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { institutionOptions } from './options';
 
 describe('institutionOptions', () => {
-  it('lists the banks with what nett reads for each, and the wallets as manual', () => {
+  it('lists the banks with what Nett reads for each, and the wallets as manual', () => {
     const banks = institutionOptions('bank');
     const wallets = institutionOptions('wallet');
     expect(banks.find((b) => b.code === 'combank')?.support).toBe('sms_and_statements');

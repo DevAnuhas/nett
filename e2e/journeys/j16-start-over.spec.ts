@@ -46,7 +46,7 @@ test('J16 start over empties the ledger and keeps the phone, the agent and the l
 
   // The ledger is empty.
   await expect(await searchTimeline(page, 'K PERERA')).toHaveCount(0);
-  // The agent token still reads nett, and the phone's token is still accepted.
+  // The agent token still reads Nett, and the phone's token is still accepted.
   const balances = await callTool(agent, 'get_balances');
   expect([
     balances.response.status,

@@ -111,7 +111,7 @@ const INTERNAL: readonly RegExp[] = [
   /\b(?:oauth|system|agent_token)\b/u,
 ];
 
-/** The names nett gives its own actors in code ('Scheduler', 'Demo seed', …), scraped from the source. */
+/** The names Nett gives its own actors in code ('Scheduler', 'Demo seed', …), scraped from the source. */
 function builtInActorLabels(): [AuditEntryView['actorType'], string][] {
   return Object.values(SOURCES)
     .flatMap((text) => text.split('\n'))
@@ -157,7 +157,7 @@ function outcomeFor(outcome: AuditEntryView['outcome']): string {
 }
 
 describe('activity log rows', () => {
-  it('finds the names nett gives its own actors, so a new one is checked too', () => {
+  it('finds the names Nett gives its own actors, so a new one is checked too', () => {
     const labels = new Set(builtInActorLabels().map(([, label]) => label));
     expect(['Scheduler', 'Demo seed', 'Push dispatcher', 'Demo sign-in'].every((l) => labels.has(l))).toBe(
       true,
@@ -184,7 +184,7 @@ describe('activity log rows', () => {
     expect(leaks).toStrictEqual([]);
   });
 
-  it("never names nett's own parts: a scheduled job is by nett, not by its Scheduler", () => {
+  it("never names Nett's own parts: a scheduled job is by Nett, not by its Scheduler", () => {
     const named = builtInActorLabels().filter(([actorType, actorLabel]) =>
       whoFor({ actorType, actorLabel }).includes(actorLabel),
     );
@@ -194,10 +194,10 @@ describe('activity log rows', () => {
   it('says a scheduled demo reset in plain words', () => {
     expect(
       activityRow({ action: 'cron.demo_reset', outcome: 'ok', actorType: 'system', actorLabel: 'Scheduler' }),
-    ).toStrictEqual({ what: 'Demo data reset automatically', who: 'nett', outcome: 'Done' });
+    ).toStrictEqual({ what: 'Demo data reset automatically', who: 'Nett', outcome: 'Done' });
   });
 
-  it("names people's own devices, tokens and apps, and nothing nett generated", () => {
+  it("names people's own devices, tokens and apps, and nothing Nett generated", () => {
     expect([
       whoFor({ actorType: 'agent_token', actorLabel: 'Sample agent' }),
       whoFor({ actorType: 'agent_token', actorLabel: null }),
@@ -221,8 +221,8 @@ describe('activity log rows', () => {
     ).toStrictEqual([
       'You made a change',
       'Your agent made a request',
-      'nett ran a scheduled task',
-      'A device sent nett something',
+      'Nett ran a scheduled task',
+      'A device sent Nett something',
       'Something changed',
     ]);
   });

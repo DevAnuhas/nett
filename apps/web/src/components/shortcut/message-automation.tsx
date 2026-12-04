@@ -59,7 +59,7 @@ const IOS_27: readonly Step[] = [
   },
 ];
 
-/** iOS 26 has no trigger inside a shortcut: a Message automation in the Automation tab runs nett. */
+/** iOS 26 has no trigger inside a shortcut: a Message automation in the Automation tab runs Nett. */
 const IOS_26: readonly Step[] = [
   {
     key: 'automation',
@@ -119,7 +119,7 @@ export function MessageAutomation() {
     <>
       {stepList(IOS_27)}
       <p className="text-sm text-muted-foreground">
-        The shortcut stops on one-time codes and only sends texts that look like a bank alert. nett keeps only
+        The shortcut stops on one-time codes and only sends texts that look like a bank alert. Nett keeps only
         real alerts and never stores anything else.
       </p>
       <Disclosure label="On iOS 26?">{stepList(IOS_26)}</Disclosure>

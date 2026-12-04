@@ -1,4 +1,4 @@
-/** The OAuth consent request, from Supabase Auth's OAuth server (not nett's database). */
+/** The OAuth consent request, from Supabase Auth's OAuth server (not Nett's database). */
 import 'server-only';
 import { uiFixturesEnabled } from '@/env';
 import { consentView } from '@/lib/oauth/consent';

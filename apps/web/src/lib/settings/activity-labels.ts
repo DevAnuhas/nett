@@ -73,10 +73,10 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['ingest.sms', 'Phone sent a bank SMS'],
   ['ingest.test', 'Phone sent a test alert'],
   ...prefixed('mcp', AGENT),
-  ['mcp.unknown_tool', 'Agent asked for something nett does not have'],
+  ['mcp.unknown_tool', 'Agent asked for something Nett does not have'],
   ...prefixed('cron', SCHEDULED),
   ...prefixed('web', YOU),
-  ['workspace.reset', 'Ledger wiped: nett starts counting again'],
+  ['workspace.reset', 'Ledger wiped: Nett starts counting again'],
   ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],
 ]);
 

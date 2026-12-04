@@ -135,7 +135,7 @@ describe('service worker', () => {
 
   it('falls back to a calm default for an empty push', async () => {
     await dispatch(h, 'push', { data: null });
-    expect(h.shown[0]?.title).toBe('nett');
+    expect(h.shown[0]?.title).toBe('Nett');
   });
 
   it('opens a window on the notification link when none is open', async () => {

@@ -15,7 +15,7 @@ interface GroupCardProps {
 }
 
 /**
- * One merchant or payee nett has not learned (contracts §C): an [article] whose text holds the
+ * One merchant or payee Nett has not learned (contracts §C): an [article] whose text holds the
  * label and "<n> times", and one-tap answers in the question-card style, best guess first. One tap
  * files every one of them and saves the rule.
  */

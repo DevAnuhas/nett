@@ -174,7 +174,7 @@ export async function searchTimeline(page: Page, term: string): Promise<Locator>
 }
 
 /**
- * Makes the page's clipboard refuse writes, as iOS Safari may, so "Add the nett Shortcut" shows
+ * Makes the page's clipboard refuse writes, as iOS Safari may, so "Add the Nett Shortcut" shows
  * its token to copy by hand (and opens no file). Works the same in Chromium and WebKit.
  */
 export async function refuseClipboardWrites(page: Page): Promise<void> {

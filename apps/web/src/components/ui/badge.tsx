@@ -15,7 +15,7 @@ const badgeVariants = cva(
         outline: 'border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground',
         ghost: 'hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50',
         link: 'text-primary underline-offset-4 hover:underline',
-        /* nett ledger states: '=' verified (ink on mint), '≈' estimated (pencil, dashed). */
+        /* Nett ledger states: '=' verified (ink on mint), '≈' estimated (pencil, dashed). */
         verified: 'bg-mint-tint text-foreground',
         estimated: 'border-dashed border-input text-muted-foreground',
         unverified: 'border-border-strong text-muted-foreground',

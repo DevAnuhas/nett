@@ -8,7 +8,7 @@ import { MessageAutomation } from './message-automation';
 
 /**
  * The Connect your iPhone copy says what is true: the shortcut stops on one-time codes and only
- * sends texts that look like a bank alert, and nett keeps only real alerts. A personal text can
+ * sends texts that look like a bank alert, and Nett keeps only real alerts. A personal text can
  * look like one, so nothing claims that personal messages "never leave" the phone.
  */
 function textOf(node: Parameters<typeof render>[0]): string {
@@ -40,7 +40,7 @@ describe('what the Shortcut guide promises', () => {
   it('says the shortcut only sends texts that look like a bank alert, and never that nothing else leaves', () => {
     const text = textOf(<MessageAutomation />);
     expect(text).toContain(
-      'The shortcut stops on one-time codes and only sends texts that look like a bank alert. nett keeps only real alerts and never stores anything else.',
+      'The shortcut stops on one-time codes and only sends texts that look like a bank alert. Nett keeps only real alerts and never stores anything else.',
     );
     expect(text).not.toMatch(/never leave/iu);
   });
@@ -76,12 +76,12 @@ describe('what the Shortcut guide promises', () => {
         device={DEVICE}
         onSelect={ignoreSelect}
         timeZone="Asia/Colombo"
-        noDevice="Add the nett Shortcut in step 1 first."
+        noDevice="Add the Nett Shortcut in step 1 first."
         ingestHost="project.example.test"
       />,
     );
     expect(text).toContain(
-      'The first time it sends, iOS asks whether nett may connect to project.example.test. Tap Send a test now and choose Always Allow, so your first bank alert does not wait on that question.',
+      'The first time it sends, iOS asks whether Nett may connect to project.example.test. Tap Send a test now and choose Always Allow, so your first bank alert does not wait on that question.',
     );
   });
 

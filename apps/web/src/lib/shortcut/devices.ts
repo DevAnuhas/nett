@@ -11,7 +11,7 @@ export interface GuideDevices {
   /** `?device=`, when it names an active device. */
   initialDeviceId: string | null;
   /**
-   * The device "Add the nett Shortcut" sets up by re-issuing its token, so a setup makes exactly one
+   * The device "Add the Nett Shortcut" sets up by re-issuing its token, so a setup makes exactly one
    * device (D-056): only the device the link names (Settings → Set up the Shortcut), and only when
    * no shortcut has used it yet. Null, always without a link: the button makes a new device. An
    * unused device is not enough: another phone may be about to use its token.

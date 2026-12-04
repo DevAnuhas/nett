@@ -9,13 +9,13 @@ import { ConsentForm } from './consent-form';
 const NO_REQUEST = uiError('invalid_input', {
   invalid_input: {
     title: 'No connection request here',
-    message: 'Open this page from the app that wants to connect to nett.',
+    message: 'Open this page from the app that wants to connect to Nett.',
   },
 });
 
 const BAD_RETURN = uiError('unexpected', {
   unexpected: {
-    title: 'This app gave an address nett will not open',
+    title: 'This app gave an address Nett will not open',
     message: 'Connect it again from the app.',
   },
 });

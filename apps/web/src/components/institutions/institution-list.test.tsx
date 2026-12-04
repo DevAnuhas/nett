@@ -32,7 +32,7 @@ describe('<InstitutionList> (the bank picker list)', () => {
     vi.restoreAllMocks();
   });
 
-  it('is a search field over options named by full name, short code and what nett reads', () => {
+  it('is a search field over options named by full name, short code and what Nett reads', () => {
     render(
       <InstitutionList
         kind="bank"

@@ -10,8 +10,8 @@ interface FastAddPhotoProps {
 }
 
 /**
- * Optional receipt photo, stored with the payment for the user's agent; nett never reads it.
- * A nett button opens the phone's camera or files (UI run 6: no browser-drawn file widget), and
+ * Optional receipt photo, stored with the payment for the user's agent; Nett never reads it.
+ * A Nett button opens the phone's camera or files (UI run 6: no browser-drawn file widget), and
  * the chosen file shows by name with a button to take it off again.
  */
 export function FastAddPhoto({ photo, onPhoto }: FastAddPhotoProps) {
@@ -60,7 +60,7 @@ export function FastAddPhoto({ photo, onPhoto }: FastAddPhotoProps) {
         </div>
       )}
       <p id={hintId} className="text-sm text-muted-foreground">
-        Optional. nett keeps the photo with the payment. Your AI agent can read it; nett never does.
+        Optional. Nett keeps the photo with the payment. Your AI agent can read it; Nett never does.
       </p>
       <input
         ref={input}

@@ -24,7 +24,7 @@ export function CashCountOutcome({ result }: { result: CashCountResult }) {
       </div>
       <dl className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-4">
-          <dt className="text-muted-foreground">nett expected</dt>
+          <dt className="text-muted-foreground">Nett expected</dt>
           <dd>
             <Amount value={result.expected} />
           </dd>

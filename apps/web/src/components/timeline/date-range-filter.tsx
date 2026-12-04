@@ -14,7 +14,7 @@ interface DateRangeFilterProps extends DateRange {
 }
 
 /**
- * From and To in a popover, each nett's own date picker (UI run 6: no native date input). From
+ * From and To in a popover, each Nett's own date picker (UI run 6: no native date input). From
  * cannot pass To and the other way round. Nothing changes until Show; "Any date" clears both.
  */
 export function DateRangeFilter({ from, to, today, onChange }: DateRangeFilterProps) {

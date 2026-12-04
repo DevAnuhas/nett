@@ -38,7 +38,7 @@ export function summaryLines(summary: ImportSummary): SummaryLine[] {
   add(
     'skippedDuplicates',
     summary.skippedDuplicates,
-    `${plural(summary.skippedDuplicates, 'row was', 'rows were')} already in nett from an earlier statement`,
+    `${plural(summary.skippedDuplicates, 'row was', 'rows were')} already in Nett from an earlier statement`,
   );
   add('feeLines', summary.feeLines, `${plural(summary.feeLines, 'bank fee', 'bank fees')} recorded`);
   add(
@@ -133,7 +133,7 @@ function plainHeld(
     return {
       amount: null,
       title: 'Held: account not set up yet',
-      why: `This statement is for account ${reason.accountRef}, which nett does not know yet.`,
+      why: `This statement is for account ${reason.accountRef}, which Nett does not know yet.`,
       facts: [],
       nextStep: 'Add it as an account, then import this file again.',
       action: 'Import another file',
@@ -142,8 +142,8 @@ function plainHeld(
   if (reason?.kind === 'before_track_from') {
     return {
       amount: null,
-      title: 'Held: before nett starts counting',
-      why: `nett starts counting from ${formatShortDate(reason.trackFrom, today)}, and this statement ends on ${formatShortDate(reason.lastRowDate, today)}. Nothing was imported.`,
+      title: 'Held: before Nett starts counting',
+      why: `Nett starts counting from ${formatShortDate(reason.trackFrom, today)}, and this statement ends on ${formatShortDate(reason.lastRowDate, today)}. Nothing was imported.`,
       facts: [],
       nextStep: `Import a statement that covers ${formatShortDate(reason.trackFrom, today)} or later.`,
       action: 'Import another file',
@@ -204,7 +204,7 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
       facts: [
         { label: 'This statement opens at', value: reason.statementOpening },
         {
-          label: `Verified by nett on ${formatShortDate(reason.ledgerVerifiedAsOf, today)}`,
+          label: `Verified by Nett on ${formatShortDate(reason.ledgerVerifiedAsOf, today)}`,
           value: reason.ledgerVerifiedBalance,
         },
         { label: 'Difference', value: reason.difference, emphasis: true },
@@ -217,10 +217,10 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
     return {
       amount: reason.difference,
       title: titleFor(reason.difference, 'Held: the closing balance does not match'),
-      why: 'After applying every row, nett’s ledger would not close where the statement does. This is nett’s fault, not yours, and it has been recorded.',
+      why: 'After applying every row, Nett’s ledger would not close where the statement does. This is Nett’s fault, not yours, and it has been recorded.',
       facts: [
         { label: 'The statement closes at', value: reason.statementClosing },
-        { label: 'nett would close at', value: reason.ledgerClosing },
+        { label: 'Nett would close at', value: reason.ledgerClosing },
         { label: 'Difference', value: reason.difference, emphasis: true },
         ...reason.suspects.slice(0, 3).map((s, i) => ({ label: i === 0 ? 'Rows to look at' : '', value: s })),
       ],

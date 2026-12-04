@@ -47,7 +47,7 @@ export async function recordCashCountAction(input: unknown): Promise<ActionResul
 const RECEIPT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf']);
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 
-/** Stores the photo as a receipt on a transaction. nett never reads images; the user's agent can. */
+/** Stores the photo as a receipt on a transaction. Nett never reads images; the user's agent can. */
 export async function attachReceiptAction(formData: FormData): Promise<ActionResult<AttachReceiptResult>> {
   const file = formData.get('photo');
   const transactionId = formData.get('transactionId');

@@ -37,7 +37,7 @@ export function StartOverConfirm({ disabled, onStartOver }: StartOverConfirmProp
         open={open}
         onOpenChange={setOpen}
         title="Start over?"
-        consequence="Everything listed under Deletes goes, for good. Then you set nett up again."
+        consequence="Everything listed under Deletes goes, for good. Then you set Nett up again."
         confirmLabel="Delete everything and start over"
         tone="destructive"
         typedPhrase={START_OVER_PHRASE}

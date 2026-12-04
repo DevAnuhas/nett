@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * The guide re-issues a token only for the device its link names (D-056). A device made on the page,
- * by "Add the nett Shortcut" or by hand in "Set it up manually", never becomes the device a later
+ * by "Add the Nett Shortcut" or by hand in "Set it up manually", never becomes the device a later
  * tap re-issues: another phone may be about to use its token, and a shortcut fails silently on 401.
  */
 import { act, cleanup, renderHook } from '@testing-library/react';

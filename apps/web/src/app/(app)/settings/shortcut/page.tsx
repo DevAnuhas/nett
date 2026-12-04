@@ -22,7 +22,7 @@ export default function ShortcutPage({ searchParams }: PageProps<'/settings/shor
         </Link>
         <h1 className="text-3xl font-semibold tracking-tight">Connect your iPhone</h1>
         <p className="max-w-prose text-muted-foreground">
-          Your iPhone sends each bank alert to nett the moment it arrives, so spending shows up within
+          Your iPhone sends each bank alert to Nett the moment it arrives, so spending shows up within
           seconds. About two minutes, once per iPhone.
         </p>
       </header>

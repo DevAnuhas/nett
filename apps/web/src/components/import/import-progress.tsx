@@ -2,7 +2,7 @@ import { FileText } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { formatBytes } from '@/lib/format/bytes';
 
-/** While the server works. nett cannot know how long a statement takes, so the bar says so. */
+/** While the server works. Nett cannot know how long a statement takes, so the bar says so. */
 export function ImportProgress({ file }: { file: File }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-4 rounded-xl border bg-card p-6 md:p-8">

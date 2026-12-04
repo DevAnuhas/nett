@@ -14,7 +14,7 @@ export interface CashCountSummary {
 export function cashCountSummary(result: CashCountResult): CashCountSummary {
   const { gap } = result;
   if (gap.minor === 0) {
-    return { tone: 'match', title: 'Matches to the cent', detail: 'Your wallet and nett agree.', gap };
+    return { tone: 'match', title: 'Matches to the cent', detail: 'Your wallet and Nett agree.', gap };
   }
   if (gap.minor > 0) {
     return {

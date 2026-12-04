@@ -12,7 +12,7 @@ export default function OfflinePage() {
       <div className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">You are offline</h1>
         <p className="text-muted-foreground">
-          nett shows balances fresh from your ledger, never from a copy kept on this device, so it needs a
+          Nett shows balances fresh from your ledger, never from a copy kept on this device, so it needs a
           connection. Nothing is lost: reconnect and carry on where you left off.
         </p>
       </div>

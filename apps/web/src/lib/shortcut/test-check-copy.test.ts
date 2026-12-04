@@ -28,8 +28,8 @@ describe('testCheckCopy', () => {
     const copy = testCheckCopy({ kind: 'quiet' }, 'iPhone 15', ZONE);
     expect(copy).toMatchObject({ glyph: null, title: 'Nothing from iPhone 15 yet', action: 'Listen again' });
     expect(copy.tips).toStrictEqual([
-      'Automation is on for nett and Confirm Before Run is off (on iOS 26: the Message automation runs nett and is set to Run Immediately).',
-      'You chose Always Allow when iOS asked whether nett may connect.',
+      'Automation is on for Nett and Confirm Before Run is off (on iOS 26: the Message automation runs Nett and is set to Run Immediately).',
+      'You chose Always Allow when iOS asked whether Nett may connect.',
       'You pasted the whole token when Shortcuts asked for it.',
       'The message was a bank alert: the shortcut sends nothing else, by design.',
     ]);
@@ -39,7 +39,7 @@ describe('testCheckCopy', () => {
     const copy = testCheckCopy({ kind: 'failed' }, 'iPhone 15', ZONE);
     expect(copy).toMatchObject({
       glyph: 'mismatch',
-      title: 'nett could not check just now',
+      title: 'Nett could not check just now',
       action: 'Listen again',
     });
   });

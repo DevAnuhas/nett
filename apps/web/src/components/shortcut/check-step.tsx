@@ -20,7 +20,7 @@ interface CheckStepProps {
 
 /**
  * Step 3: pick the iPhone (when there are several), watch for its first alert, send a test. The
- * first send asks once whether nett may connect; a test run by hand answers it, so the first real
+ * first send asks once whether Nett may connect; a test run by hand answers it, so the first real
  * alert does not wait on that question.
  */
 export function CheckStep({ devices, device, onSelect, timeZone, noDevice, ingestHost }: CheckStepProps) {
@@ -34,7 +34,7 @@ export function CheckStep({ devices, device, onSelect, timeZone, noDevice, inges
   const intro = useMemo(
     () => (
       <p>
-        The first time it sends, iOS asks whether nett may connect to {ingestHost}. Tap{' '}
+        The first time it sends, iOS asks whether Nett may connect to {ingestHost}. Tap{' '}
         <strong>Send a test</strong> now and choose <strong>Always Allow</strong>, so your first bank alert
         does not wait on that question.
       </p>
@@ -65,7 +65,7 @@ export function CheckStep({ devices, device, onSelect, timeZone, noDevice, inges
           label="Or text yourself this"
           value={SHORTCUT_TEST_ALERT}
           copyLabel="Copy sample alert"
-          hint="A test alert: when it arrives, the shortcut sends it and the check above turns green. nett never records it."
+          hint="A test alert: when it arrives, the shortcut sends it and the check above turns green. Nett never records it."
           multiline
         />
       </ShortcutTest>

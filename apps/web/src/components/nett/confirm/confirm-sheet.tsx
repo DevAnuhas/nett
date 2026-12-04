@@ -33,7 +33,7 @@ export interface ConfirmSheetProps {
 const TITLE = 'text-xl font-semibold tracking-tight';
 
 /**
- * nett's one confirmation (UI run 6): a bottom sheet on phones, a centred dialog from 768 px, both
+ * Nett's one confirmation (UI run 6): a bottom sheet on phones, a centred dialog from 768 px, both
  * [alertdialog] named by the question and described by the consequence. While the action runs it
  * cannot be dismissed, so nobody walks away thinking they cancelled something that went through.
  */

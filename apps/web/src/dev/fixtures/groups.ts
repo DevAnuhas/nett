@@ -1,4 +1,4 @@
-/** Grouped questions (contracts §A): three merchants nett has not learned yet. Synthetic only. */
+/** Grouped questions (contracts §A): three merchants Nett has not learned yet. Synthetic only. */
 import type { QuestionOption } from '@nett/core/types.ts';
 import type { QuestionGroup, ReviewQueue } from '@nett/server/contracts.ts';
 import { CATEGORY_IDS, lkr } from './common';

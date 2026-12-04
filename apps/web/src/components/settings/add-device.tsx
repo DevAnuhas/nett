@@ -66,7 +66,7 @@ export function AddDevice({ onCreated, setupLink = true }: AddDeviceProps) {
           value={created.token}
           copyLabel="Copy token"
           secret
-          hint={`For ${created.item.name}. Shown once: nett keeps only a fingerprint of it. It can only send SMS, never read anything.`}
+          hint={`For ${created.item.name}. Shown once: Nett keeps only a fingerprint of it. It can only send SMS, never read anything.`}
         />
         {setupLink ? (
           <Button asChild variant="outline" className="self-start">

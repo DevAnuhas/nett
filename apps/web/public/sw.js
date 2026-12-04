@@ -1,5 +1,5 @@
 /**
- * nett service worker (hand-written; no build step).
+ * Nett service worker (hand-written; no build step).
  *
  * - Pages load straight from the network: the worker never relays one. A page streams in for seconds
  *   while its data loads, and a stream relayed through the worker dies when the browser stops the
@@ -8,7 +8,7 @@
  * - Hashed build assets (/_next/static) and icons are cache-first: they never change.
  * - Nothing else is cached. Pages and data are financial records and must not linger on disk.
  * - Push: shows the notification the server sent (the platform builder owns sending); a click
- *   focuses an open nett window or opens one, always on a same-origin path.
+ *   focuses an open Nett window or opens one, always on a same-origin path.
  *
  * Types: the web app's TypeScript lib is DOM, which has no service-worker globals, so the few
  * worker APIs used here are described with JSDoc typedefs below.
@@ -61,7 +61,7 @@ const stringField = (data, key) => {
 /** @param {PushEventLike} event */
 const readPush = (event) => {
   const fallback = {
-    title: 'nett',
+    title: 'Nett',
     body: 'Something in your ledger needs a look.',
     url: '/',
     tag: undefined,

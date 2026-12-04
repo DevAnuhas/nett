@@ -85,7 +85,7 @@ export function addressRetryAt(now: Date, seconds: number): Date {
 }
 
 /**
- * When the hourly limit lets the next email through. From nett's own send log: the oldest send in
+ * When the hourly limit lets the next email through. From Nett's own send log: the oldest send in
  * the last hour + 1 hour, never earlier than the truth for a sliding window or a token bucket.
  * With nothing logged in the last hour (another sender used the quota) the best honest answer is
  * "within the hour": now + 1 hour, `known: false`.

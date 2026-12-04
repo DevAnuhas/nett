@@ -1,5 +1,5 @@
 /**
- * The picker's rows, built on the server: the registry plus what nett reads for each, as plain data.
+ * The picker's rows, built on the server: the registry plus what Nett reads for each, as plain data.
  * Server-only because the support badge comes from the parser registry, which must not ship to the
  * browser (the picker itself only needs filter.ts).
  */

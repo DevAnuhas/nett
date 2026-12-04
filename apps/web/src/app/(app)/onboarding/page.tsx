@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { SectionSkeleton } from '@/components/home/section-skeleton';
 import { OnboardingContent } from '@/components/onboarding/onboarding-content';
 
-export const metadata: Metadata = { title: 'Set up nett' };
+export const metadata: Metadata = { title: 'Set up Nett' };
 
 const FALLBACK = <SectionSkeleton label="Loading setup" rows={3} />;
 

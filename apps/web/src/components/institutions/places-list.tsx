@@ -13,7 +13,7 @@ interface PlacesListProps {
 }
 
 /**
- * The bank accounts, cards and wallets nett follows, each with its bank's or wallet's tile
+ * The bank accounts, cards and wallets Nett follows, each with its bank's or wallet's tile
  * (onboarding step 1 and Settings). Nothing when there are none. Server component: the registry
  * lookup stays on the server.
  */
