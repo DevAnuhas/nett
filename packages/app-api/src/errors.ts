@@ -32,7 +32,7 @@ export interface ApiError {
 
 export const UNAVAILABLE_MESSAGE = 'Nett could not check your sign-in just now. Try again in a few seconds.';
 
-export const INTERNAL_MESSAGE = 'Something went wrong in nett. Try again later.';
+export const INTERNAL_MESSAGE = 'Something went wrong in Nett. Try again later.';
 
 /** A failure the router or a parser raises before any use-case runs. */
 export class AppApiError extends Error {
@@ -83,7 +83,7 @@ export function toApiError(error: unknown): ApiError {
     return { code: 'conflict', message: 'This already exists.' };
   }
   if (state?.startsWith('23') === true) {
-    return { code: 'invalid_input', message: 'nett refused this change: it would break a ledger rule.' };
+    return { code: 'invalid_input', message: 'Nett refused this change: it would break a ledger rule.' };
   }
   return { code: 'internal', message: INTERNAL_MESSAGE };
 }
