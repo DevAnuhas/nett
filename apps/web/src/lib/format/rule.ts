@@ -18,3 +18,8 @@ export function ruleUsage(rule: Pick<RuleView, 'hitCount' | 'lastHitAt'>, today:
 export function ruleOrigin(rule: Pick<RuleView, 'createdVia' | 'createdAt'>, today: string): string {
   return `${VIA[rule.createdVia]}, ${formatShortDate(rule.createdAt.slice(0, 10), today)}`;
 }
+
+/** 'Undone 30 Oct', for the muted Undone section (the iPhone app's words). */
+export function ruleUndone(rule: Pick<RuleView, 'undoneAt'>, today: string): string {
+  return rule.undoneAt === null ? 'Undone' : `Undone ${formatShortDate(rule.undoneAt.slice(0, 10), today)}`;
+}
