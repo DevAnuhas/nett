@@ -18,6 +18,7 @@ type RowInput = Pick<AuditEntryView, 'action' | 'actorType' | 'actorLabel' | 'ou
 /** For an action the label table does not know yet: general words by its family, never its name. */
 const FAMILY: Readonly<Record<string, string>> = {
   web: 'You made a change',
+  app: 'You made a change',
   mcp: 'Your agent made a request',
   cron: 'nett ran a scheduled task',
   ingest: 'A device sent nett something',
@@ -38,8 +39,9 @@ function ownName(label: string | null): string | null {
  * Who, by actor type. The web actor's labels ("Demo sign-in") and the system's ("Scheduler", "Push
  * dispatcher", "Demo seed") name nett's own parts, so they are never shown: to the owner it is them or nett.
  */
-const WHO: Record<AuditEntryView['actorType'], (name: string | null) => string> = {
-  web: () => 'You, on the web',
+const WHO: Record<AuditEntryView['actorType'], (name: string | null, action: string) => string> = {
+  // The iPhone app signs in as the person (actor `web`); its actions are app.* (packages/app-api).
+  web: (_, action) => (action.startsWith('app.') ? 'You, on the iPhone' : 'You, on the web'),
   device: (name) => (name === null ? 'A device' : `Device: ${name}`),
   agent_token: (name) => (name === null ? 'An agent token' : `Agent token: ${name}`),
   oauth: (name) => (name === null ? 'A connected app' : `Connected app: ${name}`),
@@ -58,7 +60,7 @@ function what(action: string): string {
 export function activityRow(entry: RowInput): ActivityRowText {
   return {
     what: what(entry.action),
-    who: WHO[entry.actorType](ownName(entry.actorLabel)),
+    who: WHO[entry.actorType](ownName(entry.actorLabel), entry.action),
     outcome: OUTCOME[entry.outcome],
   };
 }
