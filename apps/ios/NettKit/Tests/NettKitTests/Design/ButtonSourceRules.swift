@@ -18,9 +18,9 @@ enum ButtonSourceRules {
     let snippet: String
   }
 
-  /// InstitutionLogo's tile is white in both appearances: a bank's logo is drawn for a white
-  /// background (it is the tile, not text on the accent).
-  static let allowedWhite = [Allowed(path: "Nett/Components/InstitutionLogo.swift", snippet: ".background(Color.white, in:")]
+  /// InstitutionLogo's plate is white in both appearances: a bank's or wallet's logo is drawn for a
+  /// white background (it is the tile, not text on the accent).
+  static let allowedWhite = [Allowed(path: "Nett/Components/InstitutionLogo.swift", snippet: "plate: Color.white,")]
 
   static let prominent =
     "a prominent system style draws its label white on the accent (1.5:1 on mint): use PrimaryButton or .buttonStyle(.nettPrimary)"

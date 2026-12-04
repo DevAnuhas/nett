@@ -73,6 +73,7 @@ apps/ios/
       Device/                    DeviceModelName (machine id -> "iPhone 14 Pro")
       Mock/                      MockNettAPI + SampleData (previews, UI work, tests)
       App/Navigation/            Router + AppRoute (tabs, stacks, sheets)
+      Institutions/              Monogram, InstitutionMark (logo or monogram, one rule for banks and wallets), InstitutionTile
       Design/                    shared components: buttons, ActionTone, LabeledFieldRow, MainTabBar
       Features/<Feature>/        @Observable view models, one folder per feature
     Tests/NettKitTests/          Swift Testing suites + Fixtures/

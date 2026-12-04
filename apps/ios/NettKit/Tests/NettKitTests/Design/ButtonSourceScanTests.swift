@@ -91,7 +91,7 @@ struct ButtonSourceRulesTests {
     #expect(Self.violations("Text(\"Go\").foregroundStyle(.white)") == [ButtonSourceRules.white])
     #expect(Self.violations("Text(\"Go\").foregroundColor(Color.white)") == [ButtonSourceRules.white])
     #expect(Self.violations("Image(\"x\").tint(UIColor.white)") == [ButtonSourceRules.white])
-    let tile = "Image(\"x\").background(Color.white, in: .rect(cornerRadius: 4))"
+    let tile = "InstitutionTile.Colors(plate: Color.white, monogramFill: fill, monogramText: text, border: line)"
     #expect(Self.violations(tile, path: "Nett/Components/InstitutionLogo.swift").isEmpty)
     #expect(Self.violations(tile, path: "Nett/Other.swift") == [ButtonSourceRules.white], "allowed in one file only")
     #expect(Self.violations("let whiteness = 1; x.whitespace").isEmpty)
