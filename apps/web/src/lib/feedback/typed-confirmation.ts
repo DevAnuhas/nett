@@ -1,13 +1,6 @@
 /**
- * The typed confirmation in a ConfirmSheet ("Type start over to confirm"). Case and spacing are
- * forgiven, since phone keyboards capitalise the first letter and add a trailing space after
- * autocomplete; the words themselves must match. Pure.
+ * The typed confirmation in a ConfirmSheet ("Type start over to confirm"). One rule for the sheet
+ * and the server: it lives with the server's use-cases (packages/server/src/typed-confirmation.ts),
+ * which refuse by it too.
  */
-function normalise(text: string): string {
-  return text.trim().replaceAll(/\s+/gu, ' ').toLocaleLowerCase('en');
-}
-
-export function matchesTypedPhrase(typed: string, phrase: string): boolean {
-  const wanted = normalise(phrase);
-  return wanted !== '' && normalise(typed) === wanted;
-}
+export { matchesTypedPhrase } from '@nett/server/typed-confirmation.ts';

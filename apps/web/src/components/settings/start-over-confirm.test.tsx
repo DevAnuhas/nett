@@ -18,7 +18,7 @@ async function started(): Promise<void> {
 }
 
 /** Renders Start over and opens its sheet; the names below are the ones J16 uses. */
-async function openSheet(onStartOver = vi.fn<() => Promise<void>>(started)) {
+async function openSheet(onStartOver = vi.fn<(typed: string) => Promise<void>>(started)) {
   render(<StartOverConfirm disabled={false} onStartOver={onStartOver} />);
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
@@ -54,7 +54,7 @@ describe('start over (the shared ConfirmSheet)', () => {
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onStartOver.mock.calls).toStrictEqual([[]]);
+    expect(onStartOver.mock.calls).toStrictEqual([['Start over ']]);
   });
 
   it('closes on Cancel without starting over', async () => {
@@ -73,7 +73,7 @@ describe('start over (the shared ConfirmSheet)', () => {
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onStartOver.mock.calls).toStrictEqual([[]]);
+    expect(onStartOver.mock.calls).toStrictEqual([['start over']]);
   });
 
   it('cannot be opened in the demo', async () => {

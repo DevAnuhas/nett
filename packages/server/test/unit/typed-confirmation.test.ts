@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { matchesTypedPhrase } from './typed-confirmation';
+import {
+  DELETE_ACCOUNT_PHRASE,
+  isDeleteAccountConfirmation,
+  matchesTypedPhrase,
+} from '../../src/typed-confirmation.ts';
 
 describe('matchesTypedPhrase', () => {
   it('accepts the phrase exactly', () => {
@@ -20,5 +24,31 @@ describe('matchesTypedPhrase', () => {
   it('never matches an empty phrase, so a missing phrase cannot be confirmed by typing nothing', () => {
     expect(matchesTypedPhrase('', '')).toBe(false);
     expect(matchesTypedPhrase('   ', ' ')).toBe(false);
+  });
+});
+
+describe('isDeleteAccountConfirmation', () => {
+  it('is the phrase “delete my account”, by the same rule as every typed confirmation', () => {
+    expect(DELETE_ACCOUNT_PHRASE).toBe('delete my account');
+    expect(isDeleteAccountConfirmation('delete my account')).toBe(true);
+    expect(isDeleteAccountConfirmation(' Delete  my Account ')).toBe(true);
+  });
+
+  it('refuses another phrase, nothing typed, and anything that is not text', () => {
+    const refused: unknown[] = [
+      'start over',
+      'delete my',
+      '',
+      '   ',
+      null,
+      undefined,
+      1,
+      true,
+      {},
+      ['delete my account'],
+    ];
+    expect(refused.map((typed) => isDeleteAccountConfirmation(typed))).toStrictEqual(
+      refused.map(() => false),
+    );
   });
 });
