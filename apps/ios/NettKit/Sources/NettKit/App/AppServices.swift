@@ -49,14 +49,16 @@ public final class AppServices {
   /// Production wiring: Keychain stores in the shared access group, URLSession transports.
   public static func live(config: NettConfig) -> AppServices {
     let transport = URLSessionTransport()
-    let goTrue = GoTrueClient(
-      config: GoTrueConfig(
-        supabaseURL: config.supabaseURL, publishableKey: config.publishableKey, signInLink: config.signInLink),
-      transport: transport
-    )
+    let goTrue = GoTrueClient(config: config.goTrue(), transport: transport)
     let sessions = SessionManager(
       refresher: goTrue, store: KeychainSessionStore.system(accessGroup: config.keychainGroup))
-    let pending = PendingPKCEStore(keychain: SystemKeychain.session(accessGroup: config.keychainGroup))
+    let pending = PendingPKCEStore(keychain: SystemKeychain.session(accessGroup: config.appKeychainGroup))
+    // The pending sign-in used to live in the group the share extension shares (review-30): it is
+    // 15-minute state, so the old item is dropped, not moved. Only with both groups resolved and
+    // different: a delete without a group would match the new item too.
+    if let own = config.appKeychainGroup, let shared = config.keychainGroup, own != shared {
+      try? SystemKeychain.session(accessGroup: shared).remove(KeychainItems.pendingPKCEAccount)
+    }
     let api = LiveNettAPI(
       baseURL: config.appAPIURL, transport: transport, tokens: sessions, client: config.client)
     let deviceStore = DeviceTokenStore.system(accessGroup: config.keychainGroup)
@@ -82,7 +84,7 @@ public final class AppServices {
     let config = NettConfig.preview
     let offline = RecordingTransport(handler: { _ in .failure(.offline) })
     let goTrue = GoTrueClient(
-      config: GoTrueConfig(supabaseURL: config.supabaseURL, publishableKey: "preview", signInLink: config.signInLink),
+      config: config.goTrue(publishableKey: "preview"),
       transport: offline
     )
     let sessions = SessionManager(

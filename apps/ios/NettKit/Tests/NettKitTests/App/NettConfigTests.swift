@@ -15,8 +15,10 @@ struct NettConfigTests {
       "NettSignInLinkPath": "/auth/confirm",
       "NettSignInLinkType": "email",
       "NettSignInLinkVia": "app",
+      "NettPasskeyRelyingParties": "nettledger.com nett-ledger.vercel.app",
       "NettAppGroup": "group.com.arnoandco.nett",
       "NettKeychainGroup": "FMS4W53T57.com.arnoandco.nett.shared",
+      "NettAppKeychainGroup": "FMS4W53T57.com.arnoandco.nett",
       "NettURLScheme": "nett",
       "CFBundleShortVersionString": "1.0",
       "CFBundleVersion": "7",
@@ -35,7 +37,22 @@ struct NettConfigTests {
     #expect(config.signInLink.type == .email)
     #expect(config.signInLink.via == "app")
     #expect(config.keychainGroup == "FMS4W53T57.com.arnoandco.nett.shared")
+    #expect(config.appKeychainGroup == "FMS4W53T57.com.arnoandco.nett")
+    #expect(config.passkeyRelyingParties == ["nettledger.com", "nett-ledger.vercel.app"])
     #expect(config.client == "ios/1.0 (7)")
+    #expect(config.goTrue().passkeyRelyingParties == config.passkeyRelyingParties)
+    #expect(config.goTrue().signInLink == config.signInLink)
+  }
+
+  @Test("the passkey relying parties: plain hosts, any case and spacing; anything else is refused")
+  func passkeyRelyingParties() throws {
+    let spaced = try NettConfig(info: Self.info(["NettPasskeyRelyingParties": " Nett-Ledger.Vercel.App \t"]))
+    #expect(spaced.passkeyRelyingParties == ["nett-ledger.vercel.app"])
+    for bad in ["https://nett-ledger.vercel.app", "nett-ledger.vercel.app/path", "nett ledger"] {
+      #expect(throws: NettConfigError.invalid("NettPasskeyRelyingParties")) {
+        try NettConfig(info: Self.info(["NettPasskeyRelyingParties": bad]))
+      }
+    }
   }
 
   @Test("the sign-in link's hosts: any whitespace between them, any case, one is enough")
@@ -98,11 +115,20 @@ struct NettConfigTests {
   @Test("an unresolved team prefix leaves the keychain group unset", arguments: [".com.arnoandco.nett.shared", "$(DEVELOPMENT_TEAM).x", ""])
   func noTeamPrefix(_ group: String) throws {
     #expect(try NettConfig(info: Self.info(["NettKeychainGroup": group])).keychainGroup == nil)
+    #expect(try NettConfig(info: Self.info(["NettAppKeychainGroup": group])).appKeychainGroup == nil)
+  }
+
+  @Test("the app's own Keychain group is optional: the extensions' Info.plists have none")
+  func appKeychainGroupOptional() throws {
+    var info = Self.info()
+    info.removeValue(forKey: "NettAppKeychainGroup")
+    #expect(try NettConfig(info: info).appKeychainGroup == nil)
   }
 
   @Test("required keys must be present and resolved", arguments: [
       "NettSupabaseURL", "NettAppAPIURL", "NettIngestURL", "NettWebURL", "NettSignInLinkHosts",
-      "NettSignInLinkPath", "NettSignInLinkType", "NettSignInLinkVia", "NettAppGroup", "NettURLScheme",
+      "NettSignInLinkPath", "NettSignInLinkType", "NettSignInLinkVia", "NettPasskeyRelyingParties",
+      "NettAppGroup", "NettURLScheme",
     ])
   func required(_ key: String) {
     var info = Self.info()

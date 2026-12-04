@@ -8,8 +8,9 @@
   ///
   /// The relying party is always the one the server names (`rpId`, `rp.id`), never a constant in
   /// the app: today and for good `nett-ledger.vercel.app`, the host existing passkeys are bound to
-  /// (owner, 4 Dec 2026). iOS itself refuses any relying party that is not a `webcredentials`
-  /// domain in the app's entitlements, so no other list is kept here.
+  /// (owner, 4 Dec 2026). `GoTrueClient` has already refused options naming a relying party that is
+  /// not one of the app's `webcredentials` domains (`GoTrueConfig.passkeyRelyingParties`); iOS
+  /// refuses one too. Here only its shape is checked.
   public enum PasskeyAuthorization {
     /// A sign-in request (`performRequests()` for the button, `performAutoFillAssistedRequests()`
     /// for the email field). Throws `.invalidResponse` when GoTrue names no usable relying party.

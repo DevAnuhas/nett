@@ -33,6 +33,18 @@ struct AuthCallbackTests {
         == .tokenHash("9f8e7d6c5b4a", type: .email), "in any order")
   }
 
+  @Test(
+    "a percent-encoded host is not the host: never a sign-in link or the app callback (review-30)",
+    arguments: [
+      "https://nettledger%2Ecom/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://nett-ledger%2Evercel.app/auth/confirm?token_hash=abc&type=email&via=app",
+      "nett://%61uth/callback?code=abc",
+    ])
+  func percentEncodedHost(link: String) {
+    #expect(URL(string: link) != nil, "the URL parses; only its host is in question")
+    #expect(parse(link) == nil)
+  }
+
   @Test("the token hash GoTrue makes for a PKCE request (recorded shape: pkce_ + 56 hex) passes through untouched")
   func recordedTokenHash() {
     let hash = "pkce_" + String(repeating: "0a1b2c3d", count: 7)

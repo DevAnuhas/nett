@@ -12,12 +12,14 @@ public actor SignInService {
   private let client: GoTrueClient
   private let sessions: SessionManager
   private let pending: PendingPKCEStore
-  /// Links already used to sign in: the same one opened again is quietly done, not an error.
-  private var completed: Set<String> = []
+  /// Links that signed someone in, and whom (the user id). The same link opened again is quietly
+  /// done only while that person is still signed in; once nobody is, it was used and says so, never
+  /// a quiet success with nobody signed in (review-30 L1).
+  private var completed: [String: String] = [:]
   /// Links being finished right now. The same link opened again meanwhile (a tap and its
   /// universal-link continuation) waits for that attempt and gets its outcome: never a second
   /// request, and never "signed in" before the first attempt has signed anyone in.
-  private var attempts: [String: Task<Result<Void, AuthError>, Never>] = [:]
+  private var attempts: [String: Task<Result<String, AuthError>, Never>] = [:]
   /// How many callers wait on an attempt right now (tests set up the race with it).
   private(set) var linkWaiters = 0
 
@@ -53,7 +55,7 @@ public actor SignInService {
     guard await sessions.currentSession == nil else { throw .alreadySignedIn }
     let address = try GoTrueClient.normalizedEmail(email)
     let session = try await client.verifyEmailCode(email: address, code: EmailCode.normalized(code))
-    try await keep(session, for: address)
+    _ = try await keep(session, for: address)
   }
 
   // MARK: Links
@@ -86,7 +88,8 @@ public actor SignInService {
   /// - the session it gives is for that address. Otherwise that session is signed out at once.
   /// The same link opened twice (a tap and its universal-link continuation) completes once: a second
   /// open while the first is finishing waits for it and shares its outcome; one after it worked is
-  /// quietly done; one after it failed tries again (offline, say).
+  /// quietly done while that person is still signed in, and refused as used once nobody is; one
+  /// after it failed tries again (offline, say).
   public func complete(_ callback: AuthCallback) async throws(AuthError) {
     let credential: LinkCredential
     switch callback {
@@ -97,7 +100,7 @@ public actor SignInService {
     case .tokenHash(let hash, let type): credential = .tokenHash(hash, type: type)
     }
     let key = credential.key
-    if completed.contains(key) { return }
+    if let signedIn = completed[key] { return try await alreadyUsed(by: signedIn) }
     let attempt = attempts[key] ?? start(credential)
     linkWaiters += 1
     let result = await attempt.value
@@ -105,14 +108,21 @@ public actor SignInService {
     if case .failure(let error) = result { throw error }
   }
 
-  /// Starts finishing a link, once per link at a time.
-  private func start(_ credential: LinkCredential) -> Task<Result<Void, AuthError>, Never> {
+  /// A link that already signed `userId` in, opened again: quietly done while that person is signed
+  /// in (the duplicate of a tap); used, once nobody is; never a switch to someone else's account.
+  private func alreadyUsed(by userId: String) async throws(AuthError) {
+    let current = await sessions.currentSession?.userId
+    if current == userId { return }
+    throw current == nil ? AuthError.linkExpired : AuthError.alreadySignedIn
+  }
+
+  /// Starts finishing a link, once per link at a time. Its result is the user it signed in.
+  private func start(_ credential: LinkCredential) -> Task<Result<String, AuthError>, Never> {
     let key = credential.key
-    let task = Task<Result<Void, AuthError>, Never> {
-      let result: Result<Void, AuthError>
+    let task = Task<Result<String, AuthError>, Never> {
+      let result: Result<String, AuthError>
       do throws(AuthError) {
-        try await self.finish(credential)
-        result = .success(())
+        result = .success(try await self.finish(credential))
       } catch {
         result = .failure(error)
       }
@@ -123,10 +133,11 @@ public actor SignInService {
     return task
   }
 
-  /// An attempt has ended: a link that signed in stays done; one that failed may be tried again.
-  private func settle(_ key: String, _ result: Result<Void, AuthError>) {
+  /// An attempt has ended: a link that signed someone in stays done for them; one that failed may
+  /// be tried again.
+  private func settle(_ key: String, _ result: Result<String, AuthError>) {
     attempts[key] = nil
-    if case .success = result { completed.insert(key) }
+    if case .success(let userId) = result { completed[key] = userId }
   }
 
   /// What a sign-in link carries, once it passed every check that needs no lookup.
@@ -145,7 +156,8 @@ public actor SignInService {
     }
   }
 
-  private func finish(_ credential: LinkCredential) async throws(AuthError) {
+  /// Finishes a link: the user it signed in.
+  private func finish(_ credential: LinkCredential) async throws(AuthError) -> String {
     guard await sessions.currentSession == nil else { throw .alreadySignedIn }
     let link = try await pending.current()
     let session: AuthSession
@@ -156,20 +168,21 @@ public actor SignInService {
     case .tokenHash(let hash, let type):
       session = try await client.verifyTokenHash(hash, type: type)
     }
-    try await keep(session, for: link.email, mismatch: .linkFromAnotherDevice)
+    return try await keep(session, for: link.email, mismatch: .linkFromAnotherDevice)
   }
 
-  /// Stores a session from an email sign-in, after checking it is for `address`. Someone else's
-  /// session must not stay alive on this iPhone, even unstored: it is signed out at once.
+  /// Stores a session from an email sign-in, after checking it is for `address`; the user it signed
+  /// in. Someone else's session must not stay alive on this iPhone, even unstored: it is signed out
+  /// at once.
   private func keep(
     _ session: AuthSession, for address: String, mismatch: AuthError = .invalidResponse
-  ) async throws(AuthError) {
+  ) async throws(AuthError) -> String {
     guard let email = session.email, PendingPKCEStore.sameAddress(email, address) else {
-      try? await client.signOut(accessToken: session.accessToken)
+      await revoke(session)
       throw mismatch
     }
     try await store(session)
-    await pending.clear()
+    return session.userId
   }
 
   // MARK: Passkeys
@@ -185,12 +198,32 @@ public actor SignInService {
     try await store(session)
   }
 
+  /// Every sign-in route ends here: the link, the typed code and the passkey.
+  /// - The session is stored only if nobody is signed in, in one step: two routes finishing at once
+  ///   (a link and a typed code) never overwrite each other. The second session is signed out at
+  ///   GoTrue rather than left alive unstored; for the same person it is no error.
+  /// - A session the Keychain refuses is signed out too.
+  /// - Any sign-in ends the email sign-in still pending, so "Check your email" and its link go with
+  ///   it (review-30 L2: a passkey sign-in left them behind).
   private func store(_ session: AuthSession) async throws(AuthError) {
+    let existing: AuthSession?
     do {
-      try await sessions.signIn(session)
+      existing = try await sessions.signInIfSignedOut(session)
     } catch {
+      await revoke(session)
       throw .storageFailed
     }
+    if let existing {
+      await revoke(session)
+      guard existing.userId == session.userId else { throw .alreadySignedIn }
+    }
+    await pending.clear()
+  }
+
+  /// Ends a session this iPhone will not keep (`/logout`, scope local, with its own bearer); best
+  /// effort, offline included.
+  private func revoke(_ session: AuthSession) async {
+    try? await client.signOut(accessToken: session.accessToken)
   }
 }
 

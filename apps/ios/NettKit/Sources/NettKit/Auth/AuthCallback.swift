@@ -46,18 +46,22 @@ public enum AuthCallback: Sendable, Equatable {
     }
   }
 
-  /// Scheme and host compare case-insensitively (RFC 3986); the path exactly.
+  /// Scheme and host compare case-insensitively (RFC 3986); the path exactly. The host is compared as
+  /// sent, percent-encoding included: `nettledger%2Ecom` is not `nettledger.com` (review-30).
   private static func sameEndpoint(_ parts: URLComponents, _ expected: URL) -> Bool {
-    guard let scheme = parts.scheme?.lowercased(), let host = parts.host?.lowercased(),
+    guard let scheme = parts.scheme?.lowercased(), let host = parts.percentEncodedHost?.lowercased(),
       let want = URLComponents(url: expected, resolvingAgainstBaseURL: false)
     else { return false }
-    return scheme == want.scheme?.lowercased() && host == want.host?.lowercased()
+    return scheme == want.scheme?.lowercased() && host == want.percentEncodedHost?.lowercased()
       && parts.percentEncodedPath == want.percentEncodedPath
   }
 
-  /// `https`, one of the configured hosts (any case), the configured path exactly.
+  /// `https`, one of the configured hosts (any case, never percent-encoded), the configured path
+  /// exactly.
   private static func isSignInLink(_ parts: URLComponents, _ link: SignInLink) -> Bool {
-    guard parts.scheme?.lowercased() == "https", let host = parts.host?.lowercased() else { return false }
+    guard parts.scheme?.lowercased() == "https", let host = parts.percentEncodedHost?.lowercased() else {
+      return false
+    }
     return link.hosts.contains(host) && parts.percentEncodedPath == link.path
   }
 

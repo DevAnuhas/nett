@@ -174,6 +174,29 @@ struct GoTrueClientTests {
     #expect(challenge.options.challenge == Data(0..<32))
   }
 
+  @Test(
+    "passkey options name an allowed relying party, any case; any other host, or none, is refused (review-30 L3)",
+    arguments: [
+      ("nett-ledger.vercel.app", true), ("Nett-Ledger.Vercel.App", true), ("nettledger.com", true),
+      ("evil.example", false), ("vercel.app", false), ("nett-ledger.vercel.app.evil.example", false),
+    ])
+  func relyingPartyAllowlist(rpId: String, allowed: Bool) async throws {
+    let fixture = String(decoding: try KitRepo.fixture("auth/passkey-authentication-options.json"), as: UTF8.self)
+    let signIn = fixture.replacingOccurrences(of: #""rpId": "nett-ledger.vercel.app""#, with: #""rpId": "\#(rpId)""#)
+    #expect(signIn != fixture || rpId == "nett-ledger.vercel.app")
+    let registration = String(
+      decoding: try KitRepo.fixture("auth/passkey-registration-options.json"), as: UTF8.self
+    ).replacingOccurrences(of: #""id": "nett-ledger.vercel.app""#, with: #""id": "\#(rpId)""#)
+    let (client, _) = client([.json(200, signIn), .json(200, registration)])
+    if allowed {
+      _ = try await client.authenticationOptions()
+      _ = try await client.registrationOptions(accessToken: "access-1")
+    } else {
+      await #expect(throws: AuthError.invalidResponse) { try await client.authenticationOptions() }
+      await #expect(throws: AuthError.invalidResponse) { try await client.registrationOptions(accessToken: "access-1") }
+    }
+  }
+
   @Test("passkey sign-in verify: { challenge_id, credential } in WebAuthn JSON → session")
   func verifyAuthentication() async throws {
     let (client, transport) = client([.json(200, GoTrueSamples.session())])

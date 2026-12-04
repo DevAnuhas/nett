@@ -9,17 +9,22 @@ public struct GoTrueConfig: Sendable, Equatable {
   public var appCallbackURL: URL
   /// The email's sign-in link, opened as a universal link (once the branded templates send it).
   public var signInLink: SignInLink
+  /// The relying parties a passkey may be for (lower-cased hosts): the app's `webcredentials`
+  /// domains. Options naming any other are refused before the passkey sheet (review-30 L3).
+  public var passkeyRelyingParties: Set<String>
 
   public init(
     supabaseURL: URL,
     publishableKey: String,
     appCallbackURL: URL = AuthCallback.appCallbackURL,
-    signInLink: SignInLink
+    signInLink: SignInLink,
+    passkeyRelyingParties: Set<String>
   ) {
     self.supabaseURL = supabaseURL
     self.publishableKey = publishableKey
     self.appCallbackURL = appCallbackURL
     self.signInLink = signInLink
+    self.passkeyRelyingParties = Set(passkeyRelyingParties.map { $0.lowercased() })
   }
 
   /// `<SUPABASE>/auth/v1`.
@@ -203,7 +208,9 @@ public struct GoTrueClient: Sendable {
     let data = try await perform(
       "POST", "/passkeys/authentication/options", body: [String: String](),
       operation: .passkeySignIn)
-    return try PasskeyChallenge(authenticationJSON: data)
+    let challenge = try PasskeyChallenge(authenticationJSON: data)
+    try allowRelyingParty(challenge.options.rpId)
+    return challenge
   }
 
   /// `POST /passkeys/authentication/verify` `{ challenge_id, credential }` → session.
@@ -224,7 +231,15 @@ public struct GoTrueClient: Sendable {
     let data = try await perform(
       "POST", "/passkeys/registration/options", body: [String: String](), bearer: accessToken,
       operation: .passkeyRegistration)
-    return try PasskeyChallenge(registrationJSON: data)
+    let challenge = try PasskeyChallenge(registrationJSON: data)
+    try allowRelyingParty(challenge.options.rp.id)
+    return challenge
+  }
+
+  /// GoTrue names the relying party; it must be one of the app's `webcredentials` domains. A
+  /// missing one, or any other host, is refused as a response the app cannot use.
+  private func allowRelyingParty(_ id: String?) throws(AuthError) {
+    guard let id = id?.lowercased(), config.passkeyRelyingParties.contains(id) else { throw .invalidResponse }
   }
 
   /// `POST /passkeys/registration/verify` `{ challenge_id, credential }` (Bearer) → the new passkey.

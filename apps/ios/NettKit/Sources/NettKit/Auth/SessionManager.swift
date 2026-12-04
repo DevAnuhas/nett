@@ -89,6 +89,15 @@ public actor SessionManager {
     publish()
   }
 
+  /// Stores `new` only when nobody is signed in, in one step, so two sign-in routes finishing at once
+  /// never overwrite each other. Returns the session already signed in (and stores nothing), or nil
+  /// when `new` was stored.
+  public func signInIfSignedOut(_ new: AuthSession) throws(KeychainError) -> AuthSession? {
+    if let current = session { return current }
+    try signIn(new)
+    return nil
+  }
+
   /// Signs this phone out: forgets the session first (never waits for the network), then asks
   /// GoTrue to revoke the refresh token, best effort.
   public func signOut() async {

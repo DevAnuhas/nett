@@ -173,6 +173,27 @@ struct AppDomainTests {
     #expect(try Self.resolvedDomains().contains("webcredentials:\(rpId)"))
   }
 
+  @Test("the passkey relying parties are exactly the webcredentials domains, through variables only")
+  func passkeyRelyingPartiesAreWebcredentials() throws {
+    let identity = try Self.identity()
+    let raw = try #require(identity["NETT_PASSKEY_RP_HOSTS"])
+    #expect(raw.contains("$("), "names hosts instead of the host variables")
+    let hosts = Set(XcconfigValues.resolve(raw, in: identity).split(separator: " ").map(String.init))
+    let webcredentials = Set(
+      try Self.resolvedDomains().filter { $0.hasPrefix("webcredentials:") }.map { String($0.dropFirst("webcredentials:".count)) })
+    #expect(hosts == webcredentials)
+    #expect(hosts == ["nettledger.com", "nett-ledger.vercel.app"])
+  }
+
+  @Test("only the app has its own Keychain group (the pending sign-in); the extensions never read it")
+  func appKeychainGroup() throws {
+    #expect(try AppBundleFiles.infoPlist("Nett-Info.plist")["NettAppKeychainGroup"] as? String
+      == "$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)")
+    for file in ["NettShare-Info.plist", "NettWidgets-Info.plist"] {
+      #expect(try AppBundleFiles.infoPlist(file)["NettAppKeychainGroup"] == nil, "\(file)")
+    }
+  }
+
   @Test("every sign-in link host opens the app: each one is an applinks domain")
   func linkHostsAreAppLinks() throws {
     let identity = try Self.identity()
@@ -220,6 +241,7 @@ struct AppDomainTests {
     #expect(info["NettSignInLinkPath"] as? String == "$(NETT_SIGN_IN_LINK_PATH)")
     #expect(info["NettSignInLinkType"] as? String == "$(NETT_SIGN_IN_LINK_TYPE)")
     #expect(info["NettSignInLinkVia"] as? String == "$(NETT_SIGN_IN_LINK_VIA)")
+    #expect(info["NettPasskeyRelyingParties"] as? String == "$(NETT_PASSKEY_RP_HOSTS)")
     #expect(info["NettEmailLinkMode"] == nil)
     #expect(info["NettEmailSignInMode"] == nil)
   }

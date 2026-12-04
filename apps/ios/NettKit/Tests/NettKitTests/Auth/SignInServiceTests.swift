@@ -301,6 +301,81 @@ struct SignInServiceTests {
     #expect((await h.sessions.state != .signedOut) == (finish == .signsIn))
   }
 
+  @Test(
+    "a link that signed someone in, opened while another person is signed in, is refused: never a switch",
+    arguments: Shape.allCases)
+  func usedLinkOtherPerson(shape: Shape) async throws {
+    let h = harness([Self.sent, Self.session, .empty(204)])
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    try await h.service.handle(shape.url())
+    await h.sessions.signOut()
+    try await h.sessions.signIn(Self.mine(clock))
+    await #expect(throws: AuthError.alreadySignedIn) { try await h.service.handle(shape.url()) }
+    #expect(await h.sessions.currentSession?.userId == "me")
+  }
+
+  @Test(
+    "a link and a typed code finishing at once: the first session stays, the other is ended at GoTrue",
+    arguments: [true, false])
+  func linkAndCodeAtOnce(samePerson: Bool) async throws {
+    let gate = TestGate()
+    let byLink = GoTrueSamples.session(access: "by-link", refresh: "r-link")
+    let byCode = GoTrueSamples.session(
+      access: "by-code", refresh: "r-code", user: samePerson ? GoTrueSamples.userId : "00000000-0000-4000-8000-000000000002")
+    let transport = RecordingTransport { request in
+      switch request.url?.lastPathComponent {
+      case "otp": return Self.sent
+      case "logout": return .empty(204)
+      default:
+        // Both answers wait until both checks are in flight, so both pass "nobody signed in".
+        await gate.wait()
+        let typed = KitJSON.object(request.httpBody)?["token"] != nil
+        return .json(200, typed ? byCode : byLink)
+      }
+    }
+    let h = harness(transport: transport)
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    let outcomes = await withTaskGroup(of: AuthError?.self) { group in
+      group.addTask {
+        do throws(AuthError) {
+          try await h.service.handle(Shape.universalLink.url())
+          return nil
+        } catch {
+          return error
+        }
+      }
+      group.addTask {
+        do throws(AuthError) {
+          try await h.service.verifyCode("123456", email: "person@example.com")
+          return nil
+        } catch {
+          return error
+        }
+      }
+      while transport.requests.count < 3 { await Task.yield() }
+      await gate.open()
+      return await group.reduce(into: [AuthError?]()) { $0.append($1) }
+    }
+    let kept = try #require(await h.sessions.currentSession?.accessToken)
+    let ended = transport.requests.filter { $0.url?.lastPathComponent == "logout" }
+      .compactMap { $0.value(forHTTPHeaderField: "Authorization") }
+    #expect(["by-link", "by-code"].contains(kept))
+    #expect(ended == ["Bearer \(kept == "by-link" ? "by-code" : "by-link")"], "the other session is never left alive")
+    #expect(h.store.session?.accessToken == kept)
+    #expect(outcomes.compactMap { $0 } == (samePerson ? [] : [.alreadySignedIn]))
+  }
+
+  @Test("a session the Keychain refuses is ended at GoTrue, never left alive unstored")
+  func storageRefusedEndsSession() async throws {
+    let h = harness([Self.sent, Self.session, .empty(204)])
+    h.store.failSaves(true)
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    await #expect(throws: AuthError.storageFailed) { try await h.service.handle(Shape.universalLink.url()) }
+    #expect(h.transport.requests.last?.url?.lastPathComponent == "logout")
+    #expect(h.transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer access-1")
+    #expect(await h.sessions.state == .signedOut)
+  }
+
   @Test("offline while finishing: the same link can be tried again", arguments: Shape.allCases)
   func offlineRetry(shape: Shape) async throws {
     let h = harness([Self.sent, .failure(.offline), Self.session])
@@ -450,13 +525,15 @@ struct SignInServiceTests {
     #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
   }
 
-  @Test("a Keychain that refuses the session is a plain storage error, for either link or a code")
+  @Test("a Keychain that refuses the session is a plain storage error, for either link or a code; each refused session is ended")
   func storageFailure() async throws {
-    let h = harness([Self.sent, Self.session, Self.session, Self.session])
+    let loggedOut = RecordingTransport.Reply.empty(204)
+    let h = harness([Self.sent, Self.session, loggedOut, Self.session, loggedOut, Self.session, loggedOut])
     _ = try await h.service.sendEmail(to: "person@example.com")
     h.store.failSaves(true)
     await #expect(throws: AuthError.storageFailed) { try await h.service.handle(Shape.pkceCallback.url()) }
     await #expect(throws: AuthError.storageFailed) { try await h.service.handle(Shape.universalLink.url()) }
     await #expect(throws: AuthError.storageFailed) { try await h.service.verifyCode("000000", email: "person@example.com") }
+    #expect(h.transport.requests.filter { $0.url?.lastPathComponent == "logout" }.count == 3)
   }
 }
