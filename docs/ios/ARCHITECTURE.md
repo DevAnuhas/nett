@@ -518,7 +518,12 @@ screen. Accounts have no tab, as on the web: Home's account rows open Account de
 Accounts adds and edits them. Onboarding (web `/onboarding`) runs after the first sign-in while the
 profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>`,
 `nett://open/timeline?t=<id>`, `nett://open/cash-count`, `nett://open/import/<id>`,
-`nett://open/setup/text-capture`.
+`nett://open/setup/text-capture`. Home Screen quick actions (owner, B2): **Add a spend**
+(`AppRoute.addSpend`: the Add sheet opened on the Spend form; no URL opens it) and **Count cash**,
+typed `<bundle id>.add-spend` / `.count-cash` in `Nett-Info.plist`, received by
+`QuickActionSceneDelegate` (cold and warm launch) and gated like deep links (`LinkGate`: kept while
+signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (page colour,
+`LaunchMark`), then the in-app splash (`SplashModel`), then the lock.
 
 ### 10.2 Screens
 
@@ -527,7 +532,7 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
   countdown. Errors in words (rate limits per D-046 wording).
 - **Home:** large title greeting; hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
   subline "Rs 18,400 left this cycle · 12 days" (whole rupees, D-039) or the provisional explanation;
-  over budget shows "Over by Rs …" in `Color.palette.danger` text (not a tinted surface). Sections: **Everyday**
+  over budget shows "Over by Rs …" in `Color.palette.warning` (amber; owner, 4 Dec) text (not a tinted surface). Sections: **Everyday**
   (bank, card, cash, wallet), **Savings & investments**, each row = logo, name, balance, freshness
   ("Verified to 28 Nov", "Counted 3 days ago", amber after 7 days, D-040); balance unknown shows
   movement with "SMS movement since …". **Questions** card stack (top group first, "File 12 as
