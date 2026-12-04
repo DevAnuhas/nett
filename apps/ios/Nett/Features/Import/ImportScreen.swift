@@ -33,7 +33,7 @@ private struct ImportHistoryList: View {
       Section {
         VStack(alignment: .leading, spacing: 12) {
           Text(
-            "Download the statement from your bank's internet banking and pick it here. nett checks that every row adds up, confirms your SMS estimates, and verifies the balance to the cent. If anything is off, nothing changes and you see exactly why."
+            "Download the statement from your bank's internet banking and pick it here. Nett checks that every row adds up, confirms your SMS estimates, and verifies the balance to the cent. If anything is off, nothing changes and you see exactly why."
           )
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)

@@ -173,7 +173,7 @@ struct LaunchView: View {
       .controlSize(.large)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(Color.palette.page)
-      .accessibilityLabel("Opening nett")
+      .accessibilityLabel("Opening Nett")
   }
 }
 

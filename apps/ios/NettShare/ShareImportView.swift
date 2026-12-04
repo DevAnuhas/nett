@@ -74,7 +74,7 @@ private struct ShareStatementForm: View {
           .accessibilityElement(children: .combine)
         }
       } footer: {
-        Text("nett checks that every row adds up, confirms your SMS estimates, and verifies the balance to the cent. If anything is off, nothing changes and you see exactly why.")
+        Text("Nett checks that every row adds up, confirms your SMS estimates, and verifies the balance to the cent. If anything is off, nothing changes and you see exactly why.")
       }
       if statement.file != nil, !statement.accountOptions.isEmpty {
         Section {
@@ -171,7 +171,7 @@ private struct ShareImportResultView: View {
       }
       if let nextStep = words.nextStep { Section("What to do") { Text(nextStep) } }
       if !words.readableFormats.isEmpty {
-        Section("Files nett reads") { ForEach(words.readableFormats, id: \.self) { Text($0) } }
+        Section("Files Nett reads") { ForEach(words.readableFormats, id: \.self) { Text($0) } }
       }
       if handedOff {
         Section {

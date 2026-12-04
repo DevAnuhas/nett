@@ -71,9 +71,9 @@ private struct ShareSetupProblemView: View {
   var body: some View {
     NavigationStack {
       ContentUnavailableView(
-        "nett can't import from here yet",
+        "Nett can't import from here yet",
         systemImage: "exclamationmark.triangle",
-        description: Text("Open nett and import the statement from Add → Import statement.")
+        description: Text("Open Nett and import the statement from Add → Import statement.")
       )
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }

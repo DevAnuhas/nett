@@ -124,7 +124,7 @@ private struct SavingsSheet: View {
         }
         .pickerStyle(.segmented)
       } footer: {
-        Text("nett proposes this transfer each payday; you confirm it.")
+        Text("Nett proposes this transfer each payday; you confirm it.")
       }
       if draft.mode == .fixed {
         PlacesAmountRow(title: "Amount each payday", input: $draft.fixed)
@@ -202,7 +202,7 @@ private struct IncomeSheet: View {
       } header: {
         Text("Payer on the statement")
       } footer: {
-        Text("Optional. Part of the statement description, so nett knows it when it lands.")
+        Text("Optional. Part of the statement description, so Nett knows it when it lands.")
       }
       Section {
         PlacesAmountRow(title: "Expected amount", input: $draft.expected, emptyText: "Varies")
@@ -324,7 +324,7 @@ private struct GoalSheet: View {
           DatePicker("Reach it by", selection: PlacesDates.binding($draft.targetDate), displayedComponents: .date)
         }
       } footer: {
-        Text("nett says whether your saving rate gets you there in time.")
+        Text("Nett says whether your saving rate gets you there in time.")
       }
     }
   }

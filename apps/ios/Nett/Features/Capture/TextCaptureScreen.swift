@@ -79,7 +79,7 @@ struct TextCaptureList: View {
         Text(
           stoppedHere
             ? "You stopped saving texts on this iPhone."
-            : "This iPhone is not saving bank texts to nett yet."
+            : "This iPhone is not saving bank texts to Nett yet."
         )
         .foregroundStyle(Color.palette.textMuted)
         PrimaryButton("Start saving texts", systemImage: "message.badge.filled.fill", work: .working(when: model.isStarting)) {
@@ -158,7 +158,7 @@ struct TextCaptureList: View {
       VStack(alignment: .leading, spacing: 10) {
         Text(LocalizedStringKey(AutomationGuide.addShortcut))
         Link(destination: AutomationGuide.shortcutURL(webURL: shell.services.config.webURL)) {
-          Label("Get the nett automation", systemImage: "square.and.arrow.down")
+          Label("Get the Nett automation", systemImage: "square.and.arrow.down")
         }
         .buttonStyle(.bordered)
       }

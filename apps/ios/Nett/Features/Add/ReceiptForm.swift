@@ -78,7 +78,7 @@ private struct ReceiptFormContent: View {
           Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.palette.warning)
         }
       } footer: {
-        Text("nett keeps the photo with the payment. Your AI agent can read it; nett never does.")
+        Text("Nett keeps the photo with the payment. Your AI agent can read it; Nett never does.")
       }
       .listRowBackground(Color.palette.card)
 

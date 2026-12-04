@@ -74,7 +74,7 @@ private struct AccountsList: View {
       } else if model.groups.isEmpty {
         ContentUnavailableView(
           "No accounts yet", systemImage: "building.columns",
-          description: Text("Add the bank accounts, cards and wallets nett should follow."))
+          description: Text("Add the bank accounts, cards and wallets Nett should follow."))
       }
     }
     .navigationTitle("Accounts")

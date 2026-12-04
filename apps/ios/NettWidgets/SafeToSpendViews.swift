@@ -165,9 +165,9 @@ private struct RectangularFace: View {
       Text(WidgetText.title).font(.caption2.weight(.semibold)).widgetAccentable()
       switch state.content {
       case .signedOut:
-        Text("Sign in to nett").font(.headline)
+        Text("Sign in to Nett").font(.headline)
       case .noBasis:
-        Text("Add an account in nett").font(.headline)
+        Text("Add an account in Nett").font(.headline)
       case .figure(let snapshot):
         MoneyText(money: snapshot.safeToday).privacySensitive().font(.headline).minimumScaleFactor(0.6).lineLimit(1)
         Text(state.isStale ? (state.updatedText ?? "") : WidgetText.cycleLine(snapshot)).font(.caption2)
@@ -185,9 +185,9 @@ private struct InlineFace: View {
   var body: some View {
     switch state.content {
     case .signedOut:
-      Text("nett: sign in")
+      Text("Nett: sign in")
     case .noBasis:
-      Text("nett: add an account")
+      Text("Nett: add an account")
     case .figure(let snapshot):
       let line = WidgetText.inlineLine(snapshot, isStale: state.isStale)
       Text(line.text)
@@ -226,7 +226,7 @@ private struct CircularFace: View {
         .accessibilityLabel("Safe to spend today")
         .accessibilityValue(MoneyFormatter.spokenDescription(snapshot.safeToday))
       case .signedOut, .noBasis:
-        Image(systemName: "equal.circle").font(.title2).accessibilityLabel("nett")
+        Image(systemName: "equal.circle").font(.title2).accessibilityLabel("Nett")
       }
     }
   }

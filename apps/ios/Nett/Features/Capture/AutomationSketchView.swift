@@ -86,7 +86,7 @@ private struct SketchPainter {
       box(8, 7, 24, 4.5, radius: 2.25, label)
       box(7, 15, 27, 16, radius: 4, bar)
       box(38, 15, 27, 16, radius: 4, pick)
-      word("nett", at: 51.5, 23)
+      word("Nett", at: 51.5, 23)
       box(7, 35, 27, 14, radius: 4, bar)
       box(38, 35, 27, 14, radius: 4, bar)
     case .trigger:
@@ -146,7 +146,7 @@ private struct SketchPainter {
       bubble(10, 9.5, label)
       box(25, 11, 28, 3.5, radius: 1.75, bar)
       box(6, 24, 60, 14, radius: 4, pick)
-      word("Save to nett", at: 36, 31)
+      word("Save to Nett", at: 36, 31)
       box(6, 43, 44, 7, radius: 3, bar)
     }
   }

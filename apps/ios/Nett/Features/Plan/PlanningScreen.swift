@@ -264,7 +264,7 @@ private struct PlanContent: View {
   private func sharedBillsSection(_ bills: [PlanView.SharedBill]) -> some View {
     Section {
       if bills.isEmpty {
-        Text("No shared bills. Add one and nett splits it every time, with who owes what.")
+        Text("No shared bills. Add one and Nett splits it every time, with who owes what.")
           .foregroundStyle(Color.palette.textMuted)
       }
       ForEach(bills) { bill in

@@ -225,7 +225,7 @@ private struct HomeList: View {
       Section("Accounts") {
         VStack(alignment: .leading, spacing: 8) {
           Text("No accounts yet").font(.headline)
-          Text("Import a bank statement. nett sets up the account and verifies every balance to the cent.")
+          Text("Import a bank statement. Nett sets up the account and verifies every balance to the cent.")
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
           PrimaryButton("Import a statement", systemImage: "square.and.arrow.down", fillsWidth: false) {

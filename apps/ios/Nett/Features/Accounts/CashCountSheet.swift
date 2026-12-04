@@ -43,11 +43,11 @@ private struct CashCount: View {
             LabeledContent {
               MoneyText(money: model.expected).font(.headline)
             } label: {
-              Text(place.name == "Cash" ? "nett expects" : "nett expects in \(place.name)")
+              Text(place.name == "Cash" ? "Nett expects" : "Nett expects in \(place.name)")
             }
             .foregroundStyle(Color.palette.textPrimary)
             AmountKeypad(input: $model.input, title: "Counted")
-            Text(model.preview ?? "Count the notes and coins you have. nett compares them with what it expects.")
+            Text(model.preview ?? "Count the notes and coins you have. Nett compares them with what it expects.")
               .font(.callout)
               .foregroundStyle(model.preview == nil ? Color.palette.textMuted : Color.palette.textPrimary)
               .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,7 +139,7 @@ private struct Outcome: View {
       }
       .accessibilityElement(children: .combine)
       VStack(spacing: 10) {
-        LabeledContent("nett expected") { MoneyText(money: result.expected) }
+        LabeledContent("Nett expected") { MoneyText(money: result.expected) }
         LabeledContent("You counted") { MoneyText(money: result.counted) }
         Divider()
         LabeledContent("Gap") { MoneyText(money: summary.gap).fontWeight(.semibold) }

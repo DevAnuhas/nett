@@ -37,7 +37,7 @@ private struct PeopleList: View {
       if model.hasLoaded {
         Section {
           if model.sharedBills.isEmpty {
-            Text("No shared bills yet. Add one in Plan and nett splits it every time it appears.")
+            Text("No shared bills yet. Add one in Plan and Nett splits it every time it appears.")
               .foregroundStyle(Color.palette.textMuted)
           }
           ForEach(model.sharedBills) { bill in
@@ -68,7 +68,7 @@ private struct PeopleList: View {
       } else if model.people.isEmpty {
         ContentUnavailableView(
           "No one yet", systemImage: "person.2",
-          description: Text("Add the people you split bills with or lend to. nett keeps track of who owes whom, to the cent."))
+          description: Text("Add the people you split bills with or lend to. Nett keeps track of who owes whom, to the cent."))
       }
     }
     .navigationTitle("People")

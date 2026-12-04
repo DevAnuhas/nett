@@ -50,7 +50,7 @@ struct SignInScreen: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("nett")
+      Text("Nett")
         .font(.largeTitle.weight(.bold))
         .foregroundStyle(Color.palette.accent)
         .accessibilityAddTraits(.isHeader)

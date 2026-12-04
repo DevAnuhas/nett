@@ -7,7 +7,7 @@ import NettKit
 
 struct CountCashIntent: AppIntent {
   static let title: LocalizedStringResource = "Count cash"
-  static let description = IntentDescription("Opens nett on the cash count.")
+  static let description = IntentDescription("Opens Nett on the cash count.")
   /// Opens the app (the iOS 26 replacement for `openAppWhenRun = true`).
   static let supportedModes: IntentModes = .foreground
   /// Only from the widget's button; not offered as a shortcut of its own.

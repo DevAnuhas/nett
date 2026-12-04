@@ -5,9 +5,9 @@ import AppIntents
 import NettKit
 
 struct SaveToNettIntent: AppIntent {
-  static let title: LocalizedStringResource = "Save to nett"
+  static let title: LocalizedStringResource = "Save to Nett"
   static let description = IntentDescription(
-    "Sends a bank text to nett. One-time codes and texts that are not bank alerts never leave this iPhone.")
+    "Sends a bank text to Nett. One-time codes and texts that are not bank alerts never leave this iPhone.")
   /// Runs without opening nett (the iOS 26 replacement for `openAppWhenRun = false`).
   static let supportedModes: IntentModes = .background
 
@@ -18,7 +18,7 @@ struct SaveToNettIntent: AppIntent {
   var sender: String?
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Save \(\.$message) to nett") {
+    Summary("Save \(\.$message) to Nett") {
       \.$sender
     }
   }
@@ -32,7 +32,7 @@ struct SaveToNettIntent: AppIntent {
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
     guard let runner = SaveToNettRunner.live() else {
-      return .result(dialog: "nett is not set up on this iPhone. Nothing was sent.")
+      return .result(dialog: "Nett is not set up on this iPhone. Nothing was sent.")
     }
     let outcome = await runner.run(message: message, sender: sender)
     return .result(dialog: IntentDialog(stringLiteral: outcome.message))

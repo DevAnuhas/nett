@@ -91,7 +91,7 @@ private struct RulesList: View {
       } else if model.rules.isEmpty {
         ContentUnavailableView(
           "No rules yet", systemImage: "wand.and.stars",
-          description: Text("When you answer a question, nett remembers the answer as a rule so the same question does not come back."))
+          description: Text("When you answer a question, Nett remembers the answer as a rule so the same question does not come back."))
       }
     }
     .navigationTitle("Rules")

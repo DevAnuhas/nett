@@ -197,7 +197,7 @@ private struct CreateTokenSection: View {
       if let problem = model.nameProblem ?? model.createError {
         Text(problem).foregroundStyle(Color.palette.danger)
       } else {
-        Text("A token lets your own AI agent use nett as you. Read-only access runs in a read-only database transaction.")
+        Text("A token lets your own AI agent use Nett as you. Read-only access runs in a read-only database transaction.")
       }
     }
   }

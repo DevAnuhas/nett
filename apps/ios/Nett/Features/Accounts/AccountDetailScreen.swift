@@ -152,7 +152,7 @@ private struct AccountDetail: View {
       } header: {
         Text("How texts and statements find it")
       } footer: {
-        Text("nett matches bank SMS by card or account ending, and statements by account number.")
+        Text("Nett matches bank SMS by card or account ending, and statements by account number.")
       }
     }
   }

@@ -10,7 +10,7 @@ struct NettAppShortcuts: AppShortcutsProvider {
         "Save to \(.applicationName)",
         "Send text to \(.applicationName)",
       ],
-      shortTitle: "Save to nett",
+      shortTitle: "Save to Nett",
       systemImageName: "message.badge.filled.fill")
   }
 }

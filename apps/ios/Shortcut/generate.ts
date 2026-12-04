@@ -1,7 +1,7 @@
 /**
- * The iOS 27 automation for nett for iPhone (docs/ios/ARCHITECTURE.md §5): a shortcut whose first
+ * The iOS 27 automation for Nett for iPhone (docs/ios/ARCHITECTURE.md §5): a shortcut whose first
  * line is the trigger "When I receive a message where Message contains ' '" and whose one step is
- * the app's Save to nett action, with Message = the trigger's message content and Sender = its
+ * the app's Save to Nett action, with Message = the trigger's message content and Sender = its
  * sender. Writes the unsigned binary plist the owner signs (`shortcuts sign`, never here).
  *
  * The trigger keys are exactly the v4 generator's (`messageTrigger` in
@@ -138,7 +138,7 @@ function messageTrigger(): Dict {
   };
 }
 
-/** The app's Save to nett action, Message and Sender bound to the trigger's message. */
+/** The app's Save to Nett action, Message and Sender bound to the trigger's message. */
 function saveToNett(identity: Identity): Dict {
   return {
     WFWorkflowActionIdentifier: `${identity.bundleId}.${INTENT}`,
@@ -162,7 +162,7 @@ export function buildAutomation(identity: Identity): Dict {
     WFQuickActionSurfaces: [],
     WFWorkflowActions: [
       comment(
-        'nett for iPhone: sends each bank alert to nett with the app’s Save to nett action. One-time codes and texts that are not bank alerts stop on this iPhone; nothing else is sent.',
+        'Nett for iPhone: sends each bank alert to Nett with the app’s Save to Nett action. One-time codes and texts that are not bank alerts stop on this iPhone; nothing else is sent.',
       ),
       saveToNett(identity),
     ],

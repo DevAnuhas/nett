@@ -39,7 +39,7 @@ struct NotificationsScreen: View {
       } header: {
         Text("Alerts on this iPhone")
       } footer: {
-        Text("\(model.explanation) Alerts reach this iPhone once nett turns them on for the app.")
+        Text("\(model.explanation) Alerts reach this iPhone once Nett turns them on for the app.")
       }
       ThresholdSection(model: model) { saved in shell.gate.update(profile: saved) }
     }

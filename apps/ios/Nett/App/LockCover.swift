@@ -17,11 +17,11 @@ struct LockCover: View {
           .frame(width: markSize, height: markSize)
           .foregroundStyle(Color.palette.accent)
           .accessibilityHidden(true)
-        Text("nett")
+        Text("Nett")
           .font(.largeTitle.weight(.bold))
           .foregroundStyle(Color.palette.textPrimary)
         if lock.isLocked, isActive {
-          Text("nett is locked.")
+          Text("Nett is locked.")
             .foregroundStyle(Color.palette.textMuted)
           PrimaryButton(lock.unlockLabel, work: .working(when: lock.isAuthenticating), fillsWidth: false) {
             Task { await lock.unlock() }

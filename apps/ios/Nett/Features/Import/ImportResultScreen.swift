@@ -115,7 +115,7 @@ struct ImportResultContent: View {
         Section("What to do") { Text(nextStep) }.listRowBackground(Color.palette.card)
       }
       if !words.readableFormats.isEmpty {
-        Section("Files nett reads") {
+        Section("Files Nett reads") {
           ForEach(words.readableFormats, id: \.self) { Text($0) }
         }
         .listRowBackground(Color.palette.card)

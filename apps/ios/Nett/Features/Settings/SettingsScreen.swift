@@ -20,7 +20,7 @@ struct SettingsScreen: View {
       accessSection
       if gate.canReopenOnboarding {
         Section {
-          Button("Finish setting up nett") { Task { await gate.reopenOnboarding() } }
+          Button("Finish setting up Nett") { Task { await gate.reopenOnboarding() } }
         } footer: {
           Text("Pick up the setup steps you skipped.")
         }
@@ -37,12 +37,12 @@ struct SettingsScreen: View {
     .onChange(of: gate.profile) { _, fresh in
       if let fresh { form?.replace(with: fresh) }
     }
-    .confirmationDialog("Sign out of nett?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+    .confirmationDialog("Sign out of Nett?", isPresented: $confirmSignOut, titleVisibility: .visible) {
       Button("Sign out", role: .destructive) {
         Task { await gate.signOut() }
       }
     } message: {
-      Text("This iPhone stops saving texts to nett. Your other devices and agent tokens keep working.")
+      Text("This iPhone stops saving texts to Nett. Your other devices and agent tokens keep working.")
     }
     .sheet(isPresented: $startOver) {
       SafariView(url: shell.services.config.webURL.appending(path: "settings").withFragment("start-over"))
@@ -98,7 +98,7 @@ struct SettingsScreen: View {
     } header: {
       Text("Your money")
     } footer: {
-      Text("Bank accounts, cards and wallets nett follows, and the rules it files by.")
+      Text("Bank accounts, cards and wallets Nett follows, and the rules it files by.")
     }
   }
 
@@ -157,7 +157,7 @@ struct SettingsScreen: View {
       Text(
         gate.isDemo
           ? "Not available in the demo."
-          : "Opens nett on the web, which lists what is deleted and kept and asks you to confirm. Sign in there if it asks."
+          : "Opens Nett on the web, which lists what is deleted and kept and asks you to confirm. Sign in there if it asks."
       )
     }
   }
