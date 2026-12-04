@@ -1,4 +1,4 @@
-# Rules for anyone building the nett iPhone app
+# Rules for anyone building the Nett iPhone app
 
 Read with `docs/ios/ARCHITECTURE.md` (the contract) and `AGENTS.md` (repo rules). These rules come
 from the owner; they are not suggestions.

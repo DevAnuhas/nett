@@ -1,4 +1,4 @@
-# nett app API (`/functions/v1/app/v1/...`)
+# Nett app API (`/functions/v1/app/v1/...`)
 
 The JSON API the iPhone app talks to. The contract is `docs/ios/ARCHITECTURE.md` §4; this page is
 the reference for people (and the behaviour the contract leaves open). Code: `packages/app-api`
@@ -104,7 +104,7 @@ curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
 
 `AccountsView.categories`, `incomeSources` and `people` are `{ id, name, systemRole }`: the lists
 MCP `get_balances` gives (same order, archived places left out), each with its `SystemRole` or
-`null` for a place the owner made. The ones nett makes are `uncategorised`, `bank_fees`, `tax` and
+`null` for a place the owner made. The ones Nett makes are `uncategorised`, `bank_fees`, `tax` and
 `cash_untracked` (categories) and `interest` and `other_income` (income sources). **Hide
 `uncategorised`, `unidentified` and `cash_untracked` from every picker**, as the web does
 (`NOT_AN_ANSWER` in `apps/web/src/lib/data/picker.ts`): filing something under "we don't know yet"

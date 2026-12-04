@@ -10,7 +10,7 @@ signed, nothing was downloaded, and no simulator was installed. Xcode was only u
 
 - **Nett**: the app.
 - **NettWidgets**: the Safe to spend widget, for the Home Screen and Lock Screen.
-- **NettShare**: the "Share → nett" extension, for importing a statement from Mail or Files.
+- **NettShare**: the "Share → Nett" extension, for importing a statement from Mail or Files.
 
 All three use **NettKit**, a library of all the logic (money, the API, sign-in, the text filter),
 kept in `apps/ios/NettKit` so it can be tested on the Mac without a phone or simulator.

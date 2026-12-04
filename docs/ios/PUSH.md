@@ -70,7 +70,7 @@ APNs), and the RLS fixture already has an `apns_tokens` row.
 
 1. developer.apple.com → Certificates, Identifiers & Profiles → **Identifiers** →
    `com.arnoandco.nett` → enable **Push Notifications** (no certificate needed for token auth).
-2. **Keys** → **+** → name it (e.g. "nett APNs"), tick **Apple Push Notifications service (APNs)**,
+2. **Keys** → **+** → name it (e.g. "Nett APNs"), tick **Apple Push Notifications service (APNs)**,
    environment **Sandbox & Production**, Continue → Register → **Download** the `.p8` (only once)
    and note the **Key ID**.
 3. Vercel → project `nett` → Settings → Environment Variables (Production): `APNS_TEAM_ID`,

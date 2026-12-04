@@ -1,6 +1,6 @@
-# nett for iPhone: setup, step by step (for a first-time Xcode user)
+# Nett for iPhone: setup, step by step (for a first-time Xcode user)
 
-This walks you from "the code is on my Mac" to "nett runs on my iPhone 14 Pro" and then to
+This walks you from "the code is on my Mac" to "Nett runs on my iPhone 14 Pro" and then to
 "testers can install it from TestFlight". Every step says where to click and what success looks
 like. Times are for a first run.
 
@@ -11,7 +11,7 @@ like. Times are for a first run.
 | 2    | Sign Xcode into the Arno & Co. team                      | 10 min    |
 | 3    | Let Xcode set up signing and capabilities                | 15 min    |
 | 4    | Server steps (Supabase redirect URL, app API, AASA file) | 20 min    |
-| 5    | Run nett on your iPhone                                  | 20 min    |
+| 5    | Run Nett on your iPhone                                  | 20 min    |
 | 6    | Turn on text capture (the iOS 27 automation)             | 10 min    |
 | 7    | Upload to TestFlight                                     | 45 min    |
 | 8    | (Optional) the Simulator                                 | 30–60 min |
@@ -19,8 +19,8 @@ like. Times are for a first run.
 Words used below:
 
 - **Xcode**: Apple's app for building iPhone apps. It is already installed (version 27.2).
-- **Project**: the file `apps/ios/Nett.xcodeproj`. Double-clicking it opens nett in Xcode.
-- **Target**: one product the project builds. nett has three: **Nett** (the app), **NettWidgets**
+- **Project**: the file `apps/ios/Nett.xcodeproj`. Double-clicking it opens Nett in Xcode.
+- **Target**: one product the project builds. Nett has three: **Nett** (the app), **NettWidgets**
   (widgets, a placeholder for now) and **NettShare** (the share-sheet extension, a placeholder).
 - **Scheme**: what the Run button builds. Ours is called **Nett** and builds all three.
 - **Bundle ID**: the app's permanent unique name, `com.arnoandco.nett` (a placeholder until you
@@ -33,7 +33,7 @@ Words used below:
 ## Part 0: before you start (10 min)
 
 1. **Free disk space.** Open the Apple menu → **About This Mac** → **More Info…** → **Storage**. You
-   want at least **15 GB free**. Building nett uses about 1–2 GB; it lives in `apps/ios/build/`, which
+   want at least **15 GB free**. Building Nett uses about 1–2 GB; it lives in `apps/ios/build/`, which
    you can delete any time.
 2. **Get the branch.** In Terminal:
    ```sh
@@ -94,7 +94,7 @@ invites it, then repeat.
 
 ## Part 3: let Xcode set up signing and capabilities (15 min)
 
-The project already names the team and lists every capability nett needs (in the entitlements
+The project already names the team and lists every capability Nett needs (in the entitlements
 files under `apps/ios/Config/`). With "Automatically manage signing" on, Xcode registers the App IDs,
 the App Group and the capabilities in your developer account the first time it builds for a
 device.
@@ -126,7 +126,7 @@ Profiles**:
 ## Part 4: server steps (20 min)
 
 These need the PRs from the night merged first (the app API and the AASA file; see the PR
-descriptions). Do them with the main nett thread or in Terminal.
+descriptions). Do them with the main Nett thread or in Terminal.
 
 1. **Allow the app's sign-in link.** Supabase dashboard → **Authentication** → **URL
    Configuration** → **Redirect URLs** → **Add URL** → `nett://auth/callback` → **Save**.
@@ -150,7 +150,7 @@ descriptions). Do them with the main nett thread or in Terminal.
    it has. Until then passkeys in the app may say "not associated"; Part 5 step 6 has the developer
    shortcut that skips the wait.
 
-## Part 5: run nett on your iPhone (20 min)
+## Part 5: run Nett on your iPhone (20 min)
 
 No Simulator is needed for this.
 
@@ -161,11 +161,11 @@ No Simulator is needed for this.
    passcode. In Xcode the status may say "Preparing iPhone…" for a few minutes the first time.
 3. **Pick the iPhone.** Toolbar: click the destination (right half of "Nett ▸ …") → under **iOS
    Device**, choose your iPhone.
-4. **Press ▶ (Run)** (⌘R). Xcode builds (1–3 minutes the first time), installs and opens nett on the
+4. **Press ▶ (Run)** (⌘R). Xcode builds (1–3 minutes the first time), installs and opens Nett on the
    phone. The first time, Xcode registers the phone and creates the signing profile on its own.
    - If the iPhone says **"Untrusted Developer"**: iPhone **Settings → General → VPN & Device
      Management** → the Arno & Co. developer app → **Trust**. Press ▶ again.
-5. **Success:** nett opens on the sign-in screen. Tap **Sign in with a passkey**: the iPhone offers
+5. **Success:** Nett opens on the sign-in screen. Tap **Sign in with a passkey**: the iPhone offers
    the passkey you made on the web (Face ID). You land on Home (or on Setup the first time, which
    mirrors the web's onboarding). The tab bar is Home · Timeline · + · Questions · More.
 6. **If the passkey sheet says the app is not associated with the domain** (the AASA file is not on
@@ -173,21 +173,21 @@ No Simulator is needed for this.
    `apps/ios/Config/Nett.entitlements` add `?mode=developer` to both domains (e.g.
    `webcredentials:nett-ledger.vercel.app?mode=developer`), Run again. Remove it before TestFlight.
 7. **Email link instead:** type your email → **Email me a sign-in link** → open the email on the
-   iPhone → tap the link → Safari opens briefly and asks **"Open in nett?"** → **Open**. (Part 4
+   iPhone → tap the link → Safari opens briefly and asks **"Open in Nett?"** → **Open**. (Part 4
    step 1 must be done.)
 
 To stop the app: **■** in Xcode. To see what it logs: the debug area at the bottom (⇧⌘Y).
 
 ## Part 6: turn on text capture (10 min)
 
-nett for iPhone saves bank texts with its own **Save to nett** action (no token to paste). In nett:
+Nett for iPhone saves bank texts with its own **Save to Nett** action (no token to paste). In Nett:
 **More → Settings → Text capture**.
 
 1. **This iPhone** is already connected: one device named after the model (e.g. "iPhone 14 Pro").
 2. Tap **Test it**. Success: "Connected · just now". Nothing is stored; the server only notes that
    this iPhone was heard from.
-3. **If you used the web's nett Shortcut before**, turn its automation off first:
-   Shortcuts → Library → the old **nett** shortcut → Edit → › on the first line → Automation off.
+3. **If you used the web's Nett Shortcut before**, turn its automation off first:
+   Shortcuts → Library → the old **Nett** shortcut → Edit → › on the first line → Automation off.
    Otherwise every bank text is sent twice.
 4. **Sign the prebuilt automation once, on this Mac** (it is built but unsigned; signing needs your
    Mac, not the developer account):
@@ -201,18 +201,18 @@ nett for iPhone saves bank texts with its own **Save to nett** action (no token 
    `https://nett-ledger.vercel.app/shortcuts/nett-app-automation.shortcut`, which is where the app's
    **Add the automation** button points: commit it through a small web PR (the main thread's), with
    the same download headers as the other `.shortcut` files.
-5. **Add it on the iPhone:** in nett, Text capture → **Add the automation** → Shortcuts opens →
+5. **Add it on the iPhone:** in Nett, Text capture → **Add the automation** → Shortcuts opens →
    **Add Shortcut**. Then turn it on (iOS 27: an automation is a shortcut whose first line is its
    trigger): Shortcuts → **Library** → the new automation → **Edit** → tap **›** on the first line
    ("When I receive a message where Message contains ' '") → **Automation** on → **Confirm Before
    Run** off → **Allow Running When Locked** on → back. The guide in the app shows each screen.
 6. **Check it:** in Shortcuts, run it once by hand with any text and choose **Always Allow** if iOS
-   asks to let it use nett, so the first real alert does not wait on that question.
+   asks to let it use Nett, so the first real alert does not wait on that question.
 
 What can only be checked on the phone: that the trigger passes the message text and sender to Save
-to nett as expected (the file is built the way exported shortcuts look; Apple does not document the
+to Nett as expected (the file is built the way exported shortcuts look; Apple does not document the
 format). If the imported automation looks wrong, build it by hand in Shortcuts: New Shortcut → add
-the trigger **When I receive a message**, Message contains a space → action **Save to nett** with
+the trigger **When I receive a message**, Message contains a space → action **Save to Nett** with
 Message = Shortcut Input's Content, Sender = Shortcut Input's Sender.
 
 ## Part 7: upload to TestFlight (45 min)
@@ -225,7 +225,7 @@ Message = Shortcut Input's Content, Sender = Shortcut Input's Sender.
    → Archive**. It builds a release version (3–5 minutes) and opens the **Organizer** window.
 3. **Upload.** In the Organizer, the new archive is selected → **Distribute App** → **App Store
    Connect** → **Distribute** (Xcode uploads with automatic signing). Success: "Upload Successful".
-4. **Wait for processing** (10–30 minutes): App Store Connect → nett → **TestFlight**. The build
+4. **Wait for processing** (10–30 minutes): App Store Connect → Nett → **TestFlight**. The build
    appears with "Processing", then a yellow "Missing Compliance" only if the export question was not
    answered (the project already declares it uses no special encryption, so it should not).
 5. **Testers.** TestFlight → **Internal Testing** → **+** → a group "Team" → add yourself → the build.

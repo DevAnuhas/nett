@@ -1,11 +1,11 @@
-# nett for iPhone: architecture (the iOS contract)
+# Nett for iPhone: architecture (the iOS contract)
 
 This file pins every contract the iPhone app, its extensions and its server API build against. It
 extends `docs/ARCHITECTURE.md` (read that first: money, ledger, questions, ingest, D-numbers). Code
 that disagrees with this file is a bug in one or the other: fix the code, or change this file and
 the code in the same commit, with a line in §16 (iOS decisions).
 
-The web app stays the desktop experience. On the iPhone, nett is a native SwiftUI app that feels
+The web app stays the desktop experience. On the iPhone, Nett is a native SwiftUI app that feels
 first-party: system components, SF Pro and SF Symbols, Liquid Glass from the system, no custom
 design system.
 
@@ -129,7 +129,7 @@ email's link is Supabase's own `…/auth/v1/verify?token=…&redirect_to=…`. A
 Safari does not reliably open a universal link, so the app has two modes (`NettEmailLinkMode`):
 
 - **`pkce` (default, works today).** `redirect_to = nett://auth/callback`. The link verifies in
-  Safari, which hands `nett://auth/callback?code=…` to the app ("Open in nett?"); the app exchanges
+  Safari, which hands `nett://auth/callback?code=…` to the app ("Open in Nett?"); the app exchanges
   the code with its PKCE verifier (kept in memory + Keychain for 15 minutes). A code arriving without
   a matching verifier is refused with "Open the link on the iPhone that asked for it". Requires
   `nett://auth/callback` in the hosted project's Redirect URLs (owner step, SETUP.md).
@@ -332,13 +332,13 @@ tests read them from the repo at test time (path relative to `#filePath`), so th
   so on launch: an item for the same user whose `deviceId` is still listed and not revoked is reused;
   one for another user, or revoked, is deleted and replaced. Never two devices per install. Settings
   shows it (name, last heard, texts saved) with "Stop saving texts" (revoke, confirmation dialog).
-- **Save to nett** (`SaveToNettIntent`, App Intent in the app target, `openAppWhenRun = false`):
+- **Save to Nett** (`SaveToNettIntent`, App Intent in the app target, `openAppWhenRun = false`):
   parameters `message: String` (required, "Message"), `sender: String?` ("Sender"). It runs
   `SMSFilter.decide(text)`; anything but `.send` returns without a request (result dialog "Not a bank
   alert, nothing sent" / "One-time code, nothing sent", no notification). `.send` -> `POST ingest`
   `{ text, sender, received_at }` with the device token; `received_at` = now in ISO 8601 with offset.
   Responses: 202 accepted / 200 duplicate / 202 dropped / 202 test -> success; 401 -> "This iPhone is
-  no longer connected. Open nett to reconnect."; 429 -> "Too many texts at once, try later". The
+  no longer connected. Open Nett to reconnect."; 429 -> "Too many texts at once, try later". The
   intent never shows ledger data (the device token is write-only). It keeps the default
   authentication policy because the automation must run in the background, so Siri can run it on a
   locked iPhone too: anyone holding the phone could send a text-shaped string. That is accepted:
@@ -347,12 +347,12 @@ tests read them from the repo at test time (path relative to `#filePath`), so th
   `SHORTCUT_TEST_ALERT` (packages/core/src/parsers/shortcut.ts); the server answers `202 test`, marks the
   device heard and stores nothing. The screen then shows "Connected" with the time.
 - **AppShortcutsProvider:** phrases "Save to \(.applicationName)", "Send text to \(.applicationName)";
-  short title "Save to nett", SF Symbol `message.badge.filled.fill`.
+  short title "Save to Nett", SF Symbol `message.badge.filled.fill`.
 - **The iOS 27 automation.** An automation is a shortcut whose first step is a trigger. The app ships
   `apps/ios/Shortcut/nett-automation.shortcut.plist` (unsigned source; the owner signs it): trigger
-  "When I receive a message where Message contains ' '" then "Save to nett" with Message = the
+  "When I receive a message where Message contains ' '" then "Save to Nett" with Message = the
   trigger's Message content and Sender = its Sender. The in-app guide walks: Shortcuts -> Library ->
-  nett -> Edit -> the ">" on the first line -> Automation on, Confirm Before Run off, with SwiftUI-drawn
+  Nett -> Edit -> the ">" on the first line -> Automation on, Confirm Before Run off, with SwiftUI-drawn
   illustrations of each screen.
 
 ### 5.1 On-device filter
@@ -390,7 +390,7 @@ struct WidgetSnapshot: Codable, Sendable, Equatable {
   var provisional: Bool
   var openQuestions: Int      // groups + singles
   var cashLastCountedOn: String?
-  var hasBasis: Bool = true   // false: no cycle and no known balance ("Add an account in nett"); absent in older files = true
+  var hasBasis: Bool = true   // false: no cycle and no known balance ("Add an account in Nett"); absent in older files = true
 }
 ```
 
@@ -404,12 +404,12 @@ cash-count sheet (`openAppWhenRun = true`, sets the pending route). Widgets neve
 
 Accepts `public.comma-separated-values-text`, `org.openxmlformats.spreadsheetml.sheet`,
 `com.microsoft.excel.xls`, `public.plain-text` files (max 1). Reads the session from the shared
-Keychain (refreshing through `SessionManager`); signed out -> "Open nett and sign in first". Shows the
+Keychain (refreshing through `SessionManager`); signed out -> "Open Nett and sign in first". Shows the
 file name and an "Import statement" button (the outcome, per the trust rules), then the result
 screen shared with the app (`ImportResultView`): "Reconciled to the cent" (green check, verified to
 <date>, counts) or "Held: <difference> doesn't add up" with the held reason's message, the numbers,
-and "Open in nett". The app also imports through `.fileImporter` (Add -> Import statement) and
-`onOpenURL` for files opened in nett from Files or Mail (`CFBundleDocumentTypes` for the same types,
+and "Open in Nett". The app also imports through `.fileImporter` (Add -> Import statement) and
+`onOpenURL` for files opened in Nett from Files or Mail (`CFBundleDocumentTypes` for the same types,
 `LSSupportsOpeningDocumentsInPlace = NO`).
 
 ## 8. Push notifications (prepared, off)
@@ -541,7 +541,7 @@ signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (p
   ("Verified to 28 Nov", "Counted 3 days ago", amber after 7 days, D-040); balance unknown shows
   movement with "SMS movement since …". **Questions** card stack (top group first, "File 12 as
   Groceries" buttons). **This cycle** (spent, remaining, top categories with caps). `.refreshable`.
-- **Questions:** "Teach nett: 3 of 9 merchants" header with `ProgressView(value:)`; groups as cards
+- **Questions:** "Teach Nett: 3 of 9 merchants" header with `ProgressView(value:)`; groups as cards
   ("SAMPLE CAFE · 12 times · Rs 14,200 · Sep–Nov", options as buttons naming the outcome, best guess
   first, prominent); singles in a "One at a time" section. Swipe: leading = best guess, trailing =
   "Something else" (sheet with category/person/transfer pickers). Context menu: every option, "View
