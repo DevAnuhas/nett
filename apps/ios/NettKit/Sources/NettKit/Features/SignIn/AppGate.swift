@@ -267,6 +267,27 @@ public final class AppGateModel {
     _ = try? await writeOnboarding(ProfilePatch(onboarding: OnboardingPatch(dismissed: false)))
   }
 
+  // MARK: Start over
+
+  /// Start over finished on the server: the ledger is wiped, setup is reset and the first day is
+  /// set. What this iPhone kept of the old setup goes, the profile is read again, and setup starts
+  /// again, as the web goes to /onboarding after it. The session, this iPhone's device token (the
+  /// server keeps devices), the lock and push stay as they are. Offline, the tabs show; Settings
+  /// offers setup once the profile loads.
+  public func workspaceWasReset() async {
+    guard let id = userId, phase == .ready || phase == .onboarding else { return }
+    preferences.remove(PreferenceKeys.onboarding(userId: id))
+    onboarding = nil
+    await loadProfile()
+    guard userId == id else { return }
+    guard let profile, !profile.isDemo else {
+      phase = .ready
+      return
+    }
+    onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
+    phase = .onboarding
+  }
+
   // MARK: Passkey offer
 
   private func evaluatePasskeyOffer() {

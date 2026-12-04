@@ -23,6 +23,8 @@ final class ProfileSource: Sendable {
   }
 
   func set(_ profile: ProfileView) { state.withLock { $0.profile = profile; $0.error = nil } }
+  /// The next profile reads fail with `error` (nil: they succeed again).
+  func failReads(with error: APIError?) { state.withLock { $0.error = error } }
   var calls: Int { state.withLock { $0.calls } }
   var patches: [OnboardingPatch] { state.withLock { $0.patches } }
   /// Every `trackFrom` written, in order.
@@ -298,6 +300,67 @@ struct AppGateTests {
     #expect(again.source.patches == [OnboardingPatch(accountsDone: true)])
     #expect(again.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState())
     #expect(again.gate.profile?.trackFrom == day)
+  }
+
+  // MARK: Start over
+
+  /// Setup finished and left, on the server and on this iPhone.
+  static var finishedSetup: OnboardingState {
+    let all = SetupSteps(accountsDone: true, shortcutDone: true, firstImportDone: true, agentDone: true)
+    return OnboardingState(
+      accountsDone: true, shortcutDone: true, firstImportDone: true, agentDone: true, dismissed: true, continued: all)
+  }
+
+  @Test("after Start over setup starts again at its first step; this iPhone forgets the old setup")
+  func startedOver() async throws {
+    let key = PreferenceKeys.onboarding(userId: Shell.userId)
+    let h = harness(profile: Shell.profile(onboarding: Self.finishedSetup))
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.phase == .ready)
+    h.preferences.set(OnboardingLocalState(continued: [.agent], dismissed: true), for: key)
+    // The server reset the workspace: setup flags gone, the first day set.
+    h.source.set(Shell.profile(trackFrom: "2026-12-01"))
+    await h.gate.workspaceWasReset()
+    #expect(h.gate.phase == .onboarding)
+    #expect(h.gate.onboarding?.step == .accounts)
+    #expect(h.gate.profile?.trackFrom == "2026-12-01")
+    #expect(h.preferences.value(key) == nil)
+    #expect(h.source.patches.isEmpty, "nothing of the old setup is sent back")
+  }
+
+  @Test("after Start over this iPhone keeps its device and its token: texts keep flowing")
+  func startedOverKeepsDevice() async throws {
+    let h = harness(profile: Shell.profile(onboarding: Self.finishedSetup))
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.waitForDeviceSetup()
+    let device = try #require(try h.deviceStore.load())
+    h.source.set(Shell.profile(trackFrom: "2026-12-01"))
+    await h.gate.workspaceWasReset()
+    await h.gate.waitForDeviceSetup()
+    #expect(try h.deviceStore.load() == device)
+    let calls = await h.api.calls
+    #expect(calls.filter { $0 == "createDevice" }.count == 1 && !calls.contains("revokeDevice"))
+  }
+
+  @Test("after Start over offline the tabs show; setup waits for the profile")
+  func startedOverOffline() async {
+    let h = harness(profile: Shell.profile(onboarding: Self.finishedSetup))
+    await h.gate.apply(await h.sessions.state)
+    h.source.failReads(with: .offline)
+    await h.gate.workspaceWasReset()
+    #expect(h.gate.phase == .ready && h.gate.onboarding == nil)
+    #expect(h.gate.profileError == APIError.offline.userMessage)
+  }
+
+  @Test("Start over's aftermath does nothing while signed out")
+  func startedOverSignedOut() async {
+    let h = harness(signedIn: false)
+    await h.gate.apply(await h.sessions.state)
+    let key = PreferenceKeys.onboarding(userId: Shell.userId)
+    h.preferences.set(OnboardingLocalState(dismissed: true), for: key)
+    await h.gate.workspaceWasReset()
+    #expect(h.gate.phase == .signedOut)
+    #expect(h.preferences.value(key) == OnboardingLocalState(dismissed: true))
   }
 
   @Test("offline profile: the tabs open anyway and say why later; no device is made")
