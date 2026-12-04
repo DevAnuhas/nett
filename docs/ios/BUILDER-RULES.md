@@ -74,9 +74,14 @@ from the owner; they are not suggestions.
   2. Anything that writes shows a preview or offers **Undo for at least 8 s** (`UndoSnackbar`).
   3. Anything irreversible needs a confirmation sheet stating the consequence, with
      `role: .destructive`.
-  4. **One primary button per screen** (`.borderedProminent`); everything else secondary.
-  5. Pressed, loading and done states on every button that does work (disable + `ProgressView`
-     while running, a success state or haptic after).
+  4. **One primary button per screen**, always `PrimaryButton` / `.nettPrimary` (NettKit's
+     `PrimaryButtonStyle`: accent fill, label, icon and spinner in `onAccent`); everything else
+     secondary. Never `.borderedProminent`, `.glassProminent` or a `.confirmationAction` toolbar
+     item: iOS draws their labels white, 1.5:1 on mint (a source-scan test fails on them).
+  5. Pressed, loading and done states on every button that does work, through `WorkingLabel` and
+     `.buttonWork(_:)` (disables while working; the spinner takes the icon's slot, or the title is
+     hidden in place, so the button never changes size). Never a hand-rolled `ProgressView` in a
+     button label. A success state or haptic after.
   6. Nothing fires on load or on one ambiguous tap.
   7. Links and row actions look tappable (chevron, accent tint, button styles), never plain muted
      text.

@@ -522,7 +522,7 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
 
 ### 10.2 Screens
 
-- **Sign in:** wordmark, one line of purpose, "Sign in with a passkey" (`.borderedProminent`), email
+- **Sign in:** wordmark, one line of purpose, "Sign in with a passkey" (`PrimaryButton`), email
   field with "Email me a sign-in link", "Link sent to <email>" state with "Open Mail" and resend
   countdown. Errors in words (rate limits per D-046 wording).
 - **Home:** large title greeting; hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
@@ -575,7 +575,7 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
   read through `Shared/Palette.swift`. **Dark ("Deep forest", owner's choice):** Page `#070C0A`,
   Card `#0E1512`, Raised `#141D19`, Border `#1E2923`, TextPrimary `#E8EFEA`, TextMuted `#A9B6AE`,
   Accent `#86E3A8`, OnAccent `#06130C` (text on mint). **Light: system** (grouped backgrounds,
-  label colours). The light-mode accent is still open (placeholder `#1F8A4C`). No colour literals in
+  label colours). Light-mode accent `#187A42` (owner, C2), white on it (5.4:1); `onAccent` resolves per appearance. No colour literals in
   views. The accent is the tint, never a tinted surface.
 - The owner's trust rules (his words, from the web): the label says the outcome; anything that writes
   shows a preview or offers Undo for at least 8 s; anything irreversible needs a confirmation sheet
@@ -589,8 +589,9 @@ profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>
   values on every custom row, `accessibilityAction`s mirroring swipe actions, Reduce Motion honoured.
 - Trust: every button names its outcome; reversible writes -> `UndoSnackbar`; irreversible ->
   `.confirmationDialog` / sheet stating the consequence with `role: .destructive`; nothing fires on
-  load; `.sensoryFeedback(.success, ...)` on success; loading = `ProgressView` or `.redacted(reason:
-  .placeholder)` over sample rows.
+  load; `.sensoryFeedback(.success, ...)` on success; a button's loading = `WorkingLabel` +
+  `.buttonWork(_:)` (same size in every state); a screen's loading = `ProgressView` or
+  `.redacted(reason: .placeholder)` over sample rows.
 
 ## 11. Web additions (additive, need main-thread approval)
 
