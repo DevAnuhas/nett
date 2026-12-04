@@ -66,9 +66,14 @@ public struct NettConfig: Sendable, Equatable {
     guard !hosts.isEmpty, hosts.allSatisfy(HostName.isValid) else { throw .invalid("NettSignInLinkHosts") }
     let path = try string("NettSignInLinkPath")
     guard SignInLink.isPath(path) else { throw .invalid("NettSignInLinkPath") }
-    guard let type = EmailLinkType(rawValue: try string("NettSignInLinkType")),
-      let link = SignInLink(hosts: hosts, path: path, type: type)
-    else { throw .invalid("NettSignInLinkType") }
+    guard let type = EmailLinkType(rawValue: try string("NettSignInLinkType")) else {
+      throw .invalid("NettSignInLinkType")
+    }
+    // `app`: the template's mark on a link asked for in the app (§3.2).
+    let via = try string("NettSignInLinkVia")
+    guard let link = SignInLink(hosts: hosts, path: path, type: type, via: via) else {
+      throw .invalid("NettSignInLinkVia")
+    }
     let group = (info["NettKeychainGroup"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
     let version = (info["CFBundleShortVersionString"] as? String) ?? "0"
     let build = (info["CFBundleVersion"] as? String) ?? "0"
@@ -102,7 +107,8 @@ public struct NettConfig: Sendable, Equatable {
     ingestURL: URL(string: "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest")!,
     webURL: URL(string: "https://nett-ledger.vercel.app")!,
     emailSignInMode: .code,
-    signInLink: SignInLink(hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email)!,
+    signInLink: SignInLink(
+      hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app")!,
     appGroup: AppGroup.identifier,
     keychainGroup: nil,
     urlScheme: "nett",

@@ -183,6 +183,7 @@ struct AppDomainTests {
     #expect(Set(hosts) == Set(applinks))
     #expect(identity["NETT_SIGN_IN_LINK_PATH"] == "/auth/confirm")
     #expect(identity["NETT_SIGN_IN_LINK_TYPE"] == "email")
+    #expect(identity["NETT_SIGN_IN_LINK_VIA"] == "app", "the template's mark on a link asked for in the app")
   }
 
   @Test("today's link sign-in stays the default until the Resend cutover (flip nothing yet)")
@@ -200,6 +201,7 @@ struct AppDomainTests {
     #expect(info["NettSignInLinkHosts"] as? String == "$(NETT_SIGN_IN_LINK_HOSTS)")
     #expect(info["NettSignInLinkPath"] as? String == "$(NETT_SIGN_IN_LINK_PATH)")
     #expect(info["NettSignInLinkType"] as? String == "$(NETT_SIGN_IN_LINK_TYPE)")
+    #expect(info["NettSignInLinkVia"] as? String == "$(NETT_SIGN_IN_LINK_VIA)")
     #expect(info["NettEmailLinkMode"] == nil)
   }
 
@@ -215,7 +217,9 @@ struct AppDomainTests {
     info["NettKeychainGroup"] = "FMS4W53T57.com.arnoandco.nett.shared"
     let config = try NettConfig(info: info)
     #expect(config.emailSignInMode == .pkce, "pkce until the Resend cutover")
-    #expect(config.signInLink == SignInLink(hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email))
+    #expect(
+      config.signInLink
+        == SignInLink(hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app"))
     #expect(config.webURL.absoluteString == "https://nett-ledger.vercel.app")
   }
 

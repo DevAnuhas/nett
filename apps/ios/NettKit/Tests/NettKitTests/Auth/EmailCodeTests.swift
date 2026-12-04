@@ -49,7 +49,7 @@ struct EmailCodeTests {
 struct SignInLinkTests {
   @Test("hosts are lower-cased; the path is kept as given")
   func valid() throws {
-    let link = try #require(SignInLink(hosts: ["NettLedger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email))
+    let link = try #require(SignInLink(hosts: ["NettLedger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app"))
     #expect(link.hosts == ["nettledger.com", "nett-ledger.vercel.app"])
     #expect(link.path == "/auth/confirm")
   }
@@ -61,19 +61,25 @@ struct SignInLinkTests {
       ".nettledger.com", "nettledger..com", "-nettledger.com", "nett_ledger.com", "nettledger.com.", "nétt.com",
     ])
   func badHost(host: String) {
-    #expect(SignInLink(hosts: [host], path: "/auth/confirm", type: .email) == nil)
-    #expect(SignInLink(hosts: ["nettledger.com", host], path: "/auth/confirm", type: .email) == nil)
+    #expect(SignInLink(hosts: [host], path: "/auth/confirm", type: .email, via: "app") == nil)
+    #expect(SignInLink(hosts: ["nettledger.com", host], path: "/auth/confirm", type: .email, via: "app") == nil)
+  }
+
+  @Test("via is kept as given and must be a plain lower-case word", arguments: ["", "APP", "a pp", "app=1", "app&x", "ápp", "a-b"])
+  func badVia(via: String) throws {
+    #expect(try #require(SignInLink(hosts: ["nettledger.com"], path: "/auth/confirm", type: .email, via: "app")).via == "app")
+    #expect(SignInLink(hosts: ["nettledger.com"], path: "/auth/confirm", type: .email, via: via) == nil)
   }
 
   @Test("at least one host")
   func noHosts() {
-    #expect(SignInLink(hosts: [], path: "/auth/confirm", type: .email) == nil)
+    #expect(SignInLink(hosts: [], path: "/auth/confirm", type: .email, via: "app") == nil)
   }
 
   @Test(
     "a path must be a plain absolute path",
     arguments: ["", "/", "auth/confirm", "/auth/confirm?x=1", "/auth/confirm#x", "/auth//confirm", "/auth/../confirm", "/auth/./confirm", "/auth/confirm/", "/auth/con firm", "/auth/%2E%2E"])
   func badPath(path: String) {
-    #expect(SignInLink(hosts: ["nettledger.com"], path: path, type: .email) == nil)
+    #expect(SignInLink(hosts: ["nettledger.com"], path: path, type: .email, via: "app") == nil)
   }
 }

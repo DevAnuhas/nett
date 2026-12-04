@@ -334,7 +334,7 @@ struct AppGateTests {
   // MARK: Sign-in links (any app can open one)
 
   static let codeLink = URL(string: "nett://auth/callback?code=abc-123")!
-  static let hashLink = URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email")!
+  static let hashLink = URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email&via=app")!
 
   @Test("signed in, a sign-in link of either shape is dropped: no request, the session unchanged")
   func linkWhileSignedIn() async {
@@ -426,8 +426,8 @@ struct AppGateTests {
   }
 
   @Test("code mode: this iPhone's own link signs in, on either host, and offers a passkey", arguments: [
-    "https://nettledger.com/auth/confirm?token_hash=h1&type=email",
-    "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email",
+    "https://nettledger.com/auth/confirm?token_hash=h1&type=email&via=app",
+    "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email&via=app",
   ])
   func tokenHashOwnLink(link: String) async throws {
     let h = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], mode: .code)
@@ -464,7 +464,7 @@ struct AppGateTests {
     await h.gate.apply(await h.sessions.state)
     h.gate.signIn.email = "person@example.com"
     await h.gate.signIn.sendEmail()
-    let recovery = try #require(URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=recovery"))
+    let recovery = try #require(URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=recovery&via=app"))
     #expect(await h.gate.handle(url: recovery), "never routed as a deep link")
     #expect(h.gate.signIn.linkError == AuthError.linkNotForSignIn.message(in: .code))
     #expect(h.transport.requests.count == 1)

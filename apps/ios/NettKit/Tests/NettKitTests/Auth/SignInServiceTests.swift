@@ -188,8 +188,8 @@ struct SignInServiceTests {
 
   // MARK: The email's link (`code` mode): every guard from the security review
 
-  static let link = URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email")!
-  static let oldHostLink = URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email")!
+  static let link = URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email&via=app")!
+  static let oldHostLink = URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email&via=app")!
 
   static func mine(_ clock: TestClock) -> AuthSession {
     AuthSession(
@@ -232,7 +232,7 @@ struct SignInServiceTests {
     #expect(logout.url?.path().hasSuffix("/logout") == true)
     #expect(logout.value(forHTTPHeaderField: "Authorization") == "Bearer attacker-access")
     // The person's own link still works.
-    try await h.service.handle(URL(string: "https://nettledger.com/auth/confirm?token_hash=h2&type=email")!)
+    try await h.service.handle(URL(string: "https://nettledger.com/auth/confirm?token_hash=h2&type=email&via=app")!)
     #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
   }
 
@@ -277,9 +277,29 @@ struct SignInServiceTests {
     for mode in EmailSignInMode.allCases {
       let h = harness([.json(200, "{}"), Self.session], mode: mode)
       _ = try await h.service.sendEmail(to: "person@example.com")
-      let url = try #require(URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=\(type)"))
+      let url = try #require(URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=\(type)&via=app"))
       #expect(h.service.isSignInLink(url), "said in words, not routed elsewhere")
       await #expect(throws: AuthError.linkNotForSignIn) { try await h.service.handle(url) }
+      #expect(h.transport.requests.count == 1)
+      #expect(await h.sessions.state == .signedOut)
+      _ = try await h.pending.current()
+    }
+  }
+
+  @Test(
+    "guard: a sign-in link without via=app (asked for on the web) is refused with no request and no session",
+    arguments: [
+      "https://nettledger.com/auth/confirm?token_hash=h1&type=email",
+      "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email",
+      "https://nettledger.com/auth/confirm?token_hash=h1&type=email&via=web",
+    ])
+  func webLinks(link: String) async throws {
+    for mode in EmailSignInMode.allCases {
+      let h = harness([.json(200, "{}"), Self.session], mode: mode)
+      _ = try await h.service.sendEmail(to: "person@example.com")
+      let url = try #require(URL(string: link))
+      #expect(h.service.isSignInLink(url), "said in words, not routed elsewhere")
+      await #expect(throws: AuthError.linkForWeb) { try await h.service.handle(url) }
       #expect(h.transport.requests.count == 1)
       #expect(await h.sessions.state == .signedOut)
       _ = try await h.pending.current()

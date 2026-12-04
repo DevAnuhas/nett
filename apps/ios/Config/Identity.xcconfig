@@ -40,13 +40,17 @@ NETT_VERCEL_HOST = nett-ledger.vercel.app
 NETT_WEB_HOST = $(NETT_VERCEL_HOST)
 
 // The email's sign-in link, opened as a universal link (docs/ios/ARCHITECTURE.md §3.2):
-// https://<one of these hosts><path>?token_hash=...&type=<type>. Hosts are space-separated, and
-// every one must also be an applinks domain in Config/Nett.entitlements. Emails sent before the
-// cutover link to the Vercel host, so it stays listed. Only <type> signs in: links for recovery,
-// invite or email change are refused, with no session.
+// https://<one of these hosts><path>?token_hash=...&type=<type>&via=<via>. Hosts are
+// space-separated, and every one must also be an applinks domain in Config/Nett.entitlements.
+// Emails sent before the cutover link to the Vercel host, so it stays listed. Only <type> signs
+// in: links for recovery, invite or email change are refused, with no session. Only a link with
+// via=<via> is the app's: the branded template adds it when the email was asked for with
+// redirect_to=nett://auth/callback (the web's apple-app-site-association claims only those);
+// without it the link was asked for on the web and is refused, with no session.
 NETT_SIGN_IN_LINK_HOSTS = $(NETT_DOMAIN_HOST) $(NETT_VERCEL_HOST)
 NETT_SIGN_IN_LINK_PATH = /auth/confirm
 NETT_SIGN_IN_LINK_TYPE = email
+NETT_SIGN_IN_LINK_VIA = app
 
 // Supabase project host (auth, the app API, ingest).
 NETT_SUPABASE_HOST = qvyiwmqswyertmqhqugc.supabase.co

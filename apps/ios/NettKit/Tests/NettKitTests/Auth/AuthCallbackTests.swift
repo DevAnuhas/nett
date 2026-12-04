@@ -17,8 +17,8 @@ struct AuthCallbackTests {
   @Test("scheme and host compare without case, as URLs do")
   func caseInsensitive() {
     #expect(parse("NETT://Auth/callback?code=abc") == .code("abc"))
-    #expect(parse("HTTPS://NettLedger.COM/auth/confirm?token_hash=abc&type=email") == .tokenHash("abc", type: .email))
-    #expect(parse("https://Nett-Ledger.Vercel.App/auth/confirm?token_hash=abc&type=email") == .tokenHash("abc", type: .email))
+    #expect(parse("HTTPS://NettLedger.COM/auth/confirm?token_hash=abc&type=email&via=app") == .tokenHash("abc", type: .email))
+    #expect(parse("https://Nett-Ledger.Vercel.App/auth/confirm?token_hash=abc&type=email&via=app") == .tokenHash("abc", type: .email))
   }
 
   @Test(
@@ -26,25 +26,57 @@ struct AuthCallbackTests {
     arguments: ["nettledger.com", "nett-ledger.vercel.app"])
   func tokenHash(host: String) {
     #expect(
-      parse("https://\(host)/auth/confirm?token_hash=9f8e7d6c5b4a&type=email")
+      parse("https://\(host)/auth/confirm?token_hash=9f8e7d6c5b4a&type=email&via=app")
         == .tokenHash("9f8e7d6c5b4a", type: .email))
+    #expect(
+      parse("https://\(host)/auth/confirm?via=app&type=email&token_hash=9f8e7d6c5b4a")
+        == .tokenHash("9f8e7d6c5b4a", type: .email), "in any order")
+  }
+
+  @Test("the token hash GoTrue makes for a PKCE request (recorded shape: pkce_ + 56 hex) passes through untouched")
+  func recordedTokenHash() {
+    let hash = "pkce_" + String(repeating: "0a1b2c3d", count: 7)
+    #expect(parse("https://nettledger.com/auth/confirm?token_hash=\(hash)&type=email&via=app") == .tokenHash(hash, type: .email))
+  }
+
+  @Test(
+    "the sign-in link without via=app was asked for on the web: recognised and refused, never a token hash",
+    arguments: [
+      "https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=email",
+      "https://nett-ledger.vercel.app/auth/confirm?token_hash=9f8e7d&type=email",
+      "https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=email&via=web",
+      "https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=email&via=apps",
+      "https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=email&next=via%3Dapp",
+    ])
+  func withoutVia(url: String) {
+    #expect(parse(url) == .webSignIn)
+  }
+
+  @Test(
+    "a repeated or malformed via is not a link at all, like any other repeated or malformed parameter",
+    arguments: ["via=app&via=app", "via=app&via=web", "via=", "via", "via=APP", "via=a%20pp", "via=app%26x"])
+  func badVia(query: String) {
+    #expect(parse("https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=email&\(query)") == nil)
   }
 
   @Test(
     "the same link for another kind of email is recognised and refused, never a token hash",
     arguments: ["recovery", "invite", "email_change", "magiclink", "signup", "reauthentication", "something_new"])
   func otherTypes(type: String) {
-    #expect(parse("https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=\(type)") == .notSignIn)
-    #expect(parse("https://nett-ledger.vercel.app/auth/confirm?token_hash=9f8e7d&type=\(type)") == .notSignIn)
+    #expect(parse("https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=\(type)&via=app") == .notSignIn)
+    #expect(parse("https://nett-ledger.vercel.app/auth/confirm?token_hash=9f8e7d&type=\(type)&via=app") == .notSignIn)
+    #expect(parse("https://nettledger.com/auth/confirm?token_hash=9f8e7d&type=\(type)") == .notSignIn, "with or without via")
   }
 
-  @Test("only the configured type signs in: a build configured for magiclink refuses email")
-  func configuredType() throws {
-    let link = try #require(SignInLink(hosts: ["nettledger.com"], path: "/auth/confirm", type: .magiclink))
-    let magic = try #require(URL(string: "https://nettledger.com/auth/confirm?token_hash=abc&type=magiclink"))
-    let email = try #require(URL(string: "https://nettledger.com/auth/confirm?token_hash=abc&type=email"))
-    #expect(AuthCallback(url: magic, signInLink: link) == .tokenHash("abc", type: .magiclink))
-    #expect(AuthCallback(url: email, signInLink: link) == .notSignIn)
+  @Test("only the configured type and via sign in: a build configured for magiclink via ios refuses the rest")
+  func configuredTypeAndVia() throws {
+    let link = try #require(SignInLink(hosts: ["nettledger.com"], path: "/auth/confirm", type: .magiclink, via: "ios"))
+    func parse(_ string: String) throws -> AuthCallback? {
+      AuthCallback(url: try #require(URL(string: "https://nettledger.com/auth/confirm?token_hash=abc&\(string)")), signInLink: link)
+    }
+    #expect(try parse("type=magiclink&via=ios") == .tokenHash("abc", type: .magiclink))
+    #expect(try parse("type=email&via=ios") == .notSignIn)
+    #expect(try parse("type=magiclink&via=app") == .webSignIn)
   }
 
   @Test("GoTrue's error redirects, in the fragment or the query, are failures")
@@ -86,26 +118,26 @@ struct AuthCallbackTests {
       "nett://auth/open/questions?code=abc",
       "nett://open/questions?q=1",
       "nett:auth/callback?code=abc",
-      "http://nettledger.com/auth/confirm?token_hash=abc&type=email",
-      "http://nett-ledger.vercel.app/auth/confirm?token_hash=abc&type=email",
-      "https://nettledger.com.evil.test/auth/confirm?token_hash=abc&type=email",
-      "https://www.nettledger.com/auth/confirm?token_hash=abc&type=email",
-      "https://evil.test/auth/confirm?token_hash=abc&type=email",
-      "https://evil.test/?next=https://nettledger.com/auth/confirm?token_hash=abc&type=email",
-      "https://nettledger.com/auth/confirm/x?token_hash=abc&type=email",
-      "https://nettledger.com/auth/confirm/?token_hash=abc&type=email",
-      "https://nettledger.com/auth/Confirm?token_hash=abc&type=email",
-      "https://nettledger.com/auth/app/confirm?token_hash=abc&type=email",
-      "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=abc&type=magiclink",
+      "http://nettledger.com/auth/confirm?token_hash=abc&type=email&via=app",
+      "http://nett-ledger.vercel.app/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://nettledger.com.evil.test/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://www.nettledger.com/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://evil.test/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://evil.test/?next=https://nettledger.com/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://nettledger.com/auth/confirm/x?token_hash=abc&type=email&via=app",
+      "https://nettledger.com/auth/confirm/?token_hash=abc&type=email&via=app",
+      "https://nettledger.com/auth/Confirm?token_hash=abc&type=email&via=app",
+      "https://nettledger.com/auth/app/confirm?token_hash=abc&type=email&via=app",
+      "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=abc&type=magiclink&via=app",
       "https://nettledger.com/auth/callback?code=abc",
       "nett://auth/callback?token_hash=abc&type=email",
       "https://nettledger.com/auth/confirm?code=abc",
       // User info and ports.
       "nett://user@auth/callback?code=abc",
-      "https://nettledger.com@evil.test/auth/confirm?token_hash=abc&type=email",
-      "https://user:pass@nettledger.com/auth/confirm?token_hash=abc&type=email",
-      "https://nettledger.com:8443/auth/confirm?token_hash=abc&type=email",
-      "https://nettledger.com:443/auth/confirm?token_hash=abc&type=email",
+      "https://nettledger.com@evil.test/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://user:pass@nettledger.com/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://nettledger.com:8443/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://nettledger.com:443/auth/confirm?token_hash=abc&type=email&via=app",
       "nett://auth:1/callback?code=abc",
       // Missing, empty, repeated or odd values.
       "nett://auth/callback",
@@ -150,15 +182,15 @@ struct AuthCallbackTests {
   @Test("custom endpoints from the config are honoured, and nothing else: no host is built in")
   func customEndpoints() throws {
     let app = try #require(URL(string: "nett-dev://auth/callback"))
-    let link = try #require(SignInLink(hosts: ["staging.example.test"], path: "/sign-in/confirm", type: .email))
+    let link = try #require(SignInLink(hosts: ["staging.example.test"], path: "/sign-in/confirm", type: .email, via: "app"))
     let code = try #require(URL(string: "nett-dev://auth/callback?code=abc"))
     #expect(AuthCallback(url: code, appCallback: app, signInLink: link) == .code("abc"))
-    let staging = try #require(URL(string: "https://staging.example.test/sign-in/confirm?token_hash=abc&type=email"))
+    let staging = try #require(URL(string: "https://staging.example.test/sign-in/confirm?token_hash=abc&type=email&via=app"))
     #expect(AuthCallback(url: staging, appCallback: app, signInLink: link) == .tokenHash("abc", type: .email))
     for production in [
-      "nett://auth/callback?code=abc", "https://nettledger.com/auth/confirm?token_hash=abc&type=email",
-      "https://nett-ledger.vercel.app/auth/confirm?token_hash=abc&type=email",
-      "https://staging.example.test/auth/confirm?token_hash=abc&type=email",
+      "nett://auth/callback?code=abc", "https://nettledger.com/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://nett-ledger.vercel.app/auth/confirm?token_hash=abc&type=email&via=app",
+      "https://staging.example.test/auth/confirm?token_hash=abc&type=email&via=app",
     ] {
       let url = try #require(URL(string: production))
       #expect(AuthCallback(url: url, appCallback: app, signInLink: link) == nil, "\(production)")

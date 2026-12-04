@@ -83,6 +83,7 @@ public actor SignInService {
     switch callback {
     case .failure(let failure): throw failure.error
     case .notSignIn: throw .linkNotForSignIn
+    case .webSignIn: throw .linkForWeb
     case .code(let code): key = "code:\(code)"
     case .tokenHash(let hash, _): key = "hash:\(hash)"
     }

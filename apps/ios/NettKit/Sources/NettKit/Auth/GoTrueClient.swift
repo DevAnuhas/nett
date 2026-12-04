@@ -46,24 +46,32 @@ public enum EmailLinkType: String, Sendable, Equatable, CaseIterable {
   case signup
 }
 
-/// The email's sign-in link: `https://<host><path>?token_hash=…&type=<type>`, accepted on every
-/// host in `hosts` (nettledger.com and nett-ledger.vercel.app through the move), and only for
-/// `type`. From Info.plist (`NettSignInLinkHosts`, `NettSignInLinkPath`, `NettSignInLinkType`),
-/// which `Config/Identity.xcconfig` fills; nothing about it is fixed in code.
+/// The email's sign-in link: `https://<host><path>?token_hash=…&type=<type>&via=<via>`, accepted
+/// on every host in `hosts` (nettledger.com and nett-ledger.vercel.app through the move), only for
+/// `type`, and only with `via`: the branded template adds `via=app` only when the email was asked
+/// for with `redirect_to=nett://auth/callback`, so a link without it was asked for on the web. From
+/// Info.plist (`NettSignInLinkHosts`, `NettSignInLinkPath`, `NettSignInLinkType`,
+/// `NettSignInLinkVia`), which `Config/Identity.xcconfig` fills; nothing about it is fixed in code.
 public struct SignInLink: Sendable, Equatable {
   /// Lower-cased host names, no scheme, port or path.
   public let hosts: [String]
   /// Starts with `/`; compared exactly.
   public let path: String
   public let type: EmailLinkType
+  /// The `via` value that marks a link as asked for in the app (`app`).
+  public let via: String
 
-  /// Nil unless every host is a plain host name and the path a plain absolute path.
-  public init?(hosts: [String], path: String, type: EmailLinkType) {
+  /// Nil unless every host is a plain host name, the path a plain absolute path and `via` a plain
+  /// lower-case word.
+  public init?(hosts: [String], path: String, type: EmailLinkType, via: String) {
     let names = hosts.map { $0.lowercased() }
-    guard !names.isEmpty, names.allSatisfy(HostName.isValid), Self.isPath(path) else { return nil }
+    guard !names.isEmpty, names.allSatisfy(HostName.isValid), Self.isPath(path),
+      AuthCallback.isWord(via)
+    else { return nil }
     self.hosts = names
     self.path = path
     self.type = type
+    self.via = via
   }
 
   /// `/` then segments of URL-safe characters; no query, fragment, `.` or `..` segment.

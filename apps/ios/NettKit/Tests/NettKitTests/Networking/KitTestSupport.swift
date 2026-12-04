@@ -109,7 +109,7 @@ enum GoTrueSamples {
 
 /// The sign-in link as `Config/Identity.xcconfig` ships it (both hosts through the move).
 let testSignInLink = SignInLink(
-  hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email)!
+  hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app")!
 
 let testConfig = GoTrueConfig(
   supabaseURL: URL(string: "https://project.supabase.test")!, publishableKey: "sb_publishable_test",

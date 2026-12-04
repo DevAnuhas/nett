@@ -8,11 +8,15 @@ import Foundation
 public enum AuthCallback: Sendable, Equatable {
   /// `nett://auth/callback?code=…`: exchange with the pending PKCE verifier (`pkce` mode).
   case code(String)
-  /// `https://<a sign-in link host><path>?token_hash=…&type=<the configured type>` (`code` mode).
+  /// `https://<a sign-in link host><path>?token_hash=…&type=<the configured type>&via=app`
+  /// (`code` mode).
   case tokenHash(String, type: EmailLinkType)
   /// The same link for another kind of email (`type=recovery`, `invite`, `email_change`, …).
   /// Refused, never verified: it gives no session.
   case notSignIn
+  /// The sign-in link without `via=app`: the email was asked for on the web, so its link signs in
+  /// there. Refused, never verified: it gives no session.
+  case webSignIn
   /// GoTrue redirected with an error (`error`, `error_code`, `error_description`).
   case failure(AuthCallbackFailure)
 
@@ -20,11 +24,11 @@ public enum AuthCallback: Sendable, Equatable {
 
   /// Longer than any real callback; a guard against absurd inputs.
   static let maxURLLength = 4096
-  /// GoTrue's auth codes are UUIDs and token hashes hex; this leaves room without letting
-  /// anything but URL-safe tokens through.
+  /// GoTrue's auth codes are UUIDs and token hashes hex (`pkce_` + 56 hex digits for a PKCE
+  /// request); this leaves room without letting anything but URL-safe tokens through.
   static let maxTokenLength = 512
-  /// GoTrue's verification types are short snake-case words.
-  static let maxTypeLength = 32
+  /// GoTrue's verification types (and the `via` marker) are short snake-case words.
+  static let maxWordLength = 32
 
   public init?(url: URL, appCallback: URL = AuthCallback.appCallbackURL, signInLink: SignInLink) {
     guard url.absoluteString.count <= Self.maxURLLength,
@@ -35,7 +39,7 @@ public enum AuthCallback: Sendable, Equatable {
       guard let callback = Self.appCallback(parts) else { return nil }
       self = callback
     } else if Self.isSignInLink(parts, signInLink) {
-      guard let callback = Self.signInLink(parts, type: signInLink.type) else { return nil }
+      guard let callback = Self.signInLink(parts, signInLink) else { return nil }
       self = callback
     } else {
       return nil
@@ -69,7 +73,7 @@ public enum AuthCallback: Sendable, Equatable {
     return .code(code)
   }
 
-  private static func signInLink(_ parts: URLComponents, type expected: EmailLinkType) -> AuthCallback? {
+  private static func signInLink(_ parts: URLComponents, _ link: SignInLink) -> AuthCallback? {
     guard let query = Parameters(parts.percentEncodedQuery),
       let fragment = Parameters(parts.percentEncodedFragment)
     else { return nil }
@@ -77,15 +81,20 @@ public enum AuthCallback: Sendable, Equatable {
       return .failure(failure)
     }
     guard fragment.isEmpty, let hash = query.single("token_hash"), isToken(hash),
-      let type = query.single("type"), isTypeName(type)
+      let type = query.single("type"), isWord(type)
     else { return nil }
     // Only the one type that signs in is verified; the link for any other email is refused.
-    return type == expected.rawValue ? .tokenHash(hash, type: expected) : .notSignIn
+    guard type == link.type.rawValue else { return .notSignIn }
+    // No `via`, or another one: a sign-in asked for on the web. A repeated or malformed `via` is
+    // not a link at all, like any other repeated or malformed parameter.
+    guard query.contains("via") else { return .webSignIn }
+    guard let via = query.single("via"), isWord(via) else { return nil }
+    return via == link.via ? .tokenHash(hash, type: link.type) : .webSignIn
   }
 
-  /// A GoTrue verification type: lower-case letters and `_`, 1 to 32 of them.
-  static func isTypeName(_ value: String) -> Bool {
-    !value.isEmpty && value.count <= maxTypeLength
+  /// A GoTrue verification type or the `via` marker: lower-case letters and `_`, 1 to 32 of them.
+  static func isWord(_ value: String) -> Bool {
+    !value.isEmpty && value.count <= maxWordLength
       && value.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || $0 == "_" }
   }
 

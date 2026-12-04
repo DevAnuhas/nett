@@ -15,6 +15,7 @@ struct NettConfigTests {
       "NettSignInLinkHosts": "nettledger.com nett-ledger.vercel.app",
       "NettSignInLinkPath": "/auth/confirm",
       "NettSignInLinkType": "email",
+      "NettSignInLinkVia": "app",
       "NettAppGroup": "group.com.arnoandco.nett",
       "NettKeychainGroup": "FMS4W53T57.com.arnoandco.nett.shared",
       "NettURLScheme": "nett",
@@ -34,6 +35,7 @@ struct NettConfigTests {
     #expect(config.signInLink.hosts == ["nettledger.com", "nett-ledger.vercel.app"])
     #expect(config.signInLink.path == "/auth/confirm")
     #expect(config.signInLink.type == .email)
+    #expect(config.signInLink.via == "app")
     #expect(config.keychainGroup == "FMS4W53T57.com.arnoandco.nett.shared")
     #expect(config.client == "ios/1.0 (7)")
   }
@@ -76,6 +78,13 @@ struct NettConfigTests {
     }
   }
 
+  @Test("the link's via must be a plain lower-case word", arguments: ["APP", "a pp", "app&x=1", "ápp"])
+  func badLinkVia(_ via: String) {
+    #expect(throws: NettConfigError.invalid("NettSignInLinkVia")) {
+      try NettConfig(info: Self.info(["NettSignInLinkVia": via]))
+    }
+  }
+
   @Test("the old key and the old token_hash mode are gone: a stale value fails loudly")
   func oldMode() {
     var info = Self.info(["NettEmailLinkMode": "token_hash"])
@@ -100,7 +109,7 @@ struct NettConfigTests {
 
   @Test("required keys must be present and resolved", arguments: [
       "NettSupabaseURL", "NettAppAPIURL", "NettIngestURL", "NettWebURL", "NettEmailSignInMode", "NettSignInLinkHosts",
-      "NettSignInLinkPath", "NettSignInLinkType", "NettAppGroup", "NettURLScheme",
+      "NettSignInLinkPath", "NettSignInLinkType", "NettSignInLinkVia", "NettAppGroup", "NettURLScheme",
     ])
   func required(_ key: String) {
     var info = Self.info()

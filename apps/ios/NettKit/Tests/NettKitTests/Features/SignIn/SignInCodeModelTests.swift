@@ -226,7 +226,7 @@ struct SignInCodeModelTests {
   func linkOnCodeStep() async {
     let (model, sessions, transport) = await sent([Self.session])
     model.code = "12"
-    #expect(await model.handle(url: URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email")!))
+    #expect(await model.handle(url: URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email&via=app")!))
     #expect(KitJSON.object(transport.requests.last?.httpBody) == ["type": "email", "token_hash": "h1"])
     #expect(await sessions.state != .signedOut)
     #expect(model.stage == .enterEmail)
@@ -237,7 +237,7 @@ struct SignInCodeModelTests {
   @Test("a link that fails is said at the top in code-mode words; the code step stays")
   func linkFailsOnCodeStep() async {
     let (model, _, _) = await sent([.json(403, #"{"code":"otp_expired"}"#)])
-    _ = await model.handle(url: URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email")!)
+    _ = await model.handle(url: URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email&via=app")!)
     #expect(model.linkError == "That sign-in link has expired or was already used. Ask for a new code.")
     #expect(model.stage == .enterCode(email: "person@example.com"))
   }

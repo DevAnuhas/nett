@@ -29,6 +29,9 @@ public enum AuthError: Error, Equatable, Sendable {
   /// A link on the sign-in path for another kind of email (`recovery`, `invite`, `email_change`):
   /// never verified, so it gives no session.
   case linkNotForSignIn
+  /// The sign-in link of an email asked for on the web (no `via=app`): never verified here, so it
+  /// gives no session.
+  case linkForWeb
   /// The person closed the passkey sheet (or a background AutoFill request ended): stay quiet.
   case passkeyCancelled
   case noPasskey
@@ -73,6 +76,7 @@ public enum AuthError: Error, Equatable, Sendable {
     case .incompleteCode: "Enter the 6-digit code from the email."
     case .codeRejected: Self.codeDidNotWork
     case .linkNotForSignIn: "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new link."
+    case .linkForWeb: "That sign-in link is for the web, so Nett can't use it here. To sign in here, ask for a new link."
     case .passkeyCancelled, .cancelled: nil
     case .noPasskey: "No passkey worked for Nett. Sign in with an email link, then add a passkey."
     case .passkeyChallengeExpired: "That took too long. Try the passkey again."
