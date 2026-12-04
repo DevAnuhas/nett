@@ -245,6 +245,77 @@ describe('undo racing the bank (review-22)', () => {
     });
   });
 
+  it('makes an Undo wait for an SMS joining its entry, then refuse it as matched to a bank message', async () => {
+    const { user, bank, ticket } = await lunchOnCard('undo-race-sms-first');
+    const smsSide = side();
+    const undoSide = side();
+    const ingest = asUser(
+      user,
+      async (ctx) => {
+        const result = await ingestSms(ctx, LUNCH_SMS);
+        const xid = await currentXid(ctx);
+        smsSide.ready = true;
+        await holdUntilParked(undoSide, async () => parkedOnXid(xid), 'Undo to park on the join');
+        return result;
+      },
+      { now: NOW },
+    );
+    await until(() => smsSide.ready, 'the SMS to join the entry');
+    const undo = flagged(undoSide, async () =>
+      asUser(user, async (ctx) => undoEntry(ctx, ticket), { now: NOW }),
+    );
+    const [joined, undone] = await Promise.allSettled([ingest, undo]);
+    expect({
+      sms: outcome(joined),
+      undo: outcome(undone),
+      onVoid: await bankRecordsOnVoid(user),
+      card: await balance(user, bank),
+    }).toMatchObject({
+      sms: { detail: { outcome: 'joined', transactionId: ticket.transactionId } },
+      undo: { code: 'conflict', detail: { refusal: 'bank_message' } },
+      onVoid: { evidence: [], cleared: 0 },
+      card: -LUNCH,
+    });
+  });
+
+  it('makes an Undo wait for a statement matching its entry, then refuse it as confirmed', async () => {
+    const { user, bank, ticket } = await lunchOnCard('undo-race-statement-first');
+    const importSide = side();
+    const undoSide = side();
+    const imported = asUser(
+      user,
+      async (ctx) => {
+        const result = await importStatement(ctx, {
+          fileName: 'nov.txt',
+          bytes: novemberStatement(),
+          mimeType: 'text/plain',
+          via: 'test',
+        });
+        const xid = await currentXid(ctx);
+        importSide.ready = true;
+        await holdUntilParked(undoSide, async () => parkedOnXid(xid), 'Undo to park on the import');
+        return result;
+      },
+      { now: NOW },
+    );
+    await until(() => importSide.ready, 'the statement to match the entry');
+    const undo = flagged(undoSide, async () =>
+      asUser(user, async (ctx) => undoEntry(ctx, ticket), { now: NOW }),
+    );
+    const [result, undone] = await Promise.allSettled([imported, undo]);
+    expect({
+      import: outcome(result),
+      undo: outcome(undone),
+      onVoid: await bankRecordsOnVoid(user),
+      card: await balance(user, bank),
+    }).toMatchObject({
+      import: { status: 'reconciled' },
+      undo: { code: 'conflict', detail: { refusal: 'statement' } },
+      onVoid: { evidence: [], cleared: 0 },
+      card: OPENING - LUNCH,
+    });
+  });
+
   it('matches the statement to the entry when nothing races (control for the test above)', async () => {
     const { user, bank } = await lunchOnCard('undo-race-control');
     await expect(importNovember(user)).resolves.toMatchObject({ status: 'reconciled' });

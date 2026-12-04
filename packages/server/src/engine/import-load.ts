@@ -75,7 +75,13 @@ interface PendingDbRow extends LineDbRow {
   unclassified: boolean;
 }
 
-/** Pending lines of live estimates on `placeIds`, plus every line on Unassigned payment. */
+/**
+ * Pending lines of live estimates on `placeIds`, plus every line on Unassigned payment. Their
+ * transactions are locked (`for update`, in id order, so two loaders never deadlock) until the
+ * caller commits: an SMS join and a statement import write to what they read here, and an Undo
+ * (D-070) voiding one of them meanwhile would otherwise leave the bank's record on a void entry.
+ * Under read committed a row Undo voided is waited for, then dropped by the `state <> 'void'` re-check.
+ */
 export async function loadPendingLines(
   ctx: Ctx,
   places: Places,
@@ -94,7 +100,9 @@ export async function loadPendingLines(
       and ((l.account_id = any(${[...opts.placeIds]}::uuid[]) and l.clear_state = 'pending') or l.account_id = ${unassigned})
       and (${sources === null} or t.source = any(${sources ?? []}::nett.txn_source[]))
       and (${opts.from ?? null}::date is null or t.purchase_date >= ${opts.from ?? null}::date)
-      and (${opts.to ?? null}::date is null or t.purchase_date <= ${opts.to ?? null}::date)`;
+      and (${opts.to ?? null}::date is null or t.purchase_date <= ${opts.to ?? null}::date)
+    order by t.id
+    for update of t`;
   const lines = await loadTxnLines(
     ctx,
     places,
