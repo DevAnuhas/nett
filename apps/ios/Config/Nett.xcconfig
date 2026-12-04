@@ -16,7 +16,6 @@ INFOPLIST_KEY_NSFaceIDUsageDescription = Unlock $(NETT_DISPLAY_NAME) with Face I
 INFOPLIST_KEY_NSCameraUsageDescription = Take a photo of a receipt to attach it.
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
-INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 
 // App Intents (Save to nett, Count cash, App Shortcuts) live in this target and Shared/. Linked

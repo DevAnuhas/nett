@@ -240,8 +240,9 @@ struct AutomationGuideTests {
 
   @Test("the duplicate warning names the web's Shortcut; the shortcut is served by the web")
   func warning() {
-    #expect(AutomationGuide.duplicateWarning.contains("sent twice"))
-    #expect(AutomationGuide.duplicateWarning.contains("v3 or v4"))
+    #expect(
+      AutomationGuide.duplicateWarning
+        == "Already using the nett Shortcut from the web? Turn its automation off, or every alert is sent twice.")
     #expect(
       AutomationGuide.shortcutURL(webURL: URL(string: "https://nett-ledger.vercel.app")!).absoluteString
         == "https://nett-ledger.vercel.app/shortcuts/nett-app-automation.shortcut")

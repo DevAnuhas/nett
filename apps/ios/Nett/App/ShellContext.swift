@@ -3,9 +3,9 @@ import Observation
 import SwiftUI
 import UserNotifications
 
-/// The shell's composition: the guarded services, the gate (sign-in → setup → tabs), the lock,
-/// the router, the Undo center and the small services Settings needs. Built once per launch
-/// (`live`) or for a preview (`preview`). No logic of its own beyond wiring and the badge.
+/// The shell's composition: the guarded services, the gate (sign-in → setup → tabs), the launch
+/// splash, the lock, the router, the Undo center and the small services Settings needs. Built once
+/// per launch (`live`) or for a preview (`preview`). No logic of its own beyond wiring and the badge.
 @MainActor
 @Observable
 final class ShellContext {
@@ -18,13 +18,16 @@ final class ShellContext {
   let permissions: any PushPermissionProviding
   let captureSetup: TextCaptureSetup
   let sessionGuard: SessionGuard
+  /// The launch splash: links, the lock's prompt and sheets wait until it has gone.
+  let splash: SplashModel
   let router = Router()
   let undo = UndoCenter.app()
   /// One per signed-in session, shared by Home's card, the Questions tab and its badge (the today
   /// builder's model); nil while signed out.
   private(set) var questions: QuestionsModel?
   private var questionsUser: String?
-  /// A link that arrived while signed out, in setup or locked: followed once the tabs show.
+  /// A link that arrived while signed out, in setup, locked or during the splash: followed once the
+  /// tabs show.
   private(set) var pendingLink: DeepLink?
   /// A statement opened in nett before the tabs could show it.
   private var pendingFile: URL?
@@ -34,7 +37,7 @@ final class ShellContext {
   init(
     services: AppServices, gate: AppGateModel, lock: AppLockModel, preferences: Preferences,
     passkeys: PasskeyAccount, push: PushRegistrar, permissions: any PushPermissionProviding,
-    captureSetup: TextCaptureSetup, sessionGuard: SessionGuard
+    captureSetup: TextCaptureSetup, sessionGuard: SessionGuard, splash: SplashModel
   ) {
     self.services = services
     self.gate = gate
@@ -45,6 +48,7 @@ final class ShellContext {
     self.permissions = permissions
     self.captureSetup = captureSetup
     self.sessionGuard = sessionGuard
+    self.splash = splash
     sessionGuard.onEnded = { [weak gate, router] in
       router.reset()
       gate?.sessionEnded()
@@ -67,29 +71,34 @@ final class ShellContext {
     return assemble(
       services: services, preferences: preferences, passkeys: passkeys, lock: lock, signOut: signOut,
       permissions: SystemPushPermissions(), sessionGuard: sessionGuard, mode: config.emailLinkMode,
-      deviceName: DeviceModelName.current)
+      deviceName: DeviceModelName.current, splash: SplashModel(reduceMotion: UIAccessibility.isReduceMotionEnabled))
   }
 
-  /// Previews: the mock API, in-memory stores, a lock that always opens, nothing on the network.
+  /// Previews: the mock API, in-memory stores, a lock that always opens, nothing on the network, the
+  /// splash already gone.
   static func preview(api: MockNettAPI = .preview(), lockEnabled: Bool = false) -> ShellContext {
     let services = AppServices.preview(api: api)
     let preferences = Preferences.inMemory()
-    if lockEnabled { preferences.set(AppLockSettings(isEnabled: true), for: PreferenceKeys.appLock) }
+    // The lock is on by default; previews store the choice so they show the screen, not the lock.
+    preferences.set(AppLockSettings(isEnabled: lockEnabled), for: PreferenceKeys.appLock)
     let noWidgets = WidgetSnapshotWriter(directory: nil, reload: {})
     let sessionGuard = SessionGuard(sessions: services.sessions, snapshots: noWidgets)
+    let splash = SplashModel(reduceMotion: false)
+    splash.skip()
     return assemble(
       services: services, preferences: preferences, passkeys: .offline(sessions: services.sessions),
       lock: AppLockModel(preferences: preferences, authenticator: PreviewAuthenticator()),
       signOut: SignOutSequence(
         api: api, sessions: services.sessions, deviceStore: services.deviceStore,
         pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: noWidgets),
-      permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: .pkce, deviceName: "iPhone 14 Pro")
+      permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: .pkce, deviceName: "iPhone 14 Pro",
+      splash: splash)
   }
 
   private static func assemble(
     services: AppServices, preferences: Preferences, passkeys: PasskeyAccount, lock: AppLockModel,
     signOut: SignOutSequence, permissions: any PushPermissionProviding, sessionGuard: SessionGuard,
-    mode: EmailLinkMode, deviceName: String
+    mode: EmailLinkMode, deviceName: String, splash: SplashModel
   ) -> ShellContext {
     let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
     let api = services.api
@@ -107,7 +116,7 @@ final class ShellContext {
     return ShellContext(
       services: services, gate: gate, lock: lock, preferences: preferences, passkeys: passkeys,
       push: PushRegistrar(api: api, preferences: preferences, environment: environment), permissions: permissions,
-      captureSetup: capture, sessionGuard: sessionGuard)
+      captureSetup: capture, sessionGuard: sessionGuard, splash: splash)
   }
 
   /// Previews: signed in as the mock's owner (the gate loads the mock profile).
@@ -171,9 +180,14 @@ final class ShellContext {
 
   // MARK: Links
 
-  /// Follows a link now when the tabs are showing and unlocked, else keeps it for then.
+  /// The tabs are showing, unlocked, with the splash gone: a link or a sheet can open now.
+  private var canOpenNow: Bool {
+    LinkGate.canOpen(phase: gate.phase, isLocked: lock.isLocked, isSplashShowing: splash.isShowing)
+  }
+
+  /// Follows a link now when the tabs can show it, else keeps it for then.
   func follow(_ link: DeepLink) {
-    if gate.phase == .ready, !lock.isLocked {
+    if canOpenNow {
       router.follow(link)
     } else {
       pendingLink = link
@@ -181,7 +195,7 @@ final class ShellContext {
   }
 
   func followPendingLink() {
-    guard gate.phase == .ready, !lock.isLocked else { return }
+    guard canOpenNow else { return }
     if let link = pendingLink {
       pendingLink = nil
       router.follow(link)
@@ -201,7 +215,7 @@ final class ShellContext {
   /// A statement opened in nett from Files or Mail: the import sheet on that file (it reads the
   /// file, removes the Inbox copy, and uploads nothing until its button is tapped).
   func openFile(_ url: URL) {
-    if gate.phase == .ready, !lock.isLocked {
+    if canOpenNow {
       router.open(.importFileAt(url))
     } else {
       pendingFile = url

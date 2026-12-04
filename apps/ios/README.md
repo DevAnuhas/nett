@@ -72,7 +72,7 @@ entitlements of all three targets read them from there.
 | ---------------------------- | ---------------------------------- | ------------------------------------------------------------ |
 | `DEVELOPMENT_TEAM`           | `FMS4W53T57`                       | signing team, `NettKeychainGroup` prefix                     |
 | `NETT_BUNDLE_ID_PREFIX`      | `com.arnoandco.nett`               | app id; `.widgets` and `.share` for the extensions           |
-| `NETT_DISPLAY_NAME`          | `nett`                             | name under the icon, share sheet, Face ID prompt             |
+| `NETT_DISPLAY_NAME`          | `Nett`                             | name under the icon, share sheet, Face ID prompt             |
 | `NETT_APP_GROUP`             | `group.$(NETT_BUNDLE_ID_PREFIX)`   | App Group entitlement, `NettAppGroup` Info.plist key         |
 | `NETT_KEYCHAIN_GROUP_SUFFIX` | `$(NETT_BUNDLE_ID_PREFIX).shared`  | Keychain access group (after the team prefix)                |
 | `NETT_URL_SCHEME`            | `nett`                             | `CFBundleURLSchemes`, `NettURLScheme`                        |

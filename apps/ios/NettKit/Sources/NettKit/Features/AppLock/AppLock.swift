@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// How long nett may stay in the background before it asks for Face ID again. The choices and
-/// the default (1 minute) are PROPOSED (docs/ios/notes/shell-proposed.md).
+/// How long nett may stay in the background before it asks for Face ID again. The default (1
+/// minute) is the owner's (D2, 4 Dec 2026); the choices are PROPOSED.
 public enum AppLockDelay: Int, Codable, CaseIterable, Sendable, Identifiable {
   case immediately = 0
   case oneMinute = 60
@@ -22,21 +22,32 @@ public enum AppLockDelay: Int, Codable, CaseIterable, Sendable, Identifiable {
   }
 }
 
-/// The owner's choice in Settings (D2: a user choice). Off by default: PROPOSED.
+/// The choice in Settings (D2: a user choice). On by default (the owner's call, 4 Dec 2026): a new
+/// install with nothing stored starts locked; a stored choice always wins.
 public struct AppLockSettings: Codable, Equatable, Sendable {
   public var isEnabled: Bool
   public var delay: AppLockDelay
 
-  public init(isEnabled: Bool = false, delay: AppLockDelay = .default) {
+  public init(isEnabled: Bool, delay: AppLockDelay = .default) {
     self.isEnabled = isEnabled
     self.delay = delay
   }
 
-  public static let `default` = AppLockSettings()
+  public static let `default` = AppLockSettings(isEnabled: true, delay: .default)
 }
 
 /// When to ask. Pure, so every rule is a test.
 public enum AppLockPolicy {
+  /// The settings in force: the stored choice, or the default when nothing is stored. An iPhone
+  /// with no passcode has nothing to unlock with, so there the lock is off whatever the choice
+  /// (never a lock nobody can open). Nothing is written: once a passcode is set, the choice (or the
+  /// default) applies again.
+  public static func effective(stored: AppLockSettings?, method: DeviceOwnerMethod) -> AppLockSettings {
+    let chosen = stored ?? .default
+    guard method == .unavailable else { return chosen }
+    return AppLockSettings(isEnabled: false, delay: chosen.delay)
+  }
+
   /// At launch (`backgroundedAt` nil) a lock that is on always asks. On return it asks once the
   /// app was away for at least the delay. A clock that went backwards (the time was changed while
   /// nett was away) asks too: never trust a negative duration to skip the lock.
@@ -47,9 +58,10 @@ public enum AppLockPolicy {
     return away < 0 || away >= settings.delay.seconds
   }
 
-  /// The privacy cover hides what is on screen in the app switcher, and while locked.
+  /// The privacy cover hides what is on screen while locked, and in the app switcher while the
+  /// lock is on.
   public static func showsPrivacyCover(settings: AppLockSettings, isActive: Bool, isLocked: Bool) -> Bool {
-    settings.isEnabled && (!isActive || isLocked)
+    isLocked || (settings.isEnabled && !isActive)
   }
 }
 
@@ -95,6 +107,8 @@ public protocol DeviceOwnerAuthenticating: Sendable {
 @MainActor
 @Observable
 public final class AppLockModel {
+  /// The choice as stored (or the default). What is in force is `isEnabled`: off on an iPhone with
+  /// no passcode.
   public private(set) var settings: AppLockSettings
   public private(set) var isLocked: Bool
   public private(set) var isAuthenticating = false
@@ -113,19 +127,37 @@ public final class AppLockModel {
     self.preferences = preferences
     self.authenticator = authenticator
     self.now = now
-    let stored = preferences.value(PreferenceKeys.appLock) ?? .default
-    settings = stored
-    // A lock that is on asks at launch.
-    isLocked = AppLockPolicy.requiresUnlock(settings: stored, backgroundedAt: nil, now: now())
+    let stored = preferences.value(PreferenceKeys.appLock)
+    settings = stored ?? .default
+    // A lock that is on asks at launch; with no passcode it is off (nothing could open it).
+    let inForce = AppLockPolicy.effective(stored: stored, method: authenticator.method())
+    isLocked = AppLockPolicy.requiresUnlock(settings: inForce, backgroundedAt: nil, now: now())
   }
 
   public var method: DeviceOwnerMethod { authenticator.method() }
+
+  /// Whether the lock is on right now: the choice, unless this iPhone has no passcode.
+  public var isEnabled: Bool { inForce.isEnabled }
+
+  /// The Settings footer under the lock rows when there is no message: what the lock does, or why
+  /// it is off.
+  public var explanation: String {
+    method == .unavailable
+      ? Self.noPasscodeExplanation
+      : "The lock asks for \(method.name) when nett opens and when you come back to it."
+  }
+
+  static let noPasscodeExplanation =
+    "This iPhone has no passcode, so nett can't lock. Set a passcode in the iPhone's Settings to use the lock."
+  static let setPasscodeFirst = "Set a passcode in the iPhone's Settings first."
+
+  private var inForce: AppLockSettings { AppLockPolicy.effective(stored: settings, method: method) }
 
   /// "Unlock with Face ID", "Unlock with passcode".
   public var unlockLabel: String { "Unlock with \(method.name)" }
 
   public func showsPrivacyCover(isActive: Bool) -> Bool {
-    AppLockPolicy.showsPrivacyCover(settings: settings, isActive: isActive, isLocked: isLocked)
+    AppLockPolicy.showsPrivacyCover(settings: inForce, isActive: isActive, isLocked: isLocked)
   }
 
   // MARK: Scene changes
@@ -141,7 +173,7 @@ public final class AppLockModel {
   public func didBecomeActive() -> Bool {
     if let away = backgroundedAt {
       backgroundedAt = nil
-      if AppLockPolicy.requiresUnlock(settings: settings, backgroundedAt: away, now: now()) {
+      if AppLockPolicy.requiresUnlock(settings: inForce, backgroundedAt: away, now: now()) {
         isLocked = true
       }
     }
@@ -174,13 +206,15 @@ public final class AppLockModel {
 
   // MARK: Settings
 
-  /// Turning the lock on or off asks first, so only the owner of the phone can change it.
+  /// Turning the lock on or off asks first, so only the owner of the phone can change it. With no
+  /// passcode it is off already and nothing can change it (turning it on says what to do first).
   public func setEnabled(_ enabled: Bool) async {
-    guard enabled != settings.isEnabled, !isAuthenticating else { return }
-    if enabled, method == .unavailable {
-      message = "Set a passcode in the iPhone's Settings first."
+    guard !isAuthenticating else { return }
+    if method == .unavailable {
+      if enabled { message = Self.setPasscodeFirst }
       return
     }
+    guard enabled != settings.isEnabled else { return }
     isAuthenticating = true
     defer { isAuthenticating = false }
     let reason = enabled ? "Turn on the lock for nett" : "Turn off the lock for nett"
@@ -191,7 +225,7 @@ public final class AppLockModel {
     case .cancelled:
       message = nil
     case .unavailable:
-      message = "Set a passcode in the iPhone's Settings first."
+      message = Self.setPasscodeFirst
     case .failed:
       message = "That didn't work, so nothing changed."
     }

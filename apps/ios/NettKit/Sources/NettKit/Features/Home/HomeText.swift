@@ -58,10 +58,14 @@ public enum HeroText {
         : "After savings and set-asides.")
   }
 
-  /// "Over by Rs 1,200.00 today" (proposed wording; the web says "<amount> over today’s share").
+  /// "Over by Rs 1,200.00 today" (the owner kept this wording, 4 Dec 2026; the web follows).
   public static func overBy(_ money: Money) -> String {
     "Over by \(MoneyFormatter.format(money.magnitude)) today"
   }
+
+  /// The colour of the "Over by" line: amber, not red (owner, 4 Dec 2026). Being over today's
+  /// share calls for attention; it is not an error.
+  public static let overByRole = StatusRole.warning
 
   /// Whether the figure has anything to stand on: a payday cycle or one place with a known balance.
   /// Without either, "Rs 0.00 safe to spend" would only say "nothing set up yet" in the loudest way.

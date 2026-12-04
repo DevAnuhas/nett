@@ -13,6 +13,9 @@ public enum DeepLink: Sendable, Equatable {
   case cashCount
   case importResult(id: String)
   case textCapture
+  /// Add, straight on the Spend form. Only the Home Screen quick action opens it (`QuickAction`):
+  /// no URL or path parses to it.
+  case addSpend
 
   /// `nett://open/...` (the custom scheme; the configured one is passed in).
   public init?(url: URL, scheme: String = "nett") {

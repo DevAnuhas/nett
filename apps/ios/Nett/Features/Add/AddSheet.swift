@@ -7,6 +7,9 @@ import SwiftUI
 struct AddSheet: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
+  /// The choices, then any form pushed on them (a `NavigationPath`, so a form may push values of
+  /// its own types too).
+  @State private var path: NavigationPath
 
   enum Choice: Hashable {
     case spend
@@ -14,8 +17,16 @@ struct AddSheet: View {
     case receipt
   }
 
+  /// `start` opens a form straight away, over the choices (Back shows them): the Home Screen's
+  /// "Add a spend" opens on `.spend`.
+  init(start: Choice? = nil) {
+    var path = NavigationPath()
+    if let start { path.append(start) }
+    _path = State(initialValue: path)
+  }
+
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       List {
         Section {
           NavigationLink(value: Choice.spend) {
@@ -94,6 +105,16 @@ private struct AddChoiceRow: View {
   }
 }
 
+/// The Add sheet opened on the Spend form (the Home Screen quick action "Add a spend"): full height
+/// for the keypad, the medium height still a drag away, as when Spend is chosen from the + sheet.
+struct AddSpendSheet: View {
+  @State private var detent = PresentationDetent.large
+
+  var body: some View {
+    AddSheet(start: .spend).presentationDetents([.medium, .large], selection: $detent)
+  }
+}
+
 /// Closes the whole sheet from a screen pushed inside it (where `dismiss` would only go back).
 struct CloseMoneySheet {
   let action: @MainActor () -> Void
@@ -151,4 +172,11 @@ struct LocalDayPicker: View {
     .environment(UndoCenter())
     .preferredColorScheme(.dark)
     .dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Add a spend (quick action)") {
+  AddSheet(start: .spend)
+    .environment(AppServices.preview())
+    .environment(Router())
+    .environment(UndoCenter())
 }

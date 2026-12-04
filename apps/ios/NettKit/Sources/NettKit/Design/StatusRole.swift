@@ -12,9 +12,9 @@ import Foundation
 public enum StatusRole: CaseIterable, Sendable {
   /// Money in ("+Rs 5,000.00") and done marks (reconciled, connected).
   case moneyIn
-  /// Attention: stale, held, over a cap, needs review.
+  /// Attention: stale, held, over a cap, needs review, Home's "Over by".
   case warning
-  /// Errors and "Over by".
+  /// Errors.
   case danger
 
   /// The light-mode sRGB value: #187A42, #7A5600 (the web's D-040 amber text), #C4221F.
