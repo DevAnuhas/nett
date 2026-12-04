@@ -92,6 +92,16 @@ public struct LiveNettAPI: NettAPI {
     try await sendExpectingNoContent(try .post("transactions", id, "void", json: VoidTransactionInput(reason: reason)))
   }
 
+  public func refilePreview(id: String, categoryId: String) async throws -> RefilePreview {
+    var query = Query()
+    query.add("categoryId", categoryId)
+    return try await send(.get("transactions", id, "refile-preview", query: query))
+  }
+
+  public func refile(id: String, categoryId: String) async throws -> RefileResult {
+    try await send(try .post("transactions", id, "refile", json: RefileInput(categoryId: categoryId)))
+  }
+
   // MARK: Questions and rules
 
   public func reviewQueue(limit: Int?) async throws -> ReviewQueue {

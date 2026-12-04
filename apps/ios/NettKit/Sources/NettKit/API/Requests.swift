@@ -118,3 +118,10 @@ public struct VoidTransactionInput: Codable, Hashable, Sendable {
 
   public init(reason: String) { self.reason = reason }
 }
+
+/// `POST /v1/transactions/:id/refile`: `{ categoryId }` (a rule is saved with it).
+public struct RefileInput: Codable, Hashable, Sendable {
+  public var categoryId: String
+
+  public init(categoryId: String) { self.categoryId = categoryId }
+}

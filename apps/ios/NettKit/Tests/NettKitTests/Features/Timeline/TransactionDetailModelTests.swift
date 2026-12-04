@@ -34,39 +34,131 @@ struct TransactionDetailModelTests {
     #expect(model.title == "Transaction")
   }
 
-  @Test("changing the category files it at once, and Undo files it back")
+  private func isFiledCafe(_ detail: TransactionDetail) -> Bool {
+    detail.merchant == "SAMPLE CAFE" && !detail.hasOpenQuestion
+  }
+
+  /// Picks `name` in the sheet and waits for what filing there will do.
+  private func pick(_ name: String, in model: TransactionDetailModel) async throws -> NamedRef {
+    let category = try #require(model.categories.first { $0.name == name })
+    await model.checkRefile(category)
+    return category
+  }
+
+  @Test("change category says what the rule will file, files it, and Undo takes it all back")
   func changeCategoryAndUndo() async throws {
     let api = MockNettAPI()
     let model = try await loaded(api, isBakery)
-    #expect(model.currentCategory?.name == "Eating out")
-    #expect(model.canChangeCategory)
+    #expect(model.currentCategory?.name == "Eating out" && model.canChangeCategory)
     #expect(!model.categoryChoices.contains { $0.name == "Eating out" })
-    let groceries = try #require(model.categories.first { $0.name == "Groceries" })
+    let groceries = try await pick("Groceries", in: model)
+    #expect(model.refileConsequence == #"Saves a rule: Merchant equals "SAMPLE BAKERY" -> Groceries. It files new payments like this from now on; ones already filed stay as they are."#)
     let change = try #require(await model.changeCategory(to: groceries))
-    #expect(change.message == "Filed as Groceries")
-    #expect(model.detail?.counterpartLabel == "Groceries")
-    #expect(model.work == nil)
-    await model.undo(change)
-    #expect(model.detail?.counterpartLabel == "Eating out")
+    #expect(change.message == "Filed as Groceries · Saved as a rule")
+    #expect(model.detail?.counterpartLabel == "Groceries" && model.work == nil && model.refileCheck == nil)
+    #expect(await model.undo(change) == .undone(announcement: nil))
     let stored = try await api.transaction(id: model.id)
-    #expect(stored.counterpartLabel == "Eating out" && stored.rule == nil)
+    #expect(stored.counterpartLabel == "Eating out" && stored.rule == nil && model.detail?.counterpartLabel == "Eating out")
+    let rule = try #require(try await api.rules().first { $0.id == change.rule?.id })
+    #expect(!rule.active && rule.createdVia == .manual)
   }
 
-  @Test("change category never saves a rule")
-  func noRuleSaved() async throws {
+  @Test("re-filing a payment files the ones waiting with it, as the sheet said; Undo sends them back to Questions")
+  func refileFilesWaiting() async throws {
+    let api = MockNettAPI()
+    let model = try await loaded(api, isFiledCafe)
+    let waitingBefore = try await api.reviewQueue(limit: 200)
+    let groceries = try await pick("Groceries", in: model)
+    #expect(model.refileConsequence == #"Saves a rule: Merchant equals "SAMPLE CAFE" -> Groceries. It also files the 5 payments waiting in Questions; ones already filed stay as they are."#)
+    let change = try #require(await model.changeCategory(to: groceries))
+    #expect(change.message == "Filed as Groceries · Saved as a rule · It also filed 5 more")
+    #expect(try await api.reviewQueue(limit: 200).groups.allSatisfy { $0.label != "SAMPLE CAFE" })
+    #expect(await model.undo(change) == .undone(announcement: "Rule removed. 5 transactions are back in Questions."))
+    #expect(try await api.reviewQueue(limit: 200) == waitingBefore)
+  }
+
+  @Test("filing waits until the sheet has said what it does for that very category")
+  func fileOnlyWhenChecked() async throws {
     let api = MockNettAPI()
     let model = try await loaded(api, isBakery)
-    let rulesBefore = try await api.rules().count
     let groceries = try #require(model.categories.first { $0.name == "Groceries" })
-    _ = await model.changeCategory(to: groceries)
+    #expect(!model.canFile(as: groceries) && model.refileConsequence == nil)
+    #expect(await model.changeCategory(to: groceries) == nil)
+    let health = try await pick("Health", in: model)
+    #expect(model.canFile(as: health) && !model.canFile(as: groceries))
+    #expect(await api.calls.filter { $0 == "refile" }.isEmpty)
+  }
+
+  @Test("a check that fails says why, and filing stays off until a check works")
+  func checkFails() async throws {
+    let api = MockNettAPI()
+    let model = try await loaded(api, isBakery)
+    await api.failNext(with: .offline)
+    let groceries = try await pick("Groceries", in: model)
+    #expect(model.refileCheck == .failed(groceries, APIError.offline.userMessage))
+    #expect(model.refileConsequence == "Couldn't check what this files. \(APIError.offline.userMessage)")
+    #expect(!model.canFile(as: groceries))
+    await model.checkRefile(groceries)
+    #expect(model.canFile(as: groceries))
+  }
+
+  @Test("a payment with nothing to match is filed alone, and Undo only files it back")
+  func refileWithoutRule() async throws {
+    let api = MockNettAPI()
+    let added = try await api.addTransaction(
+      AddTransactionInput(amount: TimelineFixture.lkr(42_000), direction: .out, description: "Q 7", categoryId: SampleData.Ids.eatingOut))
+    let model = TransactionDetailModel(id: added.id, api: api, now: { SampleData.now })
+    await model.load()
+    let groceries = try await pick("Groceries", in: model)
+    #expect(model.refileConsequence == "Files only this payment: nett has nothing in it to match, so no rule is saved.")
+    let rulesBefore = try await api.rules().count
+    let change = try #require(await model.changeCategory(to: groceries))
+    #expect(change.message == "Filed as Groceries" && change.rule == nil)
     #expect(try await api.rules().count == rulesBefore)
+    let callsBefore = await api.calls.count
+    #expect(await model.undo(change) == .undone(announcement: nil))
+    #expect(Array(await api.calls.dropFirst(callsBefore)) == ["editTransaction"])
+  }
+
+  @Test("an Undo whose rule step fails changes nothing and Try again does it all")
+  func undoRuleStepFails() async throws {
+    let api = ScriptedAPI()
+    let model = TransactionDetailModel(id: try #require(SampleData.transactionDetails.first(where: isBakery)?.id), api: api, now: { SampleData.now })
+    await model.load()
+    let groceries = try await pick("Groceries", in: model)
+    let change = try #require(await model.changeCategory(to: groceries))
+    await api.fail("undoRule", with: APIError.offline)
+    #expect(await model.undo(change) == .failed(remaining: change, message: "Couldn't undo that. \(APIError.offline.userMessage)"))
+    #expect(try await api.rules().first { $0.id == change.rule?.id }?.active == true)
+    #expect(model.detail?.counterpartLabel == "Groceries")
+    #expect(await model.undo(change) == .undone(announcement: nil))
+    #expect(model.detail?.counterpartLabel == "Eating out")
+  }
+
+  @Test("an Undo whose re-file fails says the rule is gone, and Try again only re-files")
+  func undoRefileStepFails() async throws {
+    let api = ScriptedAPI()
+    let model = TransactionDetailModel(id: try #require(SampleData.transactionDetails.first(where: isBakery)?.id), api: api, now: { SampleData.now })
+    await model.load()
+    let groceries = try await pick("Groceries", in: model)
+    let change = try #require(await model.changeCategory(to: groceries))
+    await api.fail("editTransaction", with: APIError.offline)
+    let outcome = await model.undo(change)
+    var remaining = change
+    remaining.rule = nil
+    #expect(outcome == .failed(remaining: remaining, message: "The rule is removed, but the payment is still under Groceries. \(APIError.offline.userMessage)"))
+    #expect(try await api.rules().first { $0.id == change.rule?.id }?.active == false)
+    let callsBefore = await api.base.calls.count
+    #expect(await model.undo(remaining) == .undone(announcement: nil))
+    #expect(Array(await api.base.calls.dropFirst(callsBefore)) == ["editTransaction"])
+    #expect(model.detail?.counterpartLabel == "Eating out")
   }
 
   @Test("a failed change says why and leaves the transaction as it was")
   func changeFails() async throws {
     let api = MockNettAPI()
     let model = try await loaded(api, isBakery)
-    let groceries = try #require(model.categories.first { $0.name == "Groceries" })
+    let groceries = try await pick("Groceries", in: model)
     await api.failNext(with: .offline)
     #expect(await model.changeCategory(to: groceries) == nil)
     #expect(model.actionError == APIError.offline.userMessage)

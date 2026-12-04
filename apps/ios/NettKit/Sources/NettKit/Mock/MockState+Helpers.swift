@@ -319,19 +319,24 @@ extension MockState {
   }
 
   mutating func saveRule(
-    pattern: String, field: RuleMatchField, classification: Classification, hits: Int
+    pattern: String, field: RuleMatchField, classification: Classification, hits: Int, origin: RuleOrigin = .answer
   ) -> RuleRef {
     let id = nextId("f1")
-    let summary = field == .merchant
-      ? "Merchant equals \"\(pattern)\" -> \(describe(classification))"
-      : "Description contains \"\(pattern)\" -> \(describe(classification))"
+    let summary = ruleSummary(pattern: pattern, field: field, classification: classification)
     rules.insert(
       RuleView(
         id: id, summary: summary, matchField: field, matchOp: field == .merchant ? .equals : .contains,
         pattern: pattern.uppercased(), direction: .any, action: .classify(classification), hitCount: hits,
-        lastHitAt: now, active: true, createdVia: .answer, createdAt: now),
+        lastHitAt: now, active: true, createdVia: origin, createdAt: now),
       at: 0)
     return RuleRef(id: id, summary: summary)
+  }
+
+  /// The words of a rule the mock saves ("Merchant equals "SAMPLE CAFE" -> Eating out").
+  func ruleSummary(pattern: String, field: RuleMatchField, classification: Classification) -> String {
+    field == .merchant
+      ? "Merchant equals \"\(pattern)\" -> \(describe(classification))"
+      : "Description contains \"\(pattern)\" -> \(describe(classification))"
   }
 
   func describe(_ classification: Classification) -> String {

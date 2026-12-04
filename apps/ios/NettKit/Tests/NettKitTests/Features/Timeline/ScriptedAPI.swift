@@ -134,6 +134,16 @@ actor ScriptedAPI: NettAPI {
     return try await base.undoRule(id: id)
   }
 
+  func refilePreview(id: String, categoryId: String) async throws -> RefilePreview {
+    try check("refilePreview")
+    return try await base.refilePreview(id: id, categoryId: categoryId)
+  }
+
+  func refile(id: String, categoryId: String) async throws -> RefileResult {
+    try check("refile")
+    return try await base.refile(id: id, categoryId: categoryId)
+  }
+
   func importStatement(_ input: StatementUpload) async throws -> ImportResult {
     try check("importStatement")
     return try await base.importStatement(input)
