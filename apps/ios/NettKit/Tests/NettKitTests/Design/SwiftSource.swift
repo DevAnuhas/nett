@@ -1,20 +1,46 @@
 import Foundation
+import Testing
 
-/// A Swift file with its comments and string literals blanked out, for scanning code structure.
+/// A Swift file with its comments and string literals blanked out, for scanning code structure, and
+/// the places of its string literals, for scanning what the app says.
 ///
-/// `code` has the same length and line breaks as the text: comments and the contents of string
-/// literals (interpolations included) become spaces, the quotes stay. So a rule that searches
-/// `code` sees only code ("`.borderedProminent`" in a comment or a label does not count), and
-/// brackets can be matched without strings throwing the count off. Raw strings (`#"..."#`) are not
-/// handled: `unsupported` lists where they appear, and the scan test fails on them.
+/// `code` has the same length and line breaks as the text: comments, the contents of string
+/// literals (interpolations included) and of regex literals become spaces, the quotes stay. So a
+/// rule that searches `code` sees only code ("`.borderedProminent`" in a comment or a label does not
+/// count), and brackets can be matched without strings throwing the count off. Plain, multi-line
+/// and raw strings (`#"..."#`, `##"""..."""##`) are all read; so are regex literals (`/.../`,
+/// `#/.../#`), which are neither code nor text.
+///
+/// `literals` are the byte ranges of every string literal's characters as written (escapes
+/// unexpanded), split around interpolations: `"Save \(n) to Nett"` is `Save ` and ` to Nett`.
 struct SwiftSource {
   let path: String
+  let original: [UInt8]
   let code: [UInt8]
-  let unsupported: [Int]
+  let literals: [Range<Int>]
 
   init(path: String, text: String) {
     self.path = path
-    (code, unsupported) = Self.mask(Array(text.utf8))
+    original = Array(text.utf8)
+    (code, literals) = Self.mask(original)
+  }
+
+  /// A literal's characters as written in the file.
+  func literal(_ range: Range<Int>) -> String { String(decoding: original[range], as: UTF8.self) }
+
+  /// Every `.swift` file under `folders` (relative to `apps/ios`), with its path relative to
+  /// `apps/ios`, sorted by path.
+  static func files(in folders: [String]) throws -> [SwiftSource] {
+    let ios = KitRepo.url("apps/ios").standardizedFileURL
+    var sources: [SwiftSource] = []
+    for folder in folders {
+      let files = try #require(FileManager.default.enumerator(at: ios.appendingPathComponent(folder), includingPropertiesForKeys: nil))
+      for case let url as URL in files where url.pathExtension == "swift" {
+        let relative = String(url.standardizedFileURL.path.dropFirst(ios.path.count + 1))
+        sources.append(SwiftSource(path: relative, text: try String(contentsOf: url, encoding: .utf8)))
+      }
+    }
+    return sources.sorted { $0.path < $1.path }
   }
 
   /// 1-based line of a byte offset.
@@ -25,6 +51,12 @@ struct SwiftSource {
   /// The code of a 1-based line (comments and string contents blanked).
   func lineText(_ line: Int) -> String {
     let lines = code.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+    return line >= 1 && line <= lines.count ? String(decoding: lines[line - 1], as: UTF8.self) : ""
+  }
+
+  /// The text of a 1-based line as written.
+  func originalLine(_ line: Int) -> String {
+    let lines = original.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
     return line >= 1 && line <= lines.count ? String(decoding: lines[line - 1], as: UTF8.self) : ""
   }
 
@@ -144,23 +176,83 @@ struct SwiftSource {
   private enum Context {
     /// Code; inside a string interpolation, with its open parentheses.
     case code(interpolation: Int?)
-    case string(multiline: Bool)
+    /// A string literal: `hashes` is its raw delimiter's `#` count (0 for `"..."`), `start` where its
+    /// current run of characters began (after the opening quote or the last interpolation).
+    case string(multiline: Bool, hashes: Int, start: Int)
   }
 
-  /// Blanks comments and string contents (see the type's comment).
-  static func mask(_ bytes: [UInt8]) -> (code: [UInt8], unsupported: [Int]) {
-    let (space, newline, quote, slash, star, backslash) = (
-      UInt8(ascii: " "), UInt8(ascii: "\n"), UInt8(ascii: "\""), UInt8(ascii: "/"), UInt8(ascii: "*"), UInt8(ascii: "\\")
+  /// Bytes after which a `/` starts a regex literal rather than dividing.
+  private static let beforeRegex = Set("(,=:[{!&|?;".utf8)
+
+  /// Blanks comments, string contents and regex contents, and finds the literals (see the type's
+  /// comment).
+  static func mask(_ bytes: [UInt8]) -> (code: [UInt8], literals: [Range<Int>]) {
+    let (space, tab, newline, quote, slash, star, backslash, hash) = (
+      UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\n"), UInt8(ascii: "\""), UInt8(ascii: "/"),
+      UInt8(ascii: "*"), UInt8(ascii: "\\"), UInt8(ascii: "#")
     )
+    let (openParen, closeParen) = (UInt8(ascii: "("), UInt8(ascii: ")"))
     var out = bytes
-    var unsupported: [Int] = []
+    var literals: [Range<Int>] = []
     var stack: [Context] = [.code(interpolation: nil)]
+    /// The last code byte that is not white space: decides whether a `/` starts a regex.
+    var previous: UInt8?
     var i = 0
     func at(_ offset: Int) -> UInt8? { offset < bytes.count ? bytes[offset] : nil }
     func blank(_ range: Range<Int>) {
       for j in range where j < bytes.count && bytes[j] != newline { out[j] = space }
     }
-    func isTripleQuote(_ offset: Int) -> Bool { at(offset) == quote && at(offset + 1) == quote && at(offset + 2) == quote }
+    func count(_ byte: UInt8, from offset: Int) -> Int {
+      var n = 0
+      while at(offset + n) == byte { n += 1 }
+      return n
+    }
+    func isTripleQuote(_ offset: Int) -> Bool { count(quote, from: offset) >= 3 }
+    func addLiteral(_ range: Range<Int>) { if !range.isEmpty { literals.append(range) } }
+
+    /// At a string's opening delimiter (`"`, `"""`, `#"`, `##"""`, ...): its `#` count, whether it
+    /// spans lines, and the delimiter's length.
+    func opening(at offset: Int) -> (hashes: Int, multiline: Bool, length: Int)? {
+      let hashes = count(hash, from: offset)
+      guard at(offset + hashes) == quote else { return nil }
+      return isTripleQuote(offset + hashes) ? (hashes, true, hashes + 3) : (hashes, false, hashes + 1)
+    }
+
+    /// At a string's closing delimiter: its length.
+    func closing(at offset: Int, multiline: Bool, hashes: Int) -> Int? {
+      let quotes = multiline ? 3 : 1
+      guard multiline ? isTripleQuote(offset) : at(offset) == quote else { return nil }
+      return count(hash, from: offset + quotes) >= hashes ? quotes + hashes : nil
+    }
+
+    /// At a regex literal: the `#` count of its delimiter and the offset after it. `#/.../#` may span
+    /// lines; a bare `/.../` stays on one line, starts where an expression can (not after a value,
+    /// where `/` divides) and not with white space.
+    func regex(at offset: Int) -> (hashes: Int, end: Int)? {
+      let hashes = count(hash, from: offset)
+      guard at(offset + hashes) == slash else { return nil }
+      var j = offset + hashes + 1
+      if hashes > 0 {
+        while j < bytes.count {
+          if bytes[j] == slash, count(hash, from: j + 1) >= hashes { return (hashes, j + 1 + hashes) }
+          j += 1
+        }
+        return nil
+      }
+      guard let first = at(j), ![slash, star, space, tab, newline, UInt8(ascii: "=")].contains(first),
+        previous.map(beforeRegex.contains) ?? true
+      else { return nil }
+      while j < bytes.count, bytes[j] != newline {
+        if bytes[j] == backslash {
+          j += 2
+        } else if bytes[j] == slash {
+          return (0, j + 1)
+        } else {
+          j += 1
+        }
+      }
+      return nil
+    }
 
     while i < bytes.count {
       let inString = stack.count > 1
@@ -186,46 +278,57 @@ struct SwiftSource {
           }
           blank(i..<end)
           i = end
-        } else if bytes[i] == UInt8(ascii: "#"), at(i + 1) == quote || at(i + 1) == UInt8(ascii: "#") {
-          unsupported.append(i)
-          i += 1
-        } else if isTripleQuote(i) {
-          if inString { blank(i..<i + 3) }
-          stack.append(.string(multiline: true))
-          i += 3
-        } else if bytes[i] == quote {
-          if inString { blank(i..<i + 1) }
-          stack.append(.string(multiline: false))
-          i += 1
-        } else if let depth = interpolation, bytes[i] == UInt8(ascii: "(") {
+        } else if let open = opening(at: i) {
+          if inString { blank(i..<i + open.length) }
+          stack.append(.string(multiline: open.multiline, hashes: open.hashes, start: i + open.length))
+          i += open.length
+        } else if let literal = regex(at: i) {
+          // The delimiters stay (as quotes do); a regex inside an interpolation goes entirely.
+          let delimiter = literal.hashes + 1
+          blank(inString ? i..<literal.end : i + delimiter..<literal.end - delimiter)
+          previous = slash
+          i = literal.end
+        } else if let depth = interpolation, bytes[i] == openParen {
           stack[stack.count - 1] = .code(interpolation: depth + 1)
           blank(i..<i + 1)
+          previous = openParen
           i += 1
-        } else if let depth = interpolation, bytes[i] == UInt8(ascii: ")") {
+        } else if let depth = interpolation, bytes[i] == closeParen {
           blank(i..<i + 1)
-          if depth == 1 { stack.removeLast() } else { stack[stack.count - 1] = .code(interpolation: depth - 1) }
+          if depth > 1 {
+            stack[stack.count - 1] = .code(interpolation: depth - 1)
+            previous = closeParen
+          } else {
+            stack.removeLast()
+            if case .string(let multiline, let hashes, _)? = stack.last {
+              stack[stack.count - 1] = .string(multiline: multiline, hashes: hashes, start: i + 1)
+            }
+          }
           i += 1
         } else {
           if inString { blank(i..<i + 1) }
+          if ![space, tab, newline].contains(bytes[i]) { previous = bytes[i] }
           i += 1
         }
-      case .string(let multiline)?:
+      case .string(let multiline, let hashes, let start)?:
         let nested = stack.count > 2
-        if bytes[i] == backslash, at(i + 1) == UInt8(ascii: "(") {
-          blank(i..<i + 2)
+        // An escape is a backslash followed by the delimiter's `#`s: `\n`, or `\#n` in `#"..."#`. In a
+        // raw string a backslash without them is an ordinary character.
+        let escape = bytes[i] == backslash && count(hash, from: i + 1) >= hashes
+        if escape, at(i + 1 + hashes) == openParen {
+          addLiteral(start..<i)
+          blank(i..<i + hashes + 2)
           stack.append(.code(interpolation: 1))
-          i += 2
-        } else if bytes[i] == backslash {
-          blank(i..<i + 2)
-          i += 2
-        } else if multiline, isTripleQuote(i) {
-          if nested { blank(i..<i + 3) }
+          i += hashes + 2
+        } else if escape {
+          blank(i..<i + hashes + 2)
+          i += hashes + 2
+        } else if let length = closing(at: i, multiline: multiline, hashes: hashes) {
+          addLiteral(start..<i)
+          if nested { blank(i..<i + length) }
           stack.removeLast()
-          i += 3
-        } else if !multiline, bytes[i] == quote {
-          if nested { blank(i..<i + 1) }
-          stack.removeLast()
-          i += 1
+          previous = quote
+          i += length
         } else {
           blank(i..<i + 1)
           i += 1
@@ -234,6 +337,6 @@ struct SwiftSource {
         i = bytes.count
       }
     }
-    return (out, unsupported)
+    return (out, literals)
   }
 }

@@ -9,19 +9,7 @@ struct ButtonSourceScanTests {
   static let folders = ["Nett", "NettWidgets", "NettShare", "Shared"]
 
   /// Every `.swift` file in the scanned folders, path relative to `apps/ios`.
-  static func sources() throws -> [SwiftSource] {
-    let ios = KitRepo.url("apps/ios")
-    var sources: [SwiftSource] = []
-    for folder in folders {
-      let root = ios.appendingPathComponent(folder)
-      let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-      for case let url as URL in files where url.pathExtension == "swift" {
-        let relative = String(url.standardizedFileURL.path.dropFirst(ios.standardizedFileURL.path.count + 1))
-        sources.append(SwiftSource(path: relative, text: try String(contentsOf: url, encoding: .utf8)))
-      }
-    }
-    return sources.sorted { $0.path < $1.path }
-  }
+  static func sources() throws -> [SwiftSource] { try SwiftSource.files(in: folders) }
 
   @Test("the scan reads the app, the widgets, the share extension and Shared")
   func coverage() throws {
@@ -40,8 +28,6 @@ struct ButtonSourceScanTests {
     let sources = try Self.sources()
     let violations = sources.flatMap { ButtonSourceRules.violations(in: $0) }
     #expect(violations.isEmpty, "\n\(violations.map(\.description).joined(separator: "\n"))")
-    let unsupported = sources.filter { !$0.unsupported.isEmpty }.map(\.path)
-    #expect(unsupported.isEmpty, "raw strings the scan can't read: \(unsupported)")
   }
 
   @Test("the allowed white is still where the allowlist says (update the list if it moved)")
@@ -163,10 +149,13 @@ struct ButtonSourceRulesTests {
     #expect(Self.violations("row.swipeActions { Button(\"File\") {}.tint(Color.palette.swipeAccent) }").isEmpty)
   }
 
-  @Test("raw strings are reported, not misread")
+  @Test("raw strings and regex literals are blanked too, so a quote in them does not misread the code after")
   func rawStrings() {
-    #expect(SwiftSource(path: "t", text: "let r = #\"a\"#").unsupported == [8])
-    #expect(SwiftSource(path: "t", text: "#Preview(\"x\") {}\n#if DEBUG\n#endif").unsupported.isEmpty)
+    let code = String(decoding: SwiftSource(path: "t", text: ##"let r = #"a "q" .white"# + x.white"##).code, as: UTF8.self)
+    #expect(code == ##"let r = #"            "# + x.white"##)
+    #expect(Self.violations(#"let r = /"/; x.foregroundStyle(.white)"#) == [ButtonSourceRules.white])
+    #expect(Self.violations(##"let r = #/".white"/#; let s = "\(a / b)""##).isEmpty)
+    #expect(Self.violations("#Preview(\"x\") {}\n#if DEBUG\n#endif").isEmpty)
   }
 
   @Test("line numbers count from 1")
