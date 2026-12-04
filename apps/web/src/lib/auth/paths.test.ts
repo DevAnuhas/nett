@@ -9,6 +9,7 @@ describe('isPublicPath', () => {
     '/dev/design',
     '/shortcuts/nett-v1.shortcut',
     '/institutions/combank.svg',
+    '/.well-known/apple-app-site-association',
   ])('lets %s through', (path) => {
     expect(isPublicPath(path)).toBe(true);
   });

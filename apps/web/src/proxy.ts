@@ -51,8 +51,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 export const config = {
   matcher: [
     // Everything except API routes (platform builder, own auth), static assets, PWA files, the
-    // signed iPhone Shortcut (public: it is added before the phone has a session) and the bank logos
-    // (public static files with their own lock-down headers, D-050).
-    '/((?!api/|_next/static|_next/image|icons/|shortcuts/|institutions/|sw.js|manifest.webmanifest|favicon.ico|icon.svg|apple-icon.png|dev/receipt.svg).*)',
+    // signed iPhone Shortcut (public: it is added before the phone has a session), the bank logos
+    // (public static files with their own lock-down headers, D-050) and .well-known files (Apple
+    // fetches the app site association signed out).
+    '/((?!api/|_next/static|_next/image|icons/|shortcuts/|institutions/|.well-known/|sw.js|manifest.webmanifest|favicon.ico|icon.svg|apple-icon.png|dev/receipt.svg).*)',
   ],
 };
