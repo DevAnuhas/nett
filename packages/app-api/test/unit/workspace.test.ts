@@ -12,8 +12,9 @@ import { resetBody } from '../../src/schemas.ts';
 import {
   START_OVER_PHRASE,
   isStartOverConfirmation,
+  keptLines,
   matchesTypedPhrase,
-  startOverLines,
+  wipedLines,
 } from '../../src/workspace.ts';
 
 /** What people type on a phone, and what they should not get away with. */
@@ -73,7 +74,7 @@ describe('the typed confirmation', () => {
   });
 });
 
-describe('startOverLines', () => {
+describe('wipedLines and keptLines', () => {
   const counts = {
     wiped: [
       { table: 'transactions', rows: 10 },
@@ -90,26 +91,22 @@ describe('startOverLines', () => {
     ],
   };
 
-  it('lists every line the web shows, in its order, each with the rows of its tables', () => {
-    const wiped = startOverLines(counts, 'wiped');
+  it('lists every line the web shows, in its order: deletes with the rows of their tables', () => {
+    const wiped = wipedLines(counts);
     expect(wiped.map((l) => l.label)).toStrictEqual(workspace.startOverList('wiped'));
     expect(Object.fromEntries(wiped.map((l) => [l.label, l.rows]))).toMatchObject({
       'Your accounts, categories and people': 5,
       'Every transaction': 31,
       'Questions and rules': 0,
     });
-    const kept = startOverLines(counts, 'kept');
-    expect(kept.map((l) => l.label)).toStrictEqual(workspace.startOverList('kept'));
-    expect(Object.fromEntries(kept.map((l) => [l.label, l.rows]))).toMatchObject({
-      'Your sign-in, passkeys and settings': 1,
-      'Phones that forward SMS, with their tokens': 3,
-      'The activity log': 40,
-      'Agent tokens and connected apps': 0,
-    });
+  });
+
+  it('lists what Start over keeps by label only: its rows are counters and the log (review-32)', () => {
+    expect(keptLines()).toStrictEqual(workspace.startOverList('kept').map((label) => ({ label })));
   });
 
   it('gives a table no line names to no line (a DB test keeps the list and the schema equal)', () => {
-    const total = startOverLines(counts, 'wiped').reduce((sum, l) => sum + l.rows, 0);
+    const total = wipedLines(counts).reduce((sum, l) => sum + l.rows, 0);
     expect(total).toBe(36);
   });
 });

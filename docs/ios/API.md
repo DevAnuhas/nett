@@ -321,9 +321,12 @@ interface StartOverLine {
   label: string; // the web's words (workspace.startOverList), e.g. 'Every transaction'
   rows: number; // rows stored across the tables the line covers: a size, not a count of things
 }
+interface KeptLine {
+  label: string; // no rows: the kept tables are mostly counters and the activity log (review-32)
+}
 interface WorkspaceView {
   deletes: StartOverLine[]; // workspace.startOverList('wiped'), in its order
-  keeps: StartOverLine[]; // workspace.startOverList('kept')
+  keeps: KeptLine[]; // workspace.startOverList('kept'), labels only
   trackFrom: string | null; // the first day Nett counts now
   defaultTrackFrom: string; // the first of this month in the owner's zone (the picker's start)
   today: string; // today in the owner's zone: the latest day the reset takes
@@ -360,8 +363,11 @@ interface ResetWorkspaceInput {
 - **Limit.** At most 3 resets per owner in the last hour, the web's included, counted from the
   `workspace.reset` rows in the activity log (database time) under a lock on the owner's profile
   row, so two resets at once cannot both pass. The fourth is 429 `rate_limited`, `Retry-After` =
-  the seconds until the oldest of the three leaves the hour, message `You started over 3 times in
-  the last hour. Try again in 30 minutes.` The per-minute limits apply as to every write.
+  the seconds until the hour holds fewer than 3 again (the `(resets − 3 + 1)`-th oldest leaves it,
+  not the oldest, when the web's resets made it more than 3), message `You started over 3 times in
+  the last hour. Try again in 30 minutes.` It is audited as `denied` (the shared `audited` treats
+  any `rate_limited` as a refusal, as the per-minute limit's row is). The per-minute limits apply as
+  to every write.
 - **Order.** The token and a live session (401, D-090) → the per-minute limits → the body and the
   typed phrase (400) → in the transaction: the reset limit under the profile lock (429) → the first
   day (400) → the demo (403) → the reset → after the commit, the files. A refusal at any step wipes
@@ -378,7 +384,10 @@ interface ResetWorkspaceInput {
   function's `SUPABASE_URL` and Storage key (`SUPABASE_SECRET_KEY`, else
   `SUPABASE_SERVICE_ROLE_KEY`): what the web's `startOverAction` does after its reset. A failure is
   logged (`onError`) and the answer stays 200, as on the web: the ledger is reset, and starting over
-  again removes what is left. Without a Storage key the function logs that the files stayed. A
+  again removes what is left. Without a Storage key the function logs that the files stayed. Either
+  way it can be traced: the log line reads `start over: the stored files of <owner id> stayed
+  (<cause>)` (never a path or content), and an `app.reset_workspace_files` audit row (outcome
+  `error`, detail `{ error: 'storage_failed' | 'no_storage_key' }`) follows the reset's own rows. A
   refused reset (phrase, day, demo, limit) never touches Storage.
 - **Audit.** `resetWorkspace` writes `workspace.reset` in the transaction (outcome `ok`; detail
   `trackFrom`, `deletedTotal` and the rows per table), as it does for the web; the route writes

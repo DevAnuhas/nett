@@ -35,10 +35,10 @@ async function api(opts: Parameters<typeof appApi>[0] = {}): Promise<Api> {
   return appApi({ now: tickingClock(API_START), ...opts });
 }
 
-/** label -> rows of one list in GET /v1/workspace. */
-function lineRows(reply: Reply, list: 'deletes' | 'keeps'): Record<string, number> {
+/** label -> rows of the Deletes list in GET /v1/workspace (kept lines carry no rows). */
+function deleteRows(reply: Reply): Record<string, number> {
   return Object.fromEntries(
-    items(reply, list).map((l) => [String(field(l, 'label')), Number(field(l, 'rows'))]),
+    items(reply, 'deletes').map((l) => [String(field(l, 'label')), Number(field(l, 'rows'))]),
   );
 }
 
@@ -181,12 +181,15 @@ describe('start over', () => {
       const me = await owner('app-ws-view-rows');
       const app = await api();
       const reply = await app.call(me, 'GET', '/v1/workspace');
-      expect(lineRows(reply, 'deletes')).toMatchObject({
+      expect(deleteRows(reply)).toMatchObject({
         'Questions and rules': 0,
         'Alerts already sent': 0,
       });
-      expect(lineRows(reply, 'deletes')['Your accounts, categories and people']).toBeGreaterThan(4);
-      expect(lineRows(reply, 'keeps')['Phones that forward SMS, with their tokens']).toBe(1);
+      expect(deleteRows(reply)['Your accounts, categories and people']).toBeGreaterThan(4);
+      // Kept lines are labels only (review-32): their rows are counters and the activity log.
+      expect(items(reply, 'keeps')).toStrictEqual(
+        workspace.startOverList('kept').map((label) => ({ label })),
+      );
       expect(reply.body).toMatchObject({
         trackFrom: null,
         defaultTrackFrom: TODAY,
@@ -347,7 +350,22 @@ describe('start over', () => {
       await expect(auditOutcomes(me)).resolves.toStrictEqual([
         ['workspace.reset', 'ok', '-'],
         ['app.reset_workspace', 'ok', '-'],
-        ['app.reset_workspace', 'error', 'rate_limited'],
+        ['app.reset_workspace', 'denied', 'rate_limited'],
+      ]);
+    });
+
+    it('says when a reset is allowed again with more than the limit in the hour: when enough have left it (review-32)', async () => {
+      const me = await owner('app-ws-reset-retry-after');
+      // Four in the hour (the web has no limit of its own yet): 50, 40, 30 and 10 minutes ago.
+      await Promise.all([50, 40, 30, 10].map(async (minutes) => pastReset(me, minutes)));
+      const app = await api({ removeOwnerFiles: recordingRemover().remove });
+      const refused = await resetAs(app, me);
+      const retryAfter = Number(refused.headers.get('retry-after'));
+      // Back under the limit once the one 40 minutes ago leaves the hour: in 20 minutes, not 10.
+      expect([refused.status, Math.ceil(retryAfter / 60), field(refused, 'error', 'message')]).toStrictEqual([
+        429,
+        20,
+        'You started over 4 times in the last hour. Try again in 20 minutes.',
       ]);
     });
 
@@ -384,7 +402,17 @@ describe('start over', () => {
       });
       const reply = await resetAs(app, me);
       expect(reply.status).toBe(200);
-      expect(errors.reported).toStrictEqual([failure]);
+      // Traceable (review-32): the log says Start over and whose files, never a path; the activity
+      // log records the outcome after the reset's own rows.
+      expect(errors.messages()).toStrictEqual([
+        `start over: the stored files of ${me.userId} stayed (storage delete failed: 503)`,
+      ]);
+      expect(failure.message).toBe('storage delete failed: 503');
+      await expect(auditOutcomes(me)).resolves.toStrictEqual([
+        ['workspace.reset', 'ok', '-'],
+        ['app.reset_workspace', 'ok', '-'],
+        ['app.reset_workspace_files', 'error', 'storage_failed'],
+      ]);
       const profile = await app.call(me, 'GET', '/v1/me');
       expect(field(profile, 'trackFrom')).toBe('2026-11-01');
     });
@@ -396,7 +424,12 @@ describe('start over', () => {
       const reply = await resetAs(app, me);
       expect(reply.status).toBe(200);
       expect(errors.messages()).toStrictEqual([
-        'start over: no Storage key, the stored files were not removed',
+        `start over: the stored files of ${me.userId} stayed (the function has no Storage key)`,
+      ]);
+      await expect(auditOutcomes(me)).resolves.toStrictEqual([
+        ['workspace.reset', 'ok', '-'],
+        ['app.reset_workspace', 'ok', '-'],
+        ['app.reset_workspace_files', 'error', 'no_storage_key'],
       ]);
     });
 
