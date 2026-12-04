@@ -15,10 +15,40 @@ beyond a placeholder. Answer inline (write your choice under **Your call**) or i
 | D2  | Face ID / Touch ID lock is a user choice in Settings                                                                                                                    |
 | D1  | Safe to spend widget on the Home Screen and the Lock Screen in the first build                                                                                          |
 
-Everything below that is still a question stays open for you. Where a builder needed an answer to
-keep going, it built my recommendation and listed it under **Proposed in the build** at the end, so
-you can overrule it. Answers Anik gives overnight are under **Provisional answers (Anik)**, also for
-your review.
+### Decided by you, morning walkthrough (4 Dec 2026)
+
+**Principle: the web and the iPhone app have the same settings and features.** Where the app has
+something the web lacks (or the other way round), the missing side gets it; nothing is removed to
+match. Presentation stays native to each platform.
+
+| #   | Decision                                                                                                                                                                           |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | Home Screen name **`Nett`** (capitalised)                                                                                                                                          |
+| A2  | Bundle ID **`com.arnoandco.nett`** (+ `.widgets`, `.share`, `group.com.arnoandco.nett`)                                                                                            |
+| A3  | A layered Liquid Glass icon made in Icon Composer                                                                                                                                  |
+| A4  | Minimum iOS 26                                                                                                                                                                     |
+| B2  | The centre + opens the half-sheet list of choices (one tap, no long press); the app icon's long press offers **Add a spend** and **Count cash** quick actions                      |
+| C2  | Light-mode accent **#187A42** (5.4:1 on white; the earlier placeholder #1F8A4C is 4.4:1 and failed). Text on the accent: #06130C on mint (dark), white on #187A42 (light), both AA |
+| C3  | Money out in the text colour with a minus, money in green with a plus; no red for money                                                                                            |
+| C4  | Success / warning haptics and motion only where it explains a change                                                                                                               |
+| D1  | Lock Screen amounts hidden until unlocked; the medium widget keeps its Count cash button                                                                                           |
+| D2  | App lock **on by default** (off when the iPhone has no passcode); asks again after 1 minute by default, user-adjustable                                                            |
+| D3  | In-app only (Questions badge) in the first TestFlight build; push in the build right after                                                                                         |
+| D4  | One urgent threshold shared by web and app, default Rs 10,000 (unchanged)                                                                                                          |
+| D5  | Share sheet extension + in-app file picker (+ Open in nett)                                                                                                                        |
+| D6  | Native Save to nett for app users; the web keeps its Shortcut for people without the app. **No version numbers** in the shortcut or anything the app says about it                 |
+| D7  | Passkey first, email link as the fallback                                                                                                                                          |
+| D8  | **Explore the demo in the app** too (needs an app API endpoint that issues a demo session)                                                                                         |
+| D9  | **Native Start over** with a typed confirmation (needs a destructive app API endpoint)                                                                                             |
+| D10 | Only sign-in links (`/auth/app/*`) open the app for now; `/questions`, `/timeline` with push                                                                                       |
+| D11 | iPhone only for v1                                                                                                                                                                 |
+| D12 | Internal TestFlight testers first                                                                                                                                                  |
+| D13 | Commit the publishable key in `apps/ios/Config/Base.xcconfig`                                                                                                                      |
+| D14 | Same onboarding steps natively, sharing the web's progress flags                                                                                                                   |
+
+Your review of the builders' proposals is under **Owner review of proposed rows** at the end. Rows
+you did not review stand as proposed. Answers Anik gives are under **Provisional answers (Anik)**,
+also for your review.
 
 ---
 
@@ -33,7 +63,7 @@ your review.
 Recommendation: **a** under the icon, and decide the App Store name only when you go beyond
 TestFlight. Today: `nett` (one xcconfig line).
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### A2. Bundle ID (permanent once uploaded to App Store Connect)
 
@@ -45,7 +75,7 @@ Recommendation: **c** if nett might ever leave Arno & Co., otherwise **a**. A bu
 moved between teams without an App Store transfer, and cannot be renamed. Today: **a**, set in one
 place (`apps/ios/Config/Base.xcconfig`, `NETT_BUNDLE_ID_PREFIX`).
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### A3. Icon variants (iOS 26+: default, dark, tinted, clear)
 
@@ -59,7 +89,7 @@ place (`apps/ios/Config/Base.xcconfig`, `NETT_BUNDLE_ID_PREFIX`).
 Recommendation: **b**. It is the iOS 26+ way and looks first-party; about an hour in Icon Composer
 with the existing SVG. Today: **a**.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### A4. Minimum iOS version
 
@@ -69,7 +99,7 @@ with the existing SVG. Today: **a**.
 Recommendation: **a**. Your iPhone 14 Pro runs iOS 27 either way; iOS 27-only touches are guarded.
 Today: **a**.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ## B. Structure
 
@@ -97,7 +127,7 @@ More. Search lives in Timeline (`.searchable`).
 **Decided (4 Dec):** the centre + of the tab bar (as on the web). Still open: Home Screen quick
 actions ("Add a spend", "Count cash" on a long press of the icon) in addition? Recommendation: yes.
 
-**Your call (quick actions):**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### B3. What ships in the first TestFlight build
 
@@ -131,10 +161,10 @@ colour sets.
 
 **Decided (4 Dec):** system. Still open: **the accent in light mode.** Mint `#86E3A8` on white is
 too light for text and small icons (contrast about 1.6:1). Options: a) a darker green `#1F8A4C` for
-the light-mode tint (today's placeholder, 4.6:1); b) mint everywhere, with tinted text replaced by
+the light-mode tint (the placeholder; it measures 4.4:1, under AA, so #187A42 at 5.4:1 was chosen); b) mint everywhere, with tinted text replaced by
 `label`; c) system blue in light mode. Recommendation: **a**.
 
-**Your call (light-mode accent):**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### C3. Money colours
 
@@ -145,7 +175,7 @@ the light-mode tint (today's placeholder, 4.6:1); b) mint everywhere, with tinte
 
 Recommendation: **a**. Amounts always use monospaced digits and are spoken in words by VoiceOver.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### C4. Haptics and motion
 
@@ -156,7 +186,7 @@ Recommendation: **a**. Amounts always use monospaced digits and are spoken in wo
 
 Recommendation: **a**.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ## D. Features
 
@@ -175,7 +205,7 @@ Still open:
 - **The Count cash button** (a medium widget whose button opens the cash count): a) include; b) not
   now. Recommendation: **a**.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D2. Face ID / Touch ID lock
 
@@ -188,7 +218,7 @@ Still open:
 asks again. Recommendation: off by default; delay choosable (immediately, after 1 minute, after 15
 minutes), default 1 minute (built as proposed).
 
-**Your call (default and delay):**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D3. Notifications
 
@@ -203,7 +233,7 @@ server's notification dispatcher (prepared, off; see `docs/ios/PUSH.md`).
 Recommendation: **b** for the first TestFlight, **a** right after (it needs the APNs key and the
 dispatcher PR approved).
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D4. Default urgent-notification threshold
 
@@ -212,7 +242,7 @@ or Rs 5,000, Rs 10,000, Rs 25,000.
 
 Recommendation: keep one setting for web and iPhone (the server owns it).
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D5. Statement import on the phone
 
@@ -224,7 +254,7 @@ Recommendation: keep one setting for web and iPhone (the server owns it).
 Recommendation: **a + c** (b comes almost free with them). The share extension target exists today
 as an empty skeleton.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D6. Text capture on the iPhone app
 
@@ -242,7 +272,7 @@ Recommendation: **a**. The intent filters OTPs and non-bank texts on the phone w
 patterns the v3 Shortcut uses (a test keeps them in sync), creates the device token itself (no
 pasting), and "Test it" goes through the same no-store test path.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D7. Sign-in on the phone
 
@@ -255,7 +285,7 @@ Passkeys you made on the web in Safari already work in the app (same domain, iCl
 
 Recommendation: **a**.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D8. Demo workspace in the app
 
@@ -265,7 +295,7 @@ Recommendation: **a**.
 Recommendation: **a** for TestFlight; revisit for the App Store review, which needs a demo login
 (a demo account's credentials or a demo mode).
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D9. Start over
 
@@ -274,7 +304,7 @@ Recommendation: **a** for TestFlight; revisit for the App Store review, which ne
 
 Recommendation: **a** until the web flow is final, never a one-tap action.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D10. Web links opening the app
 
@@ -284,7 +314,7 @@ Recommendation: **a** until the web flow is final, never a one-tap action.
 
 Recommendation: **a** now, **b** together with push.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D11. iPad
 
@@ -293,7 +323,7 @@ Recommendation: **a** now, **b** together with push.
 
 Recommendation: **a**.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D12. TestFlight audience
 
@@ -304,7 +334,7 @@ Recommendation: **a**.
 
 Recommendation: **a** first.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D13. Supabase publishable key in the repo
 
@@ -315,7 +345,7 @@ The app needs the project's publishable key (it is public: the web sends it to e
 
 Recommendation: **a** (it is not a secret, and CI can then build a working app). Today: **b**.
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ### D14. Onboarding on the iPhone
 
@@ -329,7 +359,7 @@ dismissed, and the profile records the steps.
 Recommendation: **a** (built as proposed: it reads and writes the same profile flags, so finishing
 on either device finishes both).
 
-**Your call:**
+**Decided (4 Dec, morning walkthrough):** see the table at the top.
 
 ---
 
@@ -474,6 +504,28 @@ layout details), each with what they chose and the alternative. Overrule any of 
 | Timeline opened from a place (Account detail "See all in Timeline", Person "See all", a Spending category row, Home's This-cycle category rows) | A Timeline pushed onto the current tab, narrowed to that account, person or category, with a chip above the rows ("Account: ComBank savings ×"; every active filter shows as a chip); tapping the chip clears it. A Spending row opens the category's payments over all time, not only the period shown                                                                                                                          | A sheet; or carry the Spending period as dates too                                                                                                       |
 | Import statement from an account's screen                                                                                                       | The import sheet opens with that account chosen as the hint (a place that takes no statements is not chosen)                                                                                                                                                                                                                                                                                                                     | Ask again in the sheet                                                                                                                                   |
 | Questions, a link to a question the queue does not list                                                                                         | A group's member (or a single beyond the first 50) is read on its own and shown first under "One at a time"; a closed one: "This question is no longer open."; offline: "nett couldn't open that question. Check you're online and try again."                                                                                                                                                                                   | Scroll to its group                                                                                                                                      |
+
+## Owner review of proposed rows (4 Dec 2026)
+
+The owner reviewed these rows in the morning walkthrough. Under the parity principle (top), "web
+too" means the main thread brings the same behaviour to the web.
+
+| Row                                                   | Owner's call                                                                                    |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| App lock default                                      | **Overruled:** on by default (D2)                                                               |
+| Undo that voids (Add, Count cash, Settle up)          | Keep; web too                                                                                   |
+| Questions full swipe = best guess, then Undo          | Keep                                                                                            |
+| Transaction detail, Change category                   | **Changed:** keep it, and it **saves a rule** (Undo removes the rule and re-files); web too     |
+| Plan editing (income, goals, projects, shared bills)  | Keep; web too                                                                                   |
+| Agents, token expiry                                  | Keep (Never / 30 days / 90 days / a year, default Never); **web gets the same choice**          |
+| Transaction detail, Share                             | Keep; web too                                                                                   |
+| Rules, Undone section                                 | Keep; web too                                                                                   |
+| Home, greeting as the large title                     | Keep; web too                                                                                   |
+| Home hero, over budget                                | **Changed:** amber (`warning`), not red, wording "Over by Rs 1,200.00 today"; web uses the same |
+| Import a statement, upload only after the button      | Keep; **web changes** to confirm before upload                                                  |
+| Receipt photo, shrunk and metadata stripped on device | Keep; **web does the same**                                                                     |
+| Sign out with no connection                           | Keep (signs out anyway, says to remove the device under Devices)                                |
+| Timeline filters (app has Kind, web has a date range) | Parity: the app gets the date range, the web gets Kind                                          |
 
 ## Provisional answers (Anik)
 
