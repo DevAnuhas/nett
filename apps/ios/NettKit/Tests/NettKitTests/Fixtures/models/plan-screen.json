@@ -1,0 +1,95 @@
+{
+  "plan": {
+    "savings": {
+      "mode": "fixed",
+      "value": 5000000,
+      "fromAccountId": "a1000000-0000-4000-8000-000000000001",
+      "toAccountId": "a1000000-0000-4000-8000-000000000002"
+    },
+    "reserved": { "minor": 4500000, "currency": "LKR", "formatted": "Rs 45,000.00" },
+    "defaultCycleDays": 30,
+    "incomeProfiles": [
+      {
+        "accountId": "b1000000-0000-4000-8000-000000000010",
+        "name": "Salary",
+        "isSalary": true,
+        "payerPattern": "SAMPLE EMPLOYER",
+        "expected": { "minor": 25000000, "currency": "LKR", "formatted": "Rs 250,000.00" },
+        "expectedDay": 25
+      }
+    ],
+    "caps": [
+      {
+        "categoryId": "b1000000-0000-4000-8000-000000000001",
+        "name": "Groceries",
+        "cap": { "minor": 4000000, "currency": "LKR", "formatted": "Rs 40,000.00" },
+        "spent": { "minor": 3200000, "currency": "LKR", "formatted": "Rs 32,000.00" }
+      }
+    ],
+    "sharedBills": [
+      {
+        "id": "s1000000-0000-4000-8000-000000000001",
+        "name": "Electricity",
+        "matchPattern": "SAMPLE POWER",
+        "accountId": null,
+        "myCategoryId": "b1000000-0000-4000-8000-000000000005",
+        "myWeight": 1,
+        "shares": [{ "personId": "p1000000-0000-4000-8000-000000000001", "weight": 1 }],
+        "active": true,
+        "hitCount": 4
+      }
+    ],
+    "projects": [
+      {
+        "id": "j1000000-0000-4000-8000-000000000001",
+        "name": "Home office",
+        "status": "paused",
+        "budget": null,
+        "spent": { "minor": 1250000, "currency": "LKR", "formatted": "Rs 12,500.00" }
+      }
+    ]
+  },
+  "safeToSpend": {
+    "today": { "minor": 0, "currency": "LKR", "formatted": "Rs 0.00" },
+    "overBy": { "minor": 1240100, "currency": "LKR", "formatted": "Rs 12,401.00" },
+    "cycle": null,
+    "provisional": true,
+    "spendableBalance": { "minor": 1500000, "currency": "LKR", "formatted": "Rs 15,000.00" },
+    "explanation": "No salary seen yet, so this is based on what you can spend now."
+  },
+  "goals": [
+    {
+      "id": "g1000000-0000-4000-8000-000000000001",
+      "name": "Laptop",
+      "target": { "minor": 45000000, "currency": "LKR", "formatted": "Rs 450,000.00" },
+      "fullPrice": { "minor": 45000000, "currency": "LKR", "formatted": "Rs 450,000.00" },
+      "saved": { "minor": 12000000, "currency": "LKR", "formatted": "Rs 120,000.00" },
+      "progressBps": 2667,
+      "monthlySavingRate": { "minor": 4500000, "currency": "LKR", "formatted": "Rs 45,000.00" },
+      "projectedDate": "2027-07-01",
+      "targetDate": null,
+      "onTrack": null,
+      "explanation": "At Rs 45,000.00 a month you reach it in Jul 2027.",
+      "unitLabel": null,
+      "unitPrice": null,
+      "quantityMilli": null,
+      "depositBps": null
+    }
+  ],
+  "holdings": [
+    {
+      "id": "h1000000-0000-4000-8000-000000000001",
+      "accountId": "a1000000-0000-4000-8000-000000000009",
+      "kind": "mmf",
+      "name": "Sample Money Market Fund",
+      "value": { "minor": 51234567, "currency": "LKR", "formatted": "Rs 512,345.67" },
+      "costBasis": { "minor": 50000000, "currency": "LKR", "formatted": "Rs 500,000.00" },
+      "gain": { "minor": 1234567, "currency": "LKR", "formatted": "Rs 12,345.67" },
+      "priceAsOf": "2026-11-20",
+      "priceStale": true,
+      "maturityDate": null,
+      "daysToMaturity": null,
+      "detail": "14,450.123456 units x Rs 35.4567 (20 Nov)"
+    }
+  ]
+}
