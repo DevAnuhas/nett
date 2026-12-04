@@ -7,7 +7,7 @@
 import 'server-only';
 import { NettError, withUser } from '@nett/server';
 import type { Ctx } from '@nett/server';
-import { getSql, keepAlive } from '@/lib/server/db';
+import { getReadSql, keepAlive, READ_ACQUIRE_TIMEOUT_MS } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
 import { toUiError, uiError } from '@/lib/ui-error';
 import type { UiError } from '@/lib/ui-error';
@@ -37,9 +37,10 @@ export async function load<T>(source: Source<T>): Promise<Loaded<T>> {
   }
   try {
     const data = await keepAlive(
-      withUser(getSql(), viewer.actor, async (ctx) => source.real(ctx, viewer), {
+      withUser(getReadSql(), viewer.actor, async (ctx) => source.real(ctx, viewer), {
         readOnly: true,
         now: viewer.now,
+        acquireTimeoutMs: READ_ACQUIRE_TIMEOUT_MS,
       }),
     );
     return { ok: true, data };
