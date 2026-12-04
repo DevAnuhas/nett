@@ -19,6 +19,8 @@ interface SomethingElseSheetProps {
   picker: PickerData | null;
   onOpenChange: (open: boolean) => void;
   onAnswer: (custom: PickerAnswer, saveAsRule: boolean, label: string) => void;
+  /** Answered, the question's card leaves with this sheet: where focus goes then (the stack's next card). */
+  returnFocus?: () => HTMLElement | null;
 }
 
 function placesFor(tab: PickerTab, picker: PickerData): PlaceOption[] {
@@ -41,7 +43,13 @@ function customFor(tab: PickerTab, id: string): CustomAnswer | null {
  * File a question under anything: a category or income source, a person, an own account, or void
  * it. A group is filed only where a rule can follow, and its rule is always saved.
  */
-export function SomethingElseSheet({ target, picker, onOpenChange, onAnswer }: SomethingElseSheetProps) {
+export function SomethingElseSheet({
+  target,
+  picker,
+  onOpenChange,
+  onAnswer,
+  returnFocus,
+}: SomethingElseSheetProps) {
   const tabs = useMemo(() => target?.tabs ?? [], [target]);
   const [tab, setTab] = useState<PickerTab>('category');
   const [remember, setRemember] = useState(true);
@@ -78,6 +86,7 @@ export function SomethingElseSheet({ target, picker, onOpenChange, onAnswer }: S
       onOpenChange={onOpenChange}
       title="Something else"
       description={target?.prompt}
+      returnFocus={returnFocus}
     >
       <div className="flex flex-col gap-4">
         <Segmented label="File it as" value={activeTab} onValueChange={handleTab}>
@@ -88,7 +97,7 @@ export function SomethingElseSheet({ target, picker, onOpenChange, onAnswer }: S
           ))}
         </Segmented>
         {activeTab === 'void' ? (
-          <VoidPicker onVoid={handleVoid} />
+          <VoidPicker onVoid={handleVoid} returnFocus={returnFocus} />
         ) : (
           <>
             {activeTab === 'income' && !alwaysRule ? <AssetSaleChoice onPick={onAnswer} /> : null}

@@ -10,6 +10,7 @@ import {
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { DESKTOP_SHEET_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import { useSheetFocus } from '@/lib/use-sheet-focus';
+import type { ReturnFocus } from '@/lib/use-sheet-focus';
 import { ConfirmActions } from './confirm-actions';
 
 /**
@@ -40,6 +41,11 @@ export interface ConfirmSheetProps {
   typedPhrase?: string;
   /** Runs the action; see ConfirmAction for where focus goes after it. */
   onConfirm: ConfirmAction;
+  /**
+   * Where focus goes when the control that opened the sheet has left the page by the time it closes
+   * (the action's answer replaced its card): resolved at the close (useSheetFocus).
+   */
+  returnFocus?: ReturnFocus;
 }
 
 const TITLE = 'text-xl font-semibold tracking-tight';
@@ -59,9 +65,10 @@ export function ConfirmSheet({
   tone = 'default',
   typedPhrase,
   onConfirm,
+  returnFocus,
 }: ConfirmSheetProps) {
   const desktop = useMediaQuery(DESKTOP_SHEET_QUERY);
-  const { handleOpenAutoFocus, handleCloseAutoFocus, focusOnClose } = useSheetFocus();
+  const { handleOpenAutoFocus, handleCloseAutoFocus, focusOnClose } = useSheetFocus(returnFocus);
   const [pending, startTransition] = useTransition();
   const handleOpenChange = useCallback(
     (next: boolean) => {

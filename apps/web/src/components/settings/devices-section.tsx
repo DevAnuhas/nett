@@ -25,7 +25,7 @@ export function DevicesSection({ devices, today, timeZone, demo }: DevicesSectio
   const actions = sectionActions(demo, active.length);
   return (
     <section id="devices" aria-labelledby="devices-title" className="flex scroll-mt-6 flex-col gap-3">
-      <SectionHeader id="devices-title" title="Devices">
+      <SectionHeader id="devices-title" title="Devices" focusable>
         <ChevronLink href="/settings/shortcut" className="-my-3">
           Connect your iPhone
         </ChevronLink>

@@ -911,7 +911,7 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 - `useSheetFocus.focusOnClose(target)` does the work. While the sheet is open, the target replaces the remembered opener. If the sheet has already gone (its row left the page before the action settled), the target is focused at once.
 - Undo rule settles with the result row, which no longer focuses itself.
 
-**Other confirmations whose opener leaves after a confirm:** Settings' Revoke and Disconnect, Plan's This payday, and Void. Nothing of theirs gets focus stolen: they have no result to focus, so focus falls to `<body>` once the row goes. Giving them a target is a separate choice (proposed, not done).
+**Other confirmations whose opener leaves after a confirm:** Settings' Revoke and Disconnect, Plan's This payday, and Void. Nothing of theirs gets focus stolen: they have no result to focus, so focus falls to `<body>` once the row goes. Giving them a target is a separate choice (proposed, not done; done in D-115).
 
 ## D-090 The app API refuses a token whose session has ended
 
@@ -1112,3 +1112,17 @@ It's D-062's failure for a chunk instead of a page. The intermittent "J7 mobile 
 - **A hand-written static `offline.html` with inline styles:** a second copy of the offline page's design that drifts, and the page's look is the owner's.
 
 **Proposed, not built: refresh the snapshot after a deploy.** The registrar would post the worker a message after a production page load, at most once a day. The worker would load `/offline` and compare the assets it names with the saved ones. If they differ, it would install a new snapshot and replace the old one only once all of it is saved. That's network work on page loads and a message protocol to test end to end, so it isn't trivial, and it isn't built.
+
+## D-115 After an item leaves, focus goes to the next one, else the section's heading
+
+**Owner rule (4 Dec 2026):** when an action removes an item from a list, focus moves to the next item in the list, else to the section's heading. It's standard accessibility practice and applies to every similar case without asking again.
+
+D-113 left the confirmations whose opener leaves after a confirm without a target, so focus fell to `<body>` once the item went. They now follow the rule:
+
+- **Settings: Revoke a device or an agent token, Disconnect an app, Remove a passkey.** `ConfirmButton` works out the target before the action runs (`lib/focus-after-removal.ts`): the first control of the next row (a row with nothing to focus is passed over), else the heading of the section around the list. Done, `onConfirm` settles with it (D-113's `focusOnClose`), so it holds whether the row leaves before or after the sheet closes. The last connected app takes its "Connected apps" list heading with it, so the section's heading ("Agents") is the target.
+- **Plan: This payday.** Moving or skipping removes the whole section, so focus goes to the next section's heading, "Payday and savings". The parent names it (`nextHeadingId`).
+- **Questions: Void,** from a card's void option and from Something else → Void. The answer is optimistic, so the card leaves before the sheet closes, and the next card only exists after the re-render. So the target is resolved when the sheet closes: `useSheetFocus` (and so `ConfirmSheet` and `ResponsiveSheet`) takes a `returnFocus`, used only when the control that opened the sheet has left the page. The stack's is the front card's question, else the section's heading (`lib/questions/stack-focus.ts`). Something else's other answers take the card away too, and now land on the next card the same way.
+- **Unchanged:** Cancel, Escape and a failed action return focus to the control that opened the sheet, as before.
+- **Headings** that can take focus have `tabIndex={-1}` (never in the tab order): Settings' Devices, Agents and Passkeys, Plan's Payday and savings, Home's questions, and on the Questions page its stack heading and the page's own heading (a linked question's queue has no section).
+
+**Tests:** component tests per screen, for both orders (the item leaves before or after the sheet closes) on desktop and phone, and for Cancel and a failed action. Mutants that drop the target fail them. J10 checks that revoking its only token focuses "Agents".
