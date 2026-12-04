@@ -165,10 +165,11 @@ describe('countStartOverThings', () => {
         (${user.userId}, 'wallet', 'Old wallet', 'LKR', now()),
         (${user.userId}, 'expense', 'Pets', null, null),
         (${user.userId}, 'income', 'Freelance', null, null)`;
-    // Two banks, the cash and the wallet; one new category; three people. An income source is
-    // counted with the plan (its income profile), and the places every owner has are not counted.
+    // Two banks, the PayPal wallet the month's purchases opened, the cash and the old wallet; one
+    // new category; three people. An income source is counted with the plan (its income profile),
+    // and the places every owner has are not counted.
     expect(pick(await counted(user), ['account', 'category', 'person'])).toStrictEqual({
-      account: 4,
+      account: 5,
       category: 1,
       person: 3,
     });
@@ -201,8 +202,10 @@ describe('countStartOverThings', () => {
       project: 1,
       investment: 1,
       cash_count: 1,
-      alert: 2,
+      // The month's own alert (a question) and the two added.
+      alert: await rows(user, 'notifications'),
     });
+    await expect(rows(user, 'notifications')).resolves.toBe(3);
   });
 
   it('counts only the signed-in owner’s things', async () => {

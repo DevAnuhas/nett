@@ -10,10 +10,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { workspace } from '@nett/server';
 import { NettError } from '@nett/server/errors.ts';
-import { deleteTestUsers } from '../../../server/test/db/helpers.ts';
+import { deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { asWeb } from '../../../server/test/db/web-path.ts';
-import { appApi, auditOutcomes, errorCode, field, tickingClock } from './kit.ts';
+import { appApi, errorCode, field, tickingClock } from './kit.ts';
 import type { Api, Reply } from './kit.ts';
 import { API_START, seedLightUser } from './seed.ts';
 
@@ -34,6 +34,15 @@ async function webReset(user: TestUser): Promise<string> {
 
 async function appReset(app: Api, user: TestUser): Promise<Reply> {
   return app.call(user, 'POST', '/v1/workspace/reset', { body: START });
+}
+
+/** Each caller's Start over row (the web's and the app's), as `action,outcome,error`, oldest first. */
+async function startOverRows(user: TestUser): Promise<string[]> {
+  const rows = await testSql()<{ action: string; outcome: string; error: string | null }[]>`
+    select action, outcome, detail->>'error' as error from nett.audit_log
+    where owner_id = ${user.userId} and action in ('app.reset_workspace', 'web.start_over')
+    order by id`;
+  return rows.map((r) => `${r.action},${r.outcome},${r.error ?? '-'}`);
 }
 
 async function api(): Promise<Api> {
@@ -62,15 +71,10 @@ describe('start over on the web and the iPhone at once', () => {
       results.push([web, phone.status]);
     }
     expect(results).toStrictEqual(owners.map(() => ['ok', 200]));
-    const logged = await Promise.all(owners.map(async (me) => auditOutcomes(me)));
-    expect(
-      logged.map((rows) =>
-        rows
-          .filter(([action]) => action !== 'workspace.reset')
-          .map(String)
-          .toSorted(),
-      ),
-    ).toStrictEqual(owners.map(() => ['app.reset_workspace,ok,-', 'web.start_over,ok,-']));
+    const logged = await Promise.all(owners.map(async (me) => startOverRows(me)));
+    expect(logged.map((rows) => rows.toSorted())).toStrictEqual(
+      owners.map(() => ['app.reset_workspace,ok,-', 'web.start_over,ok,-']),
+    );
   });
 
   it('counts the web’s resets toward the app’s limit, and the app’s toward the web’s', async () => {
@@ -92,8 +96,8 @@ describe('start over on the web and the iPhone at once', () => {
       waitMinutes: 60,
       web: 'rate_limited',
     });
-    const logged = await auditOutcomes(me);
-    const refusals = logged.filter(([, outcome]) => outcome !== 'ok').map(String);
+    const logged = await startOverRows(me);
+    const refusals = logged.filter((row) => !row.includes(',ok,'));
     expect(refusals.toSorted()).toStrictEqual([
       'app.reset_workspace,denied,rate_limited',
       'web.start_over,denied,rate_limited',
