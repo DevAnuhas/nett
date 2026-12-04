@@ -152,17 +152,19 @@ function firstPhrase(text: string): string {
   return (text.split(PHRASE_END)[0] ?? '').trim();
 }
 
-/** The line without markdown links, quote and list markers, emphasis, emoji or a `type(scope):` prefix. */
+/** The line without the quote and list markers, emphasis, code ticks or emoji around it. */
+function undecorated(line: string): string {
+  return line.replace(LEADING_DECORATION, '').replace(TRAILING_DECORATION, '');
+}
+
+/** The line without markdown links, decoration or a `type(scope):` prefix. */
 function plainText(line: string): string {
-  return line
-    .replaceAll(MARKDOWN_LINK, '$<text>')
-    .replace(LEADING_DECORATION, '')
-    .replace(TRAILING_DECORATION, '')
-    .replace(CONVENTIONAL_PREFIX, '');
+  return undecorated(line.replaceAll(MARKDOWN_LINK, '$<text>')).replace(CONVENTIONAL_PREFIX, '');
 }
 
 function isAttribution(line: string): boolean {
-  const trailer = TRAILER.exec(line)?.groups;
+  // A trailer counts behind quote, list or code markers too: "> Co-authored-by: …" in a body.
+  const trailer = TRAILER.exec(undecorated(line))?.groups;
   const key = (trailer?.key ?? '').toLowerCase().replaceAll(/[ -]/gu, '');
   if (trailer !== undefined && CREDIT_KEYS.has(key)) return namesAiAgent(trailer.value ?? '');
 

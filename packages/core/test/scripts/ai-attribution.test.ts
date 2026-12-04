@@ -117,6 +117,11 @@ describe('findAiAttribution: trailers', () => {
     'Generated-by: GitHub Copilot',
     'Reviewed-by: Gemini <gemini@example.com>',
     'Co-developed-by: Devin AI <devin@devin.ai>',
+    '> Co-Authored-By: Claude <noreply@anthropic.com>',
+    '- Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>',
+    '* Signed-off-by: Claude <noreply@anthropic.com>',
+    '`Co-authored-by: Someone <someone@devin.ai>`',
+    '**Co-authored-by:** Copilot <198982749+Copilot@users.noreply.github.com>',
   ])('flags %j', (line) => {
     expect(findAiAttribution(line)).toStrictEqual([line.trim()]);
   });
@@ -131,6 +136,9 @@ describe('findAiAttribution: trailers', () => {
     'Reviewed-by: Kasun Silva <kasun@example.com>',
     'Refs: #12',
     'Co-authored-by:',
+    '> Co-authored-by: Jane Doe <jane@example.com>',
+    '- Signed-off-by: Kasun Silva <kasun@example.com>',
+    '`Co-authored-by: Claude Dupont <claude.dupont@example.com>`',
   ])('keeps %j', (line) => {
     expect(findAiAttribution(line)).toStrictEqual([]);
   });
