@@ -40,7 +40,7 @@ struct ShortcutWordingTests {
 
   @Test("the rule catches what it should, and only that")
   func rule() {
-    #expect(Self.breaksRule("Already using the nett Shortcut from the web (v3 or v4)?"))
+    #expect(Self.breaksRule("Already using the Nett Shortcut from the web (v3 or v4)?"))
     #expect(Self.breaksRule("the shortcut, version 4"))
     #expect(Self.breaksRule("the V4 Shortcut"))
     #expect(!Self.breaksRule(AutomationGuide.duplicateWarning))

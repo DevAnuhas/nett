@@ -20,7 +20,7 @@ struct ShareImportModelTests {
       appGroupURL: group, urlScheme: "nett", now: { SampleData.now })
   }
 
-  @Test("signed out: it says to sign in in nett, reads no file and calls nothing")
+  @Test("signed out: it says to sign in in Nett, reads no file and calls nothing")
   func signedOut() async {
     let api = MockNettAPI()
     let model = model(api, signedIn: false)
@@ -49,7 +49,7 @@ struct ShareImportModelTests {
     #expect(!model.statement.canImport)
   }
 
-  @Test("open in nett writes the pending route and gives the deep link")
+  @Test("open in Nett writes the pending route and gives the deep link")
   func openInNett() async throws {
     let group = try directory()
     defer { try? FileManager.default.removeItem(at: group) }

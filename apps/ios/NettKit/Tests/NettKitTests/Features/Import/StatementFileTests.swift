@@ -94,7 +94,7 @@ struct StatementFileTests {
     #expect(throws: StatementFileError.tooLarge) { try StatementFile.read(big) }
   }
 
-  @Test("the Inbox copy of a file opened in nett is removed; anything else is left alone")
+  @Test("the Inbox copy of a file opened in Nett is removed; anything else is left alone")
   func inboxCopy() throws {
     let documents = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: documents) }

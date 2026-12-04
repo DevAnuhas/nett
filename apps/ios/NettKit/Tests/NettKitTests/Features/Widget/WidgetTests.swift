@@ -231,7 +231,7 @@ struct WidgetTextTests {
     #expect(WidgetText.compactWhole(Today.lkr(minor)) == expected)
   }
 
-  @Test("the Lock Screen line rounds the figure down, and once stale asks to open nett")
+  @Test("the Lock Screen line rounds the figure down, and once stale asks to open Nett")
   func inline() {
     let snapshot = WidgetSnapshot(
       updatedAt: Date(timeIntervalSince1970: 0), safeToday: Today.lkr(665_899), overBy: nil, daysLeft: 12,

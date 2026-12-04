@@ -181,7 +181,7 @@ struct AppLockModelTests {
     #expect(!lock.isLocked)
   }
 
-  @Test("a passcode removed while nett was away (unlocked): not locked on return, never trapped")
+  @Test("a passcode removed while Nett was away (unlocked): not locked on return, never trapped")
   func passcodeRemovedWhileAway() async {
     let (lock, auth, clock, _) = model([.success])
     await lock.unlock()

@@ -19,7 +19,7 @@
       #expect(request.userVerificationPreference == .preferred)
     }
 
-    @Test("a discoverable sign-in request allows any nett passkey")
+    @Test("a discoverable sign-in request allows any Nett passkey")
     func discoverable() throws {
       let request = try PasskeyAuthorization.assertionRequest(PasskeyRequestOptions(challenge: Data([1, 2]), rpId: nil))
       #expect(request.allowedCredentials.isEmpty)

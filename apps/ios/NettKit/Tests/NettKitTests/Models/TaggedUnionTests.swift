@@ -131,7 +131,7 @@ struct TaggedUnionTests {
     #expect(try ModelFixture.encodesBack(reasons, to: data))
   }
 
-  @Test("HeldReason: a statement that ends before the first day nett counts")
+  @Test("HeldReason: a statement that ends before the first day Nett counts")
   func heldBeforeTrackFrom() throws {
     let json = #"{"kind":"before_track_from","message":"This statement ends before 1 Nov.","trackFrom":"2026-11-01","lastRowDate":"2026-10-31"}"#
     let reason = try JSONDecoder.nett.decode(HeldReason.self, from: Data(json.utf8))

@@ -43,7 +43,7 @@ struct QuestionTextTests {
     #expect(QuestionText.fileGroup(12, as: "Groceries") == "File 12 as Groceries")
   }
 
-  @Test("progress reads Teach nett, merchant singular and plural")
+  @Test("progress reads Teach Nett, merchant singular and plural")
   func progress() {
     #expect(QuestionText.progress(ReviewProgress(taught: 3, total: 9)) == "Teach Nett: 3 of 9 merchants")
     #expect(QuestionText.progress(ReviewProgress(taught: 0, total: 1)) == "Teach Nett: 0 of 1 merchant")

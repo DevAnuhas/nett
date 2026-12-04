@@ -58,7 +58,7 @@ struct CashCountTests {
     #expect(CashCountModel.cashPlace(in: accounts, id: SampleData.Ids.comBank) == nil)
   }
 
-  @Test("loading shows what nett expects; nothing records before a count is typed")
+  @Test("loading shows what Nett expects; nothing records before a count is typed")
   func loading() async {
     let model = CashCountModel(api: MockNettAPI())
     await model.load()

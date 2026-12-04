@@ -135,7 +135,7 @@ struct ImportResultPresentationTests {
     #expect(words.retryLabel == "Import the missing statement")
   }
 
-  @Test("held on nett's own closing: up to three suspect rows")
+  @Test("held on Nett's own closing: up to three suspect rows")
   func closingMismatch() {
     let reason = HeldReason.closingMismatch(
       .init(message: "m", statementClosing: lkr(100), ledgerClosing: lkr(400), difference: lkr(-300), suspects: ["row 3", "row 9", "row 11", "row 12"]))
@@ -149,7 +149,7 @@ struct ImportResultPresentationTests {
     #expect(words.retryLabel == "Import another file")
   }
 
-  @Test("held before nett starts counting: the web's words, nothing imported")
+  @Test("held before Nett starts counting: the web's words, nothing imported")
   func heldBeforeTrackFrom() {
     let before = ImportResultPresentation(
       result(.held, held: .beforeTrackFrom(.init(message: "m", trackFrom: "2026-11-01", lastRowDate: "2026-10-31"))),
@@ -191,7 +191,7 @@ struct ImportResultPresentationTests {
     #expect(bare.why == "The statement does not add up with itself.")
   }
 
-  @Test("failed: nothing matched, and which files nett reads")
+  @Test("failed: nothing matched, and which files Nett reads")
   func failed() {
     let words = ImportResultPresentation(result(.failed, held: .unsupported(message: "m"), account: nil), today: today)
     #expect(words.tone == .failed && !words.isSuccess)

@@ -10,7 +10,7 @@ import Testing
 struct MoneyCancellationTests {
   private struct Other: Error {}
 
-  @Test("only cancellation has no words; anything else unknown reads as nett's side")
+  @Test("only cancellation has no words; anything else unknown reads as Nett's side")
   func messages() {
     #expect(MoneyFeatures.message(CancellationError()) == nil)
     #expect(MoneyFeatures.message(APIError.offline) == APIError.offline.userMessage)

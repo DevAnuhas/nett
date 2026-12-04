@@ -142,7 +142,7 @@ struct TextCaptureModelTests {
   }
 }
 
-@Suite("Text capture: Save to nett")
+@Suite("Text capture: Save to Nett")
 struct SaveToNettTests {
   let clock = TestClock()
   static let alert = "Dear Cardholder, Purchase at SAMPLE CAFE for LKR 850.00 on 01/12/26 09:15 AM has been authorised on your debit card ending #1234."
@@ -232,7 +232,7 @@ struct AutomationGuideTests {
     }
   }
 
-  @Test("iOS 26 ends on the Save to nett action bound to the message")
+  @Test("iOS 26 ends on the Save to Nett action bound to the message")
   func iOS26() {
     #expect(AutomationGuide.iOS26.last?.text.contains("**Save to Nett**") == true)
     #expect(AutomationGuide.iOS26.last?.text.contains("**Shortcut Input** › **Content**") == true)

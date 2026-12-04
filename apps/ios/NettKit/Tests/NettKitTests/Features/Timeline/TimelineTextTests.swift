@@ -94,7 +94,7 @@ struct TimelineTextTests {
         ownPlaces: nil) == "100000000001")
   }
 
-  @Test("the raw text stays when nett knows nothing that names the row")
+  @Test("the raw text stays when Nett knows nothing that names the row")
   func nothingKnown() {
     #expect(title("100000000001", kind: .transfer, counterpart: "Unidentified") == "100000000001")
     #expect(title("99999999", counterpart: "Groceries") == "99999999")

@@ -394,7 +394,7 @@ struct ActivityTests {
     #expect(ActivityLabels.row(entry("zzz.thing")).what == "Something changed")
   }
 
-  @Test("who: the owner's own names, never ids or nett's parts")
+  @Test("who: the owner's own names, never ids or Nett's parts")
   func who() {
     #expect(ActivityLabels.row(entry("web.set_plan")).who == "You, on the web")
     #expect(ActivityLabels.row(entry("app.set_plan", label: "Nett for iPhone")).who == "You, on the iPhone")
