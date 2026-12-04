@@ -14,7 +14,7 @@ public actor SignInService {
   private let pending: PendingPKCEStore
   /// Links that signed someone in, and whom (the user id). The same link opened again is quietly
   /// done only while that person is still signed in; once nobody is, it was used and says so, never
-  /// a quiet success with nobody signed in (review-30 L1).
+  /// a quiet success with nobody signed in.
   private var completed: [String: String] = [:]
   /// Links being finished right now. The same link opened again meanwhile (a tap and its
   /// universal-link continuation) waits for that attempt and gets its outcome: never a second
@@ -204,7 +204,7 @@ public actor SignInService {
   ///   GoTrue rather than left alive unstored; for the same person it is no error.
   /// - A session the Keychain refuses is signed out too.
   /// - Any sign-in ends the email sign-in still pending, so "Check your email" and its link go with
-  ///   it (review-30 L2: a passkey sign-in left them behind).
+  ///   it (a passkey sign-in used to leave them behind).
   private func store(_ session: AuthSession) async throws(AuthError) {
     let existing: AuthSession?
     do {

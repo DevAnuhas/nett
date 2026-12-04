@@ -53,7 +53,7 @@ NETT_SIGN_IN_LINK_TYPE = email
 NETT_SIGN_IN_LINK_VIA = app
 
 // The relying parties a passkey may be for: exactly the webcredentials domains in
-// Config/Nett.entitlements (review-30 L3). GoTrue names the relying party (today and for good
+// Config/Nett.entitlements. GoTrue names the relying party (today and for good
 // nett-ledger.vercel.app); the app refuses any other, so the RP-ID plan stays the app's choice.
 NETT_PASSKEY_RP_HOSTS = $(NETT_DOMAIN_HOST) $(NETT_VERCEL_HOST)
 
