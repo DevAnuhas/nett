@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { Button } from '@/components/ui/button';
-import { START_OVER_PHRASE } from '@/lib/settings/start-over';
+import { START_OVER_PHRASE } from '@nett/core/typed-phrase.ts';
 import { useHydrated } from '@/lib/use-hydrated';
 
 interface StartOverConfirmProps {

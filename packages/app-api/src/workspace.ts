@@ -12,6 +12,7 @@
  * APP_LIMITS.resetsPerHour.
  */
 import { dateInZone } from '@nett/core/ledger/dates.ts';
+import { START_OVER_PHRASE, isStartOverConfirmation } from '@nett/core/typed-phrase.ts';
 import { access, workspace } from '@nett/server';
 import type { ResetWorkspaceResult, WorkspaceCounts } from '@nett/server/contracts.ts';
 import type { Ctx } from '@nett/server/db.ts';
@@ -20,25 +21,6 @@ import { APP_LIMITS } from './limits.ts';
 import { noInput, read, write } from './routes.ts';
 import type { Call, Route } from './routes.ts';
 import { resetBody } from './schemas.ts';
-
-/** What the person types to confirm: the web's START_OVER_PHRASE (a unit test holds them equal). */
-export const START_OVER_PHRASE = 'start over';
-
-/** The web's rule (lib/feedback/typed-confirmation.ts): case and spacing forgiven, words must match. */
-function normalise(text: string): string {
-  return text.trim().replaceAll(/\s+/gu, ' ').toLocaleLowerCase('en');
-}
-
-/** Whether `typed` confirms `phrase`, exactly as the web's ConfirmSheet decides it. */
-export function matchesTypedPhrase(typed: string, phrase: string): boolean {
-  const wanted = normalise(phrase);
-  return wanted !== '' && normalise(typed) === wanted;
-}
-
-/** The web's isStartOverConfirmation: only a string that matches the phrase. */
-export function isStartOverConfirmation(typed: unknown): boolean {
-  return typeof typed === 'string' && matchesTypedPhrase(typed, START_OVER_PHRASE);
-}
 
 /** One line of what Start over deletes, in the web's words, with its rows today. */
 export interface StartOverLine {
@@ -148,7 +130,10 @@ export async function resetFromApp(ctx: Ctx, input: { trackFrom: string }): Prom
   return workspace.resetWorkspace(ctx, { trackFrom: input.trackFrom });
 }
 
-/** The reset body, with the typed phrase checked by the web's rule (the screen is not the only guard). */
+/**
+ * The reset body, with the typed phrase checked by the rule the web's ConfirmSheet and action use
+ * (@nett/core typed-phrase.ts): the screen is not the only guard.
+ */
 function resetInput(call: Call): { trackFrom: string } {
   const body = parseWith(resetBody, call.body);
   if (!isStartOverConfirmation(body.confirmation)) {

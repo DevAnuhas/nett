@@ -4,7 +4,7 @@ import type { ChangeEvent, SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { matchesTypedPhrase } from '@/lib/feedback/typed-confirmation';
+import { matchesTypedPhrase } from '@nett/core/typed-phrase.ts';
 
 interface ConfirmActionsProps {
   confirmLabel: string;

@@ -1,19 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
-import { isStartOverConfirmation, startOver } from './start-over';
-
-describe('isStartOverConfirmation (the same rule as the ConfirmSheet, matchesTypedPhrase)', () => {
-  it.each(['start over', 'Start over', ' START OVER ', 'start  over', '\tstart\nover '])(
-    'accepts %j',
-    (typed) => {
-      expect(isStartOverConfirmation(typed)).toBe(true);
-    },
-  );
-
-  it.each(['', 'start', 'startover', 'start over now', 'yes', null, undefined, 42])('refuses %j', (typed) => {
-    expect(isStartOverConfirmation(typed)).toBe(false);
-  });
-});
+import { startOver } from './start-over';
 
 /** Runs Start over's server step with a recording reset; what ran, and what came back. */
 const RESET: ActionResult<string> = { ok: true, data: 'reset' };

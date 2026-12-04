@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 import { startOverAction } from '@/lib/actions/workspace';
 import { problemToast } from '@/lib/feedback/toasts';
-import { START_OVER_PHRASE } from '@/lib/settings/start-over';
+import { START_OVER_PHRASE } from '@nett/core/typed-phrase.ts';
 import { StartOverConfirm } from './start-over-confirm';
 
 /**

@@ -1,18 +1,7 @@
 /** Start over's typed confirmation and its server step (Settings). Pure, so the screen and the action agree. */
+import { isStartOverConfirmation } from '@nett/core/typed-phrase.ts';
 import type { ActionResult } from '@/lib/data/result';
-import { matchesTypedPhrase } from '@/lib/feedback/typed-confirmation';
 import { uiError } from '@/lib/ui-error';
-
-/** What the person types to confirm. */
-export const START_OVER_PHRASE = 'start over';
-
-/**
- * Whether the typed text confirms, by the ConfirmSheet's own rule (matchesTypedPhrase): case and
- * spacing are forgiven, the words must match. Anything but a string is refused.
- */
-export function isStartOverConfirmation(typed: unknown): boolean {
-  return typeof typed === 'string' && matchesTypedPhrase(typed, START_OVER_PHRASE);
-}
 
 export interface StartOverSteps<T> {
   /** Wipes the ledger (workspace.resetWorkspace through mutate). */
