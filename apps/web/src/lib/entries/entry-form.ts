@@ -51,8 +51,11 @@ export interface EntryChoices {
   placeId: string | null;
   categoryId: string | null;
   incomeId: string | null;
-  /** YYYY-MM-DD in the owner's time zone. */
-  date: string;
+  /**
+   * The day picked (YYYY-MM-DD, owner's zone), or null for today: then no date is sent and the
+   * server's today decides (D-071), even if the sheet stayed open past midnight.
+   */
+  date: string | null;
   personId: string | null;
   /** Spend with a person: each pays half, instead of them owing all of it. */
   splitHalf: boolean;
@@ -109,7 +112,7 @@ function problemOf(choices: EntryChoices, parts: ProblemParts): string | null {
   if (parts.description.length > DESCRIPTION_MAX) {
     return `Keep the description under ${DESCRIPTION_MAX} characters.`;
   }
-  if (choices.date > parts.today) return "The date can't be in the future.";
+  if (choices.date !== null && choices.date > parts.today) return "The date can't be in the future.";
   return null;
 }
 
@@ -173,7 +176,7 @@ export function entryView(choices: EntryChoices, context: EntryContext): EntryVi
     amount,
     direction: choices.direction,
     description,
-    date: choices.date,
+    ...(choices.date === null ? {} : { date: choices.date }),
     accountId: place.id,
     ...classification(choices, person),
     ...(choices.projectId === null ? {} : { projectId: choices.projectId }),

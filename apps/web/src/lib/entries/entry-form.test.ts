@@ -96,6 +96,11 @@ describe('entryView: a spend', () => {
     expect(view({ placeId: 'fund' }).input).toMatchObject({ accountId: 'cash' });
   });
 
+  it('sends no date when none was picked, so the server’s today decides', () => {
+    expect(view({ date: null }).input).not.toHaveProperty('date');
+    expect(view({ date: null }).problem).toBeNull();
+  });
+
   it('refuses a day after today', () => {
     expect(view({ date: '2026-12-05' })).toMatchObject({
       problem: "The date can't be in the future.",

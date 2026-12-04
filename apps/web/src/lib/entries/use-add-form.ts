@@ -6,10 +6,8 @@ import type { UiError } from '@/lib/ui-error';
 import { entryView } from './entry-form';
 import type { EntryChoices, EntryView } from './entry-form';
 
-/** The choices before anything is picked; `date: null` means today in the owner's time zone. */
-type Draft = Omit<EntryChoices, 'date'> & { date: string | null };
-
-const FRESH: Draft = {
+/** The choices before anything is picked (`date: null`: today, the server's). */
+const FRESH: EntryChoices = {
   direction: 'out',
   text: '',
   placeId: null,
@@ -29,7 +27,7 @@ export interface AddForm {
   today: string | null;
   choices: EntryChoices;
   view: EntryView;
-  change: (patch: Partial<Draft>) => void;
+  change: (patch: Partial<EntryChoices>) => void;
   reset: () => void;
 }
 
@@ -42,7 +40,7 @@ export function useAddForm(open: boolean): AddForm {
   const [data, setData] = useState<AddFormData | null>(null);
   const [loadError, setLoadError] = useState<UiError | null>(null);
   const [today, setToday] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft>(FRESH);
+  const [draft, setDraft] = useState<EntryChoices>(FRESH);
   const [, startTransition] = useTransition();
 
   useEffect(() => {
@@ -59,22 +57,21 @@ export function useAddForm(open: boolean): AddForm {
     });
   }, [open]);
 
-  const change = useCallback((patch: Partial<Draft>) => {
+  const change = useCallback((patch: Partial<EntryChoices>) => {
     setDraft((current) => ({ ...current, ...patch }));
   }, []);
   const reset = useCallback(() => {
     setDraft(FRESH);
   }, []);
 
-  const choices = useMemo(() => ({ ...draft, date: draft.date ?? today ?? '' }), [draft, today]);
   const view = useMemo(
     () =>
-      entryView(choices, {
+      entryView(draft, {
         accounts: data?.picker.accounts ?? [],
         people: data?.picker.people ?? [],
         today: today ?? '',
       }),
-    [choices, data, today],
+    [draft, data, today],
   );
-  return { data, loadError, today, choices, view, change, reset };
+  return { data, loadError, today, choices: draft, view, change, reset };
 }

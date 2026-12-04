@@ -70,6 +70,10 @@ describe('settleInput', () => {
     });
   });
 
+  it('sends no date when none was picked, so the server’s today decides', () => {
+    expect(settleInput({ ...base, date: null }, '2026-12-04')).not.toHaveProperty('date');
+  });
+
   it('sends a note trimmed', () => {
     expect(settleInput({ ...base, note: '  lunch money ' }, '2026-12-04')).toMatchObject({
       note: 'lunch money',

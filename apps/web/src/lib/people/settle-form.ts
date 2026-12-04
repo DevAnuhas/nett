@@ -41,22 +41,26 @@ export interface SettleChoices {
   minor: number | null;
   currency: string;
   accountId: string | null;
-  /** YYYY-MM-DD in the owner's time zone. */
-  date: string;
+  /**
+   * The day picked (YYYY-MM-DD, owner's zone), or null for today: then no date is sent and the
+   * server's today decides, so a page loaded before midnight never records yesterday.
+   */
+  date: string | null;
   note: string;
 }
 
 /** What is sent; null until there is an amount and a place, and while the day is after `today`. */
 export function settleInput(choices: SettleChoices, today: string): SettlePersonInput | null {
   const { minor, accountId } = choices;
-  if (minor === null || minor <= 0 || accountId === null || choices.date > today) return null;
+  if (minor === null || minor <= 0 || accountId === null) return null;
+  if (choices.date !== null && choices.date > today) return null;
   const note = choices.note.trim();
   return {
     personId: choices.personId,
     direction: choices.direction,
     amount: { minor, currency: choices.currency },
     accountId,
-    date: choices.date,
+    ...(choices.date === null ? {} : { date: choices.date }),
     ...(note === '' ? {} : { note }),
   };
 }

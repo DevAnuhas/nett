@@ -62,9 +62,10 @@ export function SettleUpSheet({ personId, name, standing, accounts, today: pageT
   }, []);
   const { settle, pending, ready } = useSettle(close);
   const day = date ?? today;
+  // `date` stays null unless a day was picked: then the server's today decides.
   const choices = useMemo(
-    () => ({ personId, direction, minor, currency, accountId, date: day, note: '' }),
-    [accountId, currency, day, direction, minor, personId],
+    () => ({ personId, direction, minor, currency, accountId, date, note: '' }),
+    [accountId, currency, date, direction, minor, personId],
   );
   // The note never blocks recording; it is read from the form when the button is pressed.
   const canRecord = settleInput(choices, today) !== null;

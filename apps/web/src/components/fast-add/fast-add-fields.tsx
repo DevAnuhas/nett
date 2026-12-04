@@ -26,7 +26,13 @@ export function FastAddFields({ form, photo, onPhoto }: FastAddFieldsProps) {
     <>
       <FastAddPlaces picker={data?.picker ?? null} choices={choices} view={view} onChange={change} />
       {today === null ? null : (
-        <DatePicker label="Date" value={choices.date} onValueChange={handleDate} today={today} max={today} />
+        <DatePicker
+          label="Date"
+          value={choices.date ?? today}
+          onValueChange={handleDate}
+          today={today}
+          max={today}
+        />
       )}
       <FastAddOptional data={data} choices={choices} view={view} onChange={change} />
       <FastAddPhoto photo={photo} onPhoto={onPhoto} />
