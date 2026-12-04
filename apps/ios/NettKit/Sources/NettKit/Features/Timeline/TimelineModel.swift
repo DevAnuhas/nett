@@ -22,23 +22,28 @@ public final class TimelineModel {
   }
 
   /// What the rows are narrowed to. `kind` has no control on the web (contract only); `personId`
-  /// comes only from a scope (Person "See all").
+  /// comes only from a scope (Person "See all"). `from` / `to` are purchase dates (the owner's
+  /// calendar days, as the web's From / To), either end open; set both with `setDates`.
   public struct Filters: Hashable, Sendable {
     public var accountId: String?
     public var categoryId: String?
     public var personId: String?
     public var state: TxnState?
     public var kind: TxnKind?
+    public var from: LocalDate?
+    public var to: LocalDate?
 
     public init(
       accountId: String? = nil, categoryId: String? = nil, personId: String? = nil, state: TxnState? = nil,
-      kind: TxnKind? = nil
+      kind: TxnKind? = nil, from: LocalDate? = nil, to: LocalDate? = nil
     ) {
       self.accountId = accountId
       self.categoryId = categoryId
       self.personId = personId
       self.state = state
       self.kind = kind
+      self.from = from
+      self.to = to
     }
 
     public var isActive: Bool { self != Filters() }
@@ -136,6 +141,9 @@ public final class TimelineModel {
     }
     if let state = filters.state { chips.append(.init(field: .state, label: "State: \(TransactionText.stateName(state))")) }
     if let kind = filters.kind { chips.append(.init(field: .kind, label: "Kind: \(TransactionText.kindName(kind))")) }
+    if let dates = TimelineDates.label(from: filters.from, to: filters.to, today: today) {
+      chips.append(.init(field: .dates, label: dates, spoken: TimelineDates.spoken(dates)))
+    }
     return chips
   }
 
@@ -147,7 +155,22 @@ public final class TimelineModel {
     case .category: filters.categoryId = nil
     case .state: filters.state = nil
     case .kind: filters.kind = nil
+    case .dates: setDates(from: nil, to: nil)
     }
+  }
+
+  /// Narrows to purchase dates `from`…`to` (either may be nil; both nil clears), in one reload.
+  /// Ends given the wrong way round are swapped.
+  public func setDates(from: LocalDate?, to: LocalDate?) {
+    var next = filters
+    if let from, let to, from > to {
+      next.from = to
+      next.to = from
+    } else {
+      next.from = from
+      next.to = to
+    }
+    filters = next
   }
 
   private func name(of id: String, in options: [NamedRef], scoped kind: TimelineScope.Kind) -> String {
@@ -230,8 +253,9 @@ public final class TimelineModel {
     let filters = query.filters
     return TransactionFilter(
       accountId: filters.accountId, categoryId: filters.categoryId, personId: filters.personId,
-      state: filters.state.map { [$0] },
-      kind: filters.kind.map { [$0] }, search: query.search, limit: Self.pageSize, cursor: cursor)
+      state: filters.state.map { [$0] }, kind: filters.kind.map { [$0] },
+      from: filters.from?.description, to: filters.to?.description,
+      search: query.search, limit: Self.pageSize, cursor: cursor)
   }
 
   /// The search as sent: trimmed, at most 100 characters, nil when empty.

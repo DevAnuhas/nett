@@ -28,16 +28,18 @@ public struct TimelineScope: Hashable, Sendable {
   }
 }
 
-/// A visible, clearable filter above the timeline's rows ("Account: ComBank savings").
+/// A visible, clearable filter above the timeline's rows ("Account: ComBank savings", "1–30 Nov").
 public struct TimelineFilterChip: Hashable, Sendable, Identifiable {
   public enum Field: Hashable, Sendable {
-    case account, person, category, state, kind
+    case account, person, category, state, kind, dates
   }
 
   public var field: Field
   public var label: String
+  /// What VoiceOver says instead of `label`, when the label does not read well ("dates 1 to 30 Nov").
+  public var spoken: String? = nil
   public var id: Field { field }
 
-  /// VoiceOver: "Filtered by account: ComBank savings".
-  public var accessibilityLabel: String { "Filtered by \(label)" }
+  /// VoiceOver: "Filtered by Account: ComBank savings", "Filtered by dates 1 to 30 Nov".
+  public var accessibilityLabel: String { "Filtered by \(spoken ?? label)" }
 }
