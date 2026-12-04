@@ -693,7 +693,8 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 **One use-case for both apps.** `accountDeletion.deleteAccount(sql, actor, ports, request)` (`packages/server/src/account-deletion.ts`) runs in Node and Deno, so the iPhone app's API can call the same thing.
 
 - **Ports:** `storage`, the Storage REST settings with the secret key; `authAdmin.deleteUser`; `onStepError`, the adapter's log.
-- **Request:** `confirmation`, what the person typed; `acquireTimeoutMs`, required, the wait for a free connection at every database step; `now`.
+- **Request:** `confirmation`, what the person typed; `acquireTimeoutMs`, required, the wait for a free connection at every database step; `stepTimeoutMs`, required, how long each call to Storage or Auth may take; `now`.
+- **No step can hang.** A silent connection must end in an answer the person can act on, never a request the platform kills with the error page, and never before step 4 has named the owner in the log. So every database step waits at most `acquireTimeoutMs`, and every call to Storage or Auth gets an `AbortSignal` that cancels its requests at `stepTimeoutMs` (`withinTime`, `deadline.ts`). The race answers at the deadline even when a port ignores the signal. Storage silent at step 2 is `stopped` at `files`; Auth silent at step 3 is a lost answer, which the existence check settles; a silent sweep is still `deleted`, with `lateFilesRemoved` null. The web gives each call 20 s.
 - **Actors:** only a `web` actor (the web, or the iPhone app's session) or `system` may delete. A phone, an agent token or an OAuth client is refused, and the refusal is audited.
 
 **The order.** Deleting spans the database, Storage and Auth, so it can't be one transaction. Each step is safe to repeat, and none leaves data that nobody can reach or ask about:
@@ -720,7 +721,7 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
      | failed, or lost | can't answer in time | `unconfirmed`, never "still here"   |
 
 4. **Clean up after the account**, once it is gone. Best effort, because the account already is:
-   - **Purge Supabase Auth's audit log** of the person (`purgeAuthAuditLog`, `nett.purge_auth_audit`). GoTrue writes every sign-in, sign-out and Admin API call to `auth.audit_log_entries` with the person's id, email and IP address, and nothing there references `auth.users`, so nothing cascades. The purge removes entries naming the user's id as the actor (their own events) or in `traits.user_id` (Admin API events about them, `user_deleted` included, which GoTrue writes in the delete's own transaction). The function refuses while the user exists, so whoever calls it can never erase a live account's trail. Shapes read from GoTrue v2.199's own rows (`auth-audit-kit.ts`). Auth's own configuration is unchanged: turning its database audit off would be a product decision of its own, not part of deletion.
+   - **Purge Supabase Auth's audit log** of the person (`purgeAuthAuditLog`, `nett.purge_auth_audit`). GoTrue writes every sign-in, sign-out and Admin API call to `auth.audit_log_entries` with the person's id, email and IP address, and nothing there references `auth.users`, so nothing cascades. The purge removes entries naming the user's id as the actor (their own events) or in `traits.user_id` (Admin API events about them, `user_deleted` included, which GoTrue writes in the delete's own transaction). The function refuses while the user exists, so whoever calls it can never erase a live account's trail. It refuses the nil id too, in the function and in `purgeAuthAuditLog`: GoTrue names it as the actor of every Admin API event (the secret key's service actor) and no user has it, so a purge for it would erase every account's Admin API trail. Shapes read from GoTrue v2.199's own rows (`auth-audit-kit.ts`). Auth's own configuration is unchanged: turning its database audit off would be a product decision of its own, not part of deletion.
    - **Sweep the files again.** An upload that started before step 3, such as an import in another tab, can land after step 2.
    - A failure in either is still `deleted`, with `authLogRemoved` or `lateFilesRemoved` null. The web logs the owner id (`account.delete.auth_log owner=<id>`, `account.delete.late_files owner=<id>`, and `account.delete.confirm owner=<id>` when the check failed) so an operator can finish by hand. The id is a random UUID; nothing else about the account is logged.
 
@@ -739,7 +740,8 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 
 - `DeleteAccountResult` and `RevokedAccess` (`contracts-account.ts`): statuses `deleted`, `already_deleted`, `stopped`, `unconfirmed`; `authLogRemoved` on the first two.
 - `deleteAccount(sql, actor, ports, request)` with `DeleteAccountRequest`; `DeleteAccountStep` adds `confirm` and `auth_log`.
-- `AuthAdmin.deleteUser(userId) → void`: resolves for a delete and for `user_not_found`, throws on anything else.
+- `AuthAdmin.deleteUser(userId, { signal }) → void`: resolves for a delete and for `user_not_found`, throws on anything else. `removeOwnerObjects(config, userId, { signal })` passes the signal to every Storage request.
+- `deadline.ts`: `withinTime(work, ms, expired)`; `withinDeadline` (database) is built on it. `StepTimeoutError` (`account-deletion.ts`).
 - `system.ts`: `authUserExists`, `purgeAuthAuditLog`; migration `20261204230000_account_deletion_auth.sql` (both functions security definer, `nett_app` and `service_role` only).
 - `typed-confirmation.ts` (`matchesTypedPhrase`, `DELETE_ACCOUNT_PHRASE`, `isDeleteAccountConfirmation`), pure, so it can move to `@nett/core` with Start over's phrase, which lives in the web and in `packages/app-api/src/workspace.ts` for now.
 - `withinDeadline` moved from the web's `lib/server/db.ts` to `packages/server/src/db.ts` (the web re-exports it).
@@ -747,7 +749,7 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 
 **For the iPhone app** (its owner wires the route):
 
-- Call `deleteAccount` with the app's actor, `confirmation` from the body (what the person typed), and an `acquireTimeoutMs`.
+- Call `deleteAccount` with the app's actor, `confirmation` from the body (what the person typed), an `acquireTimeoutMs` and a `stepTimeoutMs` (well inside the function's own time limit).
 - Map `invalid_input` to "Type delete my account to confirm", `stopped` to the same two messages, `unconfirmed` to the "couldn't confirm" one.
 - On `deleted` and `already_deleted`, drop the keychain session. The app API's session check (D-090) refuses the old token from then on.
 
@@ -755,7 +757,7 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 
 - Settings › Delete account sits after Start over and before Sign out. It lists everything that goes: every Start over list, wiped and kept, from `WORKSPACE_TABLES`.
 - It is confirmed in the ConfirmSheet with the typed phrase "delete my account". Start over and Delete account share `TypedConfirmButton`. The sheet now hands its action what was typed (`ConfirmAction(typed)`), and both actions send that on, so the server checks what the person typed, not a constant.
-- The action passes the typed text to the use-case, clears this browser's cookies (local sign-out) on `deleted` and `already_deleted`, and redirects (replace) to the public `/account-deleted`.
+- The action passes the typed text to the use-case, clears this browser's cookies (local sign-out) on `deleted` and `already_deleted`, and redirects (replace) to the public `/account-deleted`, or to `/account-deleted/files-left` when the sweep after the account failed (`lateFilesRemoved` null), whose wording never says every file is gone. Both pages are static and say nothing about any account in particular.
 - It doesn't go through `mutate`: the use-case spans several transactions and audits itself.
 - **Other tabs.** Two tabs of one browser share the cookies, so the deleting tab's sign-out signs the other out too. Its next page load goes to sign-in. Its next Server Action call used to get the proxy's 307, which made the browser post the action again to `/sign-in`, where Next forwarded it to the page owning the action, met the redirect again, and gave the action client a response it can't read: the error page. The proxy now answers a signed-out action call (`POST` with `Next-Action`) as Next answers an action that called `redirect()`: 200, `x-action-redirect: /sign-in?next=…;replace`, no Location. The client then loads sign-in as a whole page, and the action never runs (D-111). This leans on Next 16's action protocol (`server-action-reducer`): `proxy-signed-out.test.ts` pins the header and J26 the behaviour, so an upgrade that changes it fails loudly. Another browser, with its own session, ends at `/auth/session-ended` and then sign-in (the session check), as after Sign out everywhere.
 
@@ -783,7 +785,9 @@ An alternative for the audit log: a trigger on `auth.users` delete that purges i
   - **IP address and user agent are processed:** Supabase Auth keeps them with each session and the IP in its audit log; Supabase's and Vercel's request logs hold them; Nett keeps a push subscription's user agent. "What Nett keeps" says so.
   - **Retention, with numbers for the current plans:** Supabase logs a day (free tier), Vercel runtime logs an hour (Hobby), and no managed backups on Supabase's free tier.
   - **After deletion, what is left for a while is listed:** request logs (a day, an hour), the account id in a log when deleting the account or removing files after Start over fails, Auth's audit entries if a deletion is cut off just after the account goes, and a file still uploading during the deletion (until the scheduled clean-up, D-107's follow-up, exists). Auth's audit log itself is purged with the account (D-107).
-  - **Sign out is described as it is:** it ends the person's sign-ins in every browser and on the iPhone app (Supabase's global sign-out), and doesn't disconnect phones, agents or connected apps.
+  - **Sign out is described as it is,** checked against Auth (GoTrue v2.199, `scripts/auth/check-oauth-token-shape.ts` asserts it): Supabase's global sign-out ends the person's sign-ins in every browser and on the iPhone app, and a connected app's session too. Auth then refuses the app's token (`session_not_found`) and its refresh (`refresh_token_not_found`). Nett's MCP checks the token's signature and Nett's own grant, not the session, so the access token the app holds works until it expires (an hour). Sign out doesn't revoke phones, agent tokens or the connection itself, which stays listed in Settings.
+  - **Supabase's Auth logs are named for what they hold:** every sign-in, sign-out and session renewal with IP address, user agent, email address and account id, for a day, and the deletion event itself (account id and email) for up to a day after the purge.
+  - **Tokens are not "only a hash":** a token row also keeps its first 12 characters for display (the type plus 3 random characters), its name, and its dates.
   - **OpenAI is not named** until AI questions ship; the page's source carries the TODO.
   - `legal-pages.test.tsx` pins these: no Resend or OpenAI on the page, IP address and user agent named, no "nothing kept", no "signing out ends it everywhere".
 - **Links (proposal).**

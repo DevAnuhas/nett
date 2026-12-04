@@ -18,6 +18,9 @@
  * registering a passkey with it would give it a token without `client_id`, which no claims check can
  * tell apart from the person's.
  *
+ * Last, it signs the person out everywhere (what Settings › Sign out does) and confirms that ends the
+ * client's session too: the privacy page's sentence about Sign out and connected apps rests on it.
+ *
  *   env $(bunx supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY)=' | tr -d '"') \
  *     bun scripts/auth/check-oauth-token-shape.ts
  */
@@ -152,6 +155,37 @@ function printDiff(person: Claims, client: Claims): void {
   say('');
 }
 
+/**
+ * Sign out (Settings) is Auth's global sign-out. The privacy page says what it does to a connected
+ * app: Auth ends the app's session too, so the app can't renew its access (Nett's MCP honours the
+ * access token it holds until it expires, and the connection stays in Settings).
+ */
+async function checkSignOutEndsClientSession(
+  call: ReturnType<typeof auth>,
+  personToken: string,
+  clientId: string,
+  clientTokens: Record<string, unknown>,
+): Promise<void> {
+  const signedOut = await call('POST', '/logout?scope=global', { bearer: personToken });
+  expectThat(signedOut.status === 204, `the person signs out everywhere (${signedOut.status})`);
+  const clientUser = await call('GET', '/user', { bearer: text(clientTokens, 'access_token') });
+  expectThat(
+    clientUser.status === 403 && clientUser.body.error_code === 'session_not_found',
+    `Sign out everywhere ends the client's session: Auth refuses its token (${clientUser.status})`,
+  );
+  const clientRefreshAfter = await call('POST', '/oauth/token', {
+    form: {
+      grant_type: 'refresh_token',
+      refresh_token: text(clientTokens, 'refresh_token'),
+      client_id: clientId,
+    },
+  });
+  expectThat(
+    clientRefreshAfter.status === 400 && clientRefreshAfter.body.error_code === 'refresh_token_not_found',
+    `and the client can't renew it: its refresh is refused (${clientRefreshAfter.status})`,
+  );
+}
+
 async function main(): Promise<void> {
   const apiUrl = env('API_URL');
   if (!LOOPBACK.has(new URL(apiUrl).hostname)) throw new Error(`refusing ${apiUrl}: local stack only`);
@@ -276,6 +310,8 @@ async function main(): Promise<void> {
     });
     const refreshed = claimsOf(text(clientRefresh.body, 'access_token'));
     expectThat(refreshed.client_id === clientId, 'the client’s own refresh keeps client_id');
+
+    await checkSignOutEndsClientSession(call, personToken, clientId, clientRefresh.body);
   } finally {
     // A cleanup that fails leaves a synthetic user or client behind: that fails the run too.
     if (clientId !== null) {

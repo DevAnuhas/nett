@@ -11,15 +11,20 @@ export function PrivacyRights() {
           <li>
             Each account’s rows are walled off by the database itself, so one account can’t read another’s.
           </li>
-          <li>Tokens are stored only as one-way hashes, and one-time passwords are never stored.</li>
+          <li>
+            Tokens are never stored whole: Nett keeps a one-way hash and the first characters for display.
+            One-time passwords are never stored.
+          </li>
           <li>Your files are private and shown to you only through links that expire within minutes.</li>
           <li>
             The web app and the iPhone app check on every request that your sign-in is still live, so one that
             has ended stops working at once.
           </li>
           <li>
-            Sign out (Settings) ends your sign-ins in every browser and on the iPhone app. It doesn’t
-            disconnect phones that forward your SMS, agents or connected apps: revoke those in Settings.
+            Sign out (Settings) ends your sign-ins in every browser and on the iPhone app, and the sessions of
+            apps you connected: they can’t renew their access, and what they already hold stops working within
+            an hour. It doesn’t disconnect phones that forward your SMS or agent tokens, and connected apps
+            stay listed: revoke them in Settings.
           </li>
         </ul>
         <p>

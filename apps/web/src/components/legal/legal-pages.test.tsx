@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import PrivacyPage from '@/app/(legal)/privacy/page';
 import SupportPage from '@/app/(legal)/support/page';
 import TermsPage from '@/app/(legal)/terms/page';
+import AccountDeletedFilesLeftPage from '@/app/account-deleted/files-left/page';
 import AccountDeletedPage from '@/app/account-deleted/page';
 import { isPublicPath } from '@/lib/auth/paths';
 import { LEGAL_LINKS } from './legal-links';
@@ -106,9 +107,19 @@ describe('legal pages (drafts)', () => {
       leftAfter: ['an hour', 'a day', 'account’s id'].every((t) => section('deletion').includes(t)),
       authLogPurged: section('deletion').includes('Supabase Auth’s audit log'),
       lateUpload: section('deletion').includes('still uploading'),
-      // Sign out says what it does, and what it leaves.
+      // Supabase's Auth logs hold every auth event, and the deletion itself, for up to a day.
+      authLogs: ['IP address', 'user agent', 'email address', 'account id'].every((t) =>
+        section('retention').includes(t),
+      ),
+      deletionInAuthLogs: section('deletion').includes('the deletion itself'),
+      // Tokens: a hash, plus a short prefix and their dates (never "only a hash").
+      onlyAHash: today.includes('only a one-way hash'),
+      onlyHashes: today.includes('only as one-way hashes'),
+      prefix: section('what').includes('first 12 characters'),
+      // Sign out says what it does, and what it leaves (checked on the local stack's Auth).
       everywhere: today.includes('signing out ends it everywhere'),
       signOut: section('security').includes('doesn’t disconnect'),
+      connectedApps: section('security').includes('can’t renew'),
     }).toStrictEqual({
       resend: false,
       openAi: false,
@@ -118,8 +129,14 @@ describe('legal pages (drafts)', () => {
       leftAfter: true,
       authLogPurged: true,
       lateUpload: true,
+      authLogs: true,
+      deletionInAuthLogs: true,
+      onlyAHash: false,
+      onlyHashes: false,
+      prefix: true,
       everywhere: false,
       signOut: true,
+      connectedApps: true,
     });
   });
 
@@ -158,6 +175,27 @@ describe('legal pages (drafts)', () => {
       signIn: '/sign-in',
       whatIsLeft: '/privacy#deletion',
       help: ['/support', '/privacy', '/terms'],
+    });
+  });
+
+  it('says the files are gone only when the sweep after the account went through', () => {
+    render(<AccountDeletedPage />);
+    const swept = pageText();
+    cleanup();
+    render(<AccountDeletedFilesLeftPage />);
+    const left = pageText();
+    expect({
+      sweptFilesGone: swept.includes('statement files, receipt photos'),
+      leftPublic: isPublicPath('/account-deleted/files-left'),
+      leftFilesGone: left.includes('statement files, receipt photos'),
+      leftSaysSo: left.includes('except a file that was still uploading'),
+      leftHeading: screen.getByRole('heading', { level: 1 }).textContent,
+    }).toStrictEqual({
+      sweptFilesGone: true,
+      leftPublic: true,
+      leftFilesGone: false,
+      leftSaysSo: true,
+      leftHeading: 'Your account is deleted',
     });
   });
 });

@@ -44,8 +44,10 @@ export function PrivacyCollection() {
             an agent, a scheduled job). It never holds SMS text.
           </li>
           <li>
-            <strong>Phone and agent tokens:</strong> only a one-way hash of each, plus its name and when it
-            was last used.
+            <strong>Phone and agent tokens:</strong> never the token itself. Nett keeps a one-way hash of
+            each, its first 12 characters so you can tell them apart (the kind of token and 3 random
+            characters, far too few to use it), its name, and when it was made, last used, revoked and, for an
+            agent token, when it expires.
           </li>
           <li>
             <strong>Alert subscriptions:</strong> the address your browser or iPhone gave Nett for sending you
