@@ -384,16 +384,16 @@ function stringProp(value: unknown, key: string): string | null {
   return typeof prop === 'string' ? prop : null;
 }
 
-/** Postgres insufficient_privilege / read_only_sql_transaction, or a NettError permission_denied. */
 /**
- * A refusal the system chose, not a failure: no permission (above), or over a limit (any error
- * with `code: 'rate_limited'`, as the app API's Start over limit throws inside its write). Audited
- * as `denied`, as the app API's per-minute limit is (review-32).
+ * A refusal the system chose, not a failure: no permission (isPermissionError), or over a limit
+ * (any error with `code: 'rate_limited'`, as the app API's Start over limit throws inside its
+ * write). Audited as `denied`, as the app API's per-minute limit is (review-32).
  */
 export function isRefusal(error: unknown): boolean {
   return isPermissionError(error) || stringProp(error, 'code') === 'rate_limited';
 }
 
+/** Postgres insufficient_privilege / read_only_sql_transaction, or a NettError permission_denied. */
 export function isPermissionError(error: unknown): boolean {
   if (error instanceof NettError) return error.code === 'permission_denied';
   const code = stringProp(error, 'code');
