@@ -159,6 +159,20 @@ describe('change category with a rule through the app API', () => {
     await expect(questionStatus(m.waitingQuestion)).resolves.toBe('open');
   });
 
+  it('reuses the identical active rule on a retried refile instead of stacking a twin (review-19)', async () => {
+    const s = await setup('app-refile-twin');
+    const m = await market(s);
+    const groceries = ref(s, 'category:groceries');
+    const first = await refile(s, m.filed, groceries);
+    const retried = await refile(s, m.filed, groceries);
+    expect({
+      statuses: [first.status, retried.status],
+      sameRule: text(retried, 'rule', 'id') === text(first, 'rule', 'id'),
+      summary: field(retried, 'rule', 'summary'),
+      active: await activeMarketRules(s.seeded.user),
+    }).toStrictEqual({ statuses: [200, 200], sameRule: true, summary: MARKET_RULE, active: 1 });
+  });
+
   it('files the payment and saves the rule, which files exactly what the preview said', async () => {
     const s = await setup('app-refile');
     const m = await market(s);

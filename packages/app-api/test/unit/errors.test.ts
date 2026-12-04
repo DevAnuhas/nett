@@ -40,6 +40,7 @@ describe('the status of each code', () => {
       unsupported: 422,
       rate_limited: 429,
       internal: 500,
+      unavailable: 503,
     });
   });
 });

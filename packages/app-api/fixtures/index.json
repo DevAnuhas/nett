@@ -65,6 +65,6 @@
     "error-405-method-not-allowed",
     "error-413-payload-too-large",
     "error-429-rate-limited",
-    "error-500-internal"
+    "error-503-unavailable"
   ]
 }

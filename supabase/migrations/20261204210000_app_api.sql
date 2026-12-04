@@ -1,6 +1,6 @@
--- App API for the iPhone app (docs/ios/ARCHITECTURE.md §4.1, §8). Strictly additive: two new
--- per-owner tables, their policies and grants, and triggers on the new table only. Nothing that
--- exists is changed.
+-- App API for the iPhone app (docs/ios/ARCHITECTURE.md §4.1, §8): two new per-owner tables, their
+-- policies and grants, and triggers on the new table only. One existing function is redefined at
+-- the end: nett.workspace_kept_tables() also lists the two new tables, so Start over keeps them.
 
 -- ---------------------------------------------------------------------------------------------
 -- Rate limit (§4.1): per user, 120 requests and 20 writes a minute. One row per user and minute,

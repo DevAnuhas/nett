@@ -61,10 +61,12 @@ cursor is opaque: a response shows it as its placeholder only where a later requ
 
 ## Errors
 
-One fixture per status the app maps: 400, 401, 403, 404, 405, 409, 413, 429 and 500.
-`error-500-internal` is a real outage, not a test hook: the handler is configured as the Edge
+One fixture per status the app maps: 400, 401, 403, 404, 405, 409, 413, 429 and 503.
+`error-503-unavailable` is a real outage, not a test hook: the handler is configured as the Edge
 Function configures it (`supabaseOAuth`), with a key set URL nothing answers, so verifying the
-token fails for a reason that is not the token's (B-003: 500, and the app keeps the session).
+token fails for a reason that is not the token's (B-003: 503 with `Retry-After: 5`, as MCP answers
+an outage, and the app keeps the session). A 500 `internal` has no fixture: nothing reaches it on
+purpose.
 There is **no 422 fixture**: no use-case raises `unsupported` today. A statement no parser reads is
 a 200 `ImportResult` with `status: "failed"` and `heldReason.kind: "unsupported"`
 (`post-import-unreadable`); the 422 mapping stays for when a use-case does raise it.

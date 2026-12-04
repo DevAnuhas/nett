@@ -6,7 +6,7 @@
 import 'server-only';
 import { audited, NettError } from '@nett/server';
 import type { Ctx } from '@nett/server';
-import { getSql, keepAlive } from '@/lib/server/db';
+import { getSql, keepAlive, WRITE_ACQUIRE_TIMEOUT_MS } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
 import { sleep } from '@/lib/sleep';
 import { toUiError } from '@/lib/ui-error';
@@ -44,6 +44,7 @@ export async function mutate<T>(mutation: Mutation<T>): Promise<ActionResult<T>>
           target: mutation.target,
           detail: mutation.detail,
           now: viewer.now,
+          acquireTimeoutMs: WRITE_ACQUIRE_TIMEOUT_MS,
         },
         mutation.real,
       ),

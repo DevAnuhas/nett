@@ -1,0 +1,20 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/home",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "retry-after": "5"
+    },
+    "body": {
+      "error": {
+        "code": "unavailable",
+        "message": "Nett could not check your sign-in just now. Try again in a few seconds."
+      }
+    }
+  }
+}

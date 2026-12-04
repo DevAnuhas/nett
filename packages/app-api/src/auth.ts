@@ -7,11 +7,11 @@
  * tolerance. Then refused: a token carrying `client_id` (an MCP OAuth client is not the app), an
  * anonymous session, any role but `authenticated`, a `sub` that is not a UUID.
  *
- * The JWKS being unreachable is not the user's fault: that is a 500, never a 401, so the app does
- * not sign the user out during an Auth outage.
+ * The JWKS being unreadable is not the user's fault: that is a 503 with Retry-After, never a 401,
+ * so the app does not sign the user out during an Auth outage.
  */
 import { errors as joseErrors, jwtVerify } from 'jose';
-import type { JWTPayload } from 'jose';
+import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import type { OAuthConfig } from '@nett/mcp/auth.ts';
 import type { Actor } from '@nett/server/db.ts';
 import { bearerToken } from '@nett/server/platform/tokens.ts';
@@ -29,6 +29,9 @@ export type AppAuthResult =
   | { ok: false; kind: 'unauthorized'; message: string }
   | { ok: false; kind: 'unavailable' };
 
+/** Seconds the app should wait before retrying after a key-set outage (MCP uses the same). */
+export const KEY_SET_RETRY_AFTER_SECONDS = 5;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u;
 /** Longest access token accepted (Supabase's are well under 2 KB). */
@@ -45,24 +48,52 @@ function refuse(message: string): AppAuthResult {
 }
 
 /**
- * JWKS failures that are infrastructure, not a bad token. jose throws a bare `JOSEError`
- * (`ERR_JOSE_GENERIC`) only when the key set answers non-200 or is not JSON (a 5xx or 429 from
- * Auth): that must read as an outage, or every phone would be signed out by an Auth blip.
+ * jose's codes for a key set that could not be read: a non-200 or non-JSON answer
+ * (ERR_JOSE_GENERIC, e.g. a 5xx or 429 from Auth), a timeout, a set that is not a valid JWKS.
+ * A token's own problems (no key for its kid, several keys for a token without kid, an algorithm
+ * the set does not offer) have other codes and stay a 401. Same rule as MCP (D-059,
+ * packages/mcp/src/auth.ts `guardedKeySet`, which is not exported; keep the two in step).
  */
+const KEY_SET_OUTAGE_CODES: ReadonlySet<string> = new Set([
+  'ERR_JOSE_GENERIC',
+  'ERR_JWKS_TIMEOUT',
+  'ERR_JWKS_INVALID',
+]);
+
+/** Thrown by the guarded key set when it cannot be read, so it is never taken for a bad token. */
+export class KeySetUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super('the key set could not be read', { cause });
+    this.name = 'KeySetUnavailableError';
+  }
+}
+
+/** True for a failure to read the key set: a jose outage code, or fetch itself failing (a TypeError). */
 function isKeySetOutage(error: unknown): boolean {
-  return (
-    error instanceof joseErrors.JWKSTimeout ||
-    error instanceof joseErrors.JWKSInvalid ||
-    error instanceof joseErrors.JWKSMultipleMatchingKeys ||
-    (error instanceof joseErrors.JOSEError && error.code === 'ERR_JOSE_GENERIC')
-  );
+  if (error instanceof joseErrors.JOSEError) return KEY_SET_OUTAGE_CODES.has(error.code);
+  return error instanceof TypeError;
+}
+
+/**
+ * The key set, with its read failures marked. Only errors thrown while getting a key are looked
+ * at, so nothing about the token itself (a forged header included) can pass for an outage.
+ */
+function guardedKeySet(jwks: JWTVerifyGetKey): JWTVerifyGetKey {
+  return async (header, token) => {
+    try {
+      return await jwks(header, token);
+    } catch (error) {
+      if (isKeySetOutage(error)) throw new KeySetUnavailableError(error);
+      throw error;
+    }
+  };
 }
 
 type Verified = { ok: true; payload: JWTPayload } | { ok: false; outage: boolean };
 
 async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
   try {
-    const { payload } = await jwtVerify(token, config.jwks, {
+    const { payload } = await jwtVerify(token, guardedKeySet(config.jwks), {
       issuer: config.issuer,
       audience: config.audience,
       // Asymmetric only: a shared-secret (HS*) token is never accepted, whatever its header says.
@@ -72,10 +103,8 @@ async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
     });
     return { ok: true, payload };
   } catch (error) {
-    if (isKeySetOutage(error)) return { ok: false, outage: true };
-    if (error instanceof joseErrors.JOSEError) return { ok: false, outage: false };
-    // Anything else (a network error fetching the key set, a bug) is not the token's fault.
-    return { ok: false, outage: true };
+    // Only the key set failing is an outage; everything jwtVerify finds wrong with the token is a 401.
+    return { ok: false, outage: error instanceof KeySetUnavailableError };
   }
 }
 
