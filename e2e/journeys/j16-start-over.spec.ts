@@ -1,6 +1,8 @@
 /**
- * J16: Start over. After typing "start over" the ledger is empty and setup begins again, while the
- * phone and the agent keep working and the activity log shows the reset.
+ * J16: Start over. It says what each line it deletes holds, takes the first day Nett counts from
+ * afterwards, and after typing "start over" the ledger is empty and setup begins again from that day,
+ * while the phone and the agent keep working and the activity log shows the reset. A fourth reset in
+ * an hour is refused with the wait, as the app refuses it.
  */
 import { SHORTCUT_TEST_ALERT } from '../../packages/core/src/parsers/shortcut.ts';
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
@@ -8,6 +10,7 @@ import {
   addScenarioBanks,
   createAgentToken,
   createDeviceToken,
+  expectToast,
   gotoApp,
   importStatement,
   searchTimeline,
@@ -17,6 +20,10 @@ import { nowInColombo, postSms } from '../support/ingest.ts';
 import { field } from '../support/data.ts';
 import { callTool } from '../support/mcp.ts';
 import { signIn } from '../support/session.ts';
+import { startOver } from '../support/track-from.ts';
+
+/** The first day Nett counts after the reset: not the first of this month, so the pick shows. */
+const DAY = '2026-11-01';
 
 test('J16 start over empties the ledger and keeps the phone, the agent and the log', async ({
   page,
@@ -34,15 +41,19 @@ test('J16 start over empties the ledger and keeps the phone, the agent and the l
 
   await gotoApp(page, '/settings');
   const section = page.getByRole('region', { name: 'Start over' });
-  await expect(section).toContainText('Every transaction');
-  await expect(section).toContainText('Phones that forward SMS, with their tokens');
-  await section.getByRole('button', { name: 'Start over' }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Start over?' });
-  const confirm = dialog.getByRole('button', { name: 'Delete everything and start over' });
-  await expect(confirm).toBeDisabled();
-  await dialog.getByRole('textbox', { name: /to confirm$/u }).fill('start over');
-  await confirm.click();
+  const deletes = section.getByRole('list', { name: 'Deletes' });
+  // What each line holds today: the statement's transactions, counted as things.
+  await expect(deletes.getByRole('listitem').filter({ hasText: 'Every transaction' })).toContainText(
+    /^Every transaction[\d,]+ transactions?$/u,
+  );
+  await expect(section.getByRole('list', { name: 'Keeps' })).toContainText(
+    'Phones that forward SMS, with their tokens',
+  );
+  const consequence = await startOver(page, DAY);
+  expect(consequence).toMatch(/Then Nett counts from 1 Nov(?: 2026)? and you set it up again\.$/u);
   await page.waitForURL((url) => url.pathname === '/onboarding');
+  // Setup begins again from the day picked.
+  await expect(page.getByText(/^nett starts counting from 1 Nov(?: 2026)?$/iu).first()).toBeVisible();
 
   // The ledger is empty.
   await expect(await searchTimeline(page, 'K PERERA')).toHaveCount(0);
@@ -63,4 +74,22 @@ test('J16 start over empties the ledger and keeps the phone, the agent and the l
   await gotoApp(page, '/settings');
   const log = page.getByRole('region', { name: 'Activity log' });
   await expect(log.locator('[data-action="workspace.reset"]').first()).toBeVisible();
+});
+
+test('J16 refuses a fourth start over in an hour, saying when to try again', async ({ page, makeUser }) => {
+  const user = await makeUser('j16-limit');
+  await signIn(page, user);
+  for (let reset = 0; reset < 3; reset += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one reset after another, as a person would
+    await startOver(page);
+    // oxlint-disable-next-line no-await-in-loop -- each lands in setup before the next
+    await page.waitForURL((url) => url.pathname === '/onboarding');
+  }
+  await startOver(page);
+  await expectToast(page, /^You can start over 3 times an hour\. Try again in \d+ minutes?\.$/u);
+  // Refused: still in Settings, and the activity log says so.
+  expect(new URL(page.url()).pathname).toBe('/settings');
+  await gotoApp(page, '/settings');
+  const log = page.getByRole('region', { name: 'Activity log' });
+  await expect(log.locator('[data-action="web.start_over"]').filter({ hasText: 'Refused' })).toHaveCount(1);
 });
