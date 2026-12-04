@@ -11,7 +11,9 @@
 -- auth.users, so nothing cascades. This removes the entries that name a deleted user: as the actor
 -- (their own events) or in the traits (Admin API events about them, `user_deleted` included, which
 -- GoTrue writes in the delete's own transaction). It refuses while the user still exists, so it can
--- never erase a live account's trail, whoever calls it.
+-- never erase a live account's trail, whoever calls it. It refuses the nil id too: GoTrue names it as
+-- the actor of every Admin API event (the secret key's service actor), no auth user has it, so a
+-- purge for it would erase the Admin API trail of every account.
 
 create or replace function nett.auth_user_exists(p_user_id uuid)
 returns boolean
@@ -28,6 +30,9 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_removed integer;
 begin
+  if p_user_id = '00000000-0000-0000-0000-000000000000'::uuid then
+    raise exception 'the nil id is Auth''s service actor, not a user' using errcode = '22023';
+  end if;
   if exists (select 1 from auth.users u where u.id = p_user_id) then
     raise exception 'the auth user still exists' using errcode = '55000';
   end if;

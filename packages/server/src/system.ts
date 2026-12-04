@@ -167,9 +167,16 @@ export async function authUserExists(
 }
 
 /**
+ * The id GoTrue names as the actor of every Admin API event (the secret key's service actor). No
+ * auth user has it, so it must never be purged: that would erase every account's Admin API trail.
+ */
+const AUTH_SERVICE_ACTOR = '00000000-0000-0000-0000-000000000000';
+
+/**
  * Removes Supabase Auth's audit log entries (auth.audit_log_entries) that name a deleted user: their
  * id, email and IP address, which nothing cascades (nett.purge_auth_audit). Refused while the user
- * still exists. Returns how many entries went. `signal` withdraws the query.
+ * still exists, and for Auth's service actor (the nil id), here and in the function itself. Returns
+ * how many entries went. `signal` withdraws the query.
  */
 export async function purgeAuthAuditLog(
   sql: Sql | TxSql,
@@ -177,6 +184,9 @@ export async function purgeAuthAuditLog(
   opts: { signal?: AbortSignal } = {},
 ): Promise<number> {
   if (!isUuid(userId)) throw new RangeError('purgeAuthAuditLog: invalid user id');
+  if (userId.toLowerCase() === AUTH_SERVICE_ACTOR) {
+    throw new RangeError('purgeAuthAuditLog: the nil id is Auth’s service actor, not a user');
+  }
   const rows = await sql<{ removed: number }[]>`
     select nett.purge_auth_audit(${userId}) as removed`.signal(opts.signal);
   return rows[0]?.removed ?? 0;

@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, PoolBusyError, withinDeadline } from '../../../src/db.ts';
-import type { Sql } from '../../../src/db.ts';
+import type { Sql, TxSql } from '../../../src/db.ts';
 import { authUserExists, purgeAuthAuditLog } from '../../../src/system.ts';
 import {
   createTestUser,
@@ -23,6 +23,7 @@ import {
   forgetAuthAudit,
   ownEvent,
   recordAuthAudit,
+  SERVICE_ACTOR,
 } from './auth-audit-kit.ts';
 
 /** A promise and the function that settles it. */
@@ -38,6 +39,24 @@ function gate(): { opened: Promise<void>; open: () => void } {
       out.open?.();
     },
   };
+}
+
+const ROLL_BACK = 'rolled back on purpose';
+
+/** Runs `work` in a transaction that is always rolled back: a purge here can never touch other files' rows. */
+async function rolledBack<T>(work: (tx: TxSql) => Promise<T>): Promise<T> {
+  const seen: { outcome?: { value: T } } = {};
+  try {
+    await testSql().begin(async (tx) => {
+      seen.outcome = { value: await work(tx) };
+      throw new Error(ROLL_BACK);
+    });
+  } catch (error) {
+    if (!(error instanceof Error && error.message === ROLL_BACK)) throw error;
+  }
+  const { outcome } = seen;
+  if (outcome === undefined) throw new Error('the rolled-back work did not finish');
+  return outcome.value;
 }
 
 /** What `work` was rejected with, or null when it was not. */
@@ -159,6 +178,34 @@ describe('auth records on the system path', () => {
 
     it('refuses a malformed id', async () => {
       await expect(purgeAuthAuditLog(testSql(), 'not-a-uuid')).rejects.toThrow(RangeError);
+    });
+
+    it('refuses the service actor’s nil id before asking the database (rolled back, whatever happens)', async () => {
+      const live = await user('purge-nil-ts');
+      const entry = await recordAuthAudit(adminEvent(live, 'user_signedup'));
+      const seen = await rolledBack(async (tx) => {
+        const refusal = await tx
+          .savepoint(async (sp) => purgeAuthAuditLog(sp, SERVICE_ACTOR))
+          .then(() => null)
+          .catch((error: unknown) => error);
+        const left = await tx`select 1 from auth.audit_log_entries where id = ${entry}`;
+        return { rangeError: refusal instanceof RangeError, entryLeft: left.length };
+      });
+      expect(seen).toStrictEqual({ rangeError: true, entryLeft: 1 });
+    });
+
+    it('the function itself refuses the nil id: no auth user has it, and every Admin API event names it as the actor', async () => {
+      const live = await user('purge-nil-sql');
+      const entry = await recordAuthAudit(adminEvent(live, 'user_signedup'));
+      const seen = await rolledBack(async (tx) => {
+        const refused = await tx
+          .savepoint(async (sp) => sp`select nett.purge_auth_audit(${SERVICE_ACTOR}::uuid)`)
+          .then(() => false)
+          .catch(() => true);
+        const left = await tx`select 1 from auth.audit_log_entries where id = ${entry}`;
+        return { refused, entryLeft: left.length };
+      });
+      expect(seen).toStrictEqual({ refused: true, entryLeft: 1 });
     });
   });
 
