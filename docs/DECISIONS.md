@@ -685,3 +685,20 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 - **WebKit** checks after a page load, and the new worker answered loads from about a second after the deploy.
 - **Chromium** holds its check back while the page keeps making requests. With a request every 300 ms (prefetches, soft navigations), the old worker still answered full page loads 20 s after the deploy; it went only after about 1.5 s with no requests.
 - **So the registrar asks.** On a device that already has a worker, every page load calls `registration.update()` (`service-worker-registrar.tsx`). The old worker then answered only the first page load after the deploy, in both engines, with or without 20 s of requests.
+
+## D-100 No ComBank ePassbook link: statement import stays the authoritative path
+
+**Owner decision, 4 Dec 2026** (after research 06): Nett will not connect to Commercial Bank's ePassbook.
+
+**Why:**
+
+- **Unofficial.** ePassbook's interface is a private API with no public documentation, terms or support for third parties. It can change or close at any time, and Nett's balances would then break without warning.
+- **Unsafe as built.** Using it would mean turning TLS certificate verification off, which leaves the connection open to interception. That's unacceptable for bank credentials and balances.
+- **Against the bank's terms.** Signing in needs the customer's NIC and internet banking credentials (IAC). Sharing those with a third party breaks the bank's terms, and it would make Nett hold the keys to the owner's bank, against the standing rule: no bank logins, no scraping, no storing credentials or OTPs.
+
+**What stays:**
+
+- Statement import (CSV/XLSX) is the authoritative path to "Verified to the cent".
+- Bank SMS, forwarded by the iOS Shortcut or the iPhone app, gives the estimate in between.
+
+**Revisit** only if the bank publishes an official, documented API with consent-based access.
