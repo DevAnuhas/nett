@@ -63,7 +63,8 @@ public struct ProfileView: Codable, Hashable, Sendable {
   public var cashCheckWeekday: Int
   public var onboarding: OnboardingState
   public var isDemo: Bool
-  /// When tracking began (YYYY-MM-DD); read-only in Settings. Absent on servers that do not send it.
+  /// The first day Nett counts (YYYY-MM-DD): statement rows and SMS before it are left out. Nil:
+  /// everything counts. Set with `ProfilePatch.trackFrom`.
   public var trackFrom: String?
 
   public init(
@@ -119,16 +120,20 @@ public struct ProfilePatch: Codable, Hashable, Sendable {
   public var pushThresholdMajor: Int?
   public var digestHour: Int?
   public var cashCheckWeekday: Int?
+  /// The first day Nett counts (YYYY-MM-DD, today or earlier in the owner's zone). It cannot be
+  /// cleared, as on the web; a new day applies to what arrives from then on.
+  public var trackFrom: String?
   public var onboarding: OnboardingPatch?
 
   public init(
     displayName: Nullable<String>? = nil, pushThresholdMajor: Int? = nil, digestHour: Int? = nil,
-    cashCheckWeekday: Int? = nil, onboarding: OnboardingPatch? = nil
+    cashCheckWeekday: Int? = nil, trackFrom: String? = nil, onboarding: OnboardingPatch? = nil
   ) {
     self.displayName = displayName
     self.pushThresholdMajor = pushThresholdMajor
     self.digestHour = digestHour
     self.cashCheckWeekday = cashCheckWeekday
+    self.trackFrom = trackFrom
     self.onboarding = onboarding
   }
 }

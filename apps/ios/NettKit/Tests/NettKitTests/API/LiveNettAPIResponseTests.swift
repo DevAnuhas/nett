@@ -197,9 +197,9 @@ struct LiveNettAPIResponseTests {
     ErrorRow("unsupported", 422, ErrorRow.envelope("unsupported", "No bank plug-in reads this file."),
       .unsupported("No bank plug-in reads this file.")),
     ErrorRow("rate_limited + Retry-After", 429, ErrorRow.envelope("rate_limited", "Too many requests."),
-      headers: ["Retry-After": "37"], .rateLimited(retryAfter: 37)),
+      headers: ["Retry-After": "37"], .rateLimited(retryAfter: 37, message: "Too many requests.")),
     ErrorRow("rate_limited, no Retry-After", 429, ErrorRow.envelope("rate_limited", "Too many requests."),
-      .rateLimited(retryAfter: nil)),
+      .rateLimited(retryAfter: nil, message: "Too many requests.")),
     ErrorRow("internal", 500, ErrorRow.envelope("internal", "Something went wrong in nett. Try again later."),
       .server("Something went wrong in nett. Try again later.")),
     ErrorRow("a code this app does not know", 418, ErrorRow.envelope("teapot", "Short and stout."),
@@ -250,7 +250,7 @@ struct LiveNettAPIResponseTests {
   func rateLimitFixture() async throws {
     let fixture = try ContractFixture.load("error-429-rate-limited")
     let (api, _) = APITest.api(answering: try fixture.reply())
-    await APITest.expectError(.rateLimited(retryAfter: 60)) { try await api.updateMe(ProfilePatch(digestHour: 8)) }
+    await APITest.expectError(.rateLimited(retryAfter: 60, message: "Too many requests. Try again in 60 seconds.")) { try await api.updateMe(ProfilePatch(digestHour: 8)) }
   }
 
   // MARK: Transport failures

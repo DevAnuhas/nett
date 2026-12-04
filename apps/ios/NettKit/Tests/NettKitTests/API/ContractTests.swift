@@ -120,7 +120,7 @@ struct ContractTests {
     case "payload_too_large": return .payloadTooLarge(message)
     case "unsupported": return .unsupported(message)
     case "rate_limited":
-      return .rateLimited(retryAfter: fixture.response.headers?["retry-after"].flatMap { Int($0) })
+      return .rateLimited(retryAfter: fixture.response.headers?["retry-after"].flatMap { Int($0) }, message: message)
     case "unavailable": return .serviceUnavailable
     default: return .server(message)
     }

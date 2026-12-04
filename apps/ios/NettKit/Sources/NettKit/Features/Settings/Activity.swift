@@ -20,6 +20,8 @@ public enum ActivityLabels {
       "ingest.test": "Phone sent a test alert",
       "mcp.unknown_tool": "Agent asked for something Nett does not have",
       "system.backfill_question_groups": "Open questions grouped by merchant (one-off update)",
+      // Start over's own row, written by the reset itself (web or app).
+      "workspace.reset": "Ledger wiped: Nett starts counting again",
     ]
     let agent: [String: String] = [
       "get_balances": "Agent read your balances",
@@ -70,6 +72,7 @@ public enum ActivityLabels {
       "push_subscribe": "You turned on alerts on a device",
       "push_unsubscribe": "You turned off alerts on a device",
       "demo_sign_in": "Signed in to the demo",
+      "start_over": "You started over",
     ]
     // The app API's audit names (docs/ios/ARCHITECTURE.md §4.2), in the web's words.
     let app: [String: String] = [
@@ -97,6 +100,7 @@ public enum ActivityLabels {
       "create_agent_token": "You created an agent token",
       "revoke_agent_token": "You revoked an agent token",
       "revoke_grant": "You disconnected an app",
+      "reset_workspace": "You started over",
     ]
     for (prefix, table) in [("mcp", agent), ("cron", scheduled), ("web", you), ("app", app)] {
       for (name, label) in table { all["\(prefix).\(name)"] = label }

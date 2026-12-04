@@ -394,6 +394,13 @@ struct ActivityTests {
     #expect(ActivityLabels.row(entry("zzz.thing")).what == "Something changed")
   }
 
+  @Test("Start over reads as the web words it, from the web, the app, and the reset's own row")
+  func startOverLabels() {
+    #expect(ActivityLabels.row(entry("web.start_over")).what == "You started over")
+    #expect(ActivityLabels.row(entry("app.reset_workspace", label: "Nett for iPhone")).what == "You started over")
+    #expect(ActivityLabels.row(entry("workspace.reset", label: "Nett for iPhone")).what == "Ledger wiped: Nett starts counting again")
+  }
+
   @Test("who: the owner's own names, never ids or Nett's parts")
   func who() {
     #expect(ActivityLabels.row(entry("web.set_plan")).who == "You, on the web")
