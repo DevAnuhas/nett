@@ -186,10 +186,29 @@ struct AppDomainTests {
     #expect(identity["NETT_SIGN_IN_LINK_VIA"] == "app", "the template's mark on a link asked for in the app")
   }
 
-  @Test("today's link sign-in stays the default until the Resend cutover (flip nothing yet)")
-  func defaultMode() throws {
-    #expect(try AppBundleFiles.xcconfig("Base.xcconfig")["NETT_EMAIL_SIGN_IN_MODE"] == "pkce")
-    #expect(try AppBundleFiles.xcconfig("Base.xcconfig")["NETT_EMAIL_LINK_MODE"] == nil, "the old switch is gone")
+  @Test("no email sign-in mode or switch anywhere: not in the build settings, the Info.plists or the code")
+  func noModeSwitch() throws {
+    let config = KitRepo.url("apps/ios/Config")
+    let xcconfigs = try FileManager.default.contentsOfDirectory(atPath: config.path).filter { $0.hasSuffix(".xcconfig") }
+    #expect(xcconfigs.contains("Base.xcconfig") && xcconfigs.contains("Identity.xcconfig"))
+    for file in xcconfigs {
+      for key in try AppBundleFiles.xcconfig(file).keys {
+        #expect(!key.contains("SIGN_IN_MODE") && !key.contains("LINK_MODE"), "\(file) sets \(key)")
+      }
+    }
+    for file in ["Nett-Info.plist", "NettShare-Info.plist", "NettWidgets-Info.plist"] {
+      for key in try AppBundleFiles.infoPlist(file).keys {
+        #expect(!key.contains("SignInMode") && !key.contains("LinkMode"), "\(file) has \(key)")
+      }
+    }
+    let sources = try SwiftSource.files(in: ["NettKit/Sources", "Nett", "NettShare", "NettWidgets", "Shared"])
+    #expect(sources.count > 100)
+    for source in sources {
+      let code = String(decoding: source.code, as: UTF8.self)
+      for name in ["EmailSignInMode", "EmailLinkMode", "emailSignInMode", "emailLinkMode", "requestEmailCode"] {
+        #expect(!code.contains(name), "\(source.path) still names \(name)")
+      }
+    }
   }
 
   @Test(
@@ -197,12 +216,12 @@ struct AppDomainTests {
     arguments: ["Nett-Info.plist", "NettShare-Info.plist", "NettWidgets-Info.plist"])
   func plistKeys(file: String) throws {
     let info = try AppBundleFiles.infoPlist(file)
-    #expect(info["NettEmailSignInMode"] as? String == "$(NETT_EMAIL_SIGN_IN_MODE)")
     #expect(info["NettSignInLinkHosts"] as? String == "$(NETT_SIGN_IN_LINK_HOSTS)")
     #expect(info["NettSignInLinkPath"] as? String == "$(NETT_SIGN_IN_LINK_PATH)")
     #expect(info["NettSignInLinkType"] as? String == "$(NETT_SIGN_IN_LINK_TYPE)")
     #expect(info["NettSignInLinkVia"] as? String == "$(NETT_SIGN_IN_LINK_VIA)")
     #expect(info["NettEmailLinkMode"] == nil)
+    #expect(info["NettEmailSignInMode"] == nil)
   }
 
   @Test("the shipped values parse: the app's Info.plist, resolved, is a valid configuration")
@@ -216,7 +235,6 @@ struct AppDomainTests {
     }
     info["NettKeychainGroup"] = "FMS4W53T57.com.arnoandco.nett.shared"
     let config = try NettConfig(info: info)
-    #expect(config.emailSignInMode == .pkce, "pkce until the Resend cutover")
     #expect(
       config.signInLink
         == SignInLink(hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app"))

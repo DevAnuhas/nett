@@ -7,7 +7,7 @@ public struct GoTrueConfig: Sendable, Equatable {
   public var publishableKey: String
   /// PKCE email links land here (`nett://auth/callback?code=…`); must be in GoTrue's Redirect URLs.
   public var appCallbackURL: URL
-  /// The email's sign-in link, opened as a universal link (`code` mode).
+  /// The email's sign-in link, opened as a universal link (once the branded templates send it).
   public var signInLink: SignInLink
 
   public init(
@@ -24,17 +24,6 @@ public struct GoTrueConfig: Sendable, Equatable {
 
   /// `<SUPABASE>/auth/v1`.
   public var authURL: URL { HTTPRequestBuilder.url(supabaseURL, path: "/auth/v1") }
-}
-
-/// How email sign-in works in this build (`NettEmailSignInMode`, docs/ios/ARCHITECTURE.md §3.2).
-public enum EmailSignInMode: String, Sendable, Equatable, CaseIterable {
-  /// The default: the email carries a 6-digit code, typed (or autofilled) in the app, and a link
-  /// to `https://<host>/auth/confirm?token_hash=…&type=email` that opens the app as a universal
-  /// link. Needs the branded templates (custom SMTP).
-  case code
-  /// Today's server (the built-in mailer, whose email carries only Supabase's own link): the link
-  /// verifies in Safari, which hands `nett://auth/callback?code=…` to the app.
-  case pkce
 }
 
 /// The `type` of an email sign-in, as GoTrue's `/verify` takes it. Only these sign someone in from
@@ -89,13 +78,13 @@ public struct SignInLink: Sendable, Equatable {
   }
 }
 
-/// A sent sign-in email: the address it went to and, for a PKCE link, the pair whose verifier must
-/// be kept until the link comes back.
+/// A sent sign-in email: the address it went to and the PKCE pair whose verifier must be kept until
+/// the link comes back.
 public struct EmailSignInRequest: Sendable, Equatable {
   public var email: String
-  public var pkce: PKCE?
+  public var pkce: PKCE
 
-  public init(email: String, pkce: PKCE?) {
+  public init(email: String, pkce: PKCE) {
     self.email = email
     self.pkce = pkce
   }
@@ -109,7 +98,8 @@ public struct EmailSignInRequest: Sendable, Equatable {
 ///   `Authorization: Bearer <access token>` on signed-in calls only.
 /// - `redirect_to` is a query parameter, form-encoded like `URLSearchParams`.
 /// - PKCE: `code_challenge` + `code_challenge_method: "s256"` in the `/otp` body.
-/// - Email codes: `verifyOtp({ email, token, type: "email" })` is `POST /verify` with those three.
+/// - Email codes: `verifyOtp({ email, token, type: "email" })` is `POST /verify` with those three;
+///   a link's token hash: `verifyOtp({ token_hash, type: "email" })`.
 ///
 /// Stateless: the pending sign-in (address, time, PKCE verifier) and the session live in
 /// `PendingPKCEStore` and `SessionManager`.
@@ -130,19 +120,14 @@ public struct GoTrueClient: Sendable {
 
   // MARK: Email sign-in
 
-  /// `POST /otp` `{ email, create_user: true }`: the email with the 6-digit code and the sign-in
-  /// link (`code` mode). No `redirect_to`: the branded template links to the configured host.
-  public func requestEmailCode(email: String) async throws(AuthError) -> EmailSignInRequest {
-    let address = try Self.normalizedEmail(email)
-    _ = try await perform(
-      "POST", "/otp", body: OTPBody(email: address, createUser: true, codeChallenge: nil, codeChallengeMethod: nil),
-      operation: .sendEmail)
-    return EmailSignInRequest(email: address, pkce: nil)
-  }
-
-  /// `POST /otp?redirect_to=nett://auth/callback` with the S256 challenge of `pkce` (`pkce` mode; a
-  /// fresh pair when nil; pass the pending one to resend so either email's link works).
-  public func requestEmailLink(email: String, pkce: PKCE? = nil) async throws(AuthError) -> EmailSignInRequest {
+  /// The one way the app asks for a sign-in email, before and after the Resend cutover alike:
+  /// `POST /otp?redirect_to=nett://auth/callback` `{ email, create_user: true, code_challenge,
+  /// code_challenge_method: "s256" }` with the S256 challenge of `pkce` (a fresh pair when nil;
+  /// pass the pending one to resend so either email's link works). Today's email carries
+  /// Supabase's link, which comes back as `nett://auth/callback?code=…`; the branded one also
+  /// carries the 6-digit code and `https://<host>/auth/confirm?token_hash=…&type=email&via=app`,
+  /// which it marks `via=app` because of this exact `redirect_to`.
+  public func requestSignInEmail(email: String, pkce: PKCE? = nil) async throws(AuthError) -> EmailSignInRequest {
     let address = try Self.normalizedEmail(email)
     let pair: PKCE
     do {
@@ -354,8 +339,8 @@ public struct GoTrueClient: Sendable {
 private struct OTPBody: Encodable {
   let email: String
   let createUser: Bool
-  let codeChallenge: String?
-  let codeChallengeMethod: String?
+  let codeChallenge: String
+  let codeChallengeMethod: String
 
   enum CodingKeys: String, CodingKey {
     case email

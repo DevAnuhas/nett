@@ -115,31 +115,15 @@ struct AuthErrorTests {
     #expect(AuthError.invalidEmail.message == "Enter an email address, like you@example.com.")
   }
 
-  @Test("code mode says what to do with a code, in the web's codes-on words")
-  func codeWording() {
+  @Test("refused links say why and what to do next, in words true before and after the cutover")
+  func linkWording() {
     #expect(
-      AuthError.emailResendWait(seconds: 42).message(in: .code)
-        == "This address asked for a code, or signed in, a moment ago. If you have the code, use it with \"I have a code\"; otherwise ask for another in 42 seconds.")
-    #expect(AuthError.emailResendWait(seconds: 0).message(in: .code) == "You can ask for a new code now.")
-    #expect(AuthError.linkExpired.message(in: .code) == "That sign-in link has expired or was already used. Ask for a new code.")
-    #expect(
-      AuthError.linkFromAnotherDevice.message(in: .code)
-        == "Sign-in links only work on the iPhone that asked for them. Type the 6-digit code from the email instead, with \"I have a code\".")
-    #expect(
-      AuthError.linkNotForSignIn.message(in: .code)
-        == "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new code.")
-    #expect(
-      AuthError.linkNotForSignIn.message(in: .pkce)
+      AuthError.linkNotForSignIn.message
         == "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new link.")
-    #expect(AuthError.noPasskey.message(in: .code) == "No passkey worked for Nett. Sign in with an email code, then add a passkey.")
-    #expect(AuthError.incompleteCode.message(in: .code) == "Enter the 6-digit code from the email.")
-    #expect(AuthError.hourlyEmailLimit.message(in: .code) == AuthError.hourlyEmailLimit.message)
-    #expect(AuthError.offline.message(in: .code) == AuthError.offline.message)
-    // Nothing in code mode still says "link" where it means what to ask for next.
-    for error in Self.linkModeErrors + [.incompleteCode, .codeRejected] {
-      let message = error.message(in: .code) ?? ""
-      #expect(message.firstMatch(of: /new link|link again|email link/) == nil, "\(error): \(message)")
-    }
+    #expect(
+      AuthError.linkForWeb.message
+        == "That sign-in link is for the web, so Nett can't use it here. To sign in here, ask for a new link.")
+    #expect(AuthError.alreadySignedIn.message == "You're already signed in. To use another account, sign out first.")
   }
 
   @Test("a refused code is worded from when this iPhone sent it (the web's codeRejectedMessage)")
@@ -153,16 +137,14 @@ struct AuthErrorTests {
         == "That code is not right. Check the latest email from Nett and try again.", "15 minutes is still in time")
     #expect(
       AuthError.codeRejectedMessage(sentAt: sent, now: sent.addingTimeInterval(15 * 60 + 1))
-        == "That code has expired. Send a new code.")
+        == "That code has expired. Send the link again for a new code.")
     #expect(
       AuthError.codeRejectedMessage(sentAt: nil, now: sent)
-        == "That code did not work. It may be mistyped or more than 15 minutes old: check it, or send a new code.")
+        == "That code did not work. It may be mistyped or more than 15 minutes old: check it, or send the link again for a new code.")
     #expect(AuthError.codeRejected.message == AuthError.codeRejectedMessage(sentAt: nil, now: sent))
     #expect(AuthError.codeTriesMessage(seconds: 9) == "Too many tries. Try again in 9 seconds.")
     #expect(AuthError.codeTriesMessage(seconds: 1) == "Too many tries. Try again in 1 second.")
     #expect(AuthError.codeTriesMessage(seconds: 0) == "You can try the code again now.")
-    #expect(AuthError.newCodeWaitMessage(seconds: 42) == "You can ask for a new code in 42 seconds.")
-    #expect(AuthError.newCodeWaitMessage(seconds: 0) == nil)
   }
 
   @Test("cancelling a passkey sheet or a request stays quiet")
@@ -171,25 +153,26 @@ struct AuthErrorTests {
     #expect(AuthError.cancelled.message == nil)
   }
 
-  /// Every error that can reach the screen in `pkce` mode (the code-only two cannot: no code is
-  /// ever typed there).
-  static let linkModeErrors: [AuthError] = [
+  /// Every error that can reach a screen without a code having been typed.
+  static let linkErrors: [AuthError] = [
     .invalidEmail, .emailResendWait(seconds: 5), .hourlyEmailLimit, .tooManyRequests(retryAfter: 5),
     .emailNotAllowed, .emailNotSent, .linkExpired, .linkFromAnotherDevice, .alreadySignedIn, .linkNotForSignIn,
-    .noPasskey, .passkeyChallengeExpired, .passkeyAlreadyAdded, .passkeyUnavailable, .passkeyNotAdded,
+    .linkForWeb, .noPasskey, .passkeyChallengeExpired, .passkeyAlreadyAdded, .passkeyUnavailable, .passkeyNotAdded,
     .invalidName, .sessionExpired, .unauthorized, .signedOut, .storageFailed, .offline,
     .server(status: 500, code: "x"), .invalidResponse,
   ]
 
-  @Test("in pkce mode no message mentions a code: today's email carries only a link (D-046)")
+  @Test("one wording, no mode: nothing but a typed code's answer mentions a code (today's email has none)")
   func noCodeWording() {
-    for error in Self.linkModeErrors {
-      #expect(error.message(in: .pkce) == error.message, "pkce mode uses the link wording")
+    for error in Self.linkErrors {
       let message = error.message ?? ""
       #expect(!message.isEmpty, "\(error) has no words")
       // "passcode" (the iPhone's) is fine; "code" as a word would promise an email code.
       #expect(message.lowercased().firstMatch(of: /\bcodes?\b/) == nil, "\(error)")
     }
+    // The code's own answers are only ever shown under the code field, after one was typed.
+    #expect(AuthError.incompleteCode.message == "Enter the 6-digit code from the email.")
+    #expect(AuthError.codeRejected.message?.contains("code") == true)
   }
 
   @Test(

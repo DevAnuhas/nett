@@ -3,6 +3,10 @@ import Testing
 
 @testable import NettKit
 
+/// The sign-in flows with GoTrue's recorded shapes (v2.199 on the local stack, 4 Dec 2026,
+/// docs/ios/EMAIL-SIGN-IN-PROOF.md): `/otp` answers `200 {}`; a refused code `403 otp_expired`
+/// "Token has expired or is invalid"; a used or wrong token hash `403 otp_expired` "Email link is
+/// invalid or has expired". There is no mode: one send, both link shapes, every guard on each.
 @Suite("Auth: sign-in flows")
 struct SignInServiceTests {
   let clock = TestClock()
@@ -15,181 +19,43 @@ struct SignInServiceTests {
     let store: MemorySessionStore
   }
 
-  func harness(_ replies: [RecordingTransport.Reply], mode: EmailSignInMode = .pkce) -> Harness {
+  func harness(_ replies: [RecordingTransport.Reply]) -> Harness {
     let transport = RecordingTransport(replies)
     let client = GoTrueClient(config: testConfig, transport: transport, now: clock.now)
     let store = MemorySessionStore()
     let sessions = SessionManager(refresher: client, store: store, now: clock.now)
     let pending = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
-    let service = SignInService(client: client, sessions: sessions, pending: pending, mode: mode)
+    let service = SignInService(client: client, sessions: sessions, pending: pending)
     return Harness(service: service, sessions: sessions, pending: pending, transport: transport, store: store)
   }
 
+  static let sent = RecordingTransport.Reply.json(200, "{}")
   static let session = RecordingTransport.Reply.json(200, GoTrueSamples.session())
+  static let codeRefused = RecordingTransport.Reply.json(
+    403, #"{"code":"otp_expired","message":"Token has expired or is invalid"}"#)
+  static let linkRefused = RecordingTransport.Reply.json(
+    403, #"{"code":"otp_expired","message":"Email link is invalid or has expired"}"#)
 
-  @Test("send a link, open it on this iPhone: signed in with the kept verifier, then it is spent")
-  func pkceRoundTrip() async throws {
-    let h = harness([.json(200), Self.session])
-    let sent = try await h.service.sendEmail(to: "person@example.com")
-    let verifier = try #require(sent.pkce?.verifier)
-    let handled = try await h.service.handle(URL(string: "nett://auth/callback?code=abc-123")!)
-    #expect(handled)
-    let exchange = try #require(h.transport.requests.last)
-    #expect(KitJSON.object(exchange.httpBody) == ["auth_code": "abc-123", "code_verifier": verifier])
-    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.pending.current() }
-  }
+  /// The two shapes a sign-in email's link comes back in, both always handled.
+  enum Shape: String, CaseIterable, CustomTestStringConvertible {
+    /// Today: Supabase's link, verified in Safari, handed to the app.
+    case pkceCallback
+    /// After the cutover: the branded template's universal link, on the new domain.
+    case universalLink
+    /// The same on the Vercel host (emails sent before the domain moved).
+    case universalLinkOldHost
 
-  @Test("a resend within 15 minutes reuses the challenge, so either email's link works")
-  func resendReusesChallenge() async throws {
-    let h = harness([.json(200), .json(200)])
-    let first = try await h.service.sendEmail(to: "person@example.com")
-    clock.advance(by: 90)
-    let second = try await h.service.sendEmail(to: "person@example.com")
-    #expect(first.pkce == second.pkce)
-    let challenges = h.transport.requests.map { KitJSON.object($0.httpBody)?["code_challenge"] as? String }
-    #expect(challenges[0] == challenges[1])
-  }
+    var testDescription: String { rawValue }
 
-  @Test("a code with nothing pending is refused before any request")
-  func codeFromElsewhere() async {
-    let h = harness([])
-    await #expect(throws: AuthError.linkFromAnotherDevice) {
-      try await h.service.handle(URL(string: "nett://auth/callback?code=abc")!)
+    func url(_ token: String = "t1") -> URL {
+      switch self {
+      case .pkceCallback: URL(string: "nett://auth/callback?code=\(token)")!
+      case .universalLink: URL(string: "https://nettledger.com/auth/confirm?token_hash=\(token)&type=email&via=app")!
+      case .universalLinkOldHost:
+        URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=\(token)&type=email&via=app")!
+      }
     }
-    #expect(h.transport.requests.isEmpty)
   }
-
-  @Test("the same link opened twice signs in once and does not show an error")
-  func duplicateOpen() async throws {
-    let h = harness([.json(200), Self.session])
-    _ = try await h.service.sendEmail(to: "person@example.com")
-    let url = URL(string: "nett://auth/callback?code=abc")!
-    try await h.service.handle(url)
-    try await h.service.handle(url)
-    #expect(h.transport.requests.count == 2)
-  }
-
-  @Test("an expired link says so and keeps the verifier for the other email's link")
-  func expiredLink() async throws {
-    let h = harness([.json(200), .json(403, #"{"code":"otp_expired"}"#), Self.session])
-    _ = try await h.service.sendEmail(to: "person@example.com")
-    await #expect(throws: AuthError.linkExpired) {
-      try await h.service.handle(URL(string: "nett://auth/callback?code=old")!)
-    }
-    _ = try await h.pending.current()
-    try await h.service.handle(URL(string: "nett://auth/callback?code=new")!)
-    #expect(await h.sessions.state != .signedOut)
-  }
-
-  @Test("offline while finishing: the same link can be tried again")
-  func offlineRetry() async throws {
-    let h = harness([.json(200), .failure(.offline), Self.session])
-    _ = try await h.service.sendEmail(to: "person@example.com")
-    let url = URL(string: "nett://auth/callback?code=abc")!
-    await #expect(throws: AuthError.offline) { try await h.service.handle(url) }
-    try await h.service.handle(url)
-    #expect(await h.sessions.state != .signedOut)
-  }
-
-  @Test("PKCE mode: a code that signs in another address is signed out and refused too")
-  func pkceEmailMismatch() async throws {
-    let other = RecordingTransport.Reply.json(200, GoTrueSamples.session(email: "other@example.com"))
-    let h = harness([.json(200), other, .json(204)])
-    _ = try await h.service.sendEmail(to: "person@example.com")
-    await #expect(throws: AuthError.linkFromAnotherDevice) {
-      try await h.service.handle(URL(string: "nett://auth/callback?code=abc")!)
-    }
-    #expect(await h.sessions.state == .signedOut)
-    #expect(h.transport.requests.last?.url?.path().hasSuffix("/logout") == true)
-  }
-
-  @Test("an error redirect is an error, other URLs are not ours")
-  func otherURLs() async throws {
-    let h = harness([])
-    await #expect(throws: AuthError.linkExpired) {
-      try await h.service.handle(URL(string: "nett://auth/callback#error=access_denied&error_code=otp_expired")!)
-    }
-    #expect(try await h.service.handle(URL(string: "nett://open/questions?q=1")!) == false)
-    #expect(h.transport.requests.isEmpty)
-  }
-
-  // MARK: Email code (`code` mode)
-
-  @Test("send a code: POST /otp { email, create_user }, the address kept for its link, no verifier")
-  func sendCode() async throws {
-    let h = harness([.json(200, "{}")], mode: .code)
-    let sent = try await h.service.sendEmail(to: " Person@Example.com ")
-    #expect(sent == EmailSignInRequest(email: "Person@Example.com", pkce: nil))
-    let request = try #require(h.transport.requests.first)
-    #expect(request.url?.absoluteString == "https://project.supabase.test/auth/v1/otp")
-    #expect(KitJSON.object(request.httpBody) == ["email": "Person@Example.com", "create_user": true])
-    let pending = try await h.pending.current()
-    #expect(pending == PendingPKCE(verifier: nil, email: "Person@Example.com", createdAt: clock.date))
-  }
-
-  @Test("the typed code signs in: POST /verify { type: email, email, token }, then nothing is pending")
-  func codeRoundTrip() async throws {
-    let h = harness([.json(200, "{}"), Self.session], mode: .code)
-    _ = try await h.service.sendEmail(to: "person@example.com")
-    try await h.service.verifyCode("000 000", email: "person@example.com")
-    let verify = try #require(h.transport.requests.last)
-    #expect(verify.url?.absoluteString == "https://project.supabase.test/auth/v1/verify")
-    #expect(KitJSON.object(verify.httpBody) == ["type": "email", "email": "person@example.com", "token": "000000"])
-    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.pending.current() }
-  }
-
-  @Test("a code brought from elsewhere (I have a code) needs nothing pending: the person typed both")
-  func codeWithoutPending() async throws {
-    let h = harness([Self.session], mode: .code)
-    try await h.service.verifyCode("000000", email: "person@example.com")
-    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
-  }
-
-  @Test("a wrong code is refused; what is pending stays, and the right code still works")
-  func wrongCode() async throws {
-    let h = harness([.json(200, "{}"), .json(403, #"{"code":"otp_expired"}"#), Self.session], mode: .code)
-    _ = try await h.service.sendEmail(to: "person@example.com")
-    await #expect(throws: AuthError.codeRejected) { try await h.service.verifyCode("000001", email: "person@example.com") }
-    _ = try await h.pending.current()
-    try await h.service.verifyCode("000000", email: "person@example.com")
-    #expect(await h.sessions.currentSession != nil)
-  }
-
-  @Test("an incomplete code or a bad address never leaves the phone")
-  func codeRefusedLocally() async {
-    let h = harness([], mode: .code)
-    await #expect(throws: AuthError.incompleteCode) { try await h.service.verifyCode("12345", email: "person@example.com") }
-    await #expect(throws: AuthError.invalidEmail) { try await h.service.verifyCode("000000", email: "person") }
-    #expect(h.transport.requests.isEmpty)
-  }
-
-  @Test("signed in, a code never signs in again: no request, the session unchanged")
-  func codeWhileSignedIn() async throws {
-    let h = harness([Self.session], mode: .code)
-    try await h.sessions.signIn(Self.mine(clock))
-    await #expect(throws: AuthError.alreadySignedIn) { try await h.service.verifyCode("000000", email: "person@example.com") }
-    #expect(h.transport.requests.isEmpty)
-    #expect(await h.sessions.currentSession?.userId == "me")
-  }
-
-  @Test("a code that signs in another address: that session is signed out at once, never stored")
-  func codeEmailMismatch() async throws {
-    let other = RecordingTransport.Reply.json(200, GoTrueSamples.session(access: "other-access", email: "other@example.com"))
-    let h = harness([other, .json(204)], mode: .code)
-    await #expect(throws: AuthError.invalidResponse) { try await h.service.verifyCode("000000", email: "person@example.com") }
-    #expect(await h.sessions.state == .signedOut)
-    #expect(h.store.saves == 0)
-    let logout = try #require(h.transport.requests.last)
-    #expect(logout.url?.path().hasSuffix("/logout") == true)
-    #expect(logout.value(forHTTPHeaderField: "Authorization") == "Bearer other-access")
-  }
-
-  // MARK: The email's link (`code` mode): every guard from the security review
-
-  static let link = URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email&via=app")!
-  static let oldHostLink = URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email&via=app")!
 
   static func mine(_ clock: TestClock) -> AuthSession {
     AuthSession(
@@ -197,93 +63,176 @@ struct SignInServiceTests {
       email: "me@example.com")
   }
 
-  @Test(
-    "a good link on either host: POST /verify { type: email, token_hash }, signed in once, then spent",
-    arguments: [SignInServiceTests.link, SignInServiceTests.oldHostLink])
-  func linkRoundTrip(link: URL) async throws {
-    let h = harness([.json(200, "{}"), Self.session], mode: .code)
-    _ = try await h.service.sendEmail(to: "Person@Example.com")
-    try await h.service.handle(link)
-    let verify = try #require(h.transport.requests.last)
-    #expect(verify.url?.absoluteString == "https://project.supabase.test/auth/v1/verify")
-    #expect(KitJSON.object(verify.httpBody) == ["type": "email", "token_hash": "h1"])
+  // MARK: The one send
+
+  @Test("every send is the one PKCE request to nett://auth/callback, and its verifier is kept")
+  func send() async throws {
+    let h = harness([Self.sent])
+    let sent = try await h.service.sendEmail(to: " Person@Example.com ")
+    #expect(sent.email == "Person@Example.com")
+    let request = try #require(h.transport.requests.first)
+    #expect(
+      request.url?.absoluteString == "https://project.supabase.test/auth/v1/otp?redirect_to=nett%3A%2F%2Fauth%2Fcallback")
+    #expect(
+      KitJSON.object(request.httpBody)
+        == [
+          "email": "Person@Example.com", "create_user": true, "code_challenge": sent.pkce.challenge,
+          "code_challenge_method": "s256",
+        ])
+    let pending = try await h.pending.current()
+    #expect(pending == PendingPKCE(verifier: sent.pkce.verifier, email: "Person@Example.com", createdAt: clock.date))
+  }
+
+  @Test("a resend within 15 minutes reuses the challenge, so either email's link works")
+  func resendReusesChallenge() async throws {
+    let h = harness([Self.sent, Self.sent])
+    let first = try await h.service.sendEmail(to: "person@example.com")
+    clock.advance(by: 90)
+    let second = try await h.service.sendEmail(to: "person@example.com")
+    #expect(first.pkce == second.pkce)
+    let challenges = h.transport.requests.map { KitJSON.object($0.httpBody)?["code_challenge"] as? String }
+    #expect(challenges[0] == challenges[1])
+    let redirects = h.transport.requests.map { $0.url?.query() }
+    #expect(redirects == ["redirect_to=nett%3A%2F%2Fauth%2Fcallback", "redirect_to=nett%3A%2F%2Fauth%2Fcallback"])
+  }
+
+  @Test("another address, or a resend after 15 minutes, gets a fresh challenge")
+  func freshChallenge() async throws {
+    let h = harness([Self.sent, Self.sent, Self.sent])
+    let first = try await h.service.sendEmail(to: "person@example.com")
+    let other = try await h.service.sendEmail(to: "other@example.com")
+    #expect(first.pkce != other.pkce)
+    clock.advance(by: PendingPKCEStore.lifetime + 1)
+    let later = try await h.service.sendEmail(to: "other@example.com")
+    #expect(later.pkce != other.pkce)
+  }
+
+  // MARK: Both link shapes: a good link
+
+  @Test("today's link: the code is exchanged with the kept verifier, signed in once, then spent")
+  func pkceRoundTrip() async throws {
+    let h = harness([Self.sent, Self.session])
+    let sent = try await h.service.sendEmail(to: "person@example.com")
+    #expect(try await h.service.handle(Shape.pkceCallback.url("abc-123")))
+    let exchange = try #require(h.transport.requests.last)
+    #expect(exchange.url?.absoluteString == "https://project.supabase.test/auth/v1/token?grant_type=pkce")
+    #expect(KitJSON.object(exchange.httpBody) == ["auth_code": "abc-123", "code_verifier": sent.pkce.verifier])
     #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
     await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.pending.current() }
   }
 
-  @Test("guard: a link with nothing pending on this iPhone is refused before any request")
-  func linkWithoutPending() async {
-    let h = harness([Self.session], mode: .code)
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.link) }
+  @Test(
+    "the branded link on either host: POST /verify { type: email, token_hash } as the link carries it, then spent",
+    arguments: [Shape.universalLink, .universalLinkOldHost])
+  func universalRoundTrip(shape: Shape) async throws {
+    let hash = "pkce_" + String(repeating: "0a1b2c3d", count: 7)
+    let h = harness([Self.sent, Self.session])
+    _ = try await h.service.sendEmail(to: "Person@Example.com")
+    #expect(try await h.service.handle(shape.url(hash)))
+    let verify = try #require(h.transport.requests.last)
+    #expect(verify.url?.absoluteString == "https://project.supabase.test/auth/v1/verify")
+    #expect(KitJSON.object(verify.httpBody) == ["type": "email", "token_hash": hash])
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.pending.current() }
+  }
+
+  // MARK: Both link shapes: every guard
+
+  @Test("guard: nothing pending on this iPhone: refused before any request", arguments: Shape.allCases)
+  func noPending(shape: Shape) async {
+    let h = harness([Self.session])
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(shape.url()) }
     #expect(h.transport.requests.isEmpty)
     #expect(await h.sessions.state == .signedOut)
   }
 
-  @Test("guard: a link for someone else's address is signed out at once, never stored; ours stays pending")
-  func linkEmailMismatch() async throws {
+  @Test(
+    "guard: a link that signs in another address is signed out at once, never stored; ours stays pending",
+    arguments: Shape.allCases)
+  func wrongEmail(shape: Shape) async throws {
     let attacker = RecordingTransport.Reply.json(
       200, GoTrueSamples.session(access: "attacker-access", email: "attacker@example.com"))
-    let h = harness([.json(200, "{}"), attacker, .json(204), Self.session], mode: .code)
+    let h = harness([Self.sent, attacker, .json(204), Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.link) }
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(shape.url("t1")) }
     #expect(await h.sessions.state == .signedOut)
     #expect(h.store.saves == 0)
     let logout = try #require(h.transport.requests.last)
     #expect(logout.url?.path().hasSuffix("/logout") == true)
     #expect(logout.value(forHTTPHeaderField: "Authorization") == "Bearer attacker-access")
     // The person's own link still works.
-    try await h.service.handle(URL(string: "https://nettledger.com/auth/confirm?token_hash=h2&type=email&via=app")!)
+    try await h.service.handle(shape.url("t2"))
     #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
   }
 
-  @Test("guard: signed in, no link completes in either mode: a link never switches accounts")
-  func linkWhileSignedIn() async throws {
-    for (mode, link) in [(EmailSignInMode.pkce, URL(string: "nett://auth/callback?code=abc")!), (.code, Self.link)] {
-      let h = harness([.json(200, "{}"), Self.session], mode: mode)
-      _ = try await h.service.sendEmail(to: "person@example.com")
-      try await h.sessions.signIn(Self.mine(clock))
-      await #expect(throws: AuthError.alreadySignedIn) { try await h.service.handle(link) }
-      #expect(h.transport.requests.count == 1)
-      #expect(await h.sessions.currentSession?.userId == "me")
-    }
+  @Test("guard: signed in, no link completes: a link never switches accounts", arguments: Shape.allCases)
+  func signedIn(shape: Shape) async throws {
+    let h = harness([Self.sent, Self.session])
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    try await h.sessions.signIn(Self.mine(clock))
+    await #expect(throws: AuthError.alreadySignedIn) { try await h.service.handle(shape.url()) }
+    #expect(h.transport.requests.count == 1)
+    #expect(await h.sessions.currentSession?.userId == "me")
   }
 
-  @Test("guard: an expired or used link says so; the code from the same email still works")
-  func linkExpired() async throws {
-    let h = harness(
-      [.json(200, "{}"), .json(403, #"{"code":"otp_expired","message":"Email link is invalid or has expired"}"#), Self.session],
-      mode: .code)
+  @Test(
+    "guard: an expired or used link says so; the same email's code (or other link) still works",
+    arguments: Shape.allCases)
+  func expiredLink(shape: Shape) async throws {
+    let refused = shape == .pkceCallback
+      ? RecordingTransport.Reply.json(404, #"{"code":"flow_state_not_found","message":"invalid flow state"}"#)
+      : Self.linkRefused
+    let h = harness([Self.sent, refused, Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
-    await #expect(throws: AuthError.linkExpired) { try await h.service.handle(Self.link) }
+    await #expect(throws: AuthError.linkExpired) { try await h.service.handle(shape.url("old")) }
     #expect(await h.sessions.state == .signedOut)
     _ = try await h.pending.current()
     try await h.service.verifyCode("000000", email: "person@example.com")
     #expect(await h.sessions.currentSession != nil)
   }
 
-  @Test("guard: what is pending lasts 15 minutes; after that a link is refused before any request")
-  func linkAfterPendingExpired() async throws {
-    let h = harness([.json(200, "{}"), Self.session], mode: .code)
+  @Test("guard: what is pending lasts 15 minutes; after that a link is refused before any request", arguments: Shape.allCases)
+  func pendingExpired(shape: Shape) async throws {
+    let h = harness([Self.sent, Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
     clock.advance(by: PendingPKCEStore.lifetime + 1)
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.link) }
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(shape.url()) }
     #expect(h.transport.requests.count == 1)
+    #expect(await h.sessions.state == .signedOut)
   }
 
-  @Test(
-    "guard: another email's link (recovery, invite, email change) is refused with no request and no session",
-    arguments: ["recovery", "invite", "email_change", "magiclink"])
-  func otherEmailLinks(type: String) async throws {
-    for mode in EmailSignInMode.allCases {
-      let h = harness([.json(200, "{}"), Self.session], mode: mode)
-      _ = try await h.service.sendEmail(to: "person@example.com")
-      let url = try #require(URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=\(type)&via=app"))
-      #expect(h.service.isSignInLink(url), "said in words, not routed elsewhere")
-      await #expect(throws: AuthError.linkNotForSignIn) { try await h.service.handle(url) }
-      #expect(h.transport.requests.count == 1)
-      #expect(await h.sessions.state == .signedOut)
-      _ = try await h.pending.current()
-    }
+  @Test("guard: a code link against an item without a verifier (an earlier build's) is refused before any request")
+  func noVerifier() async throws {
+    let keychain = InMemoryKeychain()
+    let item = PendingPKCE(verifier: nil, email: "person@example.com", createdAt: clock.date)
+    try keychain.set(try JSONEncoder().encode(item), for: KeychainItems.pendingPKCEAccount)
+    let transport = RecordingTransport([Self.session, Self.session])
+    let client = GoTrueClient(config: testConfig, transport: transport, now: clock.now)
+    let sessions = SessionManager(refresher: client, store: MemorySessionStore(), now: clock.now)
+    let service = SignInService(
+      client: client, sessions: sessions, pending: PendingPKCEStore(keychain: keychain, now: clock.now))
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await service.handle(Shape.pkceCallback.url()) }
+    #expect(transport.requests.isEmpty)
+    try await service.handle(Shape.universalLink.url())
+    #expect(await sessions.state != .signedOut, "the token-hash link needs no verifier")
+  }
+
+  @Test("the same link opened twice signs in once and does not show an error", arguments: Shape.allCases)
+  func duplicateOpen(shape: Shape) async throws {
+    let h = harness([Self.sent, Self.session])
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    try await h.service.handle(shape.url())
+    try await h.service.handle(shape.url())
+    #expect(h.transport.requests.count == 2)
+  }
+
+  @Test("offline while finishing: the same link can be tried again", arguments: Shape.allCases)
+  func offlineRetry(shape: Shape) async throws {
+    let h = harness([Self.sent, .failure(.offline), Self.session])
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    await #expect(throws: AuthError.offline) { try await h.service.handle(shape.url()) }
+    try await h.service.handle(shape.url())
+    #expect(await h.sessions.state != .signedOut)
   }
 
   @Test(
@@ -294,54 +243,124 @@ struct SignInServiceTests {
       "https://nettledger.com/auth/confirm?token_hash=h1&type=email&via=web",
     ])
   func webLinks(link: String) async throws {
-    for mode in EmailSignInMode.allCases {
-      let h = harness([.json(200, "{}"), Self.session], mode: mode)
-      _ = try await h.service.sendEmail(to: "person@example.com")
-      let url = try #require(URL(string: link))
-      #expect(h.service.isSignInLink(url), "said in words, not routed elsewhere")
-      await #expect(throws: AuthError.linkForWeb) { try await h.service.handle(url) }
-      #expect(h.transport.requests.count == 1)
-      #expect(await h.sessions.state == .signedOut)
-      _ = try await h.pending.current()
-    }
-  }
-
-  @Test("guard: pkce mode refuses the email's link before any request, even with a link pending")
-  func linkInPKCEMode() async throws {
-    let h = harness([.json(200)], mode: .pkce)
+    let h = harness([Self.sent, Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
-    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.service.handle(Self.link) }
+    let url = try #require(URL(string: link))
+    #expect(h.service.isSignInLink(url), "said in words, not routed elsewhere")
+    await #expect(throws: AuthError.linkForWeb) { try await h.service.handle(url) }
     #expect(h.transport.requests.count == 1)
     #expect(await h.sessions.state == .signedOut)
+    _ = try await h.pending.current()
   }
 
-  @Test("guard: code mode refuses a nett://auth/callback code before any request")
-  func pkceCodeInCodeMode() async throws {
-    let h = harness([.json(200, "{}")], mode: .code)
+  @Test(
+    "guard: another email's link (recovery, invite, email change) is refused with no request and no session",
+    arguments: ["recovery", "invite", "email_change", "magiclink", "signup"])
+  func otherEmailLinks(type: String) async throws {
+    let h = harness([Self.sent, Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
-    await #expect(throws: AuthError.linkFromAnotherDevice) {
-      try await h.service.handle(URL(string: "nett://auth/callback?code=abc")!)
+    for link in [
+      "https://nettledger.com/auth/confirm?token_hash=h1&type=\(type)&via=app",
+      "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=\(type)",
+    ] {
+      let url = try #require(URL(string: link))
+      #expect(h.service.isSignInLink(url), "said in words, not routed elsewhere")
+      await #expect(throws: AuthError.linkNotForSignIn) { try await h.service.handle(url) }
     }
     #expect(h.transport.requests.count == 1)
+    #expect(await h.sessions.state == .signedOut)
+    _ = try await h.pending.current()
   }
 
-  @Test("the email's link opened twice signs in once and does not show an error")
-  func duplicateLink() async throws {
-    let h = harness([.json(200, "{}"), Self.session], mode: .code)
-    _ = try await h.service.sendEmail(to: "person@example.com")
-    try await h.service.handle(Self.link)
-    try await h.service.handle(Self.link)
-    #expect(h.transport.requests.count == 2)
+  @Test("an error redirect is an error, other URLs are not ours")
+  func otherURLs() async throws {
+    let h = harness([])
+    await #expect(throws: AuthError.linkExpired) {
+      try await h.service.handle(URL(string: "nett://auth/callback#error=access_denied&error_code=otp_expired")!)
+    }
+    #expect(try await h.service.handle(URL(string: "nett://open/questions?q=1")!) == false)
+    #expect(try await h.service.handle(URL(string: "https://nettledger.com/questions")!) == false)
+    #expect(h.transport.requests.isEmpty)
   }
 
-  @Test("after a code sign-in, the link from the same email cannot sign in again")
-  func linkAfterCode() async throws {
-    let h = harness([.json(200, "{}"), Self.session], mode: .code)
+  @Test("either link after a sign-in by the other way cannot sign in again", arguments: Shape.allCases)
+  func linkAfterCode(shape: Shape) async throws {
+    let h = harness([Self.sent, Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
     try await h.service.verifyCode("000000", email: "person@example.com")
-    await #expect(throws: AuthError.alreadySignedIn) { try await h.service.handle(Self.link) }
+    await #expect(throws: AuthError.alreadySignedIn) { try await h.service.handle(shape.url()) }
     #expect(h.transport.requests.count == 2)
   }
+
+  // MARK: The code
+
+  @Test("the typed code signs in: POST /verify { type: email, email, token }, then nothing is pending")
+  func codeRoundTrip() async throws {
+    let h = harness([Self.sent, Self.session])
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    try await h.service.verifyCode("000 000", email: "person@example.com")
+    let verify = try #require(h.transport.requests.last)
+    #expect(verify.url?.absoluteString == "https://project.supabase.test/auth/v1/verify")
+    #expect(KitJSON.object(verify.httpBody) == ["type": "email", "email": "person@example.com", "token": "000000"])
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+    await #expect(throws: AuthError.linkFromAnotherDevice) { try await h.pending.current() }
+  }
+
+  @Test("a code needs nothing pending: the person typed both the address and the code")
+  func codeWithoutPending() async throws {
+    let h = harness([Self.session])
+    try await h.service.verifyCode("000000", email: "person@example.com")
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+  }
+
+  @Test("a wrong code is refused; what is pending stays, and the right code or the link still works")
+  func wrongCode() async throws {
+    let h = harness([Self.sent, Self.codeRefused, Self.session])
+    _ = try await h.service.sendEmail(to: "person@example.com")
+    await #expect(throws: AuthError.codeRejected) { try await h.service.verifyCode("000001", email: "person@example.com") }
+    _ = try await h.pending.current()
+    try await h.service.handle(Shape.pkceCallback.url())
+    #expect(await h.sessions.currentSession != nil)
+  }
+
+  @Test("an incomplete code or a bad address never leaves the phone")
+  func codeRefusedLocally() async {
+    let h = harness([])
+    await #expect(throws: AuthError.incompleteCode) { try await h.service.verifyCode("12345", email: "person@example.com") }
+    await #expect(throws: AuthError.invalidEmail) { try await h.service.verifyCode("000000", email: "person") }
+    #expect(h.transport.requests.isEmpty)
+  }
+
+  @Test("signed in, a code never signs in again: no request, the session unchanged")
+  func codeWhileSignedIn() async throws {
+    let h = harness([Self.session])
+    try await h.sessions.signIn(Self.mine(clock))
+    await #expect(throws: AuthError.alreadySignedIn) { try await h.service.verifyCode("000000", email: "person@example.com") }
+    #expect(h.transport.requests.isEmpty)
+    #expect(await h.sessions.currentSession?.userId == "me")
+  }
+
+  @Test("a code that signs in another address: that session is signed out at once, never stored")
+  func codeEmailMismatch() async throws {
+    let other = RecordingTransport.Reply.json(200, GoTrueSamples.session(access: "other-access", email: "other@example.com"))
+    let h = harness([other, .json(204)])
+    await #expect(throws: AuthError.invalidResponse) { try await h.service.verifyCode("000000", email: "person@example.com") }
+    #expect(await h.sessions.state == .signedOut)
+    #expect(h.store.saves == 0)
+    let logout = try #require(h.transport.requests.last)
+    #expect(logout.url?.path().hasSuffix("/logout") == true)
+    #expect(logout.value(forHTTPHeaderField: "Authorization") == "Bearer other-access")
+  }
+
+  @Test("too many code tries from here: the limiter's seconds come back")
+  func codeTries() async {
+    let h = harness([.json(429, #"{"code":"over_request_rate_limit"}"#, headers: ["Retry-After": "9"])])
+    await #expect(throws: AuthError.tooManyRequests(retryAfter: 9)) {
+      try await h.service.verifyCode("000000", email: "person@example.com")
+    }
+  }
+
+  // MARK: Passkeys and storage
 
   @Test("a passkey assertion becomes the session")
   func passkey() async throws {
@@ -356,12 +375,13 @@ struct SignInServiceTests {
     #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
   }
 
-  @Test("a Keychain that refuses the session is a plain storage error, for a link or a code")
+  @Test("a Keychain that refuses the session is a plain storage error, for either link or a code")
   func storageFailure() async throws {
-    let h = harness([.json(200, "{}"), Self.session, Self.session], mode: .code)
+    let h = harness([Self.sent, Self.session, Self.session, Self.session])
     _ = try await h.service.sendEmail(to: "person@example.com")
     h.store.failSaves(true)
-    await #expect(throws: AuthError.storageFailed) { try await h.service.handle(Self.link) }
+    await #expect(throws: AuthError.storageFailed) { try await h.service.handle(Shape.pkceCallback.url()) }
+    await #expect(throws: AuthError.storageFailed) { try await h.service.handle(Shape.universalLink.url()) }
     await #expect(throws: AuthError.storageFailed) { try await h.service.verifyCode("000000", email: "person@example.com") }
   }
 }

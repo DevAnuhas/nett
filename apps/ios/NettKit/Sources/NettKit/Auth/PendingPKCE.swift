@@ -1,14 +1,14 @@
 import Foundation
 
-/// A sign-in email on its way (docs/ios/ARCHITECTURE.md §3.2): the address it went to, when, and in
-/// `pkce` mode its verifier. Kept in memory and in the Keychain (the app may be closed while the
-/// person is in Mail) for 15 minutes. A link that comes back is only completed against it, and only
-/// when the session it gives is for the same address. (Named for its first use; it holds an email
-/// code request too.)
+/// A sign-in email on its way (docs/ios/ARCHITECTURE.md §3.2): the address it went to, when, and its
+/// PKCE verifier. Kept in memory and in the Keychain (the app may be closed while the person is in
+/// Mail) for 15 minutes. A link that comes back, of either shape, is only completed against it, and
+/// only when the session it gives is for the same address.
 public struct PendingPKCE: Codable, Sendable, Equatable, CustomStringConvertible,
   CustomDebugStringConvertible
 {
-  /// Nil for an email code (no PKCE: the address and the time are what its link is checked against).
+  /// Always set by this build. Optional so an item an earlier build kept without one still decodes:
+  /// a `nett://auth/callback?code=…` link against it is refused (`linkFromAnotherDevice`).
   public var verifier: String?
   public var email: String
   public var createdAt: Date
@@ -54,10 +54,10 @@ public actor PendingPKCEStore {
     return PKCE(verifier: verifier)
   }
 
-  /// Remembers a sent email (a PKCE link or a code). Memory always; the Keychain copy is best effort
-  /// (if it fails the link still works while the app stays open).
+  /// Remembers a sent email. Memory always; the Keychain copy is best effort (if it fails the link
+  /// still works while the app stays open).
   public func save(_ request: EmailSignInRequest) {
-    let pending = PendingPKCE(verifier: request.pkce?.verifier, email: request.email, createdAt: now())
+    let pending = PendingPKCE(verifier: request.pkce.verifier, email: request.email, createdAt: now())
     memory = pending
     if let data = try? JSONEncoder().encode(pending) {
       try? keychain.set(data, for: account)

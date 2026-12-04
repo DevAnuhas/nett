@@ -65,7 +65,7 @@ public final class AppServices {
       api: api,
       sessions: sessions,
       goTrue: goTrue,
-      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: config.emailSignInMode),
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending),
       pendingSignIn: pending,
       // Saving a text runs inside an App Intent with a hard deadline: short timeouts.
       ingest: IngestGate(
@@ -94,7 +94,7 @@ public final class AppServices {
       api: api,
       sessions: sessions,
       goTrue: goTrue,
-      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: config.emailSignInMode),
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending),
       pendingSignIn: pending,
       ingest: IngestGate(client: IngestClient(url: config.ingestURL, transport: offline)),
       deviceStore: deviceStore,

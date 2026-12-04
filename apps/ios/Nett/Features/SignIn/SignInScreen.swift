@@ -2,11 +2,12 @@ import AuthenticationServices
 import NettKit
 import SwiftUI
 
-/// Sign in (§3, §10.2). In `code` mode (the default) the email with its 6-digit code is the one
-/// prominent action and the passkey follows "or", as on the web with codes on; the code step takes
-/// the code by typing, pasting or Mail's AutoFill and checks it at the sixth digit. In `pkce` mode
-/// (today's server) the passkey leads and the email link has its "Link sent" state. The passkey
-/// AutoFill on the email field works in both. The web's wording (apps/web/src/components/auth/**).
+/// Sign in (§3, §10.2). "Email me a sign-in link" is the one prominent action and the passkey
+/// follows "or" (also offered as AutoFill on the email field). "Check your email" leads with the
+/// link and offers the 6-digit code as the secondary path, for the branded email that shows one:
+/// typed, pasted or from Mail's AutoFill, checked at the sixth digit. There is no mode: the screen
+/// is the same before and after the Resend cutover. The web's wording where the web says it
+/// (apps/web/src/components/auth/**).
 struct SignInScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.authorizationController) private var authorizationController
@@ -27,10 +28,8 @@ struct SignInScreen: View {
         header
         notices
         switch model.stage {
-        case .enterEmail:
-          if model.emailIsPrimary { emailFirst } else { passkeyFirst }
+        case .enterEmail: emailFirst
         case .sent(let email): sent(email)
-        case .enterCode(let email): codeStep(email)
         }
       }
       .padding(.horizontal, 20)
@@ -51,7 +50,7 @@ struct SignInScreen: View {
     .onDisappear(perform: stopAutoFill)
     .onChange(of: model.stage) { _, stage in
       if stage == .enterEmail { startAutoFill() } else { stopAutoFill() }
-      if case .enterCode = stage {} else { codeText = "" }
+      if case .sent = stage {} else { codeText = "" }
     }
     .onChange(of: model.code) { _, code in
       if codeText != code { codeText = code }
@@ -89,7 +88,7 @@ struct SignInScreen: View {
     }
   }
 
-  /// `code` mode: the email and "Email me a code" first and prominent, then "or" and the passkey.
+  /// The email and "Email me a sign-in link" first and prominent, then "or" and the passkey.
   private var emailFirst: some View {
     VStack(alignment: .leading, spacing: 24) {
       VStack(alignment: .leading, spacing: 8) {
@@ -98,9 +97,6 @@ struct SignInScreen: View {
           model.sendLabel, systemImage: "envelope", work: .working(when: model.isSending), action: sendEmail
         )
         .controlSize(.large)
-        Button(SignInModel.haveCodeLabel) { model.haveCode() }
-          .buttonStyle(.borderless)
-          .frame(maxWidth: .infinity, minHeight: 44)
       }
       orDivider
       VStack(alignment: .leading, spacing: 8) {
@@ -111,30 +107,6 @@ struct SignInScreen: View {
         .controlSize(.large)
         .buttonWork(.working(when: model.isPasskeyPending))
         passkeyFootnote
-      }
-    }
-  }
-
-  /// `pkce` mode: the passkey first and prominent, then "or" and the email link.
-  private var passkeyFirst: some View {
-    VStack(alignment: .leading, spacing: 24) {
-      VStack(alignment: .leading, spacing: 8) {
-        PrimaryButton(
-          model.passkeyLabel, systemImage: "person.badge.key.fill", work: .working(when: model.isPasskeyPending),
-          action: signInWithPasskey
-        )
-        .controlSize(.large)
-        passkeyFootnote
-      }
-      orDivider
-      VStack(alignment: .leading, spacing: 8) {
-        emailField
-        Button(action: sendEmail) {
-          WorkingLabel(model.sendLabel, systemImage: "envelope").frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .buttonWork(.working(when: model.isSending))
       }
     }
   }
@@ -165,7 +137,7 @@ struct SignInScreen: View {
     if let error = model.passkeyError {
       Text(error).font(.callout).foregroundStyle(Color.palette.danger)
     } else {
-      Text(model.passkeyHint).font(.footnote).foregroundStyle(Color.palette.textMuted)
+      Text(SignInModel.passkeyHint).font(.footnote).foregroundStyle(Color.palette.textMuted)
     }
   }
 
@@ -178,78 +150,38 @@ struct SignInScreen: View {
     .accessibilityHidden(true)
   }
 
-  /// The code step: one field (Mail's AutoFill, paste "123 456", or typing), checked at the sixth
-  /// digit; "Sign in" for a second try; a new code after the countdown; another address.
-  private func codeStep(_ email: String) -> some View {
+  /// "Check your email": the link first (Open Mail is the step's one prominent button), then the
+  /// code as the secondary path, a new email after the countdown, and another address.
+  private func sent(_ email: String) -> some View {
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 6) {
-        Text(SignInModel.codeTitle).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-        if let body = model.codeBody {
-          Text(body).font(.callout).foregroundStyle(Color.palette.textMuted)
-        }
+        Text(SignInModel.sentTitle).font(.title2.weight(.semibold))
+        Text(SignInModel.sentTo(email)).foregroundStyle(Color.palette.textPrimary)
+        Text(SignInModel.sentBody).font(.callout).foregroundStyle(Color.palette.textMuted)
       }
+      .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color.palette.card, in: .rect(cornerRadius: 14))
+      .accessibilityElement(children: .combine)
 
-      VStack(alignment: .leading, spacing: 8) {
-        Text(SignInModel.codeFieldLabel)
-          .font(.subheadline.weight(.medium))
-          .foregroundStyle(Color.palette.textPrimary)
-        TextField("6-digit code", text: $codeText)
-          .textContentType(.oneTimeCode)
-          .keyboardType(.numberPad)
-          .font(.title2.monospacedDigit())
-          .multilineTextAlignment(.center)
-          .focused($codeFocused)
-          .padding(.horizontal, 14)
-          .frame(minHeight: 56)
-          .background(Color.palette.card, in: .rect(cornerRadius: 12))
-          .overlay(
-            RoundedRectangle(cornerRadius: 12)
-              .strokeBorder(model.codeMessage == nil ? Color.palette.border : Color.palette.danger))
-          .accessibilityLabel(SignInModel.codeFieldLabel)
-          .accessibilityHint("The 6-digit code from the email Nett sent to \(email)")
-          .onChange(of: codeText) { _, typed in codeTyped(typed) }
-          .onAppear { codeFocused = true }
-        if let message = model.codeMessage {
-          Text(message).font(.callout).foregroundStyle(Color.palette.danger)
-        }
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-          if let notice = model.verifyLimitNotice(at: context.date) {
-            Text(notice)
-              .font(.callout)
-              .foregroundStyle(Color.palette.warning)
-              .accessibilityAddTraits(.updatesFrequently)
-          }
-        }
+      PrimaryButton(SignInModel.openMailLabel, systemImage: "envelope.open") {
+        if let mail = URL(string: "message://") { openURL(mail) }
       }
+      .controlSize(.large)
 
-      TimelineView(.periodic(from: .now, by: 1)) { context in
-        PrimaryButton(model.verifyLabel, systemImage: "arrow.right.circle", work: .working(when: model.isVerifying)) {
-          codeFocused = false
-          Task { await model.verifyCode() }
-        }
-        .controlSize(.large)
-        .disabled(!model.isVerifying && !model.canVerify(at: context.date))
-      }
+      codeEntry(email)
 
       VStack(alignment: .leading, spacing: 8) {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-          VStack(alignment: .leading, spacing: 6) {
-            Button {
-              Task { await model.sendNewCode() }
-            } label: {
-              WorkingLabel(SignInModel.newCodeLabel, systemImage: "envelope").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .buttonWork(.working(when: model.isSending))
-            .disabled(model.secondsUntilResend(at: context.date) > 0)
-            if let wait = model.newCodeWait(at: context.date) {
-              Text(wait).font(.footnote).foregroundStyle(Color.palette.textMuted)
-            }
+          Button {
+            Task { await model.resend() }
+          } label: {
+            WorkingLabel(model.resendLabel(at: context.date)).frame(maxWidth: .infinity)
           }
-        }
-        if let notice = model.codeNotice {
-          Text(notice).font(.callout).foregroundStyle(Color.palette.textPrimary)
+          .buttonStyle(.bordered)
+          .controlSize(.large)
+          .buttonWork(.working(when: model.isSending))
+          .disabled(model.secondsUntilResend(at: context.date) > 0)
         }
         if let message = model.message {
           Text(message).font(.callout).foregroundStyle(Color.palette.danger)
@@ -266,43 +198,55 @@ struct SignInScreen: View {
     }
   }
 
-  private func sent(_ email: String) -> some View {
-    VStack(alignment: .leading, spacing: 16) {
-      VStack(alignment: .leading, spacing: 6) {
-        Text(SignInModel.sentTitle).font(.title2.weight(.semibold))
-        Text("Link sent to \(email)").foregroundStyle(Color.palette.textPrimary)
-        Text(model.sentBody).font(.callout).foregroundStyle(Color.palette.textMuted)
-      }
-      .padding(16)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Color.palette.card, in: .rect(cornerRadius: 14))
-      .accessibilityElement(children: .combine)
-
-      PrimaryButton("Open Mail", systemImage: "envelope.open") {
-        if let mail = URL(string: "message://") { openURL(mail) }
-      }
-      .controlSize(.large)
-
-      TimelineView(.periodic(from: .now, by: 1)) { context in
-        Button {
-          Task { await model.resend() }
-        } label: {
-          WorkingLabel(model.resendLabel(at: context.date)).frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .buttonWork(.working(when: model.isSending))
-        .disabled(model.secondsUntilResend(at: context.date) > 0)
-      }
-
-      if let message = model.message {
+  /// The code, for an email that shows one: Mail's AutoFill, a paste ("123 456") or typing, checked
+  /// at the sixth digit; "Sign in" appears with six digits, for another try. The field never takes
+  /// the keyboard by itself: the link is the way in, and today's email has no code.
+  private func codeEntry(_ email: String) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(SignInModel.codeHint).font(.callout).foregroundStyle(Color.palette.textMuted)
+      Text(SignInModel.codeFieldLabel)
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(Color.palette.textPrimary)
+      TextField(SignInModel.codePlaceholder, text: $codeText)
+        .textContentType(.oneTimeCode)
+        .keyboardType(.numberPad)
+        .font(.title2.monospacedDigit())
+        .multilineTextAlignment(.center)
+        .focused($codeFocused)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 56)
+        .background(Color.palette.card, in: .rect(cornerRadius: 12))
+        .overlay(
+          RoundedRectangle(cornerRadius: 12)
+            .strokeBorder(model.codeMessage == nil ? Color.palette.border : Color.palette.danger))
+        .accessibilityLabel(SignInModel.codeFieldLabel)
+        .accessibilityHint("The 6-digit code, if the email Nett sent to \(email) shows one")
+        .onChange(of: codeText) { _, typed in codeTyped(typed) }
+      if let message = model.codeMessage {
         Text(message).font(.callout).foregroundStyle(Color.palette.danger)
       }
-      limitNotice
-
-      Button(SignInModel.differentEmailLabel) { model.useDifferentEmail() }
-        .buttonStyle(.borderless)
-        .frame(maxWidth: .infinity)
+      TimelineView(.periodic(from: .now, by: 1)) { context in
+        if let notice = model.verifyLimitNotice(at: context.date) {
+          Text(notice)
+            .font(.callout)
+            .foregroundStyle(Color.palette.warning)
+            .accessibilityAddTraits(.updatesFrequently)
+        }
+      }
+      if model.showsVerifyButton {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+          Button {
+            codeFocused = false
+            Task { await model.verifyCode() }
+          } label: {
+            WorkingLabel(model.verifyLabel, systemImage: "arrow.right.circle").frame(maxWidth: .infinity)
+          }
+          .buttonStyle(.bordered)
+          .controlSize(.large)
+          .buttonWork(.working(when: model.isVerifying))
+          .disabled(!model.isVerifying && !model.canVerify(at: context.date))
+        }
+      }
     }
   }
 

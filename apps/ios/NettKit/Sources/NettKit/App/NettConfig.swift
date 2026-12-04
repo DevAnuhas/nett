@@ -9,8 +9,9 @@ public struct NettConfig: Sendable, Equatable {
   public var appAPIURL: URL
   public var ingestURL: URL
   public var webURL: URL
-  public var emailSignInMode: EmailSignInMode
-  /// The email's sign-in link the app opens (hosts, path, type), from `Config/Identity.xcconfig`.
+  /// The email's sign-in link the app opens (hosts, path, type, via), from
+  /// `Config/Identity.xcconfig`. There is no sign-in mode: the app sends one kind of email and
+  /// handles both of its link shapes in every build (docs/ios/ARCHITECTURE.md §3.2).
   public var signInLink: SignInLink
   public var appGroup: String
   /// Nil when the team prefix did not resolve (the keychain then uses the app's default group).
@@ -24,7 +25,7 @@ public struct NettConfig: Sendable, Equatable {
 
   public init(
     supabaseURL: URL, publishableKey: String, appAPIURL: URL, ingestURL: URL, webURL: URL,
-    emailSignInMode: EmailSignInMode, signInLink: SignInLink, appGroup: String, keychainGroup: String?, urlScheme: String,
+    signInLink: SignInLink, appGroup: String, keychainGroup: String?, urlScheme: String,
     client: String
   ) {
     self.supabaseURL = supabaseURL
@@ -32,7 +33,6 @@ public struct NettConfig: Sendable, Equatable {
     self.appAPIURL = appAPIURL
     self.ingestURL = ingestURL
     self.webURL = webURL
-    self.emailSignInMode = emailSignInMode
     self.signInLink = signInLink
     self.appGroup = appGroup
     self.keychainGroup = keychainGroup
@@ -58,8 +58,6 @@ public struct NettConfig: Sendable, Equatable {
     }
     let key = (info["NettSupabasePublishableKey"] as? String)?
       .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let modeValue = try string("NettEmailSignInMode")
-    guard let mode = EmailSignInMode(rawValue: modeValue) else { throw .invalid("NettEmailSignInMode") }
     // Hosts are space-separated (one xcconfig value); recovery, invite and email-change types are
     // never a sign-in type, so they cannot be configured as one.
     let hosts = try string("NettSignInLinkHosts").split(whereSeparator: \.isWhitespace).map { $0.lowercased() }
@@ -83,7 +81,6 @@ public struct NettConfig: Sendable, Equatable {
       appAPIURL: try url("NettAppAPIURL"),
       ingestURL: try url("NettIngestURL"),
       webURL: try url("NettWebURL"),
-      emailSignInMode: mode,
       signInLink: link,
       appGroup: try string("NettAppGroup"),
       // "FMS4W53T57.com…" when signed; ".com…" or "$(…)" when the team prefix is missing.
@@ -106,7 +103,6 @@ public struct NettConfig: Sendable, Equatable {
     appAPIURL: URL(string: "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app")!,
     ingestURL: URL(string: "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest")!,
     webURL: URL(string: "https://nett-ledger.vercel.app")!,
-    emailSignInMode: .code,
     signInLink: SignInLink(
       hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app")!,
     appGroup: AppGroup.identifier,

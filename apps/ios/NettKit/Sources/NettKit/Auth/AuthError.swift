@@ -1,9 +1,10 @@
 import Foundation
 
 /// Every way sign-in can fail, in words a person understands. The wording follows the web
-/// (apps/web/src/lib/auth/messages.ts): `message` is the email-link wording (`pkce` mode, and every
-/// signed-in screen), `message(in: .code)` the email-code wording. Server text is never shown:
-/// GoTrue's `msg` is read only to tell its two email limits apart.
+/// (apps/web/src/lib/auth/messages.ts) where the web says it. There is one wording, true before and
+/// after the Resend cutover: the email always carries a link, and a 6-digit code only once the
+/// branded templates are live. Server text is never shown: GoTrue's `msg` is read only to tell its
+/// two email limits apart.
 public enum AuthError: Error, Equatable, Sendable {
   case invalidEmail
   /// The same address asked again within GoTrue's 60 s: the seconds it said to wait.
@@ -16,8 +17,8 @@ public enum AuthError: Error, Equatable, Sendable {
   case emailNotSent
   /// The link (code or token hash) was wrong, expired or already used: GoTrue does not say which.
   case linkExpired
-  /// An email link this iPhone did not ask for: nothing pending, the other mode's link shape, or a
-  /// link that signed in another address than the one it was sent to.
+  /// An email link this iPhone did not ask for: nothing pending, a code link without its verifier,
+  /// or a link that signed in another address than the one it was sent to.
   case linkFromAnotherDevice
   /// An email link arrived while someone is signed in: a link never switches accounts.
   case alreadySignedIn
@@ -94,46 +95,18 @@ public enum AuthError: Error, Equatable, Sendable {
     }
   }
 
-  /// The words for the screen in `mode`. With email codes, the email carries a code and a link, so
-  /// what to do next is "a new code" or "I have a code" (the web's codes-on wording).
-  public func message(in mode: EmailSignInMode) -> String? {
-    guard mode == .code else { return message }
-    switch self {
-    case .emailResendWait(let seconds): return Self.codeResendWaitMessage(seconds: seconds)
-    case .linkExpired: return "That sign-in link has expired or was already used. Ask for a new code."
-    case .linkFromAnotherDevice:
-      return "Sign-in links only work on the iPhone that asked for them. Type the 6-digit code from the email instead, with \"I have a code\"."
-    case .linkNotForSignIn: return "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new code."
-    case .noPasskey: return "No passkey worked for Nett. Sign in with an email code, then add a passkey."
-    default: return message
-    }
-  }
-
-  /// The web's per-address wait with codes on: an email may be on its way, or the address just
-  /// signed in (GoTrue counts that too).
-  public static func codeResendWaitMessage(seconds: Int) -> String {
-    seconds <= 0
-      ? "You can ask for a new code now."
-      : "This address asked for a code, or signed in, a moment ago. If you have the code, use it with \"I have a code\"; otherwise ask for another in \(inSeconds(seconds))."
-  }
-
-  /// The code step's resend countdown (under "Send a new code").
-  public static func newCodeWaitMessage(seconds: Int) -> String? {
-    seconds <= 0 ? nil : "You can ask for a new code in \(inSeconds(seconds))."
-  }
-
-  /// A refused code, worded from what this iPhone knows: when it sent the code (nil when the
-  /// person brought a code with "I have a code").
+  /// A refused code, worded from what this iPhone knows: when it sent the email (nil when it does
+  /// not know). A new email ("Send the link again") brings a new code once codes are sent.
   public static func codeRejectedMessage(sentAt: Date?, now: Date) -> String {
     guard let sentAt else { return codeDidNotWork }
     return EmailCode.hasExpired(sentAt: sentAt, now: now)
-      ? "That code has expired. Send a new code."
+      ? "That code has expired. Send the link again for a new code."
       : "That code is not right. Check the latest email from Nett and try again."
   }
 
   /// A refused code when nothing says when it was sent.
   static let codeDidNotWork =
-    "That code did not work. It may be mistyped or more than 15 minutes old: check it, or send a new code."
+    "That code did not work. It may be mistyped or more than 15 minutes old: check it, or send the link again for a new code."
 
   /// Too many code tries from here, counted down (the web's verify limit).
   public static func codeTriesMessage(seconds: Int) -> String {
@@ -160,7 +133,7 @@ public enum AuthError: Error, Equatable, Sendable {
 
 /// Which call failed: the same GoTrue refusal means different things in different places.
 public enum AuthOperation: Sendable, Equatable {
-  /// `POST /otp`: a code or a link.
+  /// `POST /otp`: the sign-in email.
   case sendEmail
   /// Finishing a link: the PKCE exchange or the token hash.
   case completeEmailLink

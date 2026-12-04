@@ -1,19 +1,21 @@
 import Foundation
 import Observation
 
-/// The sign-in screen (docs/ios/ARCHITECTURE.md §3, §10.2): an email code (the primary path), a
-/// passkey, or in `pkce` mode an email link. The wording is the web's (apps/web/src/lib/auth/
-/// sign-in-mode.ts, messages.ts, components/auth/code-step.tsx) where the web says it. Owned by the
-/// shell, not the screen: a link that comes back is handled whatever is on screen.
+/// The sign-in screen (docs/ios/ARCHITECTURE.md §3, §10.2): an email sign-in link (the one
+/// prominent action), a passkey after "or", and on "Check your email" the 6-digit code as the
+/// secondary path. There is no mode: the same screen is right before the Resend cutover (the email
+/// has only a link) and after it (the branded email adds the code), with no rebuild. The wording
+/// is the web's (apps/web/src/lib/auth/sign-in-mode.ts, messages.ts, components/auth/code-step.tsx)
+/// where the web says it. Owned by the shell, not the screen: a link that comes back is handled
+/// whatever is on screen.
 @MainActor
 @Observable
 public final class SignInModel {
   public enum Stage: Equatable, Sendable {
     case enterEmail
-    /// `pkce` mode: the link went to this address.
+    /// "Check your email": the email went to this address. Its link signs in; so does its 6-digit
+    /// code, typed here, when the email shows one.
     case sent(email: String)
-    /// `code` mode: the code for this address, sent from here or brought with "I have a code".
-    case enterCode(email: String)
   }
 
   /// A refusal with a time on it: the notice counts down live (the web's LiveNotice).
@@ -28,7 +30,6 @@ public final class SignInModel {
   /// A link or code works for 15 minutes (the web's CODE_LIFETIME_SECONDS).
   public static let linkMinutes = Int(EmailCode.lifetime / 60)
 
-  public let mode: EmailSignInMode
   public var email = ""
   /// The code field. Only its digits are kept, at most six: "123 456", "123-456" and a pasted
   /// "Your code: 123456" all read "123456".
@@ -42,23 +43,22 @@ public final class SignInModel {
   public private(set) var isPasskeyPending = false
   /// An email link is being exchanged for a session.
   public private(set) var isCompletingLink = false
-  /// A refusal in words (field-level on the email step, under the resend button after a send).
+  /// A refusal in words (field-level on the email step, under "Send the link again" after a send).
   public private(set) var message: String?
   /// A refused code or a failed check, under the code field.
   public private(set) var codeMessage: String?
-  /// "A new code is on its way." after "Send a new code".
-  public private(set) var codeNotice: String?
   public private(set) var passkeyError: String?
-  /// A link that came back and did not work (expired, used, another iPhone, another email's link).
+  /// A link that came back and did not work (expired, used, another iPhone, another email's link,
+  /// a link asked for on the web).
   public private(set) var linkError: String?
-  /// Bumped after every successful email sign-in, by code or link.
+  /// Bumped after every successful email sign-in, by link or code.
   public private(set) var emailSignIns = 0
   /// Called after every successful email sign-in (the gate offers a passkey once).
   @ObservationIgnored public var onEmailSignIn: (@MainActor () -> Void)?
   private(set) var limit: Limit?
   private(set) var resendAvailableAt: Date?
-  /// When this screen sent the code on the code step (nil: "I have a code"), to word a refusal.
-  private(set) var codeSentAt: Date?
+  /// When the email on "Check your email" was sent, to word a refused code.
+  private(set) var sentAt: Date?
   private(set) var verifyLimitUntil: Date?
   private var codeDigits = ""
   /// The code last checked, so the field submits a complete code once (an edited one again).
@@ -67,9 +67,8 @@ public final class SignInModel {
   private let service: SignInService
   private let now: @Sendable () -> Date
 
-  public init(service: SignInService, mode: EmailSignInMode, now: @escaping @Sendable () -> Date = { Date() }) {
+  public init(service: SignInService, now: @escaping @Sendable () -> Date = { Date() }) {
     self.service = service
-    self.mode = mode
     self.now = now
   }
 
@@ -77,131 +76,73 @@ public final class SignInModel {
 
   public static let title = "Sign in"
   public static let purpose = "Your bank SMS and statements, reconciled to the cent."
-  public static let haveCodeLabel = "I have a code"
-  public static let codeTitle = "Enter your code"
-  public static let codeFieldLabel = "Code"
-  public static let newCodeLabel = "Send a new code"
-  public static let newCodeSent = "A new code is on its way."
-  public static let differentEmailLabel = "Use a different email"
-  public static let haveCodeNeedsEmail = "Enter the email address the code was sent to."
-
-  /// In `code` mode the email is the screen's one prominent action and the passkey comes after
-  /// "or", as on the web with codes on; in `pkce` mode the passkey leads (the link needs Safari).
-  public var emailIsPrimary: Bool { mode == .code }
-  /// "I have a code": only when the email carries one.
-  public var offersHaveCode: Bool { mode == .code }
-
-  public var sendLabel: String {
-    switch mode {
-    case .code: isSending ? "Sending your code" : "Email me a code"
-    case .pkce: isSending ? "Sending your link" : "Email me a sign-in link"
-    }
-  }
-
-  public var passkeyLabel: String { isPasskeyPending ? "Waiting for your passkey" : "Sign in with a passkey" }
-
-  public var passkeyHint: String {
-    switch mode {
-    case .code: "Works once you have added a passkey after signing in with a code."
-    case .pkce: "Works once you have added a passkey after signing in."
-    }
-  }
-
+  public static let passkeyHint = "Works once you have added a passkey after signing in."
   public static let sentTitle = "Check your email"
+  /// What to do with the link, true before and after the cutover: today it opens in Safari first,
+  /// which hands it to Nett; the branded email's link opens Nett directly.
+  public static let sentBody =
+    "Open the sign-in link from Nett on this iPhone within \(linkMinutes) minutes; it works once. If Safari opens first, tap Open when it asks to open Nett."
+  public static let openMailLabel = "Open Mail"
+  /// The code path's lead line on "Check your email" (proposed, for the owner).
+  public static let codeHint = "Or type the 6-digit code if your email shows one"
+  public static let codeFieldLabel = "Code"
+  public static let codePlaceholder = "6-digit code"
+  public static let differentEmailLabel = "Use a different email"
 
-  /// What to do with the link (`pkce` mode).
-  public var sentBody: String {
-    "Open the sign-in link from Nett on this iPhone within \(Self.linkMinutes) minutes; it works once. It opens in Safari first: tap Open when Safari asks to open Nett."
-  }
+  public static func sentTo(_ address: String) -> String { "Link sent to \(address)" }
 
-  /// The code step's line under its title.
-  public var codeBody: String? {
-    guard case .enterCode(let address) = stage else { return nil }
-    return codeSentAt == nil
-      ? "Type the 6-digit code from the email Nett sent to \(address)."
-      : "We sent a 6-digit code to \(address). It expires in \(Self.linkMinutes) minutes."
-  }
-
+  public var sendLabel: String { isSending ? "Sending your link" : "Email me a sign-in link" }
+  public var passkeyLabel: String { isPasskeyPending ? "Waiting for your passkey" : "Sign in with a passkey" }
   public var verifyLabel: String { isVerifying ? "Signing you in" : "Sign in" }
+
+  /// The code's "Sign in" shows once the field holds six digits (or a check is under way): until
+  /// then the code path is the hint and the field, and the link stays the way in.
+  public var showsVerifyButton: Bool { EmailCode.isComplete(code) || isVerifying }
 
   // MARK: The email
 
-  /// "Email me a code" (or "Email me a sign-in link").
+  /// "Email me a sign-in link".
   public func sendEmail() async {
     await send(to: email)
   }
 
-  /// "Send the link again" (`pkce` mode), once the wait is over.
+  /// "Send the link again", once the wait is over. The new email brings a new link (and a new code
+  /// once codes are sent); the code typed so far is cleared.
   public func resend() async {
     guard case .sent(let address) = stage, secondsUntilResend(at: now()) == 0 else { return }
     await send(to: address)
-  }
-
-  /// "Send a new code" on the code step, once the wait is over.
-  public func sendNewCode() async {
-    guard case .enterCode(let address) = stage, secondsUntilResend(at: now()) == 0 else { return }
-    await send(to: address)
-  }
-
-  /// "I have a code": straight to the code step for the typed address (a code from an earlier
-  /// email, or one asked for on the web).
-  public func haveCode() {
-    guard offersHaveCode, stage == .enterEmail else { return }
-    guard let address = try? GoTrueClient.normalizedEmail(email) else {
-      message = Self.haveCodeNeedsEmail
-      return
-    }
-    message = nil
-    codeSentAt = nil
-    enterCodeStep(for: address)
   }
 
   /// Back to the email field, keeping what was typed.
   public func useDifferentEmail() {
     stage = .enterEmail
     message = nil
-    clearCodeStep()
+    sentAt = nil
+    clearCode()
   }
 
   private func send(to address: String) async {
     guard !isSending else { return }
     isSending = true
     defer { isSending = false }
-    let fromCodeStep = isOnCodeStep
     message = nil
-    codeNotice = nil
     linkError = nil
     do {
       let request = try await service.sendEmail(to: address)
+      let at = now()
       limit = nil
-      resendAvailableAt = now().addingTimeInterval(TimeInterval(Self.resendSeconds))
-      switch mode {
-      case .pkce:
-        stage = .sent(email: request.email)
-      case .code:
-        codeSentAt = now()
-        enterCodeStep(for: request.email)
-        if fromCodeStep { codeNotice = Self.newCodeSent }
-      }
+      resendAvailableAt = at.addingTimeInterval(TimeInterval(Self.resendSeconds))
+      sentAt = at
+      clearCode()
+      stage = .sent(email: request.email)
     } catch {
       refused(error)
     }
   }
 
-  private var isOnCodeStep: Bool {
-    if case .enterCode = stage { return true }
-    return false
-  }
-
-  private func enterCodeStep(for address: String) {
-    clearCodeStep()
-    stage = .enterCode(email: address)
-  }
-
-  private func clearCodeStep() {
+  private func clearCode() {
     code = ""
     codeMessage = nil
-    codeNotice = nil
     verifyLimitUntil = nil
     lastSubmittedCode = nil
   }
@@ -219,39 +160,31 @@ public final class SignInModel {
       limit = .hourly
     default:
       limit = nil
-      message = error.message(in: mode)
+      message = error.message
     }
   }
 
   /// Seconds before another email may be asked for (0 = now).
   public func secondsUntilResend(at date: Date) -> Int {
     guard let resendAvailableAt else { return 0 }
-    return max(0, Int(resendAvailableAt.timeIntervalSince(date).rounded(.up)))
+    return Self.seconds(until: resendAvailableAt, from: date)
   }
 
-  /// "Send the link again" / "Send again in 42 s" (`pkce` mode).
+  /// "Send the link again" / "Send again in 42 s".
   public func resendLabel(at date: Date) -> String {
     if isSending { return "Sending your link" }
     let seconds = secondsUntilResend(at: date)
     return seconds == 0 ? "Send the link again" : "Send again in \(seconds) s"
   }
 
-  /// "You can ask for a new code in 42 seconds." under "Send a new code" (nil once it may).
-  public func newCodeWait(at date: Date) -> String? {
-    AuthError.newCodeWaitMessage(seconds: secondsUntilResend(at: date))
-  }
-
-  /// The timed refusal of a send, counted down at `date` (nil when there is none). On the code
-  /// step the per-address wait is the countdown under "Send a new code", so it is not said twice.
+  /// The timed refusal of a send, counted down at `date` (nil when there is none): the D-046
+  /// wording, which matters while production sends only a few sign-in emails an hour.
   public func limitNotice(at date: Date) -> String? {
     switch limit {
-    case nil: return nil
-    case .hourly: return AuthError.hourlyEmailLimit.message
-    case .resend(let until):
-      if isOnCodeStep { return nil }
-      return AuthError.emailResendWait(seconds: Self.seconds(until: until, from: date)).message(in: mode)
-    case .requests(let until):
-      return AuthError.tooManyRequestsMessage(seconds: Self.seconds(until: until, from: date))
+    case nil: nil
+    case .hourly: AuthError.hourlyEmailLimit.message
+    case .resend(let until): AuthError.resendWaitMessage(seconds: Self.seconds(until: until, from: date))
+    case .requests(let until): AuthError.tooManyRequestsMessage(seconds: Self.seconds(until: until, from: date))
     }
   }
 
@@ -259,11 +192,11 @@ public final class SignInModel {
     max(0, Int(until.timeIntervalSince(date).rounded(.up)))
   }
 
-  // MARK: The code
+  // MARK: The code (secondary, on "Check your email")
 
   /// True when "Sign in" can check the code now: six digits, nothing in flight, no tries limit.
   public func canVerify(at date: Date) -> Bool {
-    guard case .enterCode = stage, !isVerifying, EmailCode.isComplete(code) else { return false }
+    guard case .sent = stage, !isVerifying, EmailCode.isComplete(code) else { return false }
     return verifyLimitUntil.map { date >= $0 } ?? true
   }
 
@@ -273,9 +206,9 @@ public final class SignInModel {
     await verifyCode()
   }
 
-  /// "Sign in" on the code step.
+  /// "Sign in" under the code field.
   public func verifyCode() async {
-    guard case .enterCode(let address) = stage, !isVerifying else { return }
+    guard case .sent(let address) = stage, !isVerifying else { return }
     guard EmailCode.isComplete(code) else {
       codeMessage = AuthError.incompleteCode.message
       return
@@ -285,7 +218,6 @@ public final class SignInModel {
     defer { isVerifying = false }
     lastSubmittedCode = code
     codeMessage = nil
-    codeNotice = nil
     linkError = nil
     do {
       try await service.verifyCode(code, email: address)
@@ -298,11 +230,11 @@ public final class SignInModel {
   private func codeRefused(_ error: AuthError) {
     switch error {
     case .codeRejected:
-      codeMessage = AuthError.codeRejectedMessage(sentAt: codeSentAt, now: now())
+      codeMessage = AuthError.codeRejectedMessage(sentAt: sentAt, now: now())
     case .tooManyRequests(let seconds):
       verifyLimitUntil = now().addingTimeInterval(TimeInterval(seconds))
     default:
-      codeMessage = error.message(in: mode)
+      codeMessage = error.message
     }
   }
 
@@ -313,7 +245,7 @@ public final class SignInModel {
 
   // MARK: Links
 
-  /// True when `url` is a sign-in link of this build (the configured callback and sign-in link).
+  /// True when `url` is a sign-in link (either shape, or one refused in words).
   public func isSignInLink(_ url: URL) -> Bool {
     service.isSignInLink(url)
   }
@@ -330,7 +262,7 @@ public final class SignInModel {
         signedIn()
       }
     } catch {
-      linkError = error.message(in: mode)
+      linkError = error.message
     }
     return true
   }
@@ -339,8 +271,8 @@ public final class SignInModel {
     emailSignIns += 1
     stage = .enterEmail
     limit = nil
-    codeSentAt = nil
-    clearCodeStep()
+    sentAt = nil
+    clearCode()
     onEmailSignIn?()
   }
 
@@ -360,7 +292,7 @@ public final class SignInModel {
       let assertion = try await present(challenge.options)
       try await service.completePasskey(challengeId: challenge.challengeId, assertion: assertion)
     } catch {
-      passkeyError = error.message(in: mode)
+      passkeyError = error.message
     }
   }
 
@@ -384,7 +316,7 @@ public final class SignInModel {
       try await service.completePasskey(challengeId: challenge.challengeId, assertion: assertion)
       passkeyError = nil
     } catch {
-      passkeyError = error.message(in: mode)
+      passkeyError = error.message
     }
   }
 
@@ -397,7 +329,7 @@ public final class SignInModel {
     linkError = nil
     limit = nil
     resendAvailableAt = nil
-    codeSentAt = nil
-    clearCodeStep()
+    sentAt = nil
+    clearCode()
   }
 }

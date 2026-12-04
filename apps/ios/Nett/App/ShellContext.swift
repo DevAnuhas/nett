@@ -70,7 +70,7 @@ final class ShellContext {
       pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: snapshots)
     return assemble(
       services: services, preferences: preferences, passkeys: passkeys, lock: lock, signOut: signOut,
-      permissions: SystemPushPermissions(), sessionGuard: sessionGuard, mode: config.emailSignInMode,
+      permissions: SystemPushPermissions(), sessionGuard: sessionGuard,
       deviceName: DeviceModelName.current, splash: SplashModel(reduceMotion: UIAccessibility.isReduceMotionEnabled))
   }
 
@@ -94,20 +94,20 @@ final class ShellContext {
       signOut: SignOutSequence(
         api: api, sessions: services.sessions, deviceStore: services.deviceStore,
         pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: noWidgets),
-      permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: services.config.emailSignInMode, deviceName: "iPhone 14 Pro",
+      permissions: PreviewPermissions(), sessionGuard: sessionGuard, deviceName: "iPhone 14 Pro",
       splash: splash)
   }
 
   private static func assemble(
     services: AppServices, preferences: Preferences, passkeys: PasskeyAccount, lock: AppLockModel,
     signOut: SignOutSequence, permissions: any PushPermissionProviding, sessionGuard: SessionGuard,
-    mode: EmailSignInMode, deviceName: String, splash: SplashModel
+    deviceName: String, splash: SplashModel
   ) -> ShellContext {
     let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
     let api = services.api
     let gate = AppGateModel(
       sessions: services.sessions, fetchProfile: { try await api.me() }, updateProfile: { try await api.updateMe($0) },
-      signIn: SignInModel(service: services.signIn, mode: mode),
+      signIn: SignInModel(service: services.signIn),
       passkeyOffer: PasskeyOfferModel(account: passkeys, preferences: preferences),
       capture: capture, preferences: preferences, signOut: signOut,
       canMakePasskeys: { lock.method != .unavailable }, isLocked: { lock.isLocked }, lock: lock)

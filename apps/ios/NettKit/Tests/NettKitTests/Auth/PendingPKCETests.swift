@@ -94,15 +94,25 @@ struct PendingPKCETests {
     #expect(keychain.accounts.isEmpty)
   }
 
-  @Test("an email code request keeps its address and time (no verifier), also across a relaunch")
-  func codeKeepsAddress() async throws {
+  @Test("a sent email keeps its address, time and verifier, also across a relaunch")
+  func keepsAddressAcrossRelaunch() async throws {
     let keychain = InMemoryKeychain()
     let store = PendingPKCEStore(keychain: keychain, now: clock.now)
-    await store.save(EmailSignInRequest(email: "person@example.com", pkce: nil))
+    let pair = PKCE(verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+    await store.save(EmailSignInRequest(email: "person@example.com", pkce: pair))
     let relaunched = PendingPKCEStore(keychain: keychain, now: clock.now)
     let pending = try await relaunched.current()
-    #expect(pending == PendingPKCE(verifier: nil, email: "person@example.com", createdAt: clock.date))
-    #expect(await relaunched.reusable(for: "person@example.com") == nil, "nothing to reuse without PKCE")
+    #expect(pending == PendingPKCE(verifier: pair.verifier, email: "person@example.com", createdAt: clock.date))
+    #expect(await relaunched.reusable(for: "person@example.com") == pair)
+  }
+
+  @Test("an item an earlier build kept without a verifier still reads, and offers nothing to reuse")
+  func itemWithoutVerifier() async throws {
+    let json = #"{"email":"person@example.com","createdAt":\#(clock.date.timeIntervalSinceReferenceDate)}"#
+    let keychain = InMemoryKeychain(["pkce": Data(json.utf8)])
+    let store = PendingPKCEStore(keychain: keychain, now: clock.now)
+    #expect(try await store.current() == PendingPKCE(verifier: nil, email: "person@example.com", createdAt: clock.date))
+    #expect(await store.reusable(for: "person@example.com") == nil)
   }
 
   @Test("a pending item saved before token-hash links existed still reads")

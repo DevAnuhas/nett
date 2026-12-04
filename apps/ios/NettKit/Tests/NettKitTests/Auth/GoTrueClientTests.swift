@@ -26,18 +26,6 @@ struct GoTrueClientTests {
     #expect(request.header("Cookie") == nil)
   }
 
-  @Test("email code: POST /otp { email, create_user: true }, no redirect_to, no challenge")
-  func emailCode() async throws {
-    let (client, transport) = client([.json(200, "{}")])
-    let sent = try await client.requestEmailCode(email: "  person@example.com ")
-    let request = try #require(transport.requests.first)
-    #expect(request.httpMethod == "POST")
-    #expect(request.url?.absoluteString == "https://project.supabase.test/auth/v1/otp")
-    expectCommonHeaders(request)
-    #expect(KitJSON.object(request.httpBody) == ["email": "person@example.com", "create_user": true])
-    #expect(sent == EmailSignInRequest(email: "person@example.com", pkce: nil))
-  }
-
   @Test("verify a code: POST /verify { type: \"email\", email, token } → session")
   func verifyCode() async throws {
     let (client, transport) = client([.json(200, GoTrueSamples.session())])
@@ -62,16 +50,23 @@ struct GoTrueClientTests {
     #expect(transport.requests.isEmpty)
   }
 
-  @Test("email link, PKCE: POST /otp?redirect_to=nett://auth/callback with the S256 challenge")
-  func emailLinkPKCE() async throws {
-    let (client, transport) = client([.json(200)])
+  @Test(
+    "the one sign-in email: POST /otp?redirect_to=nett://auth/callback { email, create_user, S256 challenge }")
+  func signInEmail() async throws {
+    // GoTrue v2.199 answers 200 {} (recorded on the local stack, docs/ios/EMAIL-SIGN-IN-PROOF.md).
+    let (client, transport) = client([.json(200, "{}")])
     let pair = PKCE(verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
-    let sent = try await client.requestEmailLink(email: "  person@example.com ", pkce: pair)
+    let sent = try await client.requestSignInEmail(email: "  person@example.com ", pkce: pair)
     let request = try #require(transport.requests.first)
     #expect(request.httpMethod == "POST")
     #expect(
       request.url?.absoluteString
         == "https://project.supabase.test/auth/v1/otp?redirect_to=nett%3A%2F%2Fauth%2Fcallback")
+    let url = try #require(request.url)
+    let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+    #expect(
+      query == [URLQueryItem(name: "redirect_to", value: "nett://auth/callback")],
+      "exactly this string: the branded template adds via=app only for it")
     expectCommonHeaders(request)
     #expect(
       KitJSON.object(request.httpBody)
@@ -83,19 +78,22 @@ struct GoTrueClientTests {
     #expect(sent == EmailSignInRequest(email: "person@example.com", pkce: pair))
   }
 
-  @Test("email link, PKCE without a pair makes a fresh one and returns it")
-  func emailLinkFreshPair() async throws {
-    let (client, transport) = client([.json(200)])
-    let sent = try await client.requestEmailLink(email: "person@example.com")
-    let pair = try #require(sent.pkce)
-    #expect(KitJSON.object(transport.requests.first?.httpBody)?["code_challenge"] as? String == pair.challenge)
+  @Test("the sign-in email without a pair makes a fresh one, returns it, and still has the same shape")
+  func signInEmailFreshPair() async throws {
+    let (client, transport) = client([.json(200, "{}")])
+    let sent = try await client.requestSignInEmail(email: "person@example.com")
+    let request = try #require(transport.requests.first)
+    #expect(request.url?.query() == "redirect_to=nett%3A%2F%2Fauth%2Fcallback")
+    let body = try #require(KitJSON.object(request.httpBody))
+    #expect(body["code_challenge"] as? String == sent.pkce.challenge)
+    #expect(body["code_challenge_method"] as? String == "s256")
+    #expect(Set(body.allKeys.compactMap { $0 as? String }) == ["email", "create_user", "code_challenge", "code_challenge_method"])
   }
 
   @Test("an address that is not one is refused before any request", arguments: ["", "  ", "person", "a@b", "a b@c.d", "@example.com"])
   func invalidEmail(email: String) async {
     let (client, transport) = client([])
-    await #expect(throws: AuthError.invalidEmail) { try await client.requestEmailCode(email: email) }
-    await #expect(throws: AuthError.invalidEmail) { try await client.requestEmailLink(email: email) }
+    await #expect(throws: AuthError.invalidEmail) { try await client.requestSignInEmail(email: email) }
     await #expect(throws: AuthError.invalidEmail) { try await client.verifyEmailCode(email: email, code: "000000") }
     #expect(transport.requests.isEmpty)
   }
@@ -307,7 +305,7 @@ struct GoTrueClientTests {
       .json(429, #"{"code":"over_email_send_rate_limit","message":"For security purposes, you can only request this after 42 seconds."}"#)
     ])
     await #expect(throws: AuthError.emailResendWait(seconds: 42)) {
-      try await send.requestEmailCode(email: "person@example.com")
+      try await send.requestSignInEmail(email: "person@example.com")
     }
     let (exchange, _) = client([.json(404, #"{"code":"flow_state_not_found","message":"invalid flow state"}"#)])
     await #expect(throws: AuthError.linkExpired) { try await exchange.exchangeCode("c", verifier: "v") }
