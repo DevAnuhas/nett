@@ -87,8 +87,12 @@ export function sessionEndedStep(check: SessionCheck): 'home' | 'sign-out' {
 }
 
 async function sessionStillActive(sessionId: string): Promise<boolean> {
-  // A busy pool answers "unknown" (the page's error state) in seconds, not after 300 s.
-  return withinDeadline(keepAlive(sessionIsActive(getReadSql(), sessionId)), READ_ACQUIRE_TIMEOUT_MS);
+  // A busy pool answers "unknown" (the page's error state) in seconds, not after 300 s, and the
+  // withdrawn query never runs later on a connection the waiting requests need.
+  return withinDeadline(
+    async (signal) => keepAlive(sessionIsActive(getReadSql(), sessionId, { signal })),
+    READ_ACQUIRE_TIMEOUT_MS,
+  );
 }
 
 /** The steps of a session check, in the order getSessionCheck keeps them (tests pass their own). */

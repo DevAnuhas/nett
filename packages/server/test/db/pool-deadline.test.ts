@@ -5,11 +5,13 @@
  * pool's queue, so it never takes a connection from those still waiting; one that got its
  * connection just as the deadline passed ends without running. The pool serves the next caller.
  */
+// oxlint-disable-next-line import/no-nodejs-modules -- tests run in Node; a real wait, not a faked clock
+import { setTimeout as sleep } from 'node:timers/promises';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createDb, PoolBusyError, withUser } from '../../src/db.ts';
+import { audited, createDb, PoolBusyError, withUser } from '../../src/db.ts';
 import type { Sql } from '../../src/db.ts';
-import { TEST_DATABASE_URL, createTestUser, deleteTestUsers } from './helpers.ts';
+import { TEST_DATABASE_URL, createTestUser, deleteTestUsers, testSql } from './helpers.ts';
 import type { TestUser } from './helpers.ts';
 
 /** A promise and the function that settles it. */
@@ -186,6 +188,66 @@ describe('acquireTimeoutMs', () => {
     } finally {
       vi.useRealTimers();
       await watched.end({ timeout: 5 });
+    }
+  });
+
+  /** The audit rows `action` left for the test user. */
+  async function auditRows(action: string): Promise<{ outcome: string; error: unknown }[]> {
+    const rows = await testSql()<{ outcome: string; error: unknown }[]>`
+      select outcome, detail->'error' as error from nett.audit_log
+      where owner_id = ${user.userId} and action = ${action}`;
+    return rows.map((row) => ({ outcome: row.outcome, error: row.error }));
+  }
+
+  // A write that gave up on a busy pool already waited out its whole deadline (15 s on the web).
+  // Its error row is best effort: it gets a short wait of its own, never that deadline a second time.
+  it("gives the error row after PoolBusyError a short wait, not the call's whole deadline again", async () => {
+    const pool = createDb(TEST_DATABASE_URL, { max: 1 });
+    try {
+      const actor = { type: 'web' as const, userId: user.userId };
+      const holder = holdOnlyConnection(pool);
+      await holder.acquired;
+      // Only the deadlines' timers are faked; the pool was created first and keeps real timers.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const outcome = outcomeOf(
+        audited(pool, actor, { action: 'test.busy_short', acquireTimeoutMs: 15_000 }, async () => 'never'),
+      );
+      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(2000);
+      vi.useRealTimers();
+      // The pool is still held: only the error row's own short wait can have ended the call by now.
+      const early = await Promise.race([outcome, sleep(1000, 'still waiting')]);
+      holder.release();
+      await holder.held;
+      expect({ early, rows: await auditRows('test.busy_short') }).toStrictEqual({ early: 'busy', rows: [] });
+    } finally {
+      vi.useRealTimers();
+      await pool.end({ timeout: 5 });
+    }
+  });
+
+  it('still writes the error row when the pool frees within that short wait', async () => {
+    const pool = createDb(TEST_DATABASE_URL, { max: 1 });
+    try {
+      const actor = { type: 'web' as const, userId: user.userId };
+      const holder = holdOnlyConnection(pool);
+      await holder.acquired;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const outcome = outcomeOf(
+        audited(pool, actor, { action: 'test.busy_kept', acquireTimeoutMs: 15_000 }, async () => 'never'),
+      );
+      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(1000);
+      vi.useRealTimers();
+      holder.release();
+      await holder.held;
+      expect({ outcome: await outcome, rows: await auditRows('test.busy_kept') }).toStrictEqual({
+        outcome: 'busy',
+        rows: [{ outcome: 'error', error: 'PoolBusyError' }],
+      });
+    } finally {
+      vi.useRealTimers();
+      await pool.end({ timeout: 5 });
     }
   });
 
