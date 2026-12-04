@@ -459,6 +459,18 @@ describe('shared bills', () => {
     });
   });
 
+  it('keeps the share of someone the form does not list (archived since) on an edit that leaves it alone', () => {
+    // The Plan page's people come from the picker, which leaves archived people out; the engine
+    // still splits this bill to Kamal. Renaming the bill must not quietly drop his share.
+    const listed = [AMA, NIMAL];
+    const input = sharedBillInput(
+      { ...sharedBillFields(INTERNET, listed), name: 'Home fibre' },
+      listed,
+      INTERNET,
+    );
+    expect(input).toMatchObject({ section: 'shared_bill', template: { shares: INTERNET.shares } });
+  });
+
   it('sends a bill with no paying account as null, and an unset on-switch as on', () => {
     const { accountId: _a, active: _b, ...bare } = INTERNET;
     expect(sharedBillInput(sharedBillFields(bare, PEOPLE), PEOPLE, bare)).toMatchObject({
