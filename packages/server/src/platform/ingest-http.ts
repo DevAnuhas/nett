@@ -225,6 +225,9 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
           action: 'ingest.sms',
           now,
           detail,
+          // A deadlock or serialization abort rolled the whole ingest back; it is idempotent (the
+          // fingerprint, the same-text dedupe), and the Shortcut never retries: run it once more.
+          retryTransientOnce: true,
           target: (r: IngestSmsResult) =>
             r.detail?.originalId === undefined ? undefined : { type: 'original', id: r.detail.originalId },
           resultDetail: resultAudit,
