@@ -277,7 +277,7 @@ struct PlanDraftsTests {
               myWeight: 1, shares: [PersonShare(personId: SampleData.Ids.ama, weight: 1)], active: true))))
   }
 
-  @Test("editing a shared bill keeps an archived person's share unchanged (review-28)")
+  @Test("editing a shared bill keeps an archived person's share unchanged")
   func editKeepsArchivedShare() {
     // Archived people are not in the picker, but the engine keeps splitting to them: renaming the
     // bill must never rewrite who owes what.

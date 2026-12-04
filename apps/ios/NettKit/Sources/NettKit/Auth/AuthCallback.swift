@@ -47,7 +47,7 @@ public enum AuthCallback: Sendable, Equatable {
   }
 
   /// Scheme and host compare case-insensitively (RFC 3986); the path exactly. The host is compared as
-  /// sent, percent-encoding included: `nettledger%2Ecom` is not `nettledger.com` (review-30).
+  /// sent, percent-encoding included: `nettledger%2Ecom` is not `nettledger.com`.
   private static func sameEndpoint(_ parts: URLComponents, _ expected: URL) -> Bool {
     guard let scheme = parts.scheme?.lowercased(), let host = parts.percentEncodedHost?.lowercased(),
       let want = URLComponents(url: expected, resolvingAgainstBaseURL: false)

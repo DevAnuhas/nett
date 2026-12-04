@@ -53,7 +53,7 @@ public final class AppServices {
     let sessions = SessionManager(
       refresher: goTrue, store: KeychainSessionStore.system(accessGroup: config.keychainGroup))
     let pending = PendingPKCEStore(keychain: SystemKeychain.session(accessGroup: config.appKeychainGroup))
-    // The pending sign-in used to live in the group the share extension shares (review-30): it is
+    // The pending sign-in used to live in the group the share extension shares: it is
     // 15-minute state, so the old item is dropped, not moved. Only with both groups resolved and
     // different: a delete without a group would match the new item too.
     if let own = config.appKeychainGroup, let shared = config.keychainGroup, own != shared {

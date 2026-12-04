@@ -123,7 +123,7 @@ Credential JSON follows WebAuthn Level 3 `toJSON()` (what auth-js sends): base64
 `ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: <the server's rpId>)`: the
 app never names a relying party itself, it uses `options.rpId` (sign-in) and `options.rp.id` (add a
 passkey) as GoTrue sends them. It accepts only the hosts in `NETT_PASSKEY_RP_HOSTS`, exactly its
-`webcredentials` domains (`GoTrueClient`, review-30; `AppBundleTests` holds the two lists equal), and
+`webcredentials` domains (`GoTrueClient`; `AppBundleTests` holds the two lists equal), and
 refuses options naming any other relying party or none (an app has no origin to fall back on); iOS
 refuses one that is not a `webcredentials` domain too. The RP id is `nett-ledger.vercel.app` **for good** (D-020; owner, 4
 Dec 2026): existing passkeys are bound to it, so it never moves to nettledger.com (the web reaches it
@@ -148,7 +148,7 @@ with no rebuild and no flip on the day.
   link works). The verifier, the address and the time are kept (`PendingPKCEStore`, memory +
   Keychain, 15 minutes), in the **app's own Keychain group** (`NettAppKeychainGroup`, team prefix +
   bundle id), never the group the share extension reads; an item left in the old shared place is
-  dropped at launch (review-30). The 15 minutes are this iPhone's clock, and a resend reuses the
+  dropped at launch. The 15 minutes are this iPhone's clock, and a resend reuses the
   verifier: both accepted, since GoTrue's own expiry and single use still apply. `nett://auth/callback` must be in the hosted project's Redirect URLs, or
   GoTrue falls back to the Site URL: the link would then open the web, and the template would not
   add `via=app`.
@@ -204,12 +204,12 @@ Any app can open a `nett://` URL, and any email can link to the web's hosts, so 
 The same link opened twice completes once: a second open while the first is finishing waits for it
 and gets its outcome; one after it worked is quietly done only while that person is still signed
 in, refused as used ("That sign-in link has expired or was already used…") once nobody is, and
-refused while someone else is (review-30). Every sign-in route (link, code, passkey) stores its
+refused while someone else is. Every sign-in route (link, code, passkey) stores its
 session only if nobody is signed in, in one step, and ends the pending email sign-in; a session the
 iPhone will not keep (another route finished first, the Keychain refused it, another address) is
 ended at GoTrue (`/logout`, scope local). The pending sign-in is otherwise cleared by sign-out.
 Tests: `SignInServiceTests` ("guard: …", every guard for both shapes and both hosts),
-`SignInLeftoversTests` (review-30), `AppGateTests` (signed in, locked, launch), `AuthCallbackTests`
+`SignInLeftoversTests`, `AppGateTests` (signed in, locked, launch), `AuthCallbackTests`
 (parsing, percent-encoded hosts refused), `SignInModelTests`, `AppBundleTests` (no mode anywhere;
 entitlements only from variables; the passkey relying parties equal the `webcredentials` domains).
 

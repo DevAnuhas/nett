@@ -175,7 +175,7 @@ struct GoTrueClientTests {
   }
 
   @Test(
-    "passkey options name an allowed relying party, any case; any other host, or none, is refused (review-30 L3)",
+    "passkey options name an allowed relying party, any case; any other host, or none, is refused",
     arguments: [
       ("nett-ledger.vercel.app", true), ("Nett-Ledger.Vercel.App", true), ("nettledger.com", true),
       ("evil.example", false), ("vercel.app", false), ("nett-ledger.vercel.app.evil.example", false),
@@ -288,7 +288,7 @@ struct GoTrueClientTests {
     #expect(transport.requests.isEmpty)
   }
 
-  @Test("a passkey name's length is counted as GoTrue counts it: code points, not characters (review-28)")
+  @Test("a passkey name's length is counted as GoTrue counts it: code points, not characters")
   func renameCountsCodePoints() async throws {
     // "කා" is one character on screen but two code points; GoTrue refuses over 120 code points.
     let tooLong = String(repeating: "කා", count: 61)  // 61 characters, 122 code points
