@@ -4,7 +4,14 @@
  * the payday question too. Then a cap removed from Plan comes back with Undo.
  */
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
-import { addScenarioBanks, createAgentToken, expectToast, gotoApp, importStatement } from '../support/app.ts';
+import {
+  addScenarioBanks,
+  createAgentToken,
+  expectToast,
+  gotoApp,
+  importStatement,
+  toastSaying,
+} from '../support/app.ts';
 import { firstList } from '../support/data.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { callTool } from '../support/mcp.ts';
@@ -74,8 +81,8 @@ test('J25 decide this payday’s savings in Plan; a removed cap comes back with 
   await caps.getByRole('button', { name: 'Edit the Groceries cap' }).click();
   await expect(page.getByText('You can undo this for a few seconds after.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove cap' }).click();
-  await expectToast(page, 'Removed the Groceries cap');
+  await expectToast(page, 'Removed the Groceries cap', { keep: true });
   await expect(groceries).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await toastSaying(page, 'Removed the Groceries cap').getByRole('button', { name: 'Undo' }).click();
   await expect(groceries).toContainText('Rs 40,000.00 cap');
 });
