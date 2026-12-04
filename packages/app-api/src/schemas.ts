@@ -113,6 +113,12 @@ function changesSomething(patch: { onboarding?: object | undefined }): boolean {
 }
 
 /**
+ * The first day nett counts, as the web's updateProfileAction takes it: the shape only. The
+ * use-cases refuse a day that is not real or is after today in the owner's zone (requireTrackFrom).
+ */
+const trackFrom = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u);
+
+/**
  * PATCH /v1/me: the settings and setup flags the app edits, with the web's limits
  * (updateProfileAction); access.updateProfile validates them again.
  */
@@ -122,6 +128,7 @@ export const profilePatch = z
     pushThresholdMajor: z.number().int().min(0).max(100_000_000).optional(),
     digestHour: z.number().int().min(0).max(23).optional(),
     cashCheckWeekday: z.number().int().min(0).max(6).optional(),
+    trackFrom: trackFrom.optional(),
     onboarding: onboardingPatch.optional(),
   })
   .refine((v) => changesSomething(v), 'nothing to change');

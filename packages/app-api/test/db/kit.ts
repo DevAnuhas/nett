@@ -282,3 +282,11 @@ export async function auditRows<T>(user: TestUser, pick: (row: AuditRow) => T): 
   const rows = await appAudit(user);
   return rows.map((row) => pick(row));
 }
+
+/** Each of the app's audit rows for the user as `[action, outcome, detail.error or '-']`. */
+export async function auditOutcomes(user: TestUser): Promise<string[][]> {
+  return auditRows(user, (row) => {
+    const { error } = row.detail;
+    return [row.action, row.outcome, typeof error === 'string' ? error : '-'];
+  });
+}

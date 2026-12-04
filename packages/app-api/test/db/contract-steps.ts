@@ -494,5 +494,12 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 429,
     },
     { name: 'error-503-unavailable', caller: 'outage', method: 'GET', path: '/v1/home', status: 503 },
+    {
+      name: 'patch-me-track-from',
+      method: 'PATCH',
+      path: '/v1/me',
+      body: { trackFrom: '2026-11-01' },
+      status: 200,
+    },
   ];
 }
