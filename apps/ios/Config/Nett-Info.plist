@@ -39,7 +39,7 @@
 		</dict>
 	</array>
 	<!--
-	  The static launch screen: the nett mark centred on the page colour (Deep forest in dark, the
+	  The static launch screen: the Nett mark centred on the page colour (Deep forest in dark, the
 	  system grouped background in light). No text in it. The in-app splash (Nett/App/LaunchSplash.swift)
 	  starts on exactly this frame, then eases the "Nett" wordmark in.
 	-->
@@ -117,7 +117,7 @@
 		</dict>
 	</array>
 	<!--
-	  Imported, never exported: nett does not own these formats. The system already declares
+	  Imported, never exported: Nett does not own these formats. The system already declares
 	  them; importing them too keeps opening statements working wherever a declaration is missing.
 	-->
 	<key>UTImportedTypeDeclarations</key>

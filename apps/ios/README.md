@@ -1,4 +1,4 @@
-# nett for iPhone
+# Nett for iPhone
 
 Native SwiftUI app, a widget extension and a share extension, plus `NettKit` (a Swift package with
 everything that is not a view). The contract is [`docs/ios/ARCHITECTURE.md`](../../docs/ios/ARCHITECTURE.md);

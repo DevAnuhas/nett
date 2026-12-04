@@ -18,6 +18,6 @@ INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 
-// App Intents (Save to nett, Count cash, App Shortcuts) live in this target and Shared/. Linked
+// App Intents (Save to Nett, Count cash, App Shortcuts) live in this target and Shared/. Linked
 // explicitly so the build's App Intents metadata step always finds the framework.
 OTHER_LDFLAGS = $(inherited) -framework AppIntents

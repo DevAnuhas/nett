@@ -1,5 +1,5 @@
 #!/bin/sh
-# Unsigned device build of the nett app and its extensions (docs/ios/ARCHITECTURE.md §12, §13).
+# Unsigned device build of the Nett app and its extensions (docs/ios/ARCHITECTURE.md §12, §13).
 #
 #   apps/ios/scripts/build-unsigned.sh            build, fail on any warning, delete DerivedData
 #   KEEP_DERIVED_DATA=1 apps/ios/scripts/build-unsigned.sh   keep apps/ios/build for inspection

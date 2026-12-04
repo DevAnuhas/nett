@@ -13,7 +13,8 @@ DEVELOPMENT_TEAM = FMS4W53T57
 NETT_BUNDLE_ID_PREFIX = com.arnoandco.nett
 
 // The name under the icon on the Home Screen, in the share sheet and in permission prompts.
-// Capitalised on the owner's call (A1, 4 Dec 2026); in-app prose keeps the web's lower-case "nett".
+// Capitalised on the owner's call (A1, 4 Dec 2026). The product is written "Nett" everywhere people
+// read it, in-app copy included (owner, 4 Dec 2026); ProductNameScanTests holds the app to it.
 NETT_DISPLAY_NAME = Nett
 
 // App Group the app, widgets and share extension share files through (snapshot, pending route).
