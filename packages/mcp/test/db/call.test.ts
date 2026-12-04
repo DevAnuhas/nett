@@ -50,7 +50,7 @@ const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
   get_safe_to_spend: ['today', 'overBy', 'cycle', 'provisional', 'spendableBalance', 'explanation'],
   get_goals: ['goals'],
   get_holdings: ['holdings'],
-  get_import_status: ['imports', 'accounts'],
+  get_import_status: ['trackFrom', 'imports', 'accounts'],
   add_transaction: ['transaction'],
   resolve_question: ['questionId', 'transactionId', 'rule', 'autoResolvedQuestionIds'],
   resolve_group: ['groupKey', 'rule', 'resolvedQuestionIds', 'transactionIds'],

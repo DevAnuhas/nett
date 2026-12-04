@@ -33,6 +33,8 @@ export async function applyPlan(
     originalId: string;
     parserCode: string;
     newWallets: { id: string; name: string; currency: string }[];
+    /** Rows before the first day nett counts, left out (statementFrom). */
+    beforeStart: number;
   },
 ): Promise<{ importId: string; touched: string[]; questions: number }> {
   const { place, statement, plan } = args;
@@ -53,7 +55,7 @@ export async function applyPlan(
         ledgerClosing: statement.closing,
         difference: 0,
         heldReason: null,
-        summary: summaryOf(plan.counts),
+        summary: summaryOf(plan.counts, args.beforeStart),
       },
       importId,
     );

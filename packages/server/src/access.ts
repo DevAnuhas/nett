@@ -10,6 +10,7 @@ import type {
   ProfileView,
 } from './contracts.ts';
 import type { TokenScope } from '@nett/core/types.ts';
+import { dateInZone } from '@nett/core/ledger/dates.ts';
 import { NettError } from './errors.ts';
 import { displayPrefix, generateToken, sha256Hex } from './platform/tokens.ts';
 import {
@@ -19,6 +20,7 @@ import {
   requireInt,
   requireLabel,
   requireTimeZone,
+  requireTrackFrom,
 } from './platform/validate.ts';
 
 /** Active (unrevoked) devices / agent tokens a user may hold at once. */
@@ -42,6 +44,7 @@ interface ProfileRow {
   cash_check_weekday: number;
   onboarding: Record<string, unknown>;
   is_demo: boolean;
+  track_from: string | null;
 }
 
 /** The flags the owner sets; `continued` is derived from them, never written. */
@@ -89,6 +92,7 @@ function toProfile(row: ProfileRow & SetupFacts): ProfileView {
       },
     },
     isDemo: row.is_demo,
+    trackFrom: row.track_from,
   };
 }
 
@@ -101,6 +105,7 @@ export async function getProfile(ctx: Ctx): Promise<ProfileView> {
   const rows = await ctx.tx<(ProfileRow & SetupFacts)[]>`
     select owner_id, nett.my_email() as email, display_name, base_currency::text, timezone,
            push_threshold_major, digest_hour, cash_check_weekday, onboarding, is_demo,
+           track_from::text as track_from,
            exists (select 1 from nett.accounts
                    where kind in ('bank', 'credit_card') and archived_at is null) as has_accounts,
            exists (select 1 from nett.devices where revoked_at is null) as has_device,
@@ -115,7 +120,14 @@ export async function getProfile(ctx: Ctx): Promise<ProfileView> {
 
 export type ProfilePatch = Partial<
   Pick<ProfileView, 'displayName' | 'timeZone' | 'pushThresholdMajor' | 'digestHour' | 'cashCheckWeekday'>
-> & { onboarding?: Partial<OnboardingFlags> };
+> & {
+  onboarding?: Partial<OnboardingFlags>;
+  /**
+   * The first day nett counts (YYYY-MM-DD, today or earlier). A change applies to statements and
+   * SMS that arrive afterwards; nothing already in the ledger moves (docs/DECISIONS.md).
+   */
+  trackFrom?: string;
+};
 
 function onboardingPatch(patch: ProfilePatch['onboarding']): Record<string, boolean> {
   const out: Record<string, boolean> = {};
@@ -152,6 +164,8 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
       ? undefined
       : requireInt(patch.cashCheckWeekday, 'cashCheckWeekday', 0, 6);
   const onboarding = onboardingPatch(patch.onboarding);
+  const trackFrom =
+    patch.trackFrom === undefined ? undefined : await trackFromPatch(ctx, patch.trackFrom, timeZone);
 
   const updated = await ctx.tx`
     update nett.profiles set
@@ -160,11 +174,20 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
       push_threshold_major = coalesce(${threshold ?? null}::integer, push_threshold_major),
       digest_hour = coalesce(${digestHour ?? null}::smallint, digest_hour),
       cash_check_weekday = coalesce(${weekday ?? null}::smallint, cash_check_weekday),
-      onboarding = onboarding || ${ctx.tx.json(onboarding)}::jsonb
+      onboarding = onboarding || ${ctx.tx.json(onboarding)}::jsonb,
+      track_from = coalesce(${trackFrom ?? null}::date, track_from)
     where owner_id = ${ctx.userId}
     returning owner_id`;
   one(updated, 'profile');
   return getProfile(ctx);
+}
+
+/** A new first day nett counts: a real date, today or earlier in the owner's (new) time zone. */
+async function trackFromPatch(ctx: Ctx, value: string, newTimeZone: string | undefined): Promise<string> {
+  const [row] = await ctx.tx<
+    { timezone: string }[]
+  >`select timezone from nett.profiles where owner_id = ${ctx.userId}`;
+  return requireTrackFrom(value, dateInZone(ctx.now, newTimeZone ?? row?.timezone ?? 'UTC'));
 }
 
 async function assertNotDemo(ctx: Ctx, what: string): Promise<void> {
@@ -226,6 +249,51 @@ export async function createDevice(ctx: Ctx, name: string): Promise<CreatedSecre
     values (${ctx.userId}, ${label}, ${await sha256Hex(token)}, ${displayPrefix(token)}, ${ctx.now})
     returning id, name, token_prefix, created_at, last_used_at, revoked_at, 0 as sms_count`;
   return { item: toDevice(one(rows)), token };
+}
+
+/**
+ * A new token for a device that has never sent anything (D-056): "Add the nett Shortcut" sets up
+ * the device the guide's link names (Settings → Set up the Shortcut), instead of making a second
+ * one. The old token stops working.
+ * Once a device has been heard from its token stays (`conflict`): a phone may be using it. Revoked,
+ * unknown and other people's devices are not_found.
+ */
+export async function reissueDeviceToken(ctx: Ctx, id: string): Promise<CreatedSecret<DeviceView>> {
+  const deviceId = requireId(id, 'device');
+  await assertNotDemo(ctx, 'Devices');
+  const token = generateToken('device');
+  // One statement, so a device heard from in between keeps its token.
+  const rows = await ctx.tx<DeviceRow[]>`
+    update nett.devices d
+    set token_hash = ${await sha256Hex(token)}, token_prefix = ${displayPrefix(token)}
+    where d.id = ${deviceId} and d.revoked_at is null and d.last_used_at is null
+    returning d.id, d.name, d.token_prefix, d.created_at, d.last_used_at, d.revoked_at,
+      (select count(*)::integer from nett.originals o where o.device_id = d.id) as sms_count`;
+  const updated = maybeOne(rows);
+  if (updated !== null) return { item: toDevice(updated), token };
+  const active = await ctx.tx<{ name: string }[]>`
+    select name from nett.devices where id = ${deviceId} and revoked_at is null`;
+  const device = one(active, 'device');
+  throw new NettError(
+    'conflict',
+    `${device.name} has already sent messages, so its token stays. Add a new device instead.`,
+  );
+}
+
+/**
+ * Renames an active device; its token is unchanged. Revoked, unknown and others' are not_found; the
+ * demo refuses it, as it refuses adding a device.
+ */
+export async function renameDevice(ctx: Ctx, id: string, name: string): Promise<DeviceView> {
+  const deviceId = requireId(id, 'device');
+  const label = requireLabel(name, 'Device name', 60);
+  await assertNotDemo(ctx, 'Devices');
+  const rows = await ctx.tx<DeviceRow[]>`
+    update nett.devices d set name = ${label}
+    where d.id = ${deviceId} and d.revoked_at is null
+    returning d.id, d.name, d.token_prefix, d.created_at, d.last_used_at, d.revoked_at,
+      (select count(*)::integer from nett.originals o where o.device_id = d.id) as sms_count`;
+  return toDevice(one(rows, 'device'));
 }
 
 /** Idempotent: revoking a revoked device is fine; an unknown id is not_found. */

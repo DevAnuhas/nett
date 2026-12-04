@@ -66,7 +66,7 @@ export function ReconciledResult({ result, today }: { result: ImportResult; toda
             <Link href={`/timeline?account=${result.account.id}`}>See the transactions</Link>
           </Button>
         )}
-        <Button asChild variant="ghost">
+        <Button asChild variant="outline">
           <Link href="/import">Import another</Link>
         </Button>
       </div>

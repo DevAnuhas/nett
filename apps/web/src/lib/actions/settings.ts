@@ -23,6 +23,10 @@ const PROFILE = z.object({
   pushThresholdMajor: z.number().int().min(0).max(100_000_000).optional(),
   digestHour: z.number().int().min(0).max(23).optional(),
   cashCheckWeekday: z.number().int().min(0).max(6).optional(),
+  trackFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/u)
+    .optional(),
   onboarding: z
     .object({
       accountsDone: z.boolean().optional(),
@@ -69,6 +73,32 @@ export async function createDeviceAction(name: unknown): Promise<ActionResult<Cr
           lastUsedAt: null,
           smsCount: 0,
         },
+        token: f.FIXTURE_DEVICE_TOKEN,
+      };
+    },
+    target: (r) => ({ type: 'device', id: r.item.id }),
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+/**
+ * A new token for a device that has never sent anything: the Shortcut guide sets up the device its
+ * setup made instead of making a second one (D-056). The old token stops working.
+ */
+export async function reissueDeviceTokenAction(
+  id: unknown,
+): Promise<ActionResult<CreatedSecret<DeviceView>>> {
+  const parsed = ID.safeParse(id);
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const result = await mutate({
+    action: 'reissue_device_token',
+    real: async (ctx) => access.reissueDeviceToken(ctx, parsed.data),
+    fixture: async () => {
+      const f = await import('@/dev/fixtures');
+      const device = f.devices.find((d) => d.id === parsed.data) ?? f.sampleDevice;
+      return {
+        item: { ...device, id: parsed.data, lastUsedAt: null, smsCount: 0 },
         token: f.FIXTURE_DEVICE_TOKEN,
       };
     },

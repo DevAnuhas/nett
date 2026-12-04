@@ -1,4 +1,5 @@
 /** Small input guards shared by the platform use-cases. Each throws NettError('invalid_input'). */
+import { isIsoDate } from '@nett/core/ledger/dates.ts';
 import { NettError } from '../errors.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -54,4 +55,15 @@ export function iso(value: Date | string | null): string | null {
 
 export function isoRequired(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+/** A first day nett counts: a real date, today or earlier in the owner's zone. */
+export function requireTrackFrom(value: string, today: string): string {
+  if (!isIsoDate(value)) {
+    throw new NettError('invalid_input', 'pick a date (YYYY-MM-DD) for nett to start counting');
+  }
+  if (value > today) {
+    throw new NettError('invalid_input', 'nett can start counting today or earlier, not later');
+  }
+  return value;
 }

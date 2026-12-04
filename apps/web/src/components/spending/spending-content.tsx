@@ -17,7 +17,7 @@ export async function SpendingContent({ searchParams }: { searchParams: Promise<
   const [report, plan] = await Promise.all([loadSpending(view.query), loadPlan()]);
   return (
     <div className="flex flex-col gap-6">
-      <SpendingControls view={view} />
+      <SpendingControls view={view} today={viewer.today} />
       {!report.ok && <ErrorState error={report.error} />}
       {report.ok && (
         <>

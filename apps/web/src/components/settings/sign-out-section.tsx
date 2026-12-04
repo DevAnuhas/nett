@@ -3,7 +3,11 @@ import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
 import { signOutAction } from '@/lib/actions/session';
 
-/** Ends the session on this device only. Devices and agent tokens keep working. */
+/**
+ * Ends every session of the account, on every browser (supabase-js signOut's default, global
+ * scope; checked): with the session check (lib/server/session.ts) their tokens stop working at once.
+ * SMS devices and agent tokens keep working.
+ */
 export function SignOutSection({ email }: { email: string | null }) {
   return (
     <section id="sign-out" aria-labelledby="sign-out-title" className="flex scroll-mt-6 flex-col gap-3">

@@ -7,7 +7,7 @@ import type { Ctx } from './db.ts';
 import { maybeOne } from './db.ts';
 import type { IngestSmsInput, IngestSmsResult } from './contracts.ts';
 import { NettError } from './errors.ts';
-import { advisoryLock, loadPlaces, loadProfile } from './engine/places.ts';
+import { advisoryLock, beforeStart, loadPlaces, loadProfile } from './engine/places.ts';
 import { parserBySender, registeredParsers } from './engine/parsers.ts';
 import type { Places } from './engine/places.ts';
 import { allowedParser, hasStatementPlace, parseWith, processSms } from './engine/sms.ts';
@@ -121,6 +121,11 @@ export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<Ingest
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
   const { parser, parsed, sender } = route;
   if (parsed.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };
+  // Before the first day nett counts: never stored, audited as the outcome only.
+  // An alert's own time where it has one, else when it arrived.
+  if (beforeStart('occurredAt' in parsed ? parsed.occurredAt : input.receivedAt, profile)) {
+    return { status: 'dropped', detail: { outcome: 'before_start' } };
+  }
 
   // Stored under the bank's sender id, so the same alert with and without a sender is one message.
   const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };

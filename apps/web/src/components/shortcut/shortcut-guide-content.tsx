@@ -26,13 +26,14 @@ export async function ShortcutGuideContent({ searchParams }: ShortcutGuideConten
     getViewer(),
   ]);
   if (!loaded.ok) return <ErrorState error={loaded.error} />;
-  const { devices, initialDeviceId } = guideDevices(loaded.data, params.device);
+  const { devices, initialDeviceId, setupDeviceId } = guideDevices(loaded.data, params.device);
   // When the profile cannot be read, offer the button: the server still refuses it in the demo.
   const demo = profile.ok && profile.data.isDemo;
   return (
     <ShortcutGuide
       devices={devices}
       initialDeviceId={initialDeviceId}
+      setupDeviceId={setupDeviceId}
       timeZone={viewer.timeZone}
       demo={demo}
       banks={BANKS}

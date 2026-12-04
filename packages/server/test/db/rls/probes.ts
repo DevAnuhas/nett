@@ -9,7 +9,14 @@ import { testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 
 /** Security-definer functions that `authenticated` may call: each only ever acts on auth.uid(). */
-const AUTHENTICATED_DEFINERS = new Set(['my_email', 'claim_push_subscription']);
+const AUTHENTICATED_DEFINERS = new Set([
+  'my_email',
+  'claim_push_subscription',
+  // Start over: counts and wipes only auth.uid()'s rows (statement rows are immutable to
+  // authenticated, so the wipe needs the definer), and refuses the demo workspace.
+  'my_workspace_counts',
+  'reset_my_workspace',
+]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */
 const COPY_FILTER: Record<string, string> = {

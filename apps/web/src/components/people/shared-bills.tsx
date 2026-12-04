@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ChevronLink } from '@/components/nett/chevron-link';
 import type { PlanView } from '@nett/server/contracts.ts';
 import { SectionHeader } from '@/components/nett/section-header';
 
@@ -7,12 +7,9 @@ export function SharedBills({ bills }: { bills: PlanView['sharedBills'] }) {
   return (
     <section aria-labelledby="shared-bills">
       <SectionHeader id="shared-bills" title="Shared bills">
-        <Link
-          href="/plan#shared-bills"
-          className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
+        <ChevronLink href="/plan#shared-bills" className="-my-3">
           Edit in Plan
-        </Link>
+        </ChevronLink>
       </SectionHeader>
       {bills.length === 0 ? (
         <p className="text-muted-foreground">

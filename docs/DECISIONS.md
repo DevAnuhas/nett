@@ -193,6 +193,22 @@ The owner declined three items for now (3 Dec 2026):
 - **Blacksmith runners:** CI stays on free GitHub-hosted runners. The `CI_RUNNER` repo variable stays unset, so switching later is still one setting.
 - **Custom email sending (SMTP):** the Supabase default mailer stays (D-017). Magic links only reach members of the owner's Supabase org, at about 2 per hour, so inviting other users needs SMTP first.
 
+**Re-confirmed (3 Dec 2026, night):** the owner declined custom SMTP again, after the email-link failures and the 2-per-hour limit.
+
+- The built-in mailer stays, so links work through the implicit flow and passkeys are the everyday path (D-046).
+- `docs/email.md` keeps the ready steps for Gmail, Zoho Mail and Resend (`scripts/auth/push-email-config.ts --smtp` presets), for when that changes. Nothing is switched on.
+
+**Amended 4 Dec 2026, protection on `main`.** The GitHub Pro line no longer describes the repo. A repository ruleset on `main` was activated without a paid plan, and its enforcement was proven: a probe ruleset rejected a force-push with GH013. The ruleset enforces:
+
+- PR-only changes
+- squash merges only
+- linear history
+- the required checks `lint`, `typecheck`, `test-unit`, `migrations`, `test-db` and `build`
+- no force-push and no deletion
+- no bypass, the owner included
+
+No approvals are required in this solo repo; the independent review rule stays a process rule (`docs/workflows/development.md`). The exact rules are in `docs/workflows/pull-requests.md`. The other two declined items stand.
+
 ## D-037 Post-deploy acceptance run in CI
 
 Caught by hand twice on 3 Dec: a pool-starving outage (D-035) and an onboarding regression (D-034) passed unit, DB and build checks, and only the journeys against production found them. `.github/workflows/e2e-production.yml` runs the ten journeys on mobile (WebKit, 390 px) and desktop (Chromium, 1440 px) against production, with no retries.
@@ -310,9 +326,40 @@ The owner could not sign in on his iPhone. A magic link opens Safari, so the ins
   5. the post-deploy run then exercises J11's code flow
 - **Not verified:** email-code delivery. J11's code flow (typed, pasted, wrong code) passed against a local server with codes on and codes taken from the Admin API on production, which proves the screen and verification, not the email.
 
+**Amended (3 Dec 2026): email links use the implicit flow and land on "Continue to nett".** Every link the owner tapped on his iPhone ended "expired or already used". Production showed why: his PKCE flows were verified at Supabase (`auth_code_issued_at` set, 17 to 20 seconds after each request, so not a scanner) but never exchanged. The link opened in a browser without the PKCE code verifier: the mail app's own browser, or Safari after asking from the Home Screen app. The template cannot change on the free tier, so the link stays Supabase's `/verify`. What changed:
+
+- **The email asks for the implicit flow.** `@supabase/ssr` always sets `flowType: 'pkce'` (0.12.7 overrides any `auth.flowType`), so the email is sent from a plain `supabase-js` client with `flowType: 'implicit'`, no storage and no session. `/verify` then redirects to `/auth/continue` with the session tokens in the URL fragment, and any browser on any device can finish it.
+- **An interstitial POST, not an automatic GET.** The landing page clears the fragment at once and waits for a tap on **Continue to nett**, which posts the tokens to `/auth/continue/session`. That handler checks the `Origin` (no other site can post), verifies them with Supabase and sets the cookies. A tap, not a script, signs the browser in. (Corrected 4 Dec: the tokens do reach history. See "Hardened" below.)
+- **Prefetch is still possible, until custom SMTP.** `/verify` spends the one-time token on any GET, so a mail scanner that fetches the link first spends it. Nothing in the app can stop that while the template is Supabase's. The screen then says so ("already used or has expired: mail apps and link scanners sometimes open a link before you do") and points to a passkey first. J14 pins it: prefetch, then open.
+- **Custom SMTP would close it.** With templates editable, the email can link to a page of nett's own, so a GET spends nothing and a scanner cannot use the link up. The 6-digit code (codes on) avoids links altogether. (Corrected 4 Dec: not `/auth/confirm` with a lookup, which was an oracle; the design is under "Hardened".)
+- **Copy never sends people for a new link first.** Each email spends the hourly limit (two an hour on the built-in mailer), and a new link fails the same way where the first did.
+- **Kept:** codes off, passkeys and the passkey offer after an email sign-in (now set by the POST), the limit messages, `/auth/callback` for PKCE links already sent (with the "didn't work here" copy where the verifier is missing), and `/auth/confirm` (retired 4 Dec, see "Hardened").
+- **Configuration:** Supabase must allow redirects to `<site>/auth/continue`. Locally it is listed in `supabase/config.jsonc`; the hosted project allows any path on its Site URL's host, which covers it (to check once, read-only, before relying on it).
+
+**Hardened (4 Dec 2026), after two independent security reviews.** The first found two things in the amendment wrong; the second (review-6) found the first round's `/auth/confirm` page was worse than what it replaced.
+
+- **The fragment stays in history.** `replaceState` clears the address bar and the tab's history, but the browser's own history database keeps the URL it navigated to (Chromium's History DB, checked), and that history may sync to other devices. A mail scanner or proxy that fetches `/verify` gets the whole session in the `Location` header, not just a spent token. The session's refresh token stayed the browser's, and GoTrue still exchanges a refresh token one rotation old, so any copy stayed usable indefinitely (checked: exchanged from outside the browser after the tap).
+- **Login CSRF through the page itself.** The `Origin` check stops other sites posting, but `/auth/continue` posts whatever session its fragment carries, from this site. Anyone with an account (production creates one on email sign-in) could send a link carrying their own session, and one tap signed the visitor into it.
+- **A link-guessing oracle** (review-6). The first round gave `/auth/confirm?token_hash=…` a GET that named the account for a live hash. GoTrue's hash is `sha224(email + 6-digit code)`: a million values for a known address, and the GET answered without GoTrue's throttle, so a live link could be found by guessing (238 guesses a second on a synthetic account) and the account taken over.
+- **A masked address** ("o•••@gmail.com") was beaten by any address with the same first letter and domain, and an ended session's access token kept working in the app for up to an hour, because `getClaims` checks only the signature.
+
+What is in place now:
+
+- **The tap swaps the session.** The page posts only the access token. Auth verifies it, the link's session is ended (`/logout?scope=local`: its refresh token is gone), and a fresh session is minted on the server, the way demo sign-in is (Admin `generate_link`, then `verifyOtp`), whose tokens were never in a URL. If the link's session cannot be ended, nobody is signed in.
+- **The full address is shown, and only a recent email-link session is accepted.** The button reads "Continue as <full address>" (from the token, unverified, display only). The server accepts only a session an email link made at most 15 minutes ago (`amr` method `otp`, which refreshing keeps; sign-up confirmations carry `otp` too, checked), whose `sub` is the user Auth reports, and never the demo workspace (anyone can hold a fresh demo session). A refused session is ended as well. **This names the account so the person can refuse it; it does not make login CSRF impossible:** a session the sender made for their own account from a fresh link passes every server check.
+- **An ended session's tokens stop working at once.** `getSessionUser` asks `nett.session_is_active` (migration `20261204100200`: security definer, search path pinned, for `nett_app` and `service_role` only) whether the token's session still exists, once per request, and treats an ended session as signed out. An error (Auth or the database not answering) is unknown, not ended: nobody is signed in, nothing is ended, and the page shows its error state. **Deploy order: apply the migration before deploying the web app.** Without it no signed-in page loads until it is applied. (Review-8 found the first version read an error as signed out, so `/auth/session-ended` then ended the live session for good: a database blip, or a web deploy ahead of the migration, signed everyone out. Checked on a local stack.) `requireUser` sends a signed-out browser through `/auth/session-ended`, which clears a dead session's cookies (the proxy reads only the signature and would otherwise loop the browser away from `/sign-in`); a live session, or one that could not be checked, is left alone there. Sign out ends every session of the account (supabase-js's default global scope, checked with two browsers), so a copied token dies with it.
+- **`/auth/confirm` is retired, and nothing looks up a token hash, ever.** A GET verifies nothing, looks nothing up and sends every request to `/sign-in` keeping a safe `next`: the same answer for a live hash, a made-up one or none (J14). The lookup function and its migration are gone (never in production). The journeys sign in the way a real email does: an Admin-minted `/verify` link, then Continue on `/auth/continue`.
+- **When custom SMTP lands**, the email links to a nett page whose GET reveals nothing about the hash and whose POST verifies it through GoTrue (throttled by GoTrue itself, never by a lookup of ours), then hands the session to the same "Continue as" step and swap as today. A scanner's prefetch then spends nothing and no session ever sits in a URL.
+- **An outage is not a spent link.** When Supabase Auth, or the database behind the demo check, cannot be reached, or Auth throttles the server (429: its per-IP limits count every server-side call from the host's IP), the page says sign-in could not be reached (`link-unavailable`), not that the link was used.
+- **A tap restarts the address's resend interval.** Minting the fresh session sets the account's `recovery_sent_at`, so asking for a new link for that address within the interval (60 seconds by default) is refused although no email was sent (checked: a second browser asking right after a tap). The refusal no longer claims a link was sent: it says the address asked for a link or signed in a moment ago.
+- **What is left, known and accepted for now:**
+  - **A link scanner's own session never ends.** A scanner (or proxy) that fetches `/verify` holds a live session nobody ever taps, so it is never swapped or ended. Only Sign out, which ends every session of the account, clears it, and the owner has no reason to know to do that. Only custom SMTP with the design above closes it. Custom SMTP was declined (D-036): this is one of its costs, for the owner to weigh.
+  - **Supabase's own APIs check only a token's signature**, so an ended session's access token is accepted there until it expires (an hour). They expose no nett data: the Data API serves `public` and `graphql_public` only (checked in `supabase/config.jsonc`, not on the hosted project), and the `originals` bucket has no storage policies.
+- **Copy:** a failed link says what happened (used or expired, perhaps by a mail app or link scanner; or sign-in could not be reached), then offers a passkey, then one new link. "Open it in Safari" is gone: the first open spends the token, and links now work in any browser.
+
 ## D-047 The iPhone Shortcut ships prebuilt and filters on content
 
-The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett**.
+The owner tried the hand-built Shortcut on a real iPhone and gave up: about twenty actions typed by hand. nett now ships one signed shortcut, "nett" (`apps/web/public/shortcuts/nett-v<n>.shortcut`, built by `scripts/shortcut/generate.ts`, `docs/shortcut.md`). The user taps **Add the nett Shortcut**, pastes a token once and makes one Message automation whose only action is **Run Shortcut → nett** (iOS 26; on iOS 27 the shortcut carries that trigger itself, v4 below).
 
 - **Token by import question.** The token's Text action is wired to an Import Question, so Shortcuts asks for it once, when the shortcut is added. One signed file serves every user, and no token is ever embedded in a file.
 - **Content, not sender.** Message automations cannot pick bank senders, and some pass no usable sender (an empty one, or a contact's name). The shortcut stops unless the text matches the **bank alert pattern**: the union of the content signatures each bank plug-in declares per alert type, next to its templates. A parser can only return declared types, so a new template without a signature fails the type check and `shortcut-patterns.test.ts`.
@@ -322,6 +369,9 @@ The owner tried the hand-built Shortcut on a real iPhone and gave up: about twen
 - **Drift.** `shortcut/manifest.json` records the patterns, URL, version and file hashes. A test fails when the parsers or the generator change without a rebuild, re-sign and version bump.
 - **Serving.** The Shortcuts app declares `com.apple.shortcut` by the `.shortcut` extension only, with no MIME type. So the file is served as `application/octet-stream`, as an attachment named `nett.shortcut` (which also names the shortcut "nett"), and cached for a year as immutable at a versioned path. The proxy does not ask for a session there.
 - **Test alert.** "Send a test" runs the shortcut with a ComBank-format alert carrying `NETT-TEST`. Ingest answers `202 test` after the token check and rate limit, audits `ingest.test` and stores nothing; the token lookup marks the device as heard from, so the live check turns green.
+- **The trigger ships inside the shortcut (v4, iOS 27).** iOS 27 has no Automation tab and no Run Immediately: an automation is a shortcut whose first line is its trigger. The owner, on iOS 27, could not follow step 2. v4 is v3's actions unchanged plus a Message trigger, "Message contains" a single space, in the root key `WFWorkflowTriggers` (format in `docs/shortcut.md`). It is learnt from macOS 27.2's WorkflowKit, exported iOS and macOS 27 automation shortcuts, and the owner's import of the candidate, which Shortcuts showed as "Message contains ' '". `shortcuts sign` signs any plist, so signing proves nothing about a trigger; the import did. Whether a trigger runs is not in the file: an imported one arrives with **Automation off and Confirm Before Run on**, so step 2 is now "Turn it on" (Library → nett → Edit → › → Automation on, Confirm Before Run off, Allow Running When Locked).
+- **iOS 26 behind a disclosure, not by user agent.** Safari has frozen the iOS version in its user agent at 18.x since iOS 26 (18_6, then 18_7), other iOS browsers report it differently, and the Home Screen app is a third case. The version cannot be told reliably, so the iOS 27 steps show and the iOS 26 automation sits under a collapsed "On iOS 26?".
+- **One test by hand first.** A newly added shortcut asks once ("Allow … to connect to …?") before its first request; on a Mac the run waits for that answer. An automated first run could wait the same way, so the check step asks for **Send a test** once by hand and **Always Allow**.
 
 Cost: rebuilding the file needs a Mac (`plutil`, `shortcuts sign`), and every change ships as a new version. Phones that added an older version keep running it until they add the new one.
 
@@ -386,25 +436,40 @@ Cost: a group answer rewrites each member's lines in one transaction (fine for t
 - **No default bank:** the old select pre-chose ComBank, which quietly filed accounts under the wrong bank.
 - **Wallets:** they have no card or account number, because nothing reads them from SMS or statements. They hold rupees or US dollars (PayPal).
 
-## D-051 Dark mode is near-black with hairlines, and disabled stays readable
+## D-051 Dark mode is the owner's "Deep forest", told apart by hairlines, and disabled stays readable
 
-**Dark palette:**
+**Dark palette: "Deep forest", the owner's pick (UI run 6).** A deep green-black harmonised with the mint, chosen by him from options shown to him. It replaces the design-review-2 near-black (`#070b09`, `#0d1310`, `#121a16`, text `#e6ede9`, muted `#a2b3a9`).
 
-- **Page:** `#070b09`, near-black with a faint green tint.
-- **Surfaces:** `#0d1310` for cards and sheets; `#121a16` for fills, chips and toasts.
-- **Separation:** layers are told apart by hairlines (`#1e2a24`, strong `#2c3b33`), not by lighter fills.
-- **Text:** off-white `#e6ede9`, never pure white.
+| Role                         | Token                                                 | Value     |
+| ---------------------------- | ----------------------------------------------------- | --------- |
+| Page                         | `--nett-canvas` (and the browser chrome)              | `#070C0A` |
+| Card, sheet                  | `--nett-surface`                                      | `#0E1512` |
+| Raised: fills, chips, toasts | `--nett-sunken`, `--nett-toast-bg`                    | `#141D19` |
+| Border (hairline)            | `--nett-line`                                         | `#1E2923` |
+| Primary text                 | `--nett-text`, `--nett-toast-text`                    | `#E8EFEA` |
+| Muted text                   | `--nett-text-2`, `--nett-toast-muted`                 | `#A9B6AE` |
+| Accent                       | `--nett-mint`, primary, positive, focus, toast action | `#86E3A8` |
+| Text on mint                 | `--nett-on-mint`, `--nett-on-primary`                 | `#06130C` |
 
-On the lightest dark surface the ratios are 14.9:1 for text, 8.1:1 for secondary text, 5.9:1 for subtle text, and 9.0:1 for the amber warning chip on its tint. `lib/theme/tokens.test.ts` reads `tokens.css` and fails when any of these drops below AA in either theme:
+Layers are told apart by hairlines (`#1E2923`, strong `#2C3B33`), not by lighter fills. These eight values are his: `tokens.test.ts` pins them, so no contrast fix can move them. Only the shades around them (subtle text, strong and control lines, tints, chip colours) may change, and only to keep AA, each logged here with the pair, old and new value and ratio.
+
+**No adjustment was needed.** With his values, every pair passes with the existing shades. On the raised surface, the lightest:
+
+- text 14.7:1; muted text 8.2:1; subtle text (`#879990`) 5.7:1, and 4.7:1 on the mint tint, its lowest ground;
+- mint 11.1:1; text on mint 12.3:1; the amber warning chip 9.0:1 on its tint, 11.2:1 on a card; attention 8.4:1 on its tint;
+- toasts: text 14.7:1, muted 8.2:1, the mint action 11.1:1; control borders (`#647769`) 3.6:1.
+
+`lib/theme/tokens.test.ts` reads `tokens.css` and fails when any of these drops below AA in either theme:
 
 - text, secondary or subtle text on any ground: page, surface, fill, or the mint, attention or warning tint;
 - an accent on the plain grounds or on its own tint;
 - a toast;
-- a control border.
+- a control border;
+- the translucent pairs the components paint: text on mint at 70% (a chosen answer), the alert's attention text at 90% on its card, and the destructive badge on its 10% (light) or 20% (dark) tint over any ground. The worst of these in dark is 5.8:1.
 
 The tints were added after a review found dark subtle text on the mint tint at 4.38:1; subtle text is now `#879990` (4.7:1 there, its lowest). That covers the browser-chrome colour too, which must match the page.
 
-**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.9:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
+**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.7:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
 
 ## D-052 Home is proven at a real 1440×900 viewport, and a fixed deposit dates its value by its terms
 
@@ -435,3 +500,120 @@ The rate and start date are only inside `HoldingView.detail`. Parsing them out o
 - **Counting:** Home's card shows the top group. A group counts once in Home's title and the nav badges, because it is one answer.
 
 **Cost to the journeys:** group cards are `[article]`s (contracts §C), so "the first article" is no longer the singles' front card. The `questionOnTop` helper (J3) must look inside the `One at a time` region.
+
+## D-054 No native form controls, and a test that keeps it that way
+
+The owner's rule after real use: nothing in the web app may look like the operating system drew it. A native `<select>` or date input looks different on every OS, ignores the theme, and on a phone opens a system picker nett cannot style, label or test.
+
+**The primitives** (`components/nett/`, all keyboard and screen-reader complete):
+
+- **Select**: a `[combobox]` named by its label that opens a bottom sheet on phones and a popover from 768 px, over an ARIA listbox (`ChoiceList`: arrows, Page Up/Down, Home/End, Enter, optional search). The bank and wallet picker is the same list. A `chip` variant serves filter rows; a `name` submits the value as a hidden field.
+- **DatePicker**: the same trigger and popup around a month grid (WAI-ARIA date-grid keys, min/max, Clear). Dates stay `YYYY-MM-DD` strings computed in UTC, so no time zone can shift a day.
+- **Switch** (`SwitchField`, 50 × 30, label and consequence beside it) and **Segmented** (the existing toggle group). Segmented keeps its name; there is one segmented control.
+- **ConfirmSheet**, **ActionButton** and the toast helpers (`lib/feedback/`) are D-055.
+
+**The guard is a unit test, not a lint rule** (`lib/guards/native-controls.test.ts`). oxlint can forbid an element but not an attribute value such as `type="date"`, and a JS plugin would put a second lint engine on the pre-push path. The test globs every non-test `.tsx`/`.jsx` under `apps/web/src`, blanks comments (keeping line numbers), and fails on `<select>`, `<option>`, `<datalist>`, `<progress>`, `<meter>`, an input of type date, datetime-local, time, month, week, checkbox, radio, range or color in any quoting, and the retired Radix Select import. The failure names the file, line and what to use instead. Its matcher has its own tests, including what it must allow.
+
+- **Allowed:** text, number, search, file and hidden inputs, which nett styles itself. Number fields keep `[spinbutton]` (J05 types shares) but lose the browser's spinner; search fields lose the browser's clear button (`globals.css`). File inputs are `sr-only` behind a nett button (statement import, receipt photo).
+- **Radix Select is gone** (`components/ui/select.tsx` deleted): one Select, one look, the same sheet on phones.
+
+**Code owned by other streams.** The Shortcut guide's device steps (`components/shortcut/*`) used `NativeSelect`. Rather than edit their files, `NativeSelect` keeps its props over Select and calls `onChange` with an event whose `currentTarget.value` and `target.value` carry the choice, which is all those callers read. New code uses Select directly; the adapter can go once those files move over.
+
+## D-055 Buttons he can trust: say the outcome, confirm what cannot be undone, show every state
+
+The owner's rules after real use, applied to every action. `docs/ACTIONS.md` is the audit: each action, its label, whether it can be undone, its safeguard, and who owns the fix.
+
+**The primitives** (`components/nett/`, `lib/feedback/`):
+
+- **ConfirmSheet** is the one confirmation: a bottom sheet on phones and a centred dialog from 768 px, both `[alertdialog]` named by the question and described by the consequence.
+  - The confirm button says the outcome ("Revoke Synthetic Phone", "Void this transaction"), never "Confirm".
+  - `tone="destructive"` styles it destructive. `typedPhrase` asks for a phrase first (case and spacing forgiven, since phone keyboards capitalise; the words must match).
+  - Focus starts on the phrase field, else on Cancel, never on the action, so a stray Enter cannot confirm. Focus goes back to the control that opened it (`useSheetFocus`, shared with `ResponsiveSheet`).
+  - While the action runs, the sheet is busy and cannot be dismissed, so nobody walks away thinking they cancelled something that went through. This holds where the sheet awaits the server action itself (Revoke, Disconnect, Remove passkey, Undo rule). Void, Remove cap and Import close the sheet at once and show their own pending state instead.
+- **ActionButton** with `useActionStatus` shows three states: pressed (the shared press scale), busy (`aria-busy`, a soft pulse, no second tap), then a tick and "Saved" for 2 s. Its accessible name stays the label throughout, so focus and tests never lose it, and the toast announces the outcome.
+- **Toasts** (`lib/feedback/toasts.ts`): any toast with an action (Undo, View) stays 10 s, which meets the owner's "≥ 8 s" with a margin. Sonner also pauses while it is hovered or the page is hidden.
+- **ChevronLink**: navigation in text is the accent colour with a chevron, never plain muted text. Link rows (`ListRow`, Home's account and category rows) show a chevron and a pressed fill.
+
+**What cannot be undone now always confirms:**
+
+- voiding, on a card or in Something else; this replaces the old "tap again" second tap, which a single ambiguous tap could still trigger;
+- revoking a device or token, disconnecting an app, removing a passkey;
+- undoing a rule;
+- removing a cap;
+- sending a statement. The sheet names the file and says an import cannot be taken back, and the e2e `importStatement` helper now confirms it.
+
+**Writes without Undo** rely on a preview until the engine can reverse them: a plain answer, Add payment, Record settlement (ACTIONS.md, "Gaps that need the engine").
+
+**One primary per screen.** On Home, while setup is unfinished, "Continue setup" is the one filled button, so the empty Accounts' "Import a statement" is outline. Onboarding's accounts step still shows two filled buttons while the add-account form is open. Which should lead is the owner's call, asked in the run report.
+
+**Labels.** Every label this run changed is marked _proposed: owner to confirm_ in ACTIONS.md. A connected app now says "Disconnect <name>" on its row, in its sheet and in its toast; before, it read "Disconnect" but was named "Revoke <name>".
+
+## D-056 A setup makes exactly one device
+
+The owner typed "iPhone 14 Pro" in Settings → **Create device token**, followed **Set up the Shortcut**, and **Add the nett Shortcut** silently made a second device, "iPhone", whose token his shortcut then used. Two devices, and no way to tell which token the shortcut had.
+
+- **The guide sets up the device its link names.** Settings → **Set up the Shortcut** opens the guide with `?device=<id>`. When no shortcut has used that device yet, "Add the nett Shortcut" re-issues its token (`reissueDeviceToken`), copies it, and the step names the device. Without a link, or for a linked device a shortcut already uses, it makes a new device ("iPhone", "iPhone 2", …) and the step says that name (`guideDevices`).
+- **Only the link, never a guess.** A first version also re-issued, without a link, the newest device no shortcut had used. Review showed that kills a token another phone is about to use (a second phone, a hand-built setup), and the shortcut shows nothing when it gets 401: alerts would stop silently. A device made on the page, by step 1 or by hand, never becomes the device a later tap re-issues either.
+- **Why re-issue.** A token is shown once and stored as a hash, so the guide cannot copy the one Settings showed. Re-issuing gives the same device a token to copy; the one Settings showed stops working.
+- **Why it is safe enough.** Only a device never heard from (`last_used_at is null`) is re-issued, in one `update`, so a device heard from in between keeps its token (`conflict`), and the guide then makes a new device instead of asking again. Revoked, unknown and other people's devices are `not_found`; the demo is refused.
+- **Not chosen.** Carrying the Settings token to the guide would hold a secret in the page or browser storage, and a reload loses it anyway. A name field in the guide would make the one tap two; the name typed in Settings is kept instead. The owner decides both (the guide's wording is listed for him).
+- **Which device the shortcut uses.** Settings → Devices says it from each device's own `last_used_at`, which the token lookup sets on every accepted request (test alerts included): "Used by your shortcut · last seen <local date, time>", or "Not used by your shortcut yet". Nothing is guessed. The date is the owner's local one (it used to be the UTC date).
+- **Tidying a setup that already made two.** `renameDevice` and `revokeDevice`: keep the device the shortcut uses, give it the typed name, revoke the other. A DB test runs exactly that merge.
+
+Cost, in the linked flow only:
+
+- The token Settings showed stops working when the guide re-issues that device. If it was already pasted into a hand-built shortcut and nothing was sent yet, that shortcut gets 401 and fails silently. Step 1 says it replaces the token shown when the device was added.
+- Reloading the guide on `?device=X` and tapping again re-issues X again while nothing has been sent with it: a shortcut that already took the first token and has not sent yet then fails silently on 401. Fixing it needs a one-time re-issue flag on the device (a migration); the owner decides whether it is worth it.
+
+## D-057 Start over, and nett counts from a chosen day
+
+The owner's four-month history import buried him in questions about spending he cannot remember. He wants nett to count from 1 Nov 2026, and a way to start again. His words decide: the wipe and keep lists, "Track from" defaulting to the 1st of the current month, statement rows, SMS and questions before it left out, the opening balance as the running balance at the end of the day before, Start over in Settings confirmed by typing "start over", and "nett starts counting from 1 Nov". Everything else below is engineering, or a proposal marked for him.
+
+- **One reset, one list.** `workspace.resetWorkspace` (app) and `scripts/reset-workspace.ts` (operator) run the same `nett.reset_my_workspace`. The wipe is `nett.wipe_owner_rows`, shared with the demo reset, over every owner table except `nett.workspace_kept_tables()`. A table added later is wiped unless kept, and a test fails until it is classified on purpose. Tables with no owner (today only `auth_email_sends`) are listed too (`WORKSPACE_UNOWNED_TABLES`, with why), so every `nett` table is wiped, kept or ownerless, exactly once, and one keyed by anything but `owner_id` cannot slip past. `ingest_rate` is kept with the devices (their rate-limit counters, not ledger).
+- **System places come back as for a new user** (`bootstrap_owner`), so a second reset leaves the same content; their ids change each time.
+- **The statement cut** is a pure core step after the whole file self-checks (a broken row before the start is still held). The leading rows dated before the start go (bank statements are in date order; a later row dated earlier stays, since dropping it would break the running balance), the statement opens on the start day with the printed balance of the last earlier row, and the rest is planned as before. Rows are renumbered from 0, because `seq` is a row's index everywhere downstream; fingerprints do not use it, so overlapping statements still deduplicate. A statement ending before the start is held `before_track_from`; one that ends after it with no rows from it imports nothing but sets the opening.
+- **Dates:** a statement row's own date decides (the running balance follows it). A purchase bought before the start but posted after is recorded, because the balance needs it, and is never asked about. An SMS uses the alert's own time, else when it arrived.
+- **Never asked:** `persistQuestion` returns null for a transaction dated before the start, whatever the path, so `raiseQuestion` may return null too (planning then sends no payday notification). One door, rather than a check in each flow.
+- **New owners** keep `track_from` null until onboarding's first step continues (it saves the default) or Settings saves a date. A database default would have dated every existing owner, and every test and journey that imports past months.
+- **Typed confirmation:** the shared ConfirmSheet (D-055), destructive, with the typed phrase "start over". Case and spacing are forgiven by the sheet's own rule (`matchesTypedPhrase`), since an iPhone keyboard capitalises the first letter. The sheet hands over no text, so the screen sends the phrase once it was typed, and the server action refuses any call without it.
+- **The script holds SMS in memory only and replays them after the wipe.** Ingest stores an SMS only for a bank the owner has (D-030), and the wipe removes the accounts, so a replay into the empty workspace would drop every message, with no copy left. `--restore-accounts` re-creates the owner's money accounts from an in-memory snapshot (kind, name, bank, currency, mask and card or account aliases; no balance, no ledger) before the replay, and `--keep-sms-since` without it is refused. Because those SMS exist nowhere else between the wipe and the replay, the read, wipe, restore and replay are one transaction (a failure anywhere leaves everything as it was), the owner's phones are locked for its length so a live SMS is not wiped unread, the dry run is the same transaction rolled back, and `--apply` rolls back unless every kept SMS is stored again or was before the start (review 7).
+- **Audit:** the reset writes one `workspace.reset` entry with counts. The web also writes `web.start_over`, as every web mutation does. The script's replay is audited as `ingest.sms`.
+- **No native date input** (the owner's rule, D-054): the Track-from date is the shared DatePicker, any day up to today (`max`); the server refuses a later one too.
+- **Contract changes for the native app** (`apps/ios` and its API read these; nothing removed or renamed):
+  - `ProfileView.trackFrom: string | null`: the first day nett counts (YYYY-MM-DD), null when none was chosen (everything counts). `updateProfile` takes `trackFrom` (today or earlier, else `invalid_input`).
+  - `ImportStatusView.trackFrom: string | null`: the same day, beside the imports.
+  - `ImportSummary.beforeStart: number`: rows dated before the start, left out. Summaries stored before this change read as 0.
+  - `HeldReason` gains `{ kind: 'before_track_from'; message; trackFrom; lastRowDate }`: the statement ends before the start and nothing was imported.
+  - `IngestSmsResult.detail.outcome` gains `'before_start'` (with status `dropped`): the SMS was about a day before the start and was not stored. Devices still only see `{"status":"dropped"}`.
+  - `raiseQuestion` (and `persistQuestion`) return `string | null`: null when the question is about a payment before the start and was not raised.
+  - New use-cases: `workspace.resetWorkspace(ctx, { trackFrom })` (refused in the demo) and `workspace.workspaceCounts(ctx)` (counts only).
+  - MCP: `get_import_status` returns `trackFrom`; `import_statement`'s description says what happens to earlier rows.
+
+**Proposed, for the owner to decide:** a later edit to the date applies to statements and SMS that arrive afterwards, and nothing already recorded moves. Also the Settings and onboarding copy beyond his words (including the line when no day is set: "nett counts everything you've added. Pick a day to start counting from."), Start over's place (before Sign out) and its lists' wording, and whether the script should restore the accounts or leave them for onboarding.
+
+## D-058 One rule for reading typed numbers: a comma only between thousands
+
+Typed prices, quantities and profile numbers used to strip every comma before reading digits. "35,4554" as an MMF unit price became 354554, and "2,5" as a goal quantity became 25: a decimal comma, as some keypads type it, silently scaled the value by 10ⁿ. Amounts were already safe, because `parseAmount` checked the shape first.
+
+- **One rule, in core:** `readDecimal` (`packages/core/src/money.ts`) accepts a comma only between groups of three digits, and the first group can't start with 0. Anything else with a comma is refused as `misplaced-comma`, never guessed: "2,5", "35,4554", "1,00,000", ",5", "1,", "0,500". `parseAmount`, the Plan `parseScaled` and the profile number parser all use it.
+- **`parseAmount` reads exactly what it read before,** except for a zero-led group like "0,123", which it now refuses. Review-12 compared old and new over 2.1M generated strings, 9.77M exhaustive short strings and every amount token in the bank fixtures, and found no other difference.
+- **Forms say how to write it:** "Use a dot for decimals, like 2.5, and commas only between thousands, like 1,250". This is a proposal; the owner confirms the wording.
+- **Not solved by parsing:** "35,455" is three digits after a comma, so it reads as thirty-five thousand. Showing what nett read before saving is the owner's product call.
+
+## D-059 MCP answers 503, not invalid_token, when the key set is down
+
+`packages/mcp/src/auth.ts` treated every jose error as a bad token. When Auth's key-set endpoint answered 5xx/429 or junk, or timed out, jose 6 threw a bare `JOSEError` (`ERR_JOSE_GENERIC`), `JWKSTimeout` or `JWKSInvalid`. So an Auth blip became `invalid_token`, and MCP clients may then drop or re-authorise their OAuth connection.
+
+- **Only errors raised while fetching the key set count as an outage** (those three jose codes, and a failed fetch). The answer is 503 with `Retry-After: 5`, `Cache-Control: no-store`, no `WWW-Authenticate`, and `{ "error": "temporarily_unavailable" }`. `Retry-After` is exposed to browsers (CORS).
+- **Everything about the token itself stays `invalid_token` (401):** an unknown key id against a healthy set, signature, issuer, audience, expiry, `alg: none`, or HS256. Review-12 found no way for a crafted token to produce a 503 unless the key-set fetch really fails.
+- **A warm cache keeps working during an outage:** valid tokens pass, bad ones get 401. Only an unknown `kid` (a possible key rotation) gets 503.
+- **Not done:** keeping a stale key set when a refetch fails (jose's cooldown counts from the last successful fetch), and the same treatment for the web's session check, which redirects to sign-in on a key-set outage without clearing cookies. Both are follow-ups.
+
+## D-060 The session is checked only for a real request, never in a prefetch
+
+With `cacheComponents` and `partialPrefetching`, every `<Link>` prefetches its route's App Shell: a prerender at request time in which `cookies()` resolves. `getSessionCheck` read the cookies and then ran in full there, for pages nobody opened. It verified the token, where auth-js's session load reads `Date.now()` and Next logs "encountered the unstable value `Date.now()` while prerendering" (the 4 Dec production logs, on `/`, `/onboarding` and `/timeline`). From the batch deployed on 4 Dec it also ran the `session_is_active` query through the 3-connection pool and registered an `after()` task. On a production build one journey (J2) made 312 database transactions, against 133 once prefetches stopped doing this, with up to about 50 prefetches per journey.
+
+- **The rule.** `getSessionCheck` awaits `connection()` before it reads the token or asks the database (`checkSessionAtRequest` over `requestSessionSteps`; tests hold both the order and that the wait is `connection()` itself). Next's docs give `connection()` this job: the code after it runs only for a real request and is left out of every prerender, at build time or for a prefetch. Prefetched shells stop at the pages' `<Suspense>` fallbacks, as they effectively did before the batch: the old `getViewer` read `new Date()` right after `getClaims` and the prefetch ended there.
+- **Why not `io()` or `"use cache: private"`.** `io()` would also keep it out of prerenders, but the session check is about this request's session and must never be answered for anything else. A private cache would put the token check and the session query back into every prefetch.
+- **Evidence and limits.** On a production build (`next build && next start`, and a server that gives `after()` a `waitUntil` the way Vercel does) the fix leaves no `Date.now()` errors, no `after()` work in prefetches, and the full suite passes. The 300-second function timeouts were not reproduced locally: a plain production build of the batch passes there too, and with database latency added both the old and the new build slow down alike. Check a preview deployment with the journeys before promoting.
+- **Real requests paid twice too** (review-14, same build and stack). Before the fix, a real page load logged the same `Date.now()` error and did its session and data work twice: `/` cost 34 statements in 16 transactions with 2 session queries, against 17, 8 and 1 after. A prefetch's work did not stop with its response either: the 19 prefetches Home makes ran 44 transactions in the background, against none after. J2 on desktop went from 489 transactions and 142 session queries to 75 and 28.

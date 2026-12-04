@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { ChevronLink } from '@/components/nett/chevron-link';
 import { EmptyState } from '@/components/nett/empty-state';
 import { ErrorState } from '@/components/nett/error-state';
 import { SectionHeader } from '@/components/nett/section-header';
@@ -27,12 +27,9 @@ export async function QuestionsSection() {
     <section aria-labelledby="home-questions">
       <SectionHeader id="home-questions" title={sectionTitle(count)}>
         {count > 1 ? (
-          <Link
-            href="/questions"
-            className="-my-3 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-end px-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-          >
+          <ChevronLink href="/questions" className="-my-3">
             See all
-          </Link>
+          </ChevronLink>
         ) : null}
       </SectionHeader>
       {!queue.ok && <ErrorState error={queue.error} compact />}

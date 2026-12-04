@@ -1,4 +1,5 @@
 /** Every place of the user, loaded once per request (RLS-scoped), plus the profile settings. */
+import { dateInZone } from '@nett/core/ledger/dates.ts';
 import type { AccountKind, PlaceRef, SystemRole } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { one } from '../db.ts';
@@ -95,14 +96,23 @@ export interface Profile {
   thresholdMajor: number;
   baseCurrency: string;
   cashCheckWeekday: number;
+  /** The first day nett counts (YYYY-MM-DD), or null: everything counts. */
+  trackFrom: string | null;
 }
 
 export async function loadProfile(ctx: Ctx): Promise<Profile> {
   const row = one(
     await ctx.tx<
-      { timezone: string; push_threshold_major: number; base_currency: string; cash_check_weekday: number }[]
+      {
+        timezone: string;
+        push_threshold_major: number;
+        base_currency: string;
+        cash_check_weekday: number;
+        track_from: string | null;
+      }[]
     >`
-      select timezone, push_threshold_major, base_currency, cash_check_weekday from nett.profiles where owner_id = ${ctx.userId}`,
+      select timezone, push_threshold_major, base_currency, cash_check_weekday, track_from::text as track_from
+      from nett.profiles where owner_id = ${ctx.userId}`,
     'profile',
   );
   return {
@@ -110,7 +120,16 @@ export async function loadProfile(ctx: Ctx): Promise<Profile> {
     thresholdMajor: row.push_threshold_major,
     baseCurrency: row.base_currency.trim(),
     cashCheckWeekday: row.cash_check_weekday,
+    trackFrom: row.track_from,
   };
+}
+
+/**
+ * Whether an instant falls on a day before the first day nett counts (profiles.track_from), in
+ * the owner's zone. An SMS about such a day is never stored (docs/DECISIONS.md).
+ */
+export function beforeStart(instant: string, profile: Profile): boolean {
+  return profile.trackFrom !== null && dateInZone(instant, profile.timeZone) < profile.trackFrom;
 }
 
 /** The place's currency, which money places always have. */

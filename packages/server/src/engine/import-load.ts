@@ -1,11 +1,13 @@
 /** Loading everything the import planner needs for one place (RLS-scoped reads only). */
 import { addDays } from '@nett/core/ledger/dates.ts';
+import { selfCheck, statementFrom } from '@nett/core/reconcile/index.ts';
 import type {
   ClearingLine,
   ExistingLine,
   ImportPlanInput,
   PendingLine,
   RecentTxn,
+  TrackedStatement,
 } from '@nett/core/reconcile/index.ts';
 import { textKey } from '@nett/core/rules/index.ts';
 import type {
@@ -235,6 +237,15 @@ async function resolveWallets(
 export interface LoadedImport {
   input: ImportPlanInput;
   newWallets: { id: string; name: string; currency: string }[];
+}
+
+/**
+ * The part of the statement nett records: from the first day it counts (profiles.track_from). Only
+ * a file that adds up with itself is cut, so a broken row before the start is still held as
+ * self_check_failed on the whole file.
+ */
+export function trackedPart(statement: ParsedStatement, trackFrom: string | null): TrackedStatement {
+  return selfCheck(statement).ok ? statementFrom(statement, trackFrom) : { kind: 'all', statement };
 }
 
 export async function loadImportInput(

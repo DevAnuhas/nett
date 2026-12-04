@@ -60,6 +60,7 @@ const STATUS_OF: Record<SmsWriteResult['outcome'], OriginalStatus> = {
   failed: 'failed',
   otp: 'ignored',
   sender_not_allowed: 'ignored',
+  before_start: 'ignored', // never stored either, like otp
 };
 
 /**

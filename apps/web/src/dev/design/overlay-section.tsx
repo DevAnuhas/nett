@@ -3,7 +3,7 @@ import { SheetDemo } from './sheet-demo';
 import { Specimen } from './specimen';
 import { ToastDemo } from './toast-demo';
 
-export function OverlaySection({ sheetOpen }: { sheetOpen: boolean }) {
+export function OverlaySection({ sheetOpen, toastOnLoad }: { sheetOpen: boolean; toastOnLoad: boolean }) {
   return (
     <DesignSection
       id="overlays"
@@ -12,7 +12,7 @@ export function OverlaySection({ sheetOpen }: { sheetOpen: boolean }) {
     >
       <div className="flex flex-wrap gap-6">
         <Specimen label="Toast with Undo (shown bottom right, above the tab bar on phones)">
-          <ToastDemo />
+          <ToastDemo onLoad={toastOnLoad} />
         </Specimen>
         <Specimen label="Sheet: bottom drawer on phones, side panel from 768 px">
           <SheetDemo initiallyOpen={sheetOpen} />

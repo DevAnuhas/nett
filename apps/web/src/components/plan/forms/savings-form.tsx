@@ -70,14 +70,8 @@ export function SavingsForm({
       ) : null}
       {mode === 'none' ? null : (
         <div className="grid gap-4 sm:grid-cols-2">
-          <PlaceSelect
-            id="savings-from"
-            label="Move from"
-            places={accounts}
-            value={from}
-            onChange={setFrom}
-          />
-          <PlaceSelect id="savings-to" label="Move to" places={accounts} value={to} onChange={setTo} />
+          <PlaceSelect label="Move from" places={accounts} value={from} onChange={setFrom} />
+          <PlaceSelect label="Move to" places={accounts} value={to} onChange={setTo} />
         </div>
       )}
       <Button type="submit" size="lg" disabled={pending || value === null} aria-busy={pending}>
