@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { LINK_PAGES } from './src/lib/auth/link-pages';
 import { INSTITUTION_FILES_SOURCE, INSTITUTION_FILE_HEADERS } from './src/lib/institutions/files';
 import { SHORTCUT_FILES_SOURCE, SHORTCUT_FILE_HEADERS } from './src/lib/shortcut/file';
 
@@ -35,6 +36,12 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       },
+      // Email link landings carry a live token until the tap (lib/auth/link-pages.ts). After the
+      // global rule, so it wins.
+      ...LINK_PAGES.map((source) => ({
+        source,
+        headers: [{ key: 'Referrer-Policy', value: 'same-origin' }],
+      })),
       // Bank and wallet logos: inert when a file is opened on its own (D-050).
       { source: INSTITUTION_FILES_SOURCE, headers: [...INSTITUTION_FILE_HEADERS] },
       // The signed iPhone Shortcut: versioned, public, downloaded as nett.shortcut.

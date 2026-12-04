@@ -45,6 +45,16 @@ const LINK_MESSAGES = new Map<string, string>([
 export const CONTINUE_LEAD =
   "Check the address on the button is yours. If it isn't, close this page: continuing would sign you into someone else's account.";
 
+/**
+ * The line under "Continue to Nett" on /auth/confirm, before the tap (D-102). Opening the link uses
+ * nothing up, so a mail scanner cannot spend it; the tap does. (New wording: the owner's to confirm.)
+ */
+export const CONFIRM_LEAD = 'Tap Continue to use the link from your email. Nothing is used up until you do.';
+
+/** An email change confirmed on one address, waiting for the other (D-102). (New wording.) */
+export const CONFIRM_CHANGE_WAITING =
+  'This address is confirmed. To finish the change, open the link in the email sent to your other address.';
+
 /** The ?error= code on /sign-in as a message. Unknown codes never echo query text. */
 export function signInErrorMessage(code: string | null | undefined): string | null {
   if (code === null || code === undefined || code === '') return null;

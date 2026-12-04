@@ -1,7 +1,8 @@
 'use server';
 /**
- * Sign-in by emailed 6-digit code (the link in the same email lands on /auth/continue instead),
- * the demo workspace, and the passkey offer after a code sign-in. Passkey sign-in itself runs in
+ * Sign-in by emailed 6-digit code (the link in the same email lands on /auth/confirm, whose tap is
+ * lib/actions/confirm-link.ts, or on /auth/continue from Supabase's own /verify before the
+ * templates change), the demo workspace, and the passkey offer after a code sign-in. Passkey sign-in itself runs in
  * the browser (sign-in form). Codes are verified here, so the session cookies are set on this
  * origin: it works inside the installed PWA with no hop through Safari.
  */

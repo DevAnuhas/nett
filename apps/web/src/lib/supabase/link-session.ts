@@ -6,24 +6,16 @@
  */
 import 'server-only';
 import { createServerClient } from '@supabase/ssr';
-import { createClient } from '@supabase/supabase-js';
 import { publicEnv, serverEnv } from '@/env';
 import { isAuthOutage } from '@/lib/auth/auth-outage';
 import type { LinkSignIn } from '@/lib/auth/continue-session';
 import { AuthUnavailableError } from '@/lib/auth/link-post';
 import type { SessionCookieJar } from '@/lib/auth/link-post';
 import { getSql, keepAlive } from '@/lib/server/db';
+import { statelessAuth } from '@/lib/supabase/stateless';
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 import type { MintedSignIn } from '@nett/server/platform/auth-admin.ts';
 import { isDemoWorkspace } from '@nett/server/platform/demo-auth.ts';
-
-/** Auth calls made with a token in hand: no session is kept or stored, nothing is shared. */
-function statelessAuth() {
-  const env = publicEnv();
-  return createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  }).auth;
-}
 
 /**
  * Verifies (uses up) a magic-link token minted here, writing the new session's cookies through
