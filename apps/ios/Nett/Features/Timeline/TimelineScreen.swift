@@ -74,7 +74,7 @@ private struct TimelineList: View {
         TimelineFilterMenu(model: model) { choosesDates = true }
       }
     }
-    .sheet(isPresented: $choosesDates) { TimelineDatesSheet(model: model) }
+    .nettSheet(isPresented: $choosesDates) { TimelineDatesSheet(model: model) }
     .refreshable { await model.refresh() }
     .onChange(of: router.sheet) { old, new in
       // A sheet that may have written (detail, add, import) closed: show what changed.
@@ -265,7 +265,6 @@ private struct TimelineDatesSheet: View {
         .background(.bar)
       }
     }
-    .presentationDetents([.medium, .large])
   }
 }
 

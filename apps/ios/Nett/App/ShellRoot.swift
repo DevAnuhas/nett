@@ -22,7 +22,7 @@ struct ShellRoot: View {
       .overlay {
         if shell.splash.isShowing { LaunchSplash(model: shell.splash) }
       }
-      .sheet(isPresented: passkeyOfferShown) {
+      .nettSheet(isPresented: passkeyOfferShown) {
         PasskeyOfferSheet(model: shell.gate.passkeyOffer)
           .shellEnvironment(shell)
           .privacyCover(shell.lock)

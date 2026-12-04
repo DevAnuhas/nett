@@ -58,7 +58,7 @@ from the owner; they are not suggestions.
 
 ## 4. Design (owner's decisions and rules)
 
-- **Native first:** `NavigationStack`, `List`, `Form`, `Picker`, `Menu`, `.sheet` with detents,
+- **Native first:** `NavigationStack`, `List`, `Form`, `Picker`, `Menu`, `.nettSheet` (full height),
   `.confirmationDialog`, `.swipeActions`, `.contextMenu`, `.searchable`, `ShareLink`,
   `PhotosPicker`, `.refreshable`, SF Symbols, system fonts (Dynamic Type styles only, no fixed
   sizes). Liquid Glass comes from the system components; don't fake it.
@@ -91,6 +91,13 @@ from the owner; they are not suggestions.
   red: put `.actionTone(.destructive)` on every destructive button outside swipe actions, context
   menus, dialogs, alerts and menus (`ButtonSourceScanTests` fails otherwise). Never a mint icon
   beside red text; standard actions keep the accent.
+- **Sheets at full height (owner rule UI6, 4 Dec):** every sheet the app owns opens at the full
+  available height, every time, reopened and nested: present it with `.nettSheet(isPresented:)` /
+  `.nettSheet(item:)` (NettKit `SheetPolicy`, the large detent only). Never `.sheet`, never
+  `presentationDetents` or a detent selection of your own, never `fullScreenCover` for a sheet
+  (`SheetPolicyTests` fails on each). Content taller than the sheet scrolls; a fixed primary button
+  goes in `.safeAreaInset(edge: .bottom)` on the scrolling content. System alerts, dialogs, menus
+  and pickers keep the system's presentation.
 - **Editable rows (owner rule, 4 Dec):** an editable form row has a visible label on the left and
   the field trailing, like its label/value neighbours (`LabeledFieldRow`); a placeholder alone is
   not a label.

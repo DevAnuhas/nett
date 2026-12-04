@@ -564,7 +564,7 @@ signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (p
 - **Timeline:** `List` with sections by purchase day ("Today", "Yesterday", "Mon 1 Dec"), `.searchable`
   (merchant/description), toolbar `Menu` filters (account `Picker`, state: All/Estimated/Confirmed/
   Needs review, kind). Row: merchant/description, counterpart label, amount (money out "−Rs 850.00" in primary
-  text, never red; money in "+Rs …" in `Color.palette.moneyIn`), state glyph (estimated = `clock.badge.questionmark`). Infinite scroll by cursor. Tap -> detail sheet (`.presentationDetents([.medium, .large])`):
+  text, never red; money in "+Rs …" in `Color.palette.moneyIn`), state glyph (estimated = `clock.badge.questionmark`). Infinite scroll by cursor. Tap -> detail sheet (full height, like every sheet: UI6):
   header amount, state with plain explanation, evidence cards (SMS text in a message bubble, statement
   row as a key-value table, receipt photo `AsyncImage` from the signed URL), ledger lines table (place,
   amount, cleared state), links, rule ("Filed by rule … · Undo"), "Change category" (edit).
@@ -591,7 +591,7 @@ signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (p
 
 ### 10.3 Design rules
 
-- System components first (`List`, `Form`, `Picker`, `Menu`, `.sheet` with detents,
+- System components first (`List`, `Form`, `Picker`, `Menu`, `.nettSheet` at full height,
   `.confirmationDialog`, `.swipeActions`, `.contextMenu`, `.searchable`, `ShareLink`, `PhotosPicker`).
   No custom fonts, no custom backgrounds, no hard-coded colours except the accent.
 - Colours come only from semantic colour sets in the asset catalog (`Palette/*` + `AccentColor`),
@@ -606,6 +606,11 @@ signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (p
   and done states; nothing fires on load or on one ambiguous tap; links and row actions look tappable
   (chevron or accent). `docs/ios/ACTIONS.md` lists every action in the app with its label, preview or
   Undo, and confirmation, like the web's `docs/ACTIONS.md`.
+- **Sheets (owner rule UI6, 4 Dec):** every app-owned sheet opens at the full available height,
+  every time, reopened and nested, through one presenter (`.nettSheet`, NettKit `SheetPolicy`: the
+  large detent only). It stays the normal rounded sheet with Close or Cancel and swipe to dismiss.
+  Content taller than the sheet scrolls; a fixed primary button sits in `.safeAreaInset(edge:
+  .bottom)` of the scrolling content, so it never covers a field and rides above the keyboard.
 - Every amount: `MoneyText(money)` -> `Text(formatted).monospacedDigit()`, accessibility label spoken
   in words ("minus 850 rupees").
 - Dynamic Type everywhere (no fixed font sizes; `@ScaledMetric` for icon sizes), VoiceOver labels and

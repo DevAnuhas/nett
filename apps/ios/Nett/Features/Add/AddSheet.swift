@@ -105,16 +105,6 @@ private struct AddChoiceRow: View {
   }
 }
 
-/// The Add sheet opened on the Spend form (the Home Screen quick action "Add a spend"): full height
-/// for the keypad, the medium height still a drag away, as when Spend is chosen from the + sheet.
-struct AddSpendSheet: View {
-  @State private var detent = PresentationDetent.large
-
-  var body: some View {
-    AddSheet(start: .spend).presentationDetents([.medium, .large], selection: $detent)
-  }
-}
-
 /// Closes the whole sheet from a screen pushed inside it (where `dismiss` would only go back).
 struct CloseMoneySheet {
   let action: @MainActor () -> Void

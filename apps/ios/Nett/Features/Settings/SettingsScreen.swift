@@ -44,7 +44,7 @@ struct SettingsScreen: View {
     } message: {
       Text("This iPhone stops saving texts to Nett. Your other devices and agent tokens keep working.")
     }
-    .sheet(isPresented: $startOver) {
+    .nettSheet(isPresented: $startOver) {
       SafariView(url: shell.services.config.webURL.appending(path: "settings").withFragment("start-over"))
         .ignoresSafeArea()
         .privacyCover(shell.lock)

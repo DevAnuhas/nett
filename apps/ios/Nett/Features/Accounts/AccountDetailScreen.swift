@@ -63,7 +63,7 @@ private struct AccountDetail: View {
         ToolbarItem(placement: .primaryAction) { Button("Edit") { sheet = .edit } }
       }
     }
-    .sheet(item: $sheet) { sheet in
+    .nettSheet(item: $sheet) { sheet in
       switch sheet {
       case .edit:
         if let account = model.account {
@@ -391,7 +391,6 @@ private struct AddAliasSheet: View {
       .placesErrorAlert($error)
       .sensoryFeedback(.success, trigger: added)
     }
-    .presentationDetents([.medium, .large])
   }
 
   private func submit() async {

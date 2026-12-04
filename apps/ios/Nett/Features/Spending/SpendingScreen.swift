@@ -128,7 +128,7 @@ private struct SpendingContent: View {
         .accessibilityLabel("Period, \(periodLabel)")
       }
     }
-    .sheet(isPresented: $choosingDates) {
+    .nettSheet(isPresented: $choosingDates) {
       DatesSheet(today: model.today) { from, to in period = .dates(from: from, to: to) }
     }
     .task(id: Shown(period: period, groupBy: groupBy)) {
@@ -210,7 +210,6 @@ private struct DatesSheet: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
       }
     }
-    .presentationDetents([.medium])
   }
 }
 
