@@ -30,6 +30,7 @@ struct TimelineScreen: View {
 private struct TimelineList: View {
   @Bindable var model: TimelineModel
   @Environment(Router.self) private var router
+  @State private var choosesDates = false
 
   var body: some View {
     List {
@@ -67,8 +68,11 @@ private struct TimelineList: View {
     .overlay { overlay }
     .searchable(text: $model.searchText, prompt: "Merchant or description")
     .toolbar {
-      ToolbarItem(placement: .topBarTrailing) { TimelineFilterMenu(model: model) }
+      ToolbarItem(placement: .topBarTrailing) {
+        TimelineFilterMenu(model: model) { choosesDates = true }
+      }
     }
+    .sheet(isPresented: $choosesDates) { TimelineDatesSheet(model: model) }
     .refreshable { await model.refresh() }
     .onChange(of: router.sheet) { old, new in
       // A sheet that may have written (detail, add, import) closed: show what changed.
@@ -162,9 +166,11 @@ private struct TimelineChips: View {
   }
 }
 
-/// Account, category, state and kind, each a submenu showing its current value.
+/// Account, category, state and kind, each a submenu showing its current value, and Dates…
+/// (the web's From / To), which opens a sheet.
 private struct TimelineFilterMenu: View {
   @Bindable var model: TimelineModel
+  let chooseDates: () -> Void
 
   var body: some View {
     Menu {
@@ -188,6 +194,10 @@ private struct TimelineFilterMenu: View {
         ForEach(TxnKind.known, id: \.self) { Text(TransactionText.kindName($0)).tag(Optional($0)) }
       }
       .pickerStyle(.menu)
+      Button(action: chooseDates) {
+        Label("Dates…", systemImage: "calendar")
+        Text(TimelineDates.label(from: model.filters.from, to: model.filters.to, today: model.today) ?? "Any date")
+      }
       if model.filters.isActive {
         Divider()
         Button("Clear filters", systemImage: "xmark.circle") { model.filters = .init() }
@@ -199,6 +209,61 @@ private struct TimelineFilterMenu: View {
           ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
     }
     .accessibilityValue(model.filters.isActive ? "On" : "Off")
+  }
+}
+
+/// Dates…: From and To, as the web's date range. Days are the owner's calendar days, never after
+/// today; moving one end past the other moves the other with it (`TimelineDatesDraft`). The one
+/// primary button names what it shows ("Show 1–30 Nov"); "Any date" (the web's words) clears it.
+private struct TimelineDatesSheet: View {
+  let model: TimelineModel
+  @Environment(\.dismiss) private var dismiss
+  @State private var draft: TimelineDatesDraft
+
+  init(model: TimelineModel) {
+    self.model = model
+    _draft = State(initialValue: TimelineDatesDraft(from: model.filters.from, to: model.filters.to, today: model.today))
+  }
+
+  private var hasDates: Bool { model.filters.from != nil || model.filters.to != nil }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          LocalDayPicker(title: "From", day: Binding(get: { draft.from }, set: { draft.setFrom($0) }), latest: draft.today)
+          LocalDayPicker(title: "To", day: Binding(get: { draft.to }, set: { draft.setTo($0) }), latest: draft.today)
+        }
+        .listRowBackground(Color.palette.card)
+        if hasDates {
+          Section {
+            Button("Any date", systemImage: "calendar.badge.minus") {
+              model.setDates(from: nil, to: nil)
+              dismiss()
+            }
+            .tint(Color.palette.accent)
+          }
+          .listRowBackground(Color.palette.card)
+        }
+      }
+      .scrollContentBackground(.hidden)
+      .background(Color.palette.page)
+      .navigationTitle("Dates")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+      }
+      .safeAreaInset(edge: .bottom) {
+        PrimaryButton(draft.buttonTitle, systemImage: "calendar") {
+          model.setDates(from: draft.from, to: draft.to)
+          dismiss()
+        }
+        .controlSize(.large)
+        .padding()
+        .background(.bar)
+      }
+    }
+    .presentationDetents([.medium, .large])
   }
 }
 
@@ -302,6 +367,10 @@ struct TimelineStateMark: View {
     .environment(Router())
     .environment(UndoCenter())
     .preferredColorScheme(.dark)
+}
+
+#Preview("Dates") {
+  TimelineDatesSheet(model: TimelineModel(api: MockNettAPI.preview()))
 }
 
 #Preview("Timeline, largest text") {
