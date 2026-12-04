@@ -14,6 +14,18 @@ export async function placeByName(ctx: Ctx, name: string): Promise<string> {
   return one(await ctx.tx<{ id: string }[]>`select id from nett.accounts where name = ${name}`, name).id;
 }
 
+/** The id of the owner's planning row with this name: a project, a goal or a shared bill. */
+export async function idByName(
+  ctx: Ctx,
+  table: 'projects' | 'goals' | 'shared_bill_templates',
+  name: string,
+): Promise<string> {
+  return one(
+    await ctx.tx<{ id: string }[]>`select id from ${ctx.tx(`nett.${table}`)} where name = ${name}`,
+    name,
+  ).id;
+}
+
 export async function placeByRole(ctx: Ctx, role: SystemRole): Promise<string> {
   return one(await ctx.tx<{ id: string }[]>`select id from nett.accounts where system_role = ${role}`, role)
     .id;

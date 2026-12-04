@@ -49,13 +49,19 @@ interface MergedGoal {
   archived: boolean;
 }
 
+/**
+ * A fixed goal has no units. Its unit label, price and quantity are dropped, so a per-unit goal
+ * switched to a fixed one stops showing them: GoalView has no mode, and readers (the web and the
+ * iPhone app) take a goal with a unit price and a quantity for a per-unit one.
+ */
 function mergeTarget(g: ValidGoal, stored: GoalRow | null) {
+  const perUnit = g.targetMode === 'per_unit';
   return {
     targetMode: g.targetMode,
     targetMinor: keep(g.targetMinor, toMinorOrNull(stored?.target_minor)),
-    unitLabel: keep(g.unitLabel, stored?.unit_label ?? null),
-    unitPriceMinor: keep(g.unitPriceMinor, toMinorOrNull(stored?.unit_price_minor)),
-    quantityMilli: keep(g.quantityMilli, toMinorOrNull(stored?.quantity_milli)),
+    unitLabel: perUnit ? keep(g.unitLabel, stored?.unit_label ?? null) : null,
+    unitPriceMinor: perUnit ? keep(g.unitPriceMinor, toMinorOrNull(stored?.unit_price_minor)) : null,
+    quantityMilli: perUnit ? keep(g.quantityMilli, toMinorOrNull(stored?.quantity_milli)) : null,
     depositBps: keep(g.depositBps, stored?.deposit_bps ?? null),
   };
 }

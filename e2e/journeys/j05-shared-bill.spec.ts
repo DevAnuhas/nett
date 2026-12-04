@@ -22,7 +22,7 @@ test('J5 shared bill splits three ways; a repayment clears one person', async ({
   for (const name of ['Ama Perera', 'Kamal Silva', 'Nimal Fernando']) {
     await page.getByRole('spinbutton', { name: `${name} share` }).fill('1');
   }
-  await page.getByRole('button', { name: 'Save shared bill' }).click();
+  await page.getByRole('button', { name: 'Add Home internet' }).click();
   await expectToast(page, 'Saved Home internet');
 
   expect(await importStatement(page, scenarioPath('two-bank-nov-2026', 'combank.csv'))).toBe(

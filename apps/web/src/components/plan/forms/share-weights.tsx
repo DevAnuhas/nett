@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import type { ChangeEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import type { PlaceOption } from '@/lib/data/types';
+import { MAX_WEIGHT, ME } from '@/lib/plan/edit';
 
 interface ShareWeightsProps {
   people: PlaceOption[];
@@ -21,7 +22,7 @@ export function ShareWeights({ people, weights, onWeight }: ShareWeightsProps) {
     [onWeight],
   );
   const rows = [
-    { id: 'me', label: 'Your share' },
+    { id: ME, label: 'Your share' },
     ...people.map((p) => ({ id: p.id, label: `${p.name} share` })),
   ];
   return (
@@ -37,7 +38,7 @@ export function ShareWeights({ people, weights, onWeight }: ShareWeightsProps) {
             type="number"
             inputMode="numeric"
             min={0}
-            max={99}
+            max={MAX_WEIGHT}
             step={1}
             data-id={row.id}
             value={weights[row.id] ?? 0}
