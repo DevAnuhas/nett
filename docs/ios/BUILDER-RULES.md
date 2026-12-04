@@ -85,6 +85,13 @@ from the owner; they are not suggestions.
   6. Nothing fires on load or on one ambiguous tap.
   7. Links and row actions look tappable (chevron, accent tint, button styles), never plain muted
      text.
+- **Red actions (owner rule, 4 Dec):** a destructive action's title, icon and spinner are one
+  red: put `.actionTone(.destructive)` on every destructive button outside swipe actions, context
+  menus, dialogs, alerts and menus (`ButtonSourceScanTests` fails otherwise). Never a mint icon
+  beside red text; standard actions keep the accent.
+- **Editable rows (owner rule, 4 Dec):** an editable form row has a visible label on the left and
+  the field trailing, like its label/value neighbours (`LabeledFieldRow`); a placeholder alone is
+  not a label.
 - **Haptics:** `.sensoryFeedback(.success, trigger:)` when a write succeeds; `.warning` when an
   import is held.
 - **Accessibility:** every custom row has a VoiceOver label and value; swipe actions are mirrored by
