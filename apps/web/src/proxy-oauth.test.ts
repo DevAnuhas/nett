@@ -33,7 +33,11 @@ async function through(
   const response = await proxy(
     new NextRequest(`${SITE}${path}`, { method: init.method ?? 'GET', headers: { ...init.headers, cookie } }),
   );
-  return { location: response.headers.get('location'), unexpected: kit.unexpected };
+  return {
+    location: response.headers.get('location'),
+    actionRedirect: response.headers.get('x-action-redirect'),
+    unexpected: kit.unexpected,
+  };
 }
 
 describe('the proxy and who is signed in (D-111)', () => {
@@ -46,6 +50,7 @@ describe('the proxy and who is signed in (D-111)', () => {
     it('sends a page request to sign-in', async () => {
       await expect(through(oauthClientClaims(), '/settings')).resolves.toStrictEqual({
         location: `${SITE}/sign-in?next=%2Fsettings`,
+        actionRedirect: null,
         unexpected: [],
       });
     });
@@ -55,12 +60,14 @@ describe('the proxy and who is signed in (D-111)', () => {
         method: 'POST',
         headers: { 'next-action': 'a1b2c3', 'content-type': 'text/plain;charset=UTF-8' },
       });
-      expect(call.location).toBe(`${SITE}/sign-in?next=%2Fsettings`);
+      // As an action client reads it (proxy-signed-out.test.ts): the whole page moves to sign-in.
+      expect([call.location, call.actionRedirect]).toStrictEqual([null, '/sign-in?next=%2Fsettings;replace']);
     });
 
     it('also sends the OAuth token response’s id_token to sign-in (getClaims accepts its signature)', async () => {
       await expect(through(oauthIdTokenClaims(), '/settings')).resolves.toStrictEqual({
         location: `${SITE}/sign-in?next=%2Fsettings`,
+        actionRedirect: null,
         unexpected: [],
       });
     });
@@ -68,6 +75,7 @@ describe('the proxy and who is signed in (D-111)', () => {
     it('lets the browser reach /sign-in (no bounce home, no loop)', async () => {
       await expect(through(oauthClientClaims(), '/sign-in')).resolves.toStrictEqual({
         location: null,
+        actionRedirect: null,
         unexpected: [],
       });
     });
@@ -77,6 +85,7 @@ describe('the proxy and who is signed in (D-111)', () => {
     it('lets the page through', async () => {
       await expect(through(personClaims(), '/settings')).resolves.toStrictEqual({
         location: null,
+        actionRedirect: null,
         unexpected: [],
       });
     });
@@ -84,6 +93,7 @@ describe('the proxy and who is signed in (D-111)', () => {
     it('sends a signed-in person away from /sign-in', async () => {
       await expect(through(personClaims(), '/sign-in')).resolves.toStrictEqual({
         location: `${SITE}/`,
+        actionRedirect: null,
         unexpected: [],
       });
     });
