@@ -789,6 +789,7 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 - **Fail closed, never destructively,** as the web's `sessionCheck`:
   - A token naming no session, a session id that isn't a UUID, or a session that has ended is **401 `unauthorized`** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`). The app refreshes, the refresh fails for an ended session, and the app signs out.
   - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059).
+- **The session id is its own field** (review-29 L2, follow-up after D-111). `authenticateApp` returns `sessionId` next to the actor (`appSignIn`, from `signInClaims`), and the liveness check reads only that. The audit actor's `id` still carries the same session id, but nothing reads the session from it, so changing the audit log can never sign everyone out.
 - **Not done:** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned).
 
 ## D-100 No ComBank ePassbook link: statement import stays the authoritative path
