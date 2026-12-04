@@ -28,14 +28,17 @@
  *    more (an upload started before step 3, such as a statement import in another tab, can land
  *    after step 2). Best effort: the account is already gone.
  *
- * Every database step waits for a connection at most `acquireTimeoutMs`, so a busy pool is an
- * answer (nothing changed, or unconfirmed), never a hang. A stop after step 1 is reported
+ * Every database step waits for a connection at most `acquireTimeoutMs`, and every call to Storage or
+ * Auth answers within `stepTimeoutMs` (its request is cancelled at the deadline), so a busy pool or
+ * a silent connection is an answer (nothing changed, stopped, or unconfirmed), never a hang. A
+ * timeout is a lost answer: Auth may have deleted the user, so the existence check decides. A stop after step 1 is reported
  * (`status: 'stopped'` or `'unconfirmed'`), audited as `account.delete_stopped` while the account
  * is known to exist, and handed to `onStepError` for the adapter's log; it is never thrown, so the
  * adapter can say exactly what happened.
  */
 import type { Actor, Ctx, Sql } from './db.ts';
 import { audit, audited, maybeOne, withinDeadline } from './db.ts';
+import { withinTime } from './deadline.ts';
 import type { DeleteAccountResult, RevokedAccess } from './contracts.ts';
 import { NettError } from './errors.ts';
 import type { AuthAdmin } from './platform/auth-admin.ts';
@@ -76,6 +79,21 @@ export interface DeleteAccountRequest {
    * leave the deletion hanging on a busy pool.
    */
   acquireTimeoutMs: number;
+  /**
+   * How long each call to Storage or Auth may take: removing the files, deleting the auth user, the
+   * sweep after it. At the deadline its requests are cancelled and the step counts as failed (Auth's
+   * as a lost answer). Required, so no caller can leave the deletion hanging on a silent connection.
+   */
+  stepTimeoutMs: number;
+}
+
+/** A call to Storage or Auth that did not answer within the request's `stepTimeoutMs`. */
+export class StepTimeoutError extends Error {
+  override name = 'StepTimeoutError';
+
+  constructor(step: DeleteAccountStep, ms: number) {
+    super(`${step}: no answer within ${ms} ms`);
+  }
 }
 
 /** Whether the auth user is still there, as far as can be told in time. */
@@ -168,14 +186,22 @@ async function auditStopped(
   ).catch(() => null);
 }
 
-/** Removes the owner's stored files: how many Storage removed, or null when it failed (reported). */
+/**
+ * Removes the owner's stored files within the step's deadline: how many Storage removed, or null
+ * when it failed or did not answer in time (reported).
+ */
 async function removeFiles(
   ports: AccountDeletionPorts,
   userId: string,
   step: 'files' | 'late_files',
+  opts: DeleteAccountRequest,
 ): Promise<number | null> {
   try {
-    return await removeOwnerObjects(ports.storage, userId);
+    return await withinTime(
+      async (signal) => removeOwnerObjects(ports.storage, userId, { signal }),
+      opts.stepTimeoutMs,
+      () => new StepTimeoutError(step, opts.stepTimeoutMs),
+    );
   } catch (error) {
     ports.onStepError(step, error);
     return null;
@@ -208,7 +234,7 @@ async function afterAccountGone(
   opts: DeleteAccountRequest,
 ): Promise<{ lateFilesRemoved: number | null; authLogRemoved: number | null }> {
   const authLogRemoved = await purgeAuthLog(sql, userId, ports, opts);
-  const lateFilesRemoved = await removeFiles(ports, userId, 'late_files');
+  const lateFilesRemoved = await removeFiles(ports, userId, 'late_files', opts);
   return { lateFilesRemoved, authLogRemoved };
 }
 
@@ -224,7 +250,11 @@ async function deleteAuthUser(
 ): Promise<AccountState> {
   let authAnswered = true;
   try {
-    await ports.authAdmin.deleteUser(actor.userId);
+    await withinTime(
+      async (signal) => ports.authAdmin.deleteUser(actor.userId, { signal }),
+      opts.stepTimeoutMs,
+      () => new StepTimeoutError('account', opts.stepTimeoutMs),
+    );
   } catch (error) {
     ports.onStepError('account', error);
     authAnswered = false;
@@ -287,7 +317,7 @@ export async function deleteAccount(
   if (!('revoked' in first)) return first;
   const { revoked } = first;
 
-  const filesRemoved = await removeFiles(ports, actor.userId, 'files');
+  const filesRemoved = await removeFiles(ports, actor.userId, 'files', opts);
   if (filesRemoved === null) {
     await auditStopped(sql, actor, 'files', opts);
     return { status: 'stopped', stoppedAt: 'files', revoked };

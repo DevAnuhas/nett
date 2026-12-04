@@ -36,7 +36,7 @@ export interface AuthAdmin {
    * when another deletion of the same account won the race). Throws on anything else, a lost
    * answer included: the caller then checks whether the user still exists (account-deletion.ts).
    */
-  deleteUser: (userId: string) => Promise<void>;
+  deleteUser: (userId: string, opts?: { signal?: AbortSignal }) => Promise<void>;
 }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -75,11 +75,12 @@ export function createAuthAdmin(config: AuthAdminConfig, fetchImpl: Fetch = fetc
     'content-type': 'application/json',
   };
 
-  async function call(method: string, path: string, body?: unknown): Promise<Response> {
+  async function call(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     return fetchImpl(`${base}${path}`, {
       method,
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(signal === undefined ? {} : { signal }),
     });
   }
 
@@ -130,9 +131,9 @@ export function createAuthAdmin(config: AuthAdminConfig, fetchImpl: Fetch = fetc
       await deleteAll(userId, 'passkeys');
     },
 
-    async deleteUser(userId) {
+    async deleteUser(userId, opts = {}) {
       if (!isUuid(userId)) throw new RangeError('deleteUser: invalid user id');
-      const res = await call('DELETE', `/users/${userId}`, { should_soft_delete: false });
+      const res = await call('DELETE', `/users/${userId}`, { should_soft_delete: false }, opts.signal);
       // Only Auth's own "no such user" means it is gone. Any other 404 (a wrong URL, a proxy) is a
       // failure: taking it as gone would report an account deleted that still exists.
       if (res.status === 404) {

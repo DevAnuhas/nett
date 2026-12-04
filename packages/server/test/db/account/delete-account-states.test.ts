@@ -12,6 +12,7 @@ import { fakeStorage } from '../../support/fake-storage.ts';
 import { deleteTestUsers, supabaseAdminSql, TEST_DATABASE_URL, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { codeOf } from '../platform/outcomes.ts';
+
 import { fullOwner, rowsPerTable } from './account-kit.ts';
 import type { FullOwner } from './account-kit.ts';
 import {
@@ -22,6 +23,7 @@ import {
   recordAuthAudit,
 } from './auth-audit-kit.ts';
 import {
+  afterUpload,
   asked,
   auditActions,
   authDeletes,
@@ -37,6 +39,23 @@ import {
   under,
   web,
 } from './deletion-kit.ts';
+
+/** A Storage delete hook that answers every call but the `nth`, which never comes back. */
+function silentAt(nth: number): () => Promise<void> {
+  const seen = { calls: 0 };
+  return async () => {
+    seen.calls += 1;
+    if (seen.calls === nth) await never();
+  };
+}
+
+/** A call whose answer never comes back: it never settles. */
+async function never(): Promise<void> {
+  // oxlint-disable-next-line promise/avoid-new -- a call that never answers is the point
+  await new Promise<void>(() => {
+    // Never settles.
+  });
+}
 
 describe('delete account: how it ends when something goes wrong or races', () => {
   const users: TestUser[] = [];
@@ -263,5 +282,46 @@ describe('delete account: how it ends when something goes wrong or races', () =>
       authAudit: 0,
       stepErrors: [],
     });
+  });
+
+  it('stops at the account, never hangs, when Auth never answers and never deleted the user', async () => {
+    const a = await owner('delete-auth-silent');
+    const store = fakeStorage(filesOf(a.user.userId));
+    const recorder = ports(admin, never);
+    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, asked({ stepTimeoutMs: 300 }));
+    expect({
+      result,
+      authUserLeft: await authUserLeft(a.user.userId),
+      files: under(store, a.user.userId),
+      log: await auditActions(a.user.userId),
+      stepErrors: recorder.stepErrors,
+    }).toStrictEqual({
+      result: {
+        status: 'stopped',
+        stoppedAt: 'account',
+        revoked: { devices: 1, agentTokens: 1, oauthGrants: 1, pushSubscriptions: 1, apnsTokens: 1 },
+        filesRemoved: 2,
+      },
+      // The existence check found the account: "still here" is the truth, and a retry finishes.
+      authUserLeft: 1,
+      files: [],
+      log: ['account.delete:ok', 'account.delete_stopped:error'],
+      stepErrors: ['account'],
+    });
+  });
+
+  it('still reports deleted, never hangs, when the sweep after the account never answers', async () => {
+    const a = await owner('delete-sweep-silent');
+    // The sweep's delete is the second: Storage holds its answer.
+    const store = fakeStorage(filesOf(a.user.userId), { beforeDelete: silentAt(2) });
+    const late = `${a.user.userId}/receipts/2026/${crypto.randomUUID()}.jpg`;
+    const recorder = ports(admin, afterUpload(admin, store, late));
+    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, asked({ stepTimeoutMs: 300 }));
+    expect({
+      status: result.status,
+      late: lateFiles(result),
+      authUserLeft: await authUserLeft(a.user.userId),
+      stepErrors: recorder.stepErrors,
+    }).toStrictEqual({ status: 'deleted', late: null, authUserLeft: 0, stepErrors: ['late_files'] });
   });
 });

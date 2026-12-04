@@ -27,16 +27,19 @@ function bodyKeys(call: Call | undefined): string[] {
 /** Answers by "METHOD path" (path relative to /auth/v1/admin); unknown routes get 500. */
 function fakeFetch(routes: Record<string, [number, unknown]>) {
   const calls: Call[] = [];
+  /** Each call's abort signal, in order (null when none was given). */
+  const signals: (AbortSignal | null)[] = [];
   const impl = async (input: string, init?: RequestInit): Promise<Response> => {
     const method = init?.method ?? 'GET';
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
     const headers = new Headers(init?.headers);
     calls.push({ method, url: input, body, auth: headers.get('authorization') });
+    signals.push(init?.signal ?? null);
     const path = input.replace('https://project.example.test/auth/v1/admin', '');
     const [status, json] = routes[`${method} ${path}`] ?? [500, { msg: 'unexpected' }];
     return new Response(json === null ? null : JSON.stringify(json), { status });
   };
-  return { calls, impl };
+  return { calls, signals, impl };
 }
 
 describe('mintSignIn', () => {
@@ -130,6 +133,13 @@ describe('deleteUser', () => {
       [`DELETE /users/${USER}`]: [404, { code: 404, error_code: 'user_not_found', msg: 'User not found' }],
     });
     await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser(USER)).resolves.toBeUndefined();
+  });
+
+  it('hands Auth’s call the caller’s signal, so a step deadline cancels it', async () => {
+    const fake = fakeFetch({ [`DELETE /users/${USER}`]: [200, {}] });
+    const step = new AbortController();
+    await createAuthAdmin(CONFIG, fake.impl).deleteUser(USER, { signal: step.signal });
+    expect(fake.signals).toStrictEqual([step.signal]);
   });
 
   it('never takes another 404 (a wrong URL, a proxy) as gone', async () => {

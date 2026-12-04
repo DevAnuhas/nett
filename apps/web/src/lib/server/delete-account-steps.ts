@@ -17,6 +17,13 @@ import type { DeleteAccountSteps } from '@/lib/settings/delete-account';
 import { sleep } from '@/lib/sleep';
 import { createSupabaseServer } from '@/lib/supabase/server';
 
+/**
+ * How long each call to Storage or Auth may take while deleting (the files, the auth user, the sweep
+ * after it). A silent connection is then an answer (stopped, or a lost answer the existence check
+ * settles), well inside the function's own time limit, never a request the platform has to kill.
+ */
+const DELETE_STEP_TIMEOUT_MS = 20_000;
+
 /** Dev fixture mode: as slow as a real call, and nothing to delete. */
 const FIXTURE_LATENCY_MS = 350;
 
@@ -54,6 +61,7 @@ function realSteps(actor: Actor, now: Date): DeleteAccountSteps {
           confirmation: typed,
           now,
           acquireTimeoutMs: WRITE_ACQUIRE_TIMEOUT_MS,
+          stepTimeoutMs: DELETE_STEP_TIMEOUT_MS,
         }),
       ),
     signOut: async () => {

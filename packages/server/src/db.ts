@@ -17,6 +17,7 @@
  */
 import postgres from 'postgres';
 import type { ActorType, TokenScope } from '@nett/core/types.ts';
+import { withinTime } from './deadline.ts';
 import { NettError } from './errors.ts';
 
 export type Sql = postgres.Sql;
@@ -193,23 +194,7 @@ async function beginWithin<T>(
  * the same through withUser's `acquireTimeoutMs`.)
  */
 export async function withinDeadline<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
-  const busy = new PoolBusyError(`no database answer within ${ms} ms`);
-  const expired = new AbortController();
-  const timer = setTimeout(() => {
-    expired.abort(busy);
-  }, ms);
-  // oxlint-disable-next-line promise/avoid-new -- a timer racing the pool: no promise API offers one
-  const deadline = new Promise<never>((_resolve, reject) => {
-    expired.signal.addEventListener('abort', () => {
-      reject(busy);
-    });
-  });
-  try {
-    // race subscribes to the work, so its rejection once withdrawn is handled, not unhandled.
-    return await Promise.race([work(expired.signal), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return withinTime(work, ms, () => new PoolBusyError(`no database answer within ${ms} ms`));
 }
 
 /** One RLS-scoped transaction as the actor. `readOnly` is decided by the caller. */

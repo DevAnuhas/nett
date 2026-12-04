@@ -27,8 +27,13 @@ import type { FullOwner } from './account-kit.ts';
 
 const NOW = new Date('2026-12-04T10:00:00+05:30');
 
-/** The call as the web makes it: the phrase the person typed, and a deadline on every database step. */
-const ASKED = { confirmation: DELETE_ACCOUNT_PHRASE, now: NOW, acquireTimeoutMs: 10_000 };
+/** The call as the web makes it: the phrase the person typed, and deadlines on every database step and every call to Storage or Auth. */
+const ASKED = {
+  confirmation: DELETE_ACCOUNT_PHRASE,
+  now: NOW,
+  acquireTimeoutMs: 10_000,
+  stepTimeoutMs: 2000,
+};
 
 /** GoTrue's actor for an Admin API call made with the secret key. */
 const SERVICE_ACTOR = '00000000-0000-0000-0000-000000000000';

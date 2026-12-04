@@ -24,11 +24,19 @@ import { deleteAsGoTrue } from './auth-audit-kit.ts';
 export const NOW = new Date('2026-12-04T10:00:00+05:30');
 
 /**
- * The deletion as the web asks for it: the typed phrase, the clock, and a deadline on every
- * database step (the web passes its write pool's; generous here, so only a held pool meets it).
+ * The deletion as the web asks for it: the typed phrase, the clock, a deadline on every database
+ * step (the web passes its write pool's; generous here, so only a held pool meets it), and one on
+ * every call to Storage or Auth (the fakes answer in milliseconds, so only one that never answers
+ * meets it).
  */
 export function asked(overrides: Partial<DeleteAccountRequest> = {}): DeleteAccountRequest {
-  return { confirmation: DELETE_ACCOUNT_PHRASE, now: NOW, acquireTimeoutMs: 10_000, ...overrides };
+  return {
+    confirmation: DELETE_ACCOUNT_PHRASE,
+    now: NOW,
+    acquireTimeoutMs: 10_000,
+    stepTimeoutMs: 2000,
+    ...overrides,
+  };
 }
 
 export function web(user: TestUser): Actor {
