@@ -32,6 +32,10 @@ const VENDOR_WORDS: ReadonlySet<string> = new Set([
   'aider',
   'windsurf',
   'codeium',
+  'opencode',
+  'qwen',
+  'mistral',
+  'grok',
 ]);
 
 /** GPT models written as one word: gpt4, gpt4o, gpt5. */
@@ -48,10 +52,15 @@ const VENDOR_DOMAINS: readonly string[] = [
   'aider.chat',
   'codeium.com',
   'windsurf.com',
+  'opencode.ai',
+  'ampcode.com',
 ];
 
-/** Agents that share a first name with people: an agent unless the name also has a surname. */
-const AGENT_FIRST_NAMES: ReadonlySet<string> = new Set(['claude', 'devin', 'jules']);
+/**
+ * Agents whose names are also people's first names (Claude, Devin, Jules) or plain words (Amp,
+ * Crush): an agent unless the name also has a surname.
+ */
+const SHARED_AGENT_NAMES: ReadonlySet<string> = new Set(['claude', 'devin', 'jules', 'amp', 'crush']);
 
 /** Words that follow an agent's name without making it a person's: Claude Code, Claude Opus 5.5. */
 const MODEL_WORDS: ReadonlySet<string> = new Set(['code', 'opus', 'sonnet', 'haiku', 'fable', 'instant']);
@@ -116,7 +125,7 @@ function namesAgentInName(name: string): boolean {
   ) {
     return true;
   }
-  const agent = all.findIndex((word) => AGENT_FIRST_NAMES.has(word.toLowerCase()));
+  const agent = all.findIndex((word) => SHARED_AGENT_NAMES.has(word.toLowerCase()));
   if (agent === -1) return false;
   // A person called Claude has a surname: another capitalised word that is not a model word.
   const hasSurname = all.some(
@@ -124,7 +133,7 @@ function namesAgentInName(name: string): boolean {
       index !== agent &&
       /^\p{Lu}/u.test(word) &&
       !MODEL_WORDS.has(word.toLowerCase()) &&
-      !AGENT_FIRST_NAMES.has(word.toLowerCase()),
+      !SHARED_AGENT_NAMES.has(word.toLowerCase()),
   );
   return !hasSurname;
 }
@@ -150,7 +159,7 @@ export function namesAiAgent(identity: string): boolean {
   if (email !== '' && namesAgentInEmail(email)) return true;
   if (name !== '') return namesAgentInName(name);
   // An address alone: its local part is the name ("claude@…").
-  return AGENT_FIRST_NAMES.has(email.slice(0, email.lastIndexOf('@')).toLowerCase());
+  return SHARED_AGENT_NAMES.has(email.slice(0, email.lastIndexOf('@')).toLowerCase());
 }
 
 function firstPhrase(text: string): string {
