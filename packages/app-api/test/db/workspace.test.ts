@@ -12,7 +12,18 @@ import { access, workspace } from '@nett/server';
 import { resolveDeviceToken } from '@nett/server/system.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { appApi, appAudit, auditOutcomes, errorCode, field, items, tickingClock } from './kit.ts';
+import {
+  appApi,
+  appAudit,
+  auditOutcomes,
+  buildRequest,
+  endSessions,
+  errorCode,
+  field,
+  items,
+  readReply,
+  tickingClock,
+} from './kit.ts';
 import type { Api, Reply } from './kit.ts';
 import { API_START, seedLightUser } from './seed.ts';
 
@@ -87,6 +98,42 @@ function errorSink(): { reported: unknown[]; messages: () => string[]; onError: 
       reported.push(error);
     },
   };
+}
+
+/**
+ * Rows Supabase Auth keeps for the person, in every `auth` table with a `user_id` (sessions, and
+ * passkeys and factors where the stack has them), plus the user itself. A reset is the ledger's:
+ * none of these may move.
+ */
+async function authRows(user: TestUser): Promise<Record<string, number>> {
+  const tables = await testSql()<{ table_name: string }[]>`
+    select table_name from information_schema.columns
+    where table_schema = 'auth' and column_name = 'user_id' order by table_name`;
+  const counts = await Promise.all(
+    tables.map(async ({ table_name: table }) => {
+      const [row] = await testSql()<{ n: number }[]>`
+        select count(*)::int as n from ${testSql()(`auth.${table}`)} where user_id = ${user.userId}`;
+      return [table, row?.n ?? -1] as const;
+    }),
+  );
+  const [users] = await testSql()<
+    { n: number }[]
+  >`select count(*)::int as n from auth.users where id = ${user.userId}`;
+  return { ...Object.fromEntries(counts), users: users?.n ?? -1 };
+}
+
+/** The settings GET /v1/me shows that are not the ledger's. */
+function settingsOf(reply: Reply): Record<string, unknown> {
+  const keys = [
+    'email',
+    'displayName',
+    'baseCurrency',
+    'timeZone',
+    'pushThresholdMajor',
+    'digestHour',
+    'cashCheckWeekday',
+  ];
+  return Object.fromEntries(keys.map((key) => [key, field(reply, key)]));
 }
 
 async function resetAs(app: Api, user: TestUser, body: unknown = START): Promise<Reply> {
@@ -362,6 +409,97 @@ describe('start over', () => {
       expect(reply.status).toBe(200);
       await expect(wipedRows(other)).resolves.toStrictEqual(before.wiped);
       await expect(keptRows(other)).resolves.toStrictEqual(before.kept);
+    });
+
+    it('checks in this order: the phrase, the reset limit, the first day, the demo; each refusal wipes nothing', async () => {
+      const me = await owner('app-ws-order');
+      const theDemo = await demo('app-ws-order-demo');
+      const before = await wipedRows(me);
+      const files = recordingRemover();
+      const app = await api({ removeOwnerFiles: files.remove });
+      const late = '2026-12-02';
+      const phraseFirst = await resetAs(app, theDemo, { trackFrom: late, confirmation: 'start' });
+      const dayBeforeDemo = await resetAs(app, theDemo, { trackFrom: late, confirmation: 'start over' });
+      const demoLast = await resetAs(app, theDemo, START);
+      await Promise.all([10, 20, 30].map(async (minutes) => pastReset(me, minutes)));
+      const limitBeforeDay = await resetAs(app, me, { trackFrom: late, confirmation: 'start over' });
+      expect(
+        [phraseFirst, dayBeforeDemo, demoLast, limitBeforeDay].map((r) => [r.status, errorCode(r)]),
+      ).toStrictEqual([
+        [400, 'invalid_input'],
+        [400, 'invalid_input'],
+        [403, 'permission_denied'],
+        [429, 'rate_limited'],
+      ]);
+      expect([
+        field(phraseFirst, 'error', 'message'),
+        field(dayBeforeDemo, 'error', 'message'),
+      ]).toStrictEqual([
+        'Type start over to confirm.',
+        'nett can start counting today or earlier, not later',
+      ]);
+      expect(files.calls).toStrictEqual([]);
+      await expect(wipedRows(me)).resolves.toStrictEqual(before);
+    });
+
+    it('keeps the person signed in and all that is not the ledger: Auth’s rows, agent tokens, devices, settings', async () => {
+      const me = await owner('app-ws-kept');
+      await asUser(me, async (ctx) => access.createAgentToken(ctx, { name: 'Sample agent', scope: 'read' }));
+      const app = await api({ removeOwnerFiles: recordingRemover().remove });
+      const meBefore = await app.call(me, 'GET', '/v1/me');
+      const before = { auth: await authRows(me), kept: await keptRows(me), settings: settingsOf(meBefore) };
+      const reset = await resetAs(app, me);
+      // The same token, after the reset: the session (and with it the person) is still signed in.
+      const meAfter = await app.call(me, 'GET', '/v1/me');
+      const after = { auth: await authRows(me), kept: await keptRows(me), settings: settingsOf(meAfter) };
+      expect([reset.status, meAfter.status]).toStrictEqual([200, 200]);
+      expect(before.kept).toMatchObject({ agent_tokens: 1, devices: 1 });
+      expect(before.auth).toMatchObject({ users: 1, sessions: 1 });
+      expect({
+        auth: after.auth,
+        agentTokens: after.kept.agent_tokens,
+        devices: after.kept.devices,
+        settings: after.settings,
+      }).toStrictEqual({
+        auth: before.auth,
+        agentTokens: before.kept.agent_tokens,
+        devices: before.kept.devices,
+        settings: before.settings,
+      });
+    });
+
+    it('is safe to retry: the same reset again ends in the same state, and is logged again', async () => {
+      const me = await owner('app-ws-retry');
+      const files = recordingRemover();
+      const app = await api({ removeOwnerFiles: files.remove });
+      const first = await resetAs(app, me);
+      const afterFirst = await wipedRows(me);
+      const second = await resetAs(app, me);
+      expect([first.status, second.status, field(second, 'trackFrom')]).toStrictEqual([
+        200,
+        200,
+        '2026-11-01',
+      ]);
+      await expect(wipedRows(me)).resolves.toStrictEqual(afterFirst);
+      expect(files.calls.map((call) => call.userId)).toStrictEqual([me.userId, me.userId]);
+      const audit = await appAudit(me);
+      const resets = audit.filter((row) => row.action === 'workspace.reset');
+      expect(resets).toHaveLength(2);
+    });
+
+    it('refuses a reset from a signed-out session with 401 before anything runs: nothing wiped, logged or removed', async () => {
+      const me = await owner('app-ws-ended');
+      const files = recordingRemover();
+      const app = await api({ removeOwnerFiles: files.remove });
+      const { token } = await app.signIn(me);
+      await endSessions(me);
+      const before = await wipedRows(me);
+      const reply = await readReply(
+        await app.handler(buildRequest(token, 'POST', '/v1/workspace/reset', { body: START })),
+      );
+      expect([reply.status, errorCode(reply), files.calls]).toStrictEqual([401, 'unauthorized', []]);
+      await expect(wipedRows(me)).resolves.toStrictEqual(before);
+      await expect(appAudit(me)).resolves.toStrictEqual([]);
     });
   });
 });

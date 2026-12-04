@@ -118,7 +118,9 @@ export async function readReply(res: Response): Promise<Reply> {
  * the handler verifies with (tokens are still signed by the local kit).
  */
 export async function appApi(
-  opts: Pick<AppApiOptions, 'now' | 'features' | 'onError' | 'removeOwnerFiles'> & { auth?: AppAuthConfig } = {},
+  opts: Pick<AppApiOptions, 'now' | 'features' | 'onError' | 'removeOwnerFiles'> & {
+    auth?: AppAuthConfig;
+  } = {},
 ): Promise<Api> {
   const jwt = await jwtKit();
   let last = new Date();

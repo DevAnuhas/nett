@@ -234,7 +234,7 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
       return await handle(deps, opts.auth, req);
     } catch (error) {
       const apiError = toApiError(error);
-      if (apiError.code === 'internal') deps.onError(error);
+      if (apiError.code === 'internal') deps.onError?.(error);
       return errorResponse(apiError);
     }
   };

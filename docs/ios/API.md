@@ -60,7 +60,8 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   the call runs (`nett.app_rate`, one atomic upsert, so a burst cannot slip through). Refused calls
   count too. `Retry-After` is the seconds left in the minute. Reads are still served while writes
   are refused. The first refusal of a minute is audited as `app.rate_limited`.
-- **Demo workspace.** Refused with 403, as on the web: devices, push tokens, agent tokens.
+- **Demo workspace.** Refused with 403, as on the web: devices, push tokens, agent tokens, Start
+  over.
 - **Client header.** `X-Nett-Client: ios/<version> (<build>)` is accepted and not stored.
 
 ## Endpoints
@@ -70,18 +71,26 @@ audit action.
 
 ### Home, profile
 
-| Call           | Request                                                                                                                                                                          | →             | Audit                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
-| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                    | `HomeView`    | —                    |
-| `GET /v1/me`   | —                                                                                                                                                                                | `ProfileView` | —                    |
-| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
+| Call           | Request                                                                                                                                                                                               | →             | Audit                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
+| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                                         | `HomeView`    | —                    |
+| `GET /v1/me`   | —                                                                                                                                                                                                     | `ProfileView` | —                    |
+| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `trackFrom` (below), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
 
 `HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getHoldings` (the same
 `holdings` as `GET /v1/plan`, so Home shows an investment place at its value, not its cost: D-038),
 `getReviewQueue({ limit })`, the profile, and `cycleSpending` =
 `getSpending({ groupBy: 'category', from: cycle.startsOn })` up to today (or the cycle's last day if
 it has ended); `null` when Safe to spend has no cycle (provisional).
-`ProfileView` has no `trackFrom` yet: it appears when the server's profile does (additive).
+
+**Track from.** `ProfileView.trackFrom` is the first day Nett counts (`YYYY-MM-DD`; `null`: no day
+chosen, everything counts). Statement rows and SMS from before it are left out, and no question is
+raised about them. `PATCH /v1/me` `trackFrom` sets it with the web's rules: the shape is the web's
+`updateProfileAction` (`YYYY-MM-DD`), then `access.updateProfile` (`requireTrackFrom`) refuses a day
+that does not exist or is after today in the owner's time zone, 400 in the server's words. `null`
+is 400: it cannot be cleared, as on the web. A new day applies to what arrives from then on; nothing
+already in the ledger moves. Setup's first step sends it together with its flags (the web's
+Continue saves the first of this month when no day is set).
 
 `PATCH /v1/me` `onboarding` takes the setup flags the web's onboarding writes
 (`updateProfileAction`): some of `accountsDone`, `shortcutDone`, `firstImportDone`, `agentDone`,
@@ -97,6 +106,8 @@ curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"digestHour":21,"pushThresholdMajor":5000}'
 curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"onboarding":{"accountsDone":true}}'
+curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"trackFrom":"2026-11-01"}'
 ```
 
 ### Places
@@ -295,6 +306,92 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
   -d '{"token":"<64 hex>","environment":"development"}' -o /dev/null -w '%{http_code}\n'   # 204
 ```
 
+### Start over
+
+The web's Settings → Start over (`apps/web/src/lib/actions/workspace.ts`,
+`lib/settings/start-over.ts`) on the web's own reset. Code: `packages/app-api/src/workspace.ts`.
+
+| Call                       | Request                                       | →                      | Audit                                                                                                |
+| -------------------------- | --------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `GET /v1/workspace`        | —                                             | `WorkspaceView`        | —                                                                                                    |
+| `POST /v1/workspace/reset` | `{ trackFrom, confirmation }` (strict object) | `ResetWorkspaceResult` | `app.reset_workspace` (detail `deleted`: the rows deleted), around the reset's own `workspace.reset` |
+
+```ts
+interface StartOverLine {
+  label: string; // the web's words (workspace.startOverList), e.g. 'Every transaction'
+  rows: number; // rows stored across the tables the line covers: a size, not a count of things
+}
+interface WorkspaceView {
+  deletes: StartOverLine[]; // workspace.startOverList('wiped'), in its order
+  keeps: StartOverLine[]; // workspace.startOverList('kept')
+  trackFrom: string | null; // the first day Nett counts now
+  defaultTrackFrom: string; // the first of this month in the owner's zone (the picker's start)
+  today: string; // today in the owner's zone: the latest day the reset takes
+  phrase: string; // 'start over'
+  isDemo: boolean; // the demo sees the lists and cannot start over
+}
+interface ResetWorkspaceInput {
+  trackFrom: string; // YYYY-MM-DD, today or earlier in the owner's zone
+  confirmation: string; // what was typed; at most 100 characters
+}
+// ResetWorkspaceResult (contracts.ts): { trackFrom, deleted: Record<table, number>, deletedTotal }
+```
+
+- **The reset is the web's.** `workspace.resetWorkspace` in the audited transaction
+  (`nett.reset_my_workspace` through RLS): every owner table is wiped except the kept ones, the
+  system places and categories come back as for a new owner, the setup flags are cleared and
+  `track_from` is set. Kept: the profile, phones (`devices`, `ingest_rate`), agent tokens, connected
+  apps, push subscriptions and the app's APNs tokens, `app_rate`, the activity log. So this
+  iPhone's device token keeps working (Save to Nett keeps sending), and so do its session and push
+  token. `GET /v1/workspace` is a read: `workspace.workspaceCounts` (row counts, no content) and the
+  profile.
+- **Typed phrase.** `confirmation` must match `phrase` by the web's rule
+  (`lib/feedback/typed-confirmation.ts`: trimmed, runs of spaces one space, lower case; the words
+  must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs
+  (and audited, outcome `error`). The app's screen enables its button only once the phrase matches;
+  the server is not relying on that.
+- **First day.** `trackFrom` is required: `YYYY-MM-DD`, today or earlier in the owner's zone (400
+  in the server's words). Where it differs from the web: the web always resets to the first of
+  this month and asks for the day on the first setup step; the app's screen has the picker
+  (default `defaultTrackFrom`) and sends the day picked.
+- **Demo.** 403 `Start over is not available in the demo workspace` (`resetWorkspace`'s own check;
+  `nett.reset_my_workspace` refuses it too). `GET /v1/workspace` answers the demo with `isDemo:
+  true`, as the web shows its lists with "Not available in the demo."
+- **Limit.** At most 3 resets per owner in the last hour, the web's included, counted from the
+  `workspace.reset` rows in the activity log (database time) under a lock on the owner's profile
+  row, so two resets at once cannot both pass. The fourth is 429 `rate_limited`, `Retry-After` =
+  the seconds until the oldest of the three leaves the hour, message `You started over 3 times in
+  the last hour. Try again in 30 minutes.` The per-minute limits apply as to every write.
+- **Order.** The token and a live session (401, D-090) → the per-minute limits → the body and the
+  typed phrase (400) → in the transaction: the reset limit under the profile lock (429) → the first
+  day (400) → the demo (403) → the reset → after the commit, the files. A refusal at any step wipes
+  nothing and touches no Storage (`workspace.test.ts` pins this order).
+- **Retries are safe.** The same reset sent again ends in the same state (the ledger is already a
+  new owner's), is logged again and counts toward the limit; the files are removed again (nothing
+  is left to remove).
+- **Supabase Auth is not the ledger's.** The person's Auth rows (the user, sessions, passkeys and
+  factors where the stack has them) are never touched, so they stay signed in, on this iPhone and
+  everywhere else.
+- **Stored files, after the commit.** Once the transaction has committed, the handler removes
+  every object under `<userId>/` in the private `originals` bucket (statement files, receipt
+  photos) with `removeOwnerObjects` (`packages/server/src/platform/demo-storage.ts`), using the
+  function's `SUPABASE_URL` and Storage key (`SUPABASE_SECRET_KEY`, else
+  `SUPABASE_SERVICE_ROLE_KEY`): what the web's `startOverAction` does after its reset. A failure is
+  logged (`onError`) and the answer stays 200, as on the web: the ledger is reset, and starting over
+  again removes what is left. Without a Storage key the function logs that the files stayed. A
+  refused reset (phrase, day, demo, limit) never touches Storage.
+- **Audit.** `resetWorkspace` writes `workspace.reset` in the transaction (outcome `ok`; detail
+  `trackFrom`, `deletedTotal` and the rows per table), as it does for the web; the route writes
+  `app.reset_workspace` around it (detail `{ deleted }`), and its refusals as `error` / `denied`,
+  as the web's mutate writes `web.start_over`. The activity log reads them "You started over" and
+  "Ledger wiped: Nett starts counting again".
+
+```sh
+curl -s "$NETT_APP_API/v1/workspace" -H "authorization: Bearer $TOKEN"
+curl -s -X POST "$NETT_APP_API/v1/workspace/reset" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"trackFrom":"2026-12-01","confirmation":"start over"}'
+```
+
 ## Where this differs from MCP
 
 - `POST /v1/transactions` records `source: 'manual'` (MCP: `agent`); imports and receipts record
@@ -337,3 +434,11 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
   `ruleFromAnswer` saves a rule, with the ranking choice in `refile-rule.ts`) and the preview
   repeats the core's matching for waiting payments (`applyRuleToWaiting`), kept equal by DB tests;
   both belong in `@nett/server` `entries` once the web gets the same action.
+- **B-010 The reset limit is read from the activity log.** `resetWorkspace` already writes a
+  `workspace.reset` row per reset and a reset keeps the log, so counting those rows (locked on the
+  profile row) needs no new table and no migration, and counts the web's resets too. A DB test
+  shows two resets at once get one 200 and one 429, and fail without the lock.
+- **B-011 Work after the commit is a route's `afterCommit`**, run by the handler with injected
+  services (`removeOwnerFiles`: the Edge function passes `removeOwnerObjects`, tests a recorder).
+  Storage cannot join the database transaction, so it runs only once the reset has committed, and
+  its failure cannot undo or hide a reset that happened.
