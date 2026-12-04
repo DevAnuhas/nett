@@ -36,6 +36,11 @@ function bill(plan: PlanView, id: string) {
   return plan.sharedBills.find((b) => b.id === id);
 }
 
+async function goalNamed(user: TestUser, name: string) {
+  const goals = await asUser(user, async (ctx) => getGoals(ctx), { now: NOW });
+  return goals.find((g) => g.name === name);
+}
+
 describe('plan editing from the web', () => {
   const users: TestUser[] = [];
   let previousHooks: PlanningHooks;
@@ -201,6 +206,83 @@ describe('plan editing from the web', () => {
       quantityMilli: 2000,
       depositBps: 2000,
       targetDate: '2029-06-30',
+    });
+  });
+
+  describe('a fixed goal has no units, in every direction', () => {
+    it('keeps a per-unit goal’s units when an edit leaves them out (an agent renaming it)', async () => {
+      const user = await owner('goal-keep-units');
+      await asUser(user, async (ctx) =>
+        setPlan(ctx, {
+          section: 'goal',
+          goal: {
+            name: 'Land',
+            targetMode: 'per_unit',
+            unitLabel: 'perch',
+            unitPriceMinor: 150_000_000,
+            quantityMilli: 2500,
+          },
+        }),
+      );
+      const id = await asUser(user, async (ctx) => idByName(ctx, 'goals', 'Land'));
+      await asUser(user, async (ctx) =>
+        setPlan(ctx, { section: 'goal', goal: { id, name: 'Land plot', targetMode: 'per_unit' } }),
+      );
+      await expect(goalNamed(user, 'Land plot')).resolves.toMatchObject({
+        fullPrice: { minor: 375_000_000 },
+        unitLabel: 'perch',
+        unitPrice: { minor: 150_000_000 },
+        quantityMilli: 2500,
+      });
+    });
+
+    it('stores no units sent with a fixed goal', async () => {
+      const user = await owner('goal-fixed-stray-units');
+      await asUser(user, async (ctx) =>
+        setPlan(ctx, {
+          section: 'goal',
+          goal: {
+            name: 'Car',
+            targetMode: 'fixed',
+            targetMinor: 300_000_000,
+            unitLabel: 'perch',
+            unitPriceMinor: 150_000_000,
+            quantityMilli: 2500,
+          },
+        }),
+      );
+      await expect(goalNamed(user, 'Car')).resolves.toMatchObject({
+        fullPrice: { minor: 300_000_000 },
+        unitLabel: null,
+        unitPrice: null,
+        quantityMilli: null,
+      });
+    });
+
+    it('reads a fixed goal stored with units before the fix without them, so Edit opens it as fixed', async () => {
+      const user = await owner('goal-legacy-units');
+      await asUser(user, async (ctx) =>
+        setPlan(ctx, {
+          section: 'goal',
+          goal: { name: 'Car', targetMode: 'fixed', targetMinor: 300_000_000 },
+        }),
+      );
+      // A row as the code before this branch left it: a per-unit goal switched to fixed, or a fixed
+      // goal an agent sent with units. Nothing clears these rows, and the web and the app take a goal
+      // with a unit price and a quantity for a per-unit one: Edit opens it as 2.5 perch, and an
+      // untouched Save makes its target Rs 3,750,000.00 instead of Rs 3,000,000.00.
+      await asUser(
+        user,
+        async (ctx) => ctx.tx`
+          update nett.goals set unit_label = 'perch', unit_price_minor = 150000000, quantity_milli = 2500
+          where name = 'Car'`,
+      );
+      await expect(goalNamed(user, 'Car')).resolves.toMatchObject({
+        fullPrice: { minor: 300_000_000 },
+        unitLabel: null,
+        unitPrice: null,
+        quantityMilli: null,
+      });
     });
   });
 
