@@ -1,8 +1,10 @@
 import Foundation
 
 /// Every way sign-in can fail, in words a person understands. The wording follows the web
-/// (apps/web/src/lib/auth/messages.ts, email codes off: the email carries only a link). Server
-/// text is never shown: GoTrue's `msg` is read only to tell its two email limits apart.
+/// (apps/web/src/lib/auth/messages.ts) where the web says it. There is one wording, true before and
+/// after the Resend cutover: the email always carries a link, and a 6-digit code only once the
+/// branded templates are live. Server text is never shown: GoTrue's `msg` is read only to tell its
+/// two email limits apart.
 public enum AuthError: Error, Equatable, Sendable {
   case invalidEmail
   /// The same address asked again within GoTrue's 60 s: the seconds it said to wait.
@@ -14,12 +16,24 @@ public enum AuthError: Error, Equatable, Sendable {
   case emailNotAllowed
   case emailNotSent
   /// The link (code or token hash) was wrong, expired or already used: GoTrue does not say which.
+  /// Also a link that comes back after this iPhone's 15 minutes ran out (refused before a request).
   case linkExpired
-  /// An email link this iPhone did not ask for: nothing pending, the other mode's link shape, or a
-  /// link that signed in another address than the one it was sent to.
+  /// An email link this iPhone did not ask for: nothing pending, a code link without its verifier,
+  /// or a link that signed in another address than the one it was sent to.
   case linkFromAnotherDevice
   /// An email link arrived while someone is signed in: a link never switches accounts.
   case alreadySignedIn
+  /// A code that is not six digits: refused before any request.
+  case incompleteCode
+  /// GoTrue refused the code (403 `otp_expired`): wrong, expired or used, it does not say which.
+  /// The sign-in screen words it from when it sent the code.
+  case codeRejected
+  /// A link on the sign-in path for another kind of email (`recovery`, `invite`, `email_change`):
+  /// never verified, so it gives no session.
+  case linkNotForSignIn
+  /// The sign-in link of an email asked for on the web (no `via=app`): never verified here, so it
+  /// gives no session.
+  case linkForWeb
   /// The person closed the passkey sheet (or a background AutoFill request ended): stay quiet.
   case passkeyCancelled
   case noPasskey
@@ -61,6 +75,10 @@ public enum AuthError: Error, Equatable, Sendable {
     case .linkExpired: "That sign-in link has expired or was already used. Ask for a new link."
     case .linkFromAnotherDevice: "Open the link on the iPhone that asked for it."
     case .alreadySignedIn: "You're already signed in. To use another account, sign out first."
+    case .incompleteCode: "Enter the 6-digit code from the email."
+    case .codeRejected: Self.codeDidNotWork
+    case .linkNotForSignIn: "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new link."
+    case .linkForWeb: "That sign-in link is for the web, so Nett can't use it here. To sign in here, ask for a new link."
     case .passkeyCancelled, .cancelled: nil
     case .noPasskey: "No passkey worked for Nett. Sign in with an email link, then add a passkey."
     case .passkeyChallengeExpired: "That took too long. Try the passkey again."
@@ -76,6 +94,24 @@ public enum AuthError: Error, Equatable, Sendable {
     case .offline: "No connection. Check you're online and try again."
     case .server, .invalidResponse: "Sign-in did not work. Try again."
     }
+  }
+
+  /// A refused code, worded from what this iPhone knows: when it sent the email (nil when it does
+  /// not know). A new email ("Send the link again") brings a new code once codes are sent.
+  public static func codeRejectedMessage(sentAt: Date?, now: Date) -> String {
+    guard let sentAt else { return codeDidNotWork }
+    return EmailCode.hasExpired(sentAt: sentAt, now: now)
+      ? "That code has expired. Send the link again for a new code."
+      : "That code is not right. Check the latest email from Nett and try again."
+  }
+
+  /// A refused code when nothing says when it was sent.
+  static let codeDidNotWork =
+    "That code did not work. It may be mistyped or more than 15 minutes old: check it, or send the link again for a new code."
+
+  /// Too many code tries from here, counted down (the web's verify limit).
+  public static func codeTriesMessage(seconds: Int) -> String {
+    seconds <= 0 ? "You can try the code again now." : "Too many tries. Try again in \(inSeconds(seconds))."
   }
 
   /// The resend countdown, one second at a time (the web counts the real seconds down).
@@ -98,8 +134,12 @@ public enum AuthError: Error, Equatable, Sendable {
 
 /// Which call failed: the same GoTrue refusal means different things in different places.
 public enum AuthOperation: Sendable, Equatable {
-  case sendEmailLink
+  /// `POST /otp`: the sign-in email.
+  case sendEmail
+  /// Finishing a link: the PKCE exchange or the token hash.
   case completeEmailLink
+  /// `POST /verify` with the typed code.
+  case verifyCode
   case refresh
   case passkeySignIn
   case passkeyRegistration
@@ -155,7 +195,7 @@ extension AuthError {
       return
     }
     switch operation {
-    case .sendEmailLink:
+    case .sendEmail:
       self = Self.sendFailure(failure)
     case .completeEmailLink:
       if status == 429 || code == "over_request_rate_limit" {
@@ -164,6 +204,15 @@ extension AuthError {
         // otp_expired (403), flow_state_not_found (404), flow_state_expired, bad_code_verifier:
         // wrong, expired and used links look the same, as they do to the web.
         self = .linkExpired
+      } else {
+        self = .server(status: status, code: code)
+      }
+    case .verifyCode:
+      if status == 429 || code == "over_request_rate_limit" {
+        self = .tooManyRequests(retryAfter: failure.retryAfter ?? Self.requestsRetrySeconds)
+      } else if status == 403 || code == "otp_expired" {
+        // Wrong, expired and used codes look the same (the web's verifyFailureOf).
+        self = .codeRejected
       } else {
         self = .server(status: status, code: code)
       }

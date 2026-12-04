@@ -11,7 +11,10 @@ struct NettConfigTests {
       "NettAppAPIURL": "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app",
       "NettIngestURL": "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest",
       "NettWebURL": "https://nett-ledger.vercel.app",
-      "NettEmailLinkMode": "pkce",
+      "NettSignInLinkHosts": "nettledger.com nett-ledger.vercel.app",
+      "NettSignInLinkPath": "/auth/confirm",
+      "NettSignInLinkType": "email",
+      "NettSignInLinkVia": "app",
       "NettAppGroup": "group.com.arnoandco.nett",
       "NettKeychainGroup": "FMS4W53T57.com.arnoandco.nett.shared",
       "NettURLScheme": "nett",
@@ -27,14 +30,62 @@ struct NettConfigTests {
     let config = try NettConfig(info: Self.info())
     #expect(config.isComplete)
     #expect(config.appAPIURL.absoluteString.hasSuffix("/functions/v1/app"))
-    #expect(config.emailLinkMode == .pkce)
+    #expect(config.signInLink.hosts == ["nettledger.com", "nett-ledger.vercel.app"])
+    #expect(config.signInLink.path == "/auth/confirm")
+    #expect(config.signInLink.type == .email)
+    #expect(config.signInLink.via == "app")
     #expect(config.keychainGroup == "FMS4W53T57.com.arnoandco.nett.shared")
     #expect(config.client == "ios/1.0 (7)")
   }
 
-  @Test("token_hash mode is read")
-  func tokenHash() throws {
-    #expect(try NettConfig(info: Self.info(["NettEmailLinkMode": "token_hash"])).emailLinkMode == .tokenHash)
+  @Test("the sign-in link's hosts: any whitespace between them, any case, one is enough")
+  func linkHosts() throws {
+    let spaced = try NettConfig(info: Self.info(["NettSignInLinkHosts": "  NettLedger.com\tnett-ledger.vercel.app  "]))
+    #expect(spaced.signInLink.hosts == ["nettledger.com", "nett-ledger.vercel.app"])
+    let one = try NettConfig(info: Self.info(["NettSignInLinkHosts": "staging.example.test"]))
+    #expect(one.signInLink.hosts == ["staging.example.test"])
+  }
+
+  @Test(
+    "a sign-in link host that is not a plain host name is refused",
+    arguments: ["https://nettledger.com", "nettledger.com/auth", "nettledger.com:443", "nettledger.com, nett-ledger.vercel.app", "localhost"])
+  func badLinkHosts(_ hosts: String) {
+    #expect(throws: NettConfigError.invalid("NettSignInLinkHosts")) {
+      try NettConfig(info: Self.info(["NettSignInLinkHosts": hosts]))
+    }
+  }
+
+  @Test("a sign-in link path must be a plain absolute path", arguments: ["auth/confirm", "/auth/confirm?x=1", "/", "/auth/../x"])
+  func badLinkPath(_ path: String) {
+    #expect(throws: NettConfigError.invalid("NettSignInLinkPath")) {
+      try NettConfig(info: Self.info(["NettSignInLinkPath": path]))
+    }
+  }
+
+  @Test(
+    "only a sign-in type can be the link's type: never recovery, invite or email change",
+    arguments: ["recovery", "invite", "email_change", "EMAIL", "otp"])
+  func badLinkType(_ type: String) {
+    #expect(throws: NettConfigError.invalid("NettSignInLinkType")) {
+      try NettConfig(info: Self.info(["NettSignInLinkType": type]))
+    }
+  }
+
+  @Test("the link's via must be a plain lower-case word", arguments: ["APP", "a pp", "app&x=1", "ápp"])
+  func badLinkVia(_ via: String) {
+    #expect(throws: NettConfigError.invalid("NettSignInLinkVia")) {
+      try NettConfig(info: Self.info(["NettSignInLinkVia": via]))
+    }
+  }
+
+  @Test(
+    "there is no sign-in mode: a mode key from an earlier build is not read and changes nothing",
+    arguments: [
+      ["NettEmailSignInMode": "code"], ["NettEmailSignInMode": "pkce"], ["NettEmailSignInMode": "nonsense"],
+      ["NettEmailLinkMode": "token_hash"], ["NettEmailLinkMode": "pkce"],
+    ])
+  func noMode(_ stale: [String: String]) throws {
+    #expect(try NettConfig(info: Self.info(stale)) == NettConfig(info: Self.info()))
   }
 
   @Test("a missing publishable key is allowed but marks the config incomplete", arguments: ["", "  ", "$(NETT_SUPABASE_PUBLISHABLE_KEY)"])
@@ -49,7 +100,10 @@ struct NettConfigTests {
     #expect(try NettConfig(info: Self.info(["NettKeychainGroup": group])).keychainGroup == nil)
   }
 
-  @Test("required keys must be present and resolved", arguments: ["NettSupabaseURL", "NettAppAPIURL", "NettIngestURL", "NettWebURL", "NettEmailLinkMode", "NettAppGroup", "NettURLScheme"])
+  @Test("required keys must be present and resolved", arguments: [
+      "NettSupabaseURL", "NettAppAPIURL", "NettIngestURL", "NettWebURL", "NettSignInLinkHosts",
+      "NettSignInLinkPath", "NettSignInLinkType", "NettSignInLinkVia", "NettAppGroup", "NettURLScheme",
+    ])
   func required(_ key: String) {
     var info = Self.info()
     info.removeValue(forKey: key)
@@ -61,13 +115,6 @@ struct NettConfigTests {
   func badURL(_ value: String) {
     #expect(throws: NettConfigError.invalid("NettAppAPIURL")) {
       try NettConfig(info: Self.info(["NettAppAPIURL": value]))
-    }
-  }
-
-  @Test("an unknown email link mode is refused")
-  func badMode() {
-    #expect(throws: NettConfigError.invalid("NettEmailLinkMode")) {
-      try NettConfig(info: Self.info(["NettEmailLinkMode": "magic"]))
     }
   }
 

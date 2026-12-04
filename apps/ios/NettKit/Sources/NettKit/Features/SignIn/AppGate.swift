@@ -73,6 +73,7 @@ public final class AppGateModel {
     self.canMakePasskeys = canMakePasskeys
     self.isLocked = isLocked
     self.lock = lock
+    signIn.onEmailSignIn = { [weak self] in self?.emailSignedIn() }
   }
 
   public var isDemo: Bool { profile?.isDemo ?? false }
@@ -145,12 +146,14 @@ public final class AppGateModel {
     guard !isLocked(), phase != .starting, let url = keptSignInLink else { return }
     keptSignInLink = nil
     guard phase == .signedOut else { return }
-    let before = signIn.emailSignIns
     _ = await signIn.handle(url: url)
-    if signIn.emailSignIns > before {
-      passkeyOfferPending = true
-      evaluatePasskeyOffer()
-    }
+  }
+
+  /// An email sign-in (a code, or a link) succeeded: a passkey is offered once the profile is
+  /// known (§3.1). The session may already be applied or still on its way; either order works.
+  private func emailSignedIn() {
+    passkeyOfferPending = true
+    evaluatePasskeyOffer()
   }
 
   // MARK: Profile

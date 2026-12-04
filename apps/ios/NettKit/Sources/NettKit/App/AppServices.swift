@@ -50,7 +50,8 @@ public final class AppServices {
   public static func live(config: NettConfig) -> AppServices {
     let transport = URLSessionTransport()
     let goTrue = GoTrueClient(
-      config: GoTrueConfig(supabaseURL: config.supabaseURL, publishableKey: config.publishableKey),
+      config: GoTrueConfig(
+        supabaseURL: config.supabaseURL, publishableKey: config.publishableKey, signInLink: config.signInLink),
       transport: transport
     )
     let sessions = SessionManager(
@@ -64,7 +65,7 @@ public final class AppServices {
       api: api,
       sessions: sessions,
       goTrue: goTrue,
-      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: config.emailLinkMode),
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending),
       pendingSignIn: pending,
       // Saving a text runs inside an App Intent with a hard deadline: short timeouts.
       ingest: IngestGate(
@@ -81,7 +82,7 @@ public final class AppServices {
     let config = NettConfig.preview
     let offline = RecordingTransport(handler: { _ in .failure(.offline) })
     let goTrue = GoTrueClient(
-      config: GoTrueConfig(supabaseURL: config.supabaseURL, publishableKey: "preview"),
+      config: GoTrueConfig(supabaseURL: config.supabaseURL, publishableKey: "preview", signInLink: config.signInLink),
       transport: offline
     )
     let sessions = SessionManager(
@@ -93,7 +94,7 @@ public final class AppServices {
       api: api,
       sessions: sessions,
       goTrue: goTrue,
-      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, mode: .pkce),
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending),
       pendingSignIn: pending,
       ingest: IngestGate(client: IngestClient(url: config.ingestURL, transport: offline)),
       deviceStore: deviceStore,

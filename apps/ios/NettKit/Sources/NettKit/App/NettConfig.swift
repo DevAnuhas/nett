@@ -9,7 +9,10 @@ public struct NettConfig: Sendable, Equatable {
   public var appAPIURL: URL
   public var ingestURL: URL
   public var webURL: URL
-  public var emailLinkMode: EmailLinkMode
+  /// The email's sign-in link the app opens (hosts, path, type, via), from
+  /// `Config/Identity.xcconfig`. There is no sign-in mode: the app sends one kind of email and
+  /// handles both of its link shapes in every build (docs/ios/ARCHITECTURE.md §3.2).
+  public var signInLink: SignInLink
   public var appGroup: String
   /// Nil when the team prefix did not resolve (the keychain then uses the app's default group).
   public var keychainGroup: String?
@@ -22,7 +25,7 @@ public struct NettConfig: Sendable, Equatable {
 
   public init(
     supabaseURL: URL, publishableKey: String, appAPIURL: URL, ingestURL: URL, webURL: URL,
-    emailLinkMode: EmailLinkMode, appGroup: String, keychainGroup: String?, urlScheme: String,
+    signInLink: SignInLink, appGroup: String, keychainGroup: String?, urlScheme: String,
     client: String
   ) {
     self.supabaseURL = supabaseURL
@@ -30,7 +33,7 @@ public struct NettConfig: Sendable, Equatable {
     self.appAPIURL = appAPIURL
     self.ingestURL = ingestURL
     self.webURL = webURL
-    self.emailLinkMode = emailLinkMode
+    self.signInLink = signInLink
     self.appGroup = appGroup
     self.keychainGroup = keychainGroup
     self.urlScheme = urlScheme
@@ -55,8 +58,20 @@ public struct NettConfig: Sendable, Equatable {
     }
     let key = (info["NettSupabasePublishableKey"] as? String)?
       .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let modeValue = try string("NettEmailLinkMode")
-    guard let mode = EmailLinkMode(rawValue: modeValue) else { throw .invalid("NettEmailLinkMode") }
+    // Hosts are space-separated (one xcconfig value); recovery, invite and email-change types are
+    // never a sign-in type, so they cannot be configured as one.
+    let hosts = try string("NettSignInLinkHosts").split(whereSeparator: \.isWhitespace).map { $0.lowercased() }
+    guard !hosts.isEmpty, hosts.allSatisfy(HostName.isValid) else { throw .invalid("NettSignInLinkHosts") }
+    let path = try string("NettSignInLinkPath")
+    guard SignInLink.isPath(path) else { throw .invalid("NettSignInLinkPath") }
+    guard let type = EmailLinkType(rawValue: try string("NettSignInLinkType")) else {
+      throw .invalid("NettSignInLinkType")
+    }
+    // `app`: the template's mark on a link asked for in the app (§3.2).
+    let via = try string("NettSignInLinkVia")
+    guard let link = SignInLink(hosts: hosts, path: path, type: type, via: via) else {
+      throw .invalid("NettSignInLinkVia")
+    }
     let group = (info["NettKeychainGroup"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
     let version = (info["CFBundleShortVersionString"] as? String) ?? "0"
     let build = (info["CFBundleVersion"] as? String) ?? "0"
@@ -66,7 +81,7 @@ public struct NettConfig: Sendable, Equatable {
       appAPIURL: try url("NettAppAPIURL"),
       ingestURL: try url("NettIngestURL"),
       webURL: try url("NettWebURL"),
-      emailLinkMode: mode,
+      signInLink: link,
       appGroup: try string("NettAppGroup"),
       // "FMS4W53T57.com…" when signed; ".com…" or "$(…)" when the team prefix is missing.
       keychainGroup: group.isEmpty || group.hasPrefix(".") || group.contains("$(") ? nil : group,
@@ -81,13 +96,15 @@ public struct NettConfig: Sendable, Equatable {
   }
 
   /// Values for previews and tests (the production URLs, no key: nothing can reach the network).
+  /// The live app reads every one of them from Info.plist.
   public static let preview = NettConfig(
     supabaseURL: URL(string: "https://qvyiwmqswyertmqhqugc.supabase.co")!,
     publishableKey: "",
     appAPIURL: URL(string: "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app")!,
     ingestURL: URL(string: "https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest")!,
     webURL: URL(string: "https://nett-ledger.vercel.app")!,
-    emailLinkMode: .pkce,
+    signInLink: SignInLink(
+      hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app")!,
     appGroup: AppGroup.identifier,
     keychainGroup: nil,
     urlScheme: "nett",
