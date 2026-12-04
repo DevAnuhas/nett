@@ -10,7 +10,7 @@ public struct GoTrueConfig: Sendable, Equatable {
   /// The email's sign-in link, opened as a universal link (once the branded templates send it).
   public var signInLink: SignInLink
   /// The relying parties a passkey may be for (lower-cased hosts): the app's `webcredentials`
-  /// domains. Options naming any other are refused before the passkey sheet (review-30 L3).
+  /// domains. Options naming any other are refused before the passkey sheet.
   public var passkeyRelyingParties: Set<String>
 
   public init(

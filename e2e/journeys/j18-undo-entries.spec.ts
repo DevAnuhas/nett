@@ -42,7 +42,10 @@ test('J18 Undo voids a spend and a cash count; a count built on is refused', asy
 
   // The later count undoes; the earlier one is refused, because the later count was built on it.
   await toastSaying(page, 'Counted Rs 300.00').getByRole('button', { name: 'Undo' }).click();
-  await expectToast(page, 'Undone');
+  // Kept, not cleared: the earlier count's toast (10 s) stays up only while the pointer is over the
+  // stack, and clearing "Undone" first could take the pointer off it long enough for that toast to
+  // close (the 5 Dec gate's mobile run). The next tap is inside the same stack, so nothing is covered.
+  await expectToast(page, 'Undone', { keep: true });
   await toastSaying(page, 'Counted Rs 500.00').getByRole('button', { name: 'Undo' }).click();
   // One toast: the refusal, and why underneath it.
   await expectToast(page, "Couldn't undo that", { keep: true });
