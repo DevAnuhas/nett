@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { AuthApiError, AuthInvalidJwtError, AuthRetryableFetchError } from '@supabase/supabase-js';
-import { sessionCheck, sessionEndedStep, signedInUser } from './session.ts';
+import { checkSessionAtRequest, sessionCheck, sessionEndedStep, signedInUser } from './session.ts';
 import type { SessionCheck } from './session.ts';
 
 const CLAIMS = { sub: 'user-1', email: 'someone@example.com', session_id: 'session-1' };
@@ -108,5 +108,57 @@ describe('sessionEndedStep (/auth/session-ended)', () => {
       { kind: 'signed-out' },
     ];
     expect(checks.map((check) => sessionEndedStep(check))).toStrictEqual(['home', 'home', 'sign-out']);
+  });
+});
+
+/**
+ * Under Cache Components every <Link> prefetches its route's App Shell: a prerender at request time
+ * in which cookies() resolves. The session check must wait for a real request before it reads the
+ * token or asks the database: in that prerender, auth-js reads Date.now() ("unstable value") and the
+ * session query is a round trip to the pooler for a page nobody opened.
+ */
+/** One macrotask, so every step a check could have started has started. */
+async function settle(): Promise<void> {
+  // oxlint-disable-next-line promise/avoid-new -- a timer is the only way to wait one macrotask
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+/** A request that arrives at once. */
+async function now(): Promise<void> {
+  // Resolves immediately: request time has come.
+}
+
+/** Steps that record what ran, with request time given by `requestTime`. */
+function steps(requestTime: () => Promise<void>) {
+  const ran: string[] = [];
+  return {
+    ran,
+    requestTime,
+    claims: async () => {
+      ran.push('claims');
+      return verified(CLAIMS);
+    },
+    isActive: async (sessionId: string) => {
+      ran.push(`isActive:${sessionId}`);
+      return true;
+    },
+  };
+}
+
+describe('checkSessionAtRequest', () => {
+  it('reads no token and asks no database while there is no request (a prerender or a prefetch)', async () => {
+    // A prerender never gets its request: request time never comes.
+    const s = steps(async () => Promise.race([]));
+    const checking = checkSessionAtRequest(s);
+    await settle();
+    expect([s.ran, checking instanceof Promise]).toStrictEqual([[], true]);
+  });
+
+  it('at request time, verifies the token, then asks whether its session is live', async () => {
+    const s = steps(now);
+    await expect(checkSessionAtRequest(s)).resolves.toStrictEqual({ kind: 'active', user: USER });
+    expect(s.ran).toStrictEqual(['claims', 'isActive:session-1']);
   });
 });
