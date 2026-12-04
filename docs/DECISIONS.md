@@ -675,7 +675,7 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 
 - **Online,** the worker stays out of page loads, and the browser loads them itself.
 - **Offline** (`navigator.onLine` false), the worker answers a page load with the cached `/offline` page.
-- **Unchanged:** hashed build assets and icons are still cache-first, and push still works as before.
+- **Unchanged:** hashed build assets and icons are still cache-first, and push still works as before. (Superseded by D-112: online, the worker answers nothing, build assets included.)
 - **Tests:** `apps/web/src/sw.test.ts` pins the worker's behaviour. Journey S03 checks in a real browser that a page load is not answered by the worker; it fails on the old worker in both WebKit and Chromium. Journey S04 checks the offline side the same way: offline, the worker answers with the offline page at the page's own address; back online, the next load comes from the network.
 
 **Trade-off:** when the device reports a connection but nett cannot be reached (nett is down, or a captive portal), the browser's own error page shows instead of "You are offline". Keeping "You are offline" for that case would put the worker back in every page load, which is the bug.
@@ -756,3 +756,317 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
   - Sign-in, Settings (after Sign out), `/account-deleted` and each legal page end with "Help and support · Privacy · Terms" (`LegalLinks`).
   - Settings › Delete account links to `/privacy#deletion`.
 - **Every word is draft wording** for the owner, and counsel should review the legal text. "Nett" is capitalised in every new sentence.
+
+## D-070 Undo voids an entry just made, and refuses once anything touched it
+
+The owner kept the iPhone app's "Undo that voids" for Add, Count cash and Settle up, and asked for it on the web too (morning walkthrough, 4 Dec). The app voids through `POST /v1/transactions/:id/void`. The web had no Undo for these, and no void at all.
+
+**What Undo does.** `entries.undoEntry` voids the entry through the existing void path (`voidEntry`: state `void` with a reason, its open questions superseded, `afterPosted`). The entry stays in history as void, and nothing is deleted. The reasons are the app's, one per flow (`UNDO_REASONS`):
+
+- Add: "added by mistake";
+- Count cash: "Cash count undone". Only the gap the count posted is voided; the count itself stays in `cash_counts`;
+- Settle up: "Settlement undone".
+
+The web audits it once, as `web.void_transaction` with `{ undo: <flow> }`.
+
+**It refuses safely, which a bare void does not.** The write's Server Action reads the entry's version (`entries.entryVersion`) in the same transaction as the write, after the receipt photo when there is one, and the client keeps it with the Undo. Undo locks the transaction row, then the count lock of any cash place the entry moves money on, recomputes the version and refuses (`conflict`, `detail.refusal`, words for people in the message) when:
+
+- `already_void`: it was voided some other way meanwhile;
+- `statement`: a statement confirms it;
+- `bank_message`: an SMS or statement row was matched to it. Voiding would drop the bank's own record of the payment, because that SMS can never be ingested again (its fingerprint is taken);
+- `linked`: another payment is linked to it;
+- `counted_since`: its cash place was counted again, so the later count's gap assumed this entry;
+- `changed`: anything else moved (an edit, an answered question, a re-file, another photo).
+
+The version is two SHA-256 hashes: the entry (row, lines, evidence, links, questions) and its cash places' number of counts. It is not a time window, which would still void an entry that changed inside it, and it needs no migration. A second Undo of the entry it already voided changes nothing and says it is undone, so a retry after a lost answer is safe.
+
+**The flow is the server's, not the client's choice** (review-22). A version is issued for the flow that made the entry (the flow is hashed in), so a ticket used under another flow is refused (`invalid_input`, "this Undo was issued for settle, not add") instead of stamping a settlement "added by mistake". The flow must also fit the entry: Count cash undoes only a count's gap, and Settle up only a settlement. Add makes settlements too, when a person owes all of it, which is why the kind alone cannot tell the two apart.
+
+**Locks: nothing slips between the check and the void.** Undo locks the transaction row (`for update`), then the cash-count lock of each cash place the entry moves money on, and only then compares. Every writer that could change the entry goes through one of those locks first (review-22, review-24).
+
+The order every path takes, by lock (review-26 checked each against the code):
+
+| Path             | Locks, in this order                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Undo             | the transaction (`for update`); the cash-count lock of its cash places, sorted; then it writes the transaction and its questions                                                                                                                                                                                                                                                                                                  |
+| Edit             | a classify edit: the lines it replaces (deleted and re-inserted, `reclassify`), then the transaction row (its UPDATE), then its questions. Any other edit: the transaction row, then its questions                                                                                                                                                                                                                                |
+| Answer           | the question's transaction (`for no key update`); the question (`for update`). Then, by kind: a route answer re-runs ingest for each SMS waiting on that card, one by one, each locking its own candidates as SMS ingest does; a cash-count answer takes the wallet's cash-count lock; a rule it saves files other waiting payments read without a lock (`rules.ts`), each by its lines, then its transaction, then its questions |
+| Group answer     | the members' transactions, in id order; the members' questions, in id order; then as an answer                                                                                                                                                                                                                                                                                                                                    |
+| SMS ingest       | the (sender, text) lock; the join candidates' transactions (`for no key update`, in id order); then its writes                                                                                                                                                                                                                                                                                                                    |
+| Statement import | the place's import lock; the match candidates' transactions (`for no key update`, in id order); then its writes                                                                                                                                                                                                                                                                                                                   |
+| Cash count       | the wallet's cash-count lock; inserts; then (Count cash) the open "How much cash?" question it answers                                                                                                                                                                                                                                                                                                                            |
+| Any of them      | the owner's pay-cycle lock, last if at all (`detectPaydays`), with nothing waited on after it                                                                                                                                                                                                                                                                                                                                     |
+
+- **A transaction before its questions.** Answers used to lock the question first and then park on its transaction. Since the candidate lock, an SMS waiting on a later candidate already held the entry being answered, then rekeyed that question: a deadlock, and Postgres aborted the SMS (review-24). Answers now lock the transaction first, and the question is re-read under that lock, on every answer path (web, MCP `resolve_question` and `resolve_group`, the app API).
+- **Candidates: locked first, read after the wait.** `loadPendingLines` locks the candidates in one statement and reads their lines in the next. Read in the locking statement, the lines and the "still unclassified" flag came from before the wait: an import that waited on the user filing an entry filed it again, over the user's choice, by rule. The lock is `no key update`: it still excludes Undo's `for update` and every edit's UPDATE, but not the key-share locks other inserts' foreign keys take.
+- **Only what can be matched.** An import locks the place's pending lines and only the Unassigned lines its rows could match (`unassignedReach`: same currency, an amount within 10 % of a row's, a date in a row's window). A property test holds it to `matchEstimates`, and a DB test holds the SQL filter to the core predicate. So a card's SMS no longer waits for an import of another account over a receipt neither can take.
+- **Undo and the SMS or import.** Whichever commits first, the other sees it: Undo waits, then refuses as `bank_message` or `statement`; or the SMS or import waits, drops the voided row on the read-committed re-check, and posts the payment as its own entry.
+- **Undo cannot cycle with an SMS, an import or a count.** Undo never takes the SMS-text or import locks; SMS ingest and imports never take a cash-count lock; a count never locks an existing transaction.
+
+**Cycles that remain.** The table is not one global order: these pairs can still take two locks the other way round. Postgres then aborts one of the two transactions, which rolls back whole, so nothing is half-written and no data is lost beyond what is said below. A follow-up fixes them. The reviewer's tests that fail by design (`route-answer-lock-order` #1 and `cash-count-lock-order` on `review/parity-entries-3`) are its spec.
+
+1. **A rule an answer saves, against an SMS or an import.** The rule files other waiting payments from a snapshot read without a lock, in snapshot order, not id order (`rules.ts`, `replaceCounter`). An SMS or import holding some of them meets it the other way round.
+2. **A route answer, against a card SMS** (new with the candidate lock). Answering "Which account is this?" re-runs ingest for each SMS waiting on that card (`route-answer.ts`). Each run locks its own candidates in id order, but not all of them together. A card SMS whose window spans the same Unassigned entries locks them the other way round.
+3. **A classify edit, against an SMS or an import.** The edit rewrites the lines before it updates the transaction row. An SMS or import holding that transaction (`no key update`) then writes its lines.
+4. **A cash-count answer, against Count cash** (older than this branch). The answer locks the question, then the wallet's cash-count lock. Count cash takes the cash-count lock, then the same open question.
+
+What each side sees when Postgres aborts it:
+
+- **An SMS:** ingest runs it once more after a 50–250 ms jittered pause (`audited` with `retryTransientOnce`, ingest only; idempotent by fingerprint and same-text dedupe; the Shortcut never retries). The audit row says `retried: 1`, a count with no text. `route-answer-lock-order` shows the retry landing it after a real deadlock. A second abort of the same SMS is a 500, never a third try, and that alert is lost.
+- **An answer, an edit, a count or an import:** the client's error for a failed write. Nothing was saved, and doing it again works.
+
+**On the web.** Each Undo is the existing toast (10 s, D-055; sonner shows three at once, each with its own timer). A refusal says why, with View; a passing failure offers Try again; success says "Undone".
+
+**Not changed.** The app still voids through `/void`, so it does not refuse these cases. Moving it to the same use-case is a change for the app API (#28).
+
+## D-071 What the person records by hand is dated today or earlier, in their own time zone
+
+The iPhone app's Add and Settle up never offer a future day (parity, 4 Dec). The server took any date, so an agent or a stale client could post a payment into next week, where it would count in a cycle that has not started.
+
+`entries.addTransaction` and `entries.settlePerson` now refuse a date after today in the **owner's** time zone (`pastEntryDate`: `invalid_input`, "the date can't be in the future"), as `updateProfile` already does for Track from. Without a date they take today in that zone, as before. The server's own date is never the reference: at 20:00 UTC on 2 Dec it is already 3 Dec in Colombo (allowed), and at 05:00 UTC it is still 1 Dec in Los Angeles (2 Dec refused).
+
+The web takes "today" from the server (`viewer.today`: the server's clock in the owner's zone), never the device's, so a phone or laptop whose clock is off can neither default to tomorrow nor block today (review-22). The Add sheet reads it with its lists each time it opens, and Settle up asks again when it opens (`ownerTodayAction`, keeping the page's day if it cannot), so a tab left open overnight offers the new day. A refused future day says "The date can't be in the future." (the app's words; the server marks it `detail: { field: 'date', reason: 'future' }`). Receipts are unchanged: an agent's extracted date is not checked here.
+
+## D-072 Add has the iPhone app's fields; the one-line amount stays
+
+Parity (owner, 4 Dec). The web's Add had one line ("850 lunch"), Paid from (Cash), Category with "Ask me later", and a receipt photo; spends only, always in rupees. The app's Spend and Money in add a direction, a place for money in, an income source, a date, a person and a project. The web now has them all, in its own controls:
+
+- **Spend or Money in** (the `Segmented` control). Money in has no default place: "Paid into" must be picked ("Pick where the money went in."), and "From" lists income sources with "Ask me later" first.
+- **Places by direction.** Spend: cash, banks, cards and wallets; money in: banks, cash and wallets. Never an investment place, which the server refuses (the old Add offered them and failed after the tap). The amount is read in the chosen place's currency (it was always rupees).
+- **Date**, the shared `DatePicker`, up to today (D-071).
+- **Optional:** a person, who "owes you all of it" or, with "Split it equally with <name>", "You and <name> each pay half." (the server's split with weights 1 and 1; your share needs a category, and the odd cent stays with it, as `allocate` gives the owner the leftover); for money in, "<name> paid you back." And a project, offered when one is active.
+- **The button names the outcome:** "Add Rs 850.00 spend", "Add Rs 2,000.00 money in". An amount with no words is saved as "Payment" or "Money in", and the toast leaves the words out ("Added Rs 850.00").
+
+The one-line "850 lunch" field stays: the brief was to add what is missing, and presentation stays native to each. The rules live in `lib/entries/entry-form.ts` (pure, unit-tested).
+
+## D-073 Settle up takes a day and a note, offers only the settled currency's places, and names its outcome
+
+Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place from every money place, with "Record settlement". The server already took a date and a note; the web never sent them. Now, as in the app:
+
+- **Places in the settled currency only**, the cash wallet first (the app's default). A line on a money place is in its currency, so the server refused every other one after the tap; investment places, which it also refuses, are left out.
+- **Date**, the shared `DatePicker`, up to today in the owner's time zone by the server's clock (D-071), asked again each time the sheet opens.
+- **Note (optional)**, kept trimmed, at most 500 characters (what the server stores).
+- **The button names the outcome:** "Record Rs 2,000.00 from Ama" / "… to Ama"; "Record settlement" until an amount is typed.
+- **Each opening starts from what is owed now.** The sheet kept its first amount while the page refreshed under it, so a second settlement showed one amount in the field and sent another.
+
+Undo is D-070's ("Settlement undone"). A person owed in two currencies still shows only the first (unchanged; the app shows one standing per currency).
+
+## D-113 A confirmation can say where focus goes after it
+
+**Found at the release gate** (run 9, J23 desktop): after Undo rule, the result row ("Rule removed. 1 transaction is back in Questions.") rendered, but focus sat on `<body>` for 15 s. It passes on a fast machine and in CI.
+
+**The race:**
+
+- The result row focused itself as soon as the undo reported, while the ConfirmSheet was still open or closing.
+- The sheet's close (`useSheetFocus`) then returned focus to the control that opened it, the rule's Undo rule button, because it was still on the page: the list refresh that removes it hadn't landed yet.
+- The refresh then removed the button, and focus fell to `<body>`.
+- While the sheet is open, its focus trap (Radix `FocusScope`) takes back any focus that moves outside it, so focusing the row before the sheet closes can't work at all.
+
+**What changed:**
+
+- `ConfirmSheet`'s `onConfirm` may now settle with an element. That element takes focus once the sheet has closed, instead of the opener.
+- Settling with nothing returns focus to the opener, as before: Cancel, Escape, and a failed action whose control is still there.
+- `useSheetFocus.focusOnClose(target)` does the work. While the sheet is open, the target replaces the remembered opener. If the sheet has already gone (its row left the page before the action settled), the target is focused at once.
+- Undo rule settles with the result row, which no longer focuses itself.
+
+**Other confirmations whose opener leaves after a confirm:** Settings' Revoke and Disconnect, Plan's This payday, and Void. Nothing of theirs gets focus stolen: they have no result to focus, so focus falls to `<body>` once the row goes. Giving them a target is a separate choice (proposed, not done).
+
+## D-090 The app API refuses a token whose session has ended
+
+**Independent review 27, finding L3 (4 Dec 2026).** The app API verified an access token's signature and claims, but never asked whether its Supabase Auth session still existed. An access token outlives its session by up to an hour (3,600 s), so after Sign out everywhere, a session reaching its `not_after`, or account deletion, the app's token kept working: an empty ledger and 500s on writes instead of a clean 401. The web has asked `nett.session_is_active` on every request since D-046 was hardened.
+
+- **The check.** After the token and its claims pass, the handler asks `nett.session_is_active` (through `sessionIsActive` in `packages/server/src/system.ts`) about the token's `session_id`, on every request, uncached. That's one indexed query on the existing pool, and it's the first database query of the request (`packages/app-api/src/session.ts`).
+- **Order.** Verify the token → its claims (never an OAuth client) → the session is live → the feature switch → rate limit → body. So an ended session is refused before anything is counted, audited or read.
+- **Fail closed, never destructively,** as the web's `sessionCheck`:
+  - A token naming no session, a session id that isn't a UUID, or a session that has ended is **401 `unauthorized`** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`). The app refreshes, the refresh fails for an ended session, and the app signs out.
+  - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059).
+- **The session id is its own field** (review-29 L2, follow-up after D-111). `authenticateApp` returns `sessionId` next to the actor (`appSignIn`, from `signInClaims`), and the liveness check reads only that. The audit actor's `id` still carries the same session id, but nothing reads the session from it, so changing the audit log can never sign everyone out.
+- **Not done:** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned).
+
+## D-100 No ComBank ePassbook link: statement import stays the authoritative path
+
+**Owner decision, 4 Dec 2026** (after research 06): Nett will not connect to Commercial Bank's ePassbook.
+
+**Why:**
+
+- **Unofficial.** ePassbook's interface is a private API with no public documentation, terms or support for third parties. It can change or close at any time, and Nett's balances would then break without warning.
+- **Unsafe as built.** Using it would mean turning TLS certificate verification off, which leaves the connection open to interception. That's unacceptable for bank credentials and balances.
+- **Against the bank's terms.** Signing in needs the customer's NIC and internet banking credentials (IAC). Sharing those with a third party breaks the bank's terms, and it would make Nett hold the keys to the owner's bank, against the standing rule: no bank logins, no scraping, no storing credentials or OTPs.
+
+**What stays:**
+
+- Statement import (CSV/XLSX) is the authoritative path to "Verified to the cent".
+- Bank SMS, forwarded by the iOS Shortcut or the iPhone app, gives the estimate in between.
+
+**Out of the product, completely** (owner clarification, 4 Dec):
+
+- This repository and its build sessions contain no ePassbook dependency, no NIC/IAC handling, no onboarding UI for it, and no access to any bank endpoint.
+- Any personal automation the owner runs against his own bank lives outside this repository and adds no product scope.
+
+**Revisit** only if the bank publishes an official, documented API with consent-based access.
+
+## D-110 Change category: never on a cash-count gap, and Undo never removes a rule it didn't create
+
+**Owner answers, 4 Dec 2026** (owner questions 71 and 72). These apply to "Change category" on the iPhone app (app API `refile`, PR #28) and on the web when it gets the same action (parity).
+
+**Cash-count gaps are refused** (Q72):
+
+- A cash count's gap, the difference filed under "Cash, untracked", can't be changed through Change category.
+- Change category is refused (409) and isn't offered there, so no `CASH UNTRACKED` merchant rule is ever saved.
+- This is the first-build behaviour. The cash-count adjustment itself stays exactly as it is: counting cash still records its gap.
+
+**Undo when the rule already existed** (Q71):
+
+- Change category saves a rule. If the owner already had an identical active rule, and it's the one that files this payment, that rule is reused (`created: false`) instead of a twin being saved.
+- Undo then files the payment back and keeps the rule. The announcement reads **"Filed back under X · the rule stays"**, where X is the category the payment had before.
+- When Change category created the rule (`created: true`), Undo removes that rule first, as before.
+- Either way, Undo never reverses more than the change did.
+- Related refusals stay (independent reviews 19–21): Change category works only on a payment filed under exactly one plain category. Splits, money for a person, transfers, income and currency exchange are refused, with the preview and the save giving the same answer.
+
+## D-075 Web parity P2: the web takes the iPhone app's Plan, Rules and Settings behaviour
+
+The owner's rule (4 Dec): the web and the iPhone app have the same settings and features, presentation native to each. The owner reviewed three of the app's proposed rows ("web too": token expiry, Plan editing, the Undone rules section); passkey rename and Plan's "This payday" follow the rule. The app's behaviour (`docs/ios/DECISIONS-FOR-OWNER.md`, the Swift views, `packages/app-api`) is the spec. No migration and no new use-case: each write goes through the use-case the app API calls (`access.createAgentToken`, `planning.setPlan`, `review.undoRule`, GoTrue's passkey endpoint), as a Server Action through `mutate` (`web.<action>` in the audit log).
+
+- **Agent token expiry.** "Expires": Never (the web's default, as before), After 30 days, After 90 days, After a year (`expiresInDays`, which the server already enforced). The list says "Expires 3 Jan." or "Expired." Its dates, "Last used" too, are now the owner's calendar day, not the UTC date.
+- **Plan editing.** Income, goals, projects and shared bills get Edit <name>; Payday and savings gets Add income; a project's status is Active, Done or Archived; a goal can have a target date. An edit sends what the app sends: the row's id, null for a cleared field, and a shared bill's paying account and on-switch (the engine's upsert resets them when left out). A bill's shares keep their order, and a share for someone the form does not list (archived since: the picker leaves archived people out, the engine still splits to them) goes back unchanged, so renaming the bill does not change who owes what (review-28; the app drops them, `PlanDrafts.swift`). A share over 99, which only an agent can set, keeps Save off and says "Shares are whole numbers from 0 to 99.", as the app does. Buttons use the app's words: "Add <name>", "Save <name>" for an income, "Save changes". Savings, reserved and cap keep the web's labels: the app's outcome-named versions are a separate proposed row.
+- **A fixed goal drops its units** (a fix found here). Switching a per-unit goal to a fixed one kept its unit label, price and quantity, so the list still showed "2.5 perch" and the next edit, on the web and in the app, reopened it as per-unit (`GoalView` has no mode; readers infer it from those fields). `mergeTarget` now clears them for a fixed goal, and `goalView` reports none for a fixed goal, so rows stored with units before this (switched from per-unit, or sent units by an agent) open as fixed too and an untouched Save keeps their target (review-28). The rows still hold the stale units: a backfill, then a check that a fixed goal has none, is proposed, not done.
+- **Rules.** Undone rules are listed apart, muted ("Undone 30 Oct", no actions), not hidden. After Undo a row above the list gives the server's count and "Go to Questions" instead of a toast. It is a live region and takes focus, because the undone rule's button leaves the list.
+- **Passkey rename.** Rename on each passkey: a sheet with the name (up to 120 characters, GoTrue's limit) and Save, sent through supabase-js `auth.passkey.update`. GoTrue keeps passkeys, so there is no nett DB path or audit row for it (removal has none either).
+- **This payday.** While the current cycle proposes savings, Plan shows the app's sentence, "Move Rs 50,000.00 to Sampath savings" and "Skip this payday". Neither can be undone, so each goes through the ConfirmSheet, destructive as in the app (`set_plan` `savings_decision`, which also closes the payday question).
+- **Removing a cap offers Undo** (10 s, re-sets the same cap) instead of the confirmation sheet the web had, as the app does. The rule a write must meet is "undoable or confirmed first", so it no longer asks first.
+
+**Proposed, for the owner** (no precedent in either app): the toast "Passkey renamed"; "Cap saved" after a cap's Undo; the This payday sheet titles as questions ("Move Rs 50,000.00 to Sampath savings?"); a cap's Undo replacing, not joining, its confirmation.
+
+**Cost.** Plan reads Safe to spend once more per load, after the page's other reads (shared with Home's per-request cache). The e2e journeys J21 to J25 are written but not run here (no full local stack on this machine at the time); they run at the release gate.
+
+## D-111 A web session is a person's own sign-in, never an OAuth client's token
+
+**Pre-existing and live (high).** Found by independent review-27 of account deletion on 4 Dec 2026, and fixed on its own branch.
+
+**The hole.** The web's session check (`getClaims`, then `nett.session_is_active`) took any token signed with the project's keys whose session row was live. Supabase Auth's OAuth 2.1 server (D-015) signs an MCP client's access token with those same keys, issuer, `aud` and `role`, and backs it with a live `auth.sessions` row.
+
+So a connected agent app, even one granted only `read`, could put its access token in the `sb-…-auth-token` cookie and act as the person on the web. It could run every Server Action, including:
+
+- granting itself `read_write` (`recordGrantAction`, the consent page's action);
+- minting a personal access token;
+- Delete account, once that ships.
+
+MCP and the app API already refused these tokens; only the web didn't.
+
+**Confirmed with a real token**, on the local stack (GoTrue v2.199.0, OAuth server on). A synthetic user and a dynamically registered public client went through the authorization code flow with PKCE, and both were deleted afterwards. Compared with the same user's password sign-in:
+
+- **Only three claims differ:** `client_id` (the client's id), `scope` (`openid email`), and `amr[0].method` (`oauth_provider/authorization_code` instead of `password`).
+- **Everything else is the same:** key id, `alg`, `iss`, `aud`, `role` and `is_anonymous: false`.
+- **Its session is a real, live row:** its own `auth.sessions` row, with `oauth_client_id` and `scopes` set, and `nett.session_is_active` says true.
+- **`getClaims` accepts it** through the cookie.
+- **The `id_token` is accepted too.** The same token response's `id_token` is signed with the project key and `getClaims` accepts it. Its `aud` is the client, it carries `client_id`, and it has no `role` and no `session_id`.
+
+**How Auth itself treats these tokens:**
+
+- The normal refresh (`/token?grant_type=refresh_token`, the proxy's) refuses an OAuth refresh token: `400 invalid_client`. A client's session therefore never yields a token without `client_id`.
+- `/oauth/token` refreshes keep `client_id`.
+- `/logout` and Auth's own consent endpoints (`/oauth/authorizations/…`) refuse a client's token (`403 no_authorization`), but `/user` answers for it. So Nett's own consent action, `recordGrantAction`, was the open door for a client to raise its own scope.
+- **A client can't turn its token into a sign-in.** Nett uses Auth's own passkeys. If a client's token could set a password or register a passkey, the client would get an ordinary sign-in that no claims check could tell apart. Auth refuses a client's token with `403 no_authorization` on:
+  - `PUT /user` (password, email, metadata);
+  - passkey registration;
+  - `/factors`;
+  - identity linking;
+  - `/reauthenticate`;
+  - `/logout`.
+
+  The person's own token may start a passkey registration (independent review-31, GoTrue v2.199.0). **This fix depends on those refusals**, and hosted Auth upgrades on Supabase's schedule, not ours. The probe script below asserts each one.
+
+**The fix: one claims check**, `signInClaims` in `packages/server/src/platform/sign-in-claims.ts`. It's pure and runs on Node and Deno.
+
+It refuses, in this order:
+
+- a `sub` that is not a UUID (`invalid`);
+- any `client_id` claim, whatever its value;
+- an anonymous user;
+- a role other than `authenticated`;
+- an audience without `authenticated`.
+
+Everything after the first is `not_sign_in`.
+
+It's used by:
+
+- **The web's `sessionCheck`.** This covers every page and every Server Action (`mutate` and `load` reach `requireUser` through `getViewer`), and the route handlers and the shell (`getSessionUser`). A refused token is signed out, without asking the database.
+- **The proxy.** An OAuth cookie is sent to `/sign-in` like no cookie, and `/sign-in` is no longer bounced home, so there's no loop.
+- **The email-link Continue** (`/auth/continue/session`). Auth's `/user` answers for a client's token there. Until now only the `amr` check and Auth's `/logout` refusal stood between it and a fresh full session.
+- **The app API's `actorFromClaims`.** Its behaviour is unchanged: same refusals, same order, same messages. jose already enforces the audience. Only one unit test, which calls `actorFromClaims` directly, gained the `aud` every verified token has.
+
+MCP doesn't use it. MCP takes the opposite credential (an OAuth client's token with a Nett grant, or a PAT).
+
+**Signed out, not ended.** A browser holding a client's token goes to `/sign-in`, keeping its cookies until the person signs in. `/auth/session-ended` clears the cookie: supabase-js removes the local session before it calls `/logout`, and Auth's 403 is ignored. The client's grant session is never ended by the web.
+
+**Tests:**
+
+- unit tests for `signInClaims`, on the recorded claim shapes (`packages/server/test/support/sign-in-tokens.ts`), including a property over every `client_id` value;
+- review-27's `session-oauth.test.ts`;
+- `sessionCheck` refusing without a database query;
+- the real Server Actions (`recordGrantAction`, `createAgentTokenAction`, a `load` read) and the real proxy, each given an ES256-signed cookie that real `getClaims` verifies (`apps/web/src/lib/testing/session-cookies.ts`);
+- the Continue route.
+
+An automated test against a real OAuth server isn't possible here: the DB tests and CI use bare Postgres without GoTrue. Instead, `scripts/auth/check-oauth-token-shape.ts` re-confirms the facts above against the local stack. It covers the claim shapes, the refreshes and each refusal listed above, with the person's own passkey registration as the control.
+
+**Run it after every Supabase CLI upgrade** (the CLI pins the local Auth version). It checks the nearest Auth version we can run, not production.
+
+It mints real tokens for a synthetic user and client and deletes them, and fails if either delete fails. Auth keeps each deleted client's row marked deleted, which is accepted: the script has Auth API access only, and `bun run db:reset` clears the rows. It exits 1 when a fact no longer holds.
+
+**Not done:**
+
+- **Refusing OAuth sessions in `nett.session_is_active`** (`oauth_client_id is null`) as a second layer. Auth never gives a client's session a token without `client_id`. On its own it would catch only a GoTrue bug that drops `client_id` on refresh, which the probe already pins. And because the function is plpgsql naming a GoTrue column, a hosted rename would turn every web session "unknown" (the web goes down).
+  - **Recommendation (review-31):** if the owner wants the depth, add it to the planned overload that binds the session to `sub`, as one migration and one query (session id, user id, and `oauth_client_id is null`).
+  - That change would add the column to `packages/server/test/db/fixtures/gotrue-sessions.sql`, and have the probe assert the column exists, as the early warning. The column is present on v2.199.0.
+- **Logging a client's token seen as a web cookie.** It's a strong sign of a misbehaving client. It's optional, and the owner's call.
+- **Direct use of a client's token against Supabase's own APIs.** PostgREST exposes only `public` and `graphql_public`, which hold nothing of Nett's (D-002). Storage has no `storage.objects` policies for signed-in users. That left the web as the only door into Nett's data.
+
+## D-112 The service worker never answers a request while online
+
+Supersedes D-062's "hashed build assets and icons are still cache-first".
+
+**The failure** (P2 release gate on main `d77e274`): J8 failed on mobile WebKit. `gotoApp` waited 30 s for `html[data-hydrated="true"]`, which never came. The trace:
+
+1. A fresh context. `/auth/continue` registers `/sw.js`, which installs, precaches, `skipWaiting`s and `clients.claim()`s.
+2. Continue lands on `/`. The registrar sees an active worker and calls `registration.update()`.
+3. The test's `goto('/')` starts a new load. Its main chunk, `/_next/static/chunks/1xo-….js`, goes through the worker's cache-first handler. On a miss, that's `fetch(request)` relayed through the worker.
+4. WebKit reports "Service Worker context closed", then "Cannot load", then "Failed to load resource". The chunk never arrives, React never hydrates, and the page's buttons are dead.
+
+It's D-062's failure for a chunk instead of a page. The intermittent "J7 mobile /settings stall under load" was very likely the same. iOS stops service workers aggressively, so a PWA user can hit it too.
+
+**The cache also grew forever.** Every hashed chunk of every deploy stayed on the device until `VERSION` changed.
+
+**The worker isn't needed online.** Production serves `/_next/static/*` with `cache-control: public, max-age=31536000, immutable`, so the browser's HTTP cache already gives cache-first, with no worker.
+
+**What changed** (`apps/web/public/sw.js`, `VERSION` `nett-sw-2`):
+
+- **Online** (`navigator.onLine`), the fetch handler returns at once for every request: pages, build assets, icons, data. Nothing is relayed, so a stopped worker can't take a response with it.
+- **Offline,** a page load gets the saved `/offline` page (as in D-062). A same-origin `/_next/static/*` or `/icons/*` request gets the saved copy, or else the network, which fails offline as it would without a worker.
+- **Install saves an offline snapshot that fits together:**
+  - It loads `/offline` past the HTTP cache (`cache: 'no-cache'`), so the assets it names are the live build's.
+  - It reads the same-origin `/_next/static/…` URLs in its HTML (`offlineAssetUrls`): script and stylesheet links, preloads and fonts, and the client chunks its inline RSC payload lists. It saves them with the page and the two notification icons.
+  - All or nothing (`cache.addAll`): any failure fails the install, and the registrar's update on the next page load tries again. A page that names no asset still installs. A failed or redirected `/offline` fails the install, because a redirected response can't answer a page load.
+  - Saved responses that aren't part of the new snapshot are deleted, so the cache holds exactly one snapshot, even when a changed `sw.js` installs again under the same `VERSION`.
+- **Storage:** activation deletes every other cache, matched by exact name. The old ever-growing `nett-sw-1-static` goes on the first activation.
+- **`/icon.svg` is no longer saved.** The page asks for it with a hash query, so the saved copy never matched and was never served.
+
+**Tests:**
+
+- `apps/web/src/sw.test.ts` covers the online and offline answers, install's snapshot, its parsing (absolute and relative URLs, other origins, query strings, `&amp;`, duplicates, look-alike paths, no matches) and failures, and activation. 13 of its 26 tests fail on the old worker.
+- A failing worker test used to crash Vitest instead of being reported: the evaluated script was named after the page URL, `/`, and Vitest read that folder as a source map (EISDIR). The test window now has the worker's own URL, `/sw.js`.
+- S03 also checks that once the worker controls the page, no `/_next/static` response of a full page load comes from the worker.
+- S04 checks offline that the page is styled by the app's CSS and hydrated, and that back online its Try again reloads from the network.
+
+**Trade-offs:**
+
+- **The snapshot is taken at install.** `sw.js` is byte-identical across deploys, so a device keeps the snapshot of the deploy it installed on until `sw.js` changes. The snapshot stays self-consistent (its own HTML and chunks), so the offline page works; it just doesn't pick up a redesign until then.
+- **Only fonts the HTML preloads are saved.** Inter's other subsets, named only in the CSS and loaded by unicode range, are not. The offline page's text uses the preloaded Latin subset.
+- **Lie-fi** (`onLine` true, no connection) shows the browser's own error, as D-062 accepts.
+- **The browser still wakes the worker** for each request's fetch event. The handler returns without answering, so nothing depends on the worker staying alive. Chromium's static routing (`addRoutes`) could skip even that, but WebKit doesn't support it.
+
+**Rejected:**
+
+- **Cache-first only for assets already saved** (an in-memory index): the worker still answers online, the index lags after a worker restart, and it's more code.
+- **A hand-written static `offline.html` with inline styles:** a second copy of the offline page's design that drifts, and the page's look is the owner's.
+
+**Proposed, not built: refresh the snapshot after a deploy.** The registrar would post the worker a message after a production page load, at most once a day. The worker would load `/offline` and compare the assets it names with the saved ones. If they differ, it would install a new snapshot and replace the old one only once all of it is saved. That's network work on page loads and a message protocol to test end to end, so it isn't trivial, and it isn't built.

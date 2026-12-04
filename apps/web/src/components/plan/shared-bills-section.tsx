@@ -31,7 +31,17 @@ export function SharedBillsSection({ bills, categories, people }: SharedBillsSec
         <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {bills.map((bill) => (
             <li key={bill.id} className="flex flex-col gap-0.5 p-4">
-              <span className="font-medium">{bill.name}</span>
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="font-medium">{bill.name}</span>
+                <PlanSheet
+                  trigger="Edit"
+                  label={`Edit ${bill.name}`}
+                  title="Edit shared bill"
+                  variant="ghost"
+                >
+                  <SharedBillForm categories={categories} people={people} bill={bill} />
+                </PlanSheet>
+              </span>
               <span className="text-sm text-muted-foreground">
                 When the description contains {bill.matchPattern}: you
                 {bill.myWeight === 1 ? '' : ` x${bill.myWeight}`},{' '}

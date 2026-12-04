@@ -144,10 +144,10 @@ private struct QuestionFlows: ViewModifier {
   func body(content: Content) -> some View {
     @Bindable var flow = actions.flow
     content
-      .sheet(item: $flow.picker) { target in
+      .nettSheet(item: $flow.picker) { target in
         SomethingElseSheet(target: target) { answer in actions.file(target, answer) }
       }
-      .sheet(item: $flow.counting) { step in
+      .nettSheet(item: $flow.counting) { step in
         QuestionCashCountSheet(step: step) { counted in actions.count(step, counted: counted) }
       }
       .confirmationDialog(

@@ -81,6 +81,31 @@ describe('profilePatch', () => {
     expect(refused.filter((patch) => profilePatch.safeParse(patch).success)).toStrictEqual([]);
   });
 
+  it('takes trackFrom as the web’s settings action does: a YYYY-MM-DD string, alone or with flags', () => {
+    expect(profilePatch.parse({ trackFrom: '2026-11-01' })).toStrictEqual({ trackFrom: '2026-11-01' });
+    expect(profilePatch.parse({ trackFrom: '2026-12-01', onboarding: { accountsDone: true } })).toStrictEqual(
+      {
+        trackFrom: '2026-12-01',
+        onboarding: { accountsDone: true },
+      },
+    );
+    // The shape only, as updateProfileAction: access.updateProfile refuses a day that is not real
+    // or is after today in the owner's zone (requireTrackFrom).
+    expect(profilePatch.parse({ trackFrom: '2026-02-30' })).toStrictEqual({ trackFrom: '2026-02-30' });
+  });
+
+  it('refuses a trackFrom the web refuses: no clearing, no other formats', () => {
+    const refused = [
+      { trackFrom: null },
+      { trackFrom: '' },
+      { trackFrom: '2026-1-01' },
+      { trackFrom: '01-11-2026' },
+      { trackFrom: '2026-11-01T00:00:00Z' },
+      { trackFrom: 20_261_101 },
+    ];
+    expect(refused.filter((patch) => profilePatch.safeParse(patch).success)).toStrictEqual([]);
+  });
+
   it('has exactly the onboarding flags access.updateProfile takes', () => {
     type AppFlags = NonNullable<z.infer<typeof profilePatch>['onboarding']>;
     type ServerFlags = NonNullable<ProfilePatch['onboarding']>;

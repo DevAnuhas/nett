@@ -1,13 +1,14 @@
 import Foundation
 
-/// An email link on its way (docs/ios/ARCHITECTURE.md §3.2): the address it went to, when, and in
-/// PKCE mode its verifier. Kept in memory and in the Keychain (the app may be closed while the
-/// person is in Mail) for 15 minutes. A link that comes back is only completed against it, and only
-/// when the session it gives is for the same address.
+/// A sign-in email on its way (docs/ios/ARCHITECTURE.md §3.2): the address it went to, when, and its
+/// PKCE verifier. Kept in memory and in the Keychain (the app may be closed while the person is in
+/// Mail) for 15 minutes. A link that comes back, of either shape, is only completed against it, and
+/// only when the session it gives is for the same address.
 public struct PendingPKCE: Codable, Sendable, Equatable, CustomStringConvertible,
   CustomDebugStringConvertible
 {
-  /// Nil for a token-hash link (no PKCE: the address and the time are what it is checked against).
+  /// Always set by this build. Optional so an item an earlier build kept without one still decodes:
+  /// a `nett://auth/callback?code=…` link against it is refused (`linkFromAnotherDevice`).
   public var verifier: String?
   public var email: String
   public var createdAt: Date
@@ -35,6 +36,9 @@ public actor PendingPKCEStore {
   private let account: String
   private let now: @Sendable () -> Date
   private var memory: PendingPKCE?
+  /// The last pending sign-in ran out of time while this store was looking (and was removed then):
+  /// a link for it is expired, not one from another iPhone. Reset by the next send or by `clear`.
+  private var lapsed = false
 
   public init(
     keychain: any KeychainStore, account: String = KeychainItems.pendingPKCEAccount,
@@ -53,26 +57,35 @@ public actor PendingPKCEStore {
     return PKCE(verifier: verifier)
   }
 
-  /// Remembers a sent link (PKCE or token hash). Memory always; the Keychain copy is best effort
-  /// (if it fails the link still works while the app stays open).
-  public func save(_ request: EmailLinkRequest) {
-    let pending = PendingPKCE(verifier: request.pkce?.verifier, email: request.email, createdAt: now())
+  /// Remembers a sent email. Memory always; the Keychain copy is best effort (if it fails the link
+  /// still works while the app stays open).
+  public func save(_ request: EmailSignInRequest) {
+    let pending = PendingPKCE(verifier: request.pkce.verifier, email: request.email, createdAt: now())
     memory = pending
+    lapsed = false
     if let data = try? JSONEncoder().encode(pending) {
       try? keychain.set(data, for: account)
     }
   }
 
-  /// The pending sign-in a returning link belongs to, or `linkFromAnotherDevice` when there is
-  /// none (or it expired: an expired one is removed).
+  /// The pending sign-in a returning link belongs to. Throws `linkExpired` when it ran out of time
+  /// (15 minutes, or a clock moved far back; it is removed then), and `linkFromAnotherDevice` when
+  /// this iPhone has none.
   public func current() throws(AuthError) -> PendingPKCE {
-    guard let pending = valid() else { throw .linkFromAnotherDevice }
-    return pending
+    if let pending = valid() { return pending }
+    throw lapsed ? AuthError.linkExpired : AuthError.linkFromAnotherDevice
+  }
+
+  /// The pending sign-in while it is still in time, or nil: what "Check your email" shows again
+  /// after a relaunch.
+  public func active() -> PendingPKCE? {
+    valid()
   }
 
   /// Done with it: a completed sign-in, or sign-out.
   public func clear() {
     memory = nil
+    lapsed = false
     try? keychain.remove(account)
   }
 
@@ -82,6 +95,7 @@ public actor PendingPKCEStore {
     let age = now().timeIntervalSince(pending.createdAt)
     guard age >= -Self.skew, age <= Self.lifetime else {
       clear()
+      lapsed = true
       return nil
     }
     memory = pending

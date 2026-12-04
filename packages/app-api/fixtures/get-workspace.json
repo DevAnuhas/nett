@@ -1,0 +1,65 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/workspace",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "deletes": [
+        {
+          "label": "Your accounts, categories and people",
+          "rows": 47
+        },
+        {
+          "label": "Every transaction",
+          "rows": 194
+        },
+        {
+          "label": "Statements and SMS sent to nett, with their files and photos",
+          "rows": 69
+        },
+        {
+          "label": "Questions and rules",
+          "rows": 35
+        },
+        {
+          "label": "Your plan: savings, caps, shared bills, income, goals and projects",
+          "rows": 7
+        },
+        {
+          "label": "Investments, their prices and cash counts",
+          "rows": 3
+        },
+        {
+          "label": "Alerts already sent",
+          "rows": 1
+        }
+      ],
+      "keeps": [
+        {
+          "label": "Your sign-in, passkeys and settings"
+        },
+        {
+          "label": "Phones that forward SMS, with their tokens"
+        },
+        {
+          "label": "Agent tokens and connected apps"
+        },
+        {
+          "label": "Alerts on your devices"
+        },
+        {
+          "label": "The activity log"
+        }
+      ],
+      "trackFrom": null,
+      "defaultTrackFrom": "2026-12-01",
+      "today": "2026-12-01",
+      "phrase": "start over",
+      "isDemo": false
+    }
+  }
+}

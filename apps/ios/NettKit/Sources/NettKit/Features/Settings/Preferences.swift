@@ -88,7 +88,13 @@ extension PreferenceKey {
 
 /// Every key the shell writes, in one place.
 public enum PreferenceKeys {
-  public static let appLock = PreferenceKey<AppLockSettings>("nett.appLock")
+  /// The app lock when it was one choice for the whole iPhone. Read once by the move to a choice
+  /// per person (`AppLockMigration`), then removed.
+  public static let legacyAppLock = PreferenceKey<AppLockSettings>("nett.appLock")
+  /// Whose lock applies when Nett opens: the person signed in when it last ran.
+  public static let appLockUser = PreferenceKey<String>("nett.appLock.launchUser")
+  /// The move to per-person choices: present once it was made (`AppLockMigration`).
+  public static let appLockMigration = PreferenceKey<AppLockMigration>("nett.appLock.migration")
   /// The passkey offer's "Not now" (this iPhone, any account, like the web's localStorage).
   public static let passkeyOfferNotNowUntil = PreferenceKey<Date>("nett.passkeyOffer.notNowUntil")
   /// The APNs token this iPhone last registered, so sign-out can remove it.
@@ -96,6 +102,17 @@ public enum PreferenceKeys {
   /// A token sign-out could not remove from the server: tried again at launch and before the next
   /// registration, and kept until the server confirms.
   public static let pendingPushRemoval = PreferenceKey<String>("nett.push.pendingRemoval")
+
+  /// One person's app lock choice on this iPhone.
+  public static func appLock(userId: String) -> PreferenceKey<AppLockSettings> {
+    .perUser("nett.appLock.choice", userId)
+  }
+
+  /// Setup asked this person about the lock (or never will, on an iPhone without Face ID): never
+  /// asked again.
+  public static func appLockAsked(userId: String) -> PreferenceKey<Bool> {
+    .perUser("nett.appLock.asked", userId)
+  }
 
   public static func onboarding(userId: String) -> PreferenceKey<OnboardingLocalState> {
     .perUser("nett.onboarding", userId)

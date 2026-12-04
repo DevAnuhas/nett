@@ -1,38 +1,36 @@
 'use client';
 import { Wallet } from 'lucide-react';
-import { useCallback, useState, useTransition } from 'react';
-import { toast } from 'sonner';
-import type { CashCountResult } from '@nett/server/contracts.ts';
+import { useCallback, useState } from 'react';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Button } from '@/components/ui/button';
-import { recordCashCountAction } from '@/lib/actions/entries';
+import { useCashCount } from '@/lib/cash/use-cash-count';
 import { CashCountForm } from './cash-count-form';
 import { CashCountOutcome } from './cash-count-outcome';
 import { useHydrated } from '@/lib/use-hydrated';
 
-/** "Count cash" on the Cash account: count the wallet, see expected vs counted vs gap. */
+/**
+ * "Count cash" on the Cash account: count the wallet, see expected vs counted vs gap. When the
+ * count posted a gap, closing the result offers Undo (D-070), which voids the gap and keeps the count.
+ */
 export function CountCash({ accountId }: { accountId: string }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<CashCountResult | null>(null);
-  const [pending, startTransition] = useTransition();
-  const handleOpen = useCallback(() => {
-    setResult(null);
-    setOpen(true);
-  }, []);
-  const handleDone = useCallback(() => {
-    setOpen(false);
-  }, []);
-  const handleCount = useCallback(
-    (countedMinor: number) => {
-      startTransition(async () => {
-        const saved = await recordCashCountAction({ countedMinor, accountId });
-        if (saved.ok) setResult(saved.data);
-        else toast(saved.error.title, { description: saved.error.message });
-      });
+  const { result, pending, count, restart, closed } = useCashCount(accountId);
+
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      setOpen(next);
+      if (!next) closed();
     },
-    [accountId],
+    [closed],
   );
+  const handleOpen = useCallback(() => {
+    restart();
+    setOpen(true);
+  }, [restart]);
+  const handleDone = useCallback(() => {
+    handleOpenChange(false);
+  }, [handleOpenChange]);
   return (
     <>
       <Button
@@ -47,12 +45,12 @@ export function CountCash({ accountId }: { accountId: string }) {
       </Button>
       <ResponsiveSheet
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={handleOpenChange}
         title="Count cash"
         description="Count the notes and coins you have. nett compares them with what it expects."
       >
         {result === null ? (
-          <CashCountForm disabled={pending} onCount={handleCount} />
+          <CashCountForm disabled={pending} onCount={count} />
         ) : (
           <div className="flex flex-col gap-4">
             <CashCountOutcome result={result} />

@@ -362,6 +362,9 @@ public struct SharedBillDraft: Hashable, Sendable {
   public var myWeight: Int
   /// Weight per person id; 0 leaves someone out.
   public var weights: [String: Int]
+  /// The bill's shares for people the picker doesn't list (archived people), in the bill's order.
+  /// The engine still splits to them, so a save carries them through unchanged.
+  private let retained: [PersonShare]
   private let accountId: String?
   private let active: Bool?
 
@@ -374,6 +377,8 @@ public struct SharedBillDraft: Hashable, Sendable {
     myWeight = bill?.myWeight ?? 1
     let existing = Dictionary(bill?.shares.map { ($0.personId, $0.weight) } ?? [], uniquingKeysWith: { first, _ in first })
     weights = Dictionary(uniqueKeysWithValues: people.map { ($0.id, bill == nil ? 1 : existing[$0.id] ?? 0) })
+    let listed = Set(people.map(\.id))
+    retained = (bill?.shares ?? []).filter { !listed.contains($0.personId) && $0.weight > 0 }
     accountId = bill?.accountId
     active = bill?.active
   }
@@ -386,12 +391,14 @@ public struct SharedBillDraft: Hashable, Sendable {
 
   public var savedMessage: String { "Saved \(name.trimmingCharacters(in: .whitespacesAndNewlines))" }
 
-  /// The people sharing, in `people` order.
+  /// The people sharing, in `people` order, then any retained share whose person isn't listed.
   public func shares(people: [NamedRef]) -> [PersonShare] {
-    people.compactMap { person in
-      let weight = weights[person.id] ?? 0
+    let listed = Set(people.map(\.id))
+    let picked = people.compactMap { person -> PersonShare? in
+      let weight = weights[person.id] ?? retained.first { $0.personId == person.id }?.weight ?? 0
       return weight > 0 ? PersonShare(personId: person.id, weight: weight) : nil
     }
+    return picked + retained.filter { !listed.contains($0.personId) }
   }
 
   public func validate(people: [NamedRef]) -> Result<SetPlanInput, PlacesProblem> {

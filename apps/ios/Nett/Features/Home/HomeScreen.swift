@@ -45,6 +45,7 @@ private struct HomeList: View {
 
   var body: some View {
     List {
+      greeting
       if let content = model.content {
         sections(content)
       } else if case .failed(let error) = model.phase {
@@ -60,7 +61,12 @@ private struct HomeList: View {
     .scrollContentBackground(.hidden)
     .background(Color.palette.page)
     .animation(reduceMotion ? nil : .snappy, value: questions.badgeCount)
-    .navigationTitle(model.content?.greeting ?? "Home")
+    // The greeting is the page's heading (`greeting` above), so the bar shows no title: UIKit's
+    // large title is one line and would cut a long name short (owner, UI4). The title is kept
+    // for the back button's menu.
+    .navigationTitle(model.content?.greeting.text ?? GreetingHeading.untilLoaded)
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar(removing: .title)
     .refreshable { await refresh() }
     .task { await refresh() }
     .questionFlows(actions)
@@ -71,6 +77,18 @@ private struct HomeList: View {
     async let home: Void = model.load()
     async let queue: Void = questions.load()
     _ = await (home, queue)
+  }
+
+  /// The page's heading: the greeting once Home has loaded, "Home" until then (as the bar's title
+  /// said before), in the large title's place and style, wrapping instead of truncating.
+  private var greeting: some View {
+    Section {
+      GreetingHeading(model.content?.greeting)
+      .foregroundStyle(Color.palette.textPrimary)
+      .listRowInsets(EdgeInsets())
+      .listRowBackground(Color.clear)
+    }
+    .listSectionSpacing(.compact)
   }
 
   /// Sample content under a placeholder while the first read runs (synthetic data, never shown).

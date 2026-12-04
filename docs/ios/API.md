@@ -22,12 +22,19 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   with `Retry-After: 5`, not 401**, so an Auth outage does not sign the app out. Only the key
   getter's own failures count (as MCP, D-059): anything wrong with the token itself, a forged
   header without `kid` included, stays a 401.
+- **Live session** (D-090). A valid token is not enough: its `session_id` must name a Supabase
+  Auth session that still exists and is before its `not_after` (`nett.session_is_active`, asked on
+  every request). After Sign out everywhere, a timed-out session or account deletion, the token is
+  refused with **401** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`), as is
+  a token naming no session. If the database can't answer, it's **503 `unavailable` with
+  `Retry-After: 5`**, never 401, so an outage signs nobody out.
 - **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'nett for iPhone' }`
   through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in
   `audited('app.<name>')`; a write whose input is refused is audited too (outcome `error`). Audit
   details are counts or enums only (never names, text or amounts). A switched-off endpoint is
   refused before any of that: it is neither audited nor counted toward the rate limit.
-- **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer (401)
+- **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer and
+  its claims (401; 503 if the key set is down) → live session (401; 503 if the database can't say)
   → switched-off endpoint (409, see `features`) → rate limit (429) → body (400 / 413) → input (400)
   → the use-case.
 - **Paths.** The Edge runtime passes `/app/v1/...`; `/v1/...` and `/functions/v1/app/v1/...` are
@@ -53,7 +60,8 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   the call runs (`nett.app_rate`, one atomic upsert, so a burst cannot slip through). Refused calls
   count too. `Retry-After` is the seconds left in the minute. Reads are still served while writes
   are refused. The first refusal of a minute is audited as `app.rate_limited`.
-- **Demo workspace.** Refused with 403, as on the web: devices, push tokens, agent tokens.
+- **Demo workspace.** Refused with 403, as on the web: devices, push tokens, agent tokens, Start
+  over.
 - **Client header.** `X-Nett-Client: ios/<version> (<build>)` is accepted and not stored.
 
 ## Endpoints
@@ -63,18 +71,26 @@ audit action.
 
 ### Home, profile
 
-| Call           | Request                                                                                                                                                                          | →             | Audit                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
-| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                    | `HomeView`    | —                    |
-| `GET /v1/me`   | —                                                                                                                                                                                | `ProfileView` | —                    |
-| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
+| Call           | Request                                                                                                                                                                                               | →             | Audit                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
+| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                                         | `HomeView`    | —                    |
+| `GET /v1/me`   | —                                                                                                                                                                                                     | `ProfileView` | —                    |
+| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `trackFrom` (below), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
 
 `HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getHoldings` (the same
 `holdings` as `GET /v1/plan`, so Home shows an investment place at its value, not its cost: D-038),
 `getReviewQueue({ limit })`, the profile, and `cycleSpending` =
 `getSpending({ groupBy: 'category', from: cycle.startsOn })` up to today (or the cycle's last day if
 it has ended); `null` when Safe to spend has no cycle (provisional).
-`ProfileView` has no `trackFrom` yet: it appears when the server's profile does (additive).
+
+**Track from.** `ProfileView.trackFrom` is the first day Nett counts (`YYYY-MM-DD`; `null`: no day
+chosen, everything counts). Statement rows and SMS from before it are left out, and no question is
+raised about them. `PATCH /v1/me` `trackFrom` sets it with the web's rules: the shape is the web's
+`updateProfileAction` (`YYYY-MM-DD`), then `access.updateProfile` (`requireTrackFrom`) refuses a day
+that does not exist or is after today in the owner's time zone, 400 in the server's words. `null`
+is 400: it cannot be cleared, as on the web. A new day applies to what arrives from then on; nothing
+already in the ledger moves. Setup's first step sends it together with its flags (the web's
+Continue saves the first of this month when no day is set).
 
 `PATCH /v1/me` `onboarding` takes the setup flags the web's onboarding writes
 (`updateProfileAction`): some of `accountsDone`, `shortcutDone`, `firstImportDone`, `agentDone`,
@@ -90,6 +106,8 @@ curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"digestHour":21,"pushThresholdMajor":5000}'
 curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"onboarding":{"accountsDone":true}}'
+curl -s -X PATCH "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"trackFrom":"2026-11-01"}'
 ```
 
 ### Places
@@ -142,13 +160,14 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
 `features: { refile: true }`; the Edge function turns nothing on. It is neither audited nor counted
 toward the rate limit. The installed app shows "Couldn't check what this files. Change category
 isn't available yet." under the category picked and keeps the button off (no sign-out, nothing
-written); the wording is the owner's call. It comes back
-with the ranking fix, its own review and the owner's answer. The contract below (and its fixtures)
-is the switched-on one.
+written); the wording is the owner's call. The ranking fix is in (see "Which rule" below); the
+switch stays off until the owner answers Q82 and a switch-on PR passes its own review. The contract
+below (and its fixtures) is the switched-on one.
 
 **Change category saves a rule** (owner, 4 Dec). `POST /v1/transactions/:id/refile` files the
 payment under the category and saves the rule an answer would (core `ruleFromAnswer`, what `PATCH`
-with `saveAsRule` runs), and answers which rule, so the app can offer Undo:
+with `saveAsRule` runs), or one that outranks a more specific rule (below), and answers which rule,
+so the app can offer Undo:
 
 ```ts
 interface RefilePreview {
@@ -157,7 +176,7 @@ interface RefilePreview {
 }
 interface RefileResult {
   transaction: TransactionDetail; // filed under the category; not linked to the rule (rule: null)
-  rule: { id: string; summary: string; created: boolean } | null; // created: false = an identical rule the owner already had was reused
+  rule: { id: string; summary: string; created: boolean } | null; // created: false = the owner's rule that already files it there was reused
   alsoFiledTransactionIds: string[];
 }
 ```
@@ -171,23 +190,33 @@ interface RefileResult {
   its shares and swap only its category is an owner question, not built. The write locks the
   payment's row first, so an edit elsewhere cannot turn it into a split between the check and the
   edit.
-- **Reusing a rule:** an identical active rule (same match, no amount bounds, same action) is
-  reused and its id returned with `created: false` while it is the rule that files payments like
-  this one (the core's order: most specific, then newest), so a retried POST or a second payment
-  from the same merchant does not stack a duplicate. When a newer, different rule outranks it, a
-  new rule is saved deliberately (`created: true`): it wins on recency, and Undo removes only it.
-  Refiles that would save the same rule wait for each other (a transaction-scoped advisory lock).
-  Known gap (review-21): a MORE specific rule (place-scoped, `starts_with`, a longer pattern) above
-  the draft still wins over a saved rule; the fix follows in its own PR, hence the switch below.
+- **Which rule, and reusing one (review-21, fixed):** the rule must file the next payment like
+  this one under the new category in the core's order (place-scoped before any place, `is` before
+  `starts with` before `contains`, the longer pattern, then the newest). The rule an answer would
+  save does, unless the rule that files the payment now is more specific. Then the rule saved takes
+  that rule's whole match (place, field, op, pattern, direction, amount bounds) with the new
+  category: it ties with that rule and wins as the newer one. Example: with the owner's
+  `Description starts with "SAMPLE BAKERY" on Cash -> Household`, a refile to Groceries saves
+  `Description starts with "SAMPLE BAKERY" on Cash -> Groceries`, not `contains`.
+  - When the rule that files the payment is already exactly that rule, it is reused and its id
+    returned with `created: false`, so a retried POST or a second payment from the same merchant
+    does not stack a duplicate.
+  - Otherwise a new rule is saved (`created: true`), even when an identical rule sits lower down:
+    that one files nothing now. Undo removes only the new rule, which puts the order back.
+  - Refiles that would save the same rule wait for each other: a transaction-scoped advisory lock on
+    the rule chosen, with the rules read again once it is held.
+  - The summary names the match, not amount bounds: a rule copied from an amount-bounded one reads
+    like an unbounded one. Its also-filed ids are exact.
 - **Ids:** every JSON body has its UUIDs under id keys (`id`, `…Id`, `…Ids`, at any depth)
   lower-cased before it is read, as path ids and queries are, so an upper-case UUID (Swift's
   `uuidString`) still matches. Free text is never touched.
 - **What the rule files:** the payment's merchant (`is`, any place) or, without one, its
-  description without digits and references (`contains`, on its place), in its direction. Payments
-  still waiting for an answer (an open categorize / transfer_or_spend question) that it matches are
-  filed at once and their questions auto-resolve; payments already filed stay as they are; new ones
-  are filed as they arrive. `GET …/refile-preview` runs the same derivation and matching and writes
-  nothing (a DB test holds the two to the same ids).
+  description without digits and references (`contains`, on its place), in its direction; or the
+  more specific rule's match (above). Payments still waiting for an answer (an open categorize /
+  transfer_or_spend question) that it matches are filed at once and their questions auto-resolve;
+  payments already filed stay as they are; new ones are filed as they arrive.
+  `GET …/refile-preview` runs the same choice and matching and writes nothing (DB tests hold the
+  two to the same rule summary and ids).
 - **Undo** (the app's, within 8 s) never reverses more than the refile did. When `rule.created`
   is true: `POST /v1/rules/:id/undo`, then `PATCH` the payment back to its previous category with
   `saveAsRule: false`. When it is false (the rule was the owner's already): only the `PATCH`; the
@@ -277,6 +306,101 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
   -d '{"token":"<64 hex>","environment":"development"}' -o /dev/null -w '%{http_code}\n'   # 204
 ```
 
+### Start over
+
+The web's Settings → Start over (`apps/web/src/lib/actions/workspace.ts`,
+`lib/settings/start-over.ts`) on the web's own reset. Code: `packages/app-api/src/workspace.ts`.
+
+| Call                       | Request                                       | →                      | Audit                                                                                                |
+| -------------------------- | --------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `GET /v1/workspace`        | —                                             | `WorkspaceView`        | —                                                                                                    |
+| `POST /v1/workspace/reset` | `{ trackFrom, confirmation }` (strict object) | `ResetWorkspaceResult` | `app.reset_workspace` (detail `deleted`: the rows deleted), around the reset's own `workspace.reset` |
+
+```ts
+interface StartOverLine {
+  label: string; // the web's words (workspace.startOverList), e.g. 'Every transaction'
+  rows: number; // rows stored across the tables the line covers: a size, not a count of things
+}
+interface KeptLine {
+  label: string; // no rows: the kept tables are mostly counters and the activity log (review-32)
+}
+interface WorkspaceView {
+  deletes: StartOverLine[]; // workspace.startOverList('wiped'), in its order
+  keeps: KeptLine[]; // workspace.startOverList('kept'), labels only
+  trackFrom: string | null; // the first day Nett counts now
+  defaultTrackFrom: string; // the first of this month in the owner's zone (the picker's start)
+  today: string; // today in the owner's zone: the latest day the reset takes
+  phrase: string; // 'start over'
+  isDemo: boolean; // the demo sees the lists and cannot start over
+}
+interface ResetWorkspaceInput {
+  trackFrom: string; // YYYY-MM-DD, today or earlier in the owner's zone
+  confirmation: string; // what was typed; at most 100 characters
+}
+// ResetWorkspaceResult (contracts.ts): { trackFrom, deleted: Record<table, number>, deletedTotal }
+```
+
+- **The reset is the web's.** `workspace.resetWorkspace` in the audited transaction
+  (`nett.reset_my_workspace` through RLS): every owner table is wiped except the kept ones, the
+  system places and categories come back as for a new owner, the setup flags are cleared and
+  `track_from` is set. Kept: the profile, phones (`devices`, `ingest_rate`), agent tokens, connected
+  apps, push subscriptions and the app's APNs tokens, `app_rate`, the activity log. So this
+  iPhone's device token keeps working (Save to Nett keeps sending), and so do its session and push
+  token. `GET /v1/workspace` is a read: `workspace.workspaceCounts` (row counts, no content) and the
+  profile.
+- **Typed phrase.** `confirmation` must match `phrase` by the web's rule
+  (`lib/feedback/typed-confirmation.ts`: trimmed, runs of spaces one space, lower case; the words
+  must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs
+  (and audited, outcome `error`). The app's screen enables its button only once the phrase matches;
+  the server is not relying on that.
+- **First day.** `trackFrom` is required: `YYYY-MM-DD`, today or earlier in the owner's zone (400
+  in the server's words). Where it differs from the web: the web always resets to the first of
+  this month and asks for the day on the first setup step; the app's screen has the picker
+  (default `defaultTrackFrom`) and sends the day picked.
+- **Demo.** 403 `Start over is not available in the demo workspace` (`resetWorkspace`'s own check;
+  `nett.reset_my_workspace` refuses it too). `GET /v1/workspace` answers the demo with `isDemo:
+  true`, as the web shows its lists with "Not available in the demo."
+- **Limit.** At most 3 resets per owner in the last hour, the web's included, counted from the
+  `workspace.reset` rows in the activity log (database time) under a lock on the owner's profile
+  row, so two resets at once cannot both pass. The fourth is 429 `rate_limited`, `Retry-After` =
+  the seconds until the hour holds fewer than 3 again (the `(resets − 3 + 1)`-th oldest leaves it,
+  not the oldest, when the web's resets made it more than 3), message `You started over 3 times in
+  the last hour. Try again in 30 minutes.` It is audited as `denied` (the shared `audited` treats
+  any `rate_limited` as a refusal, as the per-minute limit's row is). The per-minute limits apply as
+  to every write.
+- **Order.** The token and a live session (401, D-090) → the per-minute limits → the body and the
+  typed phrase (400) → in the transaction: the reset limit under the profile lock (429) → the first
+  day (400) → the demo (403) → the reset → after the commit, the files. A refusal at any step wipes
+  nothing and touches no Storage (`workspace.test.ts` pins this order).
+- **Retries are safe.** The same reset sent again ends in the same state (the ledger is already a
+  new owner's), is logged again and counts toward the limit; the files are removed again (nothing
+  is left to remove).
+- **Supabase Auth is not the ledger's.** The person's Auth rows (the user, sessions, passkeys and
+  factors where the stack has them) are never touched, so they stay signed in, on this iPhone and
+  everywhere else.
+- **Stored files, after the commit.** Once the transaction has committed, the handler removes
+  every object under `<userId>/` in the private `originals` bucket (statement files, receipt
+  photos) with `removeOwnerObjects` (`packages/server/src/platform/demo-storage.ts`), using the
+  function's `SUPABASE_URL` and Storage key (`SUPABASE_SECRET_KEY`, else
+  `SUPABASE_SERVICE_ROLE_KEY`): what the web's `startOverAction` does after its reset. A failure is
+  logged (`onError`) and the answer stays 200, as on the web: the ledger is reset, and starting over
+  again removes what is left. Without a Storage key the function logs that the files stayed. Either
+  way it can be traced: the log line reads `start over: the stored files of <owner id> stayed
+  (<cause>)` (never a path or content), and an `app.reset_workspace_files` audit row (outcome
+  `error`, detail `{ error: 'storage_failed' | 'no_storage_key' }`) follows the reset's own rows. A
+  refused reset (phrase, day, demo, limit) never touches Storage.
+- **Audit.** `resetWorkspace` writes `workspace.reset` in the transaction (outcome `ok`; detail
+  `trackFrom`, `deletedTotal` and the rows per table), as it does for the web; the route writes
+  `app.reset_workspace` around it (detail `{ deleted }`), and its refusals as `error` / `denied`,
+  as the web's mutate writes `web.start_over`. The activity log reads them "You started over" and
+  "Ledger wiped: Nett starts counting again".
+
+```sh
+curl -s "$NETT_APP_API/v1/workspace" -H "authorization: Bearer $TOKEN"
+curl -s -X POST "$NETT_APP_API/v1/workspace/reset" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"trackFrom":"2026-12-01","confirmation":"start over"}'
+```
+
 ## Where this differs from MCP
 
 - `POST /v1/transactions` records `source: 'manual'` (MCP: `agent`); imports and receipts record
@@ -315,6 +439,15 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
 - **B-009 Refile is its own endpoint, not `PATCH … saveAsRule`.** The edit already saves the rule
   but answers a `TransactionDetail`, which has no room for the rule it saved (the payment is not
   linked to it), and the app needs the rule's id for Undo; changing `PATCH`'s answer would break
-  the contract. `refile.ts` builds on the core (`editTransaction`, `ruleFromAnswer`) and the
-  preview repeats the core's matching for waiting payments (`applyRuleToWaiting`), kept equal by a
-  DB test; both belong in `@nett/server` `entries` once the web gets the same action.
+  the contract. `refile.ts` builds on the core (`editTransaction`; `deriveRule` and `insertRule`, as
+  `ruleFromAnswer` saves a rule, with the ranking choice in `refile-rule.ts`) and the preview
+  repeats the core's matching for waiting payments (`applyRuleToWaiting`), kept equal by DB tests;
+  both belong in `@nett/server` `entries` once the web gets the same action.
+- **B-010 The reset limit is read from the activity log.** `resetWorkspace` already writes a
+  `workspace.reset` row per reset and a reset keeps the log, so counting those rows (locked on the
+  profile row) needs no new table and no migration, and counts the web's resets too. A DB test
+  shows two resets at once get one 200 and one 429, and fail without the lock.
+- **B-011 Work after the commit is a route's `afterCommit`**, run by the handler with injected
+  services (`removeOwnerFiles`: the Edge function passes `removeOwnerObjects`, tests a recorder).
+  Storage cannot join the database transaction, so it runs only once the reset has committed, and
+  its failure cannot undo or hide a reset that happened.

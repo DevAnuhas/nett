@@ -58,6 +58,7 @@
     "get-audit",
     "get-audit-before",
     "error-401-unauthorized",
+    "error-401-session-ended",
     "error-404-not-found",
     "error-400-invalid-input",
     "error-409-conflict",
@@ -65,6 +66,9 @@
     "error-405-method-not-allowed",
     "error-413-payload-too-large",
     "error-429-rate-limited",
-    "error-503-unavailable"
+    "error-503-unavailable",
+    "get-workspace",
+    "patch-me-track-from",
+    "post-workspace-reset"
   ]
 }

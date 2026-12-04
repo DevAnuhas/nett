@@ -98,7 +98,7 @@ private struct Person: View {
     }
     .navigationTitle(model.person?.name ?? "Person")
     .navigationBarTitleDisplayMode(.inline)
-    .sheet(item: $settling, onDismiss: offerPendingUndo) { form in
+    .nettSheet(item: $settling, onDismiss: offerPendingUndo) { form in
       SettleSheet(form: form, model: model) { detail, recorded in
         pendingUndo = (detail, recorded)
       }

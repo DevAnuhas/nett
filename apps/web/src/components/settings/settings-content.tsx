@@ -12,7 +12,7 @@ import { ClosingSections } from './closing-sections';
 export async function SettingsContent() {
   const data = await loadSettings();
   const { viewer } = data;
-  const { today, timeZone } = viewer;
+  const { now, today, timeZone } = viewer;
   // When the profile cannot be read, offer the actions: the server still refuses them in the demo.
   const demo = data.profile.ok && data.profile.data.isDemo;
   return (
@@ -27,7 +27,14 @@ export async function SettingsContent() {
         <DevicesSection devices={devices} today={today} timeZone={timeZone} demo={demo} />
       ))}
       {orFailed(data.agents, { id: 'agents', title: 'Agents' }, (agents) => (
-        <AgentsSection tokens={agents.tokens} grants={agents.grants} today={today} demo={demo} />
+        <AgentsSection
+          tokens={agents.tokens}
+          grants={agents.grants}
+          now={now}
+          today={today}
+          timeZone={timeZone}
+          demo={demo}
+        />
       ))}
       <NotificationsSection />
       <PasskeysSection fixture={viewer.kind === 'fixture'} today={today} demo={demo} />

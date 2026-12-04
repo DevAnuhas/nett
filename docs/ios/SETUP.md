@@ -106,7 +106,9 @@ device.
 3. Below, you see the capability boxes:
    - **App Groups**: `group.com.arnoandco.nett` ticked (if it is red, click the circular arrow ↻ next
      to it, which registers it).
-   - **Associated Domains**: `webcredentials:nett-ledger.vercel.app`, `applinks:nett-ledger.vercel.app`.
+   - **Associated Domains**: `applinks:nettledger.com`, `applinks:nett-ledger.vercel.app`,
+     `webcredentials:nettledger.com`, `webcredentials:nett-ledger.vercel.app` (both hosts through the
+     move to nettledger.com; the passkeys stay on nett-ledger.vercel.app for good).
    - **Keychain Sharing**: `com.arnoandco.nett.shared`.
    - **Push Notifications**.
 4. Repeat for the targets **NettWidgets** and **NettShare** (App Groups and Keychain Sharing only).
@@ -130,7 +132,10 @@ descriptions). Do them with the main Nett thread or in Terminal.
 
 1. **Allow the app's sign-in link.** Supabase dashboard → **Authentication** → **URL
    Configuration** → **Redirect URLs** → **Add URL** → `nett://auth/callback` → **Save**.
-   Success: it is in the list next to the web's URLs.
+   Success: it is in the list next to the web's URLs. **It stays there for good**, spelled exactly
+   so: every sign-in email the app asks for redirects to it, before and after the Resend cutover,
+   and the branded template marks its link `via=app` (so it opens the app) only for that exact
+   redirect. Without it GoTrue falls back to the Site URL and the email's link opens the web.
 2. **Deploy the app API** (after the app-API PR is merged):
    ```sh
    supabase db push                # adds nett.app_rate and nett.apns_tokens
@@ -148,7 +153,35 @@ descriptions). Do them with the main Nett thread or in Terminal.
    copies the file to its CDN within a few hours:
    `https://app-site-association.cdn-apple.com/a/v1/nett-ledger.vercel.app` shows the same JSON once
    it has. Until then passkeys in the app may say "not associated"; Part 5 step 6 has the developer
-   shortcut that skips the wait.
+   shortcut that skips the wait. The web thread owns this file on **both** hosts; once nettledger.com
+   is live, the same two checks with `nettledger.com` in place of `nett-ledger.vercel.app` must pass
+   too.
+4. **The Resend cutover: nothing to flip in the app, but it needs this build on the iPhone.** The
+   app has no sign-in mode (4 Dec 2026, `docs/ios/ARCHITECTURE.md` §3.2): every build from this
+   version on asks for the same email and handles both kinds of link, so it signs in today (the
+   email has only Supabase's link, which goes through Safari) and after the cutover (the branded
+   email adds a 6-digit code and a link that opens Nett directly), with no change and no rebuild
+   on the day.
+   - **Before the cutover, install a build of this version or later** on every iPhone that should
+     keep signing in by email (Part 5: Run from a checkout that has it). How to tell: tap "Email me
+     a sign-in link"; "Check your email" shows **"Or type the 6-digit code if your email shows
+     one"** under Open Mail. If it does not, the installed build is older: run Nett from Xcode
+     again. (Settings → Version and Build say 1.0 (1) for every local build, so they cannot tell.)
+     An older build keeps signing in by today's link through Safari, but it cannot use the code,
+     and the new email's link opens the web instead of it.
+   - **What the cutover needs from the web thread**, not from the app: custom SMTP on Resend with
+     the branded templates (the 6-digit code, and
+     `https://<host>/auth/confirm?token_hash={{ .TokenHash }}&type=email` with `&via=app` only when
+     `{{ .RedirectTo }}` is exactly `nett://auth/callback`), and the apple-app-site-association file
+     on both hosts claiming `/auth/confirm` only with `token_hash` and `via=app` (§11).
+   - The domain nettledger.com is prepared in the app (associated domains, sign-in link hosts) but
+     nothing switches to it here: DNS, Vercel, Supabase's Site URL and the passkey settings are not
+     changed by this step. The passkey relying party stays `nett-ledger.vercel.app` for good.
+   - **Success today:** "Email me a sign-in link" brings Supabase's email; its link opens in Safari,
+     then "Open in Nett?" → Open signs in. **Success once Resend is live:** the email shows a
+     6-digit code; typing it on "Check your email" (or tapping it above the keyboard) signs in, and
+     tapping the email's link on the iPhone opens Nett, not Safari. Both on the same installed
+     build.
 
 ## Part 5: run Nett on your iPhone (20 min)
 
@@ -167,7 +200,12 @@ No Simulator is needed for this.
      Management** → the Arno & Co. developer app → **Trust**. Press ▶ again.
 5. **Success:** Nett opens on the sign-in screen. Tap **Sign in with a passkey**: the iPhone offers
    the passkey you made on the web (Face ID). You land on Home (or on Setup the first time, which
-   mirrors the web's onboarding). The tab bar is Home · Timeline · + · Questions · More.
+   mirrors the web's onboarding). The tab bar is Home · Timeline · Questions · More, with a
+   separate + to its right.
+   - **The lock on a new install:** Nett does not lock. Setup first asks **"Lock Nett with Face
+     ID?"**: **Enable Face ID** asks for Face ID once and turns the lock on; **Not now** leaves it
+     off. It is asked once; Settings → Lock with Face ID changes it later. Updating an install that
+     already had the lock keeps it on, without asking.
 6. **If the passkey sheet says the app is not associated with the domain** (the AASA file is not on
    Apple's CDN yet): iPhone **Settings → Developer → Associated Domains Development** → on. Then in
    `apps/ios/Config/Nett.entitlements` add `?mode=developer` to both domains (e.g.

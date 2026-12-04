@@ -1,6 +1,8 @@
 /** Loading everything the import planner needs for one place (RLS-scoped reads only). */
 import { addDays } from '@nett/core/ledger/dates.ts';
 import { selfCheck, statementFrom } from '@nett/core/reconcile/index.ts';
+import { unassignedReach } from '@nett/core/reconcile/matching.ts';
+import type { UnassignedReach } from '@nett/core/reconcile/matching.ts';
 import type {
   ClearingLine,
   ExistingLine,
@@ -75,14 +77,62 @@ interface PendingDbRow extends LineDbRow {
   unclassified: boolean;
 }
 
-/** Pending lines of live estimates on `placeIds`, plus every line on Unassigned payment. */
-export async function loadPendingLines(
-  ctx: Ctx,
-  places: Places,
-  opts: { placeIds: readonly string[]; sources?: readonly TxnSource[]; from?: string; to?: string },
-): Promise<PendingLine[]> {
-  const unassigned = places.role('unassigned_payment').id;
+export interface PendingOpts {
+  placeIds: readonly string[];
+  sources?: readonly TxnSource[];
+  /** Purchase dates, inclusive, for both the places' lines and Unassigned's. */
+  from?: string;
+  to?: string;
+  /**
+   * Only the Unassigned lines a statement could match (an import): its currency, an amount near a
+   * row's, a date in a row's window. Without it, every Unassigned line (inside from/to) is taken.
+   */
+  unassignedReach?: UnassignedReach | null;
+}
+
+/** The candidate lines' conditions, shared by the lock and the read so the two never drift. */
+function candidateWhere(ctx: Ctx, unassigned: string, opts: PendingOpts) {
   const sources = opts.sources ?? null;
+  const reach = opts.unassignedReach ?? null;
+  const reachFilter =
+    reach === null
+      ? ctx.tx``
+      : ctx.tx`and l.currency = ${reach.currency}
+          and t.purchase_date between ${reach.from}::date and ${reach.to}::date
+          and exists (select 1 from unnest(${reach.amounts}::bigint[]) as a(minor)
+                      where sign(a.minor) = sign(l.amount_minor)
+                        and abs(a.minor - l.amount_minor) * 100 <= ${reach.tolerancePercent} * abs(l.amount_minor))`;
+  return ctx.tx`t.state <> 'void'
+      and ((l.account_id = any(${[...opts.placeIds]}::uuid[]) and l.clear_state = 'pending')
+           or (l.account_id = ${unassigned} ${reachFilter}))
+      and (${sources === null} or t.source = any(${sources ?? []}::nett.txn_source[]))
+      and (${opts.from ?? null}::date is null or t.purchase_date >= ${opts.from ?? null}::date)
+      and (${opts.to ?? null}::date is null or t.purchase_date <= ${opts.to ?? null}::date)`;
+}
+
+/**
+ * Pending lines of live estimates on `placeIds`, plus the candidate lines on Unassigned payment.
+ *
+ * Their transactions are locked until the caller commits (`for no key update`, in id order, so two
+ * loaders never deadlock): an SMS join and a statement import write to what they read here, and an
+ * Undo (D-070) voiding one meanwhile would otherwise leave the bank's record on a void entry. Under
+ * read committed a row Undo voided is waited for, then dropped by the `state <> 'void'` re-check.
+ * `no key update`, not `update`: it still excludes Undo's `for update` and every edit's UPDATE, but
+ * not the key-share locks other inserts' foreign keys take (review-24).
+ *
+ * The lines are read in a second statement, after the lock: one taken in the same statement would
+ * carry its lines and `unclassified` from before the wait, missing what the writer it waited for
+ * changed (a line moved or cleared, a category filed).
+ */
+export async function loadPendingLines(ctx: Ctx, places: Places, opts: PendingOpts): Promise<PendingLine[]> {
+  const unassigned = places.role('unassigned_payment').id;
+  const locked = await ctx.tx<{ id: string }[]>`
+    select t.id from nett.transactions t
+    where exists (select 1 from nett.ledger_lines l
+                  where l.transaction_id = t.id and ${candidateWhere(ctx, unassigned, opts)})
+    order by t.id
+    for no key update of t`;
+  if (locked.length === 0) return [];
   const rows = await ctx.tx<PendingDbRow[]>`
     select l.id as line_id, l.transaction_id, l.account_id, l.amount_minor, l.currency, l.clear_state,
            t.purchase_date, t.created_at, t.merchant, t.description, t.kind, t.state, t.source,
@@ -90,11 +140,8 @@ export async function loadPendingLines(
            exists (select 1 from nett.ledger_lines o join nett.accounts oa on oa.id = o.account_id
                    where o.transaction_id = t.id and oa.system_role in ('uncategorised', 'unidentified')) as unclassified
     from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
-    where t.state <> 'void'
-      and ((l.account_id = any(${[...opts.placeIds]}::uuid[]) and l.clear_state = 'pending') or l.account_id = ${unassigned})
-      and (${sources === null} or t.source = any(${sources ?? []}::nett.txn_source[]))
-      and (${opts.from ?? null}::date is null or t.purchase_date >= ${opts.from ?? null}::date)
-      and (${opts.to ?? null}::date is null or t.purchase_date <= ${opts.to ?? null}::date)`;
+    where t.id = any(${locked.map((r) => r.id)}::uuid[]) and ${candidateWhere(ctx, unassigned, opts)}
+    order by t.id, l.id`;
   const lines = await loadTxnLines(
     ctx,
     places,
@@ -272,7 +319,12 @@ export async function loadImportInput(
                      where l.account_id = ${place.id} and l.clear_state in ('cleared', 'opening') and t.state <> 'void') as reconciled`,
       ctx.tx<{ as_of: Date; balance_minor: unknown }[]>`
       select as_of, balance_minor from nett.latest_checkpoints where account_id = ${place.id}`,
-      loadPendingLines(ctx, places, { placeIds: [place.id] }),
+      loadPendingLines(ctx, places, {
+        placeIds: [place.id],
+        // Unassigned entries only as far as this statement's rows could match them: a card's SMS
+        // must never wait for an import of another account (review-24).
+        unassignedReach: unassignedReach(statement.rows, currency),
+      }),
       ctx.tx<{ id: string }[]>`
       select distinct t.id from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id
       where t.kind = 'opening_balance' and t.state = 'estimated' and l.account_id = ${place.id} and l.clear_state = 'pending'`,

@@ -4,8 +4,10 @@
  * The app sends its Supabase Auth access token. It is verified like an MCP OAuth token
  * (packages/mcp/src/auth.ts, same jose options): the project JWKS, issuer `<SUPABASE>/auth/v1`,
  * audience `authenticated`, asymmetric algorithms only, `exp` + `sub` required, 5 s clock
- * tolerance. Then refused: a token carrying `client_id` (an MCP OAuth client is not the app), an
- * anonymous session, any role but `authenticated`, a `sub` that is not a UUID.
+ * tolerance. Then it must be a person's own sign-in, by the check the web session shares
+ * (packages/server/src/platform/sign-in-claims.ts, D-111): refused are a `sub` that is not a UUID,
+ * a token carrying `client_id` (an MCP OAuth client is not the app), an anonymous session, any role
+ * but `authenticated` (and an audience without it, which jose has already refused).
  *
  * The JWKS being unreadable is not the user's fault: that is a 503 with Retry-After, never a 401,
  * so the app does not sign the user out during an Auth outage.
@@ -14,6 +16,7 @@ import { errors as joseErrors, jwtVerify } from 'jose';
 import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import type { OAuthConfig } from '@nett/mcp/auth.ts';
 import type { Actor } from '@nett/server/db.ts';
+import { signInClaims } from '@nett/server/platform/sign-in-claims.ts';
 import { bearerToken } from '@nett/server/platform/tokens.ts';
 
 /** Same shape as MCP's OAuth config; build it with `supabaseOAuth(issuer, jwksUrl)` from @nett/mcp. */
@@ -24,15 +27,25 @@ export const APP_ACTOR_LABEL = 'Nett for iPhone';
 
 export const ALGORITHMS = ['ES256', 'RS256', 'EdDSA'] as const;
 
+/**
+ * A verified token as the app API uses it: the actor every call runs and is audited as, and, as its
+ * own field, the session the liveness check asks about (D-090). The actor's `id` carries the same
+ * session id today, for the audit log, but nothing reads the session from there.
+ */
+export interface AppSignIn {
+  actor: Actor;
+  /** The token's `session_id` when it looks like one (signInClaims); none is signed out. */
+  sessionId: string | undefined;
+}
+
 export type AppAuthResult =
-  | { ok: true; actor: Actor }
+  | ({ ok: true } & AppSignIn)
   | { ok: false; kind: 'unauthorized'; message: string }
   | { ok: false; kind: 'unavailable'; cause: KeySetUnavailableError };
 
 /** Seconds the app should wait before retrying after a key-set outage (MCP uses the same). */
 export const KEY_SET_RETRY_AFTER_SECONDS = 5;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u;
 /** Longest access token accepted (Supabase's are well under 2 KB). */
 const MAX_TOKEN_CHARS = 8192;
@@ -120,20 +133,18 @@ async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
   }
 }
 
-/** Session id claim, when it looks like one (it becomes the audit actor id). */
-function sessionId(payload: JWTPayload): string | undefined {
-  const value: unknown = payload.session_id;
-  return typeof value === 'string' && value.length > 0 && value.length <= 100 ? value : undefined;
-}
-
-/** Checks the verified claims are a signed-in nett user's own session. */
-export function actorFromClaims(payload: JWTPayload): Actor | string {
-  const { sub } = payload;
-  if (typeof sub !== 'string' || !UUID.test(sub)) return AUTH_MESSAGES.invalid;
-  if (payload.client_id !== undefined) return AUTH_MESSAGES.notApp;
-  if (payload.is_anonymous === true) return AUTH_MESSAGES.notApp;
-  if (payload.role !== 'authenticated') return AUTH_MESSAGES.notApp;
-  return { type: 'web', userId: sub.toLowerCase(), id: sessionId(payload), label: APP_ACTOR_LABEL };
+/**
+ * Checks the verified claims are a signed-in nett user's own session (signInClaims): the app's
+ * actor and the session to check, or the refusal in words. The session id, when it looks like one,
+ * is also the audit actor id.
+ */
+export function appSignIn(payload: JWTPayload): AppSignIn | string {
+  const signIn = signInClaims(payload);
+  if (!signIn.ok) return signIn.refusal === 'invalid' ? AUTH_MESSAGES.invalid : AUTH_MESSAGES.notApp;
+  return {
+    actor: { type: 'web', userId: signIn.userId, id: signIn.sessionId, label: APP_ACTOR_LABEL },
+    sessionId: signIn.sessionId,
+  };
 }
 
 /** Authenticates the `Authorization` header of an app API request. */
@@ -147,6 +158,6 @@ export async function authenticateApp(header: string | null, config: AppAuthConf
       ? refuse(AUTH_MESSAGES.invalid)
       : { ok: false, kind: 'unavailable', cause: verified.outage };
   }
-  const actor = actorFromClaims(verified.payload);
-  return typeof actor === 'string' ? refuse(actor) : { ok: true, actor };
+  const signIn = appSignIn(verified.payload);
+  return typeof signIn === 'string' ? refuse(signIn) : { ok: true, ...signIn };
 }

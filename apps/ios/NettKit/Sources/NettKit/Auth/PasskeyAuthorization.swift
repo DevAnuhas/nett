@@ -5,15 +5,20 @@
   /// Builds the platform passkey requests from GoTrue's options and turns the system's credential
   /// objects into the JSON GoTrue verifies. No UIKit: presenting `ASAuthorizationController`
   /// (and its anchor) is the app's job.
+  ///
+  /// The relying party is always the one the server names (`rpId`, `rp.id`), never a constant in
+  /// the app: today and for good `nett-ledger.vercel.app`, the host existing passkeys are bound to
+  /// (owner, 4 Dec 2026). `GoTrueClient` has already refused options naming a relying party that is
+  /// not one of the app's `webcredentials` domains (`GoTrueConfig.passkeyRelyingParties`); iOS
+  /// refuses one too. Here only its shape is checked.
   public enum PasskeyAuthorization {
     /// A sign-in request (`performRequests()` for the button, `performAutoFillAssistedRequests()`
-    /// for the email field). Throws `.invalidResponse` when GoTrue names another relying party.
+    /// for the email field). Throws `.invalidResponse` when GoTrue names no usable relying party.
     public static func assertionRequest(
-      _ options: PasskeyRequestOptions, relyingParty: String = nettRelyingParty
+      _ options: PasskeyRequestOptions
     ) throws(AuthError) -> ASAuthorizationPlatformPublicKeyCredentialAssertionRequest {
-      try requireRelyingParty(options.rpId, relyingParty)
       let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-        relyingPartyIdentifier: relyingParty)
+        relyingPartyIdentifier: try relyingParty(options.rpId))
       let request = provider.createCredentialAssertionRequest(challenge: options.challenge)
       request.allowedCredentials = options.allowCredentials.map {
         ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0.id)
@@ -27,11 +32,10 @@
     /// An add-a-passkey request. GoTrue asks for a resident key; the platform authenticator always
     /// makes one.
     public static func registrationRequest(
-      _ options: PasskeyCreationOptions, relyingParty: String = nettRelyingParty
+      _ options: PasskeyCreationOptions
     ) throws(AuthError) -> ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest {
-      try requireRelyingParty(options.rp.id, relyingParty)
       let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-        relyingPartyIdentifier: relyingParty)
+        relyingPartyIdentifier: try relyingParty(options.rp.id))
       let request = provider.createCredentialRegistrationRequest(
         challenge: options.challenge, name: options.user.name, userID: options.user.id)
       request.displayName = options.user.displayName
@@ -82,8 +86,12 @@
       attachment == .crossPlatform ? .crossPlatform : .platform
     }
 
-    private static func requireRelyingParty(_ given: String?, _ expected: String) throws(AuthError) {
-      if let given, given.lowercased() != expected.lowercased() { throw .invalidResponse }
+    /// The server's relying party id, lower-cased. A web page may leave it out (the browser then
+    /// uses its own origin), but an app has no origin to fall back on, so a missing id, or one that
+    /// is not a plain host name, is refused.
+    static func relyingParty(_ id: String?) throws(AuthError) -> String {
+      guard let host = id?.lowercased(), HostName.isValid(host) else { throw .invalidResponse }
+      return host
     }
   }
 #endif

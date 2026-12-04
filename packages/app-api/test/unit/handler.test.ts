@@ -1,12 +1,13 @@
 /**
  * The handler's checks that come before any database work (docs/ios/ARCHITECTURE.md §4.1):
  * routing under both path prefixes, 404 / 405 / OPTIONS, a declared oversized body, and every
- * refused bearer. The pool points at a closed port: a test that reached the database would get a
- * 500, not the status it expects.
+ * refused bearer. The pool points at a closed port: a test that reached the database (the session
+ * check, D-090, is the first query) would get a 503, not the status it expects.
  */
 import { describe, expect, it } from 'vitest';
 import { createDb } from '@nett/server/db.ts';
 import { AUTH_MESSAGES, KeySetUnavailableError } from '../../src/auth.ts';
+import { UNAVAILABLE_MESSAGE } from '../../src/errors.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
 import { jwtKit } from './jwt-kit.ts';
 
@@ -151,7 +152,29 @@ describe('the handler before the database', () => {
     });
   });
 
-  it('answers 500 (never a stack trace) when the database is unreachable, and reports it', async () => {
+  it('refuses a token that names no session with 401, before the database', async () => {
+    const { kit, handler } = await setup();
+    const token = await kit.token(USER, { session_id: undefined });
+    const res = await handler(request('/app/v1/me', { headers: { authorization: `Bearer ${token}` } }));
+    expect([res.status, res.headers.get('www-authenticate')]).toStrictEqual([401, 'Bearer']);
+    await expect(errorOf(res)).resolves.toStrictEqual({
+      code: 'unauthorized',
+      message: AUTH_MESSAGES.invalid,
+    });
+  });
+
+  it('refuses a token whose session id is not a UUID with 401, before the database', async () => {
+    const { kit, handler } = await setup();
+    const token = await kit.token(USER, { session_id: 'not-a-session' });
+    const res = await handler(request('/app/v1/me', { headers: { authorization: `Bearer ${token}` } }));
+    expect(res.status).toBe(401);
+    await expect(errorOf(res)).resolves.toStrictEqual({
+      code: 'unauthorized',
+      message: AUTH_MESSAGES.invalid,
+    });
+  });
+
+  it('answers 503 with Retry-After, never a 401 or a stack trace, when the database cannot confirm the session, and reports it', async () => {
     const { kit } = await setup();
     const errors: unknown[] = [];
     const handler = createAppApiHandler({
@@ -164,10 +187,33 @@ describe('the handler before the database', () => {
     const res = await handler(
       request('/app/v1/me', { headers: { authorization: `Bearer ${await kit.token(USER)}` } }),
     );
-    expect(res.status).toBe(500);
     const text = await res.text();
-    expect(text).not.toContain('127.0.0.1');
-    expect(text).not.toContain('ECONNREFUSED');
-    expect(errors).toHaveLength(1);
+    expect({
+      status: res.status,
+      retryAfter: res.headers.get('retry-after'),
+      challenge: res.headers.get('www-authenticate'),
+      reported: errors.length,
+      leaks: ['127.0.0.1', 'ECONNREFUSED'].filter((leak) => text.includes(leak)),
+      body: JSON.parse(text) as unknown,
+    }).toStrictEqual({
+      status: 503,
+      retryAfter: '5',
+      challenge: null,
+      reported: 1,
+      leaks: [],
+      body: { error: { code: 'unavailable', message: UNAVAILABLE_MESSAGE } },
+    });
+  });
+
+  it('checks the session before the feature switch: a switched-off route is 503, not 409, while the session is unconfirmed', async () => {
+    const { kit, handler } = await setup();
+    const res = await handler(
+      request(`/app/v1/transactions/${ID}/refile`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await kit.token(USER)}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ categoryId: ID }),
+      }),
+    );
+    expect(res.status).toBe(503);
   });
 });

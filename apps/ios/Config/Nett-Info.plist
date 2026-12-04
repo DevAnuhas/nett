@@ -17,12 +17,22 @@
 	<string>$(NETT_INGEST_URL)</string>
 	<key>NettWebURL</key>
 	<string>$(NETT_WEB_URL)</string>
-	<key>NettEmailLinkMode</key>
-	<string>$(NETT_EMAIL_LINK_MODE)</string>
+	<key>NettSignInLinkHosts</key>
+	<string>$(NETT_SIGN_IN_LINK_HOSTS)</string>
+	<key>NettSignInLinkPath</key>
+	<string>$(NETT_SIGN_IN_LINK_PATH)</string>
+	<key>NettSignInLinkType</key>
+	<string>$(NETT_SIGN_IN_LINK_TYPE)</string>
+	<key>NettSignInLinkVia</key>
+	<string>$(NETT_SIGN_IN_LINK_VIA)</string>
+	<key>NettPasskeyRelyingParties</key>
+	<string>$(NETT_PASSKEY_RP_HOSTS)</string>
 	<key>NettAppGroup</key>
 	<string>$(NETT_APP_GROUP)</string>
 	<key>NettKeychainGroup</key>
 	<string>$(DEVELOPMENT_TEAM).$(NETT_KEYCHAIN_GROUP_SUFFIX)</string>
+	<key>NettAppKeychainGroup</key>
+	<string>$(DEVELOPMENT_TEAM).$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>NettURLScheme</key>
 	<string>$(NETT_URL_SCHEME)</string>
 	<key>CFBundleURLTypes</key>

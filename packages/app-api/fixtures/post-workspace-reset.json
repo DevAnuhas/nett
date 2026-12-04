@@ -1,0 +1,46 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/workspace/reset",
+    "query": {},
+    "body": {
+      "trackFrom": "2026-12-01",
+      "confirmation": "start over"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "trackFrom": "2026-12-01",
+      "deleted": {
+        "goals": 1,
+        "rules": 5,
+        "accounts": 38,
+        "evidence": 60,
+        "fx_rates": 1,
+        "holdings": 1,
+        "projects": 1,
+        "originals": 28,
+        "questions": 30,
+        "pay_cycles": 1,
+        "sms_events": 2,
+        "cash_counts": 2,
+        "checkpoints": 2,
+        "fee_patterns": 0,
+        "ledger_lines": 87,
+        "transactions": 43,
+        "category_caps": 2,
+        "notifications": 1,
+        "plan_settings": 1,
+        "holding_prices": 0,
+        "statement_rows": 33,
+        "account_aliases": 9,
+        "income_profiles": 1,
+        "statement_imports": 4,
+        "transaction_links": 3,
+        "shared_bill_templates": 0
+      },
+      "deletedTotal": 356
+    }
+  }
+}

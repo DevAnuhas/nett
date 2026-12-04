@@ -1,20 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from '@/lib/testing/deferred';
+import { sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { ConfirmSheet } from './confirm-sheet';
 import type { ConfirmSheetProps } from './confirm-sheet';
-
-/** matchMedia answering the 768 px query: true is the desktop dialog, false the phone sheet. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function settled(): Promise<void> {
   // The action finishes at once.
@@ -46,7 +37,7 @@ describe('<ConfirmSheet>', () => {
   });
 
   it('is an [alertdialog] named by the question, described by the consequence, focused on Cancel', async () => {
-    viewport(true);
+    stubViewport(true);
     await renderSheet();
     const dialog = screen.getByRole('alertdialog', { name: 'Revoke Synthetic Phone?' });
     expect(dialog.getAttribute('aria-describedby')).not.toBeNull();
@@ -57,7 +48,7 @@ describe('<ConfirmSheet>', () => {
   });
 
   it('runs the action once, stays busy and undismissable until it settles, then closes', async () => {
-    viewport(true);
+    stubViewport(true);
     const action = deferred<null>();
     const onConfirm = vi.fn<() => Promise<void>>(async () => {
       await action.promise;
@@ -82,7 +73,7 @@ describe('<ConfirmSheet>', () => {
   });
 
   it('closes on Cancel without running anything', async () => {
-    viewport(true);
+    stubViewport(true);
     const onConfirm = vi.fn<() => Promise<void>>(settled);
     const onOpenChange = vi.fn<(open: boolean) => void>();
     await renderSheet({ onConfirm, onOpenChange });
@@ -94,7 +85,7 @@ describe('<ConfirmSheet>', () => {
   });
 
   it('closes on Escape like Cancel while nothing runs', async () => {
-    viewport(true);
+    stubViewport(true);
     const onOpenChange = vi.fn<(open: boolean) => void>();
     await renderSheet({ onOpenChange });
     await act(async () => {
@@ -104,7 +95,7 @@ describe('<ConfirmSheet>', () => {
   });
 
   it('with a typed phrase: focuses the field, and the action works only once the phrase matches', async () => {
-    viewport(true);
+    stubViewport(true);
     const onConfirm = vi.fn<() => Promise<void>>(settled);
     await renderSheet({ onConfirm, typedPhrase: 'start over' });
     const field = screen.getByRole('textbox', { name: 'Type start over to confirm' });
@@ -122,7 +113,7 @@ describe('<ConfirmSheet>', () => {
   });
 
   it('on a phone, is a bottom sheet with the same [alertdialog] role, with focus inside', async () => {
-    viewport(false);
+    stubViewport(false);
     await renderSheet();
     const dialog = await screen.findByRole('alertdialog', { name: 'Revoke Synthetic Phone?' });
     await vi.waitFor(() => {
@@ -131,26 +122,51 @@ describe('<ConfirmSheet>', () => {
   });
 });
 
-/** A row control that opens the sheet from state, as Settings' Revoke does. */
-function Opener() {
+/**
+ * A list row whose Revoke opens the sheet from state, as Settings does, under a result line. The
+ * action settles once `settles` does: 'result' names the line as where focus goes after the sheet
+ * closes, 'opener' names nothing (as a failed action does). With `rowLeavesFirst`, the row and its
+ * sheet leave the page as the action starts, as when the list's refresh lands before the action's
+ * own answer.
+ */
+function RevokeList({
+  settles = Promise.resolve('opener'),
+  rowLeavesFirst = false,
+}: {
+  settles?: Promise<'result' | 'opener'>;
+  rowLeavesFirst?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [rowShown, setRowShown] = useState(true);
+  const result = useRef<HTMLParagraphElement>(null);
   const handleOpen = useCallback(() => {
     setOpen(true);
   }, []);
-
+  const handleConfirm = useCallback(async () => {
+    if (rowLeavesFirst) setRowShown(false);
+    const outcome = await settles;
+    return outcome === 'result' ? result.current : null;
+  }, [rowLeavesFirst, settles]);
   return (
     <>
-      <button type="button" onClick={handleOpen}>
-        Revoke
-      </button>
-      <ConfirmSheet
-        open={open}
-        onOpenChange={setOpen}
-        title="Revoke it?"
-        consequence="It stops at once."
-        confirmLabel="Revoke it"
-        onConfirm={settled}
-      />
+      <p ref={result} tabIndex={-1}>
+        Revoked
+      </p>
+      {rowShown ? (
+        <>
+          <button type="button" onClick={handleOpen}>
+            Revoke
+          </button>
+          <ConfirmSheet
+            open={open}
+            onOpenChange={setOpen}
+            title="Revoke it?"
+            consequence="It stops at once."
+            confirmLabel="Revoke it"
+            onConfirm={handleConfirm}
+          />
+        </>
+      ) : null}
     </>
   );
 }
@@ -162,8 +178,8 @@ describe('<ConfirmSheet> opened from state', () => {
   });
 
   it('returns focus to the control that opened it when cancelled', async () => {
-    viewport(true);
-    render(<Opener />);
+    stubViewport(true);
+    render(<RevokeList />);
     const opener = screen.getByRole('button', { name: 'Revoke' });
     opener.focus();
     await act(async () => {
@@ -175,5 +191,73 @@ describe('<ConfirmSheet> opened from state', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(opener);
     });
+  });
+});
+
+/** Opens the sheet from the row's Revoke (focused first, as a click does) and confirms. */
+async function openAndConfirm(): Promise<HTMLElement> {
+  const opener = screen.getByRole('button', { name: 'Revoke' });
+  opener.focus();
+  await act(async () => {
+    fireEvent.click(opener);
+  });
+  await act(async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke it' }));
+  });
+  return opener;
+}
+
+describe('<ConfirmSheet> focus after the action', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  // The Rules list's Undo (J23): the opener stays on the page until the list refresh lands, which
+  // on a slow server is after the sheet has closed. Focus must still end where the action sent it.
+  it.each([true, false])(
+    'focuses the element the action names once the sheet closes, not the opener still on the page (desktop %s)',
+    async (wide) => {
+      stubViewport(wide);
+      const action = deferred<'result' | 'opener'>();
+      render(<RevokeList settles={action.promise} />);
+      const opener = await openAndConfirm();
+      await act(async () => {
+        action.resolve('result');
+        await action.promise;
+      });
+      await sheetsClosed();
+      expect(document.activeElement).toBe(screen.getByText('Revoked'));
+      expect(opener.isConnected).toBe(true);
+    },
+  );
+
+  it('returns focus to the opener when the action names nothing, as when it failed', async () => {
+    stubViewport(true);
+    const action = deferred<'result' | 'opener'>();
+    render(<RevokeList settles={action.promise} />);
+    const opener = await openAndConfirm();
+    await act(async () => {
+      action.resolve('opener');
+      await action.promise;
+    });
+    await sheetsClosed();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('focuses the element the action names when its row left the page before the action settled', async () => {
+    stubViewport(true);
+    const action = deferred<'result' | 'opener'>();
+    render(<RevokeList settles={action.promise} rowLeavesFirst />);
+    await openAndConfirm();
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull();
+    });
+    await act(async () => {
+      action.resolve('result');
+      await action.promise;
+    });
+    await sheetsClosed();
+    expect(document.activeElement).toBe(screen.getByText('Revoked'));
   });
 });

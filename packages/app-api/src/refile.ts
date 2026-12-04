@@ -1,9 +1,11 @@
 /**
  * Change category that teaches nett (owner, 4 Dec: "Transaction detail, Change category … saves a
  * rule"). `refile` files one payment under a category and saves the rule an answer would save for
- * it, exactly what `editTransaction` does with `saveAsRule` (core `ruleFromAnswer`), but it returns
- * the rule, so the app can offer Undo. `previewRefile` says beforehand what that rule would file,
- * with the same matching and writing nothing.
+ * it (core `ruleFromAnswer`, what `editTransaction` runs with `saveAsRule`), but it returns the
+ * rule, so the app can offer Undo. When a more specific rule would still beat that rule, the rule
+ * saved takes that rule's match instead, so it files the next payment like this one under the new
+ * category (refile-rule.ts, review-21). `previewRefile` says beforehand which rule and what it
+ * would file, with the same choice and matching, writing nothing.
  *
  * Built only on @nett/server and @nett/core (no app-api imports), so the web can share it once it
  * moves into `entries` (until then the engine modules below are imported directly).
@@ -24,9 +26,9 @@ import { loadPlaces, placeCurrencies } from '@nett/server/engine/places.ts';
 import type { Places } from '@nett/server/engine/places.ts';
 import { loadSnapshot, loadSnapshots, subjectOf } from '@nett/server/engine/reclassify.ts';
 import type { TxnSnapshot } from '@nett/server/engine/reclassify.ts';
-import { ruleFromAnswer } from '@nett/server/engine/rule-from-answer.ts';
-import { CLASSIFY_KINDS, applyRuleToWaiting, nameMap } from '@nett/server/engine/rules.ts';
-import { lockRuleKey, reusableRule, ruleBasis } from './refile-rule.ts';
+import { CLASSIFY_KINDS, applyRuleToWaiting, insertRule, nameMap } from '@nett/server/engine/rules.ts';
+import { lockRefileRule, refileRuleChoice, ruleBasis } from './refile-rule.ts';
+import type { RefileRuleChoice } from './refile-rule.ts';
 
 export interface RefileInput {
   transactionId: string;
@@ -35,7 +37,7 @@ export interface RefileInput {
 
 /** GET /v1/transactions/:id/refile-preview: what POST …/refile would do. Nothing is written. */
 export interface RefilePreview {
-  /** The rule it would save ("Merchant is "SAMPLE CAFE" -> Groceries"); null when the payment has nothing safe to match on: only it is filed. */
+  /** The rule it would file by, saved or reused ("Merchant is "SAMPLE CAFE" -> Groceries"); null when the payment has nothing safe to match on: only it is filed. */
   rule: { summary: string } | null;
   /** Other payments waiting in Questions that the rule would file at once. */
   alsoFiledTransactionIds: string[];
@@ -47,10 +49,10 @@ export interface RefileResult {
   transaction: TransactionDetail;
   /**
    * The rule this refile files by; null when none could be derived (as in the preview).
-   * `created`: true when this refile saved it, false when an identical active rule (one the owner
-   * already had) was reused. Undo never reverses more than the action did, so the app's Undo
-   * removes the rule (POST /v1/rules/:id/undo) only when `created` is true; otherwise it only
-   * files the payment back and the rule stays.
+   * `created`: true when this refile saved it, false when the owner's active rule that already
+   * files payments like this one under the category was reused. Undo never reverses more than the
+   * action did, so the app's Undo removes the rule (POST /v1/rules/:id/undo) only when `created`
+   * is true; otherwise it only files the payment back and the rule stays.
    */
   rule: { id: string; summary: string; created: boolean } | null;
   /** Other waiting payments the rule filed (their questions auto-resolved). */
@@ -129,20 +131,23 @@ async function waitingMatches(ctx: Ctx, places: Places, rule: Rule, sourceId: st
     .map((t) => t.id);
 }
 
+/** The choice as a rule to summarise and match: the reused one, or the new one as it would be saved now. */
+function asRule(ctx: Ctx, choice: RefileRuleChoice): Rule {
+  if (choice.kind === 'reuse') return choice.rule;
+  return { ...choice.rule, id: '', active: true, createdAt: ctx.now.toISOString() }; // not saved: only matched
+}
+
+/** Who saved a rule outside an answer, as ruleFromAnswer records it: the user's agent or the user. */
+function createdVia(ctx: Ctx): 'agent' | 'manual' {
+  return ctx.actor.type === 'agent_token' || ctx.actor.type === 'oauth' ? 'agent' : 'manual';
+}
+
 export async function previewRefile(ctx: Ctx, input: RefileInput): Promise<RefilePreview> {
   const places = await loadPlaces(ctx);
   const txn = await checkRefile(ctx, places, input);
   const basis = await ruleBasis(ctx, txn, input.categoryId);
   if (basis === null) return { rule: null, alsoFiledTransactionIds: [] };
-  const rule: Rule = {
-    ...basis.draft,
-    id: '', // not saved: only matched
-
-    amountMinMinor: null,
-    amountMaxMinor: null,
-    active: true,
-    createdAt: ctx.now.toISOString(),
-  };
+  const rule = asRule(ctx, await refileRuleChoice(ctx, places, basis));
   return {
     rule: { summary: ruleSummary(rule, await nameMap(ctx, places)) },
     alsoFiledTransactionIds: await waitingMatches(ctx, places, rule, input.transactionId),
@@ -155,42 +160,40 @@ export async function refile(ctx: Ctx, input: RefileInput): Promise<RefileResult
   await ctx.tx`select 1 from nett.transactions where id = ${input.transactionId} for update`;
   const places = await loadPlaces(ctx);
   const txn = await checkRefile(ctx, places, input);
-  const action = { type: 'categorize', categoryId: input.categoryId } as const;
-  // The subject (merchant, description, direction) does not change with the category.
+  // The subject (merchant, description, direction) does not change with the category, so the rule
+  // is chosen before the edit, under the advisory lock on the rule it files by (refile-rule.ts).
   const basis = await ruleBasis(ctx, txn, input.categoryId);
-  if (basis !== null) await lockRuleKey(ctx, basis.draft);
+  const choice = basis === null ? null : await lockRefileRule(ctx, places, basis);
   // The core edit files it (and runs the post-posting hooks for it) ...
   const transaction = await entries.editTransaction(ctx, {
     transactionId: input.transactionId,
-    classify: action,
+    classify: { type: 'categorize', categoryId: input.categoryId },
   });
-  // ... then the rule: the identical rule that already files payments like it is reused, else
-  // a new one is saved as ruleFromAnswer saves it.
-  const existing = basis === null ? null : await reusableRule(ctx, places, basis);
-  if (existing !== null) {
-    await ctx.tx`update nett.rules set hit_count = hit_count + 1, last_hit_at = ${ctx.now} where id = ${existing.id}`;
-    const applied = await applyRuleToWaiting(ctx, places, existing, {
-      excludeTransactionIds: [input.transactionId],
-      includeUnclassified: false,
-    });
-    await afterPosted(ctx, applied.transactionIds);
-    return {
-      transaction,
-      rule: { id: existing.id, summary: ruleSummary(existing, await nameMap(ctx, places)), created: false },
-      alsoFiledTransactionIds: applied.transactionIds,
-    };
-  }
-  // ... then the rule, as editTransaction's saveAsRule saves it (no question: the payment stays unlinked).
-  const made = await ruleFromAnswer(ctx, places, {
-    questionId: null,
-    transactionId: input.transactionId,
-    action,
+  if (choice === null) return { transaction, rule: null, alsoFiledTransactionIds: [] };
+  // ... then the rule: reused, or saved as ruleFromAnswer saves one without a question (the payment
+  // stays unlinked), and it files the waiting payments it matches.
+  const rule =
+    choice.kind === 'reuse'
+      ? choice.rule
+      : await insertRule(ctx, {
+          ...choice.rule,
+          createdVia: createdVia(ctx),
+          sourceQuestionId: null,
+          sourceGroupKey: null,
+        });
+  await ctx.tx`update nett.rules set hit_count = hit_count + 1, last_hit_at = ${ctx.now} where id = ${rule.id}`;
+  const applied = await applyRuleToWaiting(ctx, places, rule, {
+    excludeTransactionIds: [input.transactionId],
+    includeUnclassified: false,
   });
-  if (made === null) return { transaction, rule: null, alsoFiledTransactionIds: [] };
-  await afterPosted(ctx, made.filed);
+  await afterPosted(ctx, applied.transactionIds);
   return {
     transaction,
-    rule: { id: made.rule.id, summary: made.summary, created: true },
-    alsoFiledTransactionIds: made.filed,
+    rule: {
+      id: rule.id,
+      summary: ruleSummary(rule, await nameMap(ctx, places)),
+      created: choice.kind === 'save',
+    },
+    alsoFiledTransactionIds: applied.transactionIds,
   };
 }

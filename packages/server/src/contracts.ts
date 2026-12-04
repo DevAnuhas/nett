@@ -346,6 +346,7 @@ export type * from './contracts-groups.ts';
 export type * from './contracts-workspace.ts';
 export type * from './contracts-held.ts';
 export type * from './contracts-account.ts';
+export type * from './contracts-undo.ts';
 
 export interface RuleView {
   id: string;

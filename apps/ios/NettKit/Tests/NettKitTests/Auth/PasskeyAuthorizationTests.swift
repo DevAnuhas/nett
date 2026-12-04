@@ -19,11 +19,33 @@
       #expect(request.userVerificationPreference == .preferred)
     }
 
-    @Test("a discoverable sign-in request allows any Nett passkey")
+    @Test("a discoverable sign-in request allows any passkey for the server's relying party")
     func discoverable() throws {
-      let request = try PasskeyAuthorization.assertionRequest(PasskeyRequestOptions(challenge: Data([1, 2]), rpId: nil))
+      let request = try PasskeyAuthorization.assertionRequest(
+        PasskeyRequestOptions(challenge: Data([1, 2]), rpId: "nett-ledger.vercel.app"))
       #expect(request.allowedCredentials.isEmpty)
-      #expect(request.relyingPartyIdentifier == nettRelyingParty)
+      #expect(request.relyingPartyIdentifier == "nett-ledger.vercel.app")
+    }
+
+    @Test(
+      "the relying party is the server's rpId, never a constant in the app",
+      arguments: ["nett-ledger.vercel.app", "nettledger.com", "staging.example.test"])
+    func serverRelyingParty(rpId: String) throws {
+      let assertion = try PasskeyAuthorization.assertionRequest(PasskeyRequestOptions(challenge: Data([1]), rpId: rpId))
+      #expect(assertion.relyingPartyIdentifier == rpId)
+      var creation = try PasskeyChallenge(
+        registrationJSON: try KitRepo.fixture("auth/passkey-registration-options.json")).options
+      creation.rp.id = rpId
+      #expect(try PasskeyAuthorization.registrationRequest(creation).relyingPartyIdentifier == rpId)
+    }
+
+    @Test("a recorded GoTrue options body: the request uses its rpId as sent")
+    func recordedRelyingParty() throws {
+      let fixture = try KitRepo.fixture("auth/passkey-authentication-options.json")
+      let options = try #require(KitJSON.object(fixture)?["options"] as? [String: Any])
+      let challenge = try PasskeyChallenge(authenticationJSON: fixture)
+      let request = try PasskeyAuthorization.assertionRequest(challenge.options)
+      #expect(request.relyingPartyIdentifier == options["rpId"] as? String)
     }
 
     @Test("an add-a-passkey request carries user, challenge, exclusions and preferences")
@@ -40,14 +62,25 @@
       #expect(request.excludedCredentials?.map(\.credentialID) == [Data([1, 2, 3])])
     }
 
-    @Test("options for another relying party are refused (case aside)")
-    func otherRelyingParty() {
+    @Test(
+      "options without a usable relying party are refused: an app has no origin to fall back on",
+      arguments: [nil, "", "https://nett-ledger.vercel.app", "nett-ledger.vercel.app/", "nett-ledger.vercel.app:443", "localhost"]
+        as [String?])
+    func unusableRelyingParty(rpId: String?) throws {
       #expect(throws: AuthError.invalidResponse) {
-        try PasskeyAuthorization.assertionRequest(PasskeyRequestOptions(challenge: Data([1]), rpId: "evil.test"))
+        try PasskeyAuthorization.assertionRequest(PasskeyRequestOptions(challenge: Data([1]), rpId: rpId))
       }
-      #expect(throws: Never.self) {
-        try PasskeyAuthorization.assertionRequest(PasskeyRequestOptions(challenge: Data([1]), rpId: "NETT-LEDGER.vercel.app"))
-      }
+      var creation = try PasskeyChallenge(
+        registrationJSON: try KitRepo.fixture("auth/passkey-registration-options.json")).options
+      creation.rp.id = rpId
+      #expect(throws: AuthError.invalidResponse) { try PasskeyAuthorization.registrationRequest(creation) }
+    }
+
+    @Test("the server's rpId is used lower-cased (host names have no case)")
+    func lowerCased() throws {
+      let request = try PasskeyAuthorization.assertionRequest(
+        PasskeyRequestOptions(challenge: Data([1]), rpId: "NETT-LEDGER.vercel.app"))
+      #expect(request.relyingPartyIdentifier == "nett-ledger.vercel.app")
     }
 
     @Test("the system's errors map like their codes: cancel stays quiet")

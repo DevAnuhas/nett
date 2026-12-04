@@ -1,69 +1,52 @@
 'use client';
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useCallback, useState } from 'react';
 import type { ChangeEvent } from 'react';
+import { ErrorState } from '@/components/nett/error-state';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Button } from '@/components/ui/button';
-import { pickerDataAction } from '@/lib/actions/picker';
-import type { PickerData } from '@/lib/data/types';
-import { parseFastAdd } from '@/lib/entries/fast-add';
+import type { EntryDirection } from '@/lib/entries/entry-form';
+import { useAddForm } from '@/lib/entries/use-add-form';
 import { useFastAddSubmit } from '@/lib/entries/use-fast-add';
 import { FastAddAmount } from './fast-add-amount';
-import { FastAddPhoto } from './fast-add-photo';
-import { FastAddPlaces } from './fast-add-places';
+import { FastAddFields } from './fast-add-fields';
+import { FastAddKind } from './fast-add-kind';
 
 interface FastAddSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-const ASK = 'ask';
-
-/** "850 lunch", where it came from, what it was. A photo is kept for your agent to read. */
+/**
+ * Add a spend or money in: "850 lunch", where it was paid from or into, what it was, the day, and
+ * optionally a person and a project (the iPhone app's fields, D-072). The one button names the
+ * outcome ("Add Rs 850.00 spend"); after it, a toast offers Undo (D-070).
+ */
 export function FastAddSheet({ open, onOpenChange }: FastAddSheetProps) {
-  const [text, setText] = useState('');
-  const [place, setPlace] = useState<string | null>(null);
-  const [category, setCategory] = useState(ASK);
+  const form = useAddForm(open);
+  const { data, choices, view, change, reset } = form;
   const [photo, setPhoto] = useState<File | null>(null);
-  const [picker, setPicker] = useState<PickerData | null>(null);
-  const [, startTransition] = useTransition();
-  const parsed = parseFastAdd(text, 'LKR');
 
-  useEffect(() => {
-    if (!open || picker !== null) return;
-    startTransition(async () => {
-      const result = await pickerDataAction();
-      if (result.ok) setPicker(result.data);
-    });
-  }, [open, picker]);
-
-  const cash = picker?.accounts.find((a) => a.systemRole === 'cash_wallet') ?? null;
-  const placeId = place ?? cash?.id ?? null;
-
-  const handleText = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    setText(event.currentTarget.value);
-  }, []);
-  const reset = useCallback(() => {
-    setText('');
-    setPlace(null);
-    setCategory(ASK);
-    setPhoto(null);
-  }, []);
-
+  const handleText = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      change({ text: event.currentTarget.value });
+    },
+    [change],
+  );
+  const handleDirection = useCallback(
+    (direction: EntryDirection) => {
+      change({ direction });
+    },
+    [change],
+  );
   const done = useCallback(() => {
     reset();
+    setPhoto(null);
     onOpenChange(false);
   }, [onOpenChange, reset]);
   const { submit, pending } = useFastAddSubmit(done);
   const handleAdd = useCallback(() => {
-    if (parsed.minor === null) return;
-    submit({
-      minor: parsed.minor,
-      description: parsed.description,
-      accountId: placeId,
-      categoryId: category === ASK ? null : category,
-      photo,
-    });
-  }, [category, parsed.description, parsed.minor, photo, placeId, submit]);
+    if (view.input !== null) submit({ input: view.input, typed: view.parsed.description, photo });
+  }, [photo, submit, view.input, view.parsed.description]);
 
   return (
     <ResponsiveSheet
@@ -73,18 +56,28 @@ export function FastAddSheet({ open, onOpenChange }: FastAddSheetProps) {
       description="Type the amount and what it was."
     >
       <form action={handleAdd} className="flex flex-col gap-5">
-        <FastAddAmount text={text} parsed={parsed} onText={handleText} />
-        <FastAddPlaces
-          picker={picker}
-          placeId={placeId}
-          category={category}
-          askValue={ASK}
-          onPlace={setPlace}
-          onCategory={setCategory}
+        {form.loadError !== null && data === null ? <ErrorState error={form.loadError} compact /> : null}
+        <FastAddKind direction={choices.direction} onDirection={handleDirection} />
+        <FastAddAmount
+          text={choices.text}
+          parsed={view.parsed}
+          currency={view.currency}
+          direction={choices.direction}
+          onText={handleText}
         />
-        <FastAddPhoto photo={photo} onPhoto={setPhoto} />
-        <Button type="submit" size="lg" disabled={parsed.minor === null || pending} aria-busy={pending}>
-          {pending ? 'Adding' : 'Add payment'}
+        <FastAddFields form={form} photo={photo} onPhoto={setPhoto} />
+        {view.problem === null ? null : (
+          <p aria-live="polite" className="text-sm text-muted-foreground">
+            {view.problem}
+          </p>
+        )}
+        <Button
+          type="submit"
+          size="lg"
+          disabled={data === null || view.input === null || pending}
+          aria-busy={pending}
+        >
+          {pending ? 'Adding' : view.label}
         </Button>
       </form>
     </ResponsiveSheet>

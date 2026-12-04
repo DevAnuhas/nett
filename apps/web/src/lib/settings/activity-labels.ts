@@ -58,6 +58,7 @@ const YOU: Record<string, string> = {
   start_over: 'You started over',
   settle_person: 'You recorded a settlement',
   undo_rule: 'You undid a rule',
+  void_transaction: 'You voided a payment',
   update_profile: 'You updated your profile',
   push_subscribe: 'You turned on alerts on a device',
   push_unsubscribe: 'You turned off alerts on a device',

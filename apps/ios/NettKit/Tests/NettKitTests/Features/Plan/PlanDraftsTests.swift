@@ -277,6 +277,35 @@ struct PlanDraftsTests {
               myWeight: 1, shares: [PersonShare(personId: SampleData.Ids.ama, weight: 1)], active: true))))
   }
 
+  @Test("editing a shared bill keeps an archived person's share unchanged (review-28)")
+  func editKeepsArchivedShare() {
+    // Archived people are not in the picker, but the engine keeps splitting to them: renaming the
+    // bill must never rewrite who owes what.
+    let people = [NamedRef(id: SampleData.Ids.ama, name: "Ama"), NamedRef(id: SampleData.Ids.kamal, name: "Kamal")]
+    var water = SampleData.planScreen.plan.sharedBills[0]
+    water.shares.append(PersonShare(personId: "archived-person", weight: 2))
+    var draft = SharedBillDraft(water, people: people)
+    draft.name = "Water and sewerage"
+    guard case .success(.sharedBill(let input)) = draft.validate(people: people) else {
+      Issue.record("not saved")
+      return
+    }
+    #expect(
+      input.shares == [PersonShare(personId: SampleData.Ids.ama, weight: 1), PersonShare(personId: "archived-person", weight: 2)])
+  }
+
+  @Test("an archived person listed again at save time keeps their old weight, not 0")
+  func retainedPersonListedLater() {
+    let picker = [NamedRef(id: SampleData.Ids.ama, name: "Ama"), NamedRef(id: SampleData.Ids.kamal, name: "Kamal")]
+    var water = SampleData.planScreen.plan.sharedBills[0]
+    water.shares.append(PersonShare(personId: "archived-person", weight: 2))
+    let draft = SharedBillDraft(water, people: picker)
+    let later = picker + [NamedRef(id: "archived-person", name: "Nimal")]
+    #expect(
+      draft.shares(people: later)
+        == [PersonShare(personId: SampleData.Ids.ama, weight: 1), PersonShare(personId: "archived-person", weight: 2)])
+  }
+
   @Test("the plan model saves a section and reads the plan again")
   func model() async throws {
     let api = MockNettAPI()

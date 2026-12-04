@@ -28,6 +28,8 @@ export type ApiErrorCode = keyof typeof API_ERROR_STATUS;
 export interface ApiError {
   code: ApiErrorCode;
   message: string;
+  /** Seconds until a refused call can succeed (429): sent as `Retry-After`. */
+  retryAfter?: number;
 }
 
 export const UNAVAILABLE_MESSAGE = 'Nett could not check your sign-in just now. Try again in a few seconds.';
@@ -37,15 +39,23 @@ export const INTERNAL_MESSAGE = 'Something went wrong in Nett. Try again later.'
 /** A failure the router or a parser raises before any use-case runs. */
 export class AppApiError extends Error {
   readonly code: ApiErrorCode;
-  constructor(code: ApiErrorCode, message: string) {
+  /** Seconds until the call can succeed (a 429's `Retry-After`). */
+  readonly retryAfter: number | undefined;
+  constructor(code: ApiErrorCode, message: string, opts: { retryAfter?: number } = {}) {
     super(message);
     this.name = 'AppApiError';
     this.code = code;
+    this.retryAfter = opts.retryAfter;
   }
 }
 
 export function errorResponse(error: ApiError, headers: Record<string, string> = {}): Response {
-  return json({ error: { code: error.code, message: error.message } }, API_ERROR_STATUS[error.code], headers);
+  const retry: Record<string, string> =
+    error.retryAfter === undefined ? {} : { 'retry-after': String(error.retryAfter) };
+  return json({ error: { code: error.code, message: error.message } }, API_ERROR_STATUS[error.code], {
+    ...retry,
+    ...headers,
+  });
 }
 
 /** Postgres SQLSTATE of a thrown value, if any. */
@@ -70,7 +80,10 @@ const NETT_CODES: Record<NettError['code'], ApiErrorCode> = {
  * through (except not_implemented); database refusals get plain wording; anything else is internal.
  */
 export function toApiError(error: unknown): ApiError {
-  if (error instanceof AppApiError) return { code: error.code, message: error.message };
+  if (error instanceof AppApiError) {
+    const retry = error.retryAfter === undefined ? {} : { retryAfter: error.retryAfter };
+    return { code: error.code, message: error.message, ...retry };
+  }
   if (error instanceof NettError) {
     const code = NETT_CODES[error.code];
     return { code, message: code === 'internal' ? INTERNAL_MESSAGE : error.message };

@@ -3,12 +3,12 @@ import { ErrorState } from '@/components/nett/error-state';
 import { loadPeople } from '@/lib/data/people';
 import { loadPlan } from '@/lib/data/plan';
 import { loadPickerData } from '@/lib/data/questions';
-import type { PlaceOption } from '@/lib/data/types';
+import type { MoneyPlaceOption } from '@/lib/data/types';
 import { getViewer } from '@/lib/data/viewer';
 import { PersonRow } from './person-row';
 import { SharedBills } from './shared-bills';
 
-const NO_PLACES: PlaceOption[] = [];
+const NO_PLACES: MoneyPlaceOption[] = [];
 
 export async function PeopleContent() {
   const [people, picker, plan, viewer] = await Promise.all([

@@ -17,7 +17,7 @@ import { field } from './kit.ts';
  * the owner while Supabase Auth's key set cannot be reached (the handler is configured as the
  * Edge Function does, `supabaseOAuth`, with a JWKS URL nothing answers).
  */
-export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage';
+export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage' | 'ended';
 
 export interface Step {
   name: string;
@@ -452,6 +452,8 @@ export function steps(heldStatementBase64: string): Step[] {
     },
     // Errors: one per status the app maps (APIError).
     { name: 'error-401-unauthorized', caller: 'none', method: 'GET', path: '/v1/home', status: 401 },
+    // A validly signed token whose session was signed out everywhere (D-090).
+    { name: 'error-401-session-ended', caller: 'ended', method: 'GET', path: '/v1/home', status: 401 },
     { name: 'error-404-not-found', method: 'GET', path: '/v1/transactions/<unknown>', status: 404 },
     {
       name: 'error-400-invalid-input',
@@ -492,5 +494,21 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 429,
     },
     { name: 'error-503-unavailable', caller: 'outage', method: 'GET', path: '/v1/home', status: 503 },
+    // Start over last: the reset wipes the ledger every step above shares.
+    { name: 'get-workspace', method: 'GET', path: '/v1/workspace', status: 200 },
+    {
+      name: 'patch-me-track-from',
+      method: 'PATCH',
+      path: '/v1/me',
+      body: { trackFrom: '2026-11-01' },
+      status: 200,
+    },
+    {
+      name: 'post-workspace-reset',
+      method: 'POST',
+      path: '/v1/workspace/reset',
+      body: { trackFrom: '2026-12-01', confirmation: 'start over' },
+      status: 200,
+    },
   ];
 }

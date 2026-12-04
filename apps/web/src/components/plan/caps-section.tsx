@@ -38,7 +38,12 @@ export function CapsSection({ caps, categories }: { caps: PlanView['caps']; cate
                     {over ? 'Over the ' : 'Of a '}
                     {formatMoney(cap.cap)} cap
                   </span>
-                  <PlanSheet trigger="Edit" title={`Cap for ${cap.name}`} variant="ghost">
+                  <PlanSheet
+                    trigger="Edit"
+                    label={`Edit the ${cap.name} cap`}
+                    title={`Cap for ${cap.name}`}
+                    variant="ghost"
+                  >
                     <CapForm categories={categories} existing={cap} />
                   </PlanSheet>
                 </span>

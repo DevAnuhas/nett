@@ -146,6 +146,7 @@ private struct ReceiptFormContent: View {
           pickedItem = nil
           model.removePhoto()
         }
+        .actionTone(.destructive)
         .font(.subheadline)
       }
     } else {

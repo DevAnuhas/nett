@@ -36,6 +36,13 @@ export interface Outcome {
  */
 export type Feature = 'refile';
 
+/**
+ * Work for after a write's transaction committed, run by the handler with its own services (never
+ * inside the transaction, never when the write failed). `remove_owner_files`: the owner's stored
+ * statement files and receipt photos, as the web's Start over removes them.
+ */
+export type AfterCommit = 'remove_owner_files';
+
 export interface Route {
   method: Method;
   pattern: string;
@@ -48,6 +55,8 @@ export interface Route {
   status: 200 | 204;
   /** The switch this route needs on (null: always served). */
   feature: Feature | null;
+  /** What runs once the write committed; null for nothing (and for every read). */
+  afterCommit: AfterCommit | null;
   /** Validates the call (throws invalid_input) and returns what runs in the transaction. */
   prepare: (call: Call) => (ctx: Ctx) => Promise<Outcome>;
 }
@@ -82,6 +91,8 @@ export interface WriteDef<I, O> {
   target?: (output: O) => AuditTarget | undefined;
   /** Counts only: never names, text or amounts. */
   detail?: (output: O) => Record<string, unknown>;
+  /** What the handler runs after the commit (routes.ts AfterCommit). */
+  afterCommit?: AfterCommit;
 }
 
 function segmentsOf(pattern: string): string[] {
@@ -98,6 +109,7 @@ export function read<I>(def: ReadDef<I>): Route {
     action: null,
     status: 200,
     feature: def.feature ?? null,
+    afterCommit: null,
     prepare: (call) => {
       const input = def.parse(call);
       return async (ctx) => ({ body: await def.run(ctx, input) });
@@ -115,6 +127,7 @@ export function write<I, O>(def: WriteDef<I, O>): Route {
     action: `app.${def.name}`,
     status: def.noContent === true ? 204 : 200,
     feature: def.feature ?? null,
+    afterCommit: def.afterCommit ?? null,
     prepare: (call) => {
       const input = def.parse(call);
       return async (ctx) => {

@@ -3,15 +3,21 @@
  * for Supabase Auth, every request goes through the real handler as `/app/v1/...` (what the Edge
  * runtime passes). Synthetic data only.
  *
+ * Sessions: every token names a live Supabase Auth session (a row in auth.sessions, from
+ * packages/server/test/db/fixtures/gotrue-sessions.sql), because the handler refuses one whose session
+ * has ended (D-090). Deleting the test user deletes its sessions too.
+ *
  * Clocks: by default every request is a minute after the previous one, so a file's own writes never
  * meet the 20-writes-a-minute limit by accident (rate.test.ts freezes the clock on purpose).
  */
 import { supabaseOAuth } from '@nett/mcp/auth.ts';
+import { AUTH_MESSAGES } from '../../src/auth.ts';
 import type { AppAuthConfig } from '../../src/auth.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
 import type { AppApiOptions } from '../../src/handler.ts';
 import { testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
+import type { JWTPayload } from 'jose';
 import { ISSUER, jwtKit } from '../unit/jwt-kit.ts';
 import type { JwtKit } from '../unit/jwt-kit.ts';
 
@@ -30,9 +36,25 @@ export interface CallOptions {
   headers?: Record<string, string>;
 }
 
+export interface SignInOptions {
+  /** The session's end (auth.sessions.not_after); none by default, as GoTrue without a time box. */
+  notAfter?: Date;
+  /** Extra or replacement claims for the token. */
+  claims?: JWTPayload;
+}
+
+export interface SignedIn {
+  token: string;
+  sessionId: string;
+}
+
 export interface Api {
   jwt: JwtKit;
   handler: (req: Request) => Promise<Response>;
+  /** The token `call` sends for `user`: one live session, started on first use and kept (as the app does). */
+  tokenFor: (user: TestUser) => Promise<string>;
+  /** A new live session for `user`, and a one-hour token naming it. */
+  signIn: (user: TestUser, opts?: SignInOptions) => Promise<SignedIn>;
   /** Calls `method path` as `user` (null: no Authorization header). */
   call: (user: TestUser | null, method: string, path: string, opts?: CallOptions) => Promise<Reply>;
   /** The request clock's current value (the last request's `now`). */
@@ -40,6 +62,20 @@ export interface Api {
 }
 
 const MINUTE_MS = 60_000;
+
+/** Starts a Supabase Auth session for `user`, as GoTrue does at sign-in; returns its id. */
+export async function startSession(user: TestUser, opts: { notAfter?: Date } = {}): Promise<string> {
+  const id = crypto.randomUUID();
+  await testSql()`
+    insert into auth.sessions (id, user_id, created_at, not_after)
+    values (${id}, ${user.userId}, now(), ${opts.notAfter ?? null})`;
+  return id;
+}
+
+/** Sign out everywhere: ends every session `user` has (GoTrue deletes the rows). */
+export async function endSessions(user: TestUser): Promise<void> {
+  await testSql()`delete from auth.sessions where user_id = ${user.userId}`;
+}
 
 /** A clock that moves one minute (and a second) on every read, from `start`. */
 export function tickingClock(start: Date): () => Date {
@@ -82,7 +118,9 @@ export async function readReply(res: Response): Promise<Reply> {
  * the handler verifies with (tokens are still signed by the local kit).
  */
 export async function appApi(
-  opts: { now?: () => Date; auth?: AppAuthConfig; features?: AppApiOptions['features'] } = {},
+  opts: Pick<AppApiOptions, 'now' | 'features' | 'onError' | 'removeOwnerFiles'> & {
+    auth?: AppAuthConfig;
+  } = {},
 ): Promise<Api> {
   const jwt = await jwtKit();
   let last = new Date();
@@ -96,18 +134,27 @@ export async function appApi(
     auth: opts.auth ?? jwt.auth,
     now,
     features: opts.features,
+    onError: opts.onError,
+    removeOwnerFiles: opts.removeOwnerFiles,
   });
+  const signIn = async (user: TestUser, signInOpts: SignInOptions = {}): Promise<SignedIn> => {
+    const sessionId = await startSession(user, { notAfter: signInOpts.notAfter });
+    const claims = { email: user.email, session_id: sessionId, ...signInOpts.claims };
+    return { token: await jwt.token(user.userId, claims, { expiresIn: '1h' }), sessionId };
+  };
   const tokens = new Map<string, string>();
   const tokenFor = async (user: TestUser): Promise<string> => {
     const cached = tokens.get(user.userId);
     if (cached !== undefined) return cached;
-    const token = await jwt.token(user.userId, { email: user.email }, { expiresIn: '1h' });
+    const { token } = await signIn(user);
     tokens.set(user.userId, token);
     return token;
   };
   return {
     jwt,
     handler,
+    tokenFor,
+    signIn,
     clock: () => last,
     call: async (user, method, path, callOpts = {}) => {
       const token = user === null ? null : await tokenFor(user);
@@ -121,10 +168,35 @@ const UNREACHABLE_JWKS = 'http://127.0.0.1:1/auth/v1/.well-known/jwks.json';
 
 /**
  * The handler configured as the Edge Function configures it (`supabaseOAuth`) while Supabase
- * Auth's key set cannot be reached: an authenticated call is a 500, never a 401 (B-003).
+ * Auth's key set cannot be reached: an authenticated call is a 503 with Retry-After, never a 401
+ * (B-003, D-059).
  */
 export async function appApiDuringAuthOutage(): Promise<Api> {
   return appApi({ auth: supabaseOAuth(ISSUER, UNREACHABLE_JWKS) });
+}
+
+/** A token whose session has ended, as the app sees it: the same 401 as any token that no longer works (D-090). */
+export const ENDED_SESSION = {
+  status: 401,
+  challenge: 'Bearer',
+  body: { error: { code: 'unauthorized', message: AUTH_MESSAGES.invalid } },
+};
+
+/** The parts of a reply `ENDED_SESSION` describes. */
+export function sessionRefusal(reply: Reply): unknown {
+  return { status: reply.status, challenge: reply.headers.get('www-authenticate'), body: reply.body };
+}
+
+/** What a person's account shows of a request: the profile's digest hour, audit rows, rate counts. */
+export async function accountTraces(
+  user: TestUser,
+): Promise<{ digestHour: number; audited: number; counted: number }> {
+  const [row] = await testSql()<{ digestHour: number; audited: number; counted: number }[]>`
+    select
+      (select digest_hour from nett.profiles where owner_id = ${user.userId})::int as "digestHour",
+      (select count(*)::int from nett.audit_log where owner_id = ${user.userId}) as audited,
+      (select count(*)::int from nett.app_rate where owner_id = ${user.userId}) as counted`;
+  return row ?? { digestHour: -1, audited: -1, counted: -1 };
 }
 
 /** The `error.code` of an error reply ('' when the body is not the envelope). */
@@ -213,4 +285,12 @@ export async function appAudit(user: TestUser): Promise<AuditRow[]> {
 export async function auditRows<T>(user: TestUser, pick: (row: AuditRow) => T): Promise<T[]> {
   const rows = await appAudit(user);
   return rows.map((row) => pick(row));
+}
+
+/** Each of the app's audit rows for the user as `[action, outcome, detail.error or '-']`. */
+export async function auditOutcomes(user: TestUser): Promise<string[][]> {
+  return auditRows(user, (row) => {
+    const { error } = row.detail;
+    return [row.action, row.outcome, typeof error === 'string' ? error : '-'];
+  });
 }

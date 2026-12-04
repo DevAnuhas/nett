@@ -4,7 +4,7 @@
  */
 import { SignJWT, createRemoteJWKSet, customFetch, errors as joseErrors, generateKeyPair } from 'jose';
 import { describe, expect, it } from 'vitest';
-import { APP_ACTOR_LABEL, AUTH_MESSAGES, actorFromClaims, authenticateApp } from '../../src/auth.ts';
+import { APP_ACTOR_LABEL, AUTH_MESSAGES, appSignIn, authenticateApp } from '../../src/auth.ts';
 import type { AppAuthConfig, AppAuthResult } from '../../src/auth.ts';
 import { ISSUER, jwtKit } from './jwt-kit.ts';
 
@@ -22,7 +22,7 @@ function bearer(token: string): string {
 }
 
 describe('authenticateApp', () => {
-  it('accepts a signed-in user session and builds the app actor', async () => {
+  it('accepts a signed-in user session: the app actor, and the session the liveness check asks about', async () => {
     const kit = await jwtKit();
     const result = await authenticateApp(
       bearer(await kit.token(USER, { session_id: 'f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b' })),
@@ -36,6 +36,7 @@ describe('authenticateApp', () => {
         id: 'f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b',
         label: APP_ACTOR_LABEL,
       },
+      sessionId: 'f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b',
     });
   });
 
@@ -45,11 +46,10 @@ describe('authenticateApp', () => {
       bearer(await kit.token(USER.toUpperCase(), { session_id: undefined })),
       kit.auth,
     );
-    expect(result).toHaveProperty('actor', {
-      type: 'web',
-      userId: USER,
-      id: undefined,
-      label: APP_ACTOR_LABEL,
+    expect(result).toStrictEqual({
+      ok: true,
+      actor: { type: 'web', userId: USER, id: undefined, label: APP_ACTOR_LABEL },
+      sessionId: undefined,
     });
   });
 
@@ -235,13 +235,21 @@ describe('authenticateApp', () => {
   });
 });
 
-describe('actorFromClaims', () => {
-  it('ignores an over-long session id', () => {
-    expect(actorFromClaims({ sub: USER, role: 'authenticated', session_id: 'x'.repeat(101) })).toStrictEqual({
-      type: 'web',
-      userId: USER,
-      id: undefined,
-      label: APP_ACTOR_LABEL,
+describe('appSignIn', () => {
+  // Claims as jose hands them over: verified, so the audience is always `authenticated`.
+  it('ignores an over-long session id, for the audit actor and the session check alike', () => {
+    const claims = { sub: USER, aud: 'authenticated', role: 'authenticated', session_id: 'x'.repeat(101) };
+    expect(appSignIn(claims)).toStrictEqual({
+      actor: { type: 'web', userId: USER, id: undefined, label: APP_ACTOR_LABEL },
+      sessionId: undefined,
     });
+  });
+
+  it("refuses claims that are not a person's own sign-in in words, with no session to check", () => {
+    const base = { sub: USER, aud: 'authenticated', role: 'authenticated' };
+    expect([
+      appSignIn({ ...base, sub: 'not-a-uuid' }),
+      appSignIn({ ...base, client_id: 'some-client' }),
+    ]).toStrictEqual([AUTH_MESSAGES.invalid, AUTH_MESSAGES.notApp]);
   });
 });
