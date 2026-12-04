@@ -17,8 +17,11 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   issuer `<SUPABASE>/auth/v1`, audience `authenticated`, ES256 / RS256 / EdDSA, `exp` and `sub`
   required, 5 s clock tolerance. Refused with 401 (`WWW-Authenticate: Bearer`): no or malformed
   bearer, a bad signature or claims, a token with `client_id` (an MCP OAuth client), an anonymous
-  session, a role other than `authenticated`, a `sub` that is not a UUID. If the JWKS cannot be
-  reached the answer is **500, not 401**, so an Auth outage does not sign the app out.
+  session, a role other than `authenticated`, a `sub` that is not a UUID. If the key set cannot be
+  read (a non-200 or non-JSON answer, a timeout, fetch failing) the answer is **503 `unavailable`
+  with `Retry-After: 5`, not 401**, so an Auth outage does not sign the app out. Only the key
+  getter's own failures count (as MCP, D-059): anything wrong with the token itself, a forged
+  header without `kid` included, stays a 401.
 - **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'nett for iPhone' }`
   through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in
   `audited('app.<name>')`; a write whose input is refused is audited too (outcome `error`). Audit
@@ -148,6 +151,16 @@ interface RefileResult {
 }
 ```
 
+- **Which payments (review-19):** only one filed under exactly one plain category, not void, with
+  no open question. Anything else is **409 `conflict`** from both routes, the preview included, so
+  the preview never promises what the write refuses. A split bill would lose the people's shares (the
+  core edit replaces the whole classification side), money for a person would stop being owed, and
+  a transfer or a payment in two currencies cannot take a category. Whether a split should keep its
+  shares and swap only its category is an owner question, not built.
+- **One rule, never twins:** an identical active rule (same match, no amount bounds, same action)
+  is reused and its id returned, so a retried POST or a second payment from the same merchant never
+  stacks a duplicate that Undo would leave running.
+- **Ids** in bodies and queries are lower-cased (as path ids), so an upper-case UUID still matches.
 - **What the rule files:** the payment's merchant (`is`, any place) or, without one, its
   description without digits and references (`contains`, on its place), in its direction. Payments
   still waiting for an answer (an open categorize / transfer_or_spend question) that it matches are
@@ -260,7 +273,8 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
 - **B-002 Strict queries, lenient JSON bodies.** Unknown query keys are 400 (a typo in a filter would
   otherwise silently list everything); bodies validated with MCP schemas drop unknown keys as MCP
   does, while app-only bodies (`PATCH /v1/me`, edits, push tokens, devices) are strict.
-- **B-003 JWKS outage is 500.** A 401 makes the app sign out; an Auth outage must not.
+- **B-003 JWKS outage is 503 with Retry-After (was 500 until review-19).** A 401 makes the app sign
+  out; an Auth outage must not. The handler logs it through `onError`.
 - **B-004 Every write attempt is audited**, invalid input included (as MCP); a rate-limited window
   only once (as ingest), so refusals cannot become an unbounded write path.
 - **B-005 Demo refusal of push tokens in server code**, as the web's `claim_push_subscription`
