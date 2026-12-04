@@ -421,6 +421,8 @@ struct SessionGuardTests {
   func decision() {
     #expect(SessionGuard.endsSession(APIError.unauthorized))
     #expect(!SessionGuard.endsSession(APIError.offline))
+    // The server missing or unreachable (not deployed, a gateway error, an Auth outage) is never a sign-out.
+    #expect(!SessionGuard.endsSession(APIError.serviceUnavailable))
     #expect(!SessionGuard.endsSession(APIError.permissionDenied("demo")))
     #expect(!SessionGuard.endsSession(CancellationError()))
     #expect(!SessionGuard.endsSession(AuthError.unauthorized))

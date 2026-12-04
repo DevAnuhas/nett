@@ -93,12 +93,17 @@ extension LiveNettAPI {
 
   /// The status fallback: the codes of §4.1 by their status; `userMessage` then shows the app's
   /// own wording (the message is empty). 405, other 4xx and 5xx are `.server`.
+  ///
+  /// A 404 without the app API's envelope is never a missing record: the API answers those with
+  /// its own envelope, so a bare 404 is the gateway saying the function itself is not there (not
+  /// deployed, "Requested function was not found"). It and a gateway's 502/503/504 are
+  /// `.serviceUnavailable`: "can't be reached", retryable, never a sign-out.
   static func error(status: Int, retryAfter: Int?) -> APIError {
     switch status {
     case 400: .invalidInput("")
     case 401: .unauthorized
     case 403: .permissionDenied("")
-    case 404: .notFound("")
+    case 404, 502, 503, 504: .serviceUnavailable
     case 409: .conflict("")
     case 413: .payloadTooLarge("")
     case 422: .unsupported("")

@@ -121,6 +121,7 @@ struct ContractTests {
     case "unsupported": return .unsupported(message)
     case "rate_limited":
       return .rateLimited(retryAfter: fixture.response.headers?["retry-after"].flatMap { Int($0) })
+    case "unavailable": return .serviceUnavailable
     default: return .server(message)
     }
   }

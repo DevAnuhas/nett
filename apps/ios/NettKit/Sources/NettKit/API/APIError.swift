@@ -19,6 +19,10 @@ public enum APIError: Error, Equatable, Sendable {
   case rateLimited(retryAfter: Int?)
   /// 500 or anything unexpected from the server.
   case server(String)
+  /// The app's server can't be reached as a whole, which is not a missing record: the function is
+  /// not deployed (the gateway's own 404), a gateway error (502, 503, 504) or an Auth outage (503
+  /// `unavailable`). Retryable and never a sign-out.
+  case serviceUnavailable
   /// No connection (or it dropped).
   case offline
   /// The response did not decode: a bug, or a server newer than this app.
@@ -37,6 +41,7 @@ public enum APIError: Error, Equatable, Sendable {
     case "unsupported": self = .unsupported(message)
     case "payload_too_large": self = .payloadTooLarge(message)
     case "rate_limited": self = .rateLimited(retryAfter: retryAfter)
+    case "unavailable": self = .serviceUnavailable
     default: self = .server(message)
     }
   }
@@ -66,6 +71,8 @@ public enum APIError: Error, Equatable, Sendable {
       return "Too many requests at once. Try again in \(minutes) \(minutes == 1 ? "minute" : "minutes")."
     case .server:
       return "Something went wrong on Nett's side. Your data is safe; try again in a moment."
+    case .serviceUnavailable:
+      return "Nett's server can't be reached right now. Your data is safe; try again in a little while."
     case .offline:
       return "You're offline. Check your connection and try again."
     case .decoding:
@@ -76,7 +83,7 @@ public enum APIError: Error, Equatable, Sendable {
   /// True when trying the same call again later can succeed.
   public var isRetryable: Bool {
     switch self {
-    case .offline, .rateLimited, .server: true
+    case .offline, .rateLimited, .server, .serviceUnavailable: true
     default: false
     }
   }

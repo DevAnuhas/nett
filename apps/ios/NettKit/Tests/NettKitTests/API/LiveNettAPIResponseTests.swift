@@ -210,8 +210,11 @@ struct LiveNettAPIResponseTests {
     // Not an envelope (a gateway, a proxy, an HTML page): the status decides.
     ErrorRow("400 without an envelope", 400, "", .invalidInput("")),
     ErrorRow("403 without an envelope", 403, "Forbidden", .permissionDenied("")),
-    ErrorRow("404 from the gateway", 404, #"{"code":"NOT_FOUND","message":"Requested function was not found"}"#,
-      .notFound("")),
+    // The app API always answers a missing record with its own envelope; a bare 404 is the gateway
+    // saying the function itself is not there (not deployed): never "That isn't there any more".
+    ErrorRow("404 from the gateway: the function is not deployed", 404,
+      #"{"code":"NOT_FOUND","message":"Requested function was not found"}"#, .serviceUnavailable),
+    ErrorRow("404 without any body", 404, "", .serviceUnavailable),
     ErrorRow("405 without an envelope", 405, "", .server("HTTP 405")),
     ErrorRow("409 without an envelope", 409, "", .conflict("")),
     ErrorRow("413 from a proxy", 413, "<html>Request Entity Too Large</html>", .payloadTooLarge("")),
@@ -222,8 +225,12 @@ struct LiveNettAPIResponseTests {
       .rateLimited(retryAfter: nil)),
     ErrorRow("429 with a negative Retry-After", 429, "", headers: ["Retry-After": "-1"], .rateLimited(retryAfter: nil)),
     ErrorRow("500 without an envelope", 500, "", .server("HTTP 500")),
-    ErrorRow("502 from the gateway", 502, "<html>Bad Gateway</html>", .server("HTTP 502")),
-    ErrorRow("503", 503, #"{"message":"unavailable"}"#, .server("HTTP 503")),
+    ErrorRow("502 from the gateway", 502, "<html>Bad Gateway</html>", .serviceUnavailable),
+    ErrorRow("503 without an envelope", 503, #"{"message":"unavailable"}"#, .serviceUnavailable),
+    ErrorRow("504 from the gateway", 504, "", .serviceUnavailable),
+    ErrorRow("the app API's own Auth outage (503 unavailable)", 503,
+      ErrorRow.envelope("unavailable", "Nett could not check your sign-in just now. Try again in a few seconds."),
+      headers: ["Retry-After": "5"], .serviceUnavailable),
     ErrorRow("an error field that is not the envelope", 400, #"{"error":"bad"}"#, .invalidInput("")),
     ErrorRow("a 3xx that reached the client", 304, "", .server("HTTP 304")),
   ]

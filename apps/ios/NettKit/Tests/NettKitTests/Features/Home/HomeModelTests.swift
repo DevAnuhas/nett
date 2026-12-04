@@ -57,6 +57,20 @@ struct HomeModelTests {
     #expect(model.phase == .loaded && model.content != nil && model.refreshError == nil)
   }
 
+  @Test("Home with the app's server not deployed: can't be reached, never a missing record; retry recovers")
+  func serverNotDeployed() async {
+    let api = GatedAPI()
+    await api.fail(.home, with: .serviceUnavailable)
+    let model = HomeModel(api: api, now: { SampleData.now })
+    await model.load()
+    #expect(model.phase == .failed(.serviceUnavailable) && model.content == nil)
+    let message = APIError.serviceUnavailable.userMessage
+    #expect(message == "Nett's server can't be reached right now. Your data is safe; try again in a little while.")
+    #expect(!message.contains("isn't there") && APIError.serviceUnavailable.isRetryable)
+    await model.load()
+    #expect(model.phase == .loaded && model.content != nil)
+  }
+
   @Test("a failed refresh keeps what is on screen and says so")
   func refreshFails() async throws {
     let api = GatedAPI()

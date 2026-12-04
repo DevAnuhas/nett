@@ -15,6 +15,7 @@ extension APIError {
     case .payloadTooLarge: "payloadTooLarge"
     case .rateLimited: "rateLimited"
     case .server: "server"
+    case .serviceUnavailable: "serviceUnavailable"
     case .offline: "offline"
     case .decoding: "decoding"
     }
