@@ -4,7 +4,7 @@ import type { Ctx } from '../db.ts';
 import type { SettlePersonInput } from '../contracts.ts';
 import { NettError } from '../errors.ts';
 import { sourceOf } from './cash.ts';
-import { assertAmount, entryDate, entryState, moneyPlace } from './entry-kit.ts';
+import { assertAmount, entryState, moneyPlace, pastEntryDate } from './entry-kit.ts';
 import { finishEntry } from './entry-finish.ts';
 import { loadPlaces, loadProfile } from './places.ts';
 
@@ -21,7 +21,7 @@ export async function settleEntry(ctx: Ctx, input: SettlePersonInput): Promise<s
     meta: {
       state: entryState(place),
       source,
-      purchaseDate: entryDate(ctx, profile, input.date),
+      purchaseDate: pastEntryDate(ctx, profile, input.date),
       description: input.direction === 'they_paid_me' ? `${person.name} paid me back` : `Paid ${person.name}`,
       note: input.note?.trim().slice(0, 500) ?? null,
     },

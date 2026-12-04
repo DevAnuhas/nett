@@ -13,7 +13,7 @@ import type {
 } from '../contracts.ts';
 import { loadPlaces } from './places.ts';
 import type { Places } from './places.ts';
-import { QUESTION_COLUMNS, questionCards } from './question-rows.ts';
+import { lockTransactions, QUESTION_COLUMNS, questionCards } from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
 import { findGroup, groupLabel, groupQueue, parseGroupKey, queueSlots } from './review-groups.ts';
 import type { GroupDraft, QueueEntry } from './review-groups.ts';
@@ -148,15 +148,27 @@ function groupProblem(problem: 'none' | 'too_few' | 'split'): NettError {
  * The open members of a group, recomputed now and locked (answerGroup), newest (the
  * representative, whose options the queue showed) first. not_found when none is open;
  * invalid_input for a malformed key, a lone member, or a plain key that has split since.
+ * Their transactions are locked first, in id order, then the questions: the order every writer of
+ * a transaction and its questions uses (review-24). A member whose transaction was not among those
+ * (it joined the group meanwhile) makes the group "changed": the queue is read again.
  */
 export async function lockGroupMembers(ctx: Ctx, groupKey: string): Promise<QuestionDbRow[]> {
   const key = parseGroupKey(groupKey);
   if (key === null) throw new NettError('invalid_input', 'not a group key');
+  const peek = await ctx.tx<{ transaction_id: string | null }[]>`
+    select transaction_id from nett.questions where status = 'open' and group_key = ${key.base}`;
+  const lockedTxns = await lockTransactions(
+    ctx,
+    peek.map((r) => r.transaction_id),
+  );
   const rows = await ctx.tx.unsafe<QuestionDbRow[]>(
     `select ${QUESTION_COLUMNS} from nett.questions where status = 'open' and group_key = $1
      order by id for update`,
     [key.base],
   );
+  if (rows.some((r) => r.transaction_id !== null && !lockedTxns.has(r.transaction_id))) {
+    throw groupProblem('split');
+  }
   const found = findGroup(key, await queueEntries(ctx, rows));
   if ('problem' in found) throw groupProblem(found.problem);
   const byId = new Map(rows.map((r) => [r.id, r]));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountSummary } from '@nett/server/contracts.ts';
-import { toPickerData } from './picker.ts';
+import { activeProjects, toPickerData } from './picker.ts';
 
 function place(
   partial: Pick<AccountSummary, 'id' | 'kind' | 'name'> & Partial<AccountSummary>,
@@ -29,8 +29,8 @@ const PLACES: AccountSummary[] = [
   place({ id: 'c5', kind: 'expense', name: 'Old hobby', archived: true }),
   place({ id: 'i1', kind: 'income', name: 'Salary' }),
   place({ id: 'p1', kind: 'person', name: 'Kamal' }),
-  place({ id: 'b1', kind: 'bank', name: 'Sampath Savings' }),
-  place({ id: 'k1', kind: 'cash', name: 'Cash', systemRole: 'cash_wallet' }),
+  place({ id: 'b1', kind: 'bank', name: 'Sampath Savings', currency: 'LKR' }),
+  place({ id: 'k1', kind: 'cash', name: 'Cash', systemRole: 'cash_wallet', currency: 'LKR' }),
   place({ id: 'x1', kind: 'clearing', name: 'In transit', systemRole: 'in_transit' }),
   place({ id: 'x2', kind: 'clearing', name: 'Unidentified', systemRole: 'unidentified' }),
   place({ id: 'e1', kind: 'equity', name: 'Opening balances', systemRole: 'opening_balances' }),
@@ -58,8 +58,31 @@ describe('toPickerData', () => {
     expect(data.accounts[0]?.systemRole).toBe('cash_wallet');
   });
 
+  it('says what kind of place each money place is and its currency', () => {
+    expect(data.accounts).toStrictEqual([
+      { id: 'k1', name: 'Cash', systemRole: 'cash_wallet', kind: 'cash', currency: 'LKR' },
+      { id: 'b1', name: 'Sampath Savings', kind: 'bank', currency: 'LKR' },
+    ]);
+  });
+
   it('separates people and income sources', () => {
     expect(data.people).toStrictEqual([{ id: 'p1', name: 'Kamal' }]);
     expect(data.incomeSources).toStrictEqual([{ id: 'i1', name: 'Salary' }]);
+  });
+});
+
+describe('activeProjects', () => {
+  it('offers only active projects, in the plan’s order', () => {
+    const spent = { minor: 0, currency: 'LKR' };
+    const projects = [
+      { id: 'p1', name: 'Roof', status: 'active', budget: null, spent },
+      { id: 'p2', name: 'Old trip', status: 'done', budget: null, spent },
+      { id: 'p3', name: 'Archived', status: 'archived', budget: null, spent },
+      { id: 'p4', name: 'Wedding', status: 'active', budget: null, spent },
+    ];
+    expect(activeProjects(projects)).toStrictEqual([
+      { id: 'p1', name: 'Roof' },
+      { id: 'p4', name: 'Wedding' },
+    ]);
   });
 });

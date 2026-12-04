@@ -18,6 +18,11 @@ export interface UiError {
 
 type Copy = Pick<UiError, 'title' | 'message'>;
 export type UiErrorOverrides = Partial<Record<UiErrorCode, Copy>>;
+/**
+ * Copy for a refusal the use-case explains itself: a NettError whose message is written for people
+ * (Undo's reasons). Undefined falls back to the overrides, then the generic copy for the code.
+ */
+export type UiErrorExplain = (error: NettError) => Copy | undefined;
 
 const DEFAULTS: Record<UiErrorCode, Copy & { retryable: boolean }> = {
   not_implemented: {
@@ -62,10 +67,15 @@ const DEFAULTS: Record<UiErrorCode, Copy & { retryable: boolean }> = {
   },
 };
 
-export function toUiError(error: unknown, overrides: UiErrorOverrides = {}): UiError {
+export function toUiError(
+  error: unknown,
+  overrides: UiErrorOverrides = {},
+  explain?: UiErrorExplain,
+): UiError {
   const code: UiErrorCode = error instanceof NettError ? error.code : 'unexpected';
   const base = DEFAULTS[code];
-  const copy = overrides[code] ?? base;
+  const explained = error instanceof NettError ? explain?.(error) : undefined;
+  const copy = explained ?? overrides[code] ?? base;
   return { code, title: copy.title, message: copy.message, retryable: base.retryable };
 }
 

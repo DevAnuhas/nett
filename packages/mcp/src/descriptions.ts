@@ -100,7 +100,7 @@ ImportResult = {importId, status reconciled|held|failed|duplicate_file, account:
     title: 'Add a transaction',
     description: `Record money the bank will not show yet or at all: a cash spend, a payment from a receipt, money lent to a friend, cash received.
 
-Inputs: amount (positive Money), direction out (spent/paid) or in (received), description, date (YYYY-MM-DD, default today), accountId (default for out: the Cash wallet; required for in). Classify with one of: categoryId (an expense category), incomeAccountId (in), personId (money to or from a person: they then owe the user, or the user owes them), split (a shared bill: categoryId for the user's share, myWeight, shares [{personId, weight}]). Optional projectId, merchant, note. Without a classification Nett files it as Uncategorised and asks.
+Inputs: amount (positive Money), direction out (spent/paid) or in (received), description, date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused), accountId (default for out: the Cash wallet; required for in). Classify with one of: categoryId (an expense category), incomeAccountId (in), personId (money to or from a person: they then owe the user, or the user owes them), split (a shared bill: categoryId for the user's share, myWeight, shares [{personId, weight}]). Optional projectId, merchant, note. Without a classification Nett files it as Uncategorised and asks.
 Bank/card entries stay estimates until a statement row confirms them; cash entries are final.
 Returns {transaction: {id, kind, state, description, amount: Money, account, counterpartLabel, lines:[…], …}}.
 Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch","categoryId":"<Eating out id>"}`,
@@ -162,7 +162,7 @@ Returns {originalId, transactionId, created (false = attached to an existing tra
   },
   settle_person: {
     title: 'Settle with a person',
-    description: `Record a repayment between the user and a person (ids from get_balances people or get_people_balances): direction they_paid_me or i_paid_them, amount (positive Money), accountId where the money moved (bank, cash or wallet), optional date and note.
+    description: `Record a repayment between the user and a person (ids from get_balances people or get_people_balances): direction they_paid_me or i_paid_them, amount (positive Money), accountId where the money moved (bank, cash or wallet, in the amount's currency), optional date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused) and note.
 Returns {transaction: {id, kind, state, amount: Money, …}}.
 Example: {"personId":"…","amount":{"minor":100000,"currency":"LKR"},"direction":"they_paid_me","accountId":"<Cash id>"}`,
   },

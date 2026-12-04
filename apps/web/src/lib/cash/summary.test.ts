@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatMoney } from '@nett/core/money.ts';
 import type { CashCountResult } from '@nett/server/contracts.ts';
-import { cashCountSummary, isCashWallet } from './summary';
+import { cashCountSummary, cashCountUndoMessage, isCashWallet } from './summary';
 
 function result(expectedMinor: number, countedMinor: number, currency = 'LKR'): CashCountResult {
   return {
@@ -12,6 +12,25 @@ function result(expectedMinor: number, countedMinor: number, currency = 'LKR'): 
     transactionId: expectedMinor === countedMinor ? null : '0b3f1c2e-0006-4000-8000-000000000099',
   };
 }
+
+describe('cashCountUndoMessage', () => {
+  it('names the count, the gap and what Undo keeps', () => {
+    expect(cashCountUndoMessage(result(500_000, 450_000))).toBe(
+      'Counted Rs 4,500.00 · Rs 500.00 untracked · Undo keeps the count in history',
+    );
+    expect(cashCountUndoMessage(result(450_000, 500_000))).toBe(
+      'Counted Rs 5,000.00 · Rs 500.00 found · Undo keeps the count in history',
+    );
+  });
+
+  it('offers nothing when the count matched and nothing was posted', () => {
+    expect(cashCountUndoMessage(result(325_000, 325_000))).toBeNull();
+  });
+
+  it('counts in the wallet’s own currency', () => {
+    expect(cashCountUndoMessage(result(10_000, 7550, 'USD'))).toContain('$24.50 untracked');
+  });
+});
 
 describe('cashCountSummary', () => {
   it('says it matches to the cent when there is no gap', () => {
