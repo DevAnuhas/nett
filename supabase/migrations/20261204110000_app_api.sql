@@ -92,3 +92,12 @@ end $$;
 revoke all on function nett.apns_tokens_take_over() from public, anon, authenticated;
 create trigger apns_tokens_take_over after insert on nett.apns_tokens
   for each row execute function nett.apns_tokens_take_over();
+
+-- Start over keeps how the owner reaches nett (20261203730000_workspace_reset.sql): the iPhone's push
+-- tokens, like push_subscriptions, and the app's rate counters, like ingest_rate (a reset must not
+-- reset a rate limit). packages/server/src/workspace.ts WORKSPACE_TABLES classifies them the same.
+create or replace function nett.workspace_kept_tables() returns text[]
+language sql immutable set search_path = '' as $$
+  select array['profiles', 'devices', 'agent_tokens', 'oauth_grants', 'push_subscriptions',
+               'audit_log', 'ingest_rate', 'apns_tokens', 'app_rate']::text[]
+$$;
