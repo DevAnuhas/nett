@@ -117,12 +117,12 @@ export const pickerData: PickerData = {
     { id: PERSON_IDS.nimal, name: 'Nimal' },
   ],
   accounts: [
-    { id: ACCOUNT_IDS.combank, name: 'ComBank Everyday' },
-    { id: ACCOUNT_IDS.sampath, name: 'Sampath Savings' },
-    { id: ACCOUNT_IDS.card, name: 'ComBank Credit Card' },
-    { id: ACCOUNT_IDS.cash, name: 'Cash', systemRole: 'cash_wallet' },
-    { id: ACCOUNT_IDS.mmf, name: 'Sample Money Market Fund' },
-    { id: ACCOUNT_IDS.fd, name: 'Sampath fixed deposit' },
+    { id: ACCOUNT_IDS.combank, name: 'ComBank Everyday', kind: 'bank', currency: 'LKR' },
+    { id: ACCOUNT_IDS.sampath, name: 'Sampath Savings', kind: 'bank', currency: 'LKR' },
+    { id: ACCOUNT_IDS.card, name: 'ComBank Credit Card', kind: 'credit_card', currency: 'LKR' },
+    { id: ACCOUNT_IDS.cash, name: 'Cash', systemRole: 'cash_wallet', kind: 'cash', currency: 'LKR' },
+    { id: ACCOUNT_IDS.mmf, name: 'Sample Money Market Fund', kind: 'investment', currency: 'LKR' },
+    { id: ACCOUNT_IDS.fd, name: 'Sampath fixed deposit', kind: 'investment', currency: 'LKR' },
   ],
 };
 

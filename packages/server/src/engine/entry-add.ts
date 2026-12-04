@@ -8,10 +8,10 @@ import {
   assertAmount,
   assertProject,
   cleanText,
-  entryDate,
   entryState,
   merchantKey,
   moneyPlace,
+  pastEntryDate,
 } from './entry-kit.ts';
 import { loadPlaces, loadProfile } from './places.ts';
 import { validateAction } from './reclassify.ts';
@@ -54,7 +54,7 @@ export async function addEntry(ctx: Ctx, input: AddTransactionInput): Promise<st
     meta: {
       state: entryState(place),
       source,
-      purchaseDate: entryDate(ctx, profile, input.date),
+      purchaseDate: pastEntryDate(ctx, profile, input.date),
       description,
       merchant: merchantKey(input.merchant),
       projectId: input.projectId ?? null,

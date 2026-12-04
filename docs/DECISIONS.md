@@ -686,6 +686,140 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 - **Chromium** holds its check back while the page keeps making requests. With a request every 300 ms (prefetches, soft navigations), the old worker still answered full page loads 20 s after the deploy; it went only after about 1.5 s with no requests.
 - **So the registrar asks.** On a device that already has a worker, every page load calls `registration.update()` (`service-worker-registrar.tsx`). The old worker then answered only the first page load after the deploy, in both engines, with or without 20 s of requests.
 
+## D-070 Undo voids an entry just made, and refuses once anything touched it
+
+The owner kept the iPhone app's "Undo that voids" for Add, Count cash and Settle up, and asked for it on the web too (morning walkthrough, 4 Dec). The app voids through `POST /v1/transactions/:id/void`. The web had no Undo for these, and no void at all.
+
+**What Undo does.** `entries.undoEntry` voids the entry through the existing void path (`voidEntry`: state `void` with a reason, its open questions superseded, `afterPosted`). The entry stays in history as void, and nothing is deleted. The reasons are the app's, one per flow (`UNDO_REASONS`):
+
+- Add: "added by mistake";
+- Count cash: "Cash count undone". Only the gap the count posted is voided; the count itself stays in `cash_counts`;
+- Settle up: "Settlement undone".
+
+The web audits it once, as `web.void_transaction` with `{ undo: <flow> }`.
+
+**It refuses safely, which a bare void does not.** The write's Server Action reads the entry's version (`entries.entryVersion`) in the same transaction as the write, after the receipt photo when there is one, and the client keeps it with the Undo. Undo locks the transaction row, then the count lock of any cash place the entry moves money on, recomputes the version and refuses (`conflict`, `detail.refusal`, words for people in the message) when:
+
+- `already_void`: it was voided some other way meanwhile;
+- `statement`: a statement confirms it;
+- `bank_message`: an SMS or statement row was matched to it. Voiding would drop the bank's own record of the payment, because that SMS can never be ingested again (its fingerprint is taken);
+- `linked`: another payment is linked to it;
+- `counted_since`: its cash place was counted again, so the later count's gap assumed this entry;
+- `changed`: anything else moved (an edit, an answered question, a re-file, another photo).
+
+The version is two SHA-256 hashes: the entry (row, lines, evidence, links, questions) and its cash places' number of counts. It is not a time window, which would still void an entry that changed inside it, and it needs no migration. A second Undo of the entry it already voided changes nothing and says it is undone, so a retry after a lost answer is safe.
+
+**The flow is the server's, not the client's choice** (review-22). A version is issued for the flow that made the entry (the flow is hashed in), so a ticket used under another flow is refused (`invalid_input`, "this Undo was issued for settle, not add") instead of stamping a settlement "added by mistake". The flow must also fit the entry: Count cash undoes only a count's gap, and Settle up only a settlement. Add makes settlements too, when a person owes all of it, which is why the kind alone cannot tell the two apart.
+
+**Locks: nothing slips between the check and the void.** Undo locks the transaction row (`for update`), then the cash-count lock of each cash place the entry moves money on, and only then compares. Every writer that could change the entry goes through one of those locks first (review-22, review-24).
+
+The order every path takes, by lock (review-26 checked each against the code):
+
+| Path             | Locks, in this order                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Undo             | the transaction (`for update`); the cash-count lock of its cash places, sorted; then it writes the transaction and its questions                                                                                                                                                                                                                                                                                                  |
+| Edit             | a classify edit: the lines it replaces (deleted and re-inserted, `reclassify`), then the transaction row (its UPDATE), then its questions. Any other edit: the transaction row, then its questions                                                                                                                                                                                                                                |
+| Answer           | the question's transaction (`for no key update`); the question (`for update`). Then, by kind: a route answer re-runs ingest for each SMS waiting on that card, one by one, each locking its own candidates as SMS ingest does; a cash-count answer takes the wallet's cash-count lock; a rule it saves files other waiting payments read without a lock (`rules.ts`), each by its lines, then its transaction, then its questions |
+| Group answer     | the members' transactions, in id order; the members' questions, in id order; then as an answer                                                                                                                                                                                                                                                                                                                                    |
+| SMS ingest       | the (sender, text) lock; the join candidates' transactions (`for no key update`, in id order); then its writes                                                                                                                                                                                                                                                                                                                    |
+| Statement import | the place's import lock; the match candidates' transactions (`for no key update`, in id order); then its writes                                                                                                                                                                                                                                                                                                                   |
+| Cash count       | the wallet's cash-count lock; inserts; then (Count cash) the open "How much cash?" question it answers                                                                                                                                                                                                                                                                                                                            |
+| Any of them      | the owner's pay-cycle lock, last if at all (`detectPaydays`), with nothing waited on after it                                                                                                                                                                                                                                                                                                                                     |
+
+- **A transaction before its questions.** Answers used to lock the question first and then park on its transaction. Since the candidate lock, an SMS waiting on a later candidate already held the entry being answered, then rekeyed that question: a deadlock, and Postgres aborted the SMS (review-24). Answers now lock the transaction first, and the question is re-read under that lock, on every answer path (web, MCP `resolve_question` and `resolve_group`, the app API).
+- **Candidates: locked first, read after the wait.** `loadPendingLines` locks the candidates in one statement and reads their lines in the next. Read in the locking statement, the lines and the "still unclassified" flag came from before the wait: an import that waited on the user filing an entry filed it again, over the user's choice, by rule. The lock is `no key update`: it still excludes Undo's `for update` and every edit's UPDATE, but not the key-share locks other inserts' foreign keys take.
+- **Only what can be matched.** An import locks the place's pending lines and only the Unassigned lines its rows could match (`unassignedReach`: same currency, an amount within 10 % of a row's, a date in a row's window). A property test holds it to `matchEstimates`, and a DB test holds the SQL filter to the core predicate. So a card's SMS no longer waits for an import of another account over a receipt neither can take.
+- **Undo and the SMS or import.** Whichever commits first, the other sees it: Undo waits, then refuses as `bank_message` or `statement`; or the SMS or import waits, drops the voided row on the read-committed re-check, and posts the payment as its own entry.
+- **Undo cannot cycle with an SMS, an import or a count.** Undo never takes the SMS-text or import locks; SMS ingest and imports never take a cash-count lock; a count never locks an existing transaction.
+
+**Cycles that remain.** The table is not one global order: these pairs can still take two locks the other way round. Postgres then aborts one of the two transactions, which rolls back whole, so nothing is half-written and no data is lost beyond what is said below. A follow-up fixes them. The reviewer's tests that fail by design (`route-answer-lock-order` #1 and `cash-count-lock-order` on `review/parity-entries-3`) are its spec.
+
+1. **A rule an answer saves, against an SMS or an import.** The rule files other waiting payments from a snapshot read without a lock, in snapshot order, not id order (`rules.ts`, `replaceCounter`). An SMS or import holding some of them meets it the other way round.
+2. **A route answer, against a card SMS** (new with the candidate lock). Answering "Which account is this?" re-runs ingest for each SMS waiting on that card (`route-answer.ts`). Each run locks its own candidates in id order, but not all of them together. A card SMS whose window spans the same Unassigned entries locks them the other way round.
+3. **A classify edit, against an SMS or an import.** The edit rewrites the lines before it updates the transaction row. An SMS or import holding that transaction (`no key update`) then writes its lines.
+4. **A cash-count answer, against Count cash** (older than this branch). The answer locks the question, then the wallet's cash-count lock. Count cash takes the cash-count lock, then the same open question.
+
+What each side sees when Postgres aborts it:
+
+- **An SMS:** ingest runs it once more after a 50–250 ms jittered pause (`audited` with `retryTransientOnce`, ingest only; idempotent by fingerprint and same-text dedupe; the Shortcut never retries). The audit row says `retried: 1`, a count with no text. `route-answer-lock-order` shows the retry landing it after a real deadlock. A second abort of the same SMS is a 500, never a third try, and that alert is lost.
+- **An answer, an edit, a count or an import:** the client's error for a failed write. Nothing was saved, and doing it again works.
+
+**On the web.** Each Undo is the existing toast (10 s, D-055; sonner shows three at once, each with its own timer). A refusal says why, with View; a passing failure offers Try again; success says "Undone".
+
+**Not changed.** The app still voids through `/void`, so it does not refuse these cases. Moving it to the same use-case is a change for the app API (#28).
+
+## D-071 What the person records by hand is dated today or earlier, in their own time zone
+
+The iPhone app's Add and Settle up never offer a future day (parity, 4 Dec). The server took any date, so an agent or a stale client could post a payment into next week, where it would count in a cycle that has not started.
+
+`entries.addTransaction` and `entries.settlePerson` now refuse a date after today in the **owner's** time zone (`pastEntryDate`: `invalid_input`, "the date can't be in the future"), as `updateProfile` already does for Track from. Without a date they take today in that zone, as before. The server's own date is never the reference: at 20:00 UTC on 2 Dec it is already 3 Dec in Colombo (allowed), and at 05:00 UTC it is still 1 Dec in Los Angeles (2 Dec refused).
+
+The web takes "today" from the server (`viewer.today`: the server's clock in the owner's zone), never the device's, so a phone or laptop whose clock is off can neither default to tomorrow nor block today (review-22). The Add sheet reads it with its lists each time it opens, and Settle up asks again when it opens (`ownerTodayAction`, keeping the page's day if it cannot), so a tab left open overnight offers the new day. A refused future day says "The date can't be in the future." (the app's words; the server marks it `detail: { field: 'date', reason: 'future' }`). Receipts are unchanged: an agent's extracted date is not checked here.
+
+## D-072 Add has the iPhone app's fields; the one-line amount stays
+
+Parity (owner, 4 Dec). The web's Add had one line ("850 lunch"), Paid from (Cash), Category with "Ask me later", and a receipt photo; spends only, always in rupees. The app's Spend and Money in add a direction, a place for money in, an income source, a date, a person and a project. The web now has them all, in its own controls:
+
+- **Spend or Money in** (the `Segmented` control). Money in has no default place: "Paid into" must be picked ("Pick where the money went in."), and "From" lists income sources with "Ask me later" first.
+- **Places by direction.** Spend: cash, banks, cards and wallets; money in: banks, cash and wallets. Never an investment place, which the server refuses (the old Add offered them and failed after the tap). The amount is read in the chosen place's currency (it was always rupees).
+- **Date**, the shared `DatePicker`, up to today (D-071).
+- **Optional:** a person, who "owes you all of it" or, with "Split it equally with <name>", "You and <name> each pay half." (the server's split with weights 1 and 1; your share needs a category, and the odd cent stays with it, as `allocate` gives the owner the leftover); for money in, "<name> paid you back." And a project, offered when one is active.
+- **The button names the outcome:** "Add Rs 850.00 spend", "Add Rs 2,000.00 money in". An amount with no words is saved as "Payment" or "Money in", and the toast leaves the words out ("Added Rs 850.00").
+
+The one-line "850 lunch" field stays: the brief was to add what is missing, and presentation stays native to each. The rules live in `lib/entries/entry-form.ts` (pure, unit-tested).
+
+## D-073 Settle up takes a day and a note, offers only the settled currency's places, and names its outcome
+
+Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place from every money place, with "Record settlement". The server already took a date and a note; the web never sent them. Now, as in the app:
+
+- **Places in the settled currency only**, the cash wallet first (the app's default). A line on a money place is in its currency, so the server refused every other one after the tap; investment places, which it also refuses, are left out.
+- **Date**, the shared `DatePicker`, up to today in the owner's time zone by the server's clock (D-071), asked again each time the sheet opens.
+- **Note (optional)**, kept trimmed, at most 500 characters (what the server stores).
+- **The button names the outcome:** "Record Rs 2,000.00 from Ama" / "… to Ama"; "Record settlement" until an amount is typed.
+- **Each opening starts from what is owed now.** The sheet kept its first amount while the page refreshed under it, so a second settlement showed one amount in the field and sent another.
+
+Undo is D-070's ("Settlement undone"). A person owed in two currencies still shows only the first (unchanged; the app shows one standing per currency).
+
+## D-100 No ComBank ePassbook link: statement import stays the authoritative path
+
+**Owner decision, 4 Dec 2026** (after research 06): Nett will not connect to Commercial Bank's ePassbook.
+
+**Why:**
+
+- **Unofficial.** ePassbook's interface is a private API with no public documentation, terms or support for third parties. It can change or close at any time, and Nett's balances would then break without warning.
+- **Unsafe as built.** Using it would mean turning TLS certificate verification off, which leaves the connection open to interception. That's unacceptable for bank credentials and balances.
+- **Against the bank's terms.** Signing in needs the customer's NIC and internet banking credentials (IAC). Sharing those with a third party breaks the bank's terms, and it would make Nett hold the keys to the owner's bank, against the standing rule: no bank logins, no scraping, no storing credentials or OTPs.
+
+**What stays:**
+
+- Statement import (CSV/XLSX) is the authoritative path to "Verified to the cent".
+- Bank SMS, forwarded by the iOS Shortcut or the iPhone app, gives the estimate in between.
+
+**Out of the product, completely** (owner clarification, 4 Dec):
+
+- This repository and its build sessions contain no ePassbook dependency, no NIC/IAC handling, no onboarding UI for it, and no access to any bank endpoint.
+- Any personal automation the owner runs against his own bank lives outside this repository and adds no product scope.
+
+**Revisit** only if the bank publishes an official, documented API with consent-based access.
+
+## D-110 Change category: never on a cash-count gap, and Undo never removes a rule it didn't create
+
+**Owner answers, 4 Dec 2026** (owner questions 71 and 72). These apply to "Change category" on the iPhone app (app API `refile`, PR #28) and on the web when it gets the same action (parity).
+
+**Cash-count gaps are refused** (Q72):
+
+- A cash count's gap, the difference filed under "Cash, untracked", can't be changed through Change category.
+- Change category is refused (409) and isn't offered there, so no `CASH UNTRACKED` merchant rule is ever saved.
+- This is the first-build behaviour. The cash-count adjustment itself stays exactly as it is: counting cash still records its gap.
+
+**Undo when the rule already existed** (Q71):
+
+- Change category saves a rule. If the owner already had an identical active rule, and it's the one that files this payment, that rule is reused (`created: false`) instead of a twin being saved.
+- Undo then files the payment back and keeps the rule. The announcement reads **"Filed back under X · the rule stays"**, where X is the category the payment had before.
+- When Change category created the rule (`created: true`), Undo removes that rule first, as before.
+- Either way, Undo never reverses more than the change did.
+- Related refusals stay (independent reviews 19–21): Change category works only on a payment filed under exactly one plain category. Splits, money for a person, transfers, income and currency exchange are refused, with the preview and the save giving the same answer.
+
 ## D-075 Web parity P2: the web takes the iPhone app's Plan, Rules and Settings behaviour
 
 The owner's rule (4 Dec): the web and the iPhone app have the same settings and features, presentation native to each. The owner reviewed three of the app's proposed rows ("web too": token expiry, Plan editing, the Undone rules section); passkey rename and Plan's "This payday" follow the rule. The app's behaviour (`docs/ios/DECISIONS-FOR-OWNER.md`, the Swift views, `packages/app-api`) is the spec. No migration and no new use-case: each write goes through the use-case the app API calls (`access.createAgentToken`, `planning.setPlan`, `review.undoRule`, GoTrue's passkey endpoint), as a Server Action through `mutate` (`web.<action>` in the audit log).

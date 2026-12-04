@@ -4,7 +4,7 @@
  * window). FX estimates match within ±5 % when the merchant similarity is >= 0.6. Scored by closer
  * date, then merchant similarity, then older first; one-to-one, greedy by best score.
  */
-import { daysBetween } from '../ledger/dates.ts';
+import { addDays, daysBetween } from '../ledger/dates.ts';
 import { merchantSimilarity } from '../rules/text.ts';
 import type { Currency, Minor } from '../types.ts';
 import type { PendingLine } from './types.ts';
@@ -146,4 +146,61 @@ export function matchEstimates(
   const usedRows = new Set<number>();
   const usedLines = new Set<string>();
   return [...greedy(first, usedRows, usedLines), ...greedy(second, usedRows, usedLines)];
+}
+
+/**
+ * What lines on Unassigned payment a statement could match at all (D-070, review-24): the import
+ * loads and locks only these, not every Unassigned entry of any date, so a card's SMS never waits
+ * for an import of another account over a receipt neither of them can take. A superset of what
+ * `matchEstimates` matches: its own currency; an amount within the widest tolerance of some row's
+ * (`mismatch`, which covers `fx`), same sign; a purchase date inside some row's window.
+ */
+export interface UnassignedReach {
+  currency: Currency;
+  /** Purchase dates, inclusive: the earliest row date's window start to the latest's window end. */
+  from: string;
+  to: string;
+  /** Row amounts, signed. */
+  amounts: Minor[];
+  tolerancePercent: number;
+}
+
+export const REACH_TOLERANCE_PERCENT = Math.max(MISMATCH_TOLERANCE_PERCENT, FX_TOLERANCE_PERCENT);
+
+/** Null when there are no rows (nothing on Unassigned can be matched). */
+export function unassignedReach(
+  rows: readonly Pick<MatchableRow, 'txnDate' | 'valueDate' | 'amount'>[],
+  currency: Currency,
+): UnassignedReach | null {
+  const dates = rows
+    .flatMap((r) => (r.valueDate === null ? [r.txnDate] : [r.txnDate, r.valueDate]))
+    .toSorted();
+  const [first] = dates;
+  const last = dates.at(-1);
+  if (first === undefined || last === undefined) return null;
+  return {
+    currency,
+    // windowDistance: date - P in [from, to], so P in [date - to, date - from].
+    from: addDays(first, -MATCH_WINDOW.to),
+    to: addDays(last, -MATCH_WINDOW.from),
+    amounts: rows.map((r) => r.amount),
+    tolerancePercent: REACH_TOLERANCE_PERCENT,
+  };
+}
+
+/** The SQL filter of `unassignedReach`, as a predicate (tests hold the two together). */
+export function withinReach(
+  line: Pick<PendingLine, 'currency' | 'amount' | 'purchaseDate'>,
+  reach: UnassignedReach,
+): boolean {
+  return (
+    line.currency === reach.currency &&
+    line.purchaseDate >= reach.from &&
+    line.purchaseDate <= reach.to &&
+    reach.amounts.some(
+      (a) =>
+        Math.sign(a) === Math.sign(line.amount) &&
+        Math.abs(a - line.amount) * 100 <= reach.tolerancePercent * Math.abs(line.amount),
+    )
+  );
 }
