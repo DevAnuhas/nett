@@ -190,6 +190,13 @@ export const cashCountBody = effectiveSchemas.record_cash_count;
 export const settleBody = effectiveSchemas.settle_person;
 export const setPlanBody = effectiveSchemas.set_plan;
 
+/** GET /v1/transactions/:id/refile-preview: the category it would be filed under. */
+export const REFILE_PREVIEW_QUERY: QuerySpec = { categoryId: 'string' };
+export const refilePreviewQuery = z.object({ categoryId: uuid });
+
+/** POST /v1/transactions/:id/refile: the category to file it under (a rule is saved with it). */
+export const refileBody = z.strictObject({ categoryId: uuid });
+
 /** POST /v1/transactions/:id/void: why (entries.voidTransaction trims it to 200). */
 export const voidBody = z.strictObject({ reason: z.string().trim().min(1).max(200) });
 

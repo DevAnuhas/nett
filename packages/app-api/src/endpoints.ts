@@ -3,7 +3,6 @@
  * an MCP tool, it validates with that tool's schema and runs `TOOLS[name].run` (I-004); the
  * differences are said per endpoint (`source: 'manual'`, files `via: 'web'`, unwrapped results).
  */
-import { decodeBase64 } from '@nett/mcp/base64.ts';
 import {
   TOOLS,
   defaultUseCases as toolUseCases,
@@ -12,9 +11,9 @@ import {
 } from '@nett/mcp/tools.ts';
 import { access, accounts, entries, imports, planning, review, transactions } from '@nett/server';
 import { AppApiError, parseWith } from './errors.ts';
-import { APP_LIMITS } from './limits.ts';
 import { registerPushToken, unregisterPushToken } from './push-tokens.ts';
 import { queryObject } from './query.ts';
+import { previewRefile, refile } from './refile.ts';
 import { noInput, read, write } from './routes.ts';
 import type { AuditTarget, Call, Route } from './routes.ts';
 import {
@@ -22,6 +21,7 @@ import {
   HOME_QUERY,
   IMPORTS_QUERY,
   QUESTIONS_QUERY,
+  REFILE_PREVIEW_QUERY,
   SPENDING_QUERY,
   TRANSACTIONS_QUERY,
   addTransactionBody,
@@ -41,6 +41,8 @@ import {
   pushTokenBody,
   questionsQuery,
   receiptBody,
+  refileBody,
+  refilePreviewQuery,
   setPlanBody,
   settleBody,
   spendingQuery,
@@ -48,6 +50,7 @@ import {
   updateAccountBody,
   voidBody,
 } from './schemas.ts';
+import { fileBytes } from './uploads.ts';
 import {
   accountDetail,
   accountsView,
@@ -123,6 +126,15 @@ const READS: Route[] = [
     pattern: '/v1/transactions/:id',
     parse: (call) => param(call, 'id'),
     run: async (ctx, id) => transactions.getTransaction(ctx, id),
+  }),
+  read({
+    pattern: '/v1/transactions/:id/refile-preview',
+    parse: (call) => ({
+      ...parseWith(refilePreviewQuery, queryObject(call.query, REFILE_PREVIEW_QUERY)),
+      transactionId: param(call, 'id'),
+    }),
+    // What POST /v1/transactions/:id/refile would do (the rule and what else it files); app only.
+    run: async (ctx, input) => previewRefile(ctx, input),
   }),
   read({
     pattern: '/v1/questions',
@@ -304,6 +316,19 @@ const LEDGER_WRITES: Route[] = [
   }),
   write({
     method: 'POST',
+    pattern: '/v1/transactions/:id/refile',
+    name: 'refile_transaction',
+    parse: (call) => ({ ...parseWith(refileBody, bodyObject(call)), transactionId: param(call, 'id') }),
+    // Change category: files it and saves the rule an answer would (app only; refile.ts).
+    run: async (ctx, input) => refile(ctx, input),
+    target: (out) => target('transaction', out.transaction.id),
+    detail: (out) => ({
+      filed: out.alsoFiledTransactionIds.length,
+      rule: out.rule === null ? 'none' : 'saved',
+    }),
+  }),
+  write({
+    method: 'POST',
     pattern: '/v1/transactions/:id/void',
     name: 'void_transaction',
     noContent: true,
@@ -323,7 +348,7 @@ const LEDGER_WRITES: Route[] = [
       const input = parseWith(importBody, bodyObject(call));
       return {
         fileName: input.fileName,
-        bytes: decodeBase64(input.contentBase64, APP_LIMITS.maxFileBytes),
+        bytes: fileBytes(input.contentBase64),
         mimeType: input.mimeType ?? guessStatementMime(input.fileName),
         accountId: input.accountId,
       };
@@ -339,7 +364,7 @@ const LEDGER_WRITES: Route[] = [
     parse: (call) => {
       const input = parseWith(receiptBody, bodyObject(call));
       return {
-        bytes: decodeBase64(input.contentBase64, APP_LIMITS.maxFileBytes),
+        bytes: fileBytes(input.contentBase64),
         mimeType: input.mimeType,
         fileName: input.fileName,
         extracted: input.extracted,
