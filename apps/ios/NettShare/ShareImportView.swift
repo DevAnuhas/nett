@@ -4,7 +4,8 @@ import SwiftUI
 /// The share sheet's screens: sign in first, the file and "Import statement", then the result.
 /// Words and decisions come from NettKit (`ShareImportModel`, `ImportResultPresentation`), shared
 /// with the app's import sheet; this target has no palette or app components, so it uses system
-/// colours and NettKit's `StatusRole` for money in and warnings (AA in light mode).
+/// colours, NettKit's `StatusRole` for money in and warnings (AA in light mode), and the app's
+/// accent from `AccentRole` (`ShareAccent.swift`) for the tint and the primary button.
 struct ShareImportView: View {
   let model: ShareImportModel
   let openInNett: (URL) -> Void
@@ -41,6 +42,7 @@ struct ShareImportView: View {
         }
       }
     }
+    .tint(.shareAccent)
     .sensoryFeedback(trigger: model.statement.presentation) { _, words in
       guard let words else { return nil }
       return words.isSuccess ? .success : .warning
@@ -102,14 +104,11 @@ private struct ShareStatementForm: View {
         Button {
           Task { await statement.importStatement() }
         } label: {
-          HStack {
-            if statement.isImporting { ProgressView() }
-            Text(StatementImportModel.primaryLabel)
-          }
-          .frame(maxWidth: .infinity)
+          WorkingLabel(StatementImportModel.primaryLabel).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.nettPrimary)
         .controlSize(.large)
+        .buttonWork(.working(when: statement.isImporting))
         .disabled(!statement.canImport)
         .padding()
         .background(.bar)
@@ -183,9 +182,9 @@ private struct ShareImportResultView: View {
     }
     .safeAreaInset(edge: .bottom) {
       Button(action: openInNett) {
-        Text(ShareImportModel.openInNettLabel).frame(maxWidth: .infinity)
+        WorkingLabel(ShareImportModel.openInNettLabel).frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
+      .buttonStyle(.nettPrimary)
       .controlSize(.large)
       .padding()
       .background(.bar)

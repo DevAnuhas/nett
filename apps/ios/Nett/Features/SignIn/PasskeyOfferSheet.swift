@@ -18,8 +18,7 @@ struct PasskeyOfferSheet: View {
       case .added:
         Text("Passkey added. Next time, choose Sign in with a passkey.")
           .font(.title3.weight(.semibold))
-        Button("Done") { model.close() }
-          .buttonStyle(.borderedProminent)
+        PrimaryButton("Done", fillsWidth: false) { model.close() }
           .controlSize(.large)
           .frame(maxWidth: .infinity)
       case .hidden, .offer, .adding, .failed:
@@ -30,19 +29,11 @@ struct PasskeyOfferSheet: View {
         } else {
           Text(PasskeyOfferPolicy.body).foregroundStyle(Color.palette.textMuted)
         }
-        Button {
+        PrimaryButton("Add a passkey", work: .working(when: model.phase == .adding)) {
           let sheets = PasskeySheets(controller: authorizationController)
           Task { await model.add(present: sheets.register) }
-        } label: {
-          HStack {
-            if model.phase == .adding { ProgressView() }
-            Text("Add a passkey")
-          }
-          .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        .disabled(model.phase == .adding)
         Button("Not now") { model.notNow() }
           .buttonStyle(.bordered)
           .controlSize(.large)

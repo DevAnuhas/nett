@@ -106,8 +106,8 @@ Public by design (the web bundle has it) but kept out of git until the owner con
 ## Colours
 
 The **"Deep forest"** palette is the owner's choice (4 Dec 2026). `Shared/Palette.xcassets` holds
-`AccentColor` (the app tint: dark `#86E3A8`, light `#1F8A4C`, the light value still a placeholder)
-and a `Palette/` folder of roles:
+`AccentColor` (the app tint: dark `#86E3A8`, light `#187A42`, the owner's decision C2) and a
+`Palette/` folder of roles:
 
 | Role (`Color.palette.…`) | Dark          | Light (live iOS system colour)     |
 | ------------------------ | ------------- | ---------------------------------- |
@@ -117,8 +117,9 @@ and a `Palette/` folder of roles:
 | `border`                 | `#1E2923`     | `separator`                        |
 | `textPrimary`            | `#E8EFEA`     | `label`                            |
 | `textMuted`              | `#A9B6AE`     | `secondaryLabel`                   |
-| `accent`                 | `#86E3A8`     | `#1F8A4C` (placeholder)            |
+| `accent`                 | `#86E3A8`     | `#187A42` (owner's decision C2)    |
 | `onAccent`               | `#06130C`     | white                              |
+| `swipeAccent`            | `#187A42`     | `#187A42` (white labels, proposed) |
 | `moneyIn`                | system green  | `#187A42` (proposed, AA)           |
 | `warning`                | system orange | `#7A5600` (proposed, AA)           |
 | `danger`                 | system red    | `#C4221F` (proposed, AA)           |
@@ -129,6 +130,13 @@ reference the same system colours, but the asset compiler bakes those to fixed v
 Xcode's generated `Color.Palette.<role>`. The status roles `moneyIn`, `warning` and `danger` are
 defined in code (system colours in dark; darker light values that reach 4.5:1, proposed): never use
 the system `.green` / `.orange` / `.red` directly. To change dark mode, edit the colour sets.
+
+A filled accent button is `PrimaryButton` (or `.buttonStyle(.nettPrimary)`): NettKit's
+`PrimaryButtonStyle` with `accent` and `onAccent`, so its label, icon and spinner read on the fill in
+both modes. Show loading and done with `WorkingLabel` and `.buttonWork(_:)`: the spinner takes the
+icon's place (or covers the hidden title), so the button never changes size. `ButtonSourceScanTests`
+rejects `.borderedProminent`, `.confirmationAction`, white, accent swipe actions and spinners
+hand-rolled into buttons.
 
 ## Scripts
 

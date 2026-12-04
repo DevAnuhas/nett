@@ -78,16 +78,11 @@ struct SignInScreen: View {
   private var enterEmail: some View {
     VStack(alignment: .leading, spacing: 24) {
       VStack(alignment: .leading, spacing: 8) {
-        Button(action: signInWithPasskey) {
-          HStack {
-            if model.isPasskeyPending { ProgressView() } else { Image(systemName: "person.badge.key.fill") }
-            Text(model.passkeyLabel)
-          }
-          .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
+        PrimaryButton(
+          model.passkeyLabel, systemImage: "person.badge.key.fill", work: .working(when: model.isPasskeyPending),
+          action: signInWithPasskey
+        )
         .controlSize(.large)
-        .disabled(model.isPasskeyPending)
         if let error = model.passkeyError {
           Text(error).font(.callout).foregroundStyle(Color.palette.danger)
         } else {
@@ -122,15 +117,11 @@ struct SignInScreen: View {
         }
         limitNotice
         Button(action: sendLink) {
-          HStack {
-            if model.isSending { ProgressView() } else { Image(systemName: "envelope") }
-            Text(model.sendLabel)
-          }
-          .frame(maxWidth: .infinity)
+          WorkingLabel(model.sendLabel, systemImage: "envelope").frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
-        .disabled(model.isSending)
+        .buttonWork(.working(when: model.isSending))
       }
     }
   }
@@ -147,27 +138,21 @@ struct SignInScreen: View {
       .background(Color.palette.card, in: .rect(cornerRadius: 14))
       .accessibilityElement(children: .combine)
 
-      Button {
+      PrimaryButton("Open Mail", systemImage: "envelope.open") {
         if let mail = URL(string: "message://") { openURL(mail) }
-      } label: {
-        Label("Open Mail", systemImage: "envelope.open").frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
       .controlSize(.large)
 
       TimelineView(.periodic(from: .now, by: 1)) { context in
         Button {
           Task { await model.resend() }
         } label: {
-          HStack {
-            if model.isSending { ProgressView() }
-            Text(model.resendLabel(at: context.date)).monospacedDigit()
-          }
-          .frame(maxWidth: .infinity)
+          WorkingLabel(model.resendLabel(at: context.date)).frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
-        .disabled(model.isSending || model.secondsUntilResend(at: context.date) > 0)
+        .buttonWork(.working(when: model.isSending))
+        .disabled(model.secondsUntilResend(at: context.date) > 0)
       }
 
       if let message = model.message {

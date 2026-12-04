@@ -107,12 +107,9 @@ struct OnboardingScreen: View {
   /// Continue (or Finish on the last step) is the one way forward; Skip moves on quietly.
   private var footer: some View {
     VStack(spacing: 8) {
-      Button {
+      PrimaryButton(model.isLastStep ? "Finish" : "Continue") {
         Task { await model.continueStep() }
-      } label: {
-        Text(model.isLastStep ? "Finish" : "Continue").frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
       .controlSize(.large)
       if !model.isLastStep {
         Button("Skip this step") { model.skipStep() }

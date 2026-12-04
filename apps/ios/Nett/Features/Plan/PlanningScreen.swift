@@ -109,7 +109,7 @@ private struct PlanContent: View {
   private func decisionSection(_ proposal: PlanWording.SavingsProposal) -> some View {
     Section {
       Text(proposal.sentence)
-      PlacesPrimaryButton(title: proposal.confirmLabel, working: deciding) { confirming = .confirm }
+      PrimaryButton(proposal.confirmLabel, work: .working(when: deciding)) { confirming = .confirm }
       Button {
         confirming = .skip
       } label: {

@@ -173,28 +173,16 @@ private struct ImportFileContent: View {
     .scrollContentBackground(.hidden)
     .safeAreaInset(edge: .bottom) {
       if model.file != nil {
-        Button {
+        PrimaryButton(StatementImportModel.primaryLabel, work: .working(when: model.isImporting)) {
           Task { await model.importStatement() }
-        } label: {
-          HStack {
-            if model.isImporting { ProgressView() }
-            Text(StatementImportModel.primaryLabel)
-          }
-          .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .disabled(!model.canImport)
         .padding()
         .background(.bar)
       } else {
-        Button {
-          showsPicker = true
-        } label: {
-          Text("Choose a file").frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        PrimaryButton("Choose a file") { showsPicker = true }
+          .controlSize(.large)
         .padding()
         .background(.bar)
       }

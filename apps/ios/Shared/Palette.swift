@@ -8,7 +8,9 @@
 // sets; code names a role, never a hex value. Compiled into the app and the widget extension.
 //
 // Status roles (`moneyIn`, `warning`, `danger`) come from NettKit's `StatusRole` (system colours in
-// dark mode, AA light values, proposed). The light-mode accent (#1F8A4C) is a placeholder, also open.
+// dark mode, AA light values, proposed). The light-mode accent is #187A42 (owner's decision C2,
+// 4 Dec 2026: white on it is 5.4:1). NettKit's `AccentRole` holds the same accent values for the
+// share extension, which has no palette; `AccentContrastTests` keeps them equal to the colour sets.
 //
 // Use `Color.palette.<role>`, not the generated `Color.Palette.<role>` (Xcode's asset symbols,
 // which carry the baked light values). This file is built on `ColorResource.Palette.<role>`, so a
@@ -38,11 +40,19 @@ struct NettPalette: Sendable {
   /// Supporting text: freshness labels, captions, counterpart labels. Dark #A9B6AE; light =
   /// secondaryLabel.
   let textMuted = Self.role(dark: .Palette.textMuted, light: .secondaryLabel)
-  /// Mint accent for marks and fills. Dark #86E3A8; light #1F8A4C (placeholder). The app-wide
-  /// tint is the `AccentColor` set (same values), which SwiftUI applies as `.tint` by itself.
+  /// Mint accent for marks and fills. Dark #86E3A8; light #187A42 (owner's decision C2). The
+  /// app-wide tint is the `AccentColor` set (same values), which SwiftUI applies as `.tint` by
+  /// itself.
   let accent = Color(.Palette.accent)
-  /// Text and icons on an `accent` fill. Dark #06130C; light white.
+  /// Text, icons and spinners on an `accent` fill. Dark #06130C (12.3:1 on mint); light white
+  /// (5.4:1 on #187A42). Per appearance: neither colour reaches 4.5:1 on both accents. A filled
+  /// accent button is `PrimaryButton` / `.buttonStyle(.nettPrimary)`, which uses it.
   let onAccent = Color(.Palette.onAccent)
+  /// The fill of an accent swipe action: the light accent #187A42 in both appearances. iOS draws
+  /// swipe-action labels white whatever the tint, and white on mint is 1.5:1; on #187A42 it is
+  /// 5.4:1 (proposed in the button fix, 4 Dec 2026).
+  let swipeAccent = Color(
+    uiColor: UIColor(resource: .Palette.accent).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
   /// Money in ("+Rs 5,000.00") and done marks. Dark: system green; light #187A42 (`StatusRole`).
   let moneyIn = Color(uiColor: StatusRole.moneyIn.uiColor)
   /// Attention: stale, held, over a cap, needs review. Dark: system orange; light #7A5600.

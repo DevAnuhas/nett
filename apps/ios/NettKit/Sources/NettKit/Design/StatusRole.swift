@@ -26,29 +26,15 @@ public enum StatusRole: CaseIterable, Sendable {
     }
   }
 
-  /// WCAG 2 contrast ratio between two sRGB colours (1...21).
-  public static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-    let (la, lb) = (luminance(a), luminance(b))
-    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-  }
-
-  static func luminance(_ hex: UInt32) -> Double {
-    func channel(_ shift: UInt32) -> Double {
-      let c = Double((hex >> shift) & 0xFF) / 255
-      return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-    }
-    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
-  }
+  /// WCAG 2 contrast ratio between two sRGB colours (1...21); see `WCAG.contrast`.
+  public static func contrast(_ a: UInt32, _ b: UInt32) -> Double { WCAG.contrast(a, b) }
 }
 
 #if canImport(UIKit)
   extension StatusRole {
     /// Dark: the system colour (it reads well on the forest backgrounds). Light: `lightHex`.
     public var uiColor: UIColor {
-      let hex = lightHex
-      let light = UIColor(
-        red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-        blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+      let light = UIColor(rgb: lightHex)
       let dark: UIColor =
         switch self {
         case .moneyIn: .systemGreen

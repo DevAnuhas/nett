@@ -36,13 +36,9 @@ struct QuestionCashCountSheet: View {
               .foregroundStyle(Color.palette.textMuted)
               .speakingAmounts(of: preview)
           }
-          Button {
+          PrimaryButton(input.isEmpty ? "Type what you counted" : QuestionText.recordCount(input.money)) {
             onCount(input.money)
-          } label: {
-            Text(input.isEmpty ? "Type what you counted" : QuestionText.recordCount(input.money))
-              .frame(maxWidth: .infinity, minHeight: 32)
           }
-          .buttonStyle(.borderedProminent)
           .disabled(input.isEmpty)
         }
         .padding()

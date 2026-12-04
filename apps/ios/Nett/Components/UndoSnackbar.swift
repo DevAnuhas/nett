@@ -27,17 +27,14 @@ private struct UndoSnackbar: View {
       Button {
         Task { await center.perform(item) }
       } label: {
-        Group {
-          if center.isRunning(item) {
-            ProgressView()
-          } else {
-            Text(item.actionLabel).fontWeight(.semibold)
-          }
-        }
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(Rectangle())
+        // The spinner is drawn over the hidden label, so the toast keeps its width while undoing.
+        WorkingLabel(item.actionLabel)
+          .fontWeight(.semibold)
+          .frame(minWidth: 44, minHeight: 44)
+          .contentShape(Rectangle())
       }
       .buttonStyle(.borderless)
+      .buttonWork(.working(when: center.isRunning(item)))
       .disabled(center.running != nil)
     }
     .padding(.leading, 16)
