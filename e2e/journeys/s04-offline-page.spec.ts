@@ -28,13 +28,14 @@ test('S04 a page load while offline shows the saved offline page, styled and wor
   // The app's stylesheet came from the worker's cache: Tailwind's font-semibold, where a browser's
   // own h1 is bold (700).
   await expect(heading).toHaveCSS('font-weight', '600');
-  // Its client chunks did too, so React hydrated the page and Try again works.
+  // Its client chunks did too. The root layout's hydration marker alone does not prove the page's
+  // own chunk loaded: Try again below does (it stays dead without it).
   await page.locator('html[data-hydrated="true"]').waitFor();
 
   await context.setOffline(false);
   // Signed out, the reload of /timeline from the network lands on sign-in.
   await page.getByRole('button', { name: 'Try again' }).click();
-  await page.waitForURL((url) => url.pathname === '/sign-in');
+  await expect(page).toHaveURL((url) => url.pathname === '/sign-in');
   await expect(heading).toBeHidden();
 
   const online = await page.goto('/sign-in');
