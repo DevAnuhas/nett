@@ -13,7 +13,8 @@ import type { TestUser } from '../helpers.ts';
 import { asWeb, webAudit } from '../web-path.ts';
 import { outcomes } from './outcomes.ts';
 
-const DAY = 86_400_000;
+const MINUTE = 60_000;
+const DAY = 1440 * MINUTE;
 
 async function createOnWeb(
   user: TestUser,
@@ -79,16 +80,18 @@ describe('agent token expiry from the web', () => {
 
   it('works until its expiry and not from that instant; the list still shows it', async () => {
     const user = await owner('expiry-edge');
-    // Made 30 days ago less a minute: a minute left. Made 30 days and a second ago: just expired.
+    // Made 30 days ago less five minutes: still working. Made 30 days and a minute ago: just
+    // expired. Minutes, not seconds, either side: resolution reads the database's clock, and a
+    // container's clock can drift from this process's.
     const live = await createOnWeb(
       user,
-      { name: 'Minute left', scope: 'read_write', expiresInDays: 30 },
-      new Date(Date.now() - 30 * DAY + 60_000),
+      { name: 'Minutes left', scope: 'read_write', expiresInDays: 30 },
+      new Date(Date.now() - 30 * DAY + 5 * MINUTE),
     );
     const gone = await createOnWeb(
       user,
       { name: 'Just expired', scope: 'read_write', expiresInDays: 30 },
-      new Date(Date.now() - 30 * DAY - 1000),
+      new Date(Date.now() - 30 * DAY - MINUTE),
     );
     await expect(resolveAgentToken(testSql(), live.token)).resolves.toMatchObject({ tokenId: live.item.id });
     await expect(resolveAgentToken(testSql(), gone.token)).resolves.toBeNull();

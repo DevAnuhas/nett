@@ -41,6 +41,8 @@ test('J23 an undone rule moves to Undone; the row counts what went back and goes
 
   const result = page.getByRole('status').filter({ hasText: 'Rule removed' });
   await expect(result).toHaveText(/Rule removed\. 1 transaction is back in Questions\./u);
+  // The undone rule's button has left the list, so the result row takes focus.
+  await expect(result).toBeFocused();
 
   const undone = page.getByRole('region', { name: 'Undone' });
   const row = undone.getByRole('listitem').filter({ hasText: 'K PERERA' });
