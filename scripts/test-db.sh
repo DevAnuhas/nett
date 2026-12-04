@@ -16,7 +16,7 @@ sleep 2 # init scripts finish after the socket is ready
 for f in supabase/migrations/*.sql; do
   docker exec -i "$name" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q < "$f"
 done
-# GoTrue's tables nett reads, which the bare image lacks (GoTrue creates them at startup).
+# GoTrue's tables Nett reads, which the bare image lacks (GoTrue creates them at startup).
 for f in packages/server/test/db/fixtures/*.sql; do
   docker exec -i "$name" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q < "$f"
 done

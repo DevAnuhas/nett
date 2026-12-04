@@ -22,7 +22,7 @@ function startsWith(bytes: Uint8Array, magic: string): boolean {
   return new TextDecoder().decode(bytes.slice(0, magic.length)) === magic;
 }
 
-describe('the committed nett Shortcut', () => {
+describe('the committed Nett Shortcut', () => {
   it('carries the patterns the parsers declare today', async () => {
     const manifest = await readManifest();
     // On a mismatch, `fix` in the diff says how to rebuild.

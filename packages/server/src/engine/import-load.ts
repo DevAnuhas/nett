@@ -240,7 +240,7 @@ export interface LoadedImport {
 }
 
 /**
- * The part of the statement nett records: from the first day it counts (profiles.track_from). Only
+ * The part of the statement Nett records: from the first day it counts (profiles.track_from). Only
  * a file that adds up with itself is cut, so a broken row before the start is still held as
  * self_check_failed on the whole file.
  */

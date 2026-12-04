@@ -114,7 +114,7 @@ export async function wipeDemoOwner(sql: Sql, userId: string): Promise<number> {
 }
 
 /**
- * Logs that nett asked Supabase Auth to send a sign-in email (nett.record_auth_email_send): when
+ * Logs that Nett asked Supabase Auth to send a sign-in email (nett.record_auth_email_send): when
  * only, never an address or a user, because the built-in mailer's limit is project-wide. Rows older
  * than a day are pruned in the same call.
  */

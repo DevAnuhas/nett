@@ -121,7 +121,7 @@ export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<Ingest
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
   const { parser, parsed, sender } = route;
   if (parsed.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };
-  // Before the first day nett counts: never stored, audited as the outcome only.
+  // Before the first day Nett counts: never stored, audited as the outcome only.
   // An alert's own time where it has one, else when it arrived.
   if (beforeStart('occurredAt' in parsed ? parsed.occurredAt : input.receivedAt, profile)) {
     return { status: 'dropped', detail: { outcome: 'before_start' } };

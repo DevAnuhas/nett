@@ -1,6 +1,6 @@
 /**
  * Deleting an account with ledger data (migration 20261203400001). Supabase Auth deletes users as a
- * role with no access to schema nett; the deferred balance check must still pass at commit.
+ * role with no access to schema `nett`; the deferred balance check must still pass at commit.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, one } from '../../src/db.ts';
@@ -28,7 +28,7 @@ describe('account deletion', () => {
     await deleteTestUsers(...users);
   });
 
-  it('cascades through balanced ledger data when deleted by a role without nett access', async () => {
+  it('cascades through balanced ledger data when deleted by a role without `nett` access', async () => {
     const user = await createTestUser('deleted');
     users.push(user);
     await asUser(user, async ({ tx }) => {

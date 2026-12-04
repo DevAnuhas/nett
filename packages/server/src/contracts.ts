@@ -276,7 +276,7 @@ export interface SelfCheckResult {
 export interface ImportSummary {
   rows: number;
   skippedDuplicates: number; // rows already imported by an overlapping statement
-  beforeStart: number; // rows dated before the first day nett counts (profiles.track_from), left out
+  beforeStart: number; // rows dated before the first day Nett counts (profiles.track_from), left out
   matchedEstimates: number; // SMS/manual estimates confirmed
   created: number; // rows with no estimate (missed SMS, fees, interest, tax)
   feesSplit: number; // folded fees split onto fee lines
@@ -697,11 +697,11 @@ export interface ProfileView {
    */
   onboarding: SetupSteps & { dismissed: boolean; continued: SetupSteps };
   isDemo: boolean;
-  trackFrom: string | null; // YYYY-MM-DD: the first day nett counts (null: everything counts)
+  trackFrom: string | null; // YYYY-MM-DD: the first day Nett counts (null: everything counts)
 }
 
 export interface ImportStatusView {
-  trackFrom: string | null; // the first day nett counts: statement rows and SMS before it are left out
+  trackFrom: string | null; // the first day Nett counts: statement rows and SMS before it are left out
   imports: ImportResult[];
   accounts: {
     id: string;

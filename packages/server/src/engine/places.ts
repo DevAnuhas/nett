@@ -96,7 +96,7 @@ export interface Profile {
   thresholdMajor: number;
   baseCurrency: string;
   cashCheckWeekday: number;
-  /** The first day nett counts (YYYY-MM-DD), or null: everything counts. */
+  /** The first day Nett counts (YYYY-MM-DD), or null: everything counts. */
   trackFrom: string | null;
 }
 
@@ -125,7 +125,7 @@ export async function loadProfile(ctx: Ctx): Promise<Profile> {
 }
 
 /**
- * Whether an instant falls on a day before the first day nett counts (profiles.track_from), in
+ * Whether an instant falls on a day before the first day Nett counts (profiles.track_from), in
  * the owner's zone. An SMS about such a day is never stored (docs/DECISIONS.md).
  */
 export function beforeStart(instant: string, profile: Profile): boolean {

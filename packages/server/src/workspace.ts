@@ -2,7 +2,7 @@
  * Start over (docs/DECISIONS.md, ARCHITECTURE.md §8.1): wipe the owner's ledger and begin counting
  * from a chosen day. One transaction, through RLS's owner (nett.reset_my_workspace).
  *
- * Kept: who the owner is and how they reach nett (profile settings, phones, agent tokens, connected
+ * Kept: who the owner is and how they reach Nett (profile settings, phones, agent tokens, connected
  * apps, alert subscriptions, the activity log). Everything else is wiped, and the system places
  * and categories come back as for a new user. Stored statement files and receipt photos are
  * removed by the caller after the commit (platform/demo-storage.ts removeOwnerObjects).
@@ -29,11 +29,11 @@ export const WORKSPACE_TABLES: Record<string, { reset: Reset; what: string }> = 
   transaction_links: { reset: 'wiped', what: 'Every transaction' },
   evidence: { reset: 'wiped', what: 'Every transaction' },
   fx_rates: { reset: 'wiped', what: 'Every transaction' },
-  originals: { reset: 'wiped', what: 'Statements and SMS sent to nett, with their files and photos' },
-  statement_imports: { reset: 'wiped', what: 'Statements and SMS sent to nett, with their files and photos' },
-  statement_rows: { reset: 'wiped', what: 'Statements and SMS sent to nett, with their files and photos' },
-  sms_events: { reset: 'wiped', what: 'Statements and SMS sent to nett, with their files and photos' },
-  checkpoints: { reset: 'wiped', what: 'Statements and SMS sent to nett, with their files and photos' },
+  originals: { reset: 'wiped', what: 'Statements and SMS sent to Nett, with their files and photos' },
+  statement_imports: { reset: 'wiped', what: 'Statements and SMS sent to Nett, with their files and photos' },
+  statement_rows: { reset: 'wiped', what: 'Statements and SMS sent to Nett, with their files and photos' },
+  sms_events: { reset: 'wiped', what: 'Statements and SMS sent to Nett, with their files and photos' },
+  checkpoints: { reset: 'wiped', what: 'Statements and SMS sent to Nett, with their files and photos' },
   questions: { reset: 'wiped', what: 'Questions and rules' },
   rules: { reset: 'wiped', what: 'Questions and rules' },
   fee_patterns: { reset: 'wiped', what: 'Questions and rules' },
@@ -70,7 +70,7 @@ export const WORKSPACE_TABLES: Record<string, { reset: Reset; what: string }> = 
 };
 
 /**
- * nett tables that belong to no owner: no workspace holds them, so a reset neither wipes nor keeps
+ * `nett` tables that belong to no owner: no workspace holds them, so a reset neither wipes nor keeps
  * them. A table added without an owner_id must be listed here, with why (a DB test fails until it
  * is): one keyed by something else would otherwise slip past every list.
  */
@@ -89,7 +89,7 @@ export function startOverList(reset: Reset): string[] {
   ];
 }
 
-/** The default first day nett counts: the first of the month `today` (YYYY-MM-DD, owner's zone) is in. */
+/** The default first day Nett counts: the first of the month `today` (YYYY-MM-DD, owner's zone) is in. */
 export function trackFromDefault(today: string): string {
   return `${today.slice(0, 7)}-01`;
 }

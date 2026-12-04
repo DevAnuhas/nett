@@ -205,7 +205,7 @@ async function openCycle(ctx: Ctx, owner: Owner, plan: PlanSettings, open: OpenC
   const questionId = await hooks.raiseQuestion(ctx, savingsTransferQuestion(question), {
     transactionId: candidate.transaction_id,
   });
-  // Not asked: the income is dated before the first day nett counts.
+  // Not asked: the income is dated before the first day Nett counts.
   if (questionId === null) return;
   await hooks.enqueueNotification(ctx, paydayNotification({ ...question, questionId }));
 }

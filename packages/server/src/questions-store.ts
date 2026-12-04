@@ -33,12 +33,12 @@ export interface PersistOptions {
 
 /**
  * Inserts the question unless an open one with the same dedupe key exists (returns that id), or
- * the question is about a payment before the first day nett counts (null: not asked).
+ * the question is about a payment before the first day Nett counts (null: not asked).
  * Urgent questions enqueue a push notification whose body never carries SMS text or account numbers
  * (unless `push` is false).
  */
 /**
- * Whether the transaction is dated before the first day nett counts (profiles.track_from): nett
+ * Whether the transaction is dated before the first day Nett counts (profiles.track_from): Nett
  * never asks about those (docs/DECISIONS.md).
  */
 async function beforeStart(ctx: Ctx, transactionId: string): Promise<boolean> {
@@ -118,7 +118,7 @@ export async function closeQuestions(
 
 /**
  * Persists a question (dedupe by draft.dedupeKey among open questions; returns the existing id
- * on conflict; null when it is about a payment before the first day nett counts) and enqueues an
+ * on conflict; null when it is about a payment before the first day Nett counts) and enqueues an
  * instant notification when draft.urgent. A transaction id from the
  * caller is read through RLS first: not_found, never a foreign-key error.
  */

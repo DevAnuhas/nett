@@ -13,7 +13,7 @@ import { deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { counts, smsOnlyOwner } from './reset-kit.ts';
 
-/** SMS from 1 Nov are kept; nett counts from 15 Nov. */
+/** SMS from 1 Nov are kept; Nett counts from 15 Nov. */
 const OPTIONS = {
   keepSmsSince: '2026-11-01T00:00:00.000Z',
   trackFrom: '2026-11-15',
