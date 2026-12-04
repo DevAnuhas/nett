@@ -18,20 +18,20 @@ struct AuthErrorTests {
 
   static let table: [Row] = [
     // Sending the email (apps/web/src/lib/auth/limits.ts, GoTrue 2024-01-01 bodies).
-    Row(status: 429, body: #"{"code":"over_email_send_rate_limit","message":"For security purposes, you can only request this after 37 seconds."}"#, operation: .sendEmailLink, expected: .emailResendWait(seconds: 37)),
-    Row(status: 429, body: #"{"code":"over_email_send_rate_limit","message":"For security purposes, you can only request this after 1 second."}"#, operation: .sendEmailLink, expected: .emailResendWait(seconds: 1)),
-    Row(status: 429, body: #"{"code":"over_email_send_rate_limit","message":"email rate limit exceeded"}"#, operation: .sendEmailLink, expected: .hourlyEmailLimit),
-    Row(status: 429, body: #"{"code":"over_request_rate_limit","message":"Request rate limit reached"}"#, operation: .sendEmailLink, expected: .tooManyRequests(retryAfter: 10)),
-    Row(status: 429, body: #"{"code":"over_request_rate_limit"}"#, operation: .sendEmailLink, expected: .tooManyRequests(retryAfter: 3), retryAfter: 3),
-    Row(status: 429, body: "not json", operation: .sendEmailLink, expected: .hourlyEmailLimit),
-    Row(status: 400, body: #"{"code":"email_address_invalid","message":"Email address is invalid"}"#, operation: .sendEmailLink, expected: .invalidEmail),
-    Row(status: 400, body: #"{"code":"validation_failed","message":"Unable to validate email address"}"#, operation: .sendEmailLink, expected: .invalidEmail),
-    Row(status: 422, body: #"{"code":"signup_disabled","message":"Signups not allowed"}"#, operation: .sendEmailLink, expected: .emailNotAllowed),
-    Row(status: 422, body: #"{"code":"otp_disabled"}"#, operation: .sendEmailLink, expected: .emailNotAllowed),
-    Row(status: 400, body: #"{"code":"email_provider_disabled"}"#, operation: .sendEmailLink, expected: .emailNotAllowed),
-    Row(status: 400, body: #"{"code":"something_new"}"#, operation: .sendEmailLink, expected: .emailNotSent),
+    Row(status: 429, body: #"{"code":"over_email_send_rate_limit","message":"For security purposes, you can only request this after 37 seconds."}"#, operation: .sendEmail, expected: .emailResendWait(seconds: 37)),
+    Row(status: 429, body: #"{"code":"over_email_send_rate_limit","message":"For security purposes, you can only request this after 1 second."}"#, operation: .sendEmail, expected: .emailResendWait(seconds: 1)),
+    Row(status: 429, body: #"{"code":"over_email_send_rate_limit","message":"email rate limit exceeded"}"#, operation: .sendEmail, expected: .hourlyEmailLimit),
+    Row(status: 429, body: #"{"code":"over_request_rate_limit","message":"Request rate limit reached"}"#, operation: .sendEmail, expected: .tooManyRequests(retryAfter: 10)),
+    Row(status: 429, body: #"{"code":"over_request_rate_limit"}"#, operation: .sendEmail, expected: .tooManyRequests(retryAfter: 3), retryAfter: 3),
+    Row(status: 429, body: "not json", operation: .sendEmail, expected: .hourlyEmailLimit),
+    Row(status: 400, body: #"{"code":"email_address_invalid","message":"Email address is invalid"}"#, operation: .sendEmail, expected: .invalidEmail),
+    Row(status: 400, body: #"{"code":"validation_failed","message":"Unable to validate email address"}"#, operation: .sendEmail, expected: .invalidEmail),
+    Row(status: 422, body: #"{"code":"signup_disabled","message":"Signups not allowed"}"#, operation: .sendEmail, expected: .emailNotAllowed),
+    Row(status: 422, body: #"{"code":"otp_disabled"}"#, operation: .sendEmail, expected: .emailNotAllowed),
+    Row(status: 400, body: #"{"code":"email_provider_disabled"}"#, operation: .sendEmail, expected: .emailNotAllowed),
+    Row(status: 400, body: #"{"code":"something_new"}"#, operation: .sendEmail, expected: .emailNotSent),
     // Legacy bodies: numeric `code`, string `error_code`, `msg`.
-    Row(status: 429, body: #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"For security purposes, you can only request this after 12 seconds."}"#, operation: .sendEmailLink, expected: .emailResendWait(seconds: 12)),
+    Row(status: 429, body: #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"For security purposes, you can only request this after 12 seconds."}"#, operation: .sendEmail, expected: .emailResendWait(seconds: 12)),
     // Finishing the link.
     Row(status: 403, body: #"{"code":"otp_expired","message":"Email link is invalid or has expired"}"#, operation: .completeEmailLink, expected: .linkExpired),
     Row(status: 404, body: #"{"code":"flow_state_not_found"}"#, operation: .completeEmailLink, expected: .linkExpired),
@@ -39,6 +39,15 @@ struct AuthErrorTests {
     Row(status: 400, body: #"{"code":"bad_code_verifier"}"#, operation: .completeEmailLink, expected: .linkExpired),
     Row(status: 429, body: #"{"code":"over_request_rate_limit"}"#, operation: .completeEmailLink, expected: .tooManyRequests(retryAfter: 10)),
     Row(status: 502, body: "", operation: .completeEmailLink, expected: .server(status: 502, code: nil)),
+    // Checking a typed code (the web's verifyFailureOf): wrong, expired and used look the same.
+    Row(status: 403, body: #"{"code":"otp_expired","message":"Token has expired or is invalid"}"#, operation: .verifyCode, expected: .codeRejected),
+    Row(status: 403, body: "{}", operation: .verifyCode, expected: .codeRejected),
+    Row(status: 400, body: #"{"code":"otp_expired"}"#, operation: .verifyCode, expected: .codeRejected),
+    Row(status: 429, body: #"{"code":"over_request_rate_limit","message":"Request rate limit reached"}"#, operation: .verifyCode, expected: .tooManyRequests(retryAfter: 10)),
+    Row(status: 429, body: "{}", operation: .verifyCode, expected: .tooManyRequests(retryAfter: 4), retryAfter: 4),
+    Row(status: 400, body: #"{"code":"validation_failed"}"#, operation: .verifyCode, expected: .server(status: 400, code: "validation_failed")),
+    Row(status: 422, body: #"{"code":"email_address_not_authorized"}"#, operation: .verifyCode, expected: .server(status: 422, code: "email_address_not_authorized")),
+    Row(status: 500, body: #"{"code":"unexpected_failure"}"#, operation: .verifyCode, expected: .server(status: 500, code: "unexpected_failure")),
     // Refresh: 400/401 sign out, the rest keeps the session.
     Row(status: 400, body: #"{"code":"refresh_token_not_found"}"#, operation: .refresh, expected: .sessionExpired),
     Row(status: 400, body: #"{"error":"invalid_grant","error_description":"Invalid Refresh Token: Already Used"}"#, operation: .refresh, expected: .sessionExpired),
@@ -106,22 +115,76 @@ struct AuthErrorTests {
     #expect(AuthError.invalidEmail.message == "Enter an email address, like you@example.com.")
   }
 
+  @Test("code mode says what to do with a code, in the web's codes-on words")
+  func codeWording() {
+    #expect(
+      AuthError.emailResendWait(seconds: 42).message(in: .code)
+        == "This address asked for a code, or signed in, a moment ago. If you have the code, use it with \"I have a code\"; otherwise ask for another in 42 seconds.")
+    #expect(AuthError.emailResendWait(seconds: 0).message(in: .code) == "You can ask for a new code now.")
+    #expect(AuthError.linkExpired.message(in: .code) == "That sign-in link has expired or was already used. Ask for a new code.")
+    #expect(
+      AuthError.linkFromAnotherDevice.message(in: .code)
+        == "Sign-in links only work on the iPhone that asked for them. Type the 6-digit code from the email instead, with \"I have a code\".")
+    #expect(
+      AuthError.linkNotForSignIn.message(in: .code)
+        == "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new code.")
+    #expect(
+      AuthError.linkNotForSignIn.message(in: .pkce)
+        == "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new link.")
+    #expect(AuthError.noPasskey.message(in: .code) == "No passkey worked for Nett. Sign in with an email code, then add a passkey.")
+    #expect(AuthError.incompleteCode.message(in: .code) == "Enter the 6-digit code from the email.")
+    #expect(AuthError.hourlyEmailLimit.message(in: .code) == AuthError.hourlyEmailLimit.message)
+    #expect(AuthError.offline.message(in: .code) == AuthError.offline.message)
+    // Nothing in code mode still says "link" where it means what to ask for next.
+    for error in Self.linkModeErrors + [.incompleteCode, .codeRejected] {
+      let message = error.message(in: .code) ?? ""
+      #expect(message.firstMatch(of: /new link|link again|email link/) == nil, "\(error): \(message)")
+    }
+  }
+
+  @Test("a refused code is worded from when this iPhone sent it (the web's codeRejectedMessage)")
+  func codeRejectedWording() {
+    let sent = Date(timeIntervalSince1970: 1_796_000_000)
+    #expect(
+      AuthError.codeRejectedMessage(sentAt: sent, now: sent.addingTimeInterval(14 * 60))
+        == "That code is not right. Check the latest email from Nett and try again.")
+    #expect(
+      AuthError.codeRejectedMessage(sentAt: sent, now: sent.addingTimeInterval(15 * 60))
+        == "That code is not right. Check the latest email from Nett and try again.", "15 minutes is still in time")
+    #expect(
+      AuthError.codeRejectedMessage(sentAt: sent, now: sent.addingTimeInterval(15 * 60 + 1))
+        == "That code has expired. Send a new code.")
+    #expect(
+      AuthError.codeRejectedMessage(sentAt: nil, now: sent)
+        == "That code did not work. It may be mistyped or more than 15 minutes old: check it, or send a new code.")
+    #expect(AuthError.codeRejected.message == AuthError.codeRejectedMessage(sentAt: nil, now: sent))
+    #expect(AuthError.codeTriesMessage(seconds: 9) == "Too many tries. Try again in 9 seconds.")
+    #expect(AuthError.codeTriesMessage(seconds: 1) == "Too many tries. Try again in 1 second.")
+    #expect(AuthError.codeTriesMessage(seconds: 0) == "You can try the code again now.")
+    #expect(AuthError.newCodeWaitMessage(seconds: 42) == "You can ask for a new code in 42 seconds.")
+    #expect(AuthError.newCodeWaitMessage(seconds: 0) == nil)
+  }
+
   @Test("cancelling a passkey sheet or a request stays quiet")
   func quiet() {
     #expect(AuthError.passkeyCancelled.message == nil)
     #expect(AuthError.cancelled.message == nil)
   }
 
-  @Test("no message mentions a code: email codes are off (D-046)")
+  /// Every error that can reach the screen in `pkce` mode (the code-only two cannot: no code is
+  /// ever typed there).
+  static let linkModeErrors: [AuthError] = [
+    .invalidEmail, .emailResendWait(seconds: 5), .hourlyEmailLimit, .tooManyRequests(retryAfter: 5),
+    .emailNotAllowed, .emailNotSent, .linkExpired, .linkFromAnotherDevice, .alreadySignedIn, .linkNotForSignIn,
+    .noPasskey, .passkeyChallengeExpired, .passkeyAlreadyAdded, .passkeyUnavailable, .passkeyNotAdded,
+    .invalidName, .sessionExpired, .unauthorized, .signedOut, .storageFailed, .offline,
+    .server(status: 500, code: "x"), .invalidResponse,
+  ]
+
+  @Test("in pkce mode no message mentions a code: today's email carries only a link (D-046)")
   func noCodeWording() {
-    let all: [AuthError] = [
-      .invalidEmail, .emailResendWait(seconds: 5), .hourlyEmailLimit, .tooManyRequests(retryAfter: 5),
-      .emailNotAllowed, .emailNotSent, .linkExpired, .linkFromAnotherDevice, .noPasskey,
-      .passkeyChallengeExpired, .passkeyAlreadyAdded, .passkeyUnavailable, .passkeyNotAdded,
-      .invalidName, .sessionExpired, .unauthorized, .signedOut, .storageFailed, .offline,
-      .server(status: 500, code: "x"), .invalidResponse,
-    ]
-    for error in all {
+    for error in Self.linkModeErrors {
+      #expect(error.message(in: .pkce) == error.message, "pkce mode uses the link wording")
       let message = error.message ?? ""
       #expect(!message.isEmpty, "\(error) has no words")
       // "passcode" (the iPhone's) is fine; "code" as a word would promise an email code.

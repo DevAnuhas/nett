@@ -30,20 +30,22 @@ proceed, it implements the recommendation and marks it **proposed** there.
 | App Group             | `group.com.arnoandco.nett`                                                                          |
 | Keychain access group | `$(AppIdentifierPrefix)com.arnoandco.nett.shared` (= `FMS4W53T57.com.arnoandco.nett.shared`)        |
 | URL scheme            | `nett` (`nett://auth/callback`, `nett://open/...`)                                                  |
-| Associated domains    | `webcredentials:nett-ledger.vercel.app`, `applinks:nett-ledger.vercel.app`                          |
+| Associated domains    | `applinks:` and `webcredentials:` on `nettledger.com` and `nett-ledger.vercel.app` (§3.2, §11)      |
 | Push                  | `aps-environment = development` in the file (Xcode export switches it to production for TestFlight) |
 | Deployment target     | iOS 26.0 (Liquid Glass APIs; built with the iOS 27.2 SDK, Xcode 27.2)                               |
 | Swift                 | Swift 6 language mode, strict concurrency, zero warnings                                            |
-| Display name          | `nett`                                                                                              |
+| Display name          | `Nett`                                                                                              |
 | Supabase project      | `https://qvyiwmqswyertmqhqugc.supabase.co`                                                          |
 | App API base          | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app`                                         |
 | Ingest                | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest` (existing, §8.2 of the main doc)     |
 
 Configuration lives in `apps/ios/Config/*.xcconfig` and reaches code through `Info.plist` keys
 `NettSupabaseURL`, `NettSupabasePublishableKey` (public by design: it is in the web bundle),
-`NettAppAPIURL`, `NettIngestURL`, `NettWebURL` (`https://nett-ledger.vercel.app`), `NettAppGroup`, `NettKeychainGroup`,
-`NettURLScheme`, `NettEmailLinkMode`
-(`pkce` or `token_hash`, §3.2). Nothing secret is ever in the app bundle.
+`NettAppAPIURL`, `NettIngestURL`, `NettWebURL` (`https://nett-ledger.vercel.app` until the cutover), `NettAppGroup`,
+`NettKeychainGroup`, `NettURLScheme`, `NettEmailSignInMode` (`code` or `pkce`, §3.2) and the email's sign-in link
+`NettSignInLinkHosts` (space-separated), `NettSignInLinkPath`, `NettSignInLinkType`. The web's hosts are
+`NETT_DOMAIN_HOST` (`nettledger.com`, prepared, not switched) and `NETT_VERCEL_HOST` (`nett-ledger.vercel.app`, serving
+through the move) in `Config/Identity.xcconfig`. Nothing secret is ever in the app bundle.
 
 ## 2. Repository layout and ownership
 
@@ -66,7 +68,7 @@ apps/ios/
       Models/                    Codable DTOs mirroring packages/server/src/contracts.ts
       Money/                     Money, MoneyFormatter (== core formatMoney), AmountInput (keypad)
       API/                       NettAPI protocol, Endpoint, APIError, LiveNettAPI (URLSession)
-      Auth/                      GoTrue client: PKCE, magic link, token_hash, refresh, passkey JSON; SessionManager
+      Auth/                      GoTrue client: email code, PKCE link, token hash, refresh, passkey JSON; SessionManager
       Storage/                   KeychainStore, SharedSnapshotStore (App Group)
       SMS/                       SMSFilter + SMSPatterns (generated from shortcut/manifest.json)
       Ingest/                    IngestClient (device token, test alert)
@@ -83,7 +85,7 @@ apps/ios/
 packages/app-api/                @nett/app-api: the versioned app API (runtime-agnostic, Node + Deno)
 supabase/functions/app/          thin Deno adapter for @nett/app-api
 supabase/migrations/<ts>_app_*   additive: app API rate limit, APNs tokens
-apps/web/public/.well-known/apple-app-site-association   additive (needs the proxy exemption, §11)
+apps/web/public/.well-known/apple-app-site-association   the web thread's, on both hosts (§11)
 docs/ios/                        this file, SETUP.md, API fixtures notes
 .github/workflows/ios.yml        swift test + unsigned build on a macOS runner
 ```
@@ -103,9 +105,11 @@ sends it; it makes error bodies carry a string `code`); there is no supabase-swi
 | Passkey verify            | `POST /passkeys/authentication/verify` `{ challenge_id, credential: AuthenticationResponseJSON }` -> session                                                                                           |
 | Add a passkey (signed in) | `POST /passkeys/registration/options` `{}` (Bearer) -> `{ challenge_id, options: CreationOptionsJSON }`; `POST /passkeys/registration/verify` `{ challenge_id, credential: RegistrationResponseJSON }` |
 | List / rename / delete    | `GET /passkeys`, `PATCH /passkeys/:id { friendly_name }`, `DELETE /passkeys/:id` (Bearer)                                                                                                              |
-| Email link (PKCE)         | `POST /otp?redirect_to=nett://auth/callback` `{ email, create_user: true, code_challenge, code_challenge_method: "s256" }`                                                                             |
-| Exchange code             | `POST /token?grant_type=pkce` `{ auth_code, code_verifier }` -> session                                                                                                                                |
-| Email link (token hash)   | `POST /otp?redirect_to=https://nett-ledger.vercel.app/auth/app/confirm` `{ email, create_user: true }`; then `POST /verify` `{ type: "magiclink", token_hash }` -> session                             |
+| Email code (`code`)       | `POST /otp` `{ email, create_user: true }` (no `redirect_to`): the email carries the 6-digit code and the sign-in link                                                                                 |
+| Verify the code           | `POST /verify` `{ type: "email", email, token }` -> session                                                                                                                                            |
+| Verify the email's link   | `POST /verify` `{ type: "email", token_hash }` -> session (the universal link `https://<host>/auth/confirm?token_hash=…&type=email`)                                                                   |
+| Email link (`pkce`)       | `POST /otp?redirect_to=nett://auth/callback` `{ email, create_user: true, code_challenge, code_challenge_method: "s256" }`                                                                             |
+| Exchange code (`pkce`)    | `POST /token?grant_type=pkce` `{ auth_code, code_verifier }` -> session                                                                                                                                |
 | Refresh                   | `POST /token?grant_type=refresh_token` `{ refresh_token }`                                                                                                                                             |
 | Sign out                  | `POST /logout?scope=local` (Bearer)                                                                                                                                                                    |
 
@@ -116,39 +120,60 @@ Credential JSON follows WebAuthn Level 3 `toJSON()` (what auth-js sends): base64
 
 ### 3.1 Passkeys (primary)
 
-`ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: "nett-ledger.vercel.app")`.
-The RP id is the production host (D-020), so passkeys the owner made on the web in Safari (synced by
-iCloud Keychain) work in the app on day one. iOS reports `clientDataJSON.origin =
+`ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: <the server's rpId>)`: the
+app never names a relying party itself, it uses `options.rpId` (sign-in) and `options.rp.id` (add a
+passkey) as GoTrue sends them, and refuses options without a plain host name there (an app has no
+origin to fall back on). iOS refuses any relying party that is not a `webcredentials` domain of the
+app, so no list is kept in code. The RP id is `nett-ledger.vercel.app` **for good** (D-020; owner, 4
+Dec 2026): existing passkeys are bound to it, so it never moves to nettledger.com (the web reaches it
+from nettledger.com through Related Origin Requests), and both hosts stay `webcredentials` domains.
+Passkeys the owner made on the web in Safari (synced by iCloud Keychain) work in the app on day one. iOS reports `clientDataJSON.origin =
 https://nett-ledger.vercel.app` for an associated-domain app, which GoTrue's `rp_origins` already
 lists. Sign-in offers the passkey sheet on a button tap and through AutoFill-assisted requests on the
 email field (`performAutoFillAssistedRequests`); a background AutoFill failure stays quiet (#24).
 After an email sign-in, the app offers to add a passkey once ("Not now" remembered 30 days), never
 in the demo.
 
-### 3.2 Email link
+### 3.2 Email sign-in
 
-Production cannot change its email templates (free tier with the built-in mailer, D-046), so the
-email's link is Supabase's own `…/auth/v1/verify?token=…&redirect_to=…`. A server redirect from
-Safari does not reliably open a universal link, so the app has two modes (`NettEmailLinkMode`):
+Two modes (`NettEmailSignInMode`, set by `NETT_EMAIL_SIGN_IN_MODE` in `Config/Base.xcconfig`):
 
-- **`pkce` (default, works today).** `redirect_to = nett://auth/callback`. The link verifies in
-  Safari, which hands `nett://auth/callback?code=…` to the app ("Open in Nett?"); the app exchanges
-  the code with its PKCE verifier (kept in memory + Keychain for 15 minutes). A code arriving without
-  a matching verifier is refused with "Open the link on the iPhone that asked for it". Requires
-  `nett://auth/callback` in the hosted project's Redirect URLs (owner step, SETUP.md).
-- **`token_hash` (once custom SMTP lets the template change).** The template links straight to
-  `https://nett-ledger.vercel.app/auth/app/confirm?token_hash={{ .TokenHash }}&type=magiclink`
-  when `{{ .RedirectTo }}` is that URL; the universal link opens the app (not Safari) and the app
-  calls `POST /verify`. SETUP.md carries the exact template.
+- **`code` (the owner's design, 4 Dec 2026; prepared, the default once Resend is live).** Until
+  then `Base.xcconfig` keeps `pkce` ("prep now, flip nothing yet"). Needs the branded templates on custom SMTP (Resend),
+  which the web thread builds. "Email me a code" sends `POST /otp { email, create_user: true }`; the
+  email carries the **6-digit code** and the link
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`.
+  - **The code is the primary path.** The code step's field uses `.textContentType(.oneTimeCode)`
+    (Mail's AutoFill above the keyboard), keeps only digits (any script's decimal digits as ASCII,
+    at most six, so a pasted "123 456" or "Your code: 123456" works) and checks itself at the sixth
+    digit: `POST /verify { type: "email", email, token }`. "I have a code" (as on the web) goes to
+    the code step for a code asked for elsewhere. Typed codes need no pending request (the person
+    typed the address and the code); the session must still be for that address.
+  - **The link opens the app** as a universal link on every host in `NETT_SIGN_IN_LINK_HOSTS`
+    (`nettledger.com` and `nett-ledger.vercel.app`: SiteURL stays the Vercel host until the cutover,
+    and emails sent before it keep pointing there) at `NETT_SIGN_IN_LINK_PATH` (`/auth/confirm`);
+    the app calls `POST /verify { type: "email", token_hash }`. Hosts, path and type come from
+    `Config/Identity.xcconfig` through Info.plist, never from code. Only `NETT_SIGN_IN_LINK_TYPE`
+    (`email`: sign-in and first sign-in) is verified: a link on that path for another email
+    (`recovery`, `invite`, `email_change`, anything else) is refused in words with no request and no
+    session.
+- **`pkce` (today's server).** The built-in mailer cannot change its templates (free tier, D-046),
+  so its email carries only Supabase's own `…/auth/v1/verify?token=…&redirect_to=nett://auth/callback`
+  link, which verifies in Safari and hands `nett://auth/callback?code=…` to the app ("Open in
+  Nett?"); the app exchanges the code with its PKCE verifier (kept in memory + Keychain for 15
+  minutes). Requires `nett://auth/callback` in the hosted project's Redirect URLs (it stays there).
+  A build for the server as it is today, before the templates are live, sets `pkce`.
 
-Any app can open a `nett://` URL or the universal link, so the app completes a link only when this
-iPhone asked for it (security review, 4 Dec): only the configured mode's shape (the other is refused);
-only with a link pending on this iPhone (`PendingPKCEStore`: the address, the time and in `pkce` mode
-the verifier; 15 minutes, used once, cleared by sign-out); only when the session it gives is for that
-address (otherwise that session is logged out at once and the link refused with "Open the link on
-the iPhone that asked for it"); never while someone is signed in (switching accounts goes through
-Sign out; a link that arrives then is dropped); and never while the app lock is up (it waits for the
-unlock). Email codes stay off, as on the web (D-046).
+Any app can open a `nett://` URL, and any email can link to the web's hosts, so the app completes a
+**link** only when this iPhone asked for it (security review, 4 Dec; `SignInService`): only the
+configured mode's shape (the other is refused); only a sign-in type (another email's link is
+refused first); only with a sign-in pending on this iPhone (`PendingPKCEStore`: the address, the
+time and in `pkce` mode the verifier; 15 minutes, used once, cleared by sign-out and by any email
+sign-in); only when the session it gives is for that address (otherwise that session is logged out
+at once and the link refused); never while someone is signed in (switching accounts goes through
+Sign out; a link that arrives then is dropped); and never while the app lock is up (it waits for
+the unlock). The same link opened twice completes once, quietly. Tests: `SignInServiceTests`
+("guard: …"), `AppGateTests`, `AuthCallbackTests`.
 
 ### 3.3 Session storage
 
@@ -553,9 +578,13 @@ update never unlocks anyone.
 
 ### 10.2 Screens
 
-- **Sign in:** wordmark, one line of purpose, "Sign in with a passkey" (`PrimaryButton`), email
-  field with "Email me a sign-in link", "Link sent to <email>" state with "Open Mail" and resend
-  countdown. Errors in words (rate limits per D-046 wording).
+- **Sign in (`code` mode, proposed layout):** wordmark, one line of purpose, the email field,
+  "Email me a code" (`PrimaryButton`), "I have a code", "or", "Sign in with a passkey" (bordered;
+  AutoFill on the email field too). The code step: "Enter your code", "We sent a 6-digit code to
+  <email>. It expires in 15 minutes.", the code field, "Sign in" (`PrimaryButton`), "Send a new code"
+  after a 60 s countdown, "Use a different email". In `pkce` mode: "Sign in with a passkey" first,
+  then "Email me a sign-in link" and its "Link sent" state with "Open Mail". Errors in words (rate
+  limits per D-046 wording).
 - **Home:** the greeting as the page's heading in the large title's style (NettKit
   `GreetingHeading`; owner, UI4: never truncated, it wraps with the name moving to the next line;
   the bar shows no title); hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
@@ -631,26 +660,28 @@ update never unlocks anyone.
   `.buttonWork(_:)` (same size in every state); a screen's loading = `ProgressView` or
   `.redacted(reason: .placeholder)` over sample rows.
 
-## 11. Web additions (additive, need main-thread approval)
+## 11. Web additions (the web thread owns them)
 
-- `apps/web/public/.well-known/apple-app-site-association` (no extension):
+- **The web thread owns `.well-known/apple-app-site-association` on both hosts** (`nettledger.com`
+  and `nett-ledger.vercel.app`) from 4 Dec 2026: the file, the proxy exemption and the
+  `Content-Type: application/json` header. The app needs, on each host:
   ```json
   {
     "applinks": {
       "details": [
         {
           "appIDs": ["FMS4W53T57.com.arnoandco.nett"],
-          "components": [{ "/": "/auth/app/*", "comment": "email sign-in for the iPhone app" }]
+          "components": [{ "/": "/auth/confirm", "comment": "email sign-in for the iPhone app" }]
         }
       ]
     },
     "webcredentials": { "apps": ["FMS4W53T57.com.arnoandco.nett"] }
   }
   ```
-- It is only served if the proxy skips `.well-known/` (today `apps/web/src/proxy.ts` would redirect
-  Apple's signed-out fetch to `/sign-in`) and `next.config.ts` sends `Content-Type: application/json`
-  for it. Both are one-line changes in main-thread files: a separate small PR.
-- `/auth/app/confirm` web fallback (when the app is not installed) is a follow-up for the main thread.
+  The path is `NETT_SIGN_IN_LINK_PATH`; the hosts are the app's associated domains (§1). Apple's CDN
+  must serve the file for a host before links to it open the app.
+- `/auth/confirm` on the web (the email's link when the app is not installed, or opened on a
+  computer) is the web thread's; it verifies the same token hash.
 
 ## 12. Testing
 
@@ -702,8 +733,7 @@ merging. SwiftUI screenshots.
   owner asked; the App Group and Keychain group follow it.
 - **I-003 Email link = PKCE + `nett://` today.** Templates cannot change on the free tier (D-046),
   so the link cannot point at our domain; a custom-scheme redirect is reliable and PKCE makes an
-  intercepted code useless. The `token_hash` universal link is built and switched on by config once
-  custom SMTP lands.
+  intercepted code useless. (Superseded as the default by I-011; `pkce` stays as a mode.)
 - **I-004 The app API reuses MCP's schemas and handlers.** Same validation, same use-cases, same
   numbers as the agent sees; reads are not audited (like the web), writes are (`app.*`).
 - **I-005 Actor type `web` for the app.** Adding an actor type would change `core/types.ts` and a DB
@@ -721,5 +751,12 @@ merging. SwiftUI screenshots.
   four tabs in UI3, 4 Dec); full parity in the first TestFlight build; Face ID / Touch ID lock as a
   user choice; Safe to spend widget on the Home Screen and Lock Screen in the first build. Answers
   from Anik overnight are provisional and listed for the owner's morning review.
+- **I-011 The email code is the primary sign-in; links on both hosts (owner, 4 Dec 2026).** Resend
+  via custom SMTP makes branded templates possible, so the email carries a 6-digit code (typed or
+  autofilled in the app, no hop through Safari) and a link to `/auth/confirm` that opens the app as
+  a universal link. `NettEmailSignInMode = code` replaces the `token_hash` mode of I-003; `pkce`
+  stays for today's server. Hosts, path and type are configuration (`Config/Identity.xcconfig`).
+  The passkey relying party is the server's `rpId` (today and for good `nett-ledger.vercel.app`),
+  and both hosts are `webcredentials` domains, so no existing passkey is lost.
 - **I-008 Widgets read a snapshot, never the network.** No session use outside the app and the share
   extension; the Lock Screen value is `privacySensitive`.

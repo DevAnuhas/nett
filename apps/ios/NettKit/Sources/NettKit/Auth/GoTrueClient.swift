@@ -1,56 +1,99 @@
 import Foundation
 
-/// Where GoTrue lives and where its email links send people back to.
+/// Where GoTrue lives and where its emails send people back to.
 public struct GoTrueConfig: Sendable, Equatable {
   public var supabaseURL: URL
   /// The publishable key: public by design (it is in the web bundle), sent as `apikey`.
   public var publishableKey: String
   /// PKCE email links land here (`nett://auth/callback?code=…`); must be in GoTrue's Redirect URLs.
   public var appCallbackURL: URL
-  /// Token-hash email links land here as a universal link.
-  public var webConfirmURL: URL
+  /// The email's sign-in link, opened as a universal link (`code` mode).
+  public var signInLink: SignInLink
 
   public init(
     supabaseURL: URL,
     publishableKey: String,
     appCallbackURL: URL = AuthCallback.appCallbackURL,
-    webConfirmURL: URL = AuthCallback.webConfirmURL
+    signInLink: SignInLink
   ) {
     self.supabaseURL = supabaseURL
     self.publishableKey = publishableKey
     self.appCallbackURL = appCallbackURL
-    self.webConfirmURL = webConfirmURL
+    self.signInLink = signInLink
   }
 
   /// `<SUPABASE>/auth/v1`.
   public var authURL: URL { HTTPRequestBuilder.url(supabaseURL, path: "/auth/v1") }
 }
 
-/// How the email link reaches the app (`NettEmailLinkMode`, docs/ios/ARCHITECTURE.md §3.2).
-public enum EmailLinkMode: String, Sendable, Equatable, CaseIterable {
-  /// The link verifies in Safari, which hands `nett://auth/callback?code=…` to the app.
+/// How email sign-in works in this build (`NettEmailSignInMode`, docs/ios/ARCHITECTURE.md §3.2).
+public enum EmailSignInMode: String, Sendable, Equatable, CaseIterable {
+  /// The default: the email carries a 6-digit code, typed (or autofilled) in the app, and a link
+  /// to `https://<host>/auth/confirm?token_hash=…&type=email` that opens the app as a universal
+  /// link. Needs the branded templates (custom SMTP).
+  case code
+  /// Today's server (the built-in mailer, whose email carries only Supabase's own link): the link
+  /// verifies in Safari, which hands `nett://auth/callback?code=…` to the app.
   case pkce
-  /// The email template links to the universal link with the token hash (needs custom SMTP).
-  case tokenHash = "token_hash"
 }
 
-/// The `type` of a token-hash link: what GoTrue's `/verify` takes for an email sign-in.
+/// The `type` of an email sign-in, as GoTrue's `/verify` takes it. Only these sign someone in from
+/// an email they asked for; `recovery`, `invite` and `email_change` links are never verified here.
 public enum EmailLinkType: String, Sendable, Equatable, CaseIterable {
-  case magiclink
-  /// A first sign-in creates the user; GoTrue sends the "confirm sign-up" email.
-  case signup
+  /// A code or link from `/otp`, for a first sign-in (sign-up) too.
   case email
+  case magiclink
+  case signup
 }
 
-/// A sent email link: the address it went to and, in PKCE mode, the pair whose verifier must be
-/// kept until the link comes back.
-public struct EmailLinkRequest: Sendable, Equatable {
+/// The email's sign-in link: `https://<host><path>?token_hash=…&type=<type>`, accepted on every
+/// host in `hosts` (nettledger.com and nett-ledger.vercel.app through the move), and only for
+/// `type`. From Info.plist (`NettSignInLinkHosts`, `NettSignInLinkPath`, `NettSignInLinkType`),
+/// which `Config/Identity.xcconfig` fills; nothing about it is fixed in code.
+public struct SignInLink: Sendable, Equatable {
+  /// Lower-cased host names, no scheme, port or path.
+  public let hosts: [String]
+  /// Starts with `/`; compared exactly.
+  public let path: String
+  public let type: EmailLinkType
+
+  /// Nil unless every host is a plain host name and the path a plain absolute path.
+  public init?(hosts: [String], path: String, type: EmailLinkType) {
+    let names = hosts.map { $0.lowercased() }
+    guard !names.isEmpty, names.allSatisfy(HostName.isValid), Self.isPath(path) else { return nil }
+    self.hosts = names
+    self.path = path
+    self.type = type
+  }
+
+  /// `/` then segments of URL-safe characters; no query, fragment, `.` or `..` segment.
+  static func isPath(_ path: String) -> Bool {
+    guard path.hasPrefix("/"), path.count > 1, path.count <= 256 else { return false }
+    return path.dropFirst().split(separator: "/", omittingEmptySubsequences: false).allSatisfy { segment in
+      !segment.isEmpty && segment != "." && segment != ".."
+        && segment.unicodeScalars.allSatisfy { scalar in
+          switch scalar {
+          case "a"..."z", "A"..."Z", "0"..."9", "-", "_", ".": true
+          default: false
+          }
+        }
+    }
+  }
+}
+
+/// A sent sign-in email: the address it went to and, for a PKCE link, the pair whose verifier must
+/// be kept until the link comes back.
+public struct EmailSignInRequest: Sendable, Equatable {
   public var email: String
-  public var mode: EmailLinkMode
   public var pkce: PKCE?
+
+  public init(email: String, pkce: PKCE?) {
+    self.email = email
+    self.pkce = pkce
+  }
 }
 
-/// A hand-written GoTrue client (I-001): exactly the calls nett needs, shaped as auth-js 2.120
+/// A hand-written GoTrue client (I-001): exactly the calls Nett needs, shaped as auth-js 2.120
 /// shapes them (dist/main/GoTrueClient.js, lib/fetch.js):
 ///
 /// - headers: `apikey`, `Content-Type: application/json;charset=UTF-8`, `Accept`, and
@@ -58,9 +101,10 @@ public struct EmailLinkRequest: Sendable, Equatable {
 ///   `Authorization: Bearer <access token>` on signed-in calls only.
 /// - `redirect_to` is a query parameter, form-encoded like `URLSearchParams`.
 /// - PKCE: `code_challenge` + `code_challenge_method: "s256"` in the `/otp` body.
+/// - Email codes: `verifyOtp({ email, token, type: "email" })` is `POST /verify` with those three.
 ///
-/// Stateless: the pending PKCE verifier and the session live in `PendingPKCEStore` and
-/// `SessionManager`.
+/// Stateless: the pending sign-in (address, time, PKCE verifier) and the session live in
+/// `PendingPKCEStore` and `SessionManager`.
 public struct GoTrueClient: Sendable {
   public static let apiVersion = "2024-01-01"
 
@@ -76,35 +120,45 @@ public struct GoTrueClient: Sendable {
     self.now = now
   }
 
-  // MARK: Email link
+  // MARK: Email sign-in
 
-  /// `POST /otp?redirect_to=…`. In PKCE mode the body carries the challenge of `pkce` (a fresh
-  /// pair when nil; pass the pending one to resend so either email's link works).
-  public func requestEmailLink(
-    email: String, mode: EmailLinkMode, pkce: PKCE? = nil
-  ) async throws(AuthError) -> EmailLinkRequest {
+  /// `POST /otp` `{ email, create_user: true }`: the email with the 6-digit code and the sign-in
+  /// link (`code` mode). No `redirect_to`: the branded template links to the configured host.
+  public func requestEmailCode(email: String) async throws(AuthError) -> EmailSignInRequest {
     let address = try Self.normalizedEmail(email)
-    let redirect: URL
-    let pair: PKCE?
-    switch mode {
-    case .pkce:
-      redirect = config.appCallbackURL
-      do {
-        pair = try pkce ?? PKCE.generate()
-      } catch {
-        throw .server(status: 0, code: "random_unavailable")
-      }
-    case .tokenHash:
-      redirect = config.webConfirmURL
-      pair = nil
+    _ = try await perform(
+      "POST", "/otp", body: OTPBody(email: address, createUser: true, codeChallenge: nil, codeChallengeMethod: nil),
+      operation: .sendEmail)
+    return EmailSignInRequest(email: address, pkce: nil)
+  }
+
+  /// `POST /otp?redirect_to=nett://auth/callback` with the S256 challenge of `pkce` (`pkce` mode; a
+  /// fresh pair when nil; pass the pending one to resend so either email's link works).
+  public func requestEmailLink(email: String, pkce: PKCE? = nil) async throws(AuthError) -> EmailSignInRequest {
+    let address = try Self.normalizedEmail(email)
+    let pair: PKCE
+    do {
+      pair = try pkce ?? PKCE.generate()
+    } catch {
+      throw .server(status: 0, code: "random_unavailable")
     }
     let body = OTPBody(
-      email: address, createUser: true, codeChallenge: pair?.challenge,
-      codeChallengeMethod: pair == nil ? nil : PKCE.method)
+      email: address, createUser: true, codeChallenge: pair.challenge, codeChallengeMethod: PKCE.method)
     _ = try await perform(
-      "POST", "/otp", query: [("redirect_to", redirect.absoluteString)], body: body,
-      operation: .sendEmailLink)
-    return EmailLinkRequest(email: address, mode: mode, pkce: pair)
+      "POST", "/otp", query: [("redirect_to", config.appCallbackURL.absoluteString)], body: body,
+      operation: .sendEmail)
+    return EmailSignInRequest(email: address, pkce: pair)
+  }
+
+  /// `POST /verify` `{ type: "email", email, token }` → session. The code must be six ASCII digits
+  /// (`EmailCode.normalized`); anything else never leaves the phone.
+  public func verifyEmailCode(email: String, code: String) async throws(AuthError) -> AuthSession {
+    let address = try Self.normalizedEmail(email)
+    guard EmailCode.isComplete(code) else { throw .incompleteCode }
+    let data = try await perform(
+      "POST", "/verify", body: ["type": EmailLinkType.email.rawValue, "email": address, "token": code],
+      operation: .verifyCode)
+    return try AuthSession(goTrueJSON: data, now: now())
   }
 
   /// `POST /token?grant_type=pkce` `{ auth_code, code_verifier }` → session.

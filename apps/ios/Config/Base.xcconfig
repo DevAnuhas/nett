@@ -8,8 +8,13 @@ NETT_SUPABASE_URL = https:$(SLASH)$(SLASH)$(NETT_SUPABASE_HOST)
 NETT_APP_API_URL = $(NETT_SUPABASE_URL)/functions/v1/app
 NETT_INGEST_URL = $(NETT_SUPABASE_URL)/functions/v1/ingest
 NETT_WEB_URL = https:$(SLASH)$(SLASH)$(NETT_WEB_HOST)
-// pkce (works today) or token_hash (once custom SMTP lets the email template change), §3.2.
-NETT_EMAIL_LINK_MODE = pkce
+// How email sign-in works (§3.2). pkce (today, until the Resend cutover): the built-in mailer's
+// email carries only Supabase's own link, which goes through Safari to nett://auth/callback. code
+// (the owner's chosen design, 4 Dec 2026, prepared): the email carries a 6-digit code typed in the
+// app, and a link to NETT_SIGN_IN_LINK_HOSTS that opens the app; it needs the branded templates on
+// custom SMTP (Resend). "Prep now, flip nothing yet": this stays pkce until Anik relays that the
+// domain and Resend are live, then it becomes code (one line, then a rebuild).
+NETT_EMAIL_SIGN_IN_MODE = pkce
 // The Supabase publishable key: public by design (the web bundle carries it), committed on the
 // owner's call (DECISIONS-FOR-OWNER D13). Never a secret or service-role key here. An untracked
 // Config/Secrets.xcconfig (optional include below) can still override it, e.g. for another project.

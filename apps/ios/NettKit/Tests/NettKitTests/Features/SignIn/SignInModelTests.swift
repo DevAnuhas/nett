@@ -3,12 +3,12 @@ import Testing
 
 @testable import NettKit
 
-@Suite("Sign in: the screen's model")
+@Suite("Sign in: the screen's model, pkce mode (today's server)")
 @MainActor
 struct SignInModelTests {
   let clock = TestClock()
 
-  func model(_ replies: [RecordingTransport.Reply], mode: EmailLinkMode = .pkce) -> (
+  func model(_ replies: [RecordingTransport.Reply], mode: EmailSignInMode = .pkce) -> (
     SignInModel, SessionManager, RecordingTransport
   ) {
     let (client, sessions, transport, _) = Shell.auth(replies, signedIn: false, clock: clock)
@@ -34,14 +34,16 @@ struct SignInModelTests {
     #expect(SignInModel.sentTitle == "Check your email")
     #expect(model.sentBody.contains("within 15 minutes"))
     #expect(model.sentBody.contains("Safari"))
-    #expect(!self.model([], mode: .tokenHash).0.sentBody.contains("Safari"))
+    #expect(model.passkeyHint == "Works once you have added a passkey after signing in.")
+    #expect(!model.emailIsPrimary, "the passkey leads while the link needs Safari")
+    #expect(!model.offersHaveCode, "today's email carries no code")
   }
 
   @Test("sending moves to the sent step with the address and a 60 s resend countdown")
   func send() async {
     let (model, _, transport) = model([.json(200), .json(200)])
     model.email = "  person@example.com "
-    await model.sendLink()
+    await model.sendEmail()
     #expect(model.stage == .sent(email: "person@example.com"))
     #expect(model.message == nil)
     #expect(model.secondsUntilResend(at: clock.date) == 60)
@@ -62,7 +64,7 @@ struct SignInModelTests {
   func invalidEmail() async {
     let (model, _, transport) = model([])
     model.email = "not an email"
-    await model.sendLink()
+    await model.sendEmail()
     #expect(model.stage == .enterEmail)
     #expect(model.message == "Enter an email address, like you@example.com.")
     #expect(transport.requests.isEmpty)
@@ -72,7 +74,7 @@ struct SignInModelTests {
   func resendWait() async {
     let (model, _, _) = model([Self.resendLimit])
     model.email = "person@example.com"
-    await model.sendLink()
+    await model.sendEmail()
     #expect(model.stage == .enterEmail)
     #expect(model.limitNotice(at: clock.date)?.contains("ask for another in 42 seconds") == true)
     clock.advance(by: 41)
@@ -85,12 +87,12 @@ struct SignInModelTests {
   func otherLimits() async {
     let (hourly, _, _) = model([Self.hourlyLimit])
     hourly.email = "person@example.com"
-    await hourly.sendLink()
+    await hourly.sendEmail()
     #expect(hourly.limitNotice(at: clock.date) == AuthError.hourlyEmailLimit.message)
 
     let (ip, _, _) = model([Self.ipLimit])
     ip.email = "person@example.com"
-    await ip.sendLink()
+    await ip.sendEmail()
     #expect(ip.limitNotice(at: clock.date) == "Too many tries from here just now. Try again in 9 seconds.")
     #expect(ip.secondsUntilResend(at: clock.date) == 9)
   }
@@ -99,7 +101,7 @@ struct SignInModelTests {
   func offlineAndBack() async {
     let (model, _, _) = model([.json(200), .failure(.offline)])
     model.email = "person@example.com"
-    await model.sendLink()
+    await model.sendEmail()
     clock.advance(by: 61)
     await model.resend()
     #expect(model.stage == .sent(email: "person@example.com"))
@@ -114,12 +116,20 @@ struct SignInModelTests {
   func linkBack() async throws {
     let (model, sessions, _) = model([.json(200), .json(200, GoTrueSamples.session())])
     model.email = "person@example.com"
-    await model.sendLink()
+    await model.sendEmail()
     let handled = await model.handle(url: URL(string: "nett://auth/callback?code=abc-123")!)
     #expect(handled)
     #expect(model.emailSignIns == 1)
     #expect(model.linkError == nil)
     #expect(await sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+  }
+
+  @Test("I have a code is not offered in pkce mode")
+  func noHaveCode() {
+    let (model, _, _) = model([])
+    model.email = "person@example.com"
+    model.haveCode()
+    #expect(model.stage == .enterEmail)
   }
 
   @Test("a link from another iPhone is refused in words; other URLs are not sign-in links")
@@ -175,7 +185,7 @@ struct SignInModelTests {
   func reset() async {
     let (model, _, _) = model([.json(200)])
     model.email = "person@example.com"
-    await model.sendLink()
+    await model.sendEmail()
     model.reset()
     #expect(model.email.isEmpty)
     #expect(model.stage == .enterEmail)

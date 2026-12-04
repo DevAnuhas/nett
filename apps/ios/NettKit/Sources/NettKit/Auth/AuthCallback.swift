@@ -1,30 +1,32 @@
 import Foundation
 
 /// An email sign-in link coming back to the app (docs/ios/ARCHITECTURE.md §3.2). Any app or web
-/// page can open a `nett://` URL, so parsing is strict: the exact scheme, host and path, no user,
-/// password or port, every parameter at most once, values in their expected alphabet. Anything
-/// else is not a callback (`nil`), and nothing from the URL is ever shown to the person.
+/// page can open a `nett://` URL, and any email can carry a link to the web's hosts, so parsing is
+/// strict: the exact scheme, host and path, no user, password or port, every parameter at most
+/// once, values in their expected alphabet. Anything else is not a callback (`nil`), and nothing
+/// from the URL is ever shown to the person.
 public enum AuthCallback: Sendable, Equatable {
-  /// `nett://auth/callback?code=…`: exchange with the pending PKCE verifier.
+  /// `nett://auth/callback?code=…`: exchange with the pending PKCE verifier (`pkce` mode).
   case code(String)
-  /// `https://nett-ledger.vercel.app/auth/app/confirm?token_hash=…&type=magiclink`.
+  /// `https://<a sign-in link host><path>?token_hash=…&type=<the configured type>` (`code` mode).
   case tokenHash(String, type: EmailLinkType)
+  /// The same link for another kind of email (`type=recovery`, `invite`, `email_change`, …).
+  /// Refused, never verified: it gives no session.
+  case notSignIn
   /// GoTrue redirected with an error (`error`, `error_code`, `error_description`).
   case failure(AuthCallbackFailure)
 
   public static let appCallbackURL = URL(string: "nett://auth/callback")!
-  public static let webConfirmURL = URL(string: "https://nett-ledger.vercel.app/auth/app/confirm")!
 
   /// Longer than any real callback; a guard against absurd inputs.
   static let maxURLLength = 4096
   /// GoTrue's auth codes are UUIDs and token hashes hex; this leaves room without letting
   /// anything but URL-safe tokens through.
   static let maxTokenLength = 512
+  /// GoTrue's verification types are short snake-case words.
+  static let maxTypeLength = 32
 
-  public init?(
-    url: URL, appCallback: URL = AuthCallback.appCallbackURL,
-    webConfirm: URL = AuthCallback.webConfirmURL
-  ) {
+  public init?(url: URL, appCallback: URL = AuthCallback.appCallbackURL, signInLink: SignInLink) {
     guard url.absoluteString.count <= Self.maxURLLength,
       let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
       parts.user == nil, parts.password == nil, parts.port == nil
@@ -32,8 +34,8 @@ public enum AuthCallback: Sendable, Equatable {
     if Self.sameEndpoint(parts, appCallback) {
       guard let callback = Self.appCallback(parts) else { return nil }
       self = callback
-    } else if Self.sameEndpoint(parts, webConfirm), parts.scheme?.lowercased() == "https" {
-      guard let callback = Self.webConfirm(parts) else { return nil }
+    } else if Self.isSignInLink(parts, signInLink) {
+      guard let callback = Self.signInLink(parts, type: signInLink.type) else { return nil }
       self = callback
     } else {
       return nil
@@ -49,6 +51,12 @@ public enum AuthCallback: Sendable, Equatable {
       && parts.percentEncodedPath == want.percentEncodedPath
   }
 
+  /// `https`, one of the configured hosts (any case), the configured path exactly.
+  private static func isSignInLink(_ parts: URLComponents, _ link: SignInLink) -> Bool {
+    guard parts.scheme?.lowercased() == "https", let host = parts.host?.lowercased() else { return false }
+    return link.hosts.contains(host) && parts.percentEncodedPath == link.path
+  }
+
   private static func appCallback(_ parts: URLComponents) -> AuthCallback? {
     guard let query = Parameters(parts.percentEncodedQuery),
       let fragment = Parameters(parts.percentEncodedFragment)
@@ -61,7 +69,7 @@ public enum AuthCallback: Sendable, Equatable {
     return .code(code)
   }
 
-  private static func webConfirm(_ parts: URLComponents) -> AuthCallback? {
+  private static func signInLink(_ parts: URLComponents, type expected: EmailLinkType) -> AuthCallback? {
     guard let query = Parameters(parts.percentEncodedQuery),
       let fragment = Parameters(parts.percentEncodedFragment)
     else { return nil }
@@ -69,9 +77,16 @@ public enum AuthCallback: Sendable, Equatable {
       return .failure(failure)
     }
     guard fragment.isEmpty, let hash = query.single("token_hash"), isToken(hash),
-      let rawType = query.single("type"), let type = EmailLinkType(rawValue: rawType)
+      let type = query.single("type"), isTypeName(type)
     else { return nil }
-    return .tokenHash(hash, type: type)
+    // Only the one type that signs in is verified; the link for any other email is refused.
+    return type == expected.rawValue ? .tokenHash(hash, type: expected) : .notSignIn
+  }
+
+  /// A GoTrue verification type: lower-case letters and `_`, 1 to 32 of them.
+  static func isTypeName(_ value: String) -> Bool {
+    !value.isEmpty && value.count <= maxTypeLength
+      && value.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || $0 == "_" }
   }
 
   /// URL-safe token characters only, 1 to 512 of them.

@@ -70,7 +70,7 @@ final class ShellContext {
       pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: snapshots)
     return assemble(
       services: services, preferences: preferences, passkeys: passkeys, lock: lock, signOut: signOut,
-      permissions: SystemPushPermissions(), sessionGuard: sessionGuard, mode: config.emailLinkMode,
+      permissions: SystemPushPermissions(), sessionGuard: sessionGuard, mode: config.emailSignInMode,
       deviceName: DeviceModelName.current, splash: SplashModel(reduceMotion: UIAccessibility.isReduceMotionEnabled))
   }
 
@@ -94,14 +94,14 @@ final class ShellContext {
       signOut: SignOutSequence(
         api: api, sessions: services.sessions, deviceStore: services.deviceStore,
         pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: noWidgets),
-      permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: .pkce, deviceName: "iPhone 14 Pro",
+      permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: services.config.emailSignInMode, deviceName: "iPhone 14 Pro",
       splash: splash)
   }
 
   private static func assemble(
     services: AppServices, preferences: Preferences, passkeys: PasskeyAccount, lock: AppLockModel,
     signOut: SignOutSequence, permissions: any PushPermissionProviding, sessionGuard: SessionGuard,
-    mode: EmailLinkMode, deviceName: String, splash: SplashModel
+    mode: EmailSignInMode, deviceName: String, splash: SplashModel
   ) -> ShellContext {
     let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
     let api = services.api

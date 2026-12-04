@@ -2,14 +2,21 @@ import AuthenticationServices
 import NettKit
 import SwiftUI
 
-/// Sign in (§3, §10.2): a passkey first (button and AutoFill on the email field), or an email link
-/// with its "Link sent" state. The web's wording (apps/web/src/components/auth/**).
+/// Sign in (§3, §10.2). In `code` mode (the default) the email with its 6-digit code is the one
+/// prominent action and the passkey follows "or", as on the web with codes on; the code step takes
+/// the code by typing, pasting or Mail's AutoFill and checks it at the sixth digit. In `pkce` mode
+/// (today's server) the passkey leads and the email link has its "Link sent" state. The passkey
+/// AutoFill on the email field works in both. The web's wording (apps/web/src/components/auth/**).
 struct SignInScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.authorizationController) private var authorizationController
   @Environment(\.openURL) private var openURL
   @FocusState private var emailFocused: Bool
+  @FocusState private var codeFocused: Bool
   @State private var autoFill: Task<Void, Never>?
+  /// What the code field shows: the model keeps only six digits, and the field is set back to that
+  /// (a binding that refuses a change would leave the refused text on screen).
+  @State private var codeText = ""
 
   private var model: SignInModel { shell.gate.signIn }
   private var sheets: PasskeySheets { PasskeySheets(controller: authorizationController) }
@@ -20,8 +27,10 @@ struct SignInScreen: View {
         header
         notices
         switch model.stage {
-        case .enterEmail: enterEmail
+        case .enterEmail:
+          if model.emailIsPrimary { emailFirst } else { passkeyFirst }
         case .sent(let email): sent(email)
+        case .enterCode(let email): codeStep(email)
         }
       }
       .padding(.horizontal, 20)
@@ -42,8 +51,13 @@ struct SignInScreen: View {
     .onDisappear(perform: stopAutoFill)
     .onChange(of: model.stage) { _, stage in
       if stage == .enterEmail { startAutoFill() } else { stopAutoFill() }
+      if case .enterCode = stage {} else { codeText = "" }
+    }
+    .onChange(of: model.code) { _, code in
+      if codeText != code { codeText = code }
     }
     .sensoryFeedback(.success, trigger: model.stage) { _, new in new != .enterEmail }
+    .sensoryFeedback(.warning, trigger: model.codeMessage) { _, new in new != nil }
   }
 
   // MARK: Parts
@@ -75,7 +89,34 @@ struct SignInScreen: View {
     }
   }
 
-  private var enterEmail: some View {
+  /// `code` mode: the email and "Email me a code" first and prominent, then "or" and the passkey.
+  private var emailFirst: some View {
+    VStack(alignment: .leading, spacing: 24) {
+      VStack(alignment: .leading, spacing: 8) {
+        emailField
+        PrimaryButton(
+          model.sendLabel, systemImage: "envelope", work: .working(when: model.isSending), action: sendEmail
+        )
+        .controlSize(.large)
+        Button(SignInModel.haveCodeLabel) { model.haveCode() }
+          .buttonStyle(.borderless)
+          .frame(maxWidth: .infinity, minHeight: 44)
+      }
+      orDivider
+      VStack(alignment: .leading, spacing: 8) {
+        Button(action: signInWithPasskey) {
+          WorkingLabel(model.passkeyLabel, systemImage: "person.badge.key.fill").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .buttonWork(.working(when: model.isPasskeyPending))
+        passkeyFootnote
+      }
+    }
+  }
+
+  /// `pkce` mode: the passkey first and prominent, then "or" and the email link.
+  private var passkeyFirst: some View {
     VStack(alignment: .leading, spacing: 24) {
       VStack(alignment: .leading, spacing: 8) {
         PrimaryButton(
@@ -83,46 +124,145 @@ struct SignInScreen: View {
           action: signInWithPasskey
         )
         .controlSize(.large)
-        if let error = model.passkeyError {
-          Text(error).font(.callout).foregroundStyle(Color.palette.danger)
-        } else {
-          Text(SignInModel.passkeyHint).font(.footnote).foregroundStyle(Color.palette.textMuted)
-        }
+        passkeyFootnote
       }
-
-      HStack(spacing: 12) {
-        Rectangle().fill(Color.palette.border).frame(height: 1)
-        Text("or").font(.footnote).foregroundStyle(Color.palette.textMuted)
-        Rectangle().fill(Color.palette.border).frame(height: 1)
-      }
-      .accessibilityHidden(true)
-
+      orDivider
       VStack(alignment: .leading, spacing: 8) {
-        Text("Email").font(.subheadline.weight(.medium)).foregroundStyle(Color.palette.textPrimary)
-        TextField("you@example.com", text: Bindable(model).email)
-          .textContentType(.username)
-          .keyboardType(.emailAddress)
-          .textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
-          .submitLabel(.send)
-          .focused($emailFocused)
-          .onSubmit(sendLink)
-          .padding(.horizontal, 14)
-          .frame(minHeight: 48)
-          .background(Color.palette.card, in: .rect(cornerRadius: 12))
-          .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.palette.border))
-          .accessibilityLabel("Email")
-        if let message = model.message {
-          Text(message).font(.callout).foregroundStyle(Color.palette.danger)
-        }
-        limitNotice
-        Button(action: sendLink) {
+        emailField
+        Button(action: sendEmail) {
           WorkingLabel(model.sendLabel, systemImage: "envelope").frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
         .buttonWork(.working(when: model.isSending))
       }
+    }
+  }
+
+  /// The email field with its refusal and timed notice under it.
+  @ViewBuilder private var emailField: some View {
+    Text("Email").font(.subheadline.weight(.medium)).foregroundStyle(Color.palette.textPrimary)
+    TextField("you@example.com", text: Bindable(model).email)
+      .textContentType(.username)
+      .keyboardType(.emailAddress)
+      .textInputAutocapitalization(.never)
+      .autocorrectionDisabled()
+      .submitLabel(.send)
+      .focused($emailFocused)
+      .onSubmit(sendEmail)
+      .padding(.horizontal, 14)
+      .frame(minHeight: 48)
+      .background(Color.palette.card, in: .rect(cornerRadius: 12))
+      .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.palette.border))
+      .accessibilityLabel("Email")
+    if let message = model.message {
+      Text(message).font(.callout).foregroundStyle(Color.palette.danger)
+    }
+    limitNotice
+  }
+
+  @ViewBuilder private var passkeyFootnote: some View {
+    if let error = model.passkeyError {
+      Text(error).font(.callout).foregroundStyle(Color.palette.danger)
+    } else {
+      Text(model.passkeyHint).font(.footnote).foregroundStyle(Color.palette.textMuted)
+    }
+  }
+
+  private var orDivider: some View {
+    HStack(spacing: 12) {
+      Rectangle().fill(Color.palette.border).frame(height: 1)
+      Text("or").font(.footnote).foregroundStyle(Color.palette.textMuted)
+      Rectangle().fill(Color.palette.border).frame(height: 1)
+    }
+    .accessibilityHidden(true)
+  }
+
+  /// The code step: one field (Mail's AutoFill, paste "123 456", or typing), checked at the sixth
+  /// digit; "Sign in" for a second try; a new code after the countdown; another address.
+  private func codeStep(_ email: String) -> some View {
+    VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text(SignInModel.codeTitle).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        if let body = model.codeBody {
+          Text(body).font(.callout).foregroundStyle(Color.palette.textMuted)
+        }
+      }
+
+      VStack(alignment: .leading, spacing: 8) {
+        Text(SignInModel.codeFieldLabel)
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(Color.palette.textPrimary)
+        TextField("6-digit code", text: $codeText)
+          .textContentType(.oneTimeCode)
+          .keyboardType(.numberPad)
+          .font(.title2.monospacedDigit())
+          .multilineTextAlignment(.center)
+          .focused($codeFocused)
+          .padding(.horizontal, 14)
+          .frame(minHeight: 56)
+          .background(Color.palette.card, in: .rect(cornerRadius: 12))
+          .overlay(
+            RoundedRectangle(cornerRadius: 12)
+              .strokeBorder(model.codeMessage == nil ? Color.palette.border : Color.palette.danger))
+          .accessibilityLabel(SignInModel.codeFieldLabel)
+          .accessibilityHint("The 6-digit code from the email Nett sent to \(email)")
+          .onChange(of: codeText) { _, typed in codeTyped(typed) }
+          .onAppear { codeFocused = true }
+        if let message = model.codeMessage {
+          Text(message).font(.callout).foregroundStyle(Color.palette.danger)
+        }
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+          if let notice = model.verifyLimitNotice(at: context.date) {
+            Text(notice)
+              .font(.callout)
+              .foregroundStyle(Color.palette.warning)
+              .accessibilityAddTraits(.updatesFrequently)
+          }
+        }
+      }
+
+      TimelineView(.periodic(from: .now, by: 1)) { context in
+        PrimaryButton(model.verifyLabel, systemImage: "arrow.right.circle", work: .working(when: model.isVerifying)) {
+          codeFocused = false
+          Task { await model.verifyCode() }
+        }
+        .controlSize(.large)
+        .disabled(!model.isVerifying && !model.canVerify(at: context.date))
+      }
+
+      VStack(alignment: .leading, spacing: 8) {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+          VStack(alignment: .leading, spacing: 6) {
+            Button {
+              Task { await model.sendNewCode() }
+            } label: {
+              WorkingLabel(SignInModel.newCodeLabel, systemImage: "envelope").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .buttonWork(.working(when: model.isSending))
+            .disabled(model.secondsUntilResend(at: context.date) > 0)
+            if let wait = model.newCodeWait(at: context.date) {
+              Text(wait).font(.footnote).foregroundStyle(Color.palette.textMuted)
+            }
+          }
+        }
+        if let notice = model.codeNotice {
+          Text(notice).font(.callout).foregroundStyle(Color.palette.textPrimary)
+        }
+        if let message = model.message {
+          Text(message).font(.callout).foregroundStyle(Color.palette.danger)
+        }
+        limitNotice
+      }
+
+      Button(SignInModel.differentEmailLabel) {
+        codeText = ""
+        model.useDifferentEmail()
+      }
+      .buttonStyle(.borderless)
+      .frame(maxWidth: .infinity, minHeight: 44)
     }
   }
 
@@ -160,7 +300,7 @@ struct SignInScreen: View {
       }
       limitNotice
 
-      Button("Use a different email") { model.useDifferentEmail() }
+      Button(SignInModel.differentEmailLabel) { model.useDifferentEmail() }
         .buttonStyle(.borderless)
         .frame(maxWidth: .infinity)
     }
@@ -180,9 +320,16 @@ struct SignInScreen: View {
 
   // MARK: Actions
 
-  private func sendLink() {
+  private func sendEmail() {
     emailFocused = false
-    Task { await model.sendLink() }
+    Task { await model.sendEmail() }
+  }
+
+  /// Keeps the field to the model's six digits and checks a complete code by itself.
+  private func codeTyped(_ typed: String) {
+    model.code = typed
+    if typed != model.code { codeText = model.code }
+    Task { await model.submitIfComplete() }
   }
 
   private func signInWithPasskey() {

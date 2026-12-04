@@ -68,16 +68,21 @@ team are **placeholders until the owner decides**. Each is one variable in
 [`Config/Identity.xcconfig`](Config/Identity.xcconfig); the bundle ids, the Info.plists and the
 entitlements of all three targets read them from there.
 
-| Variable                     | Today                              | Drives                                                       |
-| ---------------------------- | ---------------------------------- | ------------------------------------------------------------ |
-| `DEVELOPMENT_TEAM`           | `FMS4W53T57`                       | signing team, `NettKeychainGroup` prefix                     |
-| `NETT_BUNDLE_ID_PREFIX`      | `com.arnoandco.nett`               | app id; `.widgets` and `.share` for the extensions           |
-| `NETT_DISPLAY_NAME`          | `Nett`                             | name under the icon, share sheet, Face ID prompt             |
-| `NETT_APP_GROUP`             | `group.$(NETT_BUNDLE_ID_PREFIX)`   | App Group entitlement, `NettAppGroup` Info.plist key         |
-| `NETT_KEYCHAIN_GROUP_SUFFIX` | `$(NETT_BUNDLE_ID_PREFIX).shared`  | Keychain access group (after the team prefix)                |
-| `NETT_URL_SCHEME`            | `nett`                             | `CFBundleURLSchemes`, `NettURLScheme`                        |
-| `NETT_WEB_HOST`              | `nett-ledger.vercel.app`           | associated domains (passkeys, universal links), `NettWebURL` |
-| `NETT_SUPABASE_HOST`         | `qvyiwmqswyertmqhqugc.supabase.co` | `NettSupabaseURL`, `NettAppAPIURL`, `NettIngestURL`          |
+| Variable                     | Today                              | Drives                                                      |
+| ---------------------------- | ---------------------------------- | ----------------------------------------------------------- |
+| `DEVELOPMENT_TEAM`           | `FMS4W53T57`                       | signing team, `NettKeychainGroup` prefix                    |
+| `NETT_BUNDLE_ID_PREFIX`      | `com.arnoandco.nett`               | app id; `.widgets` and `.share` for the extensions          |
+| `NETT_DISPLAY_NAME`          | `Nett`                             | name under the icon, share sheet, Face ID prompt            |
+| `NETT_APP_GROUP`             | `group.$(NETT_BUNDLE_ID_PREFIX)`   | App Group entitlement, `NettAppGroup` Info.plist key        |
+| `NETT_KEYCHAIN_GROUP_SUFFIX` | `$(NETT_BUNDLE_ID_PREFIX).shared`  | Keychain access group (after the team prefix)               |
+| `NETT_URL_SCHEME`            | `nett`                             | `CFBundleURLSchemes`, `NettURLScheme`                       |
+| `NETT_DOMAIN_HOST`           | `nettledger.com`                   | associated domains (applinks, webcredentials), link hosts   |
+| `NETT_VERCEL_HOST`           | `nett-ledger.vercel.app`           | associated domains (applinks, webcredentials), link hosts   |
+| `NETT_WEB_HOST`              | `$(NETT_VERCEL_HOST)`              | `NettWebURL` (the web app the app opens) until the cutover  |
+| `NETT_SIGN_IN_LINK_HOSTS`    | both hosts above                   | `NettSignInLinkHosts`: where the email's link opens the app |
+| `NETT_SIGN_IN_LINK_PATH`     | `/auth/confirm`                    | `NettSignInLinkPath`                                        |
+| `NETT_SIGN_IN_LINK_TYPE`     | `email`                            | `NettSignInLinkType`: the only link type that signs in      |
+| `NETT_SUPABASE_HOST`         | `qvyiwmqswyertmqhqugc.supabase.co` | `NettSupabaseURL`, `NettAppAPIURL`, `NettIngestURL`         |
 
 Changing one is a one-line edit, then a build. Outside this repo, a change also needs:
 
@@ -85,7 +90,9 @@ Changing one is a one-line edit, then a build. Outside this repo, a change also 
   (automatic signing does it on the owner's first signed build), and any code constants in NettKit that
   mirror them (the app reads `NettAppGroup` / `NettKeychainGroup` from Info.plist, so prefer that).
 - **Bundle id or team:** `apps/web/public/.well-known/apple-app-site-association` (`appIDs`).
-- **Web host:** the AASA file on the new host and the passkey relying-party id (D-020).
+- **Web host:** the AASA file on every host (the web thread's). The passkey relying party is the
+  server's `rpId`, `nett-ledger.vercel.app` for good: never move it, or existing passkeys stop
+  working.
 - **URL scheme:** the hosted Supabase project's Redirect URLs (`<scheme>://auth/callback`).
 
 Other placeholders the owner decides: the icon artwork (`scripts/make-icons.swift`), the colour
@@ -94,8 +101,10 @@ palette (`Shared/Palette.xcassets`), and which widgets/share flows ship.
 ### Info.plist keys the code reads
 
 All three targets carry the same `Nett*` keys (values from the xcconfigs): `NettSupabaseURL`,
-`NettSupabasePublishableKey`, `NettAppAPIURL`, `NettIngestURL`, `NettWebURL`, `NettEmailLinkMode`
-(`pkce` | `token_hash`), `NettAppGroup`, `NettKeychainGroup` (`<team>.<suffix>`), `NettURLScheme`.
+`NettSupabasePublishableKey`, `NettAppAPIURL`, `NettIngestURL`, `NettWebURL`, `NettEmailSignInMode`
+(`code` | `pkce`, from `NETT_EMAIL_SIGN_IN_MODE` in `Base.xcconfig`), `NettSignInLinkHosts`,
+`NettSignInLinkPath`, `NettSignInLinkType`, `NettAppGroup`, `NettKeychainGroup` (`<team>.<suffix>`),
+`NettURLScheme`.
 
 ### The Supabase publishable key
 

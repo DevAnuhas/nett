@@ -7,8 +7,8 @@ import Testing
 struct PendingPKCETests {
   let clock = TestClock()
 
-  func request(_ email: String = "person@example.com", verifier: String = "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") -> EmailLinkRequest {
-    EmailLinkRequest(email: email, mode: .pkce, pkce: PKCE(verifier: verifier))
+  func request(_ email: String = "person@example.com", verifier: String = "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") -> EmailSignInRequest {
+    EmailSignInRequest(email: email, pkce: PKCE(verifier: verifier))
   }
 
   @Test("a sent link's verifier is kept in memory and in the Keychain")
@@ -94,11 +94,11 @@ struct PendingPKCETests {
     #expect(keychain.accounts.isEmpty)
   }
 
-  @Test("a token-hash request keeps its address and time (no verifier), also across a relaunch")
-  func tokenHashKeepsAddress() async throws {
+  @Test("an email code request keeps its address and time (no verifier), also across a relaunch")
+  func codeKeepsAddress() async throws {
     let keychain = InMemoryKeychain()
     let store = PendingPKCEStore(keychain: keychain, now: clock.now)
-    await store.save(EmailLinkRequest(email: "person@example.com", mode: .tokenHash, pkce: nil))
+    await store.save(EmailSignInRequest(email: "person@example.com", pkce: nil))
     let relaunched = PendingPKCEStore(keychain: keychain, now: clock.now)
     let pending = try await relaunched.current()
     #expect(pending == PendingPKCE(verifier: nil, email: "person@example.com", createdAt: clock.date))

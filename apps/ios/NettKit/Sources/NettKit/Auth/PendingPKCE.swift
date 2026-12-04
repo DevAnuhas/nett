@@ -1,13 +1,14 @@
 import Foundation
 
-/// An email link on its way (docs/ios/ARCHITECTURE.md §3.2): the address it went to, when, and in
-/// PKCE mode its verifier. Kept in memory and in the Keychain (the app may be closed while the
+/// A sign-in email on its way (docs/ios/ARCHITECTURE.md §3.2): the address it went to, when, and in
+/// `pkce` mode its verifier. Kept in memory and in the Keychain (the app may be closed while the
 /// person is in Mail) for 15 minutes. A link that comes back is only completed against it, and only
-/// when the session it gives is for the same address.
+/// when the session it gives is for the same address. (Named for its first use; it holds an email
+/// code request too.)
 public struct PendingPKCE: Codable, Sendable, Equatable, CustomStringConvertible,
   CustomDebugStringConvertible
 {
-  /// Nil for a token-hash link (no PKCE: the address and the time are what it is checked against).
+  /// Nil for an email code (no PKCE: the address and the time are what its link is checked against).
   public var verifier: String?
   public var email: String
   public var createdAt: Date
@@ -53,9 +54,9 @@ public actor PendingPKCEStore {
     return PKCE(verifier: verifier)
   }
 
-  /// Remembers a sent link (PKCE or token hash). Memory always; the Keychain copy is best effort
+  /// Remembers a sent email (a PKCE link or a code). Memory always; the Keychain copy is best effort
   /// (if it fails the link still works while the app stays open).
-  public func save(_ request: EmailLinkRequest) {
+  public func save(_ request: EmailSignInRequest) {
     let pending = PendingPKCE(verifier: request.pkce?.verifier, email: request.email, createdAt: now())
     memory = pending
     if let data = try? JSONEncoder().encode(pending) {

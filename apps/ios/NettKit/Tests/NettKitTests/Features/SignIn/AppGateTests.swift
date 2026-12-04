@@ -79,7 +79,7 @@ struct AppGateTests {
 
   func harness(
     profile: ProfileView? = Shell.profile(), error: APIError? = nil, signedIn: Bool = true,
-    replies: [RecordingTransport.Reply] = [], canMakePasskeys: Bool = true, mode: EmailLinkMode = .pkce,
+    replies: [RecordingTransport.Reply] = [], canMakePasskeys: Bool = true, mode: EmailSignInMode = .pkce,
     locked: Bool = false, lockMethod: DeviceOwnerMethod = .faceID, lockOutcomes: [DeviceOwnerOutcome] = [],
     upgraded: Bool = false,
     appGroupURL: URL? = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -316,7 +316,7 @@ struct AppGateTests {
     let h = harness(signedIn: false, replies: options)
     await h.gate.apply(await h.sessions.state)
     h.gate.signIn.email = "person@example.com"
-    await h.gate.signIn.sendLink()
+    await h.gate.signIn.sendEmail()
     #expect(await h.gate.handle(url: URL(string: "nett://auth/callback?code=abc-123")!))
     #expect(h.gate.passkeyOffer.phase == .hidden, "not before the profile is known")
     await h.gate.apply(await h.sessions.state)
@@ -325,7 +325,7 @@ struct AppGateTests {
     let demo = harness(profile: Shell.profile(isDemo: true), signedIn: false, replies: options)
     await demo.gate.apply(await demo.sessions.state)
     demo.gate.signIn.email = "person@example.com"
-    await demo.gate.signIn.sendLink()
+    await demo.gate.signIn.sendEmail()
     _ = await demo.gate.handle(url: URL(string: "nett://auth/callback?code=abc-123")!)
     await demo.gate.apply(await demo.sessions.state)
     #expect(demo.gate.passkeyOffer.phase == .hidden)
@@ -334,11 +334,11 @@ struct AppGateTests {
   // MARK: Sign-in links (any app can open one)
 
   static let codeLink = URL(string: "nett://auth/callback?code=abc-123")!
-  static let hashLink = URL(string: "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=h1&type=magiclink")!
+  static let hashLink = URL(string: "https://nettledger.com/auth/confirm?token_hash=h1&type=email")!
 
   @Test("signed in, a sign-in link of either shape is dropped: no request, the session unchanged")
   func linkWhileSignedIn() async {
-    for mode in [EmailLinkMode.pkce, .tokenHash] {
+    for mode in EmailSignInMode.allCases {
       let h = harness(replies: [.json(200, GoTrueSamples.session(email: "attacker@example.com"))], mode: mode)
       await h.gate.apply(await h.sessions.state)
       let before = await h.sessions.currentSession
@@ -355,7 +355,7 @@ struct AppGateTests {
     let h = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], locked: true)
     await h.gate.apply(await h.sessions.state)
     h.gate.signIn.email = "person@example.com"
-    await h.gate.signIn.sendLink()
+    await h.gate.signIn.sendEmail()
     #expect(await h.gate.handle(url: Self.codeLink))
     #expect(h.transport.requests.count == 1, "only the email went out")
     #expect(await h.sessions.state == .signedOut)
@@ -390,7 +390,7 @@ struct AppGateTests {
 
     let signedOut = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())])
     signedOut.gate.signIn.email = "person@example.com"
-    await signedOut.gate.signIn.sendLink()
+    await signedOut.gate.signIn.sendEmail()
     #expect(signedOut.gate.phase == .starting)
     #expect(await signedOut.gate.handle(url: Self.codeLink))
     #expect(await signedOut.sessions.state == .signedOut, "kept until the session is known")
@@ -398,41 +398,114 @@ struct AppGateTests {
     #expect(await signedOut.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
   }
 
-  @Test("PKCE mode: a token-hash link is refused before any request")
+  @Test("pkce mode: the email's token-hash link is refused before any request")
   func tokenHashLinkInPKCEMode() async {
     let h = harness(signedIn: false, replies: [.json(200)])
     await h.gate.apply(await h.sessions.state)
     h.gate.signIn.email = "person@example.com"
-    await h.gate.signIn.sendLink()
+    await h.gate.signIn.sendEmail()
     #expect(await h.gate.handle(url: Self.hashLink))
     #expect(h.transport.requests.count == 1, "only the email went out")
     #expect(h.gate.signIn.linkError == AuthError.linkFromAnotherDevice.message)
     #expect(await h.sessions.state == .signedOut)
   }
 
-  @Test("token-hash mode: a link that signs in another address is signed out at once and refused")
+  @Test("code mode: a link that signs in another address is signed out at once and refused")
   func tokenHashEmailMismatch() async throws {
     let attacker = GoTrueSamples.session(access: "attacker-access", email: "attacker@example.com")
-    let h = harness(signedIn: false, replies: [.json(200), .json(200, attacker), .json(204)], mode: .tokenHash)
+    let h = harness(signedIn: false, replies: [.json(200), .json(200, attacker), .json(204)], mode: .code)
     await h.gate.apply(await h.sessions.state)
     h.gate.signIn.email = "person@example.com"
-    await h.gate.signIn.sendLink()
+    await h.gate.signIn.sendEmail()
     #expect(await h.gate.handle(url: Self.hashLink))
     #expect(await h.sessions.state == .signedOut)
-    #expect(h.gate.signIn.linkError == AuthError.linkFromAnotherDevice.message)
+    #expect(h.gate.signIn.linkError == AuthError.linkFromAnotherDevice.message(in: .code))
     let logout = try #require(h.transport.requests.last)
     #expect(logout.url?.path().hasSuffix("/logout") == true)
     #expect(logout.value(forHTTPHeaderField: "Authorization") == "Bearer attacker-access")
   }
 
-  @Test("token-hash mode: this iPhone's own link signs in")
-  func tokenHashOwnLink() async {
-    let h = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], mode: .tokenHash)
+  @Test("code mode: this iPhone's own link signs in, on either host, and offers a passkey", arguments: [
+    "https://nettledger.com/auth/confirm?token_hash=h1&type=email",
+    "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=email",
+  ])
+  func tokenHashOwnLink(link: String) async throws {
+    let h = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], mode: .code)
     await h.gate.apply(await h.sessions.state)
     h.gate.signIn.email = "person@example.com"
-    await h.gate.signIn.sendLink()
-    #expect(await h.gate.handle(url: Self.hashLink))
+    await h.gate.signIn.sendEmail()
+    #expect(await h.gate.handle(url: try #require(URL(string: link))))
     #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.passkeyOffer.phase == .offer)
+  }
+
+  @Test("code mode: with the lock up the email's link waits; once unlocked it completes, once")
+  func codeModeLinkWhileLocked() async {
+    let h = harness(
+      signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], mode: .code, locked: true)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendEmail()
+    #expect(await h.gate.handle(url: Self.hashLink))
+    #expect(h.transport.requests.count == 1, "only the email went out")
+    await h.gate.completeKeptSignInLink()
+    #expect(await h.sessions.state == .signedOut, "still locked")
+    h.lock.isLocked = false
+    await h.gate.completeKeptSignInLink()
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+    await h.gate.completeKeptSignInLink()
+    #expect(h.transport.requests.count == 2)
+  }
+
+  @Test("code mode: another email's link (a password reset, an invite) is said in words; no request, no session")
+  func otherEmailLink() async throws {
+    let h = harness(signedIn: false, replies: [.json(200)], mode: .code)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendEmail()
+    let recovery = try #require(URL(string: "https://nett-ledger.vercel.app/auth/confirm?token_hash=h1&type=recovery"))
+    #expect(await h.gate.handle(url: recovery), "never routed as a deep link")
+    #expect(h.gate.signIn.linkError == AuthError.linkNotForSignIn.message(in: .code))
+    #expect(h.transport.requests.count == 1)
+    #expect(await h.sessions.state == .signedOut)
+  }
+
+  @Test("code mode: a typed code signs in and offers a passkey once the profile is known; not in the demo")
+  func codeSignInOffersPasskey() async {
+    let replies = [RecordingTransport.Reply.json(200), .json(200, GoTrueSamples.session())]
+    let h = harness(signedIn: false, replies: replies, mode: .code)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendEmail()
+    h.gate.signIn.code = "000000"
+    await h.gate.signIn.verifyCode()
+    #expect(h.gate.passkeyOffer.phase == .hidden, "not before the profile is known")
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.passkeyOffer.phase == .offer)
+
+    let demo = harness(profile: Shell.profile(isDemo: true), signedIn: false, replies: replies, mode: .code)
+    await demo.gate.apply(await demo.sessions.state)
+    demo.gate.signIn.email = "person@example.com"
+    await demo.gate.signIn.sendEmail()
+    demo.gate.signIn.code = "000000"
+    await demo.gate.signIn.verifyCode()
+    await demo.gate.apply(await demo.sessions.state)
+    #expect(demo.gate.passkeyOffer.phase == .hidden)
+  }
+
+  @Test("code mode: a session applied before the code check returns still gets the offer")
+  func codeSignInOfferEitherOrder() async {
+    let h = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], mode: .code)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendEmail()
+    h.gate.signIn.code = "000000"
+    // The session stream may deliver the sign-in to the gate before the model hears back.
+    await h.gate.apply(.signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+    #expect(h.gate.phase == .onboarding)
+    await h.gate.signIn.verifyCode()
+    #expect(h.gate.passkeyOffer.phase == .offer)
   }
 
   @Test("a passkey sign-in never offers one")
@@ -448,7 +521,7 @@ struct AppGateTests {
     await h.gate.apply(await h.sessions.state)
     await h.gate.waitForDeviceSetup()
     let device = try #require(try h.deviceStore.load())
-    await h.pending.save(EmailLinkRequest(email: "person@example.com", mode: .pkce, pkce: PKCE(verifier: "v")))
+    await h.pending.save(EmailSignInRequest(email: "person@example.com", pkce: PKCE(verifier: "v")))
     await h.gate.signOut()
     #expect(h.gate.phase == .signedOut)
     #expect(h.gate.signOutNotice == nil)

@@ -106,7 +106,9 @@ device.
 3. Below, you see the capability boxes:
    - **App Groups**: `group.com.arnoandco.nett` ticked (if it is red, click the circular arrow ↻ next
      to it, which registers it).
-   - **Associated Domains**: `webcredentials:nett-ledger.vercel.app`, `applinks:nett-ledger.vercel.app`.
+   - **Associated Domains**: `applinks:nettledger.com`, `applinks:nett-ledger.vercel.app`,
+     `webcredentials:nettledger.com`, `webcredentials:nett-ledger.vercel.app` (both hosts through the
+     move to nettledger.com; the passkeys stay on nett-ledger.vercel.app for good).
    - **Keychain Sharing**: `com.arnoandco.nett.shared`.
    - **Push Notifications**.
 4. Repeat for the targets **NettWidgets** and **NettShare** (App Groups and Keychain Sharing only).
@@ -130,7 +132,8 @@ descriptions). Do them with the main Nett thread or in Terminal.
 
 1. **Allow the app's sign-in link.** Supabase dashboard → **Authentication** → **URL
    Configuration** → **Redirect URLs** → **Add URL** → `nett://auth/callback` → **Save**.
-   Success: it is in the list next to the web's URLs.
+   Success: it is in the list next to the web's URLs. **It stays there** after the move to email
+   codes: a `pkce` build (step 4) and links already in inboxes still use it.
 2. **Deploy the app API** (after the app-API PR is merged):
    ```sh
    supabase db push                # adds nett.app_rate and nett.apns_tokens
@@ -148,7 +151,22 @@ descriptions). Do them with the main Nett thread or in Terminal.
    copies the file to its CDN within a few hours:
    `https://app-site-association.cdn-apple.com/a/v1/nett-ledger.vercel.app` shows the same JSON once
    it has. Until then passkeys in the app may say "not associated"; Part 5 step 6 has the developer
-   shortcut that skips the wait.
+   shortcut that skips the wait. The web thread owns this file on **both** hosts; once nettledger.com
+   is live, the same two checks with `nettledger.com` in place of `nett-ledger.vercel.app` must pass
+   too.
+4. **Email codes: prepared, not switched (owner, 4 Dec 2026).** Today the app's email sign-in stays
+   the link through Safari (`NETT_EMAIL_SIGN_IN_MODE = pkce` in `apps/ios/Config/Base.xcconfig`). At
+   the Resend cutover it becomes the 6-digit email code (`code`), and the
+   email's link `https://<host>/auth/confirm?token_hash=…&type=email` opens the app on
+   `nettledger.com` and `nett-ledger.vercel.app`. That needs, from the web thread: custom SMTP
+   (Resend) with the branded templates that carry the code and that link, and the AASA file above
+   on both hosts. **Until those are live**, the email has no code, so the committed default stays
+   `pkce`; switch it to `code` (one line in Base.xcconfig, then rebuild) only once Anik relays that
+   the domain and Resend are live. The domain nettledger.com is
+   prepared in the app (associated domains, sign-in link hosts) but nothing switches to it here:
+   DNS, Vercel, Supabase's Site URL and the passkey settings are not changed by this step. Success
+   once live: "Email me a code" brings an email with a 6-digit code; typing it (or tapping it above
+   the keyboard) signs in; tapping the email's link on the iPhone opens Nett, not Safari.
 
 ## Part 5: run Nett on your iPhone (20 min)
 
