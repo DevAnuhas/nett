@@ -24,9 +24,12 @@ struct RefileTextTests {
 
   @Test("the snackbar reads like the Questions screen's")
   func snackbar() {
-    let saved = RuleRef(id: "r", summary: rule.summary)
+    let saved = RefileResult.Rule(id: "r", summary: rule.summary, created: true)
+    let reused = RefileResult.Rule(id: "r", summary: rule.summary, created: false)
     #expect(RefileText.filed(as: "Groceries", rule: saved, alsoFiled: 0) == "Filed as Groceries · Saved as a rule")
     #expect(RefileText.filed(as: "Groceries", rule: saved, alsoFiled: 3) == "Filed as Groceries · Saved as a rule · It also filed 3 more")
+    #expect(RefileText.filed(as: "Groceries", rule: reused, alsoFiled: 0) == "Filed as Groceries · Uses a rule you already have")
     #expect(RefileText.filed(as: "Groceries", rule: nil, alsoFiled: 0) == "Filed as Groceries")
+    #expect(RefileText.filedBack(under: "Eating out") == "Filed back under Eating out · the rule stays")
   }
 }

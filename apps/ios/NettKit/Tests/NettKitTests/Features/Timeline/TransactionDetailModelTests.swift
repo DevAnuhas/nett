@@ -63,6 +63,25 @@ struct TransactionDetailModelTests {
     #expect(!rule.active && rule.createdVia == .manual)
   }
 
+  @Test("a rule the owner already had is reused, and Undo files the payment back but leaves the rule")
+  func reusedRuleSurvivesUndo() async throws {
+    let api = MockNettAPI()
+    let first = try await loaded(api, isBakery)
+    let saved = try #require(await first.changeCategory(to: try await pick("Groceries", in: first)))
+    #expect(saved.rule?.created == true)
+    // Moved back by hand (no rule), then changed to Groceries again: the same rule files it.
+    _ = try await api.editTransaction(
+      id: first.id, EditTransactionInput(classify: .classify(.categorize(categoryId: saved.from.id)), saveAsRule: false))
+    let model = try await loaded(api, isBakery)
+    let again = try #require(await model.changeCategory(to: try await pick("Groceries", in: model)))
+    #expect(again.rule?.created == false && again.rule?.id == saved.rule?.id)
+    #expect(again.message == "Filed as Groceries · Uses a rule you already have")
+    // Never more than the change did: only the payment goes back; the owner's rule stays.
+    #expect(await model.undo(again) == .undone(announcement: "Filed back under Eating out · the rule stays"))
+    let rule = try #require(try await api.rules().first { $0.id == saved.rule?.id })
+    #expect(rule.active && model.detail?.counterpartLabel == "Eating out")
+  }
+
   @Test("re-filing a payment files the ones waiting with it, as the sheet said; Undo sends them back to Questions")
   func refileFilesWaiting() async throws {
     let api = MockNettAPI()

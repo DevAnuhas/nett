@@ -17,11 +17,17 @@ public enum RefileText {
     return "Saves a rule: \(rule.summary). \(also)"
   }
 
-  /// The snackbar: "Filed as Groceries · Saved as a rule", "… · It also filed 3 more", or just
-  /// "Filed as Groceries" when no rule could be saved.
-  public static func filed(as category: String, rule: RuleRef?, alsoFiled: Int) -> String {
-    guard rule != nil else { return "Filed as \(category)" }
-    let base = "Filed as \(category) · Saved as a rule"
+  /// The snackbar: "Filed as Groceries · Saved as a rule", "… · It also filed 3 more", "Filed as
+  /// Groceries · Uses a rule you already have" when an identical rule was reused, or just "Filed as
+  /// Groceries" when no rule could be derived.
+  public static func filed(as category: String, rule: RefileResult.Rule?, alsoFiled: Int) -> String {
+    guard let rule else { return "Filed as \(category)" }
+    let base = "Filed as \(category) · \(rule.created ? "Saved as a rule" : "Uses a rule you already have")"
     return alsoFiled == 0 ? base : "\(base) · It also filed \(alsoFiled) more"
+  }
+
+  /// Said after Undo of a change that reused the owner's rule: only the payment went back.
+  public static func filedBack(under category: String) -> String {
+    "Filed back under \(category) · the rule stays"
   }
 }

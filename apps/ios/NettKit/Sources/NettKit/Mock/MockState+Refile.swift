@@ -56,18 +56,28 @@ extension MockState {
     let classification = Classification.categorize(categoryId: categoryId)
     try classify(plan.index, as: classification)
     transactions[plan.index].rule = nil
-    var ruleRef: RuleRef?
+    var ruleRef: RefileResult.Rule?
     var filed: [TransactionDetail] = []
     if let rule = plan.rule {
       let indices = plan.waiting.compactMap { question in transactions.firstIndex { $0.id == question.card.transaction?.id } }
       filed = indices.map { transactions[$0] }
       for index in indices { try classify(index, as: classification) }
-      let saved = saveRule(
-        pattern: rule.pattern, field: rule.field, classification: classification, hits: indices.count + 1, origin: .manual)
-      for index in indices { transactions[index].rule = saved }
-      undoRecords[saved.id] = UndoRecord(questions: plan.waiting, transactions: filed, taughtGroupKey: nil)
-      resolve(plan.waiting.map(\.card.id))
-      ruleRef = saved
+      // An identical active rule the owner already had is reused, as the server does (created: false).
+      if let existing = rules.first(where: {
+        $0.active && $0.matchField == rule.field && $0.pattern == rule.pattern && $0.action == .classify(classification)
+      }) {
+        let reused = RuleRef(id: existing.id, summary: existing.summary)
+        for index in indices { transactions[index].rule = reused }
+        resolve(plan.waiting.map(\.card.id))
+        ruleRef = RefileResult.Rule(id: existing.id, summary: existing.summary, created: false)
+      } else {
+        let saved = saveRule(
+          pattern: rule.pattern, field: rule.field, classification: classification, hits: indices.count + 1, origin: .manual)
+        for index in indices { transactions[index].rule = saved }
+        undoRecords[saved.id] = UndoRecord(questions: plan.waiting, transactions: filed, taughtGroupKey: nil)
+        resolve(plan.waiting.map(\.card.id))
+        ruleRef = RefileResult.Rule(id: saved.id, summary: saved.summary, created: true)
+      }
     }
     record("refile_transaction", target: "transaction", id: id)
     return RefileResult(transaction: transactions[plan.index], rule: ruleRef, alsoFiledTransactionIds: filed.map(\.id))

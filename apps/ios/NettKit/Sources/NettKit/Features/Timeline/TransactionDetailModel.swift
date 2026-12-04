@@ -33,8 +33,9 @@ public final class TransactionDetailModel {
     public var transactionId: String
     public var from: NamedRef
     public var to: NamedRef
-    /// The rule saved with it, until Undo removes it (nil: none could be saved, or already removed).
-    public var rule: RuleRef?
+    /// The rule it is filed by (nil: none could be derived, or Undo already removed it). Undo removes
+    /// it only when this change `created` it.
+    public var rule: RefileResult.Rule?
     /// How many waiting payments the rule filed with it.
     public var alsoFiled: Int
     /// "Filed as Groceries · Saved as a rule" (RefileText.filed).
@@ -225,14 +226,16 @@ public final class TransactionDetailModel {
   }
 
   /// Undo, in this order so a failure never leaves a rule filing new payments the owner took back:
-  /// 1. the rule is removed (`undoRule`): what it filed goes back to Questions, each with a fresh
-  ///    question; the re-filed payment is not linked to it, so it stays;
+  /// 1. a rule this change created is removed (`undoRule`): what it filed goes back to Questions,
+  ///    each with a fresh question; the re-filed payment is not linked to it, so it stays. A rule
+  ///    the owner already had (reused, `created` false) is never touched: Undo never reverses more
+  ///    than the change did;
   /// 2. the payment is filed back under the category it had (`editTransaction`, no rule).
   /// A failure says what is not back yet and leaves Try again only the step that remains.
   public func undo(_ change: CategoryChange) async -> UndoOutcome {
     var remaining = change
     var announcement: String?
-    if let rule = change.rule {
+    if let rule = change.rule, rule.created {
       do {
         let undone = try await api.undoRule(id: rule.id)
         announcement = undone.revertedTransactionIds.isEmpty ? nil : QuestionText.undone(undone)
@@ -246,12 +249,13 @@ public final class TransactionDetailModel {
         id: change.transactionId,
         EditTransactionInput(classify: .classify(.categorize(categoryId: change.from.id)), saveAsRule: false))
       if restored.id == id { detail = restored }
+      if change.rule?.created == false { announcement = RefileText.filedBack(under: change.from.name) }
       return .undone(announcement: announcement)
     } catch {
       let message =
-        change.rule == nil
-        ? "Couldn't put it back under \(change.from.name). \(Self.reason(error))"
-        : "The rule is removed, but the payment is still under \(change.to.name). \(Self.reason(error))"
+        change.rule?.created == true
+        ? "The rule is removed, but the payment is still under \(change.to.name). \(Self.reason(error))"
+        : "Couldn't put it back under \(change.from.name). \(Self.reason(error))"
       return .failed(remaining: remaining, message: message)
     }
   }
