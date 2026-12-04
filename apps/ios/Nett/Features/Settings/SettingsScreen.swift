@@ -197,7 +197,8 @@ private struct ProfileSection: View {
 
   var body: some View {
     Section {
-      TextField("Your name", text: $form.displayName)
+      // The visible "Name" label on the left, the editable name trailing (owner, 4 Dec).
+      LabeledFieldRow("Name", text: $form.displayName, prompt: "Your name")
         .textContentType(.givenName)
         .submitLabel(.done)
       LabeledContent("Base currency", value: form.profile.baseCurrency)
