@@ -31,8 +31,24 @@ export async function createUser(label: string): Promise<E2eUser> {
   return { id, email };
 }
 
+/**
+ * Deletes the user. One the journey already deleted through the app (J26) counts as done: Auth
+ * answers 404 `user_not_found` for it, and nothing else.
+ */
 export async function deleteUser(user: E2eUser): Promise<void> {
-  await admin(`/users/${user.id}`, { method: 'DELETE' });
+  const headers = {
+    apikey: e2eEnv.secretKey,
+    authorization: `Bearer ${e2eEnv.secretKey}`,
+    'content-type': 'application/json',
+  };
+  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/admin/users/${user.id}`, {
+    method: 'DELETE',
+    headers,
+  });
+  if (res.ok) return;
+  const body = await res.text();
+  if (res.status === 404 && body.includes('user_not_found')) return;
+  throw new Error(`admin /users/${user.id}: ${res.status} ${body}`);
 }
 
 /**
