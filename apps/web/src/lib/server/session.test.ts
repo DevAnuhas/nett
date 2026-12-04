@@ -9,7 +9,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { AuthApiError, AuthInvalidJwtError, AuthRetryableFetchError } from '@supabase/supabase-js';
-import { checkSessionAtRequest, sessionCheck, sessionEndedStep, signedInUser } from './session.ts';
+import { connection } from 'next/server';
+import {
+  checkSessionAtRequest,
+  requestSessionSteps,
+  sessionCheck,
+  sessionEndedStep,
+  signedInUser,
+} from './session.ts';
 import type { SessionCheck } from './session.ts';
 
 const CLAIMS = { sub: 'user-1', email: 'someone@example.com', session_id: 'session-1' };
@@ -160,5 +167,13 @@ describe('checkSessionAtRequest', () => {
     const s = steps(now);
     await expect(checkSessionAtRequest(s)).resolves.toStrictEqual({ kind: 'active', user: USER });
     expect(s.ran).toStrictEqual(['claims', 'isActive:session-1']);
+  });
+
+  it("waits for Next's connection() itself: never in a prefetch, never inside a cache (D-060)", () => {
+    // getSessionCheck runs these steps, and swapping connection() for anything else passes every test
+    // above. A no-op puts the token check and the session query back into every <Link> prefetch;
+    // io() resolves inside "use cache: private", where connection() throws, so a cached caller would
+    // keep answering "active" for a session that has ended.
+    expect(requestSessionSteps.requestTime).toBe(connection);
   });
 });
