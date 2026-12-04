@@ -27,8 +27,9 @@ describe('the Apple app site association', () => {
               { '/': '/auth/app/*', comment: 'email sign-in for the iPhone app' },
               {
                 '/': '/auth/confirm',
-                '?': { token_hash: '?*' },
-                comment: "every auth email's link (D-102): the app verifies the token hash",
+                '?': { token_hash: '?*', via: 'app' },
+                comment:
+                  'auth email links the app asked for (via=app, D-103); the app verifies the token hash',
               },
             ],
           },

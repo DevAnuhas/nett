@@ -214,6 +214,16 @@ describe('the cutover command, against a stub of the Management API', () => {
     });
   });
 
+  it('notes when the app’s redirect is missing from the allow-list (its links would lose via=app)', async () => {
+    const missing = stub({ RESEND_API_KEY: RESEND_KEY }, { ...productionToday(), uri_allow_list: '' });
+    const present = stub({ RESEND_API_KEY: RESEND_KEY });
+    await Promise.all([runCutover([], missing.io), runCutover([], present.io)]);
+    expect([
+      missing.printed().includes('is not on the redirect allow-list'),
+      present.printed().includes('is not on the redirect allow-list'),
+    ]).toStrictEqual([true, false]);
+  });
+
   it('dry run works before the Resend key exists, and --apply then refuses', async () => {
     const dry = stub({});
     await expect(runCutover([], dry.io)).resolves.toBe(0);

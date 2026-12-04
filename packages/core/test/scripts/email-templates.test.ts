@@ -8,6 +8,8 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../../../../apps/web/src/lib/theme/contrast.ts';
 import {
+  APP_MARKER,
+  APP_REDIRECT,
   AUTH_EMAILS,
   AUTH_EMAIL_KEYS,
   EMAIL_PALETTE,
@@ -31,9 +33,17 @@ function escapeHtml(value: string): string {
     .replaceAll('"', '&#34;');
 }
 
-/** What GoTrue's html/template does with these actions, for text and attribute values alike. */
+/**
+ * What GoTrue's html/template does with these actions, for text and attribute values alike: the one
+ * conditional the templates use (`{{ if eq .Name `literal` }}…{{ end }}`), then each value, escaped.
+ * The real engine was run on the committed files too (Go 1.27 html/template, 4 Dec): same links.
+ */
 function fill(html: string, vars: Record<string, string>): string {
-  return html.replaceAll(/\{\{ \.(?<name>[A-Za-z]+) \}\}/gu, (_whole, name: string) => {
+  const decided = html.replaceAll(
+    /\{\{ if eq \.(?<name>[A-Za-z]+) `(?<literal>[^`]*)` \}\}(?<body>.*?)\{\{ end \}\}/gu,
+    (_whole, name: string, literal: string, body: string) => (vars[name] === literal ? body : ''),
+  );
+  return decided.replaceAll(/\{\{ \.(?<name>[A-Za-z]+) \}\}/gu, (_whole, name: string) => {
     const value = vars[name];
     if (value === undefined) throw new Error(`no value for .${name}`);
     return escapeHtml(value);
@@ -75,7 +85,12 @@ const VARS = {
   TokenHash: 'a1'.repeat(28),
   Email: 'old@example.com',
   NewEmail: 'new@example.com',
+  /** What the website asks for: its own landing, so the link stays in the browser. */
+  RedirectTo: 'https://nettledger.com/auth/continue?next=%2F',
 };
+
+/** The same email, asked for by the iPhone app. */
+const FROM_APP = { ...VARS, RedirectTo: APP_REDIRECT };
 
 describe('the committed templates', () => {
   it.each(AUTH_EMAIL_KEYS)('%s is exactly what scripts/auth/email-templates.ts renders', async (key) => {
@@ -126,8 +141,26 @@ describe('each email', () => {
       `https://nett-ledger.vercel.app/auth/confirm?token_hash=${VARS.TokenHash}&type=email`,
     );
     expect(confirmLinkTemplate('email')).toBe(
-      '{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email',
+      '{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email{{ if eq .RedirectTo `nett://auth/callback` }}&amp;via=app{{ end }}',
     );
+  });
+
+  it.each(LINKED)('%s marks a link the iPhone app asked for with via=app, and no other', (key, type) => {
+    const base = `https://nettledger.com/auth/confirm?token_hash=${VARS.TokenHash}&type=${type}`;
+    expect({
+      fromApp: linkIn(fill(renderAuthEmail(key), FROM_APP)),
+      fromWebsite: linkIn(fill(renderAuthEmail(key), VARS)),
+      fromSiteUrl: linkIn(fill(renderAuthEmail(key), { ...VARS, RedirectTo: VARS.SiteURL })),
+    }).toStrictEqual({ fromApp: `${base}&via=app`, fromWebsite: base, fromSiteUrl: base });
+  });
+
+  it('marks only an exact match: the app passes exactly nett://auth/callback', () => {
+    const near = { ...VARS, RedirectTo: `${APP_REDIRECT}?x=1` };
+    expect([
+      APP_REDIRECT,
+      APP_MARKER,
+      linkIn(fill(renderAuthEmail('magic_link'), near))?.endsWith('via=app'),
+    ]).toStrictEqual(['nett://auth/callback', 'via=app', false]);
   });
 
   it.each(AUTH_EMAIL_KEYS)(

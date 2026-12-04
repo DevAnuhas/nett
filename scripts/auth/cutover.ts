@@ -31,7 +31,8 @@ import {
   configDiff,
   worstCaseEmails,
 } from './email-config.ts';
-import { ROLLBACK_KEYS, cutoverPlan, rollbackPatch, unapplied } from './cutover-config.ts';
+import { ROLLBACK_KEYS, cutoverPlan, listEntries, rollbackPatch, unapplied } from './cutover-config.ts';
+import { APP_REDIRECT } from './email-templates.ts';
 import { REPO_ROOT, readLocalEmail } from './local-email.ts';
 import type { LocalEmail } from './local-email.ts';
 
@@ -159,6 +160,12 @@ async function cutover(
     'Changes:',
     ...configDiff(current, plan.patch),
   ]);
+  if (!listEntries(current.uri_allow_list).includes(APP_REDIRECT)) {
+    say([
+      '',
+      `Note: ${APP_REDIRECT} is not on the redirect allow-list. Until the owner adds it, Auth answers the iPhone app's sign-ins with the Site URL, so their links carry no via=app and open in Safari, not the app (D-103).`,
+    ]);
+  }
   if (plan.missingSecret) {
     say(['', 'RESEND_API_KEY is not set: the dry run shows the rest; --apply refuses.']);
   }

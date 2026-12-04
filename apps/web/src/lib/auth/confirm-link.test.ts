@@ -15,10 +15,13 @@ describe('confirmArrival (the link, read in the browser)', () => {
       confirmArrival(`?token_hash=${HASH}&type=email`),
       confirmArrival(`?token_hash=pkce_${HASH}&type=email_change&next=%2Fplan`),
       confirmArrival(`?token_hash=${HASH}&type=recovery&next=%2F%2Fevil.example`),
+      // A link the iPhone app asked for, opened in a browser (no app here): the marker changes nothing.
+      confirmArrival(`?token_hash=${HASH}&type=email&via=app`),
     ]).toStrictEqual([
       { kind: 'link', tokenHash: HASH, type: 'email', next: '/' },
       { kind: 'link', tokenHash: `pkce_${HASH}`, type: 'email_change', next: '/plan' },
       { kind: 'link', tokenHash: HASH, type: 'recovery', next: '/' },
+      { kind: 'link', tokenHash: HASH, type: 'email', next: '/' },
     ]);
   });
 

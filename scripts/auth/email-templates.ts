@@ -166,12 +166,27 @@ export const AUTH_EMAILS: Record<AuthEmailKey, AuthEmailWords> = {
 };
 
 /**
+ * Where the iPhone app asks Auth to send people back (`signInWithOTP(redirectTo:)`). It must be on
+ * the project's redirect allow-list, or Auth falls back to the Site URL and no link is marked.
+ */
+export const APP_REDIRECT = 'nett://auth/callback';
+
+/**
+ * The marker on a link the iPhone app asked for (D-103). The app claims /auth/confirm only with
+ * `via=app` (apple-app-site-association), so a sign-in started on the website opens in the browser
+ * that asked, even on an iPhone with the app installed, and one started in the app opens the app.
+ */
+export const APP_MARKER = 'via=app';
+
+/**
  * The link an email carries: Nett's own /auth/confirm on the Site URL (so it is right before and
- * after the domain moves), with the token hash and the type `verifyOtp` needs. `&amp;` because it
+ * after the domain moves), with the token hash and the type `verifyOtp` needs, and `via=app` when
+ * the app asked for the email (`.RedirectTo`, the allow-listed redirect it passed; a Go template
+ * `if eq` with a raw-string literal, so no quote sits inside the attribute). `&amp;` because it
  * sits in an HTML attribute; clients hand the browser `&`.
  */
 export function confirmLinkTemplate(type: LinkType): string {
-  return `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=${type}`;
+  return `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=${type}{{ if eq .RedirectTo \`${APP_REDIRECT}\` }}&amp;${APP_MARKER}{{ end }}`;
 }
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
