@@ -19,6 +19,15 @@ export const e2eEnv = {
   get emailCodes(): boolean {
     return process.env.E2E_EMAIL_CODES === 'on';
   },
+  /**
+   * The local stack's mail catcher (Mailpit, e.g. http://127.0.0.1:54324): only where auth emails go
+   * to one through custom SMTP (D-101). Never set against production, whose mail reaches real
+   * inboxes; the journeys that read mail are off without it.
+   */
+  get mailCatcherUrl(): string | null {
+    const url = process.env.E2E_MAIL_CATCHER_URL;
+    return url === undefined || url === '' ? null : url.replace(/\/+$/u, '');
+  },
   get functionsUrl(): string {
     return process.env.E2E_FUNCTIONS_URL ?? `${this.supabaseUrl}/functions/v1`;
   },

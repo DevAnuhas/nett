@@ -37,6 +37,9 @@ jobs:
       E2E_SUPABASE_PUBLISHABLE_KEY: ${{ vars.E2E_SUPABASE_PUBLISHABLE_KEY }}
       E2E_SUPABASE_SECRET_KEY: ${{ secrets.E2E_SUPABASE_SECRET_KEY }}
       E2E_EMAIL_CODES: ${{ vars.E2E_EMAIL_CODES }}
+      # Local only: journeys that read real mail need the stack's mail catcher (D-101). Empty here,
+      # so they stay off and production mail never reaches a test.
+      E2E_MAIL_CATCHER_URL: ''
       E2E_WORKERS: '2'
     steps:
       - name: Configuration present (fails, never skips)

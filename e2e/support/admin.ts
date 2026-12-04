@@ -35,6 +35,18 @@ export async function deleteUser(user: E2eUser): Promise<void> {
   await admin(`/users/${user.id}`, { method: 'DELETE' });
 }
 
+/** Deletes every user with exactly this address (one a sign-up through the UI made). */
+export async function deleteUsersByEmail(email: string): Promise<void> {
+  const body = await admin(`/users?filter=${encodeURIComponent(email)}&per_page=50`, { method: 'GET' });
+  const users = field(body, 'users');
+  const found = Array.isArray(users) ? users : [];
+  const ids = found.flatMap((u: unknown) => {
+    const id = field(u, 'id');
+    return field(u, 'email') === email && typeof id === 'string' ? [id] : [];
+  });
+  await Promise.all(ids.map(async (id) => admin(`/users/${id}`, { method: 'DELETE' })));
+}
+
 /**
  * Mints a real sign-in for the user without sending any email (no mailer quota used, no inbox
  * needed): what the sign-in email would carry. Each call replaces the user's previous token.
