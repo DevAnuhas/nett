@@ -1,34 +1,49 @@
 /**
  * The hosted auth email settings, built from the same files local Supabase uses
- * (`supabase/config.jsonc` and `supabase/templates/*.html`), so the two cannot drift. Pure: the CLI
- * (`push-email-config.ts`) does the reading, the Management API calls and the printing.
+ * (`supabase/config.jsonc` and `supabase/templates/*.html`), so the two cannot drift. Pure: the CLIs
+ * (`push-email-config.ts`, `cutover.ts`) do the reading, the Management API calls and the printing.
  */
+import {
+  AUTH_EMAILS,
+  AUTH_EMAIL_KEYS,
+  LINK_TYPES,
+  confirmLinkTemplate,
+  perEmail,
+} from './email-templates.ts';
+import type { AuthEmailKey } from './email-templates.ts';
 
 /** Values the Management API (`/v1/projects/{ref}/config/auth`) accepts for the keys we set. */
-export type AuthConfigPatch = Record<string, string | number>;
+export type AuthConfigPatch = Record<string, string | number | boolean>;
 
 export interface LocalEmailConfig {
   otpLength: number;
   otpExpirySeconds: number;
-  magicLink: { subject: string; contentPath: string };
-  confirmation: { subject: string; contentPath: string };
+  templates: Record<AuthEmailKey, { subject: string; contentPath: string }>;
+}
+
+/** The Management API's subject key for one email (checked against its OpenAPI spec, 4 Dec 2026). */
+export function subjectKey(key: AuthEmailKey): string {
+  return `mailer_subjects_${key}`;
+}
+
+/** The Management API's template body key for one email. */
+export function contentKey(key: AuthEmailKey): string {
+  return `mailer_templates_${key}_content`;
 }
 
 /** Exactly the keys the email push may write (nothing else is ever sent). */
 /** The code settings: allowed on every plan and mailer. */
 export const OTP_KEYS = ['mailer_otp_length', 'mailer_otp_exp'] as const;
 /**
- * Subjects and templates. Supabase refuses to change these on free-tier projects that use the
- * built-in mailer ("Email template modification is not available…"), so they are pushed only with
- * --templates and only once custom SMTP is configured (D-046).
+ * Subjects and templates of every auth email (D-101). Supabase refuses to change these on free-tier
+ * projects that use the built-in mailer ("Email template modification is not available…"), so they
+ * are pushed only with --templates and only once custom SMTP is configured (D-046).
  */
-export const TEMPLATE_KEYS = [
-  'mailer_subjects_magic_link',
-  'mailer_subjects_confirmation',
-  'mailer_templates_magic_link_content',
-  'mailer_templates_confirmation_content',
-] as const;
-export const EMAIL_KEYS = [...OTP_KEYS, ...TEMPLATE_KEYS] as const;
+export const TEMPLATE_KEYS: readonly string[] = AUTH_EMAIL_KEYS.flatMap((key) => [
+  subjectKey(key),
+  contentKey(key),
+]);
+export const EMAIL_KEYS: readonly string[] = [...OTP_KEYS, ...TEMPLATE_KEYS];
 
 /**
  * The email keys one push may send: the code settings always; the templates only when asked for
@@ -121,40 +136,112 @@ function integerAt(value: unknown, path: readonly string[]): number {
   return found;
 }
 
-/** The sign-in email settings in `supabase/config.jsonc` (auth.email). */
+/** The auth email settings in `supabase/config.jsonc` (auth.email): the code and every template. */
 export function localEmailConfig(config: unknown): LocalEmailConfig {
   const email = ['auth', 'email'];
+  const template = (key: AuthEmailKey) => ({
+    subject: textAt(config, [...email, 'template', key, 'subject']),
+    contentPath: textAt(config, [...email, 'template', key, 'content_path']),
+  });
   return {
     otpLength: integerAt(config, [...email, 'otp_length']),
     otpExpirySeconds: integerAt(config, [...email, 'otp_expiry']),
-    magicLink: {
-      subject: textAt(config, [...email, 'template', 'magic_link', 'subject']),
-      contentPath: textAt(config, [...email, 'template', 'magic_link', 'content_path']),
-    },
-    confirmation: {
-      subject: textAt(config, [...email, 'template', 'confirmation', 'subject']),
-      contentPath: textAt(config, [...email, 'template', 'confirmation', 'content_path']),
-    },
+    templates: perEmail(template),
   };
 }
 
-/** The six email keys, from the local config and the template files' contents. */
+/**
+ * What every template must hold before it goes anywhere: the code, and (when the email has a link)
+ * Nett's own /auth/confirm link with the right type, never Supabase's /verify (which spends the
+ * token on any GET, so a mail scanner could use it up: D-102). The subject must be the one
+ * email-templates.ts words, so config.jsonc and the generator cannot drift.
+ */
+export function templateProblems(key: AuthEmailKey, subject: string, body: string): string[] {
+  const problems: string[] = [];
+  if (!body.includes('{{ .Token }}')) problems.push(`the ${key} template does not show {{ .Token }}`);
+  const type = LINK_TYPES[key];
+  if (type !== null && !body.includes(`href="${confirmLinkTemplate(type)}"`)) {
+    problems.push(`the ${key} template does not link to /auth/confirm with type ${type}`);
+  }
+  if (body.includes('.ConfirmationURL')) problems.push(`the ${key} template links to Supabase's /verify`);
+  if (subject !== AUTH_EMAILS[key].subject) {
+    problems.push(`config.jsonc's ${key} subject differs from scripts/auth/email-templates.ts`);
+  }
+  return problems;
+}
+
+/** The code settings and every subject and template, from the local config and the templates' contents. */
 export function emailConfigPatch(
   local: LocalEmailConfig,
-  templates: { magicLink: string; confirmation: string },
+  contents: Record<AuthEmailKey, string>,
 ): AuthConfigPatch {
-  for (const [name, body] of Object.entries(templates)) {
-    if (!body.includes('{{ .Token }}')) throw new Error(`the ${name} template does not show {{ .Token }}`);
-  }
-  return {
+  const problems = AUTH_EMAIL_KEYS.flatMap((key) =>
+    templateProblems(key, local.templates[key].subject, contents[key]),
+  );
+  if (problems.length > 0) throw new Error(problems.join('; '));
+  const patch: AuthConfigPatch = {
     mailer_otp_length: local.otpLength,
     mailer_otp_exp: local.otpExpirySeconds,
-    mailer_subjects_magic_link: local.magicLink.subject,
-    mailer_subjects_confirmation: local.confirmation.subject,
-    mailer_templates_magic_link_content: templates.magicLink,
-    mailer_templates_confirmation_content: templates.confirmation,
+  };
+  for (const key of AUTH_EMAIL_KEYS) {
+    patch[subjectKey(key)] = local.templates[key].subject;
+    patch[contentKey(key)] = contents[key];
+  }
+  return patch;
+}
+
+/**
+ * Resend's free plan, read 4 Dec 2026 (resend.com/docs/knowledge-base/account-quotas-and-limits):
+ * 100 emails a UTC calendar day (00:00 to 24:00 UTC) and 3,000 a month, sent and received
+ * together. Past either, Resend answers 429 and sends nothing: the sign-in email simply fails.
+ */
+export const RESEND_FREE_CAPS = { perUtcDay: 100, perMonth: 3000 } as const;
+
+export interface EmailLimitAssumptions {
+  /** GoTrue restarts a day we allow for: each one starts a fresh window (any auth config change restarts it). */
+  restartsPerDay: number;
+  /** Emails one counted send can put out: 1, except a secure email change, which writes to both addresses. */
+  emailsPerSend: number;
+}
+
+/**
+ * The most emails `rate_limit_email_sent` (N an hour) can let out (D-105). GoTrue v2.199.0 counts it
+ * in memory in fixed one-hour windows that start when the process starts, not on UTC hours
+ * (`internal/ratelimit/interval.go`), so a UTC day can touch 25 windows and a 31-day month
+ * 31 × 24 + 1 = 745, plus one per restart. It counts one per send, and only while email
+ * confirmations are on (`mailer_autoconfirm` false; with autoconfirm GoTrue skips the limit
+ * altogether, `internal/api/mail.go`).
+ */
+export function worstCaseEmails(
+  perHour: number,
+  { restartsPerDay, emailsPerSend }: EmailLimitAssumptions,
+): { perUtcDay: number; perMonth: number } {
+  const dayWindows = 25 + restartsPerDay;
+  const monthWindows = 31 * 24 + 1 + 31 * restartsPerDay;
+  return {
+    perUtcDay: dayWindows * perHour * emailsPerSend,
+    perMonth: monthWindows * perHour * emailsPerSend,
   };
 }
+
+/** The largest hourly limit whose worst case stays within both caps (0 when none does). */
+export function largestSafeHourlyLimit(
+  caps: { perUtcDay: number; perMonth: number },
+  assumptions: EmailLimitAssumptions,
+): number {
+  const one = worstCaseEmails(1, assumptions);
+  return Math.min(Math.floor(caps.perUtcDay / one.perUtcDay), Math.floor(caps.perMonth / one.perMonth));
+}
+
+/**
+ * The hourly email limit the cutover sets (D-105): 3. Sign-in emails, one restart a day: 78 a UTC
+ * day at most, 2,328 a month. Secure email changes send two emails per counted send; the 22 left
+ * each day absorb that many, and Nett offers no email change of its own.
+ */
+export const EMAILS_PER_HOUR = largestSafeHourlyLimit(RESEND_FREE_CAPS, {
+  restartsPerDay: 1,
+  emailsPerSend: 1,
+});
 
 /** The SMTP senders docs/email.md describes. Each fixes its own host, port and user. */
 export type SmtpProvider = 'resend' | 'zoho' | 'gmail';
@@ -210,7 +297,11 @@ function smtpServer(input: SmtpInput): { host: string; user: string; pass: strin
   }
 }
 
-/** Custom SMTP (docs/email.md): Resend, Zoho Mail or Gmail over TLS on 465. Prepared, not switched on. */
+/**
+ * Custom SMTP (docs/email.md): Resend, Zoho Mail or Gmail over TLS from the first byte on 465
+ * (Resend: `smtp.resend.com`, user `resend`, the API key as password; 465 and 2465 are implicit
+ * TLS, 587 STARTTLS). Prepared, not switched on.
+ */
 export function smtpConfigPatch(input: SmtpInput): AuthConfigPatch {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(input.senderEmail)) {
     throw new Error('NETT_SMTP_SENDER must be the email address mail is sent from');

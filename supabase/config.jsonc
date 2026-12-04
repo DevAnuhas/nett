@@ -189,12 +189,16 @@
     "site_url": "http://localhost:3000",
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
-    // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
+    // URLs auth may redirect to besides the site URL's own host. GoTrue matches each entry as a glob
+    // against the whole URL, query included, so a page that takes ?next= needs `**`. Production gets
+    // both domains' entries from scripts/auth/cutover.ts (D-106); the iPhone app's
+    // nett://auth/callback is reflected here and added in production by the owner.
     "additional_redirect_urls": [
-      "http://localhost:3000/auth/continue",
-      "http://127.0.0.1:3000/auth/continue",
-      "http://localhost:3000/auth/callback",
-      "http://127.0.0.1:3000/auth/callback",
+      "http://localhost:3000/auth/continue**",
+      "http://127.0.0.1:3000/auth/continue**",
+      "http://localhost:3000/auth/callback**",
+      "http://127.0.0.1:3000/auth/callback**",
+      "nett://auth/callback",
     ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
@@ -225,16 +229,22 @@
       "enabled": true,
     },
 
-    // Configure WebAuthn relying party settings (required when passkey is enabled).
+    // Configure WebAuthn relying party settings (required when passkey is enabled). Locally,
+    // http://127.0.0.1:3000 stands in for nettledger.com: an origin outside the RP ID that Auth
+    // accepts, which a browser can use only through a Related Origin Request (D-104). Browsers never
+    // allow one for localhost, so it is where the journeys see a browser without that support.
     "webauthn": {
       "rp_display_name": "Nett",
       "rp_id": "localhost",
-      "rp_origins": ["http://localhost:3000"],
+      "rp_origins": ["http://localhost:3000", "http://127.0.0.1:3000"],
     },
 
     "rate_limit": {
-      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled, and
+      // GoTrue counts it only while email confirmations are on. Local only: high, so the journeys
+      // that read real mail never hit it. Production gets 3, sized under Resend's free caps, from
+      // scripts/auth/cutover.ts (EMAILS_PER_HOUR, D-105).
+      "email_sent": 1000,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -263,8 +273,10 @@
       // If enabled, a user will be required to confirm any email change on both the old, and new email
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
-      // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      // If enabled, users need to confirm their email address before signing in. On, as in
+      // production: a new address gets the confirmation email (its code signs in and confirms), and
+      // GoTrue applies rate_limit.email_sent only while this is on (D-105).
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -278,27 +290,48 @@
       // Number of seconds before the email OTP expires: 15 minutes, as the templates say.
       "otp_expiry": 900,
 
-      // Use a production-ready SMTP server
-      // "smtp": {
-      //   "enabled": true,
-      //   "host": "smtp.sendgrid.net",
-      //   "port": 587,
-      //   "user": "apikey",
-      //   "pass": "env(SENDGRID_API_KEY)",
-      //   "admin_email": "admin@email.com",
-      //   "sender_name": "Admin"
-      // },
+      // Custom SMTP, the path production takes through Resend (D-101). Locally it points at the
+      // stack's own mail catcher (Mailpit, `inbucket` on the stack's network, SMTP on 1025; read
+      // mail on the local_smtp port), so the custom-SMTP path runs with no Resend key: the
+      // templates, the subjects, the sender and the email limit are all GoTrue's custom-SMTP
+      // behaviour. Mailpit asks for no login, so none is configured here. Production's server
+      // (smtp.resend.com:465, user `resend`, the API key from RESEND_API_KEY) is set only by
+      // scripts/auth/cutover.ts, never from this file: do not `supabase config push` it.
+      "smtp": {
+        "enabled": true,
+        "host": "inbucket",
+        "port": 1025,
+        "admin_email": "hello@nett.test",
+        "sender_name": "Nett",
+      },
 
-      // Sign-in emails: the 6-digit code big, the one-tap link underneath. Hosted gets the same
-      // files and subjects through scripts/auth/push-email-config.ts (keep the subjects in sync).
+      // Every auth email: the 6-digit code big, Nett's own /auth/confirm link underneath. The files
+      // are generated by scripts/auth/write-email-templates.ts (D-101), whose subjects these must
+      // match (a test checks). Hosted gets the same files and subjects from scripts/auth/cutover.ts.
       "template": {
         "magic_link": {
-          "subject": "{{ .Token }} is your nett sign-in code",
+          "subject": "{{ .Token }} is your Nett sign-in code",
           "content_path": "./supabase/templates/magic-link.html",
         },
         "confirmation": {
-          "subject": "{{ .Token }} is your nett code",
+          "subject": "{{ .Token }} is your Nett code",
           "content_path": "./supabase/templates/confirmation.html",
+        },
+        "recovery": {
+          "subject": "{{ .Token }} is your Nett sign-in code",
+          "content_path": "./supabase/templates/recovery.html",
+        },
+        "invite": {
+          "subject": "{{ .Token }} is your Nett invite code",
+          "content_path": "./supabase/templates/invite.html",
+        },
+        "email_change": {
+          "subject": "{{ .Token }} confirms your new Nett address",
+          "content_path": "./supabase/templates/email-change.html",
+        },
+        "reauthentication": {
+          "subject": "{{ .Token }} is your Nett confirmation code",
+          "content_path": "./supabase/templates/reauthentication.html",
         },
       },
 

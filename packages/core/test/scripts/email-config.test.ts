@@ -1,34 +1,27 @@
 /** The hosted auth email push (scripts/auth): built from the very files local Supabase uses. */
 import { describe, expect, it } from 'vitest';
 import {
+  EMAILS_PER_HOUR,
   EMAIL_KEYS,
   OTP_KEYS,
+  RESEND_FREE_CAPS,
   TEMPLATE_KEYS,
   emailKeysToPush,
   SMTP_KEYS,
   configDiff,
+  contentKey,
   emailConfigPatch,
+  largestSafeHourlyLimit,
   lineDiff,
   localEmailConfig,
   parseJsonc,
   smtpConfigPatch,
+  subjectKey,
+  templateProblems,
+  worstCaseEmails,
 } from '../../../../scripts/auth/email-config.ts';
+import { AUTH_EMAILS, AUTH_EMAIL_KEYS } from '../../../../scripts/auth/email-templates.ts';
 import { readLocalEmail } from '../../../../scripts/auth/local-email.ts';
-
-async function realPatch() {
-  const { local, patch, templates } = await readLocalEmail();
-  return { local, patch, ...templates };
-}
-
-function checks(html: string) {
-  return {
-    code: html.includes('{{ .Token }}'),
-    link: html.includes('href="{{ .ConfirmationURL }}"'),
-    expiry: html.includes('expires in 15 minutes'),
-    styleBlocks: /<style/iu.test(html),
-    templateInComments: /<!--[\s\S]*?\{\{[\s\S]*?-->/u.test(html),
-  };
-}
 
 describe('parseJsonc', () => {
   it('drops comments and trailing commas, never touching strings', () => {
@@ -44,36 +37,66 @@ describe('parseJsonc', () => {
 });
 
 describe('emailConfigPatch', () => {
-  it('sends exactly the six email keys: a 6-digit code for 15 minutes, subjects and both templates', async () => {
-    const { patch, magicLink, confirmation } = await realPatch();
+  it('sends the 6-digit code for 15 minutes and every email’s subject and template, from the real files', async () => {
+    const { patch, templates } = await readLocalEmail();
+    const expected: Record<string, string | number> = { mailer_otp_length: 6, mailer_otp_exp: 900 };
+    for (const key of AUTH_EMAIL_KEYS) {
+      expected[subjectKey(key)] = AUTH_EMAILS[key].subject;
+      expected[contentKey(key)] = templates[key];
+    }
     expect({ keys: Object.keys(patch).toSorted(), patch }).toStrictEqual({
       keys: [...EMAIL_KEYS].toSorted(),
-      patch: {
-        mailer_otp_length: 6,
-        mailer_otp_exp: 900,
-        mailer_subjects_magic_link: '{{ .Token }} is your nett sign-in code',
-        mailer_subjects_confirmation: '{{ .Token }} is your nett code',
-        mailer_templates_magic_link_content: magicLink,
-        mailer_templates_confirmation_content: confirmation,
-      },
+      patch: expected,
     });
   });
 
-  it('shows the code and the link in both templates, says 15 minutes, and keeps styles inline', async () => {
-    const { magicLink, confirmation } = await realPatch();
-    const wanted = { code: true, link: true, expiry: true, styleBlocks: false, templateInComments: false };
-    expect([checks(magicLink), checks(confirmation)]).toStrictEqual([wanted, wanted]);
+  it('names the Management API keys exactly (its OpenAPI spec, 4 Dec 2026)', () => {
+    expect([subjectKey('email_change'), contentKey('reauthentication')]).toStrictEqual([
+      'mailer_subjects_email_change',
+      'mailer_templates_reauthentication_content',
+    ]);
   });
 
-  it('refuses a template that does not show the code', async () => {
-    const { local } = await realPatch();
+  it('refuses a template without the code, with Supabase’s /verify link, or a subject that drifted', async () => {
+    const { local, templates } = await readLocalEmail();
     expect(() =>
-      emailConfigPatch(local, { magicLink: '<p>{{ .ConfirmationURL }}</p>', confirmation: '{{ .Token }}' }),
-    ).toThrow('the magicLink template does not show {{ .Token }}');
+      emailConfigPatch(local, { ...templates, magic_link: '<a href="{{ .ConfirmationURL }}">x</a>' }),
+    ).toThrow(
+      /magic_link template does not show \{\{ \.Token \}\}.*does not link to \/auth\/confirm.*\/verify/u,
+    );
+    expect(templateProblems('confirmation', 'Your code', templates.confirmation)).toStrictEqual([
+      "config.jsonc's confirmation subject differs from scripts/auth/email-templates.ts",
+    ]);
+    expect(
+      templateProblems('reauthentication', AUTH_EMAILS.reauthentication.subject, '{{ .Token }}'),
+    ).toStrictEqual([]);
   });
 
   it('says which local setting is missing', () => {
     expect(() => localEmailConfig({ auth: { email: { otp_length: 6 } } })).toThrow('auth.email.otp_expiry');
+  });
+});
+
+describe('the hourly email limit (D-105)', () => {
+  const signIns = { restartsPerDay: 1, emailsPerSend: 1 };
+
+  it('is 3: at most 78 a UTC day and 2,328 a month, under Resend’s free 100 and 3,000', () => {
+    expect(EMAILS_PER_HOUR).toBe(3);
+    expect(worstCaseEmails(EMAILS_PER_HOUR, signIns)).toStrictEqual({ perUtcDay: 78, perMonth: 2328 });
+    expect(RESEND_FREE_CAPS).toStrictEqual({ perUtcDay: 100, perMonth: 3000 });
+  });
+
+  it('counts the 25 hour windows a UTC day touches, 745 a month, and one more per restart', () => {
+    expect(worstCaseEmails(1, { restartsPerDay: 0, emailsPerSend: 1 })).toStrictEqual({
+      perUtcDay: 25,
+      perMonth: 745,
+    });
+  });
+
+  it('would not fit 4 an hour once GoTrue restarts, nor any limit with two emails a send at 3', () => {
+    expect(worstCaseEmails(4, signIns).perUtcDay).toBeGreaterThan(RESEND_FREE_CAPS.perUtcDay);
+    expect(largestSafeHourlyLimit(RESEND_FREE_CAPS, { restartsPerDay: 0, emailsPerSend: 1 })).toBe(4);
+    expect(largestSafeHourlyLimit(RESEND_FREE_CAPS, { restartsPerDay: 1, emailsPerSend: 2 })).toBe(1);
   });
 });
 
@@ -82,8 +105,8 @@ describe('smtpConfigPatch', () => {
     provider: 'resend' as const,
     secret: 're_test_key',
     senderEmail: 'nett@mail.example.com',
-    senderName: 'nett',
-    emailsPerHour: 30,
+    senderName: 'Nett',
+    emailsPerHour: 3,
   };
 
   it('prepares Resend over implicit TLS with a higher hourly limit', () => {
@@ -96,8 +119,8 @@ describe('smtpConfigPatch', () => {
         smtp_user: 'resend',
         smtp_pass: 're_test_key',
         smtp_admin_email: 'nett@mail.example.com',
-        smtp_sender_name: 'nett',
-        rate_limit_email_sent: 30,
+        smtp_sender_name: 'Nett',
+        rate_limit_email_sent: 3,
       },
     });
   });

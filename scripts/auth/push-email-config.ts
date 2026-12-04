@@ -13,10 +13,21 @@
  *
  * --smtp also prepares custom SMTP through Resend (docs/email.md: not switched on yet). It needs
  * RESEND_API_KEY and NETT_SMTP_SENDER (an address on your verified sending domain); optional
- * NETT_SMTP_SENDER_NAME (default "nett") and NETT_SMTP_EMAILS_PER_HOUR (default 30). Dry run unless
- * --apply. Every dry run also prints the current limits the sign-in screen relies on.
+ * NETT_SMTP_SENDER_NAME (default "Nett") and NETT_SMTP_EMAILS_PER_HOUR (default EMAILS_PER_HOUR, sized
+ * under Resend's free caps: D-105). Dry run unless --apply. Every dry run also prints the current
+ * limits the sign-in screen relies on.
+ *
+ * At the domain cutover use scripts/auth/cutover.ts instead: it sets all of this and the site URL,
+ * redirect URLs and passkey origins in one reviewed change (D-106).
  */
-import { CONTEXT_KEYS, SMTP_KEYS, configDiff, emailKeysToPush, smtpConfigPatch } from './email-config.ts';
+import {
+  CONTEXT_KEYS,
+  EMAILS_PER_HOUR,
+  SMTP_KEYS,
+  configDiff,
+  emailKeysToPush,
+  smtpConfigPatch,
+} from './email-config.ts';
 import type { AuthConfigPatch, SmtpProvider } from './email-config.ts';
 import { readLocalEmail } from './local-email.ts';
 
@@ -38,8 +49,8 @@ function smtpPatch(): AuthConfigPatch {
     provider,
     secret: provider === 'resend' ? env('RESEND_API_KEY') : env('NETT_SMTP_APP_PASSWORD'),
     senderEmail: env('NETT_SMTP_SENDER'),
-    senderName: process.env.NETT_SMTP_SENDER_NAME ?? 'nett',
-    emailsPerHour: Number(process.env.NETT_SMTP_EMAILS_PER_HOUR ?? '30'),
+    senderName: process.env.NETT_SMTP_SENDER_NAME ?? 'Nett',
+    emailsPerHour: Number(process.env.NETT_SMTP_EMAILS_PER_HOUR ?? String(EMAILS_PER_HOUR)),
     host: process.env.NETT_SMTP_HOST,
   });
 }
