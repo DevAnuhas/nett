@@ -169,6 +169,10 @@ No Simulator is needed for this.
    the passkey you made on the web (Face ID). You land on Home (or on Setup the first time, which
    mirrors the web's onboarding). The tab bar is Home · Timeline · Questions · More, with a
    separate + to its right.
+   - **The lock on a new install:** Nett does not lock. Setup first asks **"Lock Nett with Face
+     ID?"**: **Enable Face ID** asks for Face ID once and turns the lock on; **Not now** leaves it
+     off. It is asked once; Settings → Lock with Face ID changes it later. Updating an install that
+     already had the lock keeps it on, without asking.
 6. **If the passkey sheet says the app is not associated with the domain** (the AASA file is not on
    Apple's CDN yet): iPhone **Settings → Developer → Associated Domains Development** → on. Then in
    `apps/ios/Config/Nett.entitlements` add `?mode=developer` to both domains (e.g.

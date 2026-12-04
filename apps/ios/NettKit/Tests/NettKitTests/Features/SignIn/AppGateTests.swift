@@ -73,18 +73,26 @@ struct AppGateTests {
     let transport: RecordingTransport
     let lock: Lock
     let pending: PendingPKCEStore
+    let appLock: AppLockModel
+    let authenticator: FakeAuthenticator
   }
 
   func harness(
     profile: ProfileView? = Shell.profile(), error: APIError? = nil, signedIn: Bool = true,
     replies: [RecordingTransport.Reply] = [], canMakePasskeys: Bool = true, mode: EmailLinkMode = .pkce,
-    locked: Bool = false,
+    locked: Bool = false, lockMethod: DeviceOwnerMethod = .faceID, lockOutcomes: [DeviceOwnerOutcome] = [],
+    upgraded: Bool = false,
     appGroupURL: URL? = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   ) -> Harness {
     let (client, sessions, transport, _) = Shell.auth(replies, signedIn: signedIn, clock: clock)
     let lock = Lock(locked)
     let api = MockNettAPI(now: clock.date)
     let preferences = Preferences.inMemory()
+    // `upgraded`: this build has run on this iPhone before, so whoever Nett opens with is not the
+    // earlier build's owner (they are new to the lock unless they stored a choice).
+    if upgraded { preferences.set(AppLockMigration(unclaimed: nil), for: PreferenceKeys.appLockMigration) }
+    let authenticator = FakeAuthenticator(lockOutcomes, method: lockMethod)
+    let appLock = AppLockModel(preferences: preferences, authenticator: authenticator, now: clock.now)
     let deviceStore = Shell.deviceStore()
     let source = ProfileSource(profile, error: error)
     let reloads = Counter()
@@ -103,10 +111,89 @@ struct AppGateTests {
       signOut: SignOutSequence(
         api: api, sessions: sessions, deviceStore: deviceStore, pendingSignIn: pending, preferences: preferences,
         snapshots: WidgetSnapshotWriter(directory: appGroupURL, reload: { _ = reloads.next() })),
-      canMakePasskeys: { canMakePasskeys }, isLocked: { lock.isLocked })
+      canMakePasskeys: { canMakePasskeys }, isLocked: { lock.isLocked }, lock: appLock)
     return Harness(
       gate: gate, api: api, sessions: sessions, deviceStore: deviceStore, preferences: preferences, source: source,
-      widgetReloads: reloads, transport: transport, lock: lock, pending: pending)
+      widgetReloads: reloads, transport: transport, lock: lock, pending: pending, appLock: appLock,
+      authenticator: authenticator)
+  }
+
+  // MARK: The lock (owner, 4 Dec 2026: off for someone new, offered in setup)
+
+  @Test("someone new: setup opens on the lock question, asking nothing; Enable turns it on, then the steps")
+  func lockOfferThenSetup() async {
+    let h = harness(lockOutcomes: [.success], upgraded: true)
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.phase == .onboarding)
+    #expect(h.gate.isOfferingLock)
+    #expect(h.gate.onboarding?.step == .accounts, "the steps wait behind the question")
+    #expect(h.authenticator.reasons.isEmpty, "no Face ID just for reaching it")
+    #expect(!h.appLock.isEnabled, "off until they choose")
+
+    #expect(await h.gate.answerLockOffer(enable: true) == .success)
+    #expect(h.appLock.isEnabled)
+    #expect(!h.gate.isOfferingLock)
+    #expect(h.gate.phase == .onboarding, "setup's steps follow")
+  }
+
+  @Test(
+    "Enable that is cancelled, fails or finds nothing: off, and setup carries on",
+    arguments: [DeviceOwnerOutcome.cancelled, .failed, .unavailable])
+  func lockOfferFails(_ outcome: DeviceOwnerOutcome) async {
+    let h = harness(lockOutcomes: [outcome], upgraded: true)
+    await h.gate.apply(await h.sessions.state)
+    #expect(await h.gate.answerLockOffer(enable: true) == outcome)
+    #expect(!h.appLock.isEnabled)
+    #expect(!h.gate.isOfferingLock)
+    #expect(h.gate.phase == .onboarding)
+    #expect(h.gate.onboarding != nil)
+  }
+
+  @Test("setup already done: the question alone, then the tabs; Not now asks nothing")
+  func lockOfferAlone() async {
+    let h = harness(profile: SampleData.startingProfile, upgraded: true)
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.phase == .onboarding)
+    #expect(h.gate.isOfferingLock)
+    #expect(h.gate.onboarding == nil)
+    #expect(await h.gate.answerLockOffer(enable: false) == nil)
+    #expect(h.gate.phase == .ready)
+    #expect(!h.appLock.isEnabled)
+    #expect(h.authenticator.reasons.isEmpty)
+  }
+
+  @Test("asked once: signing out and in again, or opening again, never brings the question back")
+  func lockOfferOnce() async {
+    let h = harness(profile: SampleData.startingProfile, upgraded: true)
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.answerLockOffer(enable: false)
+    await h.gate.apply(.signedOut)
+    await h.gate.apply(.signedIn(userId: Shell.userId, email: nil))
+    #expect(!h.gate.isOfferingLock)
+    #expect(h.gate.phase == .ready)
+  }
+
+  @Test("the person signed in when the update arrives keeps the lock on, is covered at once, and is not asked")
+  func existingPersonKeepsLock() async {
+    let h = harness(profile: SampleData.startingProfile)
+    #expect(h.appLock.isLocked, "covered from the first frame")
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.appLock.isEnabled)
+    #expect(h.appLock.isLocked)
+    #expect(!h.gate.isOfferingLock)
+    #expect(h.gate.phase == .ready)
+    #expect(h.preferences.value(PreferenceKeys.appLock(userId: Shell.userId)) == .earlierDefault)
+  }
+
+  @Test("no Face ID set up, or the demo: no question; setup and the tabs as before")
+  func noLockOffer() async {
+    for (profile, method) in [(Shell.profile(), DeviceOwnerMethod.passcode), (Shell.profile(isDemo: true), .faceID)] {
+      let h = harness(profile: profile, lockMethod: method, upgraded: true)
+      await h.gate.apply(await h.sessions.state)
+      #expect(!h.gate.isOfferingLock)
+      #expect(h.gate.phase == (profile.isDemo ? .ready : .onboarding))
+      #expect(!h.appLock.isEnabled)
+    }
   }
 
   @Test("signed out shows sign-in")

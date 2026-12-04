@@ -79,8 +79,11 @@ final class ShellContext {
   static func preview(api: MockNettAPI = .preview(), lockEnabled: Bool = false) -> ShellContext {
     let services = AppServices.preview(api: api)
     let preferences = Preferences.inMemory()
-    // The lock is on by default; previews store the choice so they show the screen, not the lock.
-    preferences.set(AppLockSettings(isEnabled: lockEnabled), for: PreferenceKeys.appLock)
+    // Previews open as the sample owner with a stored choice: the screen, not the lock or setup's
+    // lock question (unless `lockEnabled`).
+    preferences.set(AppLockMigration(unclaimed: nil), for: PreferenceKeys.appLockMigration)
+    preferences.set(SampleData.Ids.user, for: PreferenceKeys.appLockUser)
+    preferences.set(AppLockSettings(isEnabled: lockEnabled), for: PreferenceKeys.appLock(userId: SampleData.Ids.user))
     let noWidgets = WidgetSnapshotWriter(directory: nil, reload: {})
     let sessionGuard = SessionGuard(sessions: services.sessions, snapshots: noWidgets)
     let splash = SplashModel(reduceMotion: false)
@@ -107,7 +110,7 @@ final class ShellContext {
       signIn: SignInModel(service: services.signIn, mode: mode),
       passkeyOffer: PasskeyOfferModel(account: passkeys, preferences: preferences),
       capture: capture, preferences: preferences, signOut: signOut,
-      canMakePasskeys: { lock.method != .unavailable }, isLocked: { lock.isLocked })
+      canMakePasskeys: { lock.method != .unavailable }, isLocked: { lock.isLocked }, lock: lock)
     #if DEBUG
       let environment = PushEnvironment.development
     #else

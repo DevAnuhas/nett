@@ -533,13 +533,23 @@ receipt photo, import statement. **More** is a native `List` in web order: Impor
 Plan, Rules, Settings (SF Symbols), each pushing its screen. Accounts have no tab, as on the web:
 Home's account rows open Account detail, and Settings → Accounts adds and edits them. Onboarding
 (web `/onboarding`) runs after the first sign-in while the profile's onboarding is not dismissed.
+Before its steps, someone new to the lock on this iPhone is asked once, "Lock Nett with Face ID?"
+(owner, D2 refined, 4 Dec: `AppLockOfferScreen`, `AppGateModel.answerLockOffer`): Enable Face ID
+(Face ID is asked only then; on only after a success) or Not now; anything else leaves it off and
+setup carries on. With the steps already done it shows alone, then the tabs. Not in the demo, and
+not on an iPhone without Face ID, Touch ID or Optic ID set up.
 Deep links: `nett://open/questions?q=<id>`, `nett://open/timeline?t=<id>`, `nett://open/cash-count`,
 `nett://open/import/<id>`, `nett://open/setup/text-capture`. Home Screen quick actions (owner, B2):
 **Add a spend** (`AppRoute.addSpend`: the Add sheet opened on the Spend form; no URL opens it) and
 **Count cash**, typed `<bundle id>.add-spend` / `.count-cash` in `Nett-Info.plist`, received by
 `QuickActionSceneDelegate` (cold and warm launch) and gated like deep links (`LinkGate`: kept while
 signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (page colour,
-`LaunchMark`), then the in-app splash (`SplashModel`), then the lock.
+`LaunchMark`), then the in-app splash (`SplashModel`), then the lock. The lock (`AppLockModel`) is
+per person: off for someone new (D2 refined), each person's choice kept under their id. At launch it
+covers as the person Nett last opened for chose, and asks only once the gate has said who is signed
+in (`userDidChange`). The first launch of this build keeps the earlier one-choice-per-iPhone lock
+(on by default, nothing stored) for its owner, written as their choice (`AppLockMigration`): an
+update never unlocks anyone.
 
 ### 10.2 Screens
 

@@ -25,6 +25,9 @@ public final class AppGateModel {
   public private(set) var profile: ProfileView?
   public private(set) var profileError: String?
   public private(set) var onboarding: OnboardingModel?
+  /// Setup opens on "Lock Nett with Face ID?" (owner, 4 Dec 2026): someone new to the lock on this
+  /// iPhone, asked once, before the setup steps (or alone when there are none left).
+  public private(set) var isOfferingLock = false
   public private(set) var isSigningOut = false
   /// Said on the sign-in screen after a sign-out the server did not fully hear.
   public private(set) var signOutNotice: String?
@@ -40,6 +43,8 @@ public final class AppGateModel {
   private let signOutSequence: SignOutSequence
   private let canMakePasskeys: @MainActor () -> Bool
   private let isLocked: @MainActor () -> Bool
+  /// The app lock: told who is signed in, and asked whether setup offers it.
+  private let lock: AppLockModel
   private var deviceTask: Task<Void, Never>?
   private var deviceSetupUser: String?
   private var passkeyOfferPending = false
@@ -47,13 +52,15 @@ public final class AppGateModel {
   private var keptSignInLink: URL?
 
   /// `fetchProfile` is `api.me()` and `updateProfile` `api.updateMe` in the app (closures, so tests
-  /// can serve any profile); `isLocked` is the app lock's state.
+  /// can serve any profile); `isLocked` is the app lock's state, `lock` the lock itself (who is
+  /// signed in, setup's offer).
   public init(
     sessions: SessionManager, fetchProfile: @escaping @Sendable () async throws -> ProfileView,
     updateProfile: @escaping @Sendable (ProfilePatch) async throws -> ProfileView,
     signIn: SignInModel, passkeyOffer: PasskeyOfferModel,
     capture: TextCaptureSetup, preferences: Preferences, signOut: SignOutSequence,
-    canMakePasskeys: @escaping @MainActor () -> Bool, isLocked: @escaping @MainActor () -> Bool
+    canMakePasskeys: @escaping @MainActor () -> Bool, isLocked: @escaping @MainActor () -> Bool,
+    lock: AppLockModel
   ) {
     self.sessions = sessions
     self.fetchProfile = fetchProfile
@@ -65,6 +72,7 @@ public final class AppGateModel {
     signOutSequence = signOut
     self.canMakePasskeys = canMakePasskeys
     self.isLocked = isLocked
+    self.lock = lock
   }
 
   public var isDemo: Bool { profile?.isDemo ?? false }
@@ -80,11 +88,13 @@ public final class AppGateModel {
   public func apply(_ state: AuthState) async {
     switch state {
     case .signedOut:
+      lock.userDidChange(to: nil, restored: phase == .starting)
       userId = nil
       email = nil
       profile = nil
       profileError = nil
       onboarding = nil
+      isOfferingLock = false
       passkeyOfferPending = false
       deviceSetupUser = nil
       passkeyOffer.hide()
@@ -95,9 +105,12 @@ public final class AppGateModel {
       email = address
       // A refresh or a second sign-in as the same person changes nothing on screen.
       if id == userId, phase == .loading || phase == .onboarding || phase == .ready { return }
+      // Before anything of theirs shows: their lock (locked if Nett opened with them and it is on).
+      lock.userDidChange(to: id, restored: phase == .starting)
       userId = id
       profile = nil
       onboarding = nil
+      isOfferingLock = false
       signOutNotice = nil
       phase = .loading
       await loadProfile()
@@ -197,19 +210,39 @@ public final class AppGateModel {
       phase = .ready
       return
     }
+    isOfferingLock = lock.takeOffer(isDemo: profile.isDemo)
     if OnboardingModel.progress(for: profile, preferences: preferences).shouldOffer(isDemo: profile.isDemo) {
       onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
       phase = .onboarding
     } else {
       onboarding = nil
-      phase = .ready
+      phase = isOfferingLock ? .onboarding : .ready
     }
+  }
+
+  /// "Enable Face ID" (`enable`) or "Not now" on setup's lock question. Face ID is asked only after
+  /// Enable; whatever it comes to, the lock is on only after a success, and setup moves on: to its
+  /// steps, or to the tabs when none are left. Returns what Face ID came to (nil for Not now).
+  @discardableResult
+  public func answerLockOffer(enable: Bool) async -> DeviceOwnerOutcome? {
+    guard phase == .onboarding, isOfferingLock, let id = userId else { return nil }
+    var outcome: DeviceOwnerOutcome?
+    if enable {
+      outcome = await lock.acceptOffer()
+    } else {
+      lock.declineOffer()
+    }
+    guard userId == id, phase == .onboarding else { return outcome }  // signed out meanwhile
+    isOfferingLock = false
+    if onboarding == nil { phase = .ready }
+    return outcome
   }
 
   /// Setup was finished or left for later.
   public func leaveOnboarding() {
     guard phase == .onboarding else { return }
     onboarding = nil
+    isOfferingLock = false
     phase = .ready
   }
 
