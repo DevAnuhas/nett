@@ -90,8 +90,11 @@ public final class TimelineModel {
     didSet { if searchText != oldValue { scheduleSearch() } }
   }
 
+  /// Reloads on a change once loading has begun; before `load()` there is nothing to refresh, and
+  /// `load()` reads the filters as they are then. (`@Observable` runs this `didSet` for the
+  /// assignment in `init` too: a scope's filters must not start a read that races `load()`'s.)
   public var filters = Filters() {
-    didSet { if filters != oldValue { reloadNow() } }
+    didSet { if filters != oldValue, phase != .idle { reloadNow() } }
   }
 
   /// The search or filter reload in flight (tests await it).

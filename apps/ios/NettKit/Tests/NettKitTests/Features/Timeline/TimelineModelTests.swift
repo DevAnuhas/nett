@@ -349,6 +349,39 @@ struct TimelineModelTests {
     }
   }
 
+  @Test("opened for a place, nothing is read before load(), and load() reads the first page once")
+  func scopedReadsOnlyOnLoad() async throws {
+    let api = MockNettAPI()
+    let model = TimelineModel(
+      api: api, scope: TimelineScope(.account, id: SampleData.Ids.cash, name: "Cash"), now: { SampleData.now },
+      debounce: .zero, sleep: { _ in })
+    // Setting the scope's filters in init must not start a read of its own: one would race load()'s
+    // and, landing second, drop load()'s page as stale, so load() returned with no rows.
+    #expect(model.pendingReload == nil)
+    await model.load()
+    #expect(await api.calls.filter { $0 == "transactions" }.count == 1)
+    #expect(!rows(model).isEmpty)
+  }
+
+  @Test("a filter changed while the first page is loading reloads with it, and the first page is dropped")
+  func filterDuringFirstLoad() async throws {
+    let api = ScriptedAPI()
+    await api.holdNextTransactions()
+    let model = TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in })
+    let first = Task { await model.load() }
+    await api.held()
+    #expect(model.phase == .loading)
+    model.filters.state = .estimated
+    #expect(model.pendingReload != nil, "loading has begun: a change reloads")
+    await model.pendingReload?.value
+    await api.releaseHeld()
+    await first.value
+    let estimated = try await api.base.transactions(TransactionFilter(state: [.estimated], limit: TimelineModel.pageSize))
+    #expect(!estimated.items.isEmpty)
+    #expect(Set(rows(model).map(\.id)) == Set(estimated.items.map(\.id)))
+    #expect(model.phase == .loaded)
+  }
+
   @Test("clearing the chip shows every row again; other filters make their own chips")
   func clearChip() async throws {
     let api = MockNettAPI()
