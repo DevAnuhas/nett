@@ -55,10 +55,20 @@ struct NettPalette: Sendable {
     uiColor: UIColor(resource: .Palette.accent).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
   /// Money in ("+Rs 5,000.00") and done marks. Dark: system green; light #187A42 (`StatusRole`).
   let moneyIn = Color(uiColor: StatusRole.moneyIn.uiColor)
-  /// Attention: stale, held, over a cap, needs review. Dark: system orange; light #7A5600.
+  /// Attention: stale, held, over a cap, needs review, Home's "Over by". Dark: system orange; light
+  /// #7A5600.
   let warning = Color(uiColor: StatusRole.warning.uiColor)
-  /// Errors and "Over by". Dark: system red; light #C4221F.
+  /// Errors. Dark: system red; light #C4221F.
   let danger = Color(uiColor: StatusRole.danger.uiColor)
+
+  /// The colour of a status role NettKit names (e.g. `HeroText.overByRole`).
+  func status(_ role: StatusRole) -> Color {
+    switch role {
+    case .moneyIn: moneyIn
+    case .warning: warning
+    case .danger: danger
+    }
+  }
 
   /// Light (and unspecified): the live system colour. Dark: the owner's colour set.
   private static func role(dark: ColorResource, light: UIColor) -> Color {

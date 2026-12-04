@@ -72,6 +72,11 @@ struct HomeTextTests {
     #expect(HeroText.overBy(Today.lkr(-120_050)) == "Over by Rs 1,200.50 today")
   }
 
+  @Test("over today's share is amber (warning), not red (owner, 4 Dec 2026)")
+  func overByIsAmber() {
+    #expect(HeroText.overByRole == .warning)
+  }
+
   @Test("the figure needs a cycle or one known balance")
   func basis() {
     let noCycle = Today.safe(cycle: nil)

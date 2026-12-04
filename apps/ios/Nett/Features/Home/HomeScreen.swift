@@ -147,7 +147,7 @@ private struct HomeList: View {
               .speakingAmounts(of: HeroText.overBy(overBy))
               .font(.subheadline.weight(.medium))
               .monospacedDigit()
-              .foregroundStyle(Color.palette.danger)
+              .foregroundStyle(Color.palette.status(HeroText.overByRole))
           }
           HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(subline.facts)
