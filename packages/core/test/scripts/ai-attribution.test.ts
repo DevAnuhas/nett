@@ -385,22 +385,26 @@ describe('the PR hygiene workflow', () => {
     expect(workflow).toMatch(/^ {10}fetch-depth: 0$/mu);
   });
 
+  it('drops the checkout token before running code from the PR', async () => {
+    const workflow = await repoText(WORKFLOW);
+    expect(workflow).toMatch(/^ {10}persist-credentials: false$/mu);
+  });
+
   it('hands the title, body and commit range to the script through env only', async () => {
     const workflow = await repoText(WORKFLOW);
-    const lines = workflow.split('\n');
-    for (const [name, field] of [
-      ['PR_TITLE', 'title'],
-      ['PR_BODY', 'body'],
-      ['BASE_SHA', 'base.sha'],
-      ['HEAD_SHA', 'head.sha'],
-    ] as const) {
-      const uses = lines.filter((line) => line.includes(`github.event.pull_request.${field} }}`));
-      expect(uses).toHaveLength(1);
-      expect(uses[0]?.trim()).toBe(`${name}: \${{ github.event.pull_request.${field} }}`);
-    }
-    for (const run of lines.filter((line) => /^\s+(?:- )?run: /u.test(line))) {
-      expect(run).not.toMatch(/\$\{\{\s*github\.(?:event|head_ref)/u);
-    }
+    // Every expression in the file, so none can hide in a multi-line run: block.
+    const expressions = workflow
+      .split('\n')
+      .filter((line) => line.includes('${{'))
+      .map((line) => line.trim());
+    expect(expressions).toStrictEqual([
+      `group: pr-hygiene-\${{ github.event.pull_request.number }}`,
+      `runs-on: \${{ vars.CI_RUNNER || 'ubuntu-24.04' }}`,
+      `PR_TITLE: \${{ github.event.pull_request.title }}`,
+      `PR_BODY: \${{ github.event.pull_request.body }}`,
+      `BASE_SHA: \${{ github.event.pull_request.base.sha }}`,
+      `HEAD_SHA: \${{ github.event.pull_request.head.sha }}`,
+    ]);
     expect(workflow).toContain('run: bun scripts/ci/ai-attribution.ts');
   });
 

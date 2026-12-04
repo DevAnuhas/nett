@@ -5,7 +5,8 @@ name: PR hygiene
 # every commit in it: message, author and committer. Branch commits matter too, because a squash
 # merge copies their Co-authored-by trailers under the PR body.
 # Security: the title and body are text anyone opening a PR controls. They reach the script only
-# through env and are never interpolated into a run: line.
+# through env and are never interpolated into a run: line. The script comes from the PR and reads
+# local history only, so the checkout keeps no token for it to find.
 # Budget (docs/DECISIONS.md D-019): the job fails past 30 s. No dependencies are installed: the
 # check is plain TypeScript that bun runs as is. The full history is fetched without file contents
 # (blob:none), so `git log base..head` can read every PR commit.
@@ -31,6 +32,7 @@ jobs:
         with:
           filter: 'blob:none'
           fetch-depth: 0
+          persist-credentials: false
           sparse-checkout: scripts/ci
       - uses: oven-sh/setup-bun@v2
         with:
