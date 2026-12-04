@@ -9,6 +9,17 @@ struct PasskeyOfferSheet: View {
   @Environment(\.authorizationController) private var authorizationController
 
   var body: some View {
+    // Full height like every sheet (UI6): the offer reads from the top, and scrolls at the largest
+    // text sizes instead of being cut off.
+    ScrollView {
+      offer
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .presentationBackground(Color.palette.raised)
+    .sensoryFeedback(.success, trigger: model.phase) { _, new in new == .added }
+  }
+
+  private var offer: some View {
     VStack(alignment: .leading, spacing: 16) {
       Image(systemName: "person.badge.key.fill")
         .font(.largeTitle)
@@ -43,23 +54,20 @@ struct PasskeyOfferSheet: View {
     }
     .padding(24)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .presentationDetents([.medium])
-    .presentationBackground(Color.palette.raised)
-    .sensoryFeedback(.success, trigger: model.phase) { _, new in new == .added }
   }
 }
 
 #Preview("Offer") {
   let shell = ShellContext.preview()
-  Color.clear.sheet(isPresented: .constant(true)) { PasskeyOfferSheet(model: shell.gate.passkeyOffer) }
+  Color.clear.nettSheet(isPresented: .constant(true)) { PasskeyOfferSheet(model: shell.gate.passkeyOffer) }
 }
 #Preview("Offer, dark") {
   let shell = ShellContext.preview()
-  Color.clear.sheet(isPresented: .constant(true)) { PasskeyOfferSheet(model: shell.gate.passkeyOffer) }
+  Color.clear.nettSheet(isPresented: .constant(true)) { PasskeyOfferSheet(model: shell.gate.passkeyOffer) }
     .preferredColorScheme(.dark)
 }
 #Preview("Offer, large text") {
   let shell = ShellContext.preview()
-  Color.clear.sheet(isPresented: .constant(true)) { PasskeyOfferSheet(model: shell.gate.passkeyOffer) }
+  Color.clear.nettSheet(isPresented: .constant(true)) { PasskeyOfferSheet(model: shell.gate.passkeyOffer) }
     .dynamicTypeSize(.accessibility3)
 }

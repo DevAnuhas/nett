@@ -1,15 +1,20 @@
 import Foundation
 import Observation
 
-/// The sign-in screen (docs/ios/ARCHITECTURE.md §3, §10.2): a passkey, or an email link. The
-/// wording is the web's (apps/web/src/lib/auth/sign-in-mode.ts, AuthError) where the web says it.
-/// Owned by the shell, not the screen: a link that comes back is handled whatever is on screen.
+/// The sign-in screen (docs/ios/ARCHITECTURE.md §3, §10.2): an email sign-in link (the one
+/// prominent action), a passkey after "or", and on "Check your email" the 6-digit code as the
+/// secondary path. There is no mode: the same screen is right before the Resend cutover (the email
+/// has only a link) and after it (the branded email adds the code), with no rebuild. The wording
+/// is the web's (apps/web/src/lib/auth/sign-in-mode.ts, messages.ts, components/auth/code-step.tsx)
+/// where the web says it. Owned by the shell, not the screen: a link that comes back is handled
+/// whatever is on screen.
 @MainActor
 @Observable
 public final class SignInModel {
   public enum Stage: Equatable, Sendable {
     case enterEmail
-    /// The link went to this address.
+    /// "Check your email": the email went to this address. Its link signs in; so does its 6-digit
+    /// code, typed here, when the email shows one.
     case sent(email: String)
   }
 
@@ -20,34 +25,55 @@ public final class SignInModel {
     case hourly
   }
 
-  /// GoTrue's per-address wait between two links.
+  /// GoTrue's per-address wait between two emails.
   public static let resendSeconds = 60
-  /// A link works for 15 minutes (the web's CODE_LIFETIME_SECONDS).
-  public static let linkMinutes = 15
+  /// A link or code works for 15 minutes (the web's CODE_LIFETIME_SECONDS).
+  public static let linkMinutes = Int(EmailCode.lifetime / 60)
 
   public var email = ""
+  /// The code field. Only its digits are kept, at most six: "123 456", "123-456" and a pasted
+  /// "Your code: 123456" all read "123456".
+  public var code: String {
+    get { codeDigits }
+    set { codeDigits = EmailCode.normalized(newValue) }
+  }
   public private(set) var stage: Stage = .enterEmail
   public private(set) var isSending = false
+  public private(set) var isVerifying = false
   public private(set) var isPasskeyPending = false
   /// An email link is being exchanged for a session.
   public private(set) var isCompletingLink = false
-  /// A refusal in words (field-level on the email step, under Resend on the sent step).
+  /// A refusal in words (field-level on the email step, under "Send the link again" after a send).
   public private(set) var message: String?
+  /// A refused code or a failed check, under the code field.
+  public private(set) var codeMessage: String?
   public private(set) var passkeyError: String?
-  /// A link that came back and did not work (expired, used, another iPhone).
+  /// A link that came back and did not work (expired, used, another iPhone, another email's link,
+  /// a link asked for on the web).
   public private(set) var linkError: String?
-  /// Bumped after every successful email-link sign-in (the shell offers a passkey once).
+  /// Bumped after every successful email sign-in, by link or code.
   public private(set) var emailSignIns = 0
+  /// Bumped after every email that went out from here (the success haptic), not when "Check your
+  /// email" comes back after a relaunch.
+  public private(set) var emailsSent = 0
+  /// Called after every successful email sign-in (the gate offers a passkey once).
+  @ObservationIgnored public var onEmailSignIn: (@MainActor () -> Void)?
   private(set) var limit: Limit?
   private(set) var resendAvailableAt: Date?
+  /// When the email on "Check your email" was sent, to word a refused code.
+  private(set) var sentAt: Date?
+  private(set) var verifyLimitUntil: Date?
+  private var codeDigits = ""
+  /// The code last checked, so the field submits a complete code once (an edited one again).
+  private var lastSubmittedCode: String?
+  /// This launch already looked for an email sent before Nett was closed.
+  private var lookedForSentEmail = false
 
   private let service: SignInService
-  private let mode: EmailLinkMode
   private let now: @Sendable () -> Date
 
-  public init(service: SignInService, mode: EmailLinkMode, now: @escaping @Sendable () -> Date = { Date() }) {
+  public init(service: SignInService, now: @escaping @Sendable () -> Date = { Date() }) {
     self.service = service
-    self.mode = mode
     self.now = now
   }
 
@@ -56,38 +82,69 @@ public final class SignInModel {
   public static let title = "Sign in"
   public static let purpose = "Your bank SMS and statements, reconciled to the cent."
   public static let passkeyHint = "Works once you have added a passkey after signing in."
+  public static let sentTitle = "Check your email"
+  /// What to do with the link, true before and after the cutover: today it opens in Safari first,
+  /// which hands it to Nett; the branded email's link opens Nett directly.
+  public static let sentBody =
+    "Open the sign-in link from Nett on this iPhone within \(linkMinutes) minutes; it works once. If Safari opens first, tap Open when it asks to open Nett."
+  public static let openMailLabel = "Open Mail"
+  /// The code path's lead line on "Check your email" (proposed, for the owner).
+  public static let codeHint = "Or type the 6-digit code if your email shows one"
+  public static let codeFieldLabel = "Code"
+  public static let codePlaceholder = "6-digit code"
+  public static let differentEmailLabel = "Use a different email"
+
+  public static func sentTo(_ address: String) -> String { "Link sent to \(address)" }
+
   public var sendLabel: String { isSending ? "Sending your link" : "Email me a sign-in link" }
   public var passkeyLabel: String { isPasskeyPending ? "Waiting for your passkey" : "Sign in with a passkey" }
+  public var verifyLabel: String { isVerifying ? "Signing you in" : "Sign in" }
 
-  public static let sentTitle = "Check your email"
+  /// The code's "Sign in" shows once the field holds six digits (or a check is under way): until
+  /// then the code path is the hint and the field, and the link stays the way in.
+  public var showsVerifyButton: Bool { EmailCode.isComplete(code) || isVerifying }
 
-  /// What to do with the link, in the mode this build uses (§3.2).
-  public var sentBody: String {
-    switch mode {
-    case .pkce:
-      "Open the sign-in link from Nett on this iPhone within \(Self.linkMinutes) minutes; it works once. It opens in Safari first: tap Open when Safari asks to open Nett."
-    case .tokenHash:
-      "Open the sign-in link from Nett on this iPhone within \(Self.linkMinutes) minutes; it works once and opens Nett."
-    }
-  }
-
-  // MARK: Email link
+  // MARK: The email
 
   /// "Email me a sign-in link".
-  public func sendLink() async {
+  public func sendEmail() async {
     await send(to: email)
   }
 
-  /// "Send the link again", once the wait is over.
+  /// "Send the link again", once the wait is over. The new email brings a new link (and a new code
+  /// once codes are sent); the code typed so far is cleared.
   public func resend() async {
     guard case .sent(let address) = stage, secondsUntilResend(at: now()) == 0 else { return }
     await send(to: address)
+  }
+
+  /// "Check your email" again after a relaunch: when this iPhone sent a sign-in email in the last
+  /// 15 minutes and Nett was closed meanwhile (the person went to Mail), the step comes back for
+  /// that address, so the email's code can still be typed and the resend countdown goes on from
+  /// the send. Nothing is sent. Once per launch, and never over an address being typed, a send,
+  /// or a link being finished.
+  public func resumeSentEmail() async {
+    guard !lookedForSentEmail else { return }
+    lookedForSentEmail = true
+    guard stage == .enterEmail, email.isEmpty else { return }
+    let signIns = emailSignIns
+    guard let sent = await service.sentEmail() else { return }
+    guard stage == .enterEmail, email.isEmpty, !isSending, !isCompletingLink, emailSignIns == signIns else {
+      return
+    }
+    email = sent.email
+    sentAt = sent.sentAt
+    resendAvailableAt = sent.sentAt.addingTimeInterval(TimeInterval(Self.resendSeconds))
+    clearCode()
+    stage = .sent(email: sent.email)
   }
 
   /// Back to the email field, keeping what was typed.
   public func useDifferentEmail() {
     stage = .enterEmail
     message = nil
+    sentAt = nil
+    clearCode()
   }
 
   private func send(to address: String) async {
@@ -97,13 +154,24 @@ public final class SignInModel {
     message = nil
     linkError = nil
     do {
-      let request = try await service.sendEmailLink(to: address)
-      stage = .sent(email: request.email)
+      let request = try await service.sendEmail(to: address)
+      let at = now()
       limit = nil
-      resendAvailableAt = now().addingTimeInterval(TimeInterval(Self.resendSeconds))
+      resendAvailableAt = at.addingTimeInterval(TimeInterval(Self.resendSeconds))
+      sentAt = at
+      clearCode()
+      stage = .sent(email: request.email)
+      emailsSent += 1
     } catch {
       refused(error)
     }
+  }
+
+  private func clearCode() {
+    code = ""
+    codeMessage = nil
+    verifyLimitUntil = nil
+    lastSubmittedCode = nil
   }
 
   private func refused(_ error: AuthError) {
@@ -123,10 +191,10 @@ public final class SignInModel {
     }
   }
 
-  /// Seconds before another link may be asked for (0 = now).
+  /// Seconds before another email may be asked for (0 = now).
   public func secondsUntilResend(at date: Date) -> Int {
     guard let resendAvailableAt else { return 0 }
-    return max(0, Int(resendAvailableAt.timeIntervalSince(date).rounded(.up)))
+    return Self.seconds(until: resendAvailableAt, from: date)
   }
 
   /// "Send the link again" / "Send again in 42 s".
@@ -136,19 +204,75 @@ public final class SignInModel {
     return seconds == 0 ? "Send the link again" : "Send again in \(seconds) s"
   }
 
-  /// The timed refusal, counted down at `date` (nil when there is none).
+  /// The timed refusal of a send, counted down at `date` (nil when there is none): the D-046
+  /// wording, which matters while production sends only a few sign-in emails an hour.
   public func limitNotice(at date: Date) -> String? {
     switch limit {
     case nil: nil
     case .hourly: AuthError.hourlyEmailLimit.message
-    case .resend(let until):
-      AuthError.resendWaitMessage(seconds: max(0, Int(until.timeIntervalSince(date).rounded(.up))))
-    case .requests(let until):
-      AuthError.tooManyRequestsMessage(seconds: max(0, Int(until.timeIntervalSince(date).rounded(.up))))
+    case .resend(let until): AuthError.resendWaitMessage(seconds: Self.seconds(until: until, from: date))
+    case .requests(let until): AuthError.tooManyRequestsMessage(seconds: Self.seconds(until: until, from: date))
     }
   }
 
-  /// True when `url` is a sign-in link of this build (the configured callback and confirm URLs).
+  private static func seconds(until: Date, from date: Date) -> Int {
+    max(0, Int(until.timeIntervalSince(date).rounded(.up)))
+  }
+
+  // MARK: The code (secondary, on "Check your email")
+
+  /// True when "Sign in" can check the code now: six digits, nothing in flight, no tries limit.
+  public func canVerify(at date: Date) -> Bool {
+    guard case .sent = stage, !isVerifying, EmailCode.isComplete(code) else { return false }
+    return verifyLimitUntil.map { date >= $0 } ?? true
+  }
+
+  /// The field checks a complete code by itself, once per code (an edited code checks again).
+  public func submitIfComplete() async {
+    guard canVerify(at: now()), code != lastSubmittedCode else { return }
+    await verifyCode()
+  }
+
+  /// "Sign in" under the code field.
+  public func verifyCode() async {
+    guard case .sent(let address) = stage, !isVerifying else { return }
+    guard EmailCode.isComplete(code) else {
+      codeMessage = AuthError.incompleteCode.message
+      return
+    }
+    guard canVerify(at: now()) else { return }
+    isVerifying = true
+    defer { isVerifying = false }
+    lastSubmittedCode = code
+    codeMessage = nil
+    linkError = nil
+    do {
+      try await service.verifyCode(code, email: address)
+      signedIn()
+    } catch {
+      codeRefused(error)
+    }
+  }
+
+  private func codeRefused(_ error: AuthError) {
+    switch error {
+    case .codeRejected:
+      codeMessage = AuthError.codeRejectedMessage(sentAt: sentAt, now: now())
+    case .tooManyRequests(let seconds):
+      verifyLimitUntil = now().addingTimeInterval(TimeInterval(seconds))
+    default:
+      codeMessage = error.message
+    }
+  }
+
+  /// "Too many tries. Try again in 9 seconds.", counted down at `date` (nil when there is none).
+  public func verifyLimitNotice(at date: Date) -> String? {
+    verifyLimitUntil.map { AuthError.codeTriesMessage(seconds: Self.seconds(until: $0, from: date)) }
+  }
+
+  // MARK: Links
+
+  /// True when `url` is a sign-in link (either shape, or one refused in words).
   public func isSignInLink(_ url: URL) -> Bool {
     service.isSignInLink(url)
   }
@@ -162,14 +286,21 @@ public final class SignInModel {
     do {
       if try await service.handle(url) {
         linkError = nil
-        emailSignIns += 1
-        stage = .enterEmail
-        limit = nil
+        signedIn()
       }
     } catch {
       linkError = error.message
     }
     return true
+  }
+
+  private func signedIn() {
+    emailSignIns += 1
+    stage = .enterEmail
+    limit = nil
+    sentAt = nil
+    clearCode()
+    onEmailSignIn?()
   }
 
   // MARK: Passkey
@@ -225,5 +356,7 @@ public final class SignInModel {
     linkError = nil
     limit = nil
     resendAvailableAt = nil
+    sentAt = nil
+    clearCode()
   }
 }

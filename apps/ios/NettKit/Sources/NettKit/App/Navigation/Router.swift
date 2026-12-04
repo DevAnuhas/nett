@@ -1,17 +1,18 @@
-import NettKit
+import Foundation
 import Observation
 import SwiftUI
 
 /// Every place the app can go (docs/ios/ARCHITECTURE.md §10.1). Screens navigate with
 /// `router.open(.transaction(id: …))`; the shell decides whether that is a tab switch, a push in the
 /// current tab, or a sheet. PINNED names: add cases, never rename them.
-enum AppRoute: Hashable, Sendable {
+public enum AppRoute: Hashable, Sendable {
   // Tabs
   case home
   case timeline
   case questions(focus: String?)
   case more
   // Sheets
+  /// The Add sheet: what the + beside the tab bar opens. A sheet, never a tab (owner, UI3).
   case add
   case transaction(id: String)
   case addAccount
@@ -19,7 +20,7 @@ enum AppRoute: Hashable, Sendable {
   case importFile
   /// Import statement from an account: the import sheet with that account chosen.
   case importFileFor(accountId: String)
-  /// A statement opened in nett from Files or Mail ("Open in nett"): the import sheet on that file.
+  /// A statement opened in Nett from Files or Mail ("Open in Nett"): the import sheet on that file.
   case importFileAt(URL)
   /// Add, straight on the Spend form (the Home Screen's "Add a spend"); Back shows the choices.
   case addSpend
@@ -45,9 +46,9 @@ enum AppRoute: Hashable, Sendable {
   case notifications
 
   /// How `open` treats the route.
-  enum Kind { case tab, sheet, push }
+  public enum Kind: Sendable { case tab, sheet, push }
 
-  var kind: Kind {
+  public var kind: Kind {
     switch self {
     case .home, .timeline, .questions, .more: .tab
     case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileFor, .importFileAt: .sheet
@@ -61,24 +62,54 @@ enum AppRoute: Hashable, Sendable {
 
 extension AppRoute: Identifiable {
   /// Sheets are presented with `.sheet(item:)`.
-  var id: Self { self }
+  public var id: Self { self }
 }
 
-/// Navigation state for the tab bar, each tab's stack and the presented sheet (shell builder).
+/// Navigation state for the tab bar, each tab's stack and the presented sheet (shell).
+///
+/// The tab bar has exactly four destinations (owner, UI3, 4 Dec 2026): Home · Timeline · Questions
+/// · More, in the web's order (`apps/web/src/lib/nav.ts`, `TAB_START` + `TAB_END`, then More). Add
+/// is not one of them: the + beside the bar is a button that opens the Add sheet (`open(.add)`), so
+/// it can never be the selected tab and closing the sheet leaves the tab that was showing.
 @MainActor
 @Observable
-final class Router {
-  enum Tab: Hashable, CaseIterable { case home, timeline, add, questions, more }
+public final class Router {
+  /// The tab bar's destinations, in order. There is no Add tab (`open(.add)` is a sheet).
+  public enum Tab: Hashable, CaseIterable, Sendable {
+    case home, timeline, questions, more
 
-  var tab: Tab = .home
-  var paths: [Tab: [AppRoute]] = [:]
-  var sheet: AppRoute?
+    /// The tab's name, shown under its icon and spoken by VoiceOver (the web's labels).
+    public var title: String {
+      switch self {
+      case .home: "Home"
+      case .timeline: "Timeline"
+      case .questions: "Questions"
+      case .more: "More"
+      }
+    }
+
+    /// The tab's SF Symbol.
+    public var systemImage: String {
+      switch self {
+      case .home: "house"
+      case .timeline: "list.bullet.rectangle"
+      case .questions: "questionmark.bubble"
+      case .more: "ellipsis.circle"
+      }
+    }
+  }
+
+  public var tab: Tab = .home
+  public var paths: [Tab: [AppRoute]] = [:]
+  public var sheet: AppRoute?
   /// The question Questions should open on (`.questions(focus:)`, a notification, a deep link).
-  var questionsFocus: String?
+  public var questionsFocus: String?
 
-  /// Opens a route: a tab switch, a sheet, or a push onto the current tab's stack (Add is a sheet,
-  /// never a page: the previous tab stays selected).
-  func open(_ route: AppRoute) {
+  public init() {}
+
+  /// Opens a route: a tab switch, a sheet, or a push onto the current tab's stack. A sheet (Add
+  /// among them) never changes the selected tab.
+  public func open(_ route: AppRoute) {
     switch route.kind {
     case .tab:
       if case .questions(let focus) = route { questionsFocus = focus }
@@ -86,17 +117,18 @@ final class Router {
     case .sheet:
       sheet = route
     case .push:
-      let current = tab == .add ? Tab.home : tab
-      paths[current, default: []].append(route)
+      paths[tab, default: []].append(route)
     }
   }
 
-  /// A tab chosen in the tab bar. Add presents the Add sheet and leaves the selection where it
-  /// was; choosing the tab already shown goes back to its root.
-  func select(_ chosen: Tab) {
-    if chosen == .add {
-      open(.add)
-    } else if chosen == tab {
+  /// The + beside the tab bar: the Add sheet over the tab that is showing.
+  public func showAdd() {
+    open(.add)
+  }
+
+  /// A tab chosen in the tab bar. Choosing the tab already shown goes back to its root.
+  public func select(_ chosen: Tab) {
+    if chosen == tab {
       paths[chosen] = []
     } else {
       // Leaving Questions forgets the question it was opened on.
@@ -106,14 +138,14 @@ final class Router {
   }
 
   /// The stack of one tab, for `NavigationStack(path:)`.
-  func path(for tab: Tab) -> Binding<[AppRoute]> {
+  public func path(for tab: Tab) -> Binding<[AppRoute]> {
     Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
   }
 
   /// A deep link, a notification or a widget: the place, from a clean start. (Not an `open`
   /// overload: `DeepLink` and `AppRoute` share case names, and `router.open(.questions(…))` must
   /// stay unambiguous for every screen.)
-  func follow(_ link: DeepLink) {
+  public func follow(_ link: DeepLink) {
     sheet = nil
     switch link {
     case .home:
@@ -136,7 +168,7 @@ final class Router {
   }
 
   /// Sign-out: nothing of the last person's navigation survives.
-  func reset() {
+  public func reset() {
     tab = .home
     paths = [:]
     sheet = nil

@@ -110,6 +110,7 @@ extension View {
         ProgressView()
       } else {
         Button("Revoke", role: .destructive, action: action)
+          .actionTone(.destructive)
           .buttonStyle(.bordered)
           .frame(minHeight: 44)
       }

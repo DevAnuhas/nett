@@ -69,7 +69,6 @@ struct SomethingElseSheet: View {
       .task { await loadLists() }
       .onChange(of: tab) { query = "" }
     }
-    .presentationDetents([.medium, .large])
   }
 
   // MARK: Places
@@ -164,6 +163,7 @@ struct SomethingElseSheet: View {
       } label: {
         Text("Void it").frame(maxWidth: .infinity)
       }
+      .actionTone(.destructive)
       .disabled(voidReason == nil)
     }
   }

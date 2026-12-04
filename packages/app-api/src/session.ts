@@ -10,7 +10,7 @@
  * database cannot answer, the result is unknown: the handler answers 503 with Retry-After, never a
  * 401, so an outage never signs the app out (as a key-set outage, D-059).
  */
-import type { Actor, Sql } from '@nett/server/db.ts';
+import type { Sql } from '@nett/server/db.ts';
 import { sessionIsActive } from '@nett/server/system.ts';
 
 export type SessionLiveness =
@@ -30,31 +30,25 @@ export type SessionLiveness =
 export const SESSION_CHECK_TIMEOUT_MS = 8000;
 
 /**
- * `isActive` asks the database about one session id (`sessionIsActive` in production).
- *
- * COUPLING (review-29 L2): the session id is `actor.id`, which `actorFromClaims` (auth.ts) sets to
- * the token's `session_id` claim. If `actor.id` is ever repointed (say, to something else for the
- * audit log), every iPhone token gets 401 and everyone is signed out. Two guards fail first:
- * auth.test.ts ("accepts a signed-in user session and builds the app actor") pins `id` to
- * `session_id`, and every live-session test in test/db/session.test.ts expects 200. A dedicated
- * `sessionId` field from `authenticateApp` is the cleaner shape; it waits for H1, which owns
- * auth.ts until it merges.
+ * `sessionId` is `authenticateApp`'s own field (the token's `session_id`, through signInClaims), not
+ * the audit actor's id, so the audit log can change without touching who is signed in (review-29
+ * L2). `isActive` asks the database about it (`sessionIsActive` in production).
  */
 export async function sessionLiveness(
-  actor: Readonly<Actor>,
+  sessionId: string | undefined,
   isActive: (sessionId: string) => Promise<boolean>,
 ): Promise<SessionLiveness> {
-  if (actor.id === undefined || actor.id === '') return { kind: 'signed-out' };
+  if (sessionId === undefined || sessionId === '') return { kind: 'signed-out' };
   try {
-    return (await isActive(actor.id)) ? { kind: 'active' } : { kind: 'signed-out' };
+    return (await isActive(sessionId)) ? { kind: 'active' } : { kind: 'signed-out' };
   } catch (error) {
     return { kind: 'unknown', cause: error };
   }
 }
 
 /** The session check the handler runs: `sessionLiveness` asking the database, within the deadline. */
-export async function checkSession(sql: Sql, actor: Readonly<Actor>): Promise<SessionLiveness> {
-  return sessionLiveness(actor, async (id) =>
+export async function checkSession(sql: Sql, sessionId: string | undefined): Promise<SessionLiveness> {
+  return sessionLiveness(sessionId, async (id) =>
     sessionIsActive(sql, id, { signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) }),
   );
 }

@@ -22,7 +22,7 @@ public struct PasskeyAccount: Sendable {
   public static func offline(sessions: SessionManager) -> PasskeyAccount {
     PasskeyAccount(
       client: GoTrueClient(
-        config: GoTrueConfig(supabaseURL: NettConfig.preview.supabaseURL, publishableKey: "preview"),
+        config: NettConfig.preview.goTrue(publishableKey: "preview"),
         transport: RecordingTransport(handler: { _ in .failure(.offline) })),
       sessions: sessions)
   }

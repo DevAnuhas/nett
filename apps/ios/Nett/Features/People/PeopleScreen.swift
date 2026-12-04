@@ -77,7 +77,7 @@ private struct PeopleList: View {
         Button("Add person", systemImage: "person.badge.plus") { adding = true }
       }
     }
-    .sheet(isPresented: $adding) {
+    .nettSheet(isPresented: $adding) {
       AddPersonSheet { (input: CreateAccountInput) async throws(APIError) -> AccountSummary in
         try await model.add(input)
       }
@@ -170,7 +170,6 @@ private struct AddPersonSheet: View {
       .placesErrorAlert($error)
       .sensoryFeedback(.success, trigger: added)
     }
-    .presentationDetents([.medium, .large])
   }
 
   private func submit() async {

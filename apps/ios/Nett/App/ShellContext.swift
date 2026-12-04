@@ -70,7 +70,7 @@ final class ShellContext {
       pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: snapshots)
     return assemble(
       services: services, preferences: preferences, passkeys: passkeys, lock: lock, signOut: signOut,
-      permissions: SystemPushPermissions(), sessionGuard: sessionGuard, mode: config.emailLinkMode,
+      permissions: SystemPushPermissions(), sessionGuard: sessionGuard,
       deviceName: DeviceModelName.current, splash: SplashModel(reduceMotion: UIAccessibility.isReduceMotionEnabled))
   }
 
@@ -79,8 +79,11 @@ final class ShellContext {
   static func preview(api: MockNettAPI = .preview(), lockEnabled: Bool = false) -> ShellContext {
     let services = AppServices.preview(api: api)
     let preferences = Preferences.inMemory()
-    // The lock is on by default; previews store the choice so they show the screen, not the lock.
-    preferences.set(AppLockSettings(isEnabled: lockEnabled), for: PreferenceKeys.appLock)
+    // Previews open as the sample owner with a stored choice: the screen, not the lock or setup's
+    // lock question (unless `lockEnabled`).
+    preferences.set(AppLockMigration(unclaimed: nil), for: PreferenceKeys.appLockMigration)
+    preferences.set(SampleData.Ids.user, for: PreferenceKeys.appLockUser)
+    preferences.set(AppLockSettings(isEnabled: lockEnabled), for: PreferenceKeys.appLock(userId: SampleData.Ids.user))
     let noWidgets = WidgetSnapshotWriter(directory: nil, reload: {})
     let sessionGuard = SessionGuard(sessions: services.sessions, snapshots: noWidgets)
     let splash = SplashModel(reduceMotion: false)
@@ -91,23 +94,23 @@ final class ShellContext {
       signOut: SignOutSequence(
         api: api, sessions: services.sessions, deviceStore: services.deviceStore,
         pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: noWidgets),
-      permissions: PreviewPermissions(), sessionGuard: sessionGuard, mode: .pkce, deviceName: "iPhone 14 Pro",
+      permissions: PreviewPermissions(), sessionGuard: sessionGuard, deviceName: "iPhone 14 Pro",
       splash: splash)
   }
 
   private static func assemble(
     services: AppServices, preferences: Preferences, passkeys: PasskeyAccount, lock: AppLockModel,
     signOut: SignOutSequence, permissions: any PushPermissionProviding, sessionGuard: SessionGuard,
-    mode: EmailLinkMode, deviceName: String, splash: SplashModel
+    deviceName: String, splash: SplashModel
   ) -> ShellContext {
     let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
     let api = services.api
     let gate = AppGateModel(
       sessions: services.sessions, fetchProfile: { try await api.me() }, updateProfile: { try await api.updateMe($0) },
-      signIn: SignInModel(service: services.signIn, mode: mode),
+      signIn: SignInModel(service: services.signIn),
       passkeyOffer: PasskeyOfferModel(account: passkeys, preferences: preferences),
       capture: capture, preferences: preferences, signOut: signOut,
-      canMakePasskeys: { lock.method != .unavailable }, isLocked: { lock.isLocked })
+      canMakePasskeys: { lock.method != .unavailable }, isLocked: { lock.isLocked }, lock: lock)
     #if DEBUG
       let environment = PushEnvironment.development
     #else

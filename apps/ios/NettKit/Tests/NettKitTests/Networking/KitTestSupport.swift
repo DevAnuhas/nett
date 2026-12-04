@@ -95,17 +95,22 @@ enum GoTrueSamples {
 
   static func session(
     access: String = "access-1", refresh: String = "refresh-1", expiresIn: Int = 3600,
-    expiresAt: Int? = nil, email: String? = "person@example.com"
+    expiresAt: Int? = nil, email: String? = "person@example.com", user: String = userId
   ) -> String {
     let emailJSON = email.map { "\"\($0)\"" } ?? "null"
     let at = expiresAt.map { "\"expires_at\": \($0)," } ?? ""
     return """
       { "access_token": "\(access)", "token_type": "bearer", "expires_in": \(expiresIn), \(at)
         "refresh_token": "\(refresh)",
-        "user": { "id": "\(userId)", "aud": "authenticated", "email": \(emailJSON) } }
+        "user": { "id": "\(user)", "aud": "authenticated", "email": \(emailJSON) } }
       """
   }
 }
 
+/// The sign-in link as `Config/Identity.xcconfig` ships it (both hosts through the move).
+let testSignInLink = SignInLink(
+  hosts: ["nettledger.com", "nett-ledger.vercel.app"], path: "/auth/confirm", type: .email, via: "app")!
+
 let testConfig = GoTrueConfig(
-  supabaseURL: URL(string: "https://project.supabase.test")!, publishableKey: "sb_publishable_test")
+  supabaseURL: URL(string: "https://project.supabase.test")!, publishableKey: "sb_publishable_test",
+  signInLink: testSignInLink, passkeyRelyingParties: ["nettledger.com", "nett-ledger.vercel.app"])

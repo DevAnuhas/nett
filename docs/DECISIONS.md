@@ -789,6 +789,7 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 - **Fail closed, never destructively,** as the web's `sessionCheck`:
   - A token naming no session, a session id that isn't a UUID, or a session that has ended is **401 `unauthorized`** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`). The app refreshes, the refresh fails for an ended session, and the app signs out.
   - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059).
+- **The session id is its own field** (review-29 L2, follow-up after D-111). `authenticateApp` returns `sessionId` next to the actor (`appSignIn`, from `signInClaims`), and the liveness check reads only that. The audit actor's `id` still carries the same session id, but nothing reads the session from it, so changing the audit log can never sign everyone out.
 - **Not done:** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned).
 
 ## D-100 No ComBank ePassbook link: statement import stays the authoritative path
@@ -846,6 +847,88 @@ The owner's rule (4 Dec): the web and the iPhone app have the same settings and 
 **Proposed, for the owner** (no precedent in either app): the toast "Passkey renamed"; "Cap saved" after a cap's Undo; the This payday sheet titles as questions ("Move Rs 50,000.00 to Sampath savings?"); a cap's Undo replacing, not joining, its confirmation.
 
 **Cost.** Plan reads Safe to spend once more per load, after the page's other reads (shared with Home's per-request cache). The e2e journeys J21 to J25 are written but not run here (no full local stack on this machine at the time); they run at the release gate.
+
+## D-111 A web session is a person's own sign-in, never an OAuth client's token
+
+**Pre-existing and live (high).** Found by independent review-27 of account deletion on 4 Dec 2026, and fixed on its own branch.
+
+**The hole.** The web's session check (`getClaims`, then `nett.session_is_active`) took any token signed with the project's keys whose session row was live. Supabase Auth's OAuth 2.1 server (D-015) signs an MCP client's access token with those same keys, issuer, `aud` and `role`, and backs it with a live `auth.sessions` row.
+
+So a connected agent app, even one granted only `read`, could put its access token in the `sb-…-auth-token` cookie and act as the person on the web. It could run every Server Action, including:
+
+- granting itself `read_write` (`recordGrantAction`, the consent page's action);
+- minting a personal access token;
+- Delete account, once that ships.
+
+MCP and the app API already refused these tokens; only the web didn't.
+
+**Confirmed with a real token**, on the local stack (GoTrue v2.199.0, OAuth server on). A synthetic user and a dynamically registered public client went through the authorization code flow with PKCE, and both were deleted afterwards. Compared with the same user's password sign-in:
+
+- **Only three claims differ:** `client_id` (the client's id), `scope` (`openid email`), and `amr[0].method` (`oauth_provider/authorization_code` instead of `password`).
+- **Everything else is the same:** key id, `alg`, `iss`, `aud`, `role` and `is_anonymous: false`.
+- **Its session is a real, live row:** its own `auth.sessions` row, with `oauth_client_id` and `scopes` set, and `nett.session_is_active` says true.
+- **`getClaims` accepts it** through the cookie.
+- **The `id_token` is accepted too.** The same token response's `id_token` is signed with the project key and `getClaims` accepts it. Its `aud` is the client, it carries `client_id`, and it has no `role` and no `session_id`.
+
+**How Auth itself treats these tokens:**
+
+- The normal refresh (`/token?grant_type=refresh_token`, the proxy's) refuses an OAuth refresh token: `400 invalid_client`. A client's session therefore never yields a token without `client_id`.
+- `/oauth/token` refreshes keep `client_id`.
+- `/logout` and Auth's own consent endpoints (`/oauth/authorizations/…`) refuse a client's token (`403 no_authorization`), but `/user` answers for it. So Nett's own consent action, `recordGrantAction`, was the open door for a client to raise its own scope.
+- **A client can't turn its token into a sign-in.** Nett uses Auth's own passkeys. If a client's token could set a password or register a passkey, the client would get an ordinary sign-in that no claims check could tell apart. Auth refuses a client's token with `403 no_authorization` on:
+  - `PUT /user` (password, email, metadata);
+  - passkey registration;
+  - `/factors`;
+  - identity linking;
+  - `/reauthenticate`;
+  - `/logout`.
+
+  The person's own token may start a passkey registration (independent review-31, GoTrue v2.199.0). **This fix depends on those refusals**, and hosted Auth upgrades on Supabase's schedule, not ours. The probe script below asserts each one.
+
+**The fix: one claims check**, `signInClaims` in `packages/server/src/platform/sign-in-claims.ts`. It's pure and runs on Node and Deno.
+
+It refuses, in this order:
+
+- a `sub` that is not a UUID (`invalid`);
+- any `client_id` claim, whatever its value;
+- an anonymous user;
+- a role other than `authenticated`;
+- an audience without `authenticated`.
+
+Everything after the first is `not_sign_in`.
+
+It's used by:
+
+- **The web's `sessionCheck`.** This covers every page and every Server Action (`mutate` and `load` reach `requireUser` through `getViewer`), and the route handlers and the shell (`getSessionUser`). A refused token is signed out, without asking the database.
+- **The proxy.** An OAuth cookie is sent to `/sign-in` like no cookie, and `/sign-in` is no longer bounced home, so there's no loop.
+- **The email-link Continue** (`/auth/continue/session`). Auth's `/user` answers for a client's token there. Until now only the `amr` check and Auth's `/logout` refusal stood between it and a fresh full session.
+- **The app API's `actorFromClaims`.** Its behaviour is unchanged: same refusals, same order, same messages. jose already enforces the audience. Only one unit test, which calls `actorFromClaims` directly, gained the `aud` every verified token has.
+
+MCP doesn't use it. MCP takes the opposite credential (an OAuth client's token with a Nett grant, or a PAT).
+
+**Signed out, not ended.** A browser holding a client's token goes to `/sign-in`, keeping its cookies until the person signs in. `/auth/session-ended` clears the cookie: supabase-js removes the local session before it calls `/logout`, and Auth's 403 is ignored. The client's grant session is never ended by the web.
+
+**Tests:**
+
+- unit tests for `signInClaims`, on the recorded claim shapes (`packages/server/test/support/sign-in-tokens.ts`), including a property over every `client_id` value;
+- review-27's `session-oauth.test.ts`;
+- `sessionCheck` refusing without a database query;
+- the real Server Actions (`recordGrantAction`, `createAgentTokenAction`, a `load` read) and the real proxy, each given an ES256-signed cookie that real `getClaims` verifies (`apps/web/src/lib/testing/session-cookies.ts`);
+- the Continue route.
+
+An automated test against a real OAuth server isn't possible here: the DB tests and CI use bare Postgres without GoTrue. Instead, `scripts/auth/check-oauth-token-shape.ts` re-confirms the facts above against the local stack. It covers the claim shapes, the refreshes and each refusal listed above, with the person's own passkey registration as the control.
+
+**Run it after every Supabase CLI upgrade** (the CLI pins the local Auth version). It checks the nearest Auth version we can run, not production.
+
+It mints real tokens for a synthetic user and client and deletes them, and fails if either delete fails. Auth keeps each deleted client's row marked deleted, which is accepted: the script has Auth API access only, and `bun run db:reset` clears the rows. It exits 1 when a fact no longer holds.
+
+**Not done:**
+
+- **Refusing OAuth sessions in `nett.session_is_active`** (`oauth_client_id is null`) as a second layer. Auth never gives a client's session a token without `client_id`. On its own it would catch only a GoTrue bug that drops `client_id` on refresh, which the probe already pins. And because the function is plpgsql naming a GoTrue column, a hosted rename would turn every web session "unknown" (the web goes down).
+  - **Recommendation (review-31):** if the owner wants the depth, add it to the planned overload that binds the session to `sub`, as one migration and one query (session id, user id, and `oauth_client_id is null`).
+  - That change would add the column to `packages/server/test/db/fixtures/gotrue-sessions.sql`, and have the probe assert the column exists, as the early warning. The column is present on v2.199.0.
+- **Logging a client's token seen as a web cookie.** It's a strong sign of a misbehaving client. It's optional, and the owner's call.
+- **Direct use of a client's token against Supabase's own APIs.** PostgREST exposes only `public` and `graphql_public`, which hold nothing of Nett's (D-002). Storage has no `storage.objects` policies for signed-in users. That left the web as the only door into Nett's data.
 
 ## D-112 The service worker never answers a request while online
 

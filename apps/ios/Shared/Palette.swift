@@ -60,6 +60,9 @@ struct NettPalette: Sendable {
   let warning = Color(uiColor: StatusRole.warning.uiColor)
   /// Errors. Dark: system red; light #C4221F.
   let danger = Color(uiColor: StatusRole.danger.uiColor)
+  /// A destructive action's title, icon and spinner (`actionTone`): the system's destructive red,
+  /// the colour iOS gives a destructive button's title, in both appearances.
+  let destructive = Color(uiColor: .systemRed)
 
   /// The colour of a status role NettKit names (e.g. `HeroText.overByRole`).
   func status(_ role: StatusRole) -> Color {

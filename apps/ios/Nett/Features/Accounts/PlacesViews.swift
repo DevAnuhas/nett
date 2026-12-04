@@ -179,6 +179,7 @@ struct PlacesAmountPage: View {
         }
         if !input.isEmpty {
           Button("Clear amount", role: .destructive) { input = AmountInput(currency: input.currency) }
+            .actionTone(.destructive)
             .buttonStyle(.borderless)
         }
       }
