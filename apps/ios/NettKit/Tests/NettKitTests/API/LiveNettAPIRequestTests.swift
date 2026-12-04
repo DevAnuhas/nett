@@ -422,6 +422,44 @@ struct LiveNettAPIRequestTests {
     }
   }
 
+  @Test("Delete account: a 4xx is the server's refusal; any 5xx, no answer or an unreadable one is unconfirmed")
+  func deleteAccountFailures() async throws {
+    let input = DeleteAccountInput(confirmation: "delete my account")
+    let unconfirmed: [RecordingTransport.Reply] = [
+      .json(500, #"{"error":{"code":"internal","message":"Something went wrong."}}"#),
+      .json(503, #"{"error":{"code":"unavailable","message":"Try again."}}"#),
+      .response(status: 546, body: Data("WORKER_LIMIT".utf8), headers: [:]),
+      .response(status: 504, body: Data(), headers: [:]),
+      .response(status: 502, body: Data("Bad gateway".utf8), headers: [:]),
+      .failure(.offline),
+      .failure(.timedOut),
+      .json(200, #"{"status":"paused"}"#),
+    ]
+    for reply in unconfirmed {
+      let (api, _) = APITest.api(answering: reply)
+      await #expect(throws: DeleteAccountUnconfirmed.self, "\(reply)") { try await api.deleteAccount(input) }
+    }
+    let refusals: [(RecordingTransport.Reply, APIError)] = [
+      (
+        .json(400, #"{"error":{"code":"invalid_input","message":"Type delete my account to confirm."}}"#),
+        .invalidInput("Type delete my account to confirm.")
+      ),
+      (
+        .json(403, #"{"error":{"code":"permission_denied","message":"The demo workspace cannot be deleted"}}"#),
+        .permissionDenied("The demo workspace cannot be deleted")
+      ),
+      (
+        .json(409, #"{"error":{"code":"conflict","message":"Deleting your account isn't available right now."}}"#),
+        .conflict("Deleting your account isn't available right now.")
+      ),
+      (.json(401, #"{"error":{"code":"unauthorized","message":"Your session has ended."}}"#), .unauthorized),
+    ]
+    for (reply, expected) in refusals {
+      let (api, _) = APITest.api(answering: reply)
+      await #expect(throws: expected) { try await api.deleteAccount(input) }
+    }
+  }
+
   @Test("a deletion answer encodes back to the server's shape")
   func deleteAccountAnswerShape() throws {
     let encoder = JSONEncoder()

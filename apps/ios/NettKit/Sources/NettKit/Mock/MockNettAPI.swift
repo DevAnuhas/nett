@@ -60,7 +60,8 @@ public actor MockNettAPI: NettAPI {
     state.deletionScript = answers
   }
 
-  /// The server's words for a deletion that stopped (account-deletion-words.ts), for previews.
+  /// The server's words for a deletion that stopped (account-deletion-words.ts), for previews;
+  /// `MockDeleteAccountTests` holds them to the server's file and the recorded fixture.
   public static func stoppedWords(at step: DeleteAccountStop) -> DeleteAccountWords {
     let message =
       switch step {

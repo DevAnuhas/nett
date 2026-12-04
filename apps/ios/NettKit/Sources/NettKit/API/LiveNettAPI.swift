@@ -250,7 +250,14 @@ public struct LiveNettAPI: NettAPI {
     try await send(.get("account", "deletion"))
   }
 
+  /// A 4xx is a refusal before anything changed and stays an `APIError`; anything else that is not
+  /// an answer is `DeleteAccountUnconfirmed`.
   public func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
-    try await send(try .post("account", "delete", json: input).waiting(Self.deleteAccountTimeout))
+    let endpoint = try Endpoint.post("account", "delete", json: input).waiting(Self.deleteAccountTimeout)
+    do {
+      return try await send(endpoint)
+    } catch let error as APIError where DeleteAccountUnconfirmed.covers(error) {
+      throw DeleteAccountUnconfirmed(cause: error)
+    }
   }
 }

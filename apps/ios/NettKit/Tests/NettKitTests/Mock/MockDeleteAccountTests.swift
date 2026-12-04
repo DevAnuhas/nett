@@ -48,6 +48,21 @@ struct MockDeleteAccountTests {
     #expect(try await api.deleteAccount(input) == .deleted(filesLeft: false))
   }
 
+  @Test("the mock's words are the server's: its source word for word, and the recorded stop")
+  func wordsAreTheServers() throws {
+    let source = String(decoding: try KitRepo.data("packages/server/src/account-deletion-words.ts"), as: UTF8.self)
+    let all = [MockNettAPI.stoppedWords(at: .files), MockNettAPI.stoppedWords(at: .account), MockNettAPI.unconfirmedWords]
+    for words in all {
+      #expect(source.contains("'\(words.title)'"), "\(words.title)")
+      #expect(source.contains("'\(words.message)'"), "\(words.message)")
+    }
+    let fixture = try KitRepo.data("packages/app-api/fixtures/post-account-delete-stopped.json")
+    let response = try #require((try JSONSerialization.jsonObject(with: fixture) as? [String: Any])?["response"] as? [String: Any])
+    let body = try JSONSerialization.data(withJSONObject: try #require(response["body"]))
+    let recorded = try JSONDecoder().decode(DeleteAccountAnswer.self, from: body)
+    #expect(recorded == .stopped(at: .files, words: MockNettAPI.stoppedWords(at: .files)))
+  }
+
   @Test("once deleted, every call is refused as an ended session is")
   func goneAfter() async throws {
     let api = MockNettAPI()

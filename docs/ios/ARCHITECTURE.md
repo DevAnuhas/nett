@@ -576,7 +576,8 @@ public protocol NettAPI: Sendable {
   // Start over natively (owner, D9): what it deletes and keeps, then the web's reset
   func workspace() async throws -> WorkspaceView
   func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult
-  // Delete account natively (D-107): what it removes, then the web's deletion (waits up to 120 s)
+  // Delete account natively (D-107): what it removes, then the web's deletion (waits up to 120 s;
+  // anything but a 4xx or an answer throws DeleteAccountUnconfirmed: "couldn't confirm")
   func accountDeletion() async throws -> AccountDeletionView
   func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer
 }

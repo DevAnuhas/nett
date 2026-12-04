@@ -104,3 +104,27 @@ extension DeleteAccountAnswer: Codable {
     }
   }
 }
+
+/// `POST /v1/account/delete` got nothing it can read as a refusal or an answer: a 5xx (with the
+/// API's envelope or without: a gateway's 502, 503 or 504, the platform's 546 when it cuts the
+/// worker), no answer at all, or one this build cannot read. The deletion may not have started, or
+/// may have gone partway or all the way, so the app says it couldn't confirm and offers Try again
+/// (docs/ios/API.md "Delete account"), never another call's words such as "your data is safe".
+public struct DeleteAccountUnconfirmed: Error, Equatable, Sendable {
+  /// What the client saw, for diagnostics only.
+  public let cause: APIError
+
+  public init(cause: APIError) {
+    self.cause = cause
+  }
+
+  /// The failures that may have come after the deletion began: everything but a 4xx refusal.
+  public static func covers(_ error: APIError) -> Bool {
+    switch error {
+    case .server, .serviceUnavailable, .offline, .decoding: true
+    case .unauthorized, .notFound, .invalidInput, .permissionDenied, .conflict, .unsupported, .payloadTooLarge,
+      .rateLimited:
+      false
+    }
+  }
+}
