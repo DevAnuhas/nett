@@ -68,22 +68,22 @@ team are **placeholders until the owner decides**. Each is one variable in
 [`Config/Identity.xcconfig`](Config/Identity.xcconfig); the bundle ids, the Info.plists and the
 entitlements of all three targets read them from there.
 
-| Variable                     | Today                              | Drives                                                      |
-| ---------------------------- | ---------------------------------- | ----------------------------------------------------------- |
-| `DEVELOPMENT_TEAM`           | `FMS4W53T57`                       | signing team, `NettKeychainGroup` prefix                    |
-| `NETT_BUNDLE_ID_PREFIX`      | `com.arnoandco.nett`               | app id; `.widgets` and `.share` for the extensions          |
-| `NETT_DISPLAY_NAME`          | `Nett`                             | name under the icon, share sheet, Face ID prompt            |
-| `NETT_APP_GROUP`             | `group.$(NETT_BUNDLE_ID_PREFIX)`   | App Group entitlement, `NettAppGroup` Info.plist key        |
-| `NETT_KEYCHAIN_GROUP_SUFFIX` | `$(NETT_BUNDLE_ID_PREFIX).shared`  | Keychain access group (after the team prefix)               |
-| `NETT_URL_SCHEME`            | `nett`                             | `CFBundleURLSchemes`, `NettURLScheme`                       |
-| `NETT_DOMAIN_HOST`           | `nettledger.com`                   | associated domains (applinks, webcredentials), link hosts   |
-| `NETT_VERCEL_HOST`           | `nett-ledger.vercel.app`           | associated domains (applinks, webcredentials), link hosts   |
-| `NETT_WEB_HOST`              | `$(NETT_VERCEL_HOST)`              | `NettWebURL` (the web app the app opens) until the cutover  |
-| `NETT_SIGN_IN_LINK_HOSTS`    | both hosts above                   | `NettSignInLinkHosts`: where the email's link opens the app |
-| `NETT_SIGN_IN_LINK_PATH`     | `/auth/confirm`                    | `NettSignInLinkPath`                                        |
-| `NETT_SIGN_IN_LINK_TYPE`     | `email`                            | `NettSignInLinkType`: the only link type that signs in      |
+| Variable                     | Today                              | Drives                                                         |
+| ---------------------------- | ---------------------------------- | -------------------------------------------------------------- |
+| `DEVELOPMENT_TEAM`           | `FMS4W53T57`                       | signing team, `NettKeychainGroup` prefix                       |
+| `NETT_BUNDLE_ID_PREFIX`      | `com.arnoandco.nett`               | app id; `.widgets` and `.share` for the extensions             |
+| `NETT_DISPLAY_NAME`          | `Nett`                             | name under the icon, share sheet, Face ID prompt               |
+| `NETT_APP_GROUP`             | `group.$(NETT_BUNDLE_ID_PREFIX)`   | App Group entitlement, `NettAppGroup` Info.plist key           |
+| `NETT_KEYCHAIN_GROUP_SUFFIX` | `$(NETT_BUNDLE_ID_PREFIX).shared`  | Keychain access group (after the team prefix)                  |
+| `NETT_URL_SCHEME`            | `nett`                             | `CFBundleURLSchemes`, `NettURLScheme`                          |
+| `NETT_DOMAIN_HOST`           | `nettledger.com`                   | associated domains (applinks, webcredentials), link hosts      |
+| `NETT_VERCEL_HOST`           | `nett-ledger.vercel.app`           | associated domains (applinks, webcredentials), link hosts      |
+| `NETT_WEB_HOST`              | `$(NETT_VERCEL_HOST)`              | `NettWebURL` (the web app the app opens) until the cutover     |
+| `NETT_SIGN_IN_LINK_HOSTS`    | both hosts above                   | `NettSignInLinkHosts`: where the email's link opens the app    |
+| `NETT_SIGN_IN_LINK_PATH`     | `/auth/confirm`                    | `NettSignInLinkPath`                                           |
+| `NETT_SIGN_IN_LINK_TYPE`     | `email`                            | `NettSignInLinkType`: the only link type that signs in         |
 | `NETT_SIGN_IN_LINK_VIA`      | `app`                              | `NettSignInLinkVia`: only links marked `via=app` are the app's |
-| `NETT_SUPABASE_HOST`         | `qvyiwmqswyertmqhqugc.supabase.co` | `NettSupabaseURL`, `NettAppAPIURL`, `NettIngestURL`         |
+| `NETT_SUPABASE_HOST`         | `qvyiwmqswyertmqhqugc.supabase.co` | `NettSupabaseURL`, `NettAppAPIURL`, `NettIngestURL`            |
 
 Changing one is a one-line edit, then a build. Outside this repo, a change also needs:
 

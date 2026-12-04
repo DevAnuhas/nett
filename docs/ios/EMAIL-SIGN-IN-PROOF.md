@@ -78,13 +78,13 @@ POST /auth/v1/verify {"type":"recovery","token_hash":"pkce_<56 hex>"}   (the use
 
 ## Results
 
-| Case                                                   | Result                  |
-| ------------------------------------------------------ | ----------------------- |
-| (a) `verify { type: email, email, token }` after PKCE  | **200, a session**      |
-| (b1) `verify { type: email, token_hash }`, existing    | **200, a session**      |
-| (b2) `verify { type: email, token_hash }`, new address | **200, a session**      |
-| The same code or hash a second time                    | 403 `otp_expired`       |
-| The hash without its `pkce_` prefix                    | 403 `otp_expired`       |
+| Case                                                   | Result             |
+| ------------------------------------------------------ | ------------------ |
+| (a) `verify { type: email, email, token }` after PKCE  | **200, a session** |
+| (b1) `verify { type: email, token_hash }`, existing    | **200, a session** |
+| (b2) `verify { type: email, token_hash }`, new address | **200, a session** |
+| The same code or hash a second time                    | 403 `otp_expired`  |
+| The hash without its `pkce_` prefix                    | 403 `otp_expired`  |
 
 ## What it means
 
