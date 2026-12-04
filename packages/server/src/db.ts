@@ -52,6 +52,17 @@ export interface Ctx {
 export interface WithUserOptions {
   readOnly?: boolean;
   now?: Date;
+  /**
+   * Give up when no pooled connection is free within this many ms (default: wait as long as it
+   * takes). The use-case never starts then, so nothing is half-written; the caller gets
+   * PoolBusyError. A use-case that has started is never cut short: statement_timeout bounds it.
+   */
+  acquireTimeoutMs?: number;
+}
+
+/** No pooled connection came free in time: the use-case did not run. */
+export class PoolBusyError extends Error {
+  override name = 'PoolBusyError';
 }
 
 export interface DbOptions {
@@ -123,16 +134,55 @@ export function isReadOnly(actor: Actor): boolean {
   return (actor.type === 'agent_token' || actor.type === 'oauth') && actor.scope !== 'read_write';
 }
 
+/**
+ * sql.begin, but giving up when no connection is free within `acquireTimeoutMs`. postgres.js has no
+ * acquire timeout and cannot take a queued transaction back, so the queued one stays queued and,
+ * when it gets a connection, throws before `body` runs: an empty transaction that rolls back.
+ */
+async function beginWithin<T>(
+  sql: Sql,
+  acquireTimeoutMs: number | undefined,
+  body: (tx: TxSql) => Promise<T>,
+): Promise<T> {
+  if (acquireTimeoutMs === undefined) return sql.begin(body) as Promise<T>;
+  let state: 'waiting' | 'running' | 'abandoned' = 'waiting';
+  const busy = new PoolBusyError(`no database connection was free within ${acquireTimeoutMs} ms`);
+  const expired = new AbortController();
+  const timer = setTimeout(() => {
+    if (state !== 'waiting') return;
+    state = 'abandoned';
+    expired.abort();
+  }, acquireTimeoutMs);
+  // oxlint-disable-next-line promise/avoid-new -- a timer racing the pool: no promise API offers one
+  const deadline = new Promise<never>((_resolve, reject) => {
+    expired.signal.addEventListener('abort', () => {
+      reject(busy);
+    });
+  });
+  const work = sql.begin(async (tx) => {
+    if (state === 'abandoned') throw busy;
+    state = 'running';
+    clearTimeout(timer);
+    return body(tx);
+  }) as Promise<T>;
+  try {
+    // race subscribes to `work`, so its later rejection (once abandoned) is handled, not unhandled.
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** One RLS-scoped transaction as the actor. `readOnly` is decided by the caller. */
 async function runAsUser<T>(
   sql: Sql,
   actor: Actor,
   fn: (ctx: Ctx) => Promise<T>,
-  opts: { readOnly: boolean; now?: Date },
+  opts: { readOnly: boolean; now?: Date; acquireTimeoutMs?: number },
 ): Promise<T> {
   const { readOnly, now } = opts;
   if (!actor.userId || !/^[0-9a-f-]{36}$/iu.test(actor.userId)) throw new Error('withUser: invalid userId');
-  const result = await sql.begin(async (tx) => {
+  const result = await beginWithin(sql, opts.acquireTimeoutMs, async (tx) => {
     if (readOnly) await tx.unsafe('set transaction read only');
     await tx.unsafe('set local role authenticated');
     const claims = JSON.stringify({ sub: actor.userId, role: 'authenticated', nett_actor: actor.type });
@@ -162,7 +212,11 @@ export async function withUser<T>(
   fn: (ctx: Ctx) => Promise<T>,
   opts: WithUserOptions = {},
 ): Promise<T> {
-  return runAsUser(sql, actor, fn, { readOnly: opts.readOnly === true || isReadOnly(actor), now: opts.now });
+  return runAsUser(sql, actor, fn, {
+    readOnly: opts.readOnly === true || isReadOnly(actor),
+    now: opts.now,
+    acquireTimeoutMs: opts.acquireTimeoutMs,
+  });
 }
 
 export interface AuditEntry {
@@ -179,7 +233,12 @@ export interface AuditEntry {
  * Always a writable transaction: a read-scoped actor's use-case runs read-only, its audit row
  * must still be written (RLS still pins the row to the actor's own owner_id).
  */
-export async function audit(sql: Sql, actor: Actor, entry: AuditEntry): Promise<void> {
+export async function audit(
+  sql: Sql,
+  actor: Actor,
+  entry: AuditEntry,
+  opts: { acquireTimeoutMs?: number } = {},
+): Promise<void> {
   await runAsUser(
     sql,
     actor,
@@ -189,7 +248,7 @@ export async function audit(sql: Sql, actor: Actor, entry: AuditEntry): Promise<
       values (${actor.userId}, ${actor.type}, ${actor.id ?? null}, ${actor.label ?? null}, ${entry.action},
               ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.outcome}, ${tx.json(entry.detail ?? {})})`;
     },
-    { readOnly: false },
+    { readOnly: false, acquireTimeoutMs: opts.acquireTimeoutMs },
   );
 }
 
@@ -227,11 +286,20 @@ export async function audited<T>(
     });
     return result;
   } catch (error) {
-    await audit(sql, actor, {
-      action: call.action,
-      outcome: isPermissionError(error) ? 'denied' : 'error',
-      detail: { ...call.detail, error: errorCode(error) },
-    }).catch(() => null);
+    // Best effort, and never waiting longer than the call itself was willing to: when the pool was
+    // too busy for the use-case, it is too busy for this row too. (The ok row above waits as long
+    // as it takes: its use-case has committed, and failing now would report a write that happened
+    // as one that did not.)
+    await audit(
+      sql,
+      actor,
+      {
+        action: call.action,
+        outcome: isPermissionError(error) ? 'denied' : 'error',
+        detail: { ...call.detail, error: errorCode(error) },
+      },
+      { acquireTimeoutMs: call.acquireTimeoutMs },
+    ).catch(() => null);
     throw error;
   }
 }

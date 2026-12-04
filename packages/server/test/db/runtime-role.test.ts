@@ -45,6 +45,15 @@ describe('nett_app runtime role', () => {
     expect(row?.timeout).toBe('30s');
   });
 
+  it('cancels a statement after 15 s and a lock wait after 5 s, so a stuck one fails fast', async () => {
+    // A statement that cannot finish (a lock it waits on, a pooler connection gone quiet) held a
+    // pooled connection until Vercel ended the request at 300 s. Far above any real statement
+    // (the slowest in production is under half a second); far below the platform's limit.
+    const [row] = await app<{ statement: string; lock: string }[]>`
+      select current_setting('statement_timeout') as statement, current_setting('lock_timeout') as lock`;
+    expect([row?.statement, row?.lock]).toStrictEqual(['15s', '5s']);
+  });
+
   it('has no table access without set role', async () => {
     await expect(app`select count(*) from nett.accounts`).rejects.toMatchObject({ code: '42501' });
   });
