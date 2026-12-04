@@ -38,6 +38,20 @@
 			</array>
 		</dict>
 	</array>
+	<!--
+	  The static launch screen: the nett mark centred on the page colour (Deep forest in dark, the
+	  system grouped background in light). No text in it. The in-app splash (Nett/App/LaunchSplash.swift)
+	  starts on exactly this frame, then eases the "Nett" wordmark in.
+	-->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Palette/Page</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<false/>
+	</dict>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>CFBundleDocumentTypes</key>

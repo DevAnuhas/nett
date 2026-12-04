@@ -1,8 +1,15 @@
 import NettKit
 import SwiftUI
 
-/// The root once the build is configured: sign-in, setup or the tabs (from the gate), the lock and
-/// its privacy cover, links of every kind, the passkey offer, and push.
+/// The root once the build is configured: sign-in, setup or the tabs (from the gate), the launch
+/// splash, the lock and its privacy cover, links of every kind, the passkey offer, and push.
+///
+/// Order at a cold launch: the splash first, then the lock. The splash covers everything (the app
+/// and the lock's cover alike) for at most 2 s and shows nothing of the person's data; Face ID is
+/// asked only once it has gone, so the system prompt never lands on the animation, and the splash
+/// fades into the lock screen, never into the app. Links and sheets wait for it too. The splash is
+/// dropped the moment the scene goes to the background, so the app switcher shows the privacy
+/// cover, never the splash, and a return never replays it.
 struct ShellRoot: View {
   let shell: ShellContext
   let appDelegate: AppDelegate
@@ -12,6 +19,9 @@ struct ShellRoot: View {
     content
       .shellEnvironment(shell)
       .privacyCover(shell.lock)
+      .overlay {
+        if shell.splash.isShowing { LaunchSplash(model: shell.splash) }
+      }
       .sheet(isPresented: passkeyOfferShown) {
         PasskeyOfferSheet(model: shell.gate.passkeyOffer)
           .shellEnvironment(shell)
@@ -20,7 +30,8 @@ struct ShellRoot: View {
       .task { await shell.gate.run() }
       .task {
         takePendingRoute()
-        if shell.lock.isLocked, scenePhase == .active { await shell.lock.unlock() }
+        if shell.gate.phase.isSettled { shell.splash.appIsReady() }
+        if shell.lock.isLocked, scenePhase == .active, !shell.splash.isShowing { await shell.lock.unlock() }
       }
       .onOpenURL { url in
         Task { await open(url) }
@@ -31,6 +42,9 @@ struct ShellRoot: View {
       }
       .onChange(of: scenePhase) { _, phase in sceneChanged(phase) }
       .onChange(of: shell.gate.phase) { old, phase in phaseChanged(phase, from: old) }
+      .onChange(of: shell.splash.isShowing) { _, showing in
+        if !showing { splashEnded() }
+      }
       .onChange(of: shell.lock.isLocked) { _, locked in
         guard !locked else { return }
         shell.followPendingLink()
@@ -69,11 +83,11 @@ struct ShellRoot: View {
     }
   }
 
-  /// The offer carries its own privacy cover, so the lock never has to hide it. Only a swipe
-  /// writes false here, and a swipe is "Not now".
+  /// The offer carries its own privacy cover, so the lock never has to hide it. It waits for the
+  /// splash. Only a swipe writes false here, and a swipe is "Not now".
   private var passkeyOfferShown: Binding<Bool> {
     Binding(
-      get: { shell.gate.passkeyOffer.isPresented },
+      get: { shell.gate.passkeyOffer.isPresented && !shell.splash.isShowing },
       set: { shown in if !shown { shell.gate.passkeyOffer.close() } })
   }
 
@@ -99,9 +113,10 @@ struct ShellRoot: View {
   private func sceneChanged(_ phase: ScenePhase) {
     switch phase {
     case .background:
+      shell.splash.skip()
       shell.lock.didEnterBackground()
     case .active:
-      if shell.lock.didBecomeActive() { Task { await shell.lock.unlock() } }
+      if shell.lock.didBecomeActive(), !shell.splash.isShowing { Task { await shell.lock.unlock() } }
       takePendingRoute()
       Task { await shell.refreshQuestions() }
     default:
@@ -109,7 +124,14 @@ struct ShellRoot: View {
     }
   }
 
+  /// The splash has gone: now the lock asks (when on), and a link kept meanwhile opens.
+  private func splashEnded() {
+    if shell.lock.isLocked, scenePhase == .active { Task { await shell.lock.unlock() } }
+    shell.followPendingLink()
+  }
+
   private func phaseChanged(_ phase: AppGateModel.Phase, from old: AppGateModel.Phase) {
+    if phase.isSettled { shell.splash.appIsReady() }
     shell.syncQuestions()
     switch phase {
     case .ready:
@@ -131,7 +153,8 @@ struct ShellRoot: View {
   }
 }
 
-/// The moment between launch and knowing who is signed in.
+/// The moment between launch and knowing who is signed in (under the splash; seen only after a slow
+/// restore outlasts it).
 struct LaunchView: View {
   var body: some View {
     ProgressView()
