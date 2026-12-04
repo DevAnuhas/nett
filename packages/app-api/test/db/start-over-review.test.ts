@@ -1,5 +1,5 @@
 /**
- * Review-32 (independent, of PR #55): Start over's reset limit. The hour can hold more resets than
+ * Start over's reset limit at its edges. The hour can hold more resets than
  * APP_LIMITS.resetsPerHour (the web's from before the limit was shared, or the operator script's);
  * Retry-After must still be the wait until a reset can succeed. Also: several resets at once with the hour empty, and the guard order
  * at the ends the PR's order test leaves open (the phrase before the limit, the limit before the
