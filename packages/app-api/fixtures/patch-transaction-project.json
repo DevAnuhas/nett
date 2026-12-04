@@ -1,0 +1,111 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/transactions/<transaction:cafe>",
+    "query": {},
+    "body": {
+      "projectId": "<project:trip>"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "<transaction:cafe>",
+      "kind": "purchase",
+      "state": "confirmed",
+      "source": "sms",
+      "purchaseDate": "2026-11-26",
+      "postedDate": "2026-11-26",
+      "occurredAt": "2026-12-01T04:30:00.000Z",
+      "description": "SAMPLE CAFE 40000001",
+      "merchant": "SAMPLE CAFE",
+      "account": {
+        "id": "<account:sampath>",
+        "name": "Sampath savings"
+      },
+      "amount": {
+        "minor": -50000,
+        "currency": "LKR",
+        "formatted": "−Rs 500.00"
+      },
+      "counterpartLabel": "Uncategorised",
+      "projectId": "<project:trip>",
+      "confidence": 30,
+      "hasOpenQuestion": true,
+      "original": null,
+      "lines": [
+        {
+          "id": "<id:1>",
+          "accountId": "<account:sampath>",
+          "accountName": "Sampath savings",
+          "accountKind": "bank",
+          "amount": {
+            "minor": -50000,
+            "currency": "LKR",
+            "formatted": "−Rs 500.00"
+          },
+          "memo": null,
+          "clearState": "cleared",
+          "clearedOn": "2026-11-26"
+        },
+        {
+          "id": "<id:2>",
+          "accountId": "<id:3>",
+          "accountName": "Uncategorised",
+          "accountKind": "expense",
+          "amount": {
+            "minor": 50000,
+            "currency": "LKR",
+            "formatted": "Rs 500.00"
+          },
+          "memo": null,
+          "clearState": null,
+          "clearedOn": null
+        }
+      ],
+      "evidence": [
+        {
+          "id": "<id:4>",
+          "role": "sms",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "sms": {
+            "sender": "SAMPATHTXN",
+            "text": "LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n26/11/2026 14:14:01\nTo Inq Call 0112303050\nGet protected -Do not Share OTP",
+            "receivedAt": "2026-12-01T04:30:00.000Z"
+          }
+        },
+        {
+          "id": "<id:5>",
+          "role": "statement_row",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "statementRow": {
+            "importId": "<import:reconciled>",
+            "fileName": "sampath.xlsx",
+            "seq": 9,
+            "txnDate": "2026-11-26",
+            "valueDate": null,
+            "description": "POS SAMPLE CAFE 40000001",
+            "amount": {
+              "minor": -50000,
+              "currency": "LKR",
+              "formatted": "−Rs 500.00"
+            },
+            "balance": {
+              "minor": 5664440,
+              "currency": "LKR",
+              "formatted": "Rs 56,644.40"
+            }
+          }
+        }
+      ],
+      "links": [],
+      "events": [],
+      "rule": null,
+      "reviewReason": null,
+      "voidReason": null,
+      "note": null,
+      "fxRatePpm": null,
+      "questionId": "<id:6>"
+    }
+  }
+}

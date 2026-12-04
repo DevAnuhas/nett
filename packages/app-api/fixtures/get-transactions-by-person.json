@@ -1,0 +1,44 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/transactions",
+    "query": {
+      "personId": "<person:ama>",
+      "limit": "3"
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "<id:1>",
+          "kind": "settlement",
+          "state": "confirmed",
+          "source": "manual",
+          "purchaseDate": "2026-11-30",
+          "postedDate": null,
+          "occurredAt": null,
+          "description": "Ama Perera paid me back",
+          "merchant": null,
+          "account": {
+            "id": "<account:cash>",
+            "name": "Cash"
+          },
+          "amount": {
+            "minor": 200000,
+            "currency": "LKR",
+            "formatted": "Rs 2,000.00"
+          },
+          "counterpartLabel": "From Ama Perera",
+          "projectId": null,
+          "confidence": 100,
+          "hasOpenQuestion": false,
+          "original": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

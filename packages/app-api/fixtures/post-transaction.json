@@ -1,0 +1,89 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/transactions",
+    "query": {},
+    "body": {
+      "amount": {
+        "minor": 85000,
+        "currency": "LKR"
+      },
+      "direction": "out",
+      "description": "Sample lunch",
+      "categoryId": "<category:eating-out>"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "<transaction:added>",
+      "kind": "purchase",
+      "state": "confirmed",
+      "source": "manual",
+      "purchaseDate": "2026-12-01",
+      "postedDate": null,
+      "occurredAt": null,
+      "description": "Sample lunch",
+      "merchant": null,
+      "account": {
+        "id": "<account:cash>",
+        "name": "Cash"
+      },
+      "amount": {
+        "minor": -85000,
+        "currency": "LKR",
+        "formatted": "−Rs 850.00"
+      },
+      "counterpartLabel": "Eating out",
+      "projectId": null,
+      "confidence": 100,
+      "hasOpenQuestion": false,
+      "original": null,
+      "lines": [
+        {
+          "id": "<id:1>",
+          "accountId": "<account:cash>",
+          "accountName": "Cash",
+          "accountKind": "cash",
+          "amount": {
+            "minor": -85000,
+            "currency": "LKR",
+            "formatted": "−Rs 850.00"
+          },
+          "memo": null,
+          "clearState": null,
+          "clearedOn": null
+        },
+        {
+          "id": "<id:2>",
+          "accountId": "<category:eating-out>",
+          "accountName": "Eating out",
+          "accountKind": "expense",
+          "amount": {
+            "minor": 85000,
+            "currency": "LKR",
+            "formatted": "Rs 850.00"
+          },
+          "memo": null,
+          "clearState": null,
+          "clearedOn": null
+        }
+      ],
+      "evidence": [
+        {
+          "id": "<id:3>",
+          "role": "manual",
+          "createdAt": "2026-12-01T04:30:00.000Z"
+        }
+      ],
+      "links": [],
+      "events": [],
+      "rule": null,
+      "reviewReason": null,
+      "voidReason": null,
+      "note": null,
+      "fxRatePpm": null,
+      "questionId": null
+    }
+  }
+}

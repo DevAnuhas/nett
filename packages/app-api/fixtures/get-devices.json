@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/devices",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "devices": [
+        {
+          "id": "<device:seed>",
+          "name": "Sample iPhone",
+          "tokenPrefix": "nett_dev_<token>",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "lastUsedAt": null,
+          "revokedAt": null,
+          "smsCount": 0
+        }
+      ]
+    }
+  }
+}

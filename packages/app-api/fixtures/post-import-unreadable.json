@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/imports",
+    "query": {},
+    "body": {
+      "fileName": "sample-notes.csv",
+      "mimeType": "text/csv",
+      "contentBase64": "U2FtcGxlIG5vdGVzLG5vdCBhIHN0YXRlbWVudApMaW5lIHR3byxzdGlsbCBub3Qgb25lCg=="
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "importId": "<id:1>",
+      "status": "failed",
+      "account": null,
+      "bankCode": null,
+      "format": null,
+      "periodStart": null,
+      "periodEnd": null,
+      "opening": null,
+      "closing": null,
+      "ledgerClosing": null,
+      "difference": null,
+      "selfCheck": null,
+      "heldReason": {
+        "kind": "unsupported",
+        "message": "This file is not a statement Nett can read yet."
+      },
+      "summary": null,
+      "verifiedAsOf": null,
+      "createdAt": "2026-12-01T04:30:00.000Z"
+    }
+  }
+}

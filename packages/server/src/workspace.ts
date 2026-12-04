@@ -66,6 +66,8 @@ export const WORKSPACE_TABLES: Record<string, { reset: Reset; what: string }> = 
   agent_tokens: { reset: 'kept', what: 'Agent tokens and connected apps' },
   oauth_grants: { reset: 'kept', what: 'Agent tokens and connected apps' },
   push_subscriptions: { reset: 'kept', what: 'Alerts on your devices' },
+  apns_tokens: { reset: 'kept', what: 'Alerts on your devices' },
+  app_rate: { reset: 'kept', what: 'Your sign-in, passkeys and settings' },
   audit_log: { reset: 'kept', what: 'The activity log' },
 };
 

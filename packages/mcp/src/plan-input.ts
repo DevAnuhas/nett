@@ -9,7 +9,8 @@
 import { z } from 'zod';
 import type { SetPlanInput } from '@nett/server/contracts.ts';
 
-const uuid = z.uuid();
+/** Lower-cased, as MCP's shared `uuid` (schemas.ts): an upper-case UUID finds the same row (review-21). */
+const uuid = z.uuid().transform((value) => value.toLowerCase());
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'YYYY-MM-DD');
 const currency = z.string().regex(/^[A-Z]{3}$/u, 'ISO 4217, e.g. LKR');
 const minor = z.number().int().refine(Number.isSafeInteger, 'safe integer');

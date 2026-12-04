@@ -1,0 +1,303 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/institutions",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "institutions": [
+        {
+          "code": "amana",
+          "name": "Amana Bank",
+          "shortCode": "AMANA",
+          "kind": "bank",
+          "aliases": [],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "boc",
+          "name": "Bank of Ceylon",
+          "shortCode": "BOC",
+          "kind": "bank",
+          "aliases": ["ceylon"],
+          "logo": "boc.png",
+          "support": "manual"
+        },
+        {
+          "code": "bochina",
+          "name": "Bank of China",
+          "shortCode": "BOCHINA",
+          "kind": "bank",
+          "aliases": ["china"],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "cargills",
+          "name": "Cargills Bank",
+          "shortCode": "CARGILLS",
+          "kind": "bank",
+          "aliases": [],
+          "logo": "cargills.png",
+          "support": "manual"
+        },
+        {
+          "code": "citi",
+          "name": "Citibank",
+          "shortCode": "CITI",
+          "kind": "bank",
+          "aliases": ["citigroup"],
+          "logo": "citi.png",
+          "support": "manual"
+        },
+        {
+          "code": "combank",
+          "name": "Commercial Bank of Ceylon",
+          "shortCode": "COMBANK",
+          "kind": "bank",
+          "aliases": ["commercial", "comb"],
+          "logo": "combank.svg",
+          "support": "sms_and_statements"
+        },
+        {
+          "code": "deutsche",
+          "name": "Deutsche Bank",
+          "shortCode": "DB",
+          "kind": "bank",
+          "aliases": [],
+          "logo": "deutsche.png",
+          "support": "manual"
+        },
+        {
+          "code": "dfcc",
+          "name": "DFCC Bank",
+          "shortCode": "DFCC",
+          "kind": "bank",
+          "aliases": [],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "habib",
+          "name": "Habib Bank",
+          "shortCode": "HBL",
+          "kind": "bank",
+          "aliases": [],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "hnb",
+          "name": "Hatton National Bank",
+          "shortCode": "HNB",
+          "kind": "bank",
+          "aliases": ["hatton"],
+          "logo": "hnb.png",
+          "support": "manual"
+        },
+        {
+          "code": "hdfc",
+          "name": "HDFC Bank of Sri Lanka",
+          "shortCode": "HDFC",
+          "kind": "bank",
+          "aliases": ["housing development finance"],
+          "logo": "hdfc.svg",
+          "support": "manual"
+        },
+        {
+          "code": "hsbc",
+          "name": "HSBC",
+          "shortCode": "HSBC",
+          "kind": "bank",
+          "aliases": ["hongkong", "shanghai"],
+          "logo": "hsbc.png",
+          "support": "manual"
+        },
+        {
+          "code": "indianbank",
+          "name": "Indian Bank",
+          "shortCode": "IB",
+          "kind": "bank",
+          "aliases": [],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "iob",
+          "name": "Indian Overseas Bank",
+          "shortCode": "IOB",
+          "kind": "bank",
+          "aliases": [],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "mcb",
+          "name": "MCB Bank",
+          "shortCode": "MCB",
+          "kind": "bank",
+          "aliases": ["muslim commercial"],
+          "logo": "mcb.svg",
+          "support": "manual"
+        },
+        {
+          "code": "ndb",
+          "name": "National Development Bank",
+          "shortCode": "NDB",
+          "kind": "bank",
+          "aliases": [],
+          "logo": "ndb.png",
+          "support": "manual"
+        },
+        {
+          "code": "nsb",
+          "name": "National Savings Bank",
+          "shortCode": "NSB",
+          "kind": "bank",
+          "aliases": [],
+          "logo": "nsb.png",
+          "support": "manual"
+        },
+        {
+          "code": "ntb",
+          "name": "Nations Trust Bank",
+          "shortCode": "NTB",
+          "kind": "bank",
+          "aliases": ["nations"],
+          "logo": "ntb.png",
+          "support": "manual"
+        },
+        {
+          "code": "pabc",
+          "name": "Pan Asia Bank",
+          "shortCode": "PABC",
+          "kind": "bank",
+          "aliases": ["pan asia banking corporation"],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "peoples",
+          "name": "People's Bank",
+          "shortCode": "PEOPLES",
+          "kind": "bank",
+          "aliases": ["people", "peoples"],
+          "logo": "peoples.png",
+          "support": "manual"
+        },
+        {
+          "code": "psb",
+          "name": "Pradeshiya Sanwardhana Bank",
+          "shortCode": "PSB",
+          "kind": "bank",
+          "aliases": ["regional development bank", "rdb"],
+          "logo": "psb.png",
+          "support": "manual"
+        },
+        {
+          "code": "publicbank",
+          "name": "Public Bank Berhad",
+          "shortCode": "PBB",
+          "kind": "bank",
+          "aliases": ["public bank"],
+          "logo": "publicbank.svg",
+          "support": "manual"
+        },
+        {
+          "code": "sampath",
+          "name": "Sampath Bank",
+          "shortCode": "SAMPATH",
+          "kind": "bank",
+          "aliases": [],
+          "logo": "sampath.png",
+          "support": "sms_and_statements"
+        },
+        {
+          "code": "sdb",
+          "name": "Sanasa Development Bank",
+          "shortCode": "SDB",
+          "kind": "bank",
+          "aliases": ["sanasa"],
+          "logo": "sdb.png",
+          "support": "manual"
+        },
+        {
+          "code": "seylan",
+          "name": "Seylan Bank",
+          "shortCode": "SEYLAN",
+          "kind": "bank",
+          "aliases": [],
+          "logo": "seylan.png",
+          "support": "manual"
+        },
+        {
+          "code": "scb",
+          "name": "Standard Chartered",
+          "shortCode": "SCB",
+          "kind": "bank",
+          "aliases": ["stanchart", "standard chartered bank"],
+          "logo": "scb.svg",
+          "support": "manual"
+        },
+        {
+          "code": "sbi",
+          "name": "State Bank of India",
+          "shortCode": "SBI",
+          "kind": "bank",
+          "aliases": [],
+          "logo": "sbi.png",
+          "support": "manual"
+        },
+        {
+          "code": "smib",
+          "name": "State Mortgage & Investment Bank",
+          "shortCode": "SMIB",
+          "kind": "bank",
+          "aliases": ["state mortgage and investment bank"],
+          "logo": "smib.png",
+          "support": "manual"
+        },
+        {
+          "code": "unionb",
+          "name": "Union Bank",
+          "shortCode": "UBC",
+          "kind": "bank",
+          "aliases": ["union bank of colombo"],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "genie",
+          "name": "Dialog Genie",
+          "shortCode": "GENIE",
+          "kind": "wallet",
+          "aliases": ["dialog"],
+          "logo": "genie.png",
+          "support": "manual"
+        },
+        {
+          "code": "frimi",
+          "name": "FriMi",
+          "shortCode": "FRIMI",
+          "kind": "wallet",
+          "aliases": ["nations trust"],
+          "logo": null,
+          "support": "manual"
+        },
+        {
+          "code": "paypal",
+          "name": "PayPal",
+          "shortCode": "PAYPAL",
+          "kind": "wallet",
+          "aliases": [],
+          "logo": "paypal.png",
+          "support": "manual"
+        }
+      ]
+    }
+  }
+}
