@@ -5,8 +5,11 @@ import { TypedConfirmButton } from './typed-confirm-button';
 interface DeleteAccountConfirmProps {
   /** The demo cannot be deleted. */
   disabled: boolean;
-  /** Deletes the account, once "delete my account" was typed. The sheet stays busy until it settles. */
-  onDelete: () => Promise<void>;
+  /**
+   * Deletes the account, once "delete my account" was typed, with what was typed (the server checks
+   * it again). The sheet stays busy until it settles.
+   */
+  onDelete: (typed: string) => Promise<void>;
 }
 
 /**

@@ -17,7 +17,7 @@ async function deleted(): Promise<void> {
   // The server answers at once.
 }
 
-async function openSheet(onDelete = vi.fn<() => Promise<void>>(deleted)) {
+async function openSheet(onDelete = vi.fn<(typed: string) => Promise<void>>(deleted)) {
   render(<DeleteAccountConfirm disabled={false} onDelete={onDelete} />);
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
@@ -52,7 +52,7 @@ describe('delete account (the shared ConfirmSheet)', () => {
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onDelete.mock.calls).toStrictEqual([[]]);
+    expect(onDelete.mock.calls).toStrictEqual([['Delete my account ']]);
   });
 
   it('closes on Cancel without deleting anything', async () => {
@@ -71,7 +71,7 @@ describe('delete account (the shared ConfirmSheet)', () => {
     await act(async () => {
       fireEvent.click(confirm);
     });
-    expect(onDelete.mock.calls).toStrictEqual([[]]);
+    expect(onDelete.mock.calls).toStrictEqual([['delete my account']]);
   });
 
   it('cannot be opened in the demo', async () => {

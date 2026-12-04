@@ -3,7 +3,7 @@ import { NettError } from '@nett/server/errors.ts';
 import type { DeleteAccountResult } from '@nett/server/contracts.ts';
 import type { ActionResult } from '@/lib/data/result';
 import type { UiError } from '@/lib/ui-error';
-import { DELETE_ACCOUNT_PHRASE, deleteAccountFlow, isDeleteAccountConfirmation } from './delete-account';
+import { DELETE_ACCOUNT_PHRASE, deleteAccountFlow, deleteStepLogScope } from './delete-account';
 import type { DeleteAccountSteps } from './delete-account';
 
 const REVOKED = { devices: 1, agentTokens: 0, oauthGrants: 0, pushSubscriptions: 1, apnsTokens: 0 };
@@ -12,6 +12,7 @@ const DELETED: DeleteAccountResult = {
   revoked: REVOKED,
   filesRemoved: 3,
   lateFilesRemoved: 0,
+  authLogRemoved: 4,
 };
 
 async function nothing(): Promise<void> {
@@ -31,25 +32,31 @@ function errorOf(result: ActionResult<null>): UiError | null {
   return result.ok ? null : result.error;
 }
 
-describe('delete account: typed confirmation', () => {
-  it('takes the phrase in any case and spacing, and nothing else', () => {
-    expect([
-      isDeleteAccountConfirmation(DELETE_ACCOUNT_PHRASE),
-      isDeleteAccountConfirmation(' Delete  my account '),
-      isDeleteAccountConfirmation('delete account'),
-      isDeleteAccountConfirmation('start over'),
-      isDeleteAccountConfirmation(''),
-      isDeleteAccountConfirmation(null),
-      isDeleteAccountConfirmation(['delete my account']),
-    ]).toStrictEqual([true, true, false, false, false, false, false]);
-  });
-});
-
 describe('delete account: the server steps', () => {
-  it('runs nothing without the phrase', async () => {
+  it('hands the deletion exactly what the person typed: the server checks the phrase, not the screen', async () => {
     const s = steps(async () => DELETED);
-    const result = await deleteAccountFlow('delete', s);
-    expect([errorOf(result)?.code, s.run.mock.calls.length]).toStrictEqual(['invalid_input', 0]);
+    await deleteAccountFlow(' Delete my account', s);
+    expect(s.run.mock.calls).toStrictEqual([[' Delete my account']]);
+  });
+
+  it('shows the server’s refusal of another phrase as nothing deleted, and does not log it', async () => {
+    const s = steps(async () => {
+      throw new NettError('invalid_input', `Type ${DELETE_ACCOUNT_PHRASE} to confirm.`);
+    });
+    const error = errorOf(await deleteAccountFlow('delete', s));
+    expect({
+      code: error?.code,
+      title: error?.title,
+      message: error?.message,
+      signedOut: s.signOut.mock.calls.length,
+      logged: s.log.mock.calls.length,
+    }).toStrictEqual({
+      code: 'invalid_input',
+      title: 'Nothing was deleted',
+      message: 'Type delete my account to confirm.',
+      signedOut: 0,
+      logged: 0,
+    });
   });
 
   it('deletes, then clears this browser’s session', async () => {
@@ -65,6 +72,38 @@ describe('delete account: the server steps', () => {
     );
     await expect(deleteAccountFlow('Delete my account', s)).resolves.toStrictEqual({ ok: true, data: null });
     expect(order).toStrictEqual(['run', 'signOut']);
+  });
+
+  it('signs this browser out too when another tab or device finished deleting first', async () => {
+    const s = steps(async () => ({ status: 'already_deleted', lateFilesRemoved: 0, authLogRemoved: 0 }));
+    const result = await deleteAccountFlow(DELETE_ACCOUNT_PHRASE, s);
+    expect({ result, signedOut: s.signOut.mock.calls.length }).toStrictEqual({
+      result: { ok: true, data: null },
+      signedOut: 1,
+    });
+  });
+
+  it('says it could not confirm, never “still here”, when Auth’s answer was lost and the check failed; keeps the session', async () => {
+    const s = steps(async () => ({ status: 'unconfirmed', revoked: REVOKED, filesRemoved: 2 }));
+    const error = errorOf(await deleteAccountFlow(DELETE_ACCOUNT_PHRASE, s));
+    expect({
+      title: error?.title,
+      retryable: error?.retryable,
+      says: [
+        error?.message.includes('your files are deleted'),
+        error?.message.includes('couldn’t confirm'),
+        error?.message.includes('Try again'),
+        error?.message.includes('signed out'),
+      ],
+      stillHere: error?.message.includes('still here'),
+      signedOut: s.signOut.mock.calls.length,
+    }).toStrictEqual({
+      title: 'Nett couldn’t confirm your account is deleted',
+      retryable: true,
+      says: [true, true, true, true],
+      stillHere: false,
+      signedOut: 0,
+    });
   });
 
   it('still reports the deletion when clearing the cookies fails, and logs it', async () => {
@@ -128,5 +167,22 @@ describe('delete account: the server steps', () => {
       refused: ['permission_denied', 'The demo workspace can’t be deleted.'],
       logged: [1, 0],
     });
+  });
+});
+
+describe('delete account: the server log', () => {
+  it('names the owner only for a step that can concern an account already gone, so an operator can finish it', () => {
+    const owner = '6f1c2b8e-0d4a-4c1e-9b7a-3e5d2f1a0c9b';
+    expect(
+      (['files', 'account', 'confirm', 'auth_log', 'late_files'] as const).map((step) =>
+        deleteStepLogScope(owner, step),
+      ),
+    ).toStrictEqual([
+      'account.delete.files',
+      'account.delete.account',
+      `account.delete.confirm owner=${owner}`,
+      `account.delete.auth_log owner=${owner}`,
+      `account.delete.late_files owner=${owner}`,
+    ]);
   });
 });

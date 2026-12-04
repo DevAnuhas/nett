@@ -1,19 +1,19 @@
 /**
  * Deleting an account (accountDeletion.deleteAccount, D-107) against the database and a fake
  * Storage (test/support/fake-storage.ts). Auth's Admin API is a fake whose delete runs as
- * supabase_auth_admin, the role Supabase Auth deletes users with, so every row goes the way it
- * goes in production: through the `on delete cascade` keys to auth.users. Each test owns its users.
+ * supabase_auth_admin, the role Supabase Auth deletes users with, and writes GoTrue's `user_deleted`
+ * audit entry in the same transaction (auth-audit-kit.ts), so every row goes the way it goes in
+ * production: through the `on delete cascade` keys to auth.users. Each test owns its users. How a
+ * deletion ends when Auth's answer is lost, the pool is busy or two deletions race:
+ * delete-account-states.test.ts.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deleteAccount } from '../../../src/account-deletion.ts';
-import type { AccountDeletionPorts, DeleteAccountStep } from '../../../src/account-deletion.ts';
-import type { DeleteAccountResult } from '../../../src/contracts.ts';
 import type { Actor, Sql } from '../../../src/db.ts';
-import { resolveAgentToken, resolveDeviceToken, sessionIsActive } from '../../../src/system.ts';
 import { WORKSPACE_TABLES, WORKSPACE_UNOWNED_TABLES } from '../../../src/workspace.ts';
-import { fakeStorage, STORAGE_CONFIG } from '../../support/fake-storage.ts';
-import type { FakeStorage, StorageFaults } from '../../support/fake-storage.ts';
-import { deleteAsAuth, deleteTestUsers, supabaseAdminSql, testSql } from '../helpers.ts';
+import { fakeStorage } from '../../support/fake-storage.ts';
+import type { StorageFaults } from '../../support/fake-storage.ts';
+import { deleteTestUsers, supabaseAdminSql, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { codeOf } from '../platform/outcomes.ts';
 import {
@@ -27,117 +27,28 @@ import {
   unownedTables,
 } from './account-kit.ts';
 import type { FullOwner } from './account-kit.ts';
-
-const NOW = new Date('2026-12-04T10:00:00+05:30');
-
-function web(user: TestUser): Actor {
-  return { type: 'web', userId: user.userId, id: 'sample-session', label: 'Sample browser' };
-}
-
-/** A statement file and a receipt photo under the owner's folder. */
-function filesOf(owner: string): string[] {
-  return [
-    `${owner}/statements/2026/${crypto.randomUUID()}.csv`,
-    `${owner}/receipts/2026/${crypto.randomUUID()}.jpg`,
-  ];
-}
-
-function under(store: FakeStorage, owner: string): string[] {
-  return [...store.objects].filter((p) => p.startsWith(`${owner}/`));
-}
-
-interface Recorder {
-  ports: AccountDeletionPorts;
-  /** Users the fake Auth was asked to delete, in order. */
-  deleteCalls: string[];
-  /** Steps that failed, in order. */
-  stepErrors: DeleteAccountStep[];
-}
-
-type AuthDelete = (userId: string) => Promise<'deleted' | 'gone'>;
-
-/** Auth's delete as Supabase Auth runs it: as supabase_auth_admin; 'gone' when there was no such user. */
-function authDeletes(admin: Sql): AuthDelete {
-  return async (userId) => ((await deleteAsAuth(admin, userId)) === 1 ? 'deleted' : 'gone');
-}
-
-/** An Auth that fails while `state.down` (an outage), then deletes as Auth does. */
-function flakyAuth(admin: Sql, state: { down: boolean }): AuthDelete {
-  const deletes = authDeletes(admin);
-  return async (userId) => {
-    if (state.down) throw new Error('auth admin delete user failed: 503');
-    return deletes(userId);
-  };
-}
-
-/** An Auth whose delete comes just after an upload elsewhere lands `path` in the store. */
-function afterUpload(admin: Sql, store: FakeStorage, path: string): AuthDelete {
-  const deletes = authDeletes(admin);
-  return async (userId) => {
-    store.objects.add(path); // a statement import in another tab finished its upload just now
-    return deletes(userId);
-  };
-}
-
-/** Where a deletion stopped, or null when it did not. */
-function stoppedAt(result: DeleteAccountResult): string | null {
-  return result.status === 'stopped' ? result.stoppedAt : null;
-}
-
-/** What the sweep after the account found, or 'not deleted'. */
-function lateFiles(result: DeleteAccountResult): number | null | 'not deleted' {
-  return result.status === 'deleted' ? result.lateFilesRemoved : 'not deleted';
-}
-
-/** Rows of the owner left in all owner tables together. */
-async function totalRows(owner: string): Promise<number> {
-  return Object.values(await rowsPerTable(owner)).reduce((sum, n) => sum + n, 0);
-}
-
-/** Tables whose row count changed, and by how much the activity log grew. */
-function changes(before: Record<string, number>, after: Record<string, number>) {
-  return {
-    grew: Object.keys(after).filter((t) => after[t] !== before[t]),
-    logGrewBy: (after.audit_log ?? 0) - (before.audit_log ?? 0),
-  };
-}
-
-/** Ports over the fake Storage, and an Auth fake that deletes as Auth does unless `auth` says otherwise. */
-function ports(admin: Sql, auth: AuthDelete = authDeletes(admin)): Recorder {
-  const deleteCalls: string[] = [];
-  const stepErrors: DeleteAccountStep[] = [];
-  return {
-    deleteCalls,
-    stepErrors,
-    ports: {
-      storage: STORAGE_CONFIG,
-      authAdmin: {
-        deleteUser: async (userId) => {
-          deleteCalls.push(userId);
-          return auth(userId);
-        },
-      },
-      onStepError: (step) => {
-        stepErrors.push(step);
-      },
-    },
-  };
-}
-
-async function auditActions(owner: string): Promise<string[]> {
-  const rows = await testSql()<{ action: string; outcome: string }[]>`
-    select action, outcome from nett.audit_log where owner_id = ${owner} and action like 'account.%' order by id`;
-  return rows.map((r) => `${r.action}:${r.outcome}`);
-}
-
-async function stillWorks(owner: FullOwner): Promise<{ phone: boolean; agent: boolean; session: boolean }> {
-  const [phone, agent, session] = await Promise.all([
-    resolveDeviceToken(testSql(), owner.device),
-    resolveAgentToken(testSql(), owner.agent),
-    sessionIsActive(testSql(), owner.session),
-  ]);
-  return { phone: phone !== null, agent: agent !== null, session };
-}
+import {
+  authAuditLeft,
+  authAuditMentions,
+  forgetAuthAudit,
+  ownEvent,
+  recordAuthAudit,
+} from './auth-audit-kit.ts';
+import {
+  afterUpload,
+  asked,
+  auditActions,
+  changes,
+  filesOf,
+  flakyAuth,
+  lateFiles,
+  ports,
+  stillWorks,
+  stoppedAt,
+  totalRows,
+  under,
+  web,
+} from './deletion-kit.ts';
 
 describe('delete account', () => {
   const users: TestUser[] = [];
@@ -153,6 +64,7 @@ describe('delete account', () => {
 
   afterAll(async () => {
     await admin.end({ timeout: 5 });
+    await forgetAuthAudit(users);
     await deleteTestUsers(...users);
   });
 
@@ -175,18 +87,22 @@ describe('delete account', () => {
     });
   });
 
-  it('removes every row of the owner in every nett table, their files and sessions; another owner stays exactly as they were', async () => {
+  it('removes every row of the owner in every nett table, their files, sessions and Auth’s audit trail; another owner stays exactly as they were', async () => {
     const a = await owner('delete-a');
     const b = await owner('delete-b');
     const store = fakeStorage([...filesOf(a.user.userId), ...filesOf(b.user.userId)]);
+    await recordAuthAudit(ownEvent(a.user, 'login'));
+    await recordAuthAudit(ownEvent(a.user, 'logout'));
+    const bAudit = [await recordAuthAudit(ownEvent(b.user, 'login'))];
     const before = {
       aEmpty: await emptyTables(a.user.userId),
       aWorks: await stillWorks(a),
+      aAudit: await authAuditMentions(a.user),
       b: await digests(b.user.userId),
       bFiles: under(store, b.user.userId),
     };
     const recorder = ports(admin);
-    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     const left = Object.entries(await rowsPerTable(a.user.userId)).filter(([, n]) => n > 0);
     expect({
       result,
@@ -194,30 +110,40 @@ describe('delete account', () => {
       mentions: await mentionsAnywhere(a.user.userId),
       aFiles: under(store, a.user.userId),
       aWorks: await stillWorks(a),
+      aAudit: await authAuditMentions(a.user),
       deleteCalls: recorder.deleteCalls,
       stepErrors: recorder.stepErrors,
       b: await digests(b.user.userId),
       bFiles: under(store, b.user.userId),
       bWorks: await stillWorks(b),
+      bAudit: await authAuditLeft(bAudit),
     }).toStrictEqual({
       result: {
         status: 'deleted',
         revoked: { devices: 1, agentTokens: 1, oauthGrants: 1, pushSubscriptions: 1, apnsTokens: 1 },
         filesRemoved: 2,
         lateFilesRemoved: 0,
+        // The two sign-in events, and the `user_deleted` entry Auth wrote while deleting.
+        authLogRemoved: 3,
       },
       left: [],
       mentions: {},
       aFiles: [],
       aWorks: { phone: false, agent: false, session: false },
+      aAudit: 0,
       deleteCalls: [a.user.userId],
       stepErrors: [],
       b: before.b,
       bFiles: before.bFiles,
       bWorks: { phone: true, agent: true, session: true },
+      bAudit,
     });
-    // Not vacuous: the owner had a row in every owner table, and everything worked, before.
-    expect([before.aEmpty, before.aWorks]).toStrictEqual([[], { phone: true, agent: true, session: true }]);
+    // Not vacuous: the owner had a row in every owner table, their trail in Auth, and everything worked, before.
+    expect([before.aEmpty, before.aWorks, before.aAudit]).toStrictEqual([
+      [],
+      { phone: true, agent: true, session: true },
+      2,
+    ]);
   });
 
   it('refuses the demo workspace and changes nothing but a refusal in its log', async () => {
@@ -226,9 +152,7 @@ describe('delete account', () => {
     const store = fakeStorage(filesOf(demo.user.userId));
     const before = { rows: await digests(demo.user.userId), files: under(store, demo.user.userId) };
     const recorder = ports(admin);
-    const outcome = await deleteAccount(testSql(), web(demo.user), recorder.ports, { now: NOW }).catch(
-      codeOf,
-    );
+    const outcome = await deleteAccount(testSql(), web(demo.user), recorder.ports, asked()).catch(codeOf);
     const after = await digests(demo.user.userId);
     expect({
       outcome,
@@ -258,9 +182,7 @@ describe('delete account', () => {
       { type: 'oauth', userId: someone.user.userId, id: 'sample-client', scope: 'read_write' },
     ];
     const attempts = await Promise.all(
-      actors.map(async (actor) =>
-        deleteAccount(testSql(), actor, recorder.ports, { now: NOW }).catch(codeOf),
-      ),
+      actors.map(async (actor) => deleteAccount(testSql(), actor, recorder.ports, asked()).catch(codeOf)),
     );
     const after = await rowsPerTable(someone.user.userId);
     expect({
@@ -285,7 +207,7 @@ describe('delete account', () => {
     const faults: StorageFaults = { failDelete: 1 };
     const store = fakeStorage(filesOf(a.user.userId), faults);
     const recorder = ports(admin);
-    const stopped = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const stopped = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     const midway = {
       stopped,
       empty: await emptyTables(a.user.userId),
@@ -297,7 +219,7 @@ describe('delete account', () => {
     };
     vi.unstubAllGlobals();
     const healthy = fakeStorage([...store.objects]);
-    const finished = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const finished = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     expect({
       midway,
       finished,
@@ -324,6 +246,7 @@ describe('delete account', () => {
         revoked: { devices: 0, agentTokens: 0, oauthGrants: 0, pushSubscriptions: 0, apnsTokens: 0 },
         filesRemoved: 2,
         lateFilesRemoved: 0,
+        authLogRemoved: 1,
       },
       left: 0,
       files: [],
@@ -335,7 +258,7 @@ describe('delete account', () => {
     const store = fakeStorage(filesOf(a.user.userId));
     const auth = { down: true };
     const recorder = ports(admin, flakyAuth(admin, auth));
-    const stopped = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const stopped = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     const midway = {
       stopped,
       empty: await emptyTables(a.user.userId),
@@ -345,7 +268,7 @@ describe('delete account', () => {
       stepErrors: [...recorder.stepErrors],
     };
     auth.down = false;
-    const finished = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const finished = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     expect({
       midway,
       finished: finished.status,
@@ -371,20 +294,28 @@ describe('delete account', () => {
     });
   });
 
-  it('never reports deleted while the profile is still there, whatever Auth answered', async () => {
+  it('never reports deleted while the account is still there, whatever Auth answered', async () => {
     const a = await owner('delete-auth-lies');
     fakeStorage(filesOf(a.user.userId));
-    const recorder = ports(admin, async () => 'deleted');
-    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const entry = await recordAuthAudit(ownEvent(a.user, 'login'));
+    const recorder = ports(admin, async () => {
+      // Auth answers success, and deletes nothing.
+    });
+    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     expect({
       status: result.status,
       stoppedAt: stoppedAt(result),
       empty: await emptyTables(a.user.userId),
+      log: await auditActions(a.user.userId),
+      authAudit: await authAuditLeft([entry]),
       stepErrors: recorder.stepErrors,
     }).toStrictEqual({
       status: 'stopped',
       stoppedAt: 'account',
       empty: ['apns_tokens', 'push_subscriptions'],
+      log: ['account.delete:ok', 'account.delete_stopped:error'],
+      // A live account's trail in Auth is never purged.
+      authAudit: [entry],
       stepErrors: ['account'],
     });
   });
@@ -394,13 +325,14 @@ describe('delete account', () => {
     const store = fakeStorage(filesOf(a.user.userId));
     const late = `${a.user.userId}/statements/2026/${crypto.randomUUID()}.csv`;
     const recorder = ports(admin, afterUpload(admin, store, late));
-    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     expect([result, under(store, a.user.userId)]).toStrictEqual([
       {
         status: 'deleted',
         revoked: { devices: 1, agentTokens: 1, oauthGrants: 1, pushSubscriptions: 1, apnsTokens: 1 },
         filesRemoved: 2,
         lateFilesRemoved: 1,
+        authLogRemoved: 1,
       },
       [],
     ]);
@@ -412,7 +344,7 @@ describe('delete account', () => {
     const store = fakeStorage(filesOf(a.user.userId), { failDelete: 2 });
     const late = `${a.user.userId}/receipts/2026/${crypto.randomUUID()}.jpg`;
     const recorder = ports(admin, afterUpload(admin, store, late));
-    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, { now: NOW });
+    const result = await deleteAccount(testSql(), web(a.user), recorder.ports, asked());
     expect({
       status: result.status,
       late: lateFiles(result),

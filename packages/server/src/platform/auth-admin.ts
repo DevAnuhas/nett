@@ -32,9 +32,11 @@ export interface AuthAdmin {
   /**
    * Deletes the auth user for good (no soft delete). Postgres then cascades every row that
    * references it: sessions, identities, passkeys, and every nett table (`on delete cascade`).
-   * 'gone' when Auth no longer knows the user (a retry after a delete that went through).
+   * Resolves once Auth says the user is not there: deleted now, or already gone (`user_not_found`,
+   * when another deletion of the same account won the race). Throws on anything else, a lost
+   * answer included: the caller then checks whether the user still exists (account-deletion.ts).
    */
-  deleteUser: (userId: string) => Promise<'deleted' | 'gone'>;
+  deleteUser: (userId: string) => Promise<void>;
 }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -131,15 +133,14 @@ export function createAuthAdmin(config: AuthAdminConfig, fetchImpl: Fetch = fetc
     async deleteUser(userId) {
       if (!isUuid(userId)) throw new RangeError('deleteUser: invalid user id');
       const res = await call('DELETE', `/users/${userId}`, { should_soft_delete: false });
-      // Only Auth's own "no such user" is gone. Any other 404 (a wrong URL, a proxy) is a failure:
-      // taking it as gone would report an account deleted that still exists.
+      // Only Auth's own "no such user" means it is gone. Any other 404 (a wrong URL, a proxy) is a
+      // failure: taking it as gone would report an account deleted that still exists.
       if (res.status === 404) {
         const body: unknown = await res.json().catch(() => null);
-        if (field(body, 'error_code') === 'user_not_found') return 'gone';
+        if (field(body, 'error_code') === 'user_not_found') return;
         throw new Error('auth admin delete user failed: 404');
       }
       await expectOk(res, 'delete user');
-      return 'deleted';
     },
   };
 }

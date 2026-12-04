@@ -5,8 +5,11 @@ import { TypedConfirmButton } from './typed-confirm-button';
 interface StartOverConfirmProps {
   /** The demo cannot start over. */
   disabled: boolean;
-  /** Starts over, once "start over" was typed. The sheet stays busy until it settles. */
-  onStartOver: () => Promise<void>;
+  /**
+   * Starts over, once "start over" was typed, with what was typed (the server checks it again). The
+   * sheet stays busy until it settles.
+   */
+  onStartOver: (typed: string) => Promise<void>;
 }
 
 /**

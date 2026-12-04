@@ -17,8 +17,11 @@ interface TypedConfirmButtonProps {
   typedPhrase: string;
   /** The demo cannot do it. */
   disabled: boolean;
-  /** Runs once the phrase was typed and confirmed. The sheet stays busy until it settles. */
-  onConfirm: () => Promise<void>;
+  /**
+   * Runs once the phrase was typed and confirmed, with what was typed: send it on, so the server
+   * checks it too. The sheet stays busy until it settles.
+   */
+  onConfirm: (typed: string) => Promise<void>;
 }
 
 /**
