@@ -114,6 +114,12 @@ public struct GuardedNettAPI: NettAPI {
   public func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult {
     try await guarded { try await base.resetWorkspace(input) }
   }
+  public func accountDeletion() async throws -> AccountDeletionView {
+    try await guarded { try await base.accountDeletion() }
+  }
+  public func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
+    try await guarded { try await base.deleteAccount(input) }
+  }
   public func importStatement(_ input: StatementUpload) async throws -> ImportResult {
     try await guarded { try await base.importStatement(input) }
   }

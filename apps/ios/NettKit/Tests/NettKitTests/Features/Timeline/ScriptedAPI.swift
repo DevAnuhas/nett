@@ -151,6 +151,14 @@ actor ScriptedAPI: NettAPI {
     try check("resetWorkspace")
     return try await base.resetWorkspace(input)
   }
+  func accountDeletion() async throws -> AccountDeletionView {
+    try check("accountDeletion")
+    return try await base.accountDeletion()
+  }
+  func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
+    try check("deleteAccount")
+    return try await base.deleteAccount(input)
+  }
 
   func importStatement(_ input: StatementUpload) async throws -> ImportResult {
     try check("importStatement")

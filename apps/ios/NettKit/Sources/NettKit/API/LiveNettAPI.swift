@@ -238,4 +238,19 @@ public struct LiveNettAPI: NettAPI {
   public func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult {
     try await send(try .post("workspace", "reset", json: input))
   }
+
+  // MARK: Delete account
+
+  /// How long Delete account may stay silent before the app gives up on its answer. The server's
+  /// worst case is about 70 s (docs/ios/API.md "Delete account"); the standard 30 s would report a
+  /// slow deletion that went through as one with no answer.
+  static let deleteAccountTimeout: TimeInterval = 120
+
+  public func accountDeletion() async throws -> AccountDeletionView {
+    try await send(.get("account", "deletion"))
+  }
+
+  public func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
+    try await send(try .post("account", "delete", json: input).waiting(Self.deleteAccountTimeout))
+  }
 }

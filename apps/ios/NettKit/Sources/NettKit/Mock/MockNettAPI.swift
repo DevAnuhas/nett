@@ -54,6 +54,12 @@ public actor MockNettAPI: NettAPI {
     state.profile.isDemo = isDemo
   }
 
+  /// The next deletions past the phrase and the demo answer these, in order (then the account
+  /// goes): to see a deletion stop partway, or end unconfirmed.
+  public func scriptDeletion(_ answers: [DeleteAccountAnswer]) {
+    state.deletionScript = answers
+  }
+
   // MARK: - NettAPI
 
   public func home(queueLimit: Int?) async throws -> HomeView {
@@ -240,6 +246,14 @@ public actor MockNettAPI: NettAPI {
     try await call("resetWorkspace") { try $0.resetWorkspace(input) }
   }
 
+  public func accountDeletion() async throws -> AccountDeletionView {
+    try await call("accountDeletion") { $0.accountDeletion() }
+  }
+
+  public func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
+    try await call("deleteAccount") { try $0.deleteAccount(input) }
+  }
+
   // MARK: - Plumbing
 
   /// Logs the call, waits the latency, throws an injected failure, then runs `body` on the state.
@@ -254,6 +268,8 @@ public actor MockNettAPI: NettAPI {
       do { try await Task.sleep(for: latency) } catch { throw .offline }
     }
     if !failures.isEmpty { throw failures.removeFirst() }
+    // The account is gone, and every session with it (D-090).
+    if state.isAccountDeleted { throw .unauthorized }
     var copy = state
     do {
       let result = try body(&copy)
