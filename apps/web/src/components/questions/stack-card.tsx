@@ -1,6 +1,7 @@
 'use client';
 import type { QuestionCard as QuestionCardData } from '@nett/server/contracts.ts';
 import { useSwipe } from '@/lib/questions/use-swipe';
+import type { ReturnFocus } from '@/lib/use-sheet-focus';
 import { cn } from '@/lib/utils';
 import { QuestionCard } from './question-card';
 import { VoidConfirm } from './void-confirm';
@@ -14,6 +15,8 @@ interface StackCardProps {
   confirmingVoid: string | null;
   onConfirmVoid: () => void;
   onCancelVoid: () => void;
+  /** Where focus goes once a void took this card away (the stack's next card, else its heading). */
+  returnFocus: ReturnFocus;
   interactive: boolean;
   onGo: (direction: -1 | 1) => void;
   onChoose: (optionId: string) => void;
@@ -29,6 +32,7 @@ export function StackCard({
   confirmingVoid,
   onConfirmVoid,
   onCancelVoid,
+  returnFocus,
   interactive,
   onGo,
   onChoose,
@@ -63,7 +67,12 @@ export function StackCard({
           className="animate-rise"
         />
       </div>
-      <VoidConfirm reason={confirmingVoid} onConfirm={onConfirmVoid} onCancel={onCancelVoid} />
+      <VoidConfirm
+        reason={confirmingVoid}
+        onConfirm={onConfirmVoid}
+        onCancel={onCancelVoid}
+        returnFocus={returnFocus}
+      />
     </div>
   );
 }

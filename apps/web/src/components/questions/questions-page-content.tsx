@@ -37,7 +37,7 @@ export async function QuestionsPageContent({ searchParams }: QuestionsPageConten
       />
       {grouped && singles.length === 0 ? null : (
         <section aria-labelledby="singles-title" className="flex flex-col gap-3">
-          <h2 id="singles-title" className={grouped ? 'text-lg font-semibold' : 'sr-only'}>
+          <h2 id="singles-title" tabIndex={-1} className={grouped ? 'text-lg font-semibold' : 'sr-only'}>
             One at a time
           </h2>
           <QuestionStack questions={singles} picker={pickerData} variant="page" />

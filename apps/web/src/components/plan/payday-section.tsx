@@ -18,7 +18,7 @@ export function PaydaySection({ plan, accounts }: PaydaySectionProps) {
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   return (
     <section id="payday" aria-labelledby="payday-title" className="scroll-mt-6">
-      <SectionHeader id="payday-title" title="Payday and savings">
+      <SectionHeader id="payday-title" title="Payday and savings" focusable>
         <PlanSheet trigger="Add income" title="Add income">
           <IncomeForm />
         </PlanSheet>

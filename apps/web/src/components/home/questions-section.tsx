@@ -25,7 +25,7 @@ export async function QuestionsSection() {
   const pickerData = picker.ok ? picker.data : null;
   return (
     <section aria-labelledby="home-questions">
-      <SectionHeader id="home-questions" title={sectionTitle(count)}>
+      <SectionHeader id="home-questions" title={sectionTitle(count)} focusable>
         {count > 1 ? (
           <ChevronLink href="/questions" className="-my-3">
             See all

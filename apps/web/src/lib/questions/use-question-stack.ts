@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useState, useTransition } from 'react';
+import { useCallback, useMemo, useRef, useState, useTransition } from 'react';
 import type { QuestionCard } from '@nett/server/contracts.ts';
 import { answerQuestionAction, undoRuleAction } from '@/lib/actions/questions';
 import {
@@ -14,7 +14,15 @@ import { useAnsweredQuestions } from './answered';
 import type { AnswerPayload } from './answers';
 import type { QuestionKeyCommand } from './keys';
 import { isCashCount, isDestructive, questionTarget, splitOptions, tappableChoices } from './options';
-import { currentId, linkMissed, openedStack, questionIds, stackReducer, visibleIds } from './stack';
+import {
+  currentId,
+  linkMissed,
+  openedStack,
+  questionIds,
+  stackFocusTarget,
+  stackReducer,
+  visibleIds,
+} from './stack';
 import type { StackAction } from './stack';
 
 function selectionFor(
@@ -99,6 +107,11 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   const shownSelection = current !== null && selection?.id === current.id ? selection.index : -1;
 
   const undoRule = useUndoRule();
+  // The stack's outermost element, in both states (a card in front, all answered). A void or a
+  // Something else answer takes the front card away while its sheet is open: focus then goes to the
+  // next card's question, else the section's heading (D-115).
+  const root = useRef<HTMLDivElement>(null);
+  const returnFocus = useCallback(() => stackFocusTarget(root.current), []);
 
   const submit = useCallback(
     (question: QuestionCard, payload: AnswerPayload, label: string) => {
@@ -202,6 +215,8 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   );
 
   return {
+    root,
+    returnFocus,
     current,
     visible,
     optionCount: current === null ? 0 : tappableChoices(current.options).length,

@@ -21,7 +21,8 @@ export async function PaydaySections({ plan, accounts }: PaydaySectionsProps) {
   const proposal = safe.ok ? savingsProposal(safe.data, plan, names) : null;
   return (
     <>
-      {proposal === null ? null : <ThisPaydaySection proposal={proposal} />}
+      {/* Decided, This payday leaves: focus goes to the next section's heading (Payday and savings). */}
+      {proposal === null ? null : <ThisPaydaySection proposal={proposal} nextHeadingId="payday-title" />}
       <PaydaySection plan={plan} accounts={accounts} />
     </>
   );
