@@ -240,10 +240,7 @@ describe('review-20: refile after the review-19 fixes', () => {
   it('answering a question takes an upper-case category id', async () => {
     const seeded = await seedRichUser('review20-upper-answer');
     users.push(seeded.user);
-    const s: Setup = {
-      seeded,
-      api: await appApi({ now: tickingClock(API_START), features: { refile: true } }),
-    };
+    const s: Setup = { seeded, api: await appApi({ now: tickingClock(API_START) }) };
     const queue = await s.api.call(seeded.user, 'GET', '/v1/questions', { query: { limit: '200' } });
     const [group] = items(queue, 'groups');
     const questionId = text(group, 'representativeQuestionId');
