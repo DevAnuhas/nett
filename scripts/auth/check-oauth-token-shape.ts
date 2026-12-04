@@ -9,6 +9,11 @@
  * marked deleted). It prints claims, never a token. Exits 1 when any expectation fails. Any Auth URL
  * that is not loopback is refused.
  *
+ * It also confirms that Auth's own account endpoints refuse the client's token. signInClaims holds
+ * only while the client cannot turn its token into a person's sign-in: setting a password or
+ * registering a passkey with it would give it a token without `client_id`, which no claims check can
+ * tell apart from the person's.
+ *
  *   env $(bunx supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY)=' | tr -d '"') \
  *     bun scripts/auth/check-oauth-token-shape.ts
  */
@@ -26,6 +31,27 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const REDIRECT_URI = 'http://127.0.0.1:9/callback';
 /** Claims that differ between any two tokens (times, the session itself): left out of the diff. */
 const PER_TOKEN = new Set(['exp', 'iat', 'session_id']);
+/** Auth's error code for an OAuth client's token on an endpoint only a person's sign-in may use. */
+const CLIENT_REFUSED = 'no_authorization';
+
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+/**
+ * Auth endpoints that would let whoever holds the token become the person, or change how the
+ * person signs in. Each must refuse an OAuth client's token. The password is never used: the
+ * request is refused before it is read.
+ */
+const ACCOUNT_ENDPOINTS: readonly { method: Method; path: string; json?: unknown; what: string }[] = [
+  { method: 'PUT', path: '/user', json: { password: `${crypto.randomUUID()}-Aa1!` }, what: 'set a password' },
+  { method: 'PUT', path: '/user', json: { email: 'changed@example.com' }, what: 'change the email' },
+  { method: 'POST', path: '/passkeys/registration/options', json: {}, what: 'start a passkey registration' },
+  { method: 'POST', path: '/factors', json: { factor_type: 'totp' }, what: 'enroll an MFA factor' },
+  {
+    method: 'GET',
+    path: '/user/identities/authorize?provider=github&skip_http_redirect=true',
+    what: 'link another identity',
+  },
+];
 
 function env(name: string): string {
   const value = process.env[name];
@@ -70,7 +96,7 @@ function expectThat(ok: boolean, what: string): void {
 
 function auth(apiUrl: string, publishableKey: string, secretKey: string) {
   return async (
-    method: 'GET' | 'POST' | 'DELETE',
+    method: Method,
     path: string,
     opts: { bearer?: string; admin?: boolean; json?: unknown; form?: Record<string, string> } = {},
   ): Promise<AuthAnswer> => {
@@ -191,8 +217,38 @@ async function main(): Promise<void> {
     expectThat(typeof client.session_id === 'string', 'the OAuth client’s token names a session');
     expectThat(!signInClaims(client).ok, 'signInClaims refuses the OAuth client’s token');
     const idToken = issued.body.id_token;
+    // The scope asks for openid, so a missing id_token is a change in Auth, not a pass.
+    expectThat(typeof idToken === 'string', 'the token response carries an id_token (scope openid)');
     if (typeof idToken === 'string') {
       expectThat(!signInClaims(claimsOf(idToken)).ok, 'signInClaims refuses its id_token');
+    }
+
+    const clientToken = text(issued.body, 'access_token');
+    const userAnswer = await call('GET', '/user', { bearer: clientToken });
+    expectThat(
+      userAnswer.status === 200,
+      `Auth's /user answers for the client's token (${userAnswer.status}): the email-link Continue must not trust /user alone`,
+    );
+    // Control: the person's own token may start a passkey registration (only a challenge is made).
+    const personOptions = await call('POST', '/passkeys/registration/options', {
+      bearer: personToken,
+      json: {},
+    });
+    expectThat(
+      personOptions.status === 200,
+      `the person's own token may start a passkey registration (${personOptions.status})`,
+    );
+    const answers = await Promise.all(
+      ACCOUNT_ENDPOINTS.map(async (endpoint) => ({
+        endpoint,
+        answer: await call(endpoint.method, endpoint.path, { bearer: clientToken, json: endpoint.json }),
+      })),
+    );
+    for (const { endpoint, answer } of answers) {
+      expectThat(
+        answer.status === 403 && answer.body.error_code === CLIENT_REFUSED,
+        `the client's token cannot ${endpoint.what}: ${endpoint.method} ${endpoint.path.split('?')[0]} (${answer.status})`,
+      );
     }
 
     const refreshToken = text(issued.body, 'refresh_token');
