@@ -1,6 +1,6 @@
 /**
  * APNs device tokens of the iPhone app (docs/ios/ARCHITECTURE.md §8), stored in nett.apns_tokens
- * (migration 20261204110000). The demo workspace is refused here, before any write, as the web's
+ * (migration 20261204210000). The demo workspace is refused here, before any write, as the web's
  * claim_push_subscription refuses it. The table's guard trigger refuses an 11th token; its
  * take-over trigger removes the same token from any other owner. Nothing is sent from here:
  * apns.ts sends, behind NETT_APNS=on, once the dispatcher is wired (docs/ios/PUSH.md).

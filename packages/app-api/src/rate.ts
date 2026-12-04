@@ -1,6 +1,6 @@
 /**
  * Per-user rate limit of the app API (docs/ios/ARCHITECTURE.md §4.1): 120 requests and 20 writes
- * a clock minute, counted atomically in Postgres (nett.app_rate, migration 20261204110000).
+ * a clock minute, counted atomically in Postgres (nett.app_rate, migration 20261204210000).
  *
  * One `insert … on conflict do update … returning` statement per request, before the call runs:
  * concurrent requests serialise on the user's row for the minute, so each sees a distinct count
