@@ -62,6 +62,9 @@ private struct TransactionDetailContent: View {
   @State private var successes = 0
   /// What the last irreversible write did, shown at the top ("Rule removed. …").
   @State private var notice: String?
+  /// The notice of what just happened (Voided, filed under…) takes focus, as the web's result rows
+  /// do: the button that did it is gone (owner, 4 Dec 2026).
+  @AccessibilityFocusState private var noticeFocused: Bool
 
   var body: some View {
     Group {
@@ -134,7 +137,7 @@ private struct TransactionDetailContent: View {
     }
     .sensoryFeedback(.success, trigger: successes)
     .onChange(of: notice) { _, notice in
-      if let notice { AccessibilityNotification.Announcement(notice).post() }
+      if notice != nil { noticeFocused = true }
     }
   }
 
@@ -176,6 +179,7 @@ private struct TransactionDetailContent: View {
           Label(notice, systemImage: "checkmark.circle")
             .font(.subheadline)
             .foregroundStyle(Color.palette.textPrimary)
+            .accessibilityFocused($noticeFocused)
         }
         .listRowBackground(Color.palette.card)
       }

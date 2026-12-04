@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AuthPage } from '@/components/auth/auth-page';
 import { SignInContent } from '@/components/auth/sign-in-content';
+import { LegalLinks } from '@/components/legal/legal-links';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export const metadata: Metadata = { title: 'Sign in' };
@@ -21,6 +22,7 @@ export default function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
       <Suspense fallback={FORM_FALLBACK}>
         <SignInContent searchParams={searchParams} />
       </Suspense>
+      <LegalLinks />
     </AuthPage>
   );
 }

@@ -36,6 +36,26 @@ export async function createTestUser(label = 'user'): Promise<TestUser> {
   return { userId, email };
 }
 
+/**
+ * A connection as supabase_admin (superuser in the local/CI image), which can act as
+ * supabase_auth_admin: the role Supabase Auth deletes users with, which has no access to schema
+ * nett. The caller ends it (`await sql.end({ timeout: 5 })`) in afterAll.
+ */
+export function supabaseAdminSql(): Sql {
+  const url = new URL(TEST_DATABASE_URL);
+  url.username = 'supabase_admin';
+  return createDb(url.toString(), { max: 1 });
+}
+
+/** Deletes an auth user the way Supabase Auth's Admin API does: as supabase_auth_admin. Rows deleted. */
+export async function deleteAsAuth(admin: Sql, userId: string): Promise<number> {
+  return admin.begin(async (tx) => {
+    await tx.unsafe('set local role supabase_auth_admin');
+    const deleted = await tx`delete from auth.users where id = ${userId}`;
+    return deleted.count;
+  });
+}
+
 export async function deleteTestUsers(...users: TestUser[]): Promise<void> {
   if (users.length === 0) return;
   await testSql()`delete from auth.users where id = any(${users.map((u) => u.userId)}::uuid[])`;

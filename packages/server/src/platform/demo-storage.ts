@@ -18,6 +18,11 @@ interface ListedObject {
   id: string | null;
 }
 
+/** A call's options: `signal` cancels every request it makes (a step's deadline). */
+export interface StorageCallOptions {
+  signal?: AbortSignal;
+}
+
 function headers(config: StorageConfig): Record<string, string> {
   return {
     apikey: config.secretKey,
@@ -47,11 +52,13 @@ async function listPage(
   config: StorageConfig,
   prefix: string,
   offset: number,
+  opts: StorageCallOptions,
 ): Promise<{ entries: ListedObject[]; full: boolean }> {
   const res = await fetch(bucketUrl(config, 'list'), {
     method: 'POST',
     headers: headers(config),
     body: JSON.stringify({ prefix, limit: PAGE, offset }),
+    signal: opts.signal,
   });
   if (!res.ok) throw new Error(`storage list failed: ${res.status}`);
   const body: unknown = await res.json();
@@ -60,11 +67,15 @@ async function listPage(
 }
 
 /** Every entry directly under `prefix`, page after page until one comes back short. */
-async function list(config: StorageConfig, prefix: string): Promise<ListedObject[]> {
+async function list(
+  config: StorageConfig,
+  prefix: string,
+  opts: StorageCallOptions,
+): Promise<ListedObject[]> {
   const entries: ListedObject[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     // oxlint-disable-next-line no-await-in-loop -- the next page is asked for only when this one was full
-    const { entries: found, full } = await listPage(config, prefix, page * PAGE);
+    const { entries: found, full } = await listPage(config, prefix, page * PAGE, opts);
     entries.push(...found);
     if (!full) return entries;
   }
@@ -82,12 +93,17 @@ function ownerFolder(userId: string, caller: string): string {
 }
 
 /** Every object path under `<userId>/`, depth first (folders have a null id). */
-async function walk(config: StorageConfig, prefix: string, depth = 0): Promise<string[]> {
+async function walk(
+  config: StorageConfig,
+  prefix: string,
+  opts: StorageCallOptions,
+  depth = 0,
+): Promise<string[]> {
   if (depth > 6) return [];
-  const entries = await list(config, prefix);
+  const entries = await list(config, prefix, opts);
   const nested = await Promise.all(
     entries.map(async (e) =>
-      e.id === null ? walk(config, `${prefix}${e.name}/`, depth + 1) : [`${prefix}${e.name}`],
+      e.id === null ? walk(config, `${prefix}${e.name}/`, opts, depth + 1) : [`${prefix}${e.name}`],
     ),
   );
   return nested.flat();
@@ -95,7 +111,7 @@ async function walk(config: StorageConfig, prefix: string, depth = 0): Promise<s
 
 /** How many objects are stored under `<userId>/` (a dry run's count; no names leave this module). */
 export async function countOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
-  const paths = await walk(config, ownerFolder(userId, 'countOwnerObjects'));
+  const paths = await walk(config, ownerFolder(userId, 'countOwnerObjects'), {});
   return paths.length;
 }
 
@@ -103,10 +119,15 @@ export async function countOwnerObjects(config: StorageConfig, userId: string): 
  * Deletes every object under `<userId>/`, PAGE paths per call, one call after another. Returns how
  * many Storage says it removed (it answers with the objects it deleted), which can be fewer than
  * were listed: a name listed in another case, or one already gone. A failed call throws with the
- * earlier batches already gone; running it again removes the rest.
+ * earlier batches already gone; running it again removes the rest. `signal` cancels every request
+ * it makes (a step's deadline).
  */
-export async function removeOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
-  const paths = await walk(config, ownerFolder(userId, 'removeOwnerObjects'));
+export async function removeOwnerObjects(
+  config: StorageConfig,
+  userId: string,
+  opts: StorageCallOptions = {},
+): Promise<number> {
+  const paths = await walk(config, ownerFolder(userId, 'removeOwnerObjects'), opts);
   let removed = 0;
   for (let start = 0; start < paths.length; start += PAGE) {
     // oxlint-disable-next-line no-await-in-loop -- one delete at a time keeps the load on Storage flat
@@ -114,6 +135,7 @@ export async function removeOwnerObjects(config: StorageConfig, userId: string):
       method: 'DELETE',
       headers: headers(config),
       body: JSON.stringify({ prefixes: paths.slice(start, start + PAGE) }),
+      signal: opts.signal,
     });
     if (!res.ok) throw new Error(`storage delete failed: ${res.status}`);
     // oxlint-disable-next-line no-await-in-loop -- this batch's answer, before the next batch

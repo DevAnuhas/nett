@@ -23,6 +23,17 @@ function manyFiles(): string[] {
   ];
 }
 
+/** Wraps the stubbed Storage so each call's abort signal is recorded (null when none was given). */
+function recordSignals(): (AbortSignal | null)[] {
+  const storage = globalThis.fetch;
+  const signals: (AbortSignal | null)[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    signals.push(init?.signal ?? null);
+    return storage(input, init);
+  });
+  return signals;
+}
+
 describe('owner files in storage', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -47,6 +58,18 @@ describe('owner files in storage', () => {
     const store = fakeStorage(Array.from({ length: 1000 }, (_, i) => `${OWNER}/receipts/${String(i)}.jpg`));
     await expect(removeOwnerObjects(CONFIG, OWNER)).resolves.toBe(1000);
     expect([store.objects.size, store.deletes]).toStrictEqual([0, [1000]]);
+  });
+
+  it('hands every Storage call the caller’s signal, so a step deadline cancels it', async () => {
+    fakeStorage([...manyFiles()]);
+    const signals = recordSignals();
+    const step = new AbortController();
+    await removeOwnerObjects(CONFIG, OWNER, { signal: step.signal });
+    // Listings of the owner's folder and its two subfolders, three deletes: all under the one signal.
+    expect({ calls: signals.length, all: signals.every((s) => s === step.signal) }).toStrictEqual({
+      calls: 9,
+      all: true,
+    });
   });
 
   it('sends no delete for an owner without files', async () => {

@@ -14,12 +14,16 @@ import type { ReturnFocus } from '@/lib/use-sheet-focus';
 import { ConfirmActions } from './confirm-actions';
 
 /**
- * What runs on confirm. The sheet stays open and busy until it settles, then closes. Focus then goes
- * back to the control that opened the sheet, unless the action settles with an element: that element
- * takes focus once the sheet has closed. Settle with one when the result shows elsewhere and the
- * opener may be leaving the page (Undo rule's result row); settle with null to keep the opener.
+ * What runs on confirm, given what the person typed in the phrase field ('' when the sheet asks for
+ * no phrase): an action that sends it on lets the server check it again, by the same rule. The sheet
+ * stays open and busy until it settles, then closes. Focus then goes back to the control that opened
+ * the sheet, unless the action settles with an element: that element takes focus once the sheet has
+ * closed. Settle with one when the result shows elsewhere and the opener may be leaving the page
+ * (Undo rule's result row); settle with null to keep the opener.
  */
-export type ConfirmAction = (() => Promise<void>) | (() => Promise<HTMLElement | null>);
+export type ConfirmAction =
+  | ((typed: string) => Promise<void>)
+  | ((typed: string) => Promise<HTMLElement | null>);
 
 export interface ConfirmSheetProps {
   open: boolean;
@@ -76,13 +80,16 @@ export function ConfirmSheet({
   const handleCancel = useCallback(() => {
     handleOpenChange(false);
   }, [handleOpenChange]);
-  const handleConfirm = useCallback(() => {
-    startTransition(async () => {
-      const focusNext = await onConfirm();
-      if (focusNext instanceof HTMLElement) focusOnClose(focusNext);
-      onOpenChange(false);
-    });
-  }, [focusOnClose, onConfirm, onOpenChange]);
+  const handleConfirm = useCallback(
+    (typed: string) => {
+      startTransition(async () => {
+        const focusNext = await onConfirm(typed);
+        if (focusNext instanceof HTMLElement) focusOnClose(focusNext);
+        onOpenChange(false);
+      });
+    },
+    [focusOnClose, onConfirm, onOpenChange],
+  );
 
   const actions = (
     <ConfirmActions

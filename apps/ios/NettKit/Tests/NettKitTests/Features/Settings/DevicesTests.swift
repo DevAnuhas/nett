@@ -41,6 +41,27 @@ struct DevicesTests {
     #expect(await model.revoke(phone), "already revoked elsewhere: the same outcome")
   }
 
+  @Test("after a revoke, VoiceOver focus moves to the next phone, else to the section heading")
+  func focusAfterRevoke() async throws {
+    let api = MockNettAPI()
+    _ = try await api.createDevice(name: "Sample iPad")
+    _ = try await api.createDevice(name: "Sample tablet")
+    let model = DevicesModel(api: api, thisDeviceId: SampleData.Ids.thisPhone)
+    await model.load()
+    let others = model.devices.filter { !model.isThisIPhone($0) }
+    try #require(others.count == 2)
+    let ids = model.devices.map(\.id)
+    let first = try #require(others.first)
+    #expect(await model.revoke(first))
+    #expect(model.focusAfterRevoke?.target == RemovalFocus.after(removing: first.id, from: ids))
+    let last = try #require(model.devices.last { !model.isThisIPhone($0) })
+    let before = model.focusAfterRevoke?.serial
+    let idsNow = model.devices.map(\.id)
+    #expect(await model.revoke(last))
+    #expect(model.focusAfterRevoke?.target == RemovalFocus.after(removing: last.id, from: idsNow))
+    #expect(model.focusAfterRevoke?.serial != before, "a new request each time")
+  }
+
   @Test("a failed revoke keeps the phone and says why")
   func failure() async throws {
     let api = MockNettAPI()
