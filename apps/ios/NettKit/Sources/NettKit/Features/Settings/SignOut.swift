@@ -74,4 +74,23 @@ public struct SignOutSequence: Sendable {
     try? snapshots.delete()
     return SignOutReport(deviceRevoked: deviceRevoked, pushRemoved: pushRemoved)
   }
+
+  /// After Delete account answered `deleted`: what sign-out clears on this iPhone, with nothing sent
+  /// anywhere. The deletion's first step already revoked this phone's device and removed its push
+  /// token, and every session ended with the account, so a call would only be refused. So:
+  ///
+  /// 1. forget the session (the Keychain item), without GoTrue;
+  /// 2. delete the device Keychain item, so the Save to Nett intent never sends with it again;
+  /// 3. forget the registered push token (gone on the server, so no removal is left to retry; a
+  ///    removal another account's sign-out left pending stays);
+  /// 4. remove the account's own choices here (lock, setup, text capture);
+  /// 5. forget an email link still on its way, and delete the widget snapshot.
+  public func afterAccountDeleted(userId: String) async {
+    await sessions.signOutLocally()
+    try? deviceStore.clear()
+    preferences.remove(PreferenceKeys.registeredPushToken)
+    PreferenceKeys.removeAll(of: userId, from: preferences)
+    await pendingSignIn.clear()
+    try? snapshots.delete()
+  }
 }

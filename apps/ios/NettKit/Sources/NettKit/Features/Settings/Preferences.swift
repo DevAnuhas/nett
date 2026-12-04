@@ -122,4 +122,14 @@ public enum PreferenceKeys {
   public static func captureStopped(userId: String) -> PreferenceKey<Bool> {
     .perUser("nett.capture.stopped", userId)
   }
+
+  /// Removes every per-user key above for `userId`: once its account is deleted, its choices on
+  /// this iPhone go too (a new account is a new user id, so none would ever be read again). A new
+  /// per-user key belongs here as well.
+  public static func removeAll(of userId: String, from preferences: Preferences) {
+    preferences.remove(appLock(userId: userId))
+    preferences.remove(appLockAsked(userId: userId))
+    preferences.remove(onboarding(userId: userId))
+    preferences.remove(captureStopped(userId: userId))
+  }
 }

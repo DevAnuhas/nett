@@ -74,7 +74,12 @@ struct ShellRoot: View {
     case .starting, .loading:
       LaunchView()
     case .signedOut:
-      SignInScreen()
+      // Right after Delete account: say so, then sign-in once the person is done reading.
+      if let deleted = shell.gate.deletedAccount {
+        AccountDeletedScreen(deleted: deleted)
+      } else {
+        SignInScreen()
+      }
     case .onboarding:
       // Someone new to the lock here is asked about it first (owner, 4 Dec 2026), then setup.
       if shell.gate.isOfferingLock {

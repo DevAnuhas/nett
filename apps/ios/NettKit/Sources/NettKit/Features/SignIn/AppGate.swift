@@ -31,6 +31,9 @@ public final class AppGateModel {
   public private(set) var isSigningOut = false
   /// Said on the sign-in screen after a sign-out the server did not fully hear.
   public private(set) var signOutNotice: String?
+  /// This iPhone's account was just deleted: signed out, the app says so (in place of sign-in)
+  /// until "Back to sign in".
+  public private(set) var deletedAccount: DeletedAccount?
 
   public let signIn: SignInModel
   public let passkeyOffer: PasskeyOfferModel
@@ -113,6 +116,7 @@ public final class AppGateModel {
       onboarding = nil
       isOfferingLock = false
       signOutNotice = nil
+      deletedAccount = nil
       phase = .loading
       await loadProfile()
       guard userId == id else { return }  // signed out while the profile loaded
@@ -267,6 +271,28 @@ public final class AppGateModel {
     _ = try? await writeOnboarding(ProfilePatch(onboarding: OnboardingPatch(dismissed: false)))
   }
 
+  // MARK: Delete account
+
+  /// Delete account answered `deleted` for `id` (the person signed in when it was sent: by now a
+  /// refused call may have signed this phone out already). This iPhone lets go of the account
+  /// without a call (`SignOutSequence.afterAccountDeleted`), after any device setup in flight so it
+  /// cannot store a device afterwards, and the signed-out screen says the account is deleted.
+  /// Leaving the tabs clears the rest, as any sign-out does (the shell's phase change: open
+  /// screens, Undo offers, Questions, remote notifications).
+  public func accountWasDeleted(userId id: String, filesLeft: Bool) async {
+    await deviceTask?.value
+    await signOutSequence.afterAccountDeleted(userId: id)
+    signIn.reset()
+    signOutNotice = nil
+    deletedAccount = DeletedAccount(filesLeft: filesLeft)
+    await apply(.signedOut)
+  }
+
+  /// "Back to sign in" on the deleted screen.
+  public func dismissDeletedAccount() {
+    deletedAccount = nil
+  }
+
   // MARK: Start over
 
   /// Start over finished on the server: the ledger is wiped, setup is reset and the first day is
@@ -335,5 +361,34 @@ public final class AppGateModel {
     signOutNotice = report.notice
     // The session manager publishes .signedOut; apply it now too, so the screen never waits on it.
     await apply(.signedOut)
+  }
+}
+
+/// What the signed-out screen says after Delete account (the web's /account-deleted pages).
+public struct DeletedAccount: Equatable, Sendable {
+  /// The sweep after the account failed: a file that was still uploading may be left in storage
+  /// (the web's /account-deleted/files-left), so the words never say every file is gone.
+  public var filesLeft: Bool
+
+  public init(filesLeft: Bool) {
+    self.filesLeft = filesLeft
+  }
+
+  // The web's words (apps/web/src/components/legal/account-deleted.tsx, draft copy for the owner).
+
+  public static let title = "Your account is deleted"
+  public static let lead = "Nett has deleted your account and everything in it."
+  public static let shortcut =
+    "Your phone’s Shortcut can’t send to Nett any more: you can delete it, and its automation, from the Shortcuts app."
+  public static let traces =
+    "The request logs of Nett’s hosting providers can keep traces of your last visits, such as your IP address, for up to a day."
+  public static let tracesLink = "What is left, and for how long"
+  public static let backToSignIn = "Back to sign in"
+
+  /// What went: never "every file" when one may be left.
+  public var whatWent: String {
+    filesLeft
+      ? "Your ledger, SMS, phones, agent tokens, passkeys and activity log are gone, and you are signed out on every device. Your statement files and receipt photos are deleted too, except any file that was still uploading as your account went, which can stay in storage for now."
+      : "Your ledger, SMS, statement files, receipt photos, phones, agent tokens, passkeys and activity log are gone, and you are signed out on every device."
   }
 }
