@@ -56,7 +56,7 @@ test('J19 Add: a split spend with a project and a day, money in, and a person pa
   await gotoApp(page, '/plan');
   await page.getByRole('button', { name: 'Add project' }).click();
   await page.getByRole('textbox', { name: 'Project name' }).fill('J19 garden');
-  await page.getByRole('button', { name: 'Save project' }).click();
+  await page.getByRole('button', { name: 'Add J19 garden' }).click();
   await expectToast(page, 'Added J19 garden');
 
   // A spend: each pays half, so your share needs a category before it can be added.

@@ -44,7 +44,8 @@ test('J18 Undo voids a spend and a cash count; a count built on is refused', asy
   await toastSaying(page, 'Counted Rs 300.00').getByRole('button', { name: 'Undo' }).click();
   await expectToast(page, 'Undone');
   await toastSaying(page, 'Counted Rs 500.00').getByRole('button', { name: 'Undo' }).click();
-  await expectToast(page, "Couldn't undo that");
+  // One toast: the refusal, and why underneath it.
+  await expectToast(page, "Couldn't undo that", { keep: true });
   await expectToast(page, 'The cash was counted again after it, so it stays.');
 
   await expect(await searchTimeline(page, 'Cash, untracked', 'void')).toHaveCount(1);
