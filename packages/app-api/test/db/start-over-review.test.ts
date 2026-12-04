@@ -1,7 +1,7 @@
 /**
- * Review-32 (independent, of PR #55): Start over's reset limit. The web has no limit of its own, so
- * the hour can hold more resets than APP_LIMITS.resetsPerHour; Retry-After must still be the wait
- * until a reset can succeed. Also: several resets at once with the hour empty, and the guard order
+ * Review-32 (independent, of PR #55): Start over's reset limit. The hour can hold more resets than
+ * APP_LIMITS.resetsPerHour (the web's from before the limit was shared, or the operator script's);
+ * Retry-After must still be the wait until a reset can succeed. Also: several resets at once with the hour empty, and the guard order
  * at the ends the PR's order test leaves open (the phrase before the limit, the limit before the
  * demo). Each test makes its own users; no shared state.
  *
@@ -60,7 +60,7 @@ describe('review-32: start over’s reset limit', () => {
   }
 
   it('waits until the hour holds fewer than the limit, not until its oldest reset leaves', async () => {
-    // Four resets on the web in the last hour (it has no limit): 50, 40, 30 and 10 minutes ago.
+    // Four resets in the last hour: 50, 40, 30 and 10 minutes ago.
     // A reset can succeed once two have left: the one from 40 minutes ago leaves in 20 minutes.
     // After the oldest leaves (10 minutes), three remain and the app still refuses.
     const me = await owner('rv32-retry-after');

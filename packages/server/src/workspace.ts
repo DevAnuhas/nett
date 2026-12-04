@@ -114,6 +114,59 @@ export async function workspaceCounts(ctx: Ctx): Promise<WorkspaceCounts> {
   return { wiped: counted.filter((c) => !kept(c.table)), kept: counted.filter((c) => kept(c.table)) };
 }
 
+/**
+ * Start over at most this many times per owner in the last hour, whoever starts it (the web, the
+ * app, the operator script): each reset wipes and rebuilds the whole workspace and walks the stored
+ * files.
+ */
+export const RESETS_PER_HOUR = 3;
+
+const HOUR_SECONDS = 3600;
+
+/**
+ * Locks the owner's profile row for the rest of the transaction. Every reset takes this lock first,
+ * before it reads or wipes anything, so two resets of one owner queue here instead of each holding
+ * what the other needs: the wipe's row locks against the profile update at its end (40P01, a
+ * deadlock), as when one caller locked the profile first and the other last. It also makes the
+ * limit's count exact: the second reset counts after the first has committed its row.
+ */
+async function lockProfile(ctx: Ctx): Promise<void> {
+  await ctx.tx`select 1 from nett.profiles where owner_id = ${ctx.userId} for update`;
+}
+
+/** "Try again in 20 minutes": whole minutes, rounded up, at least one. */
+function waitWords(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
+
+/**
+ * At most RESETS_PER_HOUR in the last hour, counted in the activity log (each reset writes
+ * `workspace.reset` there, and a reset keeps the log), in database time as the rows are stamped.
+ * Refused as `rate_limited` with `detail.retryAfter`: the seconds until a reset can succeed. That is
+ * when the hour holds fewer than the limit, so when the (resets - limit + 1)-th oldest leaves it, not
+ * the oldest: with resets 50, 40, 30 and 10 minutes ago and a limit of 3, the one 40 minutes ago, in
+ * 20 minutes. Call with the profile locked (lockProfile).
+ */
+async function assertResetAllowed(ctx: Ctx): Promise<void> {
+  const [count] = await ctx.tx<{ resets: number }[]>`
+    select count(*)::int as resets from nett.audit_log
+    where owner_id = ${ctx.userId} and action = 'workspace.reset' and at > now() - interval '1 hour'`;
+  const resets = count?.resets ?? 0;
+  if (resets < RESETS_PER_HOUR) return;
+  const [next] = await ctx.tx<{ retry: number | null }[]>`
+    select ceil(extract(epoch from (at + interval '1 hour' - now())))::int as retry
+    from nett.audit_log
+    where owner_id = ${ctx.userId} and action = 'workspace.reset' and at > now() - interval '1 hour'
+    order by at offset ${resets - RESETS_PER_HOUR} limit 1`;
+  const retryAfter = Math.min(HOUR_SECONDS, Math.max(1, next?.retry ?? HOUR_SECONDS));
+  throw new NettError(
+    'rate_limited',
+    `You started over ${resets} times in the last hour. Try again in ${waitWords(retryAfter)}.`,
+    { retryAfter, resets },
+  );
+}
+
 async function assertNotDemo(ctx: Ctx): Promise<void> {
   const [row] = await ctx.tx<
     { is_demo: boolean }[]
@@ -123,8 +176,14 @@ async function assertNotDemo(ctx: Ctx): Promise<void> {
   }
 }
 
-/** Wipes the owner's ledger and counts from `trackFrom` on. Audited as `workspace.reset` (counts only). */
+/**
+ * Wipes the owner's ledger and counts from `trackFrom` on. Audited as `workspace.reset` (counts
+ * only). In this order, each refusal before anything is wiped: the profile lock, the limit
+ * (`rate_limited`), the first day (`invalid_input`), the demo (`permission_denied`).
+ */
 export async function resetWorkspace(ctx: Ctx, input: ResetWorkspaceInput): Promise<ResetWorkspaceResult> {
+  await lockProfile(ctx);
+  await assertResetAllowed(ctx);
   const profile = await loadProfile(ctx);
   const trackFrom = requireTrackFrom(input.trackFrom, dateInZone(ctx.now, profile.timeZone));
   await assertNotDemo(ctx);
