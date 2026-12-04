@@ -424,7 +424,7 @@ describe('start over', () => {
       const reply = await resetAs(app, me);
       expect(reply.status).toBe(200);
       expect(errors.messages()).toStrictEqual([
-        `start over: the stored files of ${me.userId} stayed (the function has no Storage key)`,
+        `start over: the stored files of ${me.userId} stayed (no Storage key)`,
       ]);
       await expect(auditOutcomes(me)).resolves.toStrictEqual([
         ['workspace.reset', 'ok', '-'],
