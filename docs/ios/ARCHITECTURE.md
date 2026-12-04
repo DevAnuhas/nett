@@ -52,7 +52,7 @@ apps/ios/
   Nett.xcodeproj                 hand-made, objectVersion 77, file-system-synchronized groups (no generator)
   Config/                        xcconfigs (Identity = every placeholder identifier), Info.plists, entitlements (not in any target)
   Nett/                          app target (synchronized group)
-    App/                         NettApp, RootView, AppModel, app lock, deep links
+    App/                         NettApp, RootView, AppModel, app lock, deep links, MainTabView
     Features/<Feature>/          SwiftUI screens (Home, Questions, Timeline, Accounts, Add, People,
                                  Plan, Rules, Settings, SignIn, Capture)
     Components/                  UndoSnackbar, AmountKeypad, InstitutionLogo, ...
@@ -72,6 +72,8 @@ apps/ios/
       Ingest/                    IngestClient (device token, test alert)
       Device/                    DeviceModelName (machine id -> "iPhone 14 Pro")
       Mock/                      MockNettAPI + SampleData (previews, UI work, tests)
+      App/Navigation/            Router + AppRoute (tabs, stacks, sheets)
+      Design/                    shared components: buttons, ActionTone, LabeledFieldRow, MainTabBar
       Features/<Feature>/        @Observable view models, one folder per feature
     Tests/NettKitTests/          Swift Testing suites + Fixtures/
   Shortcut/                      the iOS 27 automation shortcut source (signed later by the owner)
@@ -510,21 +512,30 @@ them and list each one as **proposed** in `DECISIONS-FOR-OWNER.md` (section "Pro
 
 ### 10.1 Navigation (owner's decision: the web's phone navigation, natively)
 
-Mirrors `apps/web/src/lib/nav.ts` (`TAB_START`, `TAB_END`, `MORE_ITEMS`). A `TabView` with five items:
-**Home** (`house`), **Timeline** (`list.bullet.rectangle`), a centre **Add** (`plus.circle.fill`,
-accessibility label "Add"), **Questions** (`questionmark.bubble`, badge = groups + singles, counted
-like the web), **More** (`ellipsis.circle`). Each content tab is a `NavigationStack`. Selecting
-**Add** never shows a page: it presents the Add sheet and the previous tab stays selected (a selection
-binding that intercepts the Add value). The Add sheet offers what the web's add sheet offers (read
-the web component): spend, money in, cash count, receipt photo, import statement. **More** is a native
-`List` in web order: Import, Spending, People, Plan, Rules, Settings (SF Symbols), each pushing its
-screen. Accounts have no tab, as on the web: Home's account rows open Account detail, and Settings →
-Accounts adds and edits them. Onboarding (web `/onboarding`) runs after the first sign-in while the
-profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>`,
-`nett://open/timeline?t=<id>`, `nett://open/cash-count`, `nett://open/import/<id>`,
-`nett://open/setup/text-capture`. Home Screen quick actions (owner, B2): **Add a spend**
-(`AppRoute.addSpend`: the Add sheet opened on the Spend form; no URL opens it) and **Count cash**,
-typed `<bundle id>.add-spend` / `.count-cash` in `Nett-Info.plist`, received by
+Mirrors `apps/web/src/lib/nav.ts` (`TAB_START`, `TAB_END`, `MORE_ITEMS`), with Add moved out of the
+tab bar (owner, UI3, 4 Dec): **one pill with four tabs**, **Home** (`house`), **Timeline**
+(`list.bullet.rectangle`), **Questions** (`questionmark.bubble`, badge = groups + singles, counted
+like the web), **More** (`ellipsis.circle`), and **a separate circular +** to its right on the same
+bottom edge with a visible gap (icon only, accessible name "Add"). The + is a button, not a tab: it
+opens the Add sheet (`router.showAdd()`), is never selected, and closing the sheet leaves the tab
+that was showing. The tabs are `Router.Tab` (NettKit `App/Navigation/Router.swift`, with `AppRoute`;
+exactly four cases); each is a `NavigationStack` in a system `TabView` whose own tab bar is hidden
+(`.toolbarVisibility(.hidden, for: .tabBar)` on every stack, root and pushed screen). Every stack
+shows NettKit's `MainTabBar` as a bottom `.safeAreaBar` (interactive Liquid Glass pill and circle,
+geometry in `MainTabBarLayout`, tested at 320–440 pt), so content stops above it and pushed screens
+keep it. It steps aside while the keyboard is up (as the system bar sat under the keyboard), keeps a
+12 pt gap on an iPhone with no home indicator, and keeps its text at the default size with the Large
+Content Viewer beyond, like the system tab bar. Why not iOS 26's search-role tab (a detached
+circle): it stays a selectable tab, may search, and VoiceOver calls it a fifth tab. The Add sheet
+offers what the web's add sheet offers (read the web component): spend, money in, cash count,
+receipt photo, import statement. **More** is a native `List` in web order: Import, Spending, People,
+Plan, Rules, Settings (SF Symbols), each pushing its screen. Accounts have no tab, as on the web:
+Home's account rows open Account detail, and Settings → Accounts adds and edits them. Onboarding
+(web `/onboarding`) runs after the first sign-in while the profile's onboarding is not dismissed.
+Deep links: `nett://open/questions?q=<id>`, `nett://open/timeline?t=<id>`, `nett://open/cash-count`,
+`nett://open/import/<id>`, `nett://open/setup/text-capture`. Home Screen quick actions (owner, B2):
+**Add a spend** (`AppRoute.addSpend`: the Add sheet opened on the Spend form; no URL opens it) and
+**Count cash**, typed `<bundle id>.add-spend` / `.count-cash` in `Nett-Info.plist`, received by
 `QuickActionSceneDelegate` (cold and warm launch) and gated like deep links (`LinkGate`: kept while
 signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (page colour,
 `LaunchMark`), then the in-app splash (`SplashModel`), then the lock.
@@ -688,9 +699,9 @@ merging. SwiftUI screenshots.
   be decided by him. Each is a question with options and a recommendation in
   `DECISIONS-FOR-OWNER.md`; identifiers in the project are placeholders set in one xcconfig.
 - **I-010 Owner decisions, 4 Dec 2026.** Palette "Deep forest" (dark) + system light; the web's
-  phone navigation (Home, Timeline, centre Add, Questions, More); full parity in the first
-  TestFlight build; Face ID / Touch ID lock as a user choice; Safe to spend widget on the Home Screen
-  and Lock Screen in the first build. Answers from Anik overnight are provisional and listed for the
-  owner's morning review.
+  phone navigation (Home, Timeline, centre Add, Questions, More; Add became a separate + beside the
+  four tabs in UI3, 4 Dec); full parity in the first TestFlight build; Face ID / Touch ID lock as a
+  user choice; Safe to spend widget on the Home Screen and Lock Screen in the first build. Answers
+  from Anik overnight are provisional and listed for the owner's morning review.
 - **I-008 Widgets read a snapshot, never the network.** No session use outside the app and the share
   extension; the Lock Screen value is `privacySensitive`.

@@ -67,8 +67,10 @@ from the owner; they are not suggestions.
   `#06130C`), system colours in light. Use `Palette.page` etc. for backgrounds the system does not
   already give you; prefer `List`/`Form` grouped styles with `.scrollContentBackground(.hidden)` +
   `Palette.page` so dark mode shows the owner's palette.
-- **Navigation (decided):** tab bar Home · Timeline · centre Add · Questions · More (Import,
-  Spending, People, Plan, Rules, Settings), as on the web (`apps/web/src/lib/nav.ts`).
+- **Navigation (decided; UI3, 4 Dec):** one pill with the four tabs Home · Timeline · Questions ·
+  More (Import, Spending, People, Plan, Rules, Settings), and a separate circular + beside it that
+  opens the Add sheet and is never a tab (`MainTabBar`, `Router.Tab` has exactly four cases). The
+  web keeps its centre + (`apps/web/src/lib/nav.ts`).
 - **Trust rules (the owner's words):**
   1. The label says the outcome ("File 12 as Groceries", "Record Rs 4,500.00 counted").
   2. Anything that writes shows a preview or offers **Undo for at least 8 s** (`UndoSnackbar`).

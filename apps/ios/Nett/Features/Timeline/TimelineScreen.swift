@@ -66,7 +66,9 @@ private struct TimelineList: View {
     .listStyle(.insetGrouped)
     .scrollContentBackground(.hidden)
     .overlay { overlay }
-    .searchable(text: $model.searchText, prompt: "Merchant or description")
+    // In the navigation bar, always: with the system tab bar hidden (UI3), iOS could otherwise
+    // dock the field at the bottom, where the app's own tab bar is.
+    .searchable(text: $model.searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Merchant or description")
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         TimelineFilterMenu(model: model) { choosesDates = true }

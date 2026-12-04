@@ -167,7 +167,8 @@ No Simulator is needed for this.
      Management** → the Arno & Co. developer app → **Trust**. Press ▶ again.
 5. **Success:** Nett opens on the sign-in screen. Tap **Sign in with a passkey**: the iPhone offers
    the passkey you made on the web (Face ID). You land on Home (or on Setup the first time, which
-   mirrors the web's onboarding). The tab bar is Home · Timeline · + · Questions · More.
+   mirrors the web's onboarding). The tab bar is Home · Timeline · Questions · More, with a
+   separate + to its right.
 6. **If the passkey sheet says the app is not associated with the domain** (the AASA file is not on
    Apple's CDN yet): iPhone **Settings → Developer → Associated Domains Development** → on. Then in
    `apps/ios/Config/Nett.entitlements` add `?mode=developer` to both domains (e.g.
