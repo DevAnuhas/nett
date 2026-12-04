@@ -348,15 +348,15 @@ interface ResetWorkspaceInput {
   iPhone's device token keeps working (Save to Nett keeps sending), and so do its session and push
   token. `GET /v1/workspace` is a read: `workspace.workspaceCounts` (row counts, no content) and the
   profile.
-- **Typed phrase.** `confirmation` must match `phrase` by the web's rule
-  (`lib/feedback/typed-confirmation.ts`: trimmed, runs of spaces one space, lower case; the words
-  must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs
+- **Typed phrase.** `confirmation` must match `phrase` by the web's rule, which the server owns
+  (`packages/server/src/typed-confirmation.ts`: trimmed, runs of spaces one space, lower case; the
+  words must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs
   (and audited, outcome `error`). The app's screen enables its button only once the phrase matches;
   the server is not relying on that.
 - **First day.** `trackFrom` is required: `YYYY-MM-DD`, today or earlier in the owner's zone (400
-  in the server's words). Where it differs from the web: the web always resets to the first of
-  this month and asks for the day on the first setup step; the app's screen has the picker
-  (default `defaultTrackFrom`) and sends the day picked.
+  in the server's words). The app's screen has a picker that starts at `defaultTrackFrom` (the
+  first of this month) and sends the day picked; the server takes any day up to today from either
+  app.
 - **Demo.** 403 `Start over is not available in the demo workspace` (`resetWorkspace`'s own check;
   `nett.reset_my_workspace` refuses it too). `GET /v1/workspace` answers the demo with `isDemo:
   true`, as the web shows its lists with "Not available in the demo."
