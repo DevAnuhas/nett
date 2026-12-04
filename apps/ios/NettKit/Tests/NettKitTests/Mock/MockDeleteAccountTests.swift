@@ -19,6 +19,9 @@ struct MockDeleteAccountTests {
   @Test("refuses another phrase and the demo, changing nothing")
   func refusals() async throws {
     let api = MockNettAPI()
+    // The sample already has a revoked phone: what matters is that nothing changes.
+    let devices = try await api.devices()
+    let agents = try await api.agents()
     await #expect(throws: APIError.invalidInput("Type delete my account to confirm.")) {
       try await api.deleteAccount(DeleteAccountInput(confirmation: "delete"))
     }
@@ -26,8 +29,8 @@ struct MockDeleteAccountTests {
     await #expect(throws: APIError.permissionDenied("The demo workspace cannot be deleted")) {
       try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account"))
     }
-    #expect(try await api.devices().allSatisfy { $0.revokedAt == nil })
-    #expect(try await api.agents().tokens.allSatisfy { $0.revokedAt == nil })
+    #expect(try await api.devices() == devices)
+    #expect(try await api.agents() == agents)
   }
 
   @Test("a deletion that stops still switches every way in off, and trying again finishes it")
