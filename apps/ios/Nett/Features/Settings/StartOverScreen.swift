@@ -56,7 +56,7 @@ struct StartOverScreen: View {
     List {
       Section {
         ForEach(view.deletes) { line in
-          StartOverLineRow(line: line, systemImage: "trash")
+          StartOverLineRow(label: line.label, systemImage: "trash")
         }
       } header: {
         Text("Deletes")
@@ -65,7 +65,7 @@ struct StartOverScreen: View {
       }
       Section("Keeps") {
         ForEach(view.keeps) { line in
-          StartOverLineRow(line: line, systemImage: "checkmark.circle")
+          StartOverLineRow(label: line.label, systemImage: "checkmark.circle")
         }
       }
       if model.isAvailable {
@@ -100,12 +100,12 @@ struct StartOverScreen: View {
 
 /// One line of the web's lists. The rows are not things to tap: plain text with a muted icon.
 private struct StartOverLineRow: View {
-  let line: WorkspaceView.Line
+  let label: String
   let systemImage: String
 
   var body: some View {
     Label {
-      Text(line.label).foregroundStyle(Color.palette.textPrimary)
+      Text(label).foregroundStyle(Color.palette.textPrimary)
     } icon: {
       Image(systemName: systemImage).foregroundStyle(Color.palette.textMuted)
     }

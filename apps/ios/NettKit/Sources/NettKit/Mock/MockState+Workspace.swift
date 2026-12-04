@@ -35,10 +35,9 @@ extension MockState {
       holdings.count,
       0,
     ]
-    let keeps = [1, devices.count, tokens.count + grants.count, pushTokens.count, auditLog.count]
     return WorkspaceView(
       deletes: zip(Self.startOverDeletes, deletes).map { WorkspaceView.Line(label: $0, rows: $1) },
-      keeps: zip(Self.startOverKeeps, keeps).map { WorkspaceView.Line(label: $0, rows: $1) },
+      keeps: Self.startOverKeeps.map { WorkspaceView.KeptLine(label: $0) },
       trackFrom: profile.trackFrom, defaultTrackFrom: today.firstOfMonth.description, today: today.description,
       phrase: Self.startOverPhrase, isDemo: profile.isDemo)
   }

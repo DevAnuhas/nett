@@ -134,4 +134,15 @@ struct StartOverModelTests {
     await model.load()
     #expect(model.selection?.description == "2026-10-02")
   }
+
+  @Test("kept lines decode as labels only, as the server sends them; deletes keep their rows (review-32)")
+  func keptLinesAreLabels() throws {
+    let json = #"""
+      {"deletes":[{"label":"Every transaction","rows":3}],"keeps":[{"label":"The activity log"}],
+       "trackFrom":null,"defaultTrackFrom":"2026-12-01","today":"2026-12-04","phrase":"start over","isDemo":false}
+      """#
+    let view = try JSONDecoder().decode(WorkspaceView.self, from: Data(json.utf8))
+    #expect(view.keeps == [WorkspaceView.KeptLine(label: "The activity log")])
+    #expect(view.deletes == [WorkspaceView.Line(label: "Every transaction", rows: 3)])
+  }
 }

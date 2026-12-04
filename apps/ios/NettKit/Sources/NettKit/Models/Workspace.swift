@@ -20,10 +20,22 @@ public struct WorkspaceView: Codable, Hashable, Sendable {
     public var id: String { label }
   }
 
+  /// One line of what Start over keeps: the label only. The kept tables are mostly request counters
+  /// and the activity log, whose rows would mean nothing to a person (review-32).
+  public struct KeptLine: Codable, Hashable, Sendable, Identifiable {
+    public var label: String
+
+    public init(label: String) {
+      self.label = label
+    }
+
+    public var id: String { label }
+  }
+
   /// What Start over deletes, in the web's order.
   public var deletes: [Line]
-  /// What it keeps.
-  public var keeps: [Line]
+  /// What it keeps, in the web's order.
+  public var keeps: [KeptLine]
   /// The first day Nett counts now (YYYY-MM-DD; nil: everything counts).
   public var trackFrom: String?
   /// The first of this month in the owner's time zone: where the picker starts, as on the web.
@@ -36,7 +48,7 @@ public struct WorkspaceView: Codable, Hashable, Sendable {
   public var isDemo: Bool
 
   public init(
-    deletes: [Line], keeps: [Line], trackFrom: String?, defaultTrackFrom: String, today: String, phrase: String,
+    deletes: [Line], keeps: [KeptLine], trackFrom: String?, defaultTrackFrom: String, today: String, phrase: String,
     isDemo: Bool
   ) {
     self.deletes = deletes
