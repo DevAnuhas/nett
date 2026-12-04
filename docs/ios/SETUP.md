@@ -132,8 +132,10 @@ descriptions). Do them with the main Nett thread or in Terminal.
 
 1. **Allow the app's sign-in link.** Supabase dashboard → **Authentication** → **URL
    Configuration** → **Redirect URLs** → **Add URL** → `nett://auth/callback` → **Save**.
-   Success: it is in the list next to the web's URLs. **It stays there** after the move to email
-   codes: a `pkce` build (step 4) and links already in inboxes still use it.
+   Success: it is in the list next to the web's URLs. **It stays there for good**, spelled exactly
+   so: every sign-in email the app asks for redirects to it, before and after the Resend cutover,
+   and the branded template marks its link `via=app` (so it opens the app) only for that exact
+   redirect. Without it GoTrue falls back to the Site URL and the email's link opens the web.
 2. **Deploy the app API** (after the app-API PR is merged):
    ```sh
    supabase db push                # adds nett.app_rate and nett.apns_tokens
@@ -154,19 +156,32 @@ descriptions). Do them with the main Nett thread or in Terminal.
    shortcut that skips the wait. The web thread owns this file on **both** hosts; once nettledger.com
    is live, the same two checks with `nettledger.com` in place of `nett-ledger.vercel.app` must pass
    too.
-4. **Email codes: prepared, not switched (owner, 4 Dec 2026).** Today the app's email sign-in stays
-   the link through Safari (`NETT_EMAIL_SIGN_IN_MODE = pkce` in `apps/ios/Config/Base.xcconfig`). At
-   the Resend cutover it becomes the 6-digit email code (`code`), and the
-   email's link `https://<host>/auth/confirm?token_hash=…&type=email` opens the app on
-   `nettledger.com` and `nett-ledger.vercel.app`. That needs, from the web thread: custom SMTP
-   (Resend) with the branded templates that carry the code and that link, and the AASA file above
-   on both hosts. **Until those are live**, the email has no code, so the committed default stays
-   `pkce`; switch it to `code` (one line in Base.xcconfig, then rebuild) only once Anik relays that
-   the domain and Resend are live. The domain nettledger.com is
-   prepared in the app (associated domains, sign-in link hosts) but nothing switches to it here:
-   DNS, Vercel, Supabase's Site URL and the passkey settings are not changed by this step. Success
-   once live: "Email me a code" brings an email with a 6-digit code; typing it (or tapping it above
-   the keyboard) signs in; tapping the email's link on the iPhone opens Nett, not Safari.
+4. **The Resend cutover: nothing to flip in the app, but it needs this build on the iPhone.** The
+   app has no sign-in mode (4 Dec 2026, `docs/ios/ARCHITECTURE.md` §3.2): every build from this
+   version on asks for the same email and handles both kinds of link, so it signs in today (the
+   email has only Supabase's link, which goes through Safari) and after the cutover (the branded
+   email adds a 6-digit code and a link that opens Nett directly), with no change and no rebuild
+   on the day.
+   - **Before the cutover, install a build of this version or later** on every iPhone that should
+     keep signing in by email (Part 5: Run from a checkout that has it). How to tell: tap "Email me
+     a sign-in link"; "Check your email" shows **"Or type the 6-digit code if your email shows
+     one"** under Open Mail. If it does not, the installed build is older: run Nett from Xcode
+     again. (Settings → Version and Build say 1.0 (1) for every local build, so they cannot tell.)
+     An older build keeps signing in by today's link through Safari, but it cannot use the code,
+     and the new email's link opens the web instead of it.
+   - **What the cutover needs from the web thread**, not from the app: custom SMTP on Resend with
+     the branded templates (the 6-digit code, and
+     `https://<host>/auth/confirm?token_hash={{ .TokenHash }}&type=email` with `&via=app` only when
+     `{{ .RedirectTo }}` is exactly `nett://auth/callback`), and the apple-app-site-association file
+     on both hosts claiming `/auth/confirm` only with `token_hash` and `via=app` (§11).
+   - The domain nettledger.com is prepared in the app (associated domains, sign-in link hosts) but
+     nothing switches to it here: DNS, Vercel, Supabase's Site URL and the passkey settings are not
+     changed by this step. The passkey relying party stays `nett-ledger.vercel.app` for good.
+   - **Success today:** "Email me a sign-in link" brings Supabase's email; its link opens in Safari,
+     then "Open in Nett?" → Open signs in. **Success once Resend is live:** the email shows a
+     6-digit code; typing it on "Check your email" (or tapping it above the keyboard) signs in, and
+     tapping the email's link on the iPhone opens Nett, not Safari. Both on the same installed
+     build.
 
 ## Part 5: run Nett on your iPhone (20 min)
 

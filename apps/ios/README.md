@@ -82,6 +82,7 @@ entitlements of all three targets read them from there.
 | `NETT_SIGN_IN_LINK_HOSTS`    | both hosts above                   | `NettSignInLinkHosts`: where the email's link opens the app |
 | `NETT_SIGN_IN_LINK_PATH`     | `/auth/confirm`                    | `NettSignInLinkPath`                                        |
 | `NETT_SIGN_IN_LINK_TYPE`     | `email`                            | `NettSignInLinkType`: the only link type that signs in      |
+| `NETT_SIGN_IN_LINK_VIA`      | `app`                              | `NettSignInLinkVia`: only links marked `via=app` are the app's |
 | `NETT_SUPABASE_HOST`         | `qvyiwmqswyertmqhqugc.supabase.co` | `NettSupabaseURL`, `NettAppAPIURL`, `NettIngestURL`         |
 
 Changing one is a one-line edit, then a build. Outside this repo, a change also needs:
@@ -101,10 +102,10 @@ palette (`Shared/Palette.xcassets`), and which widgets/share flows ship.
 ### Info.plist keys the code reads
 
 All three targets carry the same `Nett*` keys (values from the xcconfigs): `NettSupabaseURL`,
-`NettSupabasePublishableKey`, `NettAppAPIURL`, `NettIngestURL`, `NettWebURL`, `NettEmailSignInMode`
-(`code` | `pkce`, from `NETT_EMAIL_SIGN_IN_MODE` in `Base.xcconfig`), `NettSignInLinkHosts`,
-`NettSignInLinkPath`, `NettSignInLinkType`, `NettAppGroup`, `NettKeychainGroup` (`<team>.<suffix>`),
-`NettURLScheme`.
+`NettSupabasePublishableKey`, `NettAppAPIURL`, `NettIngestURL`, `NettWebURL`, `NettSignInLinkHosts`,
+`NettSignInLinkPath`, `NettSignInLinkType`, `NettSignInLinkVia`, `NettAppGroup`, `NettKeychainGroup`
+(`<team>.<suffix>`), `NettURLScheme`. There is no email sign-in mode key: every build handles both
+kinds of sign-in email (docs/ios/ARCHITECTURE.md §3.2).
 
 ### The Supabase publishable key
 
