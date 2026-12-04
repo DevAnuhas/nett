@@ -780,6 +780,26 @@ Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place
 
 Undo is D-070's ("Settlement undone"). A person owed in two currencies still shows only the first (unchanged; the app shows one standing per currency).
 
+## D-113 A confirmation can say where focus goes after it
+
+**Found at the release gate** (run 9, J23 desktop): after Undo rule, the result row ("Rule removed. 1 transaction is back in Questions.") rendered, but focus sat on `<body>` for 15 s. It passes on a fast machine and in CI.
+
+**The race:**
+
+- The result row focused itself as soon as the undo reported, while the ConfirmSheet was still open or closing.
+- The sheet's close (`useSheetFocus`) then returned focus to the control that opened it, the rule's Undo rule button, because it was still on the page: the list refresh that removes it hadn't landed yet.
+- The refresh then removed the button, and focus fell to `<body>`.
+- While the sheet is open, its focus trap (Radix `FocusScope`) takes back any focus that moves outside it, so focusing the row before the sheet closes can't work at all.
+
+**What changed:**
+
+- `ConfirmSheet`'s `onConfirm` may now settle with an element. That element takes focus once the sheet has closed, instead of the opener.
+- Settling with nothing returns focus to the opener, as before: Cancel, Escape, and a failed action whose control is still there.
+- `useSheetFocus.focusOnClose(target)` does the work. While the sheet is open, the target replaces the remembered opener. If the sheet has already gone (its row left the page before the action settled), the target is focused at once.
+- Undo rule settles with the result row, which no longer focuses itself.
+
+**Other confirmations whose opener leaves after a confirm:** Settings' Revoke and Disconnect, Plan's This payday, and Void. Nothing of theirs gets focus stolen: they have no result to focus, so focus falls to `<body>` once the row goes. Giving them a target is a separate choice (proposed, not done).
+
 ## D-090 The app API refuses a token whose session has ended
 
 **Independent review 27, finding L3 (4 Dec 2026).** The app API verified an access token's signature and claims, but never asked whether its Supabase Auth session still existed. An access token outlives its session by up to an hour (3,600 s), so after Sign out everywhere, a session reaching its `not_after`, or account deletion, the app's token kept working: an empty ledger and 500s on writes instead of a clean 401. The web has asked `nett.session_is_active` on every request since D-046 was hardened.
