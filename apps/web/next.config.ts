@@ -6,6 +6,7 @@ import {
 import { LINK_PAGES } from './src/lib/auth/link-pages';
 import { INSTITUTION_FILES_SOURCE, INSTITUTION_FILE_HEADERS } from './src/lib/institutions/files';
 import { SHORTCUT_FILES_SOURCE, SHORTCUT_FILE_HEADERS } from './src/lib/shortcut/file';
+import { WEBAUTHN_WELL_KNOWN_HEADERS, WEBAUTHN_WELL_KNOWN_PATH } from './src/lib/webauthn/related-origins';
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -52,6 +53,8 @@ const nextConfig: NextConfig = {
       { source: SHORTCUT_FILES_SOURCE, headers: [...SHORTCUT_FILE_HEADERS] },
       // The iPhone app's passkeys and links: JSON without a file extension (docs/ios §11).
       { source: APP_SITE_ASSOCIATION_PATH, headers: [...APP_SITE_ASSOCIATION_HEADERS] },
+      // Passkeys of the RP ID used from the other production origin (D-104): JSON, no extension.
+      { source: WEBAUTHN_WELL_KNOWN_PATH, headers: [...WEBAUTHN_WELL_KNOWN_HEADERS] },
       {
         source: '/sw.js',
         headers: [

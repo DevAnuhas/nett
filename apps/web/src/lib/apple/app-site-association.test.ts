@@ -13,7 +13,7 @@ function proxied(path: string): boolean {
 }
 
 describe('the Apple app site association', () => {
-  it('is exactly the contract: /auth/app/* links and this domain’s passkeys for the iPhone app', async () => {
+  it('is exactly the contract: /auth/app/* and /auth/confirm links, and this domain’s passkeys', async () => {
     const file = await readFile(
       new URL(`../../../public${APP_SITE_ASSOCIATION_PATH}`, import.meta.url),
       'utf8',
@@ -23,12 +23,27 @@ describe('the Apple app site association', () => {
         details: [
           {
             appIDs: [APP_ID],
-            components: [{ '/': '/auth/app/*', comment: 'email sign-in for the iPhone app' }],
+            components: [
+              { '/': '/auth/app/*', comment: 'email sign-in for the iPhone app' },
+              {
+                '/': '/auth/confirm',
+                '?': { token_hash: '?*' },
+                comment: "every auth email's link (D-102): the app verifies the token hash",
+              },
+            ],
           },
         ],
       },
       webcredentials: { apps: [APP_ID] },
     });
+  });
+
+  it('names no host, so the one build serves it right on both production domains', async () => {
+    const file = await readFile(
+      new URL(`../../../public${APP_SITE_ASSOCIATION_PATH}`, import.meta.url),
+      'utf8',
+    );
+    expect(file).not.toMatch(/https?:|nettledger|nett-ledger|vercel|localhost/u);
   });
 
   it('is served as JSON (the file has no extension)', () => {

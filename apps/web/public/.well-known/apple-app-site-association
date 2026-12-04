@@ -3,7 +3,14 @@
     "details": [
       {
         "appIDs": ["FMS4W53T57.com.arnoandco.nett"],
-        "components": [{ "/": "/auth/app/*", "comment": "email sign-in for the iPhone app" }]
+        "components": [
+          { "/": "/auth/app/*", "comment": "email sign-in for the iPhone app" },
+          {
+            "/": "/auth/confirm",
+            "?": { "token_hash": "?*" },
+            "comment": "every auth email's link (D-102): the app verifies the token hash"
+          }
+        ]
       }
     ]
   },
