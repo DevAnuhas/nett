@@ -231,6 +231,8 @@ The `ImportResult` (contracts) is what the UI's result screen and MCP return: "R
 
 Fast add: amount + description (+ optional place/category/person/split/project). Default place for money out is the cash wallet. Entries are `estimated` (source `manual`/`agent`). Cash entries have no statement and are effectively final; bank entries wait for their statement row like an SMS estimate.
 
+**Undo of an entry just made** (`entries.undoEntry`, D-070): Add, Count cash and Settle up offer Undo for a few seconds. It voids the entry with its flow's reason ("added by mistake", "Cash count undone", "Settlement undone"), so it stays in history. The client keeps the entry's version (`entries.entryVersion`, read in the write's own transaction), and Undo refuses with `conflict` once the entry was voided, confirmed by a statement, matched to a bank message, linked, built on by a later cash count, or changed in any other way.
+
 Photos: stored as an `original` (`kind photo`) in Storage, attached as evidence. Nett never reads images; the user's agent extracts fields and calls `attach_receipt` with `extracted`. With no known paying account the money side is `unassigned_payment`; the SMS (§5.1 join) or statement row (§5.2 step 7) later joins it instead of duplicating.
 
 ### 5.4 Cash wallet (`entries.recordCashCount`)

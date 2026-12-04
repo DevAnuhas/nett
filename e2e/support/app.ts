@@ -26,6 +26,17 @@ export async function expectToast(page: Page, text: string | RegExp): Promise<vo
   await expect(page.getByText(text).first()).toBeVisible({ timeout: 30_000 });
 }
 
+/**
+ * The toast that says `text`, in sonner's notifications region. Several can be up at once (three
+ * show), so a journey picks its toast by what it says before pressing its Undo or View.
+ */
+export function toastSaying(page: Page, text: string | RegExp): Locator {
+  return page
+    .getByRole('region', { name: /^Notifications/u })
+    .getByRole('listitem')
+    .filter({ hasText: text });
+}
+
 const BANK_LABELS = { ComBank: 'Commercial Bank of Ceylon', Sampath: 'Sampath Bank' } as const;
 
 export async function addBankAccount(page: Page, account: BankAccountInput): Promise<void> {

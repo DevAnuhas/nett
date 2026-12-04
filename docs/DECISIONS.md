@@ -685,3 +685,30 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 - **WebKit** checks after a page load, and the new worker answered loads from about a second after the deploy.
 - **Chromium** holds its check back while the page keeps making requests. With a request every 300 ms (prefetches, soft navigations), the old worker still answered full page loads 20 s after the deploy; it went only after about 1.5 s with no requests.
 - **So the registrar asks.** On a device that already has a worker, every page load calls `registration.update()` (`service-worker-registrar.tsx`). The old worker then answered only the first page load after the deploy, in both engines, with or without 20 s of requests.
+
+## D-070 Undo voids an entry just made, and refuses once anything touched it
+
+The owner kept the iPhone app's "Undo that voids" for Add, Count cash and Settle up, and asked for it on the web too (morning walkthrough, 4 Dec). The app voids through `POST /v1/transactions/:id/void`. The web had no Undo for these, and no void at all.
+
+**What Undo does.** `entries.undoEntry` voids the entry through the existing void path (`voidEntry`: state `void` with a reason, its open questions superseded, `afterPosted`). The entry stays in history as void, and nothing is deleted. The reasons are the app's, one per flow (`UNDO_REASONS`):
+
+- Add: "added by mistake";
+- Count cash: "Cash count undone". Only the gap the count posted is voided; the count itself stays in `cash_counts`;
+- Settle up: "Settlement undone".
+
+The web audits it once, as `web.void_transaction` with `{ undo: <flow> }`.
+
+**It refuses safely, which a bare void does not.** The write's Server Action reads the entry's version (`entries.entryVersion`) in the same transaction as the write, after the receipt photo when there is one, and the client keeps it with the Undo. Undo locks the transaction row, then the count lock of any cash place the entry moves money on, recomputes the version and refuses (`conflict`, `detail.refusal`, words for people in the message) when:
+
+- `already_void`: it was voided some other way meanwhile;
+- `statement`: a statement confirms it;
+- `bank_message`: an SMS or statement row was matched to it. Voiding would drop the bank's own record of the payment, because that SMS can never be ingested again (its fingerprint is taken);
+- `linked`: another payment is linked to it;
+- `counted_since`: its cash place was counted again, so the later count's gap assumed this entry;
+- `changed`: anything else moved (an edit, an answered question, a re-file, another photo).
+
+The version is two SHA-256 hashes: the entry (row, lines, evidence, links, questions) and its cash places' number of counts. It is not a time window, which would still void an entry that changed inside it, and it needs no migration. A second Undo of the entry it already voided changes nothing and says it is undone, so a retry after a lost answer is safe.
+
+**On the web.** Each Undo is the existing toast (10 s, D-055; sonner shows three at once, each with its own timer). A refusal says why, with View; a passing failure offers Try again; success says "Undone".
+
+**Not changed.** The app still voids through `/void`, so it does not refuse these cases. Moving it to the same use-case is a change for the app API (#28).

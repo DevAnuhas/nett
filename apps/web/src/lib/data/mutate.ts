@@ -10,7 +10,7 @@ import { getSql, keepAlive, WRITE_ACQUIRE_TIMEOUT_MS } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
 import { sleep } from '@/lib/sleep';
 import { toUiError } from '@/lib/ui-error';
-import type { UiErrorOverrides } from '@/lib/ui-error';
+import type { UiErrorExplain, UiErrorOverrides } from '@/lib/ui-error';
 import type { ActionResult } from './result';
 import { getViewer } from './viewer';
 
@@ -24,6 +24,11 @@ export interface Mutation<T> {
   /** Audit detail. Never secrets, file contents or SMS text. */
   detail?: Record<string, unknown>;
   overrides?: UiErrorOverrides;
+  /**
+   * Words for a refusal the use-case explains itself (a NettError whose message is written for
+   * people, e.g. Undo's reasons); undefined keeps the generic copy for its code.
+   */
+  explain?: UiErrorExplain;
 }
 
 const FIXTURE_LATENCY_MS = 350;
@@ -52,6 +57,6 @@ export async function mutate<T>(mutation: Mutation<T>): Promise<ActionResult<T>>
     return { ok: true, data };
   } catch (error) {
     if (!(error instanceof NettError)) logServerError(`web.${mutation.action}`, error);
-    return { ok: false, error: toUiError(error, mutation.overrides) };
+    return { ok: false, error: toUiError(error, mutation.overrides, mutation.explain) };
   }
 }
