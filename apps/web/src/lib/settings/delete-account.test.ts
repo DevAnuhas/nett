@@ -28,8 +28,13 @@ function steps(run: DeleteAccountSteps['run'], signOut: DeleteAccountSteps['sign
 }
 
 /** The error a result carries, or null when it succeeded. */
-function errorOf(result: ActionResult<null>): UiError | null {
+function errorOf<T>(result: ActionResult<T>): UiError | null {
   return result.ok ? null : result.error;
+}
+
+/** Where a deletion that went through lands, or 'not deleted'. */
+function landingOf(result: ActionResult<{ landing: string }>): string {
+  return result.ok ? result.data.landing : 'not deleted';
 }
 
 describe('delete account: the server steps', () => {
@@ -70,7 +75,10 @@ describe('delete account: the server steps', () => {
         order.push('signOut');
       },
     );
-    await expect(deleteAccountFlow('Delete my account', s)).resolves.toStrictEqual({ ok: true, data: null });
+    await expect(deleteAccountFlow('Delete my account', s)).resolves.toStrictEqual({
+      ok: true,
+      data: { landing: '/account-deleted' },
+    });
     expect(order).toStrictEqual(['run', 'signOut']);
   });
 
@@ -78,9 +86,29 @@ describe('delete account: the server steps', () => {
     const s = steps(async () => ({ status: 'already_deleted', lateFilesRemoved: 0, authLogRemoved: 0 }));
     const result = await deleteAccountFlow(DELETE_ACCOUNT_PHRASE, s);
     expect({ result, signedOut: s.signOut.mock.calls.length }).toStrictEqual({
-      result: { ok: true, data: null },
+      result: { ok: true, data: { landing: '/account-deleted' } },
       signedOut: 1,
     });
+  });
+
+  it('lands on the page that says a file may be left when the sweep after the account failed', async () => {
+    const swept = steps(async () => DELETED);
+    const sweepFailed = steps(async () => ({ ...DELETED, lateFilesRemoved: null }));
+    const raced = steps(async () => ({
+      status: 'already_deleted',
+      lateFilesRemoved: null,
+      authLogRemoved: 0,
+    }));
+    const landings = await Promise.all(
+      [swept, sweepFailed, raced].map(async (s) =>
+        landingOf(await deleteAccountFlow(DELETE_ACCOUNT_PHRASE, s)),
+      ),
+    );
+    expect(landings).toStrictEqual([
+      '/account-deleted',
+      '/account-deleted/files-left',
+      '/account-deleted/files-left',
+    ]);
   });
 
   it('says it could not confirm, never “still here”, when Auth’s answer was lost and the check failed; keeps the session', async () => {
@@ -115,7 +143,7 @@ describe('delete account: the server steps', () => {
     );
     await expect(deleteAccountFlow(DELETE_ACCOUNT_PHRASE, s)).resolves.toStrictEqual({
       ok: true,
-      data: null,
+      data: { landing: '/account-deleted' },
     });
     expect(s.log.mock.calls.map(([scope]) => scope)).toStrictEqual(['web.delete_account.sign_out']);
   });

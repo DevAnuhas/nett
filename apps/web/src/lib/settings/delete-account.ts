@@ -17,6 +17,17 @@ export { DELETE_ACCOUNT_PHRASE } from '@nett/server/typed-confirmation.ts';
 /** Where a browser lands once its account is deleted: public, signed out. */
 export const ACCOUNT_DELETED_PATH = '/account-deleted';
 
+/** The same, when the sweep after the account failed, so a file may still be in storage. */
+export const ACCOUNT_DELETED_FILES_LEFT_PATH = '/account-deleted/files-left';
+
+/**
+ * Which "deleted" page tells the truth about the files: the plain one only when the sweep after the
+ * account went through (lateFilesRemoved is a count, not null).
+ */
+export function accountDeletedPath(lateFilesRemoved: number | null): string {
+  return lateFilesRemoved === null ? ACCOUNT_DELETED_FILES_LEFT_PATH : ACCOUNT_DELETED_PATH;
+}
+
 /** A failure before anything changed (the first step throws, in one transaction). */
 const NOTHING_DELETED = {
   invalid_input: {
@@ -98,12 +109,13 @@ async function run(steps: DeleteAccountSteps, typed: unknown): Promise<ActionRes
  * The server side of Delete account. What the person typed goes to the deletion as it is, which
  * refuses anything but the phrase before it changes anything (the sheet is not the only guard). A
  * deletion that went through, here or in another tab, clears this browser's session even if that
- * fails (the session check treats the ended session as signed out anyway).
+ * fails (the session check treats the ended session as signed out anyway), and names the page to
+ * land on.
  */
 export async function deleteAccountFlow(
   typed: unknown,
   steps: DeleteAccountSteps,
-): Promise<ActionResult<null>> {
+): Promise<ActionResult<{ landing: string }>> {
   const result = await run(steps, typed);
   if (!result.ok) return result;
   if (result.data.status === 'stopped') return { ok: false, error: stoppedError(result.data.stoppedAt) };
@@ -113,5 +125,5 @@ export async function deleteAccountFlow(
   } catch (error) {
     steps.log('web.delete_account.sign_out', error);
   }
-  return { ok: true, data: null };
+  return { ok: true, data: { landing: accountDeletedPath(result.data.lateFilesRemoved) } };
 }
