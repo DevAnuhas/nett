@@ -34,7 +34,7 @@ import { bodyLimit, declaredLength, readJsonBody, tooLarge } from './body.ts';
 import { UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
-import type { Call, Feature, Outcome, Route } from './routes.ts';
+import type { Call, Feature, Outcome, OwnServices, Route } from './routes.ts';
 import { checkSession } from './session.ts';
 
 export interface AppApiOptions {
@@ -58,6 +58,11 @@ export interface AppApiOptions {
    * function has no Storage key: a reset then reports that its files stayed (onError).
    */
   removeOwnerFiles?: (userId: string) => Promise<number>;
+  /**
+   * Storage and Auth Admin for deleting an account (the function's secret key). Absent: deleting is
+   * refused before anything changes (503).
+   */
+  accountDeletion?: OwnServices['accountDeletion'];
 }
 
 /** What a switched-off endpoint answers: 409, which the app shows in place and never signs out on. */
@@ -92,6 +97,7 @@ interface Deps {
   onError?: ((error: unknown) => void) | undefined;
   features: Readonly<Partial<Record<Feature, boolean>>>;
   removeOwnerFiles: ((userId: string) => Promise<number>) | null;
+  services: OwnServices;
 }
 
 /** Why the stored files stayed after a reset: the audit row's `error`. */
@@ -154,7 +160,7 @@ async function prepareRun(deps: Deps, m: Matched): Promise<(ctx: Ctx) => Promise
 async function runRoute(deps: Deps, m: Matched): Promise<Response> {
   const { actor, route } = m;
   const now = deps.now();
-  const isWrite = route.kind === 'write';
+  const isWrite = route.kind !== 'read';
   const counts = await countRequest(deps.sql, actor, now, isWrite);
   if (overLimit(counts, isWrite) !== null) {
     if (isFirstRefusal(counts, isWrite)) {
@@ -171,6 +177,7 @@ async function runRoute(deps: Deps, m: Matched): Promise<Response> {
     );
   }
 
+  if (route.own !== null) return runOwn(deps, m, route.own, now);
   const run = await prepareRun(deps, m);
   if (route.action === null) {
     return success(route, await withUser(deps.sql, actor, run, { readOnly: true, now }));
@@ -188,6 +195,22 @@ async function runRoute(deps: Deps, m: Matched): Promise<Response> {
   );
   if (route.afterCommit === 'remove_owner_files') await removeOwnerFiles(deps, actor);
   return success(route, outcome);
+}
+
+/**
+ * Runs an `own` route: its body read and validated, then its use-case with the pool, the actor and
+ * the services, outside any transaction of the handler's (it audits itself).
+ */
+async function runOwn(deps: Deps, m: Matched, run: NonNullable<Route['own']>, now: Date): Promise<Response> {
+  const body = await readJsonBody(m.req, m.route);
+  const output = await run({ ...m.call, body })({
+    sql: deps.sql,
+    actor: m.actor,
+    now,
+    services: deps.services,
+    onError: (error) => deps.onError?.(error),
+  });
+  return success(m.route, { body: output });
 }
 
 async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Response> {
@@ -243,6 +266,7 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
     onError: opts.onError,
     features: opts.features ?? {},
     removeOwnerFiles: opts.removeOwnerFiles ?? null,
+    services: { accountDeletion: opts.accountDeletion ?? null },
   };
   return async (req) => {
     try {

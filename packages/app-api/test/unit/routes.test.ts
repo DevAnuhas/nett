@@ -56,6 +56,9 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['GET', '/v1/audit', null],
   ['GET', '/v1/workspace', null],
   ['POST', '/v1/workspace/reset', 'app.reset_workspace'],
+  ['GET', '/v1/account/deletion', null],
+  // Audited by the shared deletion itself (account.delete), as on the web: no app.* row around it.
+  ['POST', '/v1/account/delete', null],
 ];
 
 describe('the route table', () => {
@@ -63,6 +66,14 @@ describe('the route table', () => {
     const table = ROUTES.map((r) => `${r.method} ${r.pattern} ${String(r.action)}`);
     const contract = CONTRACT.map(([method, pattern, action]) => `${method} ${pattern} ${String(action)}`);
     expect(table.toSorted()).toStrictEqual(contract.toSorted());
+  });
+
+  it("runs only Delete account outside the handler's transaction, counted as a write and auditing itself", () => {
+    const own = ROUTES.filter((r) => r.kind === 'own');
+    expect(own.map((r) => [`${r.method} ${r.pattern}`, r.action, r.own === null])).toStrictEqual([
+      ['POST /v1/account/delete', null, false],
+    ]);
+    expect(ROUTES.filter((r) => r.kind !== 'own').every((r) => r.own === null)).toBe(true);
   });
 
   it('has no duplicate method + pattern', () => {

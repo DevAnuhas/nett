@@ -18,8 +18,15 @@ import type { Fixture } from './contract-kit.ts';
 import { OVERSIZED, steps } from './contract-steps.ts';
 import type { Caller, Step } from './contract-steps.ts';
 import { readFixture, readIndex, writeFixture, writeIndex } from './fixture-files.ts';
-import { appApi, appApiDuringAuthOutage, endSessions, groupMemberQuestion, tickingClock } from './kit.ts';
-import type { Api, Reply } from './kit.ts';
+import {
+  appApi,
+  appApiDuringAuthOutage,
+  appApiForDeletion,
+  endSessions,
+  groupMemberQuestion,
+  tickingClock,
+} from './kit.ts';
+import type { Api, DeletionApi, Reply } from './kit.ts';
 import { API_START, seedRichUser } from './seed.ts';
 import type { Seeded } from './seed.ts';
 
@@ -31,6 +38,8 @@ const RECORDED_HEADERS = ['allow', 'retry-after'] as const;
 interface Run {
   owner: Seeded;
   users: Record<Exclude<Caller, 'none' | 'outage'>, TestUser>;
+  /** The handler with Delete account's Storage and Auth Admin (the server tests' fakes). */
+  deletion: DeletionApi;
   api: Api;
   burstApi: Api;
   outageApi: Api;
@@ -66,6 +75,13 @@ async function send(run: Run, step: Step): Promise<Reply> {
   const path = resolve(step.path, refs);
   if (caller === 'none') return run.api.call(null, step.method, path, opts);
   if (caller === 'outage') return run.outageApi.call(run.users.owner, step.method, path, opts);
+  if (caller === 'deleter') {
+    // The deletion removes the stored files through Storage: a fake bucket, for this call only.
+    const { deleter } = run.users;
+    return run.deletion.withFiles(deleter, async () =>
+      run.deletion.api.call(deleter, step.method, path, opts),
+    );
+  }
   if (caller !== 'burst') return run.api.call(run.users[caller], step.method, path, opts);
   for (let i = 0; i < 20; i += 1) {
     // oxlint-disable-next-line no-await-in-loop -- fill the minute's 20 writes first
@@ -143,6 +159,7 @@ describe('contract fixtures', () => {
     const demo = await createTestUser('app-contract-demo');
     const burst = await createTestUser('app-contract-burst');
     const ended = await createTestUser('app-contract-ended');
+    const deleter = await createTestUser('app-contract-deleter');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
     // Refile is switched off for the release; its fixtures describe the switched-on contract.
     const api = await appApi({ now: tickingClock(API_START), features: { refile: true } });
@@ -151,7 +168,8 @@ describe('contract fixtures', () => {
     await endSessions(ended);
     run = {
       owner,
-      users: { owner: owner.user, demo, burst, ended },
+      users: { owner: owner.user, demo, burst, ended, deleter },
+      deletion: await appApiForDeletion({ now: tickingClock(API_START) }),
       api,
       burstApi: await appApi({ now: () => BURST_MINUTE }),
       outageApi: await appApiDuringAuthOutage(),
@@ -165,7 +183,14 @@ describe('contract fixtures', () => {
   });
 
   afterAll(async () => {
-    await deleteTestUsers(run.owner.user, run.users.demo, run.users.burst, run.users.ended);
+    await deleteTestUsers(
+      run.owner.user,
+      run.users.demo,
+      run.users.burst,
+      run.users.ended,
+      run.users.deleter,
+    );
+    await run.deletion.end();
   });
 
   it('answers every fixture request with the fixture’s status and shape', async () => {

@@ -4,6 +4,7 @@
  * Served at /functions/v1/app; requests arrive as /app/v1/...
  */
 import { createDb, createSupabaseBlobStore, registerBlobStore } from '@nett/server';
+import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 import { removeOwnerObjects } from '@nett/server/platform/demo-storage.ts';
 import { supabaseOAuth } from '@nett/mcp/auth.ts';
 import { createAppApiHandler } from '../../../packages/app-api/src/index.ts';
@@ -31,5 +32,8 @@ Deno.serve(
     // the web's startOverAction). Without a Storage key the handler logs that they stayed.
     removeOwnerFiles:
       storage === null ? undefined : async (userId: string) => removeOwnerObjects(storage, userId),
+    // Delete account: the shared deletion's Storage and Auth Admin, with the same secret key. Without
+    // it the app is told deleting isn't available, before anything changes.
+    accountDeletion: storage === null ? undefined : { storage, authAdmin: createAuthAdmin(storage) },
   }),
 );

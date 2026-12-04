@@ -17,7 +17,7 @@ import { field } from './kit.ts';
  * the owner while Supabase Auth's key set cannot be reached (the handler is configured as the
  * Edge Function does, `supabaseOAuth`, with a JWKS URL nothing answers).
  */
-export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage' | 'ended';
+export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage' | 'ended' | 'deleter';
 
 export interface Step {
   name: string;
@@ -508,6 +508,16 @@ export function steps(heldStatementBase64: string): Step[] {
       method: 'POST',
       path: '/v1/workspace/reset',
       body: { trackFrom: '2026-12-01', confirmation: 'start over' },
+      status: 200,
+    },
+    { name: 'get-account-deletion', method: 'GET', path: '/v1/account/deletion', status: 200 },
+    // Delete account last, as its own user: it takes the account it runs for with it.
+    {
+      name: 'post-account-delete',
+      caller: 'deleter',
+      method: 'POST',
+      path: '/v1/account/delete',
+      body: { confirmation: 'delete my account' },
       status: 200,
     },
   ];
