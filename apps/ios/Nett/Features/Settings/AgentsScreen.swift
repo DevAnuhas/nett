@@ -11,6 +11,8 @@ struct AgentsScreen: View {
   @State private var model: AgentsModel?
   @State private var revokingToken: AgentTokenView?
   @State private var revokingGrant: OAuthGrantView?
+  /// After a revoke or disconnect: the next item, else the heading (owner, 4 Dec 2026).
+  @AccessibilityFocusState private var focus: AgentsModel.Focus?
 
   var body: some View {
     Group {
@@ -53,9 +55,10 @@ struct AgentsScreen: View {
             name: token.name, scope: token.scope, line: AgentsModel.tokenLine(token, dates: dates),
             busy: model.revoking.contains(token.id), actionLabel: "Revoke"
           ) { revokingToken = token }
+          .accessibilityFocused($focus, equals: .token(token.id))
         }
       } header: {
-        Text("Agent tokens")
+        Text("Agent tokens").accessibilityFocused($focus, equals: .tokensHeading)
       } footer: {
         if let error = model.loadError ?? model.actionError {
           Text(error).foregroundStyle(Color.palette.danger)
@@ -69,19 +72,25 @@ struct AgentsScreen: View {
       }
 
       if !model.grants.isEmpty {
-        Section("Connected apps") {
+        Section {
           ForEach(model.grants) { grant in
             AccessRow(
               name: AgentsModel.grantName(grant), scope: grant.scope,
               line: AgentsModel.usedLine(grant.lastUsedAt, dates: dates), busy: model.revoking.contains(grant.id),
               actionLabel: "Disconnect"
             ) { revokingGrant = grant }
+            .accessibilityFocused($focus, equals: .grant(grant.id))
           }
+        } header: {
+          Text("Connected apps").accessibilityFocused($focus, equals: .appsHeading)
         }
       }
     }
     .scrollContentBackground(.hidden)
     .refreshable { await model.load() }
+    .onChange(of: model.focusAfterRevoke) { _, request in
+      if let request { focus = request.target }
+    }
     .sensoryFeedback(.success, trigger: model.writes)
     .confirmationDialog(
       AgentsModel.Confirm.tokenTitle,

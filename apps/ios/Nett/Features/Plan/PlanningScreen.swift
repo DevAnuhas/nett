@@ -47,6 +47,8 @@ private struct PlanContent: View {
   @State private var confirming: SavingsDecision?
   @State private var deciding = false
   @State private var decided = 0
+  /// After This payday is decided its section goes: focus moves to the next one's heading.
+  @AccessibilityFocusState private var paydayHeadingFocused: Bool
   @State private var removedCaps = 0
   @State private var error: APIError?
 
@@ -158,7 +160,7 @@ private struct PlanContent: View {
       Button("Add income", systemImage: "plus.circle") { sheet = .income(nil) }
         .frame(minHeight: 44)
     } header: {
-      Text("Payday and savings")
+      Text("Payday and savings").accessibilityFocused($paydayHeadingFocused)
     }
   }
 
@@ -296,7 +298,12 @@ private struct PlanContent: View {
     do throws(APIError) {
       try await model.decide(decision)
       decided += 1
-      AccessibilityNotification.Announcement(decision == .confirm ? "Savings transfer recorded" : "Skipped this payday").post()
+      // The section is gone: focus moves to the next one (owner, 4 Dec 2026). The outcome is still
+      // said, at a priority the focus move does not cut off.
+      paydayHeadingFocused = true
+      var outcome = AttributedString(decision == .confirm ? "Savings transfer recorded" : "Skipped this payday")
+      outcome.accessibilitySpeechAnnouncementPriority = .high
+      AccessibilityNotification.Announcement(outcome).post()
     } catch {
       self.error = placesShown(error)
     }

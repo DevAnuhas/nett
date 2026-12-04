@@ -300,6 +300,21 @@ struct AgentsTests {
     #expect(model.grants.isEmpty)
   }
 
+  @Test("after a revoke or disconnect, focus moves to the next item, else the heading; the last app goes to Agent tokens")
+  func focusAfterRevoke() async throws {
+    let (model, _) = model()
+    await model.load()
+    let token = try #require(model.tokens.first)
+    let grant = try #require(model.grants.first)
+    try #require(model.tokens.count == 1 && model.grants.count == 1)
+    #expect(await model.revoke(token: token))
+    #expect(model.focusAfterRevoke?.target == .tokensHeading, "the last token: its heading")
+    #expect(await model.revoke(grant: grant))
+    #expect(
+      model.focusAfterRevoke?.target == .tokensHeading,
+      "the last connected app takes its section with it: the heading before it")
+  }
+
   @Test("the web's words for scopes and use")
   func words() {
     #expect(TokenScope.read.label == "Read only")
