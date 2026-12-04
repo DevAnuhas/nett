@@ -84,6 +84,31 @@ describe('delete account (app)', () => {
     expect([again.status, errorCode(again)]).toStrictEqual([401, 'unauthorized']);
   });
 
+  it('audits every refused body as the web audits a refused deletion, and changes nothing', async () => {
+    const api = withServices();
+    const me = await person('app-del-bodies');
+    const bodies: unknown[] = [
+      { confirmation: 'x'.repeat(101) },
+      {},
+      { confirmation: 5 },
+      { confirmation: DELETE_ACCOUNT_PHRASE, userId: me.userId },
+    ];
+    const statuses: number[] = [];
+    for (const body of bodies) {
+      // oxlint-disable-next-line no-await-in-loop -- one refusal after another, each audited
+      const reply = await api.call(me, 'POST', '/v1/account/delete', { body });
+      statuses.push(reply.status);
+    }
+    expect(statuses).toStrictEqual([400, 400, 400, 400]);
+    const rows = await testSql()<{ action: string; outcome: string; detail: unknown }[]>`
+      select action, outcome, detail from nett.audit_log
+      where owner_id = ${me.userId} and action like 'account.delete%' order by id`;
+    expect(rows).toStrictEqual(
+      bodies.map(() => ({ action: 'account.delete', outcome: 'error', detail: { error: 'invalid_input' } })),
+    );
+    await expect(authUserLeft(me.userId)).resolves.toBe(1);
+  });
+
   it('refuses another phrase before anything changes', async () => {
     const api = withServices();
     const me = await person('app-del-phrase');
@@ -129,13 +154,25 @@ describe('delete account (app)', () => {
     expect(again.body).toStrictEqual({ status: 'deleted', filesLeft: false });
   });
 
-  it('refuses with 503 before anything changes when the function has no secret key', async () => {
-    const api = await appApi();
+  it('refuses as switched off (409) before anything changes without a secret key, and logs why', async () => {
+    const logged: unknown[] = [];
+    const api = await appApi({
+      onError: (error) => {
+        logged.push(error);
+      },
+    });
     const me = await person('app-del-nokey');
     const reply = await api.call(me, 'POST', '/v1/account/delete', {
       body: { confirmation: DELETE_ACCOUNT_PHRASE },
     });
-    expect([reply.status, errorCode(reply)]).toStrictEqual([503, 'unavailable']);
+    expect([reply.status, errorCode(reply), field(reply, 'error', 'message')]).toStrictEqual([
+      409,
+      'conflict',
+      "Deleting your account isn't available right now. Nothing was deleted.",
+    ]);
+    expect(logged.map(String)).toStrictEqual([
+      'Error: delete account: refused, the function has no secret key (Storage, Auth Admin)',
+    ]);
     await expect(authUserLeft(me.userId)).resolves.toBe(1);
     const [row] = await testSql()<{ n: number }[]>`
       select count(*)::int as n from nett.audit_log where owner_id = ${me.userId} and action like 'account.delete%'`;

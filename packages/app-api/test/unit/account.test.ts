@@ -54,23 +54,27 @@ describe('answerFor', () => {
 });
 
 describe('deleteAccountFromApp', () => {
-  it('refuses with 503 before anything starts when the function has no secret key (the pool is never used)', async () => {
+  it('refuses as switched off (409) before anything starts without a secret key, and logs why (the pool is never used)', async () => {
     const sql = createDb('postgresql://nobody:nothing@127.0.0.1:1/none', { max: 1 });
+    const logged: unknown[] = [];
     const refused = deleteAccountFromApp(
       {
         sql,
         actor: { type: 'web', userId: USER, id: 'sample-session' },
         now: new Date('2026-12-05T10:00:00+05:30'),
         services: { accountDeletion: null },
-        onError: () => {
-          // Nothing to log: nothing ran.
+        onError: (error) => {
+          logged.push(error);
         },
       },
       'delete my account',
     );
     await expect(refused).rejects.toStrictEqual(
-      new AppApiError('unavailable', "Deleting your account isn't available right now. Nothing was deleted."),
+      new AppApiError('conflict', "Deleting your account isn't available right now. Nothing was deleted."),
     );
+    expect(logged).toStrictEqual([
+      new Error('delete account: refused, the function has no secret key (Storage, Auth Admin)'),
+    ]);
     await sql.end({ timeout: 0 });
   });
 });

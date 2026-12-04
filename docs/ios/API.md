@@ -433,8 +433,11 @@ type DeleteAccountAnswer =
   transaction as the owner) either switches off every way in but the session or throws, changing
   nothing. Those throws are errors: 400 `invalid_input` `Type delete my account to confirm.` (the
   web's rule: trimmed, runs of spaces one space, lower case), 403 `permission_denied` for the demo,
-  500 `internal` for anything else (the database). Once the first step has committed, every outcome
-  is a 200 answer, never an error, so the app can say exactly what happened:
+  500 `internal` for anything else (the database). A body the route refuses before the use-case (not
+  JSON, not an object, `confirmation` missing, not a string or over 100 characters, another key) is
+  400 too, and audited as the web audits a refused deletion: `account.delete`, outcome `error`,
+  detail `{ error }`. Once the first step has committed, every outcome is a 200 answer, never an
+  error, so the app can say exactly what happened:
   - `deleted`: the account is gone. `filesLeft: true` when the sweep after it failed (the web's
     "files left" page: a file that landed during the deletion may still be in storage; an operator
     can remove it from the owner id in the log line).
@@ -453,8 +456,15 @@ type DeleteAccountAnswer =
   401 (the live-session rule, D-090), so a second phone signed in to the account signs itself out on
   its next call.
 - **Retries are safe.** Every step can run again: a retry after `stopped` or `unconfirmed` picks up
-  where it stopped. An answer lost on the way back (the phone went offline, the request was cut)
-  is a lost answer for the app: it says it got no answer and offers Try again.
+  where it stopped.
+- **Couldn't confirm: anything but a 4xx or an answer.** On this call only, the app reads a 5xx
+  (with the API's envelope or without: a 500, a gateway's 502, 503 or 504, the platform's 546),
+  no answer at all (offline, a timeout, a dropped connection) and an answer it cannot read as "Nett
+  couldn't confirm what happened; try again". Never "your data is safe": the deletion may have gone
+  partway or all the way. Supabase's wall clock (150 s free, 400 s paid) is per **worker**, and a
+  worker serves several requests, so the platform can cut a deletion well inside its own budget;
+  the cut arrives as a 546 (wall clock) or 504 (idle) without the envelope. NettKit throws
+  `DeleteAccountUnconfirmed` for all of these, so no screen can show another call's words.
 - **A 401 here means "probably deleted".** If Auth deleted the user before an answer was lost, the
   retry never reaches the deletion (or `already_deleted`): the session ended with the account, so the
   session check refuses it with 401 (the refresh the app tries first is refused too). So a 401 on
@@ -463,20 +473,26 @@ type DeleteAccountAnswer =
   being deleted; signing in again will show whether it still exists." The server keeps its one
   401 for an ended session on every route; it cannot tell a deleted account from a session ended
   another way without looking up the user for a session it has refused.
-- **Time.** Each database step waits for a connection at most 5 s and each call to Storage or Auth
-  at most 15 s (`DELETE_ACQUIRE_TIMEOUT_MS`, `DELETE_STEP_TIMEOUT_MS`): at most three such calls
-  and a handful of database steps, so about 70 s in the worst case, inside the Edge function's
-  150 s. A request the platform still cuts reaches the app as no answer.
+- **Time.** Before the deletion: the key set (jose's 5 s, only when not cached), the session check
+  (8 s), the rate count's connection (5 s: the handler bounds it for own routes). During it: each
+  database step waits for a connection at most 5 s and each call to Storage or Auth at most 15 s
+  (`DELETE_ACQUIRE_TIMEOUT_MS`, `DELETE_STEP_TIMEOUT_MS`), four such waits and three such calls.
+  About 85 s in the worst case with the queries themselves; the app waits up to 120 s. A cut by
+  the platform before then is "couldn't confirm" (above).
 - **Without a secret key** (`SUPABASE_SECRET_KEY`, else `SUPABASE_SERVICE_ROLE_KEY`) the function
-  has neither Storage nor Auth Admin, and `POST /v1/account/delete` is **503 `unavailable`** before
-  anything runs ("Deleting your account isn't available right now. Nothing was deleted."): a
-  deletion that switched everything off and then could not finish would leave the person stranded.
+  has neither Storage nor Auth Admin, and `POST /v1/account/delete` is switched off: **409
+  `conflict`** before anything runs, "Deleting your account isn't available right now. Nothing was
+  deleted.", which the app shows as it comes. A deletion that switched everything off and then
+  could not finish would leave the person stranded. The function's log says why (`delete account:
+  refused, the function has no secret key`), as Start over's missing key does; no audit row, as
+  for any switched-off endpoint.
 - **Logs.** A failed step after the first goes to the function's log as `account.delete.<step>:
   <cause>`, the web's scope; the steps that can concern an account already gone (`confirm`,
   `auth_log`, `late_files`) add `owner=<id>`, the only way an operator can finish the clean-up.
 - **Not wrapped in `app.<name>`.** The deletion runs its own transactions (step 1 is `audited` as
   `account.delete`; the owner's own rows, audit log included, go with the account), so the route
-  runs outside the handler's transaction (B-012). Its per-minute limits are a write's.
+  runs outside the handler's transaction (B-012). Its per-minute limits are a write's, and its
+  refused bodies are audited under `account.delete`.
 
 ```sh
 curl -s "$NETT_APP_API/v1/account/deletion" -H "authorization: Bearer $TOKEN"
@@ -539,5 +555,7 @@ curl -s -X POST "$NETT_APP_API/v1/account/delete" -H "authorization: Bearer $TOK
   `account.delete` by the use-case itself), so wrapping it in `audited('app.delete_account')` would
   hold a connection across Storage and Auth calls and write a row the deletion then removes with the
   account. An `own` route still passes every check before the use-case (route, auth, live session,
-  the per-minute write limit, the body) and gets the injected services
-  (`accountDeletion`: the Edge function's Storage and Auth Admin, tests the server tests' fakes).
+  the per-minute write limit, the body; its count waits at most 5 s for a connection, so the whole
+  request's time is known), audits a refused body or input under its use-case's action as a write
+  does under `app.<name>`, and gets the injected services (`accountDeletion`: the Edge function's
+  Storage and Auth Admin, tests the server tests' fakes).

@@ -24,11 +24,19 @@ import { deleteAccountBody } from './schemas.ts';
 
 /**
  * How long each database step of a deletion waits for a connection, and each call to Storage or
- * Auth may take. The deletion runs at most three such calls (the files, the account, the sweep
- * after it) and a handful of database steps, so its worst case is about 3 × 15 s + 5 × 5 s = 70 s:
- * inside the Edge function's 150 s, with room for the network. A request the platform still cuts
- * reaches the app as no answer, which it treats as "could not confirm": every step is safe to run
- * again.
+ * Auth may take. The whole request's worst case, before and during the deletion:
+ *
+ * - before it: the key set (jose's 5 s, only when not cached), the session check (8 s,
+ *   SESSION_CHECK_TIMEOUT_MS), the rate count's connection (5 s, the handler's bound for own
+ *   routes): 18 s;
+ * - the deletion: step 1's connection, the check whether the account is gone, the Auth log purge
+ *   and the stop's audit row (5 s each), and Storage or Auth three times (the files, the account,
+ *   the sweep after it: 15 s each): 4 × 5 s + 3 × 15 s = 65 s.
+ *
+ * About 85 s with the queries themselves. Supabase's wall clock (150 s free, 400 s paid) is per
+ * WORKER, and a worker serves several requests, so the platform can still cut a deletion inside
+ * its own budget: the app gets a 546 or 504 without the API's envelope, which it treats as "could
+ * not confirm" (docs/ios/API.md). Every step is safe to run again.
  */
 export const DELETE_ACQUIRE_TIMEOUT_MS = 5000;
 export const DELETE_STEP_TIMEOUT_MS = 15_000;
@@ -86,13 +94,15 @@ export function answerFor(result: DeleteAccountResult): DeleteAccountAnswer {
 /**
  * POST /v1/account/delete. Without Storage and Auth Admin (no secret key in the function) nothing
  * starts: a deletion that switched everything off and then could not finish would only leave the
- * person stranded.
+ * person stranded. That is a switched-off endpoint (409, words the app shows as they come), and the
+ * function's log says why, as Start over's missing key does.
  */
 export async function deleteAccountFromApp(env: OwnEnv, confirmation: string): Promise<DeleteAccountAnswer> {
   const services = env.services.accountDeletion;
   if (services === null) {
+    env.onError(new Error('delete account: refused, the function has no secret key (Storage, Auth Admin)'));
     throw new AppApiError(
-      'unavailable',
+      'conflict',
       "Deleting your account isn't available right now. Nothing was deleted.",
     );
   }
@@ -122,6 +132,7 @@ export const ACCOUNT_ROUTES: readonly Route[] = [
   own({
     method: 'POST',
     pattern: '/v1/account/delete',
+    action: 'account.delete',
     parse: (call) => parseWith(deleteAccountBody, call.body).confirmation,
     run: async (env, confirmation) => deleteAccountFromApp(env, confirmation),
   }),

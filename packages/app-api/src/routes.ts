@@ -71,7 +71,10 @@ export interface Route {
   /** `own`: runs outside the handler's transaction (`own` below), counted as a write. */
   kind: 'read' | 'write' | 'own';
   body: BodyKind;
-  /** Audit action of a write ('app.<name>'); null for reads. */
+  /**
+   * The action a refused body or input is audited under, and a write's use-case: 'app.<name>' for
+   * a write, the use-case's own action for an own route (it audits the rest itself); null for reads.
+   */
   action: string | null;
   /** 204 routes answer with no body. */
   status: 200 | 204;
@@ -122,6 +125,8 @@ export interface WriteDef<I, O> {
 export interface OwnDef<I> {
   method: Exclude<Method, 'GET'>;
   pattern: string;
+  /** The use-case's own audit action, which a refused body or input is audited under too. */
+  action: string;
   /** Validates the body; the run gets what it returns. */
   parse: (call: Call) => I;
   run: (env: OwnEnv, input: I) => Promise<unknown>;
@@ -246,7 +251,7 @@ export function own<I>(def: OwnDef<I>): Route {
     segments: segmentsOf(def.pattern),
     kind: 'own',
     body: 'json',
-    action: null,
+    action: def.action,
     status: 200,
     feature: null,
     afterCommit: null,
