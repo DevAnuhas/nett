@@ -54,7 +54,7 @@
       "id": 9001,
       "at": "2026-12-03T08:01:00.000Z",
       "actorType": "web",
-      "actorLabel": "nett for iPhone",
+      "actorLabel": "Nett for iPhone",
       "action": "app.resolve_question",
       "targetType": "question",
       "targetId": "q1000000-0000-4000-8000-000000000001",

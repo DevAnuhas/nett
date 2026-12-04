@@ -2,7 +2,7 @@
   { "kind": "self_check_failed", "message": "Row 12's balance doesn't follow from row 11." },
   {
     "kind": "opening_mismatch",
-    "message": "This statement opens at Rs 150.00 but nett verified Rs 200.00 on 31 Oct.",
+    "message": "This statement opens at Rs 150.00 but Nett verified Rs 200.00 on 31 Oct.",
     "statementOpening": { "minor": 15000, "currency": "LKR", "formatted": "Rs 150.00" },
     "ledgerVerifiedBalance": { "minor": 20000, "currency": "LKR", "formatted": "Rs 200.00" },
     "ledgerVerifiedAsOf": "2026-10-31",

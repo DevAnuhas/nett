@@ -30,7 +30,7 @@ struct PasskeyJSONTests {
   func creationOptions() throws {
     let challenge = try PasskeyChallenge(registrationJSON: try KitRepo.fixture("auth/passkey-registration-options.json"))
     let o = challenge.options
-    #expect(o.rp == .init(id: "nett-ledger.vercel.app", name: "nett"))
+    #expect(o.rp == .init(id: "nett-ledger.vercel.app", name: "Nett"))
     #expect(o.user.id == Data(uuidBytes(GoTrueSamples.userId)))
     #expect(o.user.name == "person@example.com")
     #expect(o.user.displayName == "person@example.com")
@@ -65,9 +65,9 @@ struct PasskeyJSONTests {
 
   @Test("creation options without a user id or with a bad one are refused")
   func badCreationOptions() {
-    let noUserId = #"{"challenge_id":"c","options":{"rp":{"name":"nett"},"user":{"id":"","name":"n","displayName":"n"},"challenge":"AQID","pubKeyCredParams":[]}}"#
+    let noUserId = #"{"challenge_id":"c","options":{"rp":{"name":"Nett"},"user":{"id":"","name":"n","displayName":"n"},"challenge":"AQID","pubKeyCredParams":[]}}"#
     #expect(throws: AuthError.invalidResponse) { try PasskeyChallenge(registrationJSON: Data(noUserId.utf8)) }
-    let badUserId = #"{"challenge_id":"c","options":{"rp":{"name":"nett"},"user":{"id":"a/b","name":"n","displayName":"n"},"challenge":"AQID","pubKeyCredParams":[]}}"#
+    let badUserId = #"{"challenge_id":"c","options":{"rp":{"name":"Nett"},"user":{"id":"a/b","name":"n","displayName":"n"},"challenge":"AQID","pubKeyCredParams":[]}}"#
     #expect(throws: AuthError.invalidResponse) { try PasskeyChallenge(registrationJSON: Data(badUserId.utf8)) }
   }
 

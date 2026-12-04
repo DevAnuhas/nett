@@ -13,7 +13,7 @@
   "selfCheck": { "ok": true, "rowsChecked": 42 },
   "heldReason": {
     "kind": "closing_mismatch",
-    "message": "The statement closes at Rs 99,850.00 but nett has Rs 100,150.00: Rs 300.00 doesn't add up.",
+    "message": "The statement closes at Rs 99,850.00 but Nett has Rs 100,150.00: Rs 300.00 doesn't add up.",
     "statementClosing": { "minor": 9985000, "currency": "LKR", "formatted": "Rs 99,850.00" },
     "ledgerClosing": { "minor": 10015000, "currency": "LKR", "formatted": "Rs 100,150.00" },
     "difference": { "minor": -30000, "currency": "LKR", "formatted": "−Rs 300.00" },

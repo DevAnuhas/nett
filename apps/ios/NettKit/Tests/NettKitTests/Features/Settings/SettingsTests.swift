@@ -388,7 +388,7 @@ struct ActivityTests {
     #expect(ActivityLabels.row(entry("mcp.get_balances", actor: .agentToken, label: "Laptop agent")).what == "Agent read your balances")
     #expect(ActivityLabels.row(entry("cron.digest", actor: .system)).what == "Evening digest sent")
     #expect(ActivityLabels.row(entry("ingest.test", actor: .device)).what == "Phone sent a test alert")
-    #expect(ActivityLabels.row(entry("app.create_device", label: "nett for iPhone")).what == "You added a device")
+    #expect(ActivityLabels.row(entry("app.create_device", label: "Nett for iPhone")).what == "You added a device")
     #expect(ActivityLabels.row(entry("app.brand_new")).what == "You made a change")
     #expect(ActivityLabels.row(entry("mcp.future_tool")).what == "Your agent made a request")
     #expect(ActivityLabels.row(entry("zzz.thing")).what == "Something changed")
@@ -397,7 +397,7 @@ struct ActivityTests {
   @Test("who: the owner's own names, never ids or nett's parts")
   func who() {
     #expect(ActivityLabels.row(entry("web.set_plan")).who == "You, on the web")
-    #expect(ActivityLabels.row(entry("app.set_plan", label: "nett for iPhone")).who == "You, on the iPhone")
+    #expect(ActivityLabels.row(entry("app.set_plan", label: "Nett for iPhone")).who == "You, on the iPhone")
     #expect(ActivityLabels.row(entry("ingest.sms", actor: .device, label: "iPhone 14 Pro")).who == "Device: iPhone 14 Pro")
     #expect(ActivityLabels.row(entry("mcp.x", actor: .oauth, label: "0b5c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3")).who == "A connected app")
     #expect(ActivityLabels.row(entry("mcp.x", actor: .agentToken, label: "  ")).who == "An agent token")

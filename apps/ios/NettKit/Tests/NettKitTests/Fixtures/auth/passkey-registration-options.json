@@ -1,7 +1,7 @@
 {
   "challenge_id": "7d3f0c2a-1b4e-4c6d-9a8b-000000000002",
   "options": {
-    "rp": { "name": "nett", "id": "nett-ledger.vercel.app" },
+    "rp": { "name": "Nett", "id": "nett-ledger.vercel.app" },
     "user": {
       "name": "person@example.com",
       "displayName": "person@example.com",
