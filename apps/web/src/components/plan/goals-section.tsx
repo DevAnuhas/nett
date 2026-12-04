@@ -4,18 +4,9 @@ import { Chip } from '@/components/nett/chip';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Progress } from '@/components/ui/progress';
 import { formatShortDate } from '@/lib/format/dates';
-import { formatBps, progressFill } from '@/lib/plan/format';
+import { formatBps, formatMilli, progressFill } from '@/lib/plan/format';
 import { GoalForm } from './forms/goal-form';
 import { PlanSheet } from './plan-sheet';
-
-/** 15000 -> '15', 2500 -> '2.5'. Integer maths, no floats. */
-function formatMilli(milli: number): string {
-  const whole = Math.trunc(milli / 1000);
-  const frac = String(Math.abs(milli % 1000))
-    .padStart(3, '0')
-    .replace(/0+$/u, '');
-  return frac === '' ? String(whole) : `${whole}.${frac}`;
-}
 
 function unitLine(goal: GoalView): string | null {
   if (goal.unitLabel === null || goal.quantityMilli === null || goal.unitPrice === null) return null;
@@ -29,7 +20,7 @@ export function GoalsSection({ goals, today }: { goals: GoalView[]; today: strin
     <section id="goals" aria-labelledby="goals-title" className="scroll-mt-6">
       <SectionHeader id="goals-title" title="Goals">
         <PlanSheet trigger="Add goal" title="Add a goal">
-          <GoalForm />
+          <GoalForm today={today} />
         </PlanSheet>
       </SectionHeader>
       {goals.length === 0 ? (
@@ -54,7 +45,7 @@ export function GoalsSection({ goals, today }: { goals: GoalView[]; today: strin
               />
               {unitLine(goal) === null ? null : <p className="text-sm text-subtle">{unitLine(goal)}</p>}
               <p className="text-sm text-muted-foreground">{goal.explanation}</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {goal.projectedDate === null ? (
                   <Chip kind="attention">Not on track at the current rate</Chip>
                 ) : null}
@@ -62,6 +53,11 @@ export function GoalsSection({ goals, today }: { goals: GoalView[]; today: strin
                 {goal.onTrack === false && goal.targetDate !== null ? (
                   <Chip kind="attention">Later than {formatShortDate(goal.targetDate, today)}</Chip>
                 ) : null}
+                <span className="ml-auto">
+                  <PlanSheet trigger="Edit" label={`Edit ${goal.name}`} title="Edit goal" variant="ghost">
+                    <GoalForm today={today} goal={goal} />
+                  </PlanSheet>
+                </span>
               </div>
             </li>
           ))}

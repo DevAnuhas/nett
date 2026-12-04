@@ -17,6 +17,8 @@ interface AmountFieldProps {
   defaultMinor?: number | null;
   onValueChange?: (minor: Minor | null) => void;
   hint?: string;
+  /** What an empty field means ("Varies", "No budget"); '0.00' by default. */
+  placeholder?: string;
   required?: boolean;
   autoFocus?: boolean;
   className?: string;
@@ -33,6 +35,7 @@ export function AmountField({
   defaultMinor = null,
   onValueChange,
   hint,
+  placeholder = '0.00',
   required,
   autoFocus,
   className,
@@ -76,7 +79,7 @@ export function AmountField({
           onBlur={handleBlur}
           inputMode="decimal"
           autoComplete="off"
-          placeholder="0.00"
+          placeholder={placeholder}
           required={required}
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded; set only where entering the amount is the sheet's single purpose
           autoFocus={autoFocus}

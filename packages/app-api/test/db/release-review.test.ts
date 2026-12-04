@@ -100,7 +100,7 @@ describe('review-23: the release switch, the depth cap and set_plan ids', () => 
       s.api.call(user, 'POST', path, { body: { categoryId: groceries } });
     const postRaw = async (raw: string, contentType?: string | null): Promise<Reply> =>
       s.api.call(user, 'POST', `/v1/transactions/${id}/refile`, { raw, contentType });
-    const token = await s.api.jwt.token(user.userId, { email: user.email }, { expiresIn: '1h' });
+    const token = await s.api.tokenFor(user);
     const viaFunctionsPrefix = await readReply(
       await s.api.handler(
         new Request(`http://localhost/functions/v1/app/v1/transactions/${id}/refile`, {

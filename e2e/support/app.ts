@@ -18,12 +18,59 @@ export async function gotoApp(page: Page, path: string): Promise<void> {
   await page.locator('html[data-hydrated="true"]').waitFor({ timeout: 30_000 });
 }
 
+/** sonner's notifications region: the toasts on screen, one list item each. */
+function toastList(page: Page): Locator {
+  return page.getByRole('region', { name: /^Notifications/u }).getByRole('listitem');
+}
+
+/** An action toast (Undo, View) stays 10 s (apps/web lib/feedback/toasts.ts); a plain one, 4 s. */
+const LONGEST_TOAST_MS = 10_000;
+
 /**
- * Waits for the toast a save shows once the server has answered. Navigating before then aborts the
- * in-flight server action (a full page load cancels its request), so the save may never happen.
+ * Clears a toast, as a person does on a phone: swipes it away to the right, then takes the pointer
+ * off the toasts, and waits until it has gone.
+ * - The swipe starts near the toast's left edge (an Undo or View button sits on its right) and
+ *   travels past sonner's 45 px threshold; a bottom-right toaster dismisses to the right. Hovering
+ *   first spreads a stack of toasts out and waits for this one to be still, so the swipe lands on it.
+ * - sonner locks a swipe's direction in React state on the first move and only counts moves after
+ *   that render, so a swipe the page was too busy to see leaves the toast up. Off the stack, sonner's
+ *   timer runs again (it holds a toast while a pointer is over the stack), and the toast closes by
+ *   itself within its duration. Either way it is gone before the journey's next tap.
  */
-export async function expectToast(page: Page, text: string | RegExp): Promise<void> {
-  await expect(page.getByText(text).first()).toBeVisible({ timeout: 30_000 });
+async function clearToast(page: Page, toast: Locator): Promise<void> {
+  await toast.hover();
+  const box = await toast.boundingBox();
+  if (box === null) throw new Error('the toast to clear is not on screen');
+  const y = box.y + box.height / 2;
+  const x = box.x + 8;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 160, y, { steps: 12 });
+  await page.mouse.up();
+  await page.mouse.move(0, 0);
+  await expect(toast).toBeHidden({ timeout: LONGEST_TOAST_MS + 5000 });
+}
+
+/**
+ * Waits for the toast a save shows once the server has answered: navigating before then aborts the
+ * in-flight server action (a full page load cancels its request), so the save may never happen.
+ *
+ * Then clears it (`clearToast`), unless `keep` (the journey presses the toast's own Undo or View
+ * next, or reads more of it). A toast left up covers what is under it, and on a phone the toasts sit over the bottom
+ * of the page, where the next button often is. Waiting one out is no answer: sonner pauses a toast
+ * while a pointer is over the stack, and Playwright moves its pointer there again on every click it
+ * retries, so a tap under a toast was intercepted until the test timed out (J22 on mobile, 4 Dec).
+ */
+export async function expectToast(
+  page: Page,
+  text: string | RegExp,
+  options: { keep?: boolean } = {},
+): Promise<void> {
+  const toast = toastList(page)
+    .filter({ has: page.getByText(text) })
+    .first();
+  await expect(toast).toBeVisible({ timeout: 30_000 });
+  if (options.keep !== true) await clearToast(page, toast);
 }
 
 /**
@@ -31,10 +78,7 @@ export async function expectToast(page: Page, text: string | RegExp): Promise<vo
  * show), so a journey picks its toast by what it says before pressing its Undo or View.
  */
 export function toastSaying(page: Page, text: string | RegExp): Locator {
-  return page
-    .getByRole('region', { name: /^Notifications/u })
-    .getByRole('listitem')
-    .filter({ hasText: text });
+  return toastList(page).filter({ hasText: text });
 }
 
 const BANK_LABELS = { ComBank: 'Commercial Bank of Ceylon', Sampath: 'Sampath Bank' } as const;
@@ -109,15 +153,23 @@ export async function createDeviceToken(page: Page, deviceName: string): Promise
   return readSecret(page, 'Device token');
 }
 
+/** When a new agent token stops working: Settings' "Expires" choices (Never unless chosen). */
+export type TokenExpiryChoice = 'Never' | 'After 30 days' | 'After 90 days' | 'After a year';
+
 export async function createAgentToken(
   page: Page,
   tokenName: string,
   scope: 'Read only' | 'Read and write',
+  expires?: TokenExpiryChoice,
 ): Promise<string> {
   await gotoApp(page, '/settings');
   await page.getByRole('button', { name: 'Create agent token' }).click();
   await page.getByRole('textbox', { name: 'Token name' }).fill(tokenName);
   await page.getByRole('radio', { name: scope }).check();
+  if (expires !== undefined) {
+    await page.getByRole('combobox', { name: 'Expires' }).click();
+    await page.getByRole('option', { name: expires, exact: true }).click();
+  }
   await page.getByRole('button', { name: 'Create token' }).click();
   return readSecret(page, 'Agent token');
 }

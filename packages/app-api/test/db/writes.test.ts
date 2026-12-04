@@ -338,8 +338,7 @@ describe('app API writes', () => {
     const user = await createTestUser('app-w-session');
     users.push(user);
     const api = await appApi();
-    const sessionId = crypto.randomUUID();
-    const token = await api.jwt.token(user.userId, { session_id: sessionId });
+    const { token, sessionId } = await api.signIn(user);
     const res = await api.handler(
       new Request('http://localhost/app/v1/me', {
         method: 'PATCH',

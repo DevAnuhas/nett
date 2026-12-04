@@ -780,6 +780,17 @@ Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place
 
 Undo is D-070's ("Settlement undone"). A person owed in two currencies still shows only the first (unchanged; the app shows one standing per currency).
 
+## D-090 The app API refuses a token whose session has ended
+
+**Independent review 27, finding L3 (4 Dec 2026).** The app API verified an access token's signature and claims, but never asked whether its Supabase Auth session still existed. An access token outlives its session by up to an hour (3,600 s), so after Sign out everywhere, a session reaching its `not_after`, or account deletion, the app's token kept working: an empty ledger and 500s on writes instead of a clean 401. The web has asked `nett.session_is_active` on every request since D-046 was hardened.
+
+- **The check.** After the token and its claims pass, the handler asks `nett.session_is_active` (through `sessionIsActive` in `packages/server/src/system.ts`) about the token's `session_id`, on every request, uncached. That's one indexed query on the existing pool, and it's the first database query of the request (`packages/app-api/src/session.ts`).
+- **Order.** Verify the token → its claims (never an OAuth client) → the session is live → the feature switch → rate limit → body. So an ended session is refused before anything is counted, audited or read.
+- **Fail closed, never destructively,** as the web's `sessionCheck`:
+  - A token naming no session, a session id that isn't a UUID, or a session that has ended is **401 `unauthorized`** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`). The app refreshes, the refresh fails for an ended session, and the app signs out.
+  - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059).
+- **Not done:** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned).
+
 ## D-100 No ComBank ePassbook link: statement import stays the authoritative path
 
 **Owner decision, 4 Dec 2026** (after research 06): Nett will not connect to Commercial Bank's ePassbook.
@@ -819,6 +830,22 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 - When Change category created the rule (`created: true`), Undo removes that rule first, as before.
 - Either way, Undo never reverses more than the change did.
 - Related refusals stay (independent reviews 19–21): Change category works only on a payment filed under exactly one plain category. Splits, money for a person, transfers, income and currency exchange are refused, with the preview and the save giving the same answer.
+
+## D-075 Web parity P2: the web takes the iPhone app's Plan, Rules and Settings behaviour
+
+The owner's rule (4 Dec): the web and the iPhone app have the same settings and features, presentation native to each. The owner reviewed three of the app's proposed rows ("web too": token expiry, Plan editing, the Undone rules section); passkey rename and Plan's "This payday" follow the rule. The app's behaviour (`docs/ios/DECISIONS-FOR-OWNER.md`, the Swift views, `packages/app-api`) is the spec. No migration and no new use-case: each write goes through the use-case the app API calls (`access.createAgentToken`, `planning.setPlan`, `review.undoRule`, GoTrue's passkey endpoint), as a Server Action through `mutate` (`web.<action>` in the audit log).
+
+- **Agent token expiry.** "Expires": Never (the web's default, as before), After 30 days, After 90 days, After a year (`expiresInDays`, which the server already enforced). The list says "Expires 3 Jan." or "Expired." Its dates, "Last used" too, are now the owner's calendar day, not the UTC date.
+- **Plan editing.** Income, goals, projects and shared bills get Edit <name>; Payday and savings gets Add income; a project's status is Active, Done or Archived; a goal can have a target date. An edit sends what the app sends: the row's id, null for a cleared field, and a shared bill's paying account and on-switch (the engine's upsert resets them when left out). A bill's shares keep their order, and a share for someone the form does not list (archived since: the picker leaves archived people out, the engine still splits to them) goes back unchanged, so renaming the bill does not change who owes what (review-28; the app drops them, `PlanDrafts.swift`). A share over 99, which only an agent can set, keeps Save off and says "Shares are whole numbers from 0 to 99.", as the app does. Buttons use the app's words: "Add <name>", "Save <name>" for an income, "Save changes". Savings, reserved and cap keep the web's labels: the app's outcome-named versions are a separate proposed row.
+- **A fixed goal drops its units** (a fix found here). Switching a per-unit goal to a fixed one kept its unit label, price and quantity, so the list still showed "2.5 perch" and the next edit, on the web and in the app, reopened it as per-unit (`GoalView` has no mode; readers infer it from those fields). `mergeTarget` now clears them for a fixed goal, and `goalView` reports none for a fixed goal, so rows stored with units before this (switched from per-unit, or sent units by an agent) open as fixed too and an untouched Save keeps their target (review-28). The rows still hold the stale units: a backfill, then a check that a fixed goal has none, is proposed, not done.
+- **Rules.** Undone rules are listed apart, muted ("Undone 30 Oct", no actions), not hidden. After Undo a row above the list gives the server's count and "Go to Questions" instead of a toast. It is a live region and takes focus, because the undone rule's button leaves the list.
+- **Passkey rename.** Rename on each passkey: a sheet with the name (up to 120 characters, GoTrue's limit) and Save, sent through supabase-js `auth.passkey.update`. GoTrue keeps passkeys, so there is no nett DB path or audit row for it (removal has none either).
+- **This payday.** While the current cycle proposes savings, Plan shows the app's sentence, "Move Rs 50,000.00 to Sampath savings" and "Skip this payday". Neither can be undone, so each goes through the ConfirmSheet, destructive as in the app (`set_plan` `savings_decision`, which also closes the payday question).
+- **Removing a cap offers Undo** (10 s, re-sets the same cap) instead of the confirmation sheet the web had, as the app does. The rule a write must meet is "undoable or confirmed first", so it no longer asks first.
+
+**Proposed, for the owner** (no precedent in either app): the toast "Passkey renamed"; "Cap saved" after a cap's Undo; the This payday sheet titles as questions ("Move Rs 50,000.00 to Sampath savings?"); a cap's Undo replacing, not joining, its confirmation.
+
+**Cost.** Plan reads Safe to spend once more per load, after the page's other reads (shared with Home's per-request cache). The e2e journeys J21 to J25 are written but not run here (no full local stack on this machine at the time); they run at the release gate.
 
 ## D-111 A web session is a person's own sign-in, never an OAuth client's token
 

@@ -158,9 +158,26 @@ async function goalView(
       reached,
       fromPlan: history === null,
     }),
-    unitLabel: g.unit_label,
-    unitPrice: unitPriceMinor === null ? null : { minor: unitPriceMinor, currency },
-    quantityMilli,
+    ...goalUnits(g, unitPriceMinor, quantityMilli),
     depositBps: g.deposit_bps,
+  };
+}
+
+/**
+ * A goal's units, only for a per-unit goal. GoalView has no mode, and readers (the web and the
+ * iPhone app) take a goal with a unit price and a quantity for a per-unit one. A fixed goal stored
+ * with units (switched from per-unit, or sent units by an agent, before mergeTarget dropped them)
+ * would open as per-unit and an untouched Save would replace its target with units x price.
+ */
+function goalUnits(
+  g: GoalRow,
+  unitPriceMinor: number | null,
+  quantityMilli: number | null,
+): Pick<GoalView, 'unitLabel' | 'unitPrice' | 'quantityMilli'> {
+  if (g.target_mode !== 'per_unit') return { unitLabel: null, unitPrice: null, quantityMilli: null };
+  return {
+    unitLabel: g.unit_label,
+    unitPrice: unitPriceMinor === null ? null : { minor: unitPriceMinor, currency: g.currency },
+    quantityMilli,
   };
 }
