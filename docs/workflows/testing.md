@@ -56,14 +56,14 @@ The pre-push hook (`.githooks/pre-push`) checks the format of the files you chan
 
 `.github/workflows/ci.yml` runs on every PR, and on pushes to `main` and `integrate/**` (D-028):
 
-| Job          | What                                                         |
-| ------------ | ------------------------------------------------------------ |
-| `lint`       | oxfmt check, oxlint with warnings denied                     |
-| `typecheck`  | `bun run typecheck`, then `deno check` of the edge functions |
-| `test-unit`  | `bun run test`                                               |
-| `migrations` | applies every migration, in order, to a fresh Postgres       |
-| `test-db`    | `bun run test:db` against its own freshly migrated Postgres  |
-| `build`      | `bun run build` of the web app                               |
+| Job          | What                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint`       | oxfmt check, oxlint with warnings denied                                                                                                          |
+| `typecheck`  | `bun run typecheck`, then `deno check` of the edge functions                                                                                      |
+| `test-unit`  | `bun run test`                                                                                                                                    |
+| `migrations` | applies every migration, in order, to a fresh Postgres                                                                                            |
+| `test-db`    | `bun run test:db` in two shards (`test-db shard 1/2`, `2/2`), each against its own freshly migrated Postgres; `test-db` passes only when both did |
+| `build`      | `bun run build` of the web app                                                                                                                    |
 
 `.github/workflows/pr-title.yml` adds `pr-title` ([pull-requests.md](pull-requests.md#the-title)) and `.github/workflows/pr-hygiene.yml` adds `pr-hygiene` ([pull-requests.md](pull-requests.md#no-ai-attribution)). Each job fails past its time budget (D-019); there are no retries.
 
