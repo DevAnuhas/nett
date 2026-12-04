@@ -14,6 +14,18 @@ export function entryDate(ctx: Ctx, profile: Profile, date?: string): string {
   return date;
 }
 
+/**
+ * The day money moved for something the person records by hand (Add, Settle up): today in the
+ * owner's time zone unless given, and never after today there (D-071).
+ */
+export function pastEntryDate(ctx: Ctx, profile: Profile, date?: string): string {
+  const day = entryDate(ctx, profile, date);
+  if (day > dateInZone(ctx.now, profile.timeZone)) {
+    throw new NettError('invalid_input', "the date can't be in the future");
+  }
+  return day;
+}
+
 export function assertAmount(amount: Money): void {
   if (!Number.isSafeInteger(amount.minor) || amount.minor <= 0) {
     throw new NettError('invalid_input', 'the amount must be positive');

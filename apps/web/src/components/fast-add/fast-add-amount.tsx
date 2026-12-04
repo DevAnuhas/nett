@@ -3,16 +3,22 @@ import type { ChangeEvent } from 'react';
 import { formatMoney } from '@nett/core/money.ts';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import type { EntryDirection } from '@/lib/entries/entry-form';
 import type { FastAdd } from '@/lib/entries/fast-add';
 
 interface FastAddAmountProps {
   text: string;
   parsed: FastAdd;
+  /** The chosen place's currency: the amount is read and shown in it. */
+  currency: string;
+  direction: EntryDirection;
   onText: (event: ChangeEvent<HTMLInputElement>) => void;
 }
 
+const EXAMPLE: Record<EntryDirection, string> = { out: '850 lunch', in: '50000 salary' };
+
 /** One field for "850 lunch", with the exact amount it understood read back underneath. */
-export function FastAddAmount({ text, parsed, onText }: FastAddAmountProps) {
+export function FastAddAmount({ text, parsed, currency, direction, onText }: FastAddAmountProps) {
   return (
     <Field>
       <FieldLabel htmlFor="fast-add-text">Amount and what for</FieldLabel>
@@ -20,15 +26,15 @@ export function FastAddAmount({ text, parsed, onText }: FastAddAmountProps) {
         id="fast-add-text"
         value={text}
         onChange={onText}
-        placeholder="850 lunch"
+        placeholder={EXAMPLE[direction]}
         autoComplete="off"
         enterKeyHint="done"
         className="nett-amount text-lg pointer-coarse:text-lg"
       />
       <FieldDescription aria-live="polite">
         {parsed.minor === null
-          ? 'Start with the amount, like 850 lunch.'
-          : `${formatMoney({ minor: parsed.minor, currency: 'LKR' })}${parsed.description === '' ? '' : `, ${parsed.description}`}`}
+          ? `Start with the amount, like ${EXAMPLE[direction]}.`
+          : `${formatMoney({ minor: parsed.minor, currency })}${parsed.description === '' ? '' : `, ${parsed.description}`}`}
       </FieldDescription>
     </Field>
   );

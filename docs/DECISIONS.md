@@ -712,3 +712,23 @@ The version is two SHA-256 hashes: the entry (row, lines, evidence, links, quest
 **On the web.** Each Undo is the existing toast (10 s, D-055; sonner shows three at once, each with its own timer). A refusal says why, with View; a passing failure offers Try again; success says "Undone".
 
 **Not changed.** The app still voids through `/void`, so it does not refuse these cases. Moving it to the same use-case is a change for the app API (#28).
+
+## D-071 What the person records by hand is dated today or earlier, in their own time zone
+
+The iPhone app's Add and Settle up never offer a future day (parity, 4 Dec). The server took any date, so an agent or a stale client could post a payment into next week, where it would count in a cycle that has not started.
+
+`entries.addTransaction` and `entries.settlePerson` now refuse a date after today in the **owner's** time zone (`pastEntryDate`: `invalid_input`, "the date can't be in the future"), as `updateProfile` already does for Track from. Without a date they take today in that zone, as before. The server's own date is never the reference: at 20:00 UTC on 2 Dec it is already 3 Dec in Colombo (allowed), and at 05:00 UTC it is still 1 Dec in Los Angeles (2 Dec refused).
+
+The web works "today" out in the owner's zone each time the sheet opens (`todayInZone` with the profile's zone, read with the lists), so a tab left open overnight offers the new day. Receipts are unchanged: an agent's extracted date is not checked here.
+
+## D-072 Add has the iPhone app's fields; the one-line amount stays
+
+Parity (owner, 4 Dec). The web's Add had one line ("850 lunch"), Paid from (Cash), Category with "Ask me later", and a receipt photo; spends only, always in rupees. The app's Spend and Money in add a direction, a place for money in, an income source, a date, a person and a project. The web now has them all, in its own controls:
+
+- **Spend or Money in** (the `Segmented` control). Money in has no default place: "Paid into" must be picked ("Pick where the money went in."), and "From" lists income sources with "Ask me later" first.
+- **Places by direction.** Spend: cash, banks, cards and wallets; money in: banks, cash and wallets. Never an investment place, which the server refuses (the old Add offered them and failed after the tap). The amount is read in the chosen place's currency (it was always rupees).
+- **Date**, the shared `DatePicker`, up to today (D-071).
+- **Optional:** a person, who "owes you all of it" or, with "Split it equally with <name>", "You and <name> each pay half." (the server's split with weights 1 and 1; your share needs a category, and the odd cent stays with it, as `allocate` gives the owner the leftover); for money in, "<name> paid you back." And a project, offered when one is active.
+- **The button names the outcome:** "Add Rs 850.00 spend", "Add Rs 2,000.00 money in". An amount with no words is saved as "Payment" or "Money in", and the toast leaves the words out ("Added Rs 850.00").
+
+The one-line "850 lunch" field stays: the brief was to add what is missing, and presentation stays native to each. The rules live in `lib/entries/entry-form.ts` (pure, unit-tested).

@@ -1,7 +1,7 @@
 /** Builds the "something else" picker lists from the user's places. Pure. */
 import type { AccountKind, SystemRole } from '@nett/core/types.ts';
-import type { AccountSummary } from '@nett/server/contracts.ts';
-import type { PickerData, PlaceOption } from './types';
+import type { AccountSummary, PlanView } from '@nett/server/contracts.ts';
+import type { MoneyPlaceOption, PickerData, PlaceOption } from './types';
 
 /** Places whose purpose is "we don't know yet": filing a question under them answers nothing. */
 const NOT_AN_ANSWER: ReadonlySet<SystemRole> = new Set(['uncategorised', 'unidentified', 'cash_untracked']);
@@ -17,6 +17,10 @@ function option(a: AccountSummary): PlaceOption {
   return a.systemRole === null
     ? { id: a.id, name: a.name }
     : { id: a.id, name: a.name, systemRole: a.systemRole };
+}
+
+function moneyOption(a: AccountSummary): MoneyPlaceOption {
+  return { ...option(a), kind: a.kind, currency: a.currency };
 }
 
 function byName(a: PlaceOption, b: PlaceOption): number {
@@ -36,7 +40,10 @@ export function toPickerData(places: readonly AccountSummary[]): PickerData {
     categories: of((p) => p.kind === 'expense'),
     incomeSources: of((p) => p.kind === 'income'),
     people: of((p) => p.kind === 'person'),
-    accounts: of((p) => MONEY_KINDS.has(p.kind)),
+    accounts: usable
+      .filter((p) => MONEY_KINDS.has(p.kind))
+      .map((p) => moneyOption(p))
+      .toSorted((a, b) => byName(a, b)),
   };
 }
 
@@ -50,3 +57,8 @@ export const PICKER_KINDS: AccountKind[] = [
   'wallet',
   'investment',
 ];
+
+/** Projects an entry can be tagged with: the active ones (not done or archived), as the iPhone app offers. */
+export function activeProjects(projects: PlanView['projects']): PlaceOption[] {
+  return projects.filter((p) => p.status === 'active').map((p) => ({ id: p.id, name: p.name }));
+}

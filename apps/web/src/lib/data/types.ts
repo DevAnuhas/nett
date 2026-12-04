@@ -1,4 +1,5 @@
 /** UI read models built from @nett/server contracts (additive, web-only). */
+import type { AccountKind } from '@nett/core/types.ts';
 
 /** A place the "something else" picker can file a transaction under. */
 export interface PlaceOption {
@@ -8,10 +9,25 @@ export interface PlaceOption {
   systemRole?: string | null;
 }
 
+/** An own money place. Its kind and currency decide what can move through it (Add, Settle up). */
+export interface MoneyPlaceOption extends PlaceOption {
+  kind: AccountKind;
+  /** Money places always have one; null only for a place stored without (never offered for money). */
+  currency: string | null;
+}
+
 export interface PickerData {
   categories: PlaceOption[];
   incomeSources: PlaceOption[];
   people: PlaceOption[];
-  /** Own money places, for "transfer to". */
-  accounts: PlaceOption[];
+  /** Own money places, for "transfer to", "Paid from / into" and settling up. */
+  accounts: MoneyPlaceOption[];
+}
+
+/** What the Add sheet offers: the picker lists, the active projects, and the owner's time zone (for "today"). */
+export interface AddFormData {
+  picker: PickerData;
+  projects: PlaceOption[];
+  /** IANA zone the entry's date is in: the profile's. */
+  timeZone: string;
 }
