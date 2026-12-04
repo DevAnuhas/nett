@@ -1,7 +1,7 @@
 /** Server-only Postgres pools + blob store registration for the web app. */
 import 'server-only';
 import { after } from 'next/server';
-import { createDb, createSupabaseBlobStore, PoolBusyError, registerBlobStore } from '@nett/server';
+import { createDb, createSupabaseBlobStore, registerBlobStore } from '@nett/server';
 import type { DbOptions, Sql } from '@nett/server';
 import { serverEnv } from '@/env';
 import { keepAliveWith } from '@/lib/keep-alive';
@@ -65,27 +65,5 @@ export function getReadSql(): Sql {
   return readSql;
 }
 
-/**
- * A single pooled query (not a transaction), given up after `ms` with PoolBusyError. The work gets
- * a signal that aborts at the deadline: pass it to the query (`.signal()`), so one still waiting for
- * a connection is withdrawn, never sent, and one already running is cancelled.
- */
-export async function withinDeadline<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
-  const busy = new PoolBusyError(`no database answer within ${ms} ms`);
-  const expired = new AbortController();
-  const timer = setTimeout(() => {
-    expired.abort(busy);
-  }, ms);
-  // oxlint-disable-next-line promise/avoid-new -- a timer racing the pool: no promise API offers one
-  const deadline = new Promise<never>((_resolve, reject) => {
-    expired.signal.addEventListener('abort', () => {
-      reject(busy);
-    });
-  });
-  try {
-    // race subscribes to the work, so its rejection once withdrawn is handled, not unhandled.
-    return await Promise.race([work(expired.signal), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+/** A single pooled query, given up after `ms` with PoolBusyError (the server package's, D-061). */
+export { withinDeadline } from '@nett/server';
