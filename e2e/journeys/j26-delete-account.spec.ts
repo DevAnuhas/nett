@@ -3,8 +3,10 @@
  * the browser lands, signed out, on the "deleted" page, and the phone's and the agent's tokens stop
  * working. Another tab of the same browser, still showing Settings, ends on sign-in at its next
  * Server Action call, never on the error page; another browser, with a session of its own,
- * ends on sign-in at its next page load, with no loop. Auth itself no longer knows the person, and
- * its audit log keeps nothing that names them.
+ * ends on sign-in at its next page load, with no loop. Auth itself no longer knows the person. Where
+ * Auth writes its audit log to the database (a local stack does; production keeps its auth events
+ * only in Supabase's Auth logs), that log keeps nothing that names them either; where it doesn't,
+ * the run says so in an annotation instead of passing that check silently.
  */
 import { SHORTCUT_TEST_ALERT } from '../../packages/core/src/parsers/shortcut.ts';
 import { authAuditNaming, authUserState } from '../support/admin.ts';
@@ -33,10 +35,17 @@ test('J26 delete account removes everything, and every other tab and browser end
   const elsewherePage = await elsewhere.newPage();
   await signIn(elsewherePage, user);
 
-  // Not vacuous: Auth knows the person, and its audit log has their sign-ins.
+  // Not vacuous: Auth knows the person. Their sign-ins are in Auth's audit log only where Auth writes
+  // it to the database; without any, the purge has nothing to remove, and the run says so.
   const before = { auth: await authUserState(user), audit: await authAuditNaming(user) };
   expect(before.auth).toBe('present');
-  expect(before.audit).toBeGreaterThan(0);
+  const auditInDatabase = before.audit > 0;
+  if (!auditInDatabase) {
+    test.info().annotations.push({
+      type: 'auth audit log',
+      description: 'Auth records no audit log in the database here; the purge has nothing to remove',
+    });
+  }
 
   await gotoApp(page, '/settings');
   const section = page.getByRole('region', { name: 'Delete account' });
@@ -52,11 +61,10 @@ test('J26 delete account removes everything, and every other tab and browser end
   await page.waitForURL((url) => url.pathname === '/account-deleted');
   await expect(page.getByRole('heading', { name: 'Your account is deleted' })).toBeVisible();
 
-  // Auth's own lookup says the account is gone, and its audit log no longer names the person.
-  expect({ auth: await authUserState(user), audit: await authAuditNaming(user) }).toStrictEqual({
-    auth: 'gone',
-    audit: 0,
-  });
+  // Auth's own lookup says the account is gone; where Auth keeps an audit log in the database, it no
+  // longer names the person.
+  expect(await authUserState(user)).toBe('gone');
+  if (auditInDatabase) expect(await authAuditNaming(user)).toBe(0);
 
   // The phone's and the agent's tokens went with the account.
   const sms = await postSms(phone, {

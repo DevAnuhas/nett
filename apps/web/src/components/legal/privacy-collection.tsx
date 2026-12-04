@@ -55,9 +55,10 @@ export function PrivacyCollection() {
           </li>
           <li>
             <strong>Technical data:</strong> your IP address and your browser’s or app’s user agent, each time
-            you use Nett. Supabase Auth keeps them with each signed-in session, and its audit log of sign-ins,
-            sign-outs and account changes keeps your email address and IP address. Supabase’s and Vercel’s
-            request logs hold them for a short while (see How long it is kept).
+            you use Nett. Supabase Auth keeps them with each signed-in session, and logs each sign-in,
+            sign-out and renewal of your sign-in, with your email address and account id, in Supabase’s Auth
+            logs. Those logs, and Supabase’s and Vercel’s request logs, hold them for a short while (see How
+            long it is kept).
           </li>
         </ul>
         <p>

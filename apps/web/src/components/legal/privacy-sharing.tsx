@@ -55,8 +55,9 @@ export function PrivacySharing() {
             account; deleting your account removes it (below says what is left for a while).
           </li>
           <li>
-            Supabase Auth’s audit log of your sign-ins, sign-outs and account changes stays until your account
-            is deleted.
+            Nett’s database keeps no long-term log of your sign-ins: Supabase Auth logs them in its Auth logs
+            (below), for a day. If Nett’s database ever keeps such a log, deleting your account removes your
+            entries from it.
           </li>
           <li>
             When sign-in emails were sent (no address, no account) is kept for a day, to enforce limits.
@@ -79,11 +80,7 @@ export function PrivacySharing() {
           <li>deletes your statement files and receipt photos;</li>
           <li>
             deletes your account, with your sign-in, passkeys, ledger, SMS and activity log, and signs you out
-            on every device;
-          </li>
-          <li>
-            deletes what Supabase Auth’s audit log kept about you (your email address, account id and IP
-            addresses).
+            on every device.
           </li>
         </ul>
         <p>
@@ -103,16 +100,12 @@ export function PrivacySharing() {
             name or email). Those logs are kept for about an hour.
           </li>
           <li>
-            If the deletion is cut off just after your account goes, the audit log records above can stay:
-            Nett doesn’t clean them up on its own yet.
-          </li>
-          <li>
             A file still uploading from another tab or device while your account is deleted can be left in
             storage: Nett doesn’t clean such files up on its own yet.
           </li>
         </ul>
         {/* Once the scheduled clean-up of what a deleted account leaves runs (D-107), say how soon it
-            removes the audit records and files above. */}
+            removes the files above. */}
         <p>
           No database backup holds your data afterwards: there are none (above). The demo workspace can’t be
           deleted.

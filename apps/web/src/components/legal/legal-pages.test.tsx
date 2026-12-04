@@ -105,7 +105,11 @@ describe('legal pages (drafts)', () => {
       // What is left after deletion, and roughly how long.
       nothingKept: today.includes('Nothing is kept afterwards'),
       leftAfter: ['an hour', 'a day', 'account’s id'].every((t) => section('deletion').includes(t)),
-      authLogPurged: section('deletion').includes('Supabase Auth’s audit log'),
+      // Production's Auth keeps no audit log in Nett's database (its events go to Supabase's Auth
+      // logs only), so nothing may claim one is kept until deletion, purged by it, or left behind.
+      auditLogKept: today.includes('audit log'),
+      noLongTermLog: section('retention').includes('keeps no long-term log of your sign-ins'),
+      ifEverKept: section('retention').includes('deleting your account removes your entries'),
       lateUpload: section('deletion').includes('still uploading'),
       // Supabase's Auth logs hold every auth event, and the deletion itself, for up to a day.
       authLogs: ['IP address', 'user agent', 'email address', 'account id'].every((t) =>
@@ -134,7 +138,9 @@ describe('legal pages (drafts)', () => {
       technical: true,
       nothingKept: false,
       leftAfter: true,
-      authLogPurged: true,
+      auditLogKept: false,
+      noLongTermLog: true,
+      ifEverKept: true,
       lateUpload: true,
       authLogs: true,
       deletionInAuthLogs: true,
