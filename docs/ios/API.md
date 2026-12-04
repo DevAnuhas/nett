@@ -116,18 +116,56 @@ curl -s -X POST "$NETT_APP_API/v1/accounts" -H "authorization: Bearer $TOKEN" -H
 
 ### Transactions
 
-| Call                             | Request                                                                                                                                                                                     | →                              | Audit                  |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------- |
-| `GET /v1/transactions`           | `TransactionFilter`: `accountId`, `categoryId`, `personId`, `projectId`, `state` (list), `kind` (list), `from`, `to`, `search` (≤ 80), `minAbsMinor`, `limit` (1-200, default 50), `cursor` | `Page<TransactionListItem>`    | —                      |
-| `GET /v1/transactions/:id`       | —                                                                                                                                                                                           | `TransactionDetail`            | —                      |
-| `POST /v1/transactions`          | `AddTransactionInput` (MCP `add_transaction` schema; `source` is always `manual`)                                                                                                           | `TransactionDetail`            | `app.add_transaction`  |
-| `PATCH /v1/transactions/:id`     | some of `classify` (a rule action), `projectId` (null clears), `description` (1-200), `note` (≤ 500, null clears); `saveAsRule` only with `classify`                                        | `TransactionDetail`            | `app.edit_transaction` |
-| `POST /v1/transactions/:id/void` | `{ reason }` (1-200)                                                                                                                                                                        | 204 (statement-confirmed: 409) | `app.void_transaction` |
+| Call                                      | Request                                                                                                                                                                                     | →                              | Audit                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------- |
+| `GET /v1/transactions`                    | `TransactionFilter`: `accountId`, `categoryId`, `personId`, `projectId`, `state` (list), `kind` (list), `from`, `to`, `search` (≤ 80), `minAbsMinor`, `limit` (1-200, default 50), `cursor` | `Page<TransactionListItem>`    | —                                                                   |
+| `GET /v1/transactions/:id`                | —                                                                                                                                                                                           | `TransactionDetail`            | —                                                                   |
+| `POST /v1/transactions`                   | `AddTransactionInput` (MCP `add_transaction` schema; `source` is always `manual`)                                                                                                           | `TransactionDetail`            | `app.add_transaction`                                               |
+| `PATCH /v1/transactions/:id`              | some of `classify` (a rule action), `projectId` (null clears), `description` (1-200), `note` (≤ 500, null clears); `saveAsRule` only with `classify`                                        | `TransactionDetail`            | `app.edit_transaction`                                              |
+| `POST /v1/transactions/:id/void`          | `{ reason }` (1-200)                                                                                                                                                                        | 204 (statement-confirmed: 409) | `app.void_transaction`                                              |
+| `GET /v1/transactions/:id/refile-preview` | `?categoryId` (required)                                                                                                                                                                    | `RefilePreview`                | —                                                                   |
+| `POST /v1/transactions/:id/refile`        | `{ categoryId }`                                                                                                                                                                            | `RefileResult`                 | `app.refile_transaction` (detail `filed`, `rule`: `saved` / `none`) |
 
 ```sh
 curl -s "$NETT_APP_API/v1/transactions?state=estimated,needs_review&kind=purchase&limit=20" -H "authorization: Bearer $TOKEN"
 curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch"}'
+```
+
+**Change category saves a rule** (owner, 4 Dec). `POST /v1/transactions/:id/refile` files the
+payment under the category and saves the rule an answer would (core `ruleFromAnswer`, what `PATCH`
+with `saveAsRule` runs), and answers which rule, so the app can offer Undo:
+
+```ts
+interface RefilePreview {
+  rule: { summary: string } | null; // 'Merchant is "SAMPLE CAFE" -> Groceries'; null: nothing safe to match, only the payment is filed
+  alsoFiledTransactionIds: string[]; // other payments waiting in Questions the rule files at once
+}
+interface RefileResult {
+  transaction: TransactionDetail; // filed under the category; not linked to the rule (rule: null)
+  rule: { id: string; summary: string } | null;
+  alsoFiledTransactionIds: string[];
+}
+```
+
+- **What the rule files:** the payment's merchant (`is`, any place) or, without one, its
+  description without digits and references (`contains`, on its place), in its direction. Payments
+  still waiting for an answer (an open categorize / transfer_or_spend question) that it matches are
+  filed at once and their questions auto-resolve; payments already filed stay as they are; new ones
+  are filed as they arrive. `GET …/refile-preview` runs the same derivation and matching and writes
+  nothing (a DB test holds the two to the same ids).
+- **Undo** (the app's, within 8 s): `POST /v1/rules/:id/undo`, then `PATCH` the payment back to its
+  previous category with `saveAsRule: false`. Undoing the rule sends what it filed back to
+  Questions (Uncategorised for a merchant rule, Unidentified for a description rule, each with a
+  fresh question) and leaves the re-filed payment alone, because it is not linked to the rule.
+- **Refused:** a void payment or one with an open question (409: answer it in Questions, where the
+  answer can teach a rule); a place that is not a category, or Uncategorised / Cash, untracked (400);
+  someone else's or unknown payment or category (404).
+
+```sh
+curl -s "$NETT_APP_API/v1/transactions/<id>/refile-preview?categoryId=<Groceries id>" -H "authorization: Bearer $TOKEN"
+curl -s -X POST "$NETT_APP_API/v1/transactions/<id>/refile" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"categoryId":"<Groceries id>"}'
 ```
 
 ### Questions and rules
@@ -235,3 +273,9 @@ curl -s -X POST "$NETT_APP_API/v1/push-tokens" -H "authorization: Bearer $TOKEN"
   and answering a closed question is 409, so showing its card would offer an answer that cannot be
   given. The web treats a link to a closed question as gone; so does the app. The message says
   "no longer open", which only the owner can see (RLS makes anyone else's question missing).
+- **B-009 Refile is its own endpoint, not `PATCH … saveAsRule`.** The edit already saves the rule
+  but answers a `TransactionDetail`, which has no room for the rule it saved (the payment is not
+  linked to it), and the app needs the rule's id for Undo; changing `PATCH`'s answer would break
+  the contract. `refile.ts` builds on the core (`editTransaction`, `ruleFromAnswer`) and the
+  preview repeats the core's matching for waiting payments (`applyRuleToWaiting`), kept equal by a
+  DB test; both belong in `@nett/server` `entries` once the web gets the same action.

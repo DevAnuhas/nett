@@ -25,6 +25,8 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['POST', '/v1/transactions', 'app.add_transaction'],
   ['PATCH', '/v1/transactions/:id', 'app.edit_transaction'],
   ['POST', '/v1/transactions/:id/void', 'app.void_transaction'],
+  ['GET', '/v1/transactions/:id/refile-preview', null],
+  ['POST', '/v1/transactions/:id/refile', 'app.refile_transaction'],
   ['GET', '/v1/questions', null],
   ['GET', '/v1/questions/:id', null],
   ['POST', '/v1/questions/:id/answer', 'app.resolve_question'],

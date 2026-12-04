@@ -48,6 +48,25 @@
           "undoneAt": null
         },
         {
+          "id": "<rule:refile>",
+          "summary": "Merchant is \"SAMPLE SUPERMARKET\" -> Groceries",
+          "accountId": null,
+          "matchField": "merchant",
+          "matchOp": "equals",
+          "pattern": "SAMPLE SUPERMARKET",
+          "direction": "debit",
+          "action": {
+            "type": "categorize",
+            "categoryId": "<category:groceries>"
+          },
+          "hitCount": 2,
+          "lastHitAt": "2026-12-01T04:30:00.000Z",
+          "active": true,
+          "createdVia": "manual",
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "undoneAt": null
+        },
+        {
           "id": "<id:1>",
           "summary": "Description contains \"ACME HOLDINGS PVT LTD\" on ComBank savings -> Income: Salary",
           "accountId": "<account:combank>",

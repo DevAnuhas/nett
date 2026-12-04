@@ -15,6 +15,8 @@ import {
   profilePatch,
   pushTokenBody,
   receiptBody,
+  refileBody,
+  refilePreviewQuery,
   updateAccountBody,
   voidBody,
 } from '../../src/schemas.ts';
@@ -114,6 +116,22 @@ describe('editTransactionBody', () => {
       }).success,
     ).toBe(true);
     expect(editTransactionBody.safeParse({ classify: { type: 'tag', projectId: ID } }).success).toBe(true);
+  });
+});
+
+describe('refile (Change category that saves a rule)', () => {
+  it('refileBody: a category id only (strict, like the other app-only bodies)', () => {
+    expect(refileBody.parse({ categoryId: ID })).toStrictEqual({ categoryId: ID });
+    expect(refileBody.safeParse({}).success).toBe(false);
+    expect(refileBody.safeParse({ categoryId: 'groceries' }).success).toBe(false);
+    expect(refileBody.safeParse({ categoryId: ID, saveAsRule: false }).success).toBe(false);
+    expect(refileBody.safeParse({ categoryId: ID, transactionId: ID }).success).toBe(false);
+  });
+
+  it('refilePreviewQuery: the category it would be filed under, required', () => {
+    expect(refilePreviewQuery.parse({ categoryId: ID })).toStrictEqual({ categoryId: ID });
+    expect(refilePreviewQuery.safeParse({}).success).toBe(false);
+    expect(refilePreviewQuery.safeParse({ categoryId: 'x' }).success).toBe(false);
   });
 });
 

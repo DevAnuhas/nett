@@ -22,32 +22,32 @@
       },
       "groups": [
         {
-          "key": "<id:1>",
-          "label": "Uncategorised",
-          "total": {
-            "minor": 3198265,
-            "currency": "LKR",
-            "formatted": "Rs 31,982.65"
-          },
-          "count": 19,
-          "cap": null,
-          "capUsedBps": null
-        },
-        {
           "key": "<category:groceries>",
           "label": "Groceries",
           "total": {
-            "minor": 780000,
+            "minor": 2411115,
             "currency": "LKR",
-            "formatted": "Rs 7,800.00"
+            "formatted": "Rs 24,111.15"
           },
-          "count": 1,
+          "count": 3,
           "cap": {
             "minor": 4000000,
             "currency": "LKR",
             "formatted": "Rs 40,000.00"
           },
-          "capUsedBps": 1950
+          "capUsedBps": 6027
+        },
+        {
+          "key": "<id:1>",
+          "label": "Uncategorised",
+          "total": {
+            "minor": 1567150,
+            "currency": "LKR",
+            "formatted": "Rs 15,671.50"
+          },
+          "count": 17,
+          "cap": null,
+          "capUsedBps": null
         },
         {
           "key": "<category:transport>",
