@@ -9,7 +9,7 @@ extension MockState {
   static let startOverDeletes = [
     "Your accounts, categories and people",
     "Every transaction",
-    "Statements and SMS sent to nett, with their files and photos",
+    "Statements and SMS sent to Nett, with their files and photos",
     "Questions and rules",
     "Your plan: savings, caps, shared bills, income, goals and projects",
     "Investments, their prices and cash counts",

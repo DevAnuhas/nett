@@ -11,7 +11,7 @@ struct MockStartOverTests {
     await #expect(throws: APIError.invalidInput("Type start over to confirm.")) {
       try await api.resetWorkspace(ResetWorkspaceInput(trackFrom: "2026-11-01", confirmation: "start"))
     }
-    await #expect(throws: APIError.invalidInput("nett can start counting today or earlier, not later")) {
+    await #expect(throws: APIError.invalidInput("Nett can start counting today or earlier, not later")) {
       try await api.resetWorkspace(ResetWorkspaceInput(trackFrom: "2026-12-04", confirmation: "start over"))
     }
     await api.setDemo(true)
@@ -38,7 +38,7 @@ struct MockStartOverTests {
   func trackFrom() async throws {
     let api = MockNettAPI()
     #expect(try await api.updateMe(ProfilePatch(trackFrom: "2026-12-03")).trackFrom == "2026-12-03")
-    await #expect(throws: APIError.invalidInput("pick a date (YYYY-MM-DD) for nett to start counting")) {
+    await #expect(throws: APIError.invalidInput("pick a date (YYYY-MM-DD) for Nett to start counting")) {
       try await api.updateMe(ProfilePatch(trackFrom: "2026-02-30"))
     }
   }

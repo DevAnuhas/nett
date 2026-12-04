@@ -39,9 +39,9 @@ extension MockState {
   /// with its words).
   func requireTrackFrom(_ value: String) throws(APIError) -> String {
     guard let day = LocalDate(value) else {
-      throw .invalidInput("pick a date (YYYY-MM-DD) for nett to start counting")
+      throw .invalidInput("pick a date (YYYY-MM-DD) for Nett to start counting")
     }
-    guard day <= today else { throw .invalidInput("nett can start counting today or earlier, not later") }
+    guard day <= today else { throw .invalidInput("Nett can start counting today or earlier, not later") }
     return value
   }
 

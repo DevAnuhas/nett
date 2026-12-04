@@ -138,7 +138,7 @@ struct TrackFromModelTests {
     }
     model.selection = LocalDate(year: 2026, month: 12, day: 5)!
     #expect(await model.saveSelection() == nil)
-    #expect(model.message == "nett can start counting today or earlier, not later")
+    #expect(model.message == "Nett can start counting today or earlier, not later")
   }
 
   @Test("a fresher profile moves the saved day, and the picker unless it was moved")
