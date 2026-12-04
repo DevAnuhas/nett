@@ -22,12 +22,19 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   with `Retry-After: 5`, not 401**, so an Auth outage does not sign the app out. Only the key
   getter's own failures count (as MCP, D-059): anything wrong with the token itself, a forged
   header without `kid` included, stays a 401.
+- **Live session** (D-090). A valid token is not enough: its `session_id` must name a Supabase
+  Auth session that still exists and is before its `not_after` (`nett.session_is_active`, asked on
+  every request). After Sign out everywhere, a timed-out session or account deletion, the token is
+  refused with **401** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`), as is
+  a token naming no session. If the database can't answer, it's **503 `unavailable` with
+  `Retry-After: 5`**, never 401, so an outage signs nobody out.
 - **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'nett for iPhone' }`
   through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in
   `audited('app.<name>')`; a write whose input is refused is audited too (outcome `error`). Audit
   details are counts or enums only (never names, text or amounts). A switched-off endpoint is
   refused before any of that: it is neither audited nor counted toward the rate limit.
-- **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer (401)
+- **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer and
+  its claims (401; 503 if the key set is down) → live session (401; 503 if the database can't say)
   → switched-off endpoint (409, see `features`) → rate limit (429) → body (400 / 413) → input (400)
   → the use-case.
 - **Paths.** The Edge runtime passes `/app/v1/...`; `/v1/...` and `/functions/v1/app/v1/...` are

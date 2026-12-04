@@ -780,6 +780,17 @@ Parity (owner, 4 Dec). The web's Settle up had Who paid, the amount, and a place
 
 Undo is D-070's ("Settlement undone"). A person owed in two currencies still shows only the first (unchanged; the app shows one standing per currency).
 
+## D-090 The app API refuses a token whose session has ended
+
+**Independent review 27, finding L3 (4 Dec 2026).** The app API verified an access token's signature and claims, but never asked whether its Supabase Auth session still existed. An access token outlives its session by up to an hour (3,600 s), so after Sign out everywhere, a session reaching its `not_after`, or account deletion, the app's token kept working: an empty ledger and 500s on writes instead of a clean 401. The web has asked `nett.session_is_active` on every request since D-046 was hardened.
+
+- **The check.** After the token and its claims pass, the handler asks `nett.session_is_active` (through `sessionIsActive` in `packages/server/src/system.ts`) about the token's `session_id`, on every request, uncached. That's one indexed query on the existing pool, and it's the first database query of the request (`packages/app-api/src/session.ts`).
+- **Order.** Verify the token → its claims (never an OAuth client) → the session is live → the feature switch → rate limit → body. So an ended session is refused before anything is counted, audited or read.
+- **Fail closed, never destructively,** as the web's `sessionCheck`:
+  - A token naming no session, a session id that isn't a UUID, or a session that has ended is **401 `unauthorized`** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`). The app refreshes, the refresh fails for an ended session, and the app signs out.
+  - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059).
+- **Not done:** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned).
+
 ## D-100 No ComBank ePassbook link: statement import stays the authoritative path
 
 **Owner decision, 4 Dec 2026** (after research 06): Nett will not connect to Commercial Bank's ePassbook.

@@ -61,7 +61,7 @@ describe('request bodies and paths', () => {
   });
 
   it.each(['/app/v1/me', '/v1/me', '/functions/v1/app/v1/me', '/app/v1/me/'])('serves %s', async (path) => {
-    const token = await api.jwt.token(me.userId);
+    const token = await api.tokenFor(me);
     const res = await api.handler(
       new Request(`http://localhost${path}`, { headers: { authorization: `Bearer ${token}` } }),
     );

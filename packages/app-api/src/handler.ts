@@ -6,32 +6,30 @@
  * Order of checks, cheapest and least revealing first:
  *   1. route and method                  -> 404 / 405 (OPTIONS too: no CORS, native client only)
  *   2. declared Content-Length           -> 413 (before any work)
- *   3. bearer token (JWKS)               -> 401 (500 when the key set is unreachable)
- *   4. rate limit: 120 requests / 20 writes a minute, counted before the call -> 429 + Retry-After
- *   5. body: JSON object, real size      -> 400 / 413
- *   6. input validation (zod)            -> 400; writes audit the refusal
- *   7. the use-case: reads in a read-only withUser, writes in audited('app.<name>')
+ *   3. bearer token (JWKS) and its claims (never an OAuth client) -> 401 (503 when the key set is
+ *      unreachable)
+ *   4. the token's session is still live (session.ts, D-090) -> 401 (503 when the database cannot
+ *      answer); the first database query
+ *   5. a switched-off endpoint           -> 409
+ *   6. rate limit: 120 requests / 20 writes a minute, counted before the call -> 429 + Retry-After
+ *   7. body: JSON object, real size      -> 400 / 413
+ *   8. input validation (zod)            -> 400; writes audit the refusal
+ *   9. the use-case: reads in a read-only withUser, writes in audited('app.<name>')
  * Every Money in a response carries `formatted` (withFormattedMoney).
  */
 import { withFormattedMoney } from '@nett/mcp/format.ts';
 import { audit, audited, withUser } from '@nett/server/db.ts';
 import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
-import {
-  BodyTooLargeError,
-  NO_STORE,
-  isJsonContentType,
-  parseJsonBytes,
-  readBodyLimited,
-} from '@nett/server/platform/http.ts';
-import { KEY_SET_RETRY_AFTER_SECONDS, authenticateApp } from './auth.ts';
+import { NO_STORE } from '@nett/server/platform/http.ts';
+import { AUTH_MESSAGES, KEY_SET_RETRY_AFTER_SECONDS, authenticateApp } from './auth.ts';
 import type { AppAuthConfig } from './auth.ts';
 import { ROUTES } from './endpoints.ts';
-import { AppApiError, UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
-import { lowerCaseIds } from './ids.ts';
-import { APP_LIMITS } from './limits.ts';
+import { bodyLimit, declaredLength, readJsonBody, tooLarge } from './body.ts';
+import { UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
 import type { Call, Feature, Outcome, Route } from './routes.ts';
+import { checkSession } from './session.ts';
 
 export interface AppApiOptions {
   /** The runtime role's pool (nett_app; RLS applies through withUser). */
@@ -55,36 +53,20 @@ export const FEATURE_OFF_MESSAGES: Readonly<Record<Feature, string>> = {
   refile: "Change category isn't available yet.",
 };
 
-function bodyLimit(route: Route): number {
-  return route.body === 'file' ? APP_LIMITS.maxFileBodyBytes : APP_LIMITS.maxJsonBodyBytes;
+/** A token that does not (or no longer) sign anyone in: the app refreshes, and signs out if that fails. */
+function unauthorized(message: string): Response {
+  return errorResponse({ code: 'unauthorized', message }, { 'www-authenticate': 'Bearer' });
 }
 
-function declaredLength(req: Request): number | null {
-  const header = req.headers.get('content-length');
-  if (header === null) return null;
-  const n = Number(header);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
-/** The JSON object body of a route that takes one. */
-async function readJsonBody(req: Request, route: Route): Promise<unknown> {
-  if (route.body === 'none') return undefined;
-  if (!isJsonContentType(req.headers.get('content-type'))) {
-    throw new AppApiError('invalid_input', 'Send a JSON body with Content-Type: application/json.');
-  }
-  const bytes = await readBodyLimited(req, bodyLimit(route)).catch((error: unknown) => {
-    if (error instanceof BodyTooLargeError) throw new AppApiError('payload_too_large', tooLarge(route));
-    throw new AppApiError('invalid_input', 'The body could not be read.');
-  });
-  const value = parseJsonBytes(bytes);
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new AppApiError('invalid_input', 'The body must be a JSON object.');
-  }
-  return lowerCaseIds(value);
-}
-
-function tooLarge(route: Route): string {
-  return route.body === 'file' ? 'The file is too large (at most 5 MB).' : 'The request body is too large.';
+/**
+ * Sign-in could not be checked (Auth's key set or the session check unreachable): 503 with
+ * Retry-After and no challenge, so the app retries and never signs anyone out (as MCP, D-059).
+ */
+function signInUnchecked(): Response {
+  return errorResponse(
+    { code: 'unavailable', message: UNAVAILABLE_MESSAGE },
+    { 'retry-after': String(KEY_SET_RETRY_AFTER_SECONDS), 'cache-control': 'no-store' },
+  );
 }
 
 function success(route: Route, outcome: Outcome): Response {
@@ -181,16 +163,19 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
   const authed = await authenticateApp(req.headers.get('authorization'), auth);
   if (!authed.ok) {
     if (authed.kind === 'unavailable') {
-      // Logged (the function's one log line), answered 503 with Retry-After and no challenge, so the
-      // app retries and never signs anyone out during an Auth outage (as MCP, D-059).
-      deps.onError?.(authed.cause);
-      return errorResponse(
-        { code: 'unavailable', message: UNAVAILABLE_MESSAGE },
-        { 'retry-after': String(KEY_SET_RETRY_AFTER_SECONDS), 'cache-control': 'no-store' },
-      );
+      deps.onError?.(authed.cause); // logged: at most one line per request
+      return signInUnchecked();
     }
-    return errorResponse({ code: 'unauthorized', message: authed.message }, { 'www-authenticate': 'Bearer' });
+    return unauthorized(authed.message);
   }
+  // A valid signature is not a live session (D-090): signed out everywhere, timed out or deleted,
+  // the token is refused before anything is counted, audited or read.
+  const live = await checkSession(deps.sql, authed.actor);
+  if (live.kind === 'unknown') {
+    deps.onError?.(live.cause);
+    return signInUnchecked();
+  }
+  if (live.kind === 'signed-out') return unauthorized(AUTH_MESSAGES.invalid);
   // A switched-off endpoint: refused before any body is read or anything runs.
   if (route.feature !== null && deps.features[route.feature] !== true) {
     return errorResponse({ code: 'conflict', message: FEATURE_OFF_MESSAGES[route.feature] });
