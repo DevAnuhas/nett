@@ -157,6 +157,39 @@ describe('this payday and a cap’s Undo on the web', () => {
     await expect(savingsNow(p.user)).resolves.toMatchObject({ status: 'confirmed' });
   });
 
+  it('moves once on a double click and a retry: one transfer, the question closed once', async () => {
+    const p = await payday('payday-twice');
+    const move: SetPlanInput = { section: 'savings_decision', cycleId: p.cycleId, decision: 'confirm' };
+    // Two clicks racing each other, then a retry after both have landed.
+    await Promise.all([saveOnWeb(p.user, move), saveOnWeb(p.user, move)]);
+    await saveOnWeb(p.user, move);
+    const transfers = await asUser(p.user, async (ctx) => {
+      const rows = await ctx.tx<{ amount: string }[]>`
+        select l.amount_minor::text as amount
+        from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id
+        where t.kind = 'transfer' and l.amount_minor > 0`;
+      return rows.map((r) => r.amount);
+    });
+    expect(transfers).toStrictEqual(['5000000']);
+    await expect(paydayQuestion(p)).resolves.toStrictEqual(['auto_resolved']);
+    const audit = await webAudit(p.user, 'set_plan');
+    expect(audit.map((a) => a.outcome)).toStrictEqual(['ok', 'ok', 'ok']);
+  });
+
+  it('skips once on a double click: nothing moves and the question closes once', async () => {
+    const p = await payday('payday-skip-twice');
+    const skip: SetPlanInput = { section: 'savings_decision', cycleId: p.cycleId, decision: 'skip' };
+    await Promise.all([saveOnWeb(p.user, skip), saveOnWeb(p.user, skip)]);
+    await expect(savingsNow(p.user)).resolves.toMatchObject({ status: 'skipped' });
+    await expect(paydayQuestion(p)).resolves.toStrictEqual(['auto_resolved']);
+    const transfers = await asUser(p.user, async (ctx) => {
+      const rows = await ctx.tx<{ n: number }[]>`
+        select count(*)::integer as n from nett.transactions where kind = 'transfer'`;
+      return rows[0]?.n;
+    });
+    expect(transfers).toBe(0);
+  });
+
   it('refuses another owner’s cycle as not found, and their question stays open', async () => {
     const p = await payday('payday-mine');
     const stranger = await createTestUser('payday-stranger');
