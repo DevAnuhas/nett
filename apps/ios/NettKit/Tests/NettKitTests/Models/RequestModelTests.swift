@@ -73,7 +73,7 @@ struct RequestModelTests {
     arguments: [
       ("unauthorized", APIError.unauthorized), ("not_found", .notFound("m")), ("invalid_input", .invalidInput("m")),
       ("permission_denied", .permissionDenied("m")), ("conflict", .conflict("m")), ("unsupported", .unsupported("m")),
-      ("payload_too_large", .payloadTooLarge("m")), ("rate_limited", .rateLimited(retryAfter: 30)),
+      ("payload_too_large", .payloadTooLarge("m")), ("rate_limited", .rateLimited(retryAfter: 30, message: "m")),
       ("internal", .server("m")), ("method_not_allowed", .server("m")), ("brand_new_code", .server("m")),
     ])
   func errorMapping(code: String, expected: APIError) {

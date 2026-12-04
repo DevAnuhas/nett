@@ -143,6 +143,14 @@ actor ScriptedAPI: NettAPI {
     try check("refile")
     return try await base.refile(id: id, categoryId: categoryId)
   }
+  func workspace() async throws -> WorkspaceView {
+    try check("workspace")
+    return try await base.workspace()
+  }
+  func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult {
+    try check("resetWorkspace")
+    return try await base.resetWorkspace(input)
+  }
 
   func importStatement(_ input: StatementUpload) async throws -> ImportResult {
     try check("importStatement")

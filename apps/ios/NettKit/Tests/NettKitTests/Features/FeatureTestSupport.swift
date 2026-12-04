@@ -17,12 +17,12 @@ enum Shell {
 
   static func profile(
     userId: String = Shell.userId, onboarding: OnboardingState = Shell.freshOnboarding, isDemo: Bool = false,
-    threshold: Int = 5_000
+    threshold: Int = 5_000, trackFrom: String? = "2026-08-01"
   ) -> ProfileView {
     ProfileView(
       userId: userId, email: "owner@example.invalid", displayName: "Dilani", baseCurrency: "LKR",
       timeZone: "Asia/Colombo", pushThresholdMajor: threshold, digestHour: 20, cashCheckWeekday: 0,
-      onboarding: onboarding, isDemo: isDemo, trackFrom: "2026-08-01")
+      onboarding: onboarding, isDemo: isDemo, trackFrom: trackFrom)
   }
 
   /// A session for `userId` that stays valid for an hour of the test clock.

@@ -114,7 +114,7 @@ struct OnboardingModelTests {
     let source = ProfileSource(Shell.profile())
     let preferences = Preferences.inMemory()
     let model = OnboardingModel(profile: Shell.profile(), preferences: preferences) { patch in
-      try source.update(ProfilePatch(onboarding: patch))
+      try source.update(patch)
     }
     await model.continueStep()
     #expect(source.patches == [OnboardingPatch(accountsDone: true)])
@@ -145,5 +145,99 @@ struct OnboardingModelTests {
     model.update(server: server)
     #expect(model.isDone(.accounts))
     #expect(model.step == .accounts)
+  }
+
+  // MARK: The first day Nett counts (the web's first step)
+
+  /// A model on a profile with no first day yet, writing to `source` (today 3 Dec 2026 in Colombo).
+  func unsetModel(_ source: ProfileSource, preferences: Preferences = .inMemory()) -> OnboardingModel {
+    OnboardingModel(profile: Shell.profile(trackFrom: nil), preferences: preferences, now: SampleData.now) {
+      try source.update($0)
+    }
+  }
+
+  @Test("Continue on the first step saves the first of this month when no day is set, as the web")
+  func continueSavesDefault() async {
+    let source = ProfileSource(Shell.profile(trackFrom: nil))
+    let preferences = Preferences.inMemory()
+    let model = unsetModel(source, preferences: preferences)
+    #expect(model.trackFromToSave == "2026-12-01")
+    await model.continueStep()
+    #expect(source.trackFroms == ["2026-12-01"])
+    #expect(source.patches == [OnboardingPatch(accountsDone: true)])
+    #expect(model.trackFrom == "2026-12-01" && model.trackFromToSave == nil)
+    #expect(preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState())
+  }
+
+  @Test("Finish setup later on the first step saves the day too, as the web's footer")
+  func laterSavesDefault() async {
+    let source = ProfileSource(Shell.profile(trackFrom: nil))
+    await unsetModel(source).finishLater()
+    #expect(source.trackFroms == ["2026-12-01"])
+    #expect(source.patches == [OnboardingPatch(dismissed: true)])
+  }
+
+  @Test("a day already set, or any other step, saves no day")
+  func noDefault() async {
+    let set = ProfileSource(Shell.profile())
+    let model = OnboardingModel(profile: Shell.profile(), preferences: .inMemory(), now: SampleData.now) {
+      try set.update($0)
+    }
+    #expect(model.trackFromToSave == nil)
+    await model.continueStep()
+    let unset = ProfileSource(Shell.profile(trackFrom: nil))
+    let other = unsetModel(unset)
+    other.select(.textCapture)
+    #expect(other.trackFromToSave == nil)
+    await other.continueStep()
+    #expect(set.trackFroms.isEmpty && unset.trackFroms.isEmpty)
+  }
+
+  @Test("once the first step's picker saved a day, Continue saves none")
+  func pickerFirst() async {
+    let source = ProfileSource(Shell.profile(trackFrom: nil))
+    let model = unsetModel(source)
+    model.update(profile: Shell.profile(trackFrom: "2026-10-01"))
+    #expect(model.trackFrom == "2026-10-01" && model.trackFromToSave == nil)
+    await model.continueStep()
+    #expect(source.trackFroms.isEmpty)
+  }
+
+  @Test("offline, the day is kept here with the step, and sent with it while the server has none")
+  func offlineDay() throws {
+    let preferences = Preferences.inMemory()
+    let local = OnboardingLocalState(continued: [.accounts], trackFrom: "2026-12-01")
+    preferences.set(local, for: PreferenceKeys.onboarding(userId: Shell.userId))
+    #expect(
+      local.profilePatch(against: Shell.profile(trackFrom: nil))
+        == ProfilePatch(trackFrom: "2026-12-01", onboarding: OnboardingPatch(accountsDone: true)))
+    // A day set elsewhere meanwhile wins: only the flag goes.
+    #expect(
+      local.profilePatch(against: Shell.profile(trackFrom: "2026-11-01"))
+        == ProfilePatch(onboarding: OnboardingPatch(accountsDone: true)))
+    var continued = Shell.freshOnboarding
+    continued.accountsDone = true
+    continued.continued.accountsDone = true
+    #expect(local.remaining(after: Shell.profile(onboarding: continued, trackFrom: "2026-12-01")) == OnboardingLocalState())
+    #expect(OnboardingLocalState().profilePatch(against: Shell.profile(trackFrom: nil)) == nil)
+  }
+
+  @Test("a failed Continue keeps the day it would have saved")
+  func failedDay() async {
+    let preferences = Preferences.inMemory()
+    let model = OnboardingModel(profile: Shell.profile(trackFrom: nil), preferences: preferences, now: SampleData.now) {
+      _ in throw APIError.offline
+    }
+    await model.continueStep()
+    #expect(
+      preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))
+        == OnboardingLocalState(continued: [.accounts], trackFrom: "2026-12-01"))
+  }
+
+  @Test("what older builds stored still reads, with no day")
+  func olderStored() throws {
+    let json = #"{"continued":["accounts"],"dismissed":false}"#
+    let local = try JSONDecoder().decode(OnboardingLocalState.self, from: Data(json.utf8))
+    #expect(local == OnboardingLocalState(continued: [.accounts]))
   }
 }

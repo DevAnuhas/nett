@@ -228,4 +228,14 @@ public struct LiveNettAPI: NettAPI {
     query.add("before", before)
     return try await send(.get("audit", query: query), as: AuditBody.self).entries
   }
+
+  // MARK: Start over
+
+  public func workspace() async throws -> WorkspaceView {
+    try await send(.get("workspace"))
+  }
+
+  public func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult {
+    try await send(try .post("workspace", "reset", json: input))
+  }
 }

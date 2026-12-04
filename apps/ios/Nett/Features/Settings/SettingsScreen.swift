@@ -8,7 +8,6 @@ struct SettingsScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var form: ProfileFormModel?
   @State private var confirmSignOut = false
-  @State private var startOver = false
 
   private var gate: AppGateModel { shell.gate }
 
@@ -43,11 +42,6 @@ struct SettingsScreen: View {
       }
     } message: {
       Text("This iPhone stops saving texts to Nett. Your other devices and agent tokens keep working.")
-    }
-    .nettSheet(isPresented: $startOver) {
-      SafariView(url: shell.services.config.webURL.appending(path: "settings").withFragment("start-over"))
-        .ignoresSafeArea()
-        .privacyCover(shell.lock)
     }
   }
 
@@ -88,11 +82,13 @@ struct SettingsScreen: View {
       NavigationLink(value: AppRoute.rules) {
         Label("Rules", systemImage: "checklist")
       }
-      if let trackFrom = gate.profile?.trackFrom {
-        LabeledContent {
-          Text(TrackFromText.label(trackFrom))
-        } label: {
-          Label("Tracking from", systemImage: "calendar")
+      if let profile = gate.profile {
+        NavigationLink(value: AppRoute.trackFrom) {
+          LabeledContent {
+            Text(TrackFromText.rowValue(profile.trackFrom, today: Self.today(in: profile)))
+          } label: {
+            Label("Tracking from", systemImage: "calendar")
+          }
         }
       }
     } header: {
@@ -147,19 +143,18 @@ struct SettingsScreen: View {
 
   private var startOverSection: some View {
     Section {
-      Button {
-        startOver = true
-      } label: {
+      NavigationLink(value: AppRoute.startOver) {
         Label("Start over", systemImage: "arrow.counterclockwise")
+          .foregroundStyle(Color.palette.danger)
       }
-      .disabled(gate.isDemo)
     } footer: {
-      Text(
-        gate.isDemo
-          ? "Not available in the demo."
-          : "Opens Nett on the web, which lists what is deleted and kept and asks you to confirm. Sign in there if it asks."
-      )
+      Text(gate.isDemo ? StartOverModel.demoNote : "Lists what is deleted and what is kept, then asks you to confirm.")
     }
+  }
+
+  /// Today in the owner's time zone (the Tracking from row drops the year within this one).
+  private static func today(in profile: ProfileView) -> LocalDate {
+    LocalDate(containing: .now, in: TimeZone(identifier: profile.timeZone) ?? .current)
   }
 
   private var signOutSection: some View {
@@ -250,23 +245,6 @@ private struct AppLockRows: View {
 enum AppVersion {
   static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–" }
   static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–" }
-}
-
-/// "1 Aug 2026" from the server's `YYYY-MM-DD`.
-enum TrackFromText {
-  static func label(_ day: String) -> String {
-    guard let date = try? Date(day + "T12:00:00Z", strategy: .iso8601) else { return day }
-    return date.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "en_GB")))
-  }
-}
-
-extension URL {
-  /// This URL with `#fragment`.
-  func withFragment(_ fragment: String) -> URL {
-    var parts = URLComponents(url: self, resolvingAgainstBaseURL: false)
-    parts?.fragment = fragment
-    return parts?.url ?? self
-  }
 }
 
 #Preview("Settings") {

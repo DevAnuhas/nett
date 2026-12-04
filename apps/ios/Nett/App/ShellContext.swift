@@ -18,6 +18,8 @@ final class ShellContext {
   let permissions: any PushPermissionProviding
   let captureSetup: TextCaptureSetup
   let sessionGuard: SessionGuard
+  /// The widgets' snapshot of the ledger (sign-out and Start over delete it).
+  let snapshots: WidgetSnapshotWriter
   /// The launch splash: links, the lock's prompt and sheets wait until it has gone.
   let splash: SplashModel
   let router = Router()
@@ -37,7 +39,7 @@ final class ShellContext {
   init(
     services: AppServices, gate: AppGateModel, lock: AppLockModel, preferences: Preferences,
     passkeys: PasskeyAccount, push: PushRegistrar, permissions: any PushPermissionProviding,
-    captureSetup: TextCaptureSetup, sessionGuard: SessionGuard, splash: SplashModel
+    captureSetup: TextCaptureSetup, sessionGuard: SessionGuard, snapshots: WidgetSnapshotWriter, splash: SplashModel
   ) {
     self.services = services
     self.gate = gate
@@ -48,6 +50,7 @@ final class ShellContext {
     self.permissions = permissions
     self.captureSetup = captureSetup
     self.sessionGuard = sessionGuard
+    self.snapshots = snapshots
     self.splash = splash
     sessionGuard.onEnded = { [weak gate, router] in
       router.reset()
@@ -70,7 +73,7 @@ final class ShellContext {
       pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: snapshots)
     return assemble(
       services: services, preferences: preferences, passkeys: passkeys, lock: lock, signOut: signOut,
-      permissions: SystemPushPermissions(), sessionGuard: sessionGuard,
+      permissions: SystemPushPermissions(), sessionGuard: sessionGuard, snapshots: snapshots,
       deviceName: DeviceModelName.current, splash: SplashModel(reduceMotion: UIAccessibility.isReduceMotionEnabled))
   }
 
@@ -94,14 +97,15 @@ final class ShellContext {
       signOut: SignOutSequence(
         api: api, sessions: services.sessions, deviceStore: services.deviceStore,
         pendingSignIn: services.pendingSignIn, preferences: preferences, snapshots: noWidgets),
-      permissions: PreviewPermissions(), sessionGuard: sessionGuard, deviceName: "iPhone 14 Pro",
+      permissions: PreviewPermissions(), sessionGuard: sessionGuard, snapshots: noWidgets,
+      deviceName: "iPhone 14 Pro",
       splash: splash)
   }
 
   private static func assemble(
     services: AppServices, preferences: Preferences, passkeys: PasskeyAccount, lock: AppLockModel,
     signOut: SignOutSequence, permissions: any PushPermissionProviding, sessionGuard: SessionGuard,
-    deviceName: String, splash: SplashModel
+    snapshots: WidgetSnapshotWriter, deviceName: String, splash: SplashModel
   ) -> ShellContext {
     let capture = TextCaptureSetup(registrar: services.registrar, preferences: preferences, deviceName: deviceName)
     let api = services.api
@@ -119,7 +123,7 @@ final class ShellContext {
     return ShellContext(
       services: services, gate: gate, lock: lock, preferences: preferences, passkeys: passkeys,
       push: PushRegistrar(api: api, preferences: preferences, environment: environment), permissions: permissions,
-      captureSetup: capture, sessionGuard: sessionGuard, splash: splash)
+      captureSetup: capture, sessionGuard: sessionGuard, snapshots: snapshots, splash: splash)
   }
 
   /// Previews: signed in as the mock's owner (the gate loads the mock profile).
@@ -136,6 +140,21 @@ final class ShellContext {
     guard user != questionsUser else { return }
     questionsUser = user
     questions = user == nil ? nil : QuestionsModel(api: services.api)
+  }
+
+  /// Start over finished on the server. Everything this iPhone shows of the old ledger goes: the
+  /// open sheets and stacks, Undo offers for writes that no longer exist, the shared Questions
+  /// model (and its badge) and the widgets' snapshot. Then the gate reads the profile again and
+  /// setup starts, as the web goes to /onboarding. The session, this iPhone's device token (the
+  /// server keeps phones), the lock and push stay as they are.
+  func startedOver() async {
+    router.reset()
+    undo.dismissAll()
+    try? snapshots.delete()
+    questions = nil
+    questionsUser = nil
+    await gate.workspaceWasReset()
+    syncQuestions()
   }
 
   /// Re-reads the open questions (foreground, after a sheet closed): the badge follows.
