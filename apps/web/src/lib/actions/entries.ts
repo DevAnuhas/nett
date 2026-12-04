@@ -29,7 +29,7 @@ export async function addTransactionAction(input: unknown): Promise<ActionResult
     action: 'add_transaction',
     real: async (ctx) => {
       const detail = await entries.addTransaction(ctx, { ...parsed.data, source: 'manual' });
-      const version = await entries.entryVersion(ctx, detail.id);
+      const version = await entries.entryVersion(ctx, detail.id, 'add');
       return { detail, undo: { transactionId: detail.id, flow: 'add' as const, version } };
     },
     fixture: async () => {
@@ -69,7 +69,7 @@ export async function recordCashCountAction(input: unknown): Promise<ActionResul
         undo: {
           transactionId: id,
           flow: 'cash_count' as const,
-          version: await entries.entryVersion(ctx, id),
+          version: await entries.entryVersion(ctx, id, 'cash_count'),
         },
       };
     },
@@ -152,7 +152,7 @@ export async function attachReceiptAction(formData: FormData): Promise<ActionRes
         transactionId,
         via: 'web',
       });
-      return { ...attached, version: await entries.entryVersion(ctx, attached.transactionId) };
+      return { ...attached, version: await entries.entryVersion(ctx, attached.transactionId, 'add') };
     },
     fixture: () => ({
       originalId: crypto.randomUUID(),

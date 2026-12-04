@@ -3,9 +3,9 @@
  * one void path (voidEntry), so it stays in history as void and nothing is ever deleted; it refuses
  * when the entry changed, was matched or was built on after the client got its version.
  */
-import type { TxnState } from '@nett/core/types.ts';
+import type { TxnKind, TxnState } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
-import type { UndoEntryInput, UndoEntryResult } from '../contracts.ts';
+import type { UndoEntryInput, UndoEntryResult, UndoFlow } from '../contracts.ts';
 import { NettError } from '../errors.ts';
 import { voidEntry } from './entry-edit.ts';
 import { lockPlace } from './places.ts';
@@ -13,8 +13,10 @@ import { isUuid } from './rows.ts';
 import type { EntryLine, EntryState } from './undo-check.ts';
 import {
   entryVersionOf,
+  flowMismatch,
   formatVersion,
   isUndoFlow,
+  issuedFor,
   parseVersion,
   UNDO_REASONS,
   UNDO_REFUSALS,
@@ -24,8 +26,10 @@ import {
 /** The entry as Undo sees it, or null when the user has no such transaction (RLS). */
 export async function loadEntryState(ctx: Ctx, transactionId: string): Promise<EntryState | null> {
   if (!isUuid(transactionId)) return null;
-  const [txn] = await ctx.tx<{ state: TxnState; void_reason: string | null; updated_us: string }[]>`
-    select state, void_reason, (extract(epoch from updated_at) * 1000000)::bigint::text as updated_us
+  const [txn] = await ctx.tx<
+    { kind: TxnKind; state: TxnState; void_reason: string | null; updated_us: string }[]
+  >`
+    select kind, state, void_reason, (extract(epoch from updated_at) * 1000000)::bigint::text as updated_us
     from nett.transactions where id = ${transactionId}`;
   if (txn === undefined) return null;
   const lines = await ctx.tx<(EntryLine & { kind: string })[]>`
@@ -47,6 +51,7 @@ export async function loadEntryState(ctx: Ctx, transactionId: string): Promise<E
     select account_id, count(*)::int as counts from nett.cash_counts
     where account_id = any(${cashPlaces}::uuid[]) group by account_id`;
   return {
+    kind: txn.kind,
     state: txn.state,
     voidReason: txn.void_reason,
     updatedAt: txn.updated_us,
@@ -69,18 +74,29 @@ export async function loadEntryState(ctx: Ctx, transactionId: string): Promise<E
   };
 }
 
-/** The version a client keeps to undo this entry (UndoTicket.version); not_found when it is not the user's. */
-export async function entryVersion(ctx: Ctx, transactionId: string): Promise<string> {
+/**
+ * The version a client keeps to undo this entry (UndoTicket.version), issued for the flow that made
+ * it; not_found when it is not the user's, invalid_input when the flow cannot be this entry's.
+ */
+export async function entryVersion(ctx: Ctx, transactionId: string, flow: UndoFlow): Promise<string> {
   const state = await loadEntryState(ctx, transactionId);
   if (state === null) throw new NettError('not_found', 'transaction not found');
-  return formatVersion(await entryVersionOf(state));
+  const mismatch = flowMismatch(state, flow);
+  if (mismatch !== null) throw new NettError('invalid_input', mismatch);
+  return formatVersion(await entryVersionOf(state, flow));
 }
 
 /**
  * Voids the entry with its flow's reason, or refuses (`conflict`, detail.refusal) when it is no
  * longer as the client last saw it. A repeated Undo of an entry it already voided changes nothing.
- * The transaction row is locked first, then (for an entry on a cash place) the place's cash-count
- * lock, so neither an edit nor a new count can slip between the check and the void.
+ *
+ * Locks, in this order: the transaction row (`for update`), then the cash-count lock of each cash
+ * place the entry moves money on. Every writer that could change the entry takes one of them first:
+ * an edit or an answer updates the row; an SMS join and a statement match lock their candidates'
+ * rows when they read them (`loadPendingLines`); a cash count holds its place's lock. So whichever
+ * commits first, the other sees it: Undo refuses, or the SMS / statement passes the voided entry by.
+ * Undo never takes the SMS-text or import locks, and SMS ingest and imports never take a cash-count
+ * lock, so the orders cannot cross.
  */
 export async function undoEntry(ctx: Ctx, input: UndoEntryInput): Promise<UndoEntryResult> {
   if (!isUndoFlow(input.flow)) throw new NettError('invalid_input', 'unknown undo');
@@ -91,22 +107,21 @@ export async function undoEntry(ctx: Ctx, input: UndoEntryInput): Promise<UndoEn
     : [];
   const first = locked.length === 0 ? null : await loadEntryState(ctx, input.transactionId);
   if (first === null) throw new NettError('not_found', 'transaction not found');
-  if ((input.flow === 'cash_count') !== (first.countId !== null)) {
-    throw new NettError(
-      'invalid_input',
-      input.flow === 'cash_count' ? 'this is not a cash count' : 'this is a cash count, not an entry',
-    );
-  }
+  const mismatch = flowMismatch(first, input.flow);
+  if (mismatch !== null) throw new NettError('invalid_input', mismatch);
   for (const c of first.cashCounts) {
     // oxlint-disable-next-line no-await-in-loop -- one lock at a time, in the places' sorted order, so two Undos never deadlock
     await lockPlace(ctx, 'cash_count', c.accountId);
   }
   const state = (await loadEntryState(ctx, input.transactionId)) ?? first;
-  const decision = undoDecision(
-    state,
-    { current: await entryVersionOf(state), given: parseVersion(input.version) },
-    reason,
-  );
+  const given = parseVersion(input.version);
+  // A ticket made by one flow never undoes with another's reason (Add's "added by mistake" on a
+  // settlement Settle up recorded): the version was issued for its flow.
+  const issued = await issuedFor(state, given);
+  if (issued !== null && issued !== input.flow) {
+    throw new NettError('invalid_input', `this Undo was issued for ${issued}, not ${input.flow}`);
+  }
+  const decision = undoDecision(state, { current: await entryVersionOf(state, input.flow), given }, reason);
   if (decision.kind === 'refuse') {
     throw new NettError('conflict', UNDO_REFUSALS[decision.refusal], { refusal: decision.refusal });
   }

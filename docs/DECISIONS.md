@@ -709,6 +709,16 @@ The web audits it once, as `web.void_transaction` with `{ undo: <flow> }`.
 
 The version is two SHA-256 hashes: the entry (row, lines, evidence, links, questions) and its cash places' number of counts. It is not a time window, which would still void an entry that changed inside it, and it needs no migration. A second Undo of the entry it already voided changes nothing and says it is undone, so a retry after a lost answer is safe.
 
+**The flow is the server's, not the client's choice** (review-22). A version is issued for the flow that made the entry (the flow is hashed in), so a ticket used under another flow is refused (`invalid_input`, "this Undo was issued for settle, not add") instead of stamping a settlement "added by mistake". The flow must also fit the entry: Count cash undoes only a count's gap, and Settle up only a settlement. Add makes settlements too, when a person owes all of it, which is why the kind alone cannot tell the two apart.
+
+**Locks: nothing slips between the check and the void.** Undo locks the transaction row (`for update`), then the cash-count lock of each cash place the entry moves money on, and only then compares. Every writer that could change the entry goes through one of those locks:
+
+- an edit or an answer updates the row;
+- SMS ingest and statement import lock their candidates' rows as they read them (`loadPendingLines`: `for update of t order by t.id`). Without that lock (review-22), an Undo committing between their read and their write left the bank SMS on a void entry, or held a correct statement as `closing_mismatch` with no suspects. Now whichever commits first, the other sees it: Undo waits, then refuses as `bank_message` or `statement`; or the SMS or import waits, then drops the voided row on the read-committed re-check and posts the payment as its own entry;
+- a cash count holds its place's count lock.
+
+The orders cannot cross. Undo never takes the SMS-text or import locks. SMS ingest and imports never take a cash-count lock, and lock their candidates in id order. All of them, counts too, take the owner's pay-cycle lock only last, if at all (`detectPaydays`), and wait on nothing after it. `undo-race.test.ts` runs each pair both ways.
+
 **On the web.** Each Undo is the existing toast (10 s, D-055; sonner shows three at once, each with its own timer). A refusal says why, with View; a passing failure offers Try again; success says "Undone".
 
 **Not changed.** The app still voids through `/void`, so it does not refuse these cases. Moving it to the same use-case is a change for the app API (#28).

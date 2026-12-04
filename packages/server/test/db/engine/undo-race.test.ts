@@ -196,7 +196,7 @@ describe('undo racing the bank (review-22)', () => {
           accountId: bank,
           date: '2026-11-17',
         });
-        const version = await entryVersion(ctx, detail.id);
+        const version = await entryVersion(ctx, detail.id, 'add');
         return { transactionId: detail.id, flow: 'add' as const, version };
       },
       { now: NOW },
@@ -354,7 +354,7 @@ describe('undo racing a count or itself (review-22)', () => {
           description: 'tea',
           date: '2026-12-01',
         });
-        const version = await entryVersion(ctx, detail.id);
+        const version = await entryVersion(ctx, detail.id, 'add');
         return { user, cash, ticket: { transactionId: detail.id, flow: 'add' as const, version } };
       },
       { now: NOW },

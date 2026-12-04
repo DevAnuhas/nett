@@ -23,7 +23,7 @@ export async function settlePersonAction(input: unknown): Promise<ActionResult<S
     action: 'settle_person',
     real: async (ctx) => {
       const detail = await entries.settlePerson(ctx, parsed.data);
-      const version = await entries.entryVersion(ctx, detail.id);
+      const version = await entries.entryVersion(ctx, detail.id, 'settle');
       return { detail, undo: { transactionId: detail.id, flow: 'settle' as const, version } };
     },
     fixture: async () => {

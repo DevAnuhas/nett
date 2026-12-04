@@ -12,6 +12,7 @@ import type {
   TransactionDetail,
   UndoEntryInput,
   UndoEntryResult,
+  UndoFlow,
 } from './contracts.ts';
 import { recordCountAnswering } from './engine/cash.ts';
 import { addEntry } from './engine/entry-add.ts';
@@ -37,8 +38,8 @@ export async function voidTransaction(ctx: Ctx, transactionId: string, reason: s
  * The version of an entry just made, for its Undo (UndoTicket.version). Read it in the same
  * transaction as the write, after everything the write does (a receipt photo included).
  */
-export async function entryVersion(ctx: Ctx, transactionId: string): Promise<string> {
-  return versionOfEntry(ctx, transactionId);
+export async function entryVersion(ctx: Ctx, transactionId: string, flow: UndoFlow): Promise<string> {
+  return versionOfEntry(ctx, transactionId, flow);
 }
 /**
  * Undo of an entry just made (Add, Count cash, Settle up; D-070): voids it with the flow's reason,

@@ -2,7 +2,7 @@
  * Undo of an entry just made (D-070), the pure half: the entry's version and whether Undo may void
  * it. entry-undo.ts loads the state and does the writing. Runtime-agnostic (Web Crypto only).
  */
-import type { TxnState } from '@nett/core/types.ts';
+import type { TxnKind, TxnState } from '@nett/core/types.ts';
 import type { UndoFlow, UndoRefusal } from '../contracts.ts';
 
 /** The void reason each flow stores (the iPhone app's words, so both clients write the same history). */
@@ -16,6 +16,8 @@ export function isUndoFlow(value: string): value is UndoFlow {
   return Object.hasOwn(UNDO_REASONS, value);
 }
 
+const UNDO_FLOWS: readonly UndoFlow[] = ['add', 'cash_count', 'settle'];
+
 export interface EntryLine {
   id: string;
   accountId: string;
@@ -28,6 +30,7 @@ export interface EntryLine {
 
 /** Everything about an entry that Undo compares or checks. */
 export interface EntryState {
+  kind: TxnKind;
   state: TxnState;
   voidReason: string | null;
   /** Microseconds since the epoch: moves with every edit of the transaction row. */
@@ -72,9 +75,14 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** The parts' canonical text: fixed key order, every list sorted, so equal states hash equal. */
-export function versionTexts(s: EntryState): { entry: string; cash: string } {
+/**
+ * The parts' canonical text: fixed key order, every list sorted, so equal states hash equal. The
+ * flow comes first: a version is issued for the flow that made the entry, so the same ticket under
+ * another flow (another void reason) matches nothing.
+ */
+export function versionTexts(s: EntryState, flow: UndoFlow): { entry: string; cash: string } {
   const entry = JSON.stringify({
+    flow,
     state: s.state,
     voidReason: s.voidReason,
     updatedAt: s.updatedAt,
@@ -99,9 +107,30 @@ export function versionTexts(s: EntryState): { entry: string; cash: string } {
   return { entry, cash };
 }
 
-export async function entryVersionOf(s: EntryState): Promise<EntryVersion> {
-  const texts = versionTexts(s);
+export async function entryVersionOf(s: EntryState, flow: UndoFlow): Promise<EntryVersion> {
+  const texts = versionTexts(s, flow);
   return { entry: await sha256(texts.entry), cash: await sha256(texts.cash) };
+}
+
+/**
+ * Why the flow cannot be this entry's, or null when it can: a cash count's gap is undone only as a
+ * cash count, and Settle up only undoes a settlement. (Add can make a settlement too, when a person
+ * owes all of it, so which of the two made one is told by the version, see `issuedFor`.)
+ */
+export function flowMismatch(s: EntryState, flow: UndoFlow): string | null {
+  if (flow === 'cash_count') return s.countId === null ? 'this is not a cash count' : null;
+  if (s.countId !== null) return 'this is a cash count, not an entry';
+  if (flow === 'settle' && s.kind !== 'settlement') return 'this is not a settlement';
+  return null;
+}
+
+/** The flow a still-current version was issued for; null when it matches no flow (changed, or not one). */
+export async function issuedFor(s: EntryState, given: EntryVersion | null): Promise<UndoFlow | null> {
+  if (given === null) return null;
+  const versions = await Promise.all(
+    UNDO_FLOWS.map(async (flow) => ({ flow, v: await entryVersionOf(s, flow) })),
+  );
+  return versions.find(({ v }) => v.entry === given.entry && v.cash === given.cash)?.flow ?? null;
 }
 
 /** The opaque string a client keeps: '<entry hash>.<cash hash>'. */

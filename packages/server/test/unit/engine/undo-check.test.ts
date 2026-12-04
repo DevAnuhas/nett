@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { EntryLine, EntryState } from '../../../src/engine/undo-check.ts';
 import {
   entryVersionOf,
+  flowMismatch,
   formatVersion,
   isUndoFlow,
+  issuedFor,
   parseVersion,
   UNDO_REASONS,
   undoDecision,
@@ -26,6 +28,7 @@ function spendLines(cash: Partial<EntryLine> = {}, amountMinor = '85000'): Entry
 
 function fresh(overrides: Partial<EntryState> = {}): EntryState {
   return {
+    kind: 'purchase',
     state: 'confirmed',
     voidReason: null,
     updatedAt: '1796384400000000',
@@ -40,7 +43,11 @@ function fresh(overrides: Partial<EntryState> = {}): EntryState {
 }
 
 async function decide(now: EntryState, then: EntryState = now) {
-  return undoDecision(now, { current: await entryVersionOf(now), given: await entryVersionOf(then) }, REASON);
+  return undoDecision(
+    now,
+    { current: await entryVersionOf(now, 'add'), given: await entryVersionOf(then, 'add') },
+    REASON,
+  );
 }
 
 describe('undo flows and reasons', () => {
@@ -70,7 +77,7 @@ describe('entry version', () => {
       ],
     });
     const shuffled = { ...state, lines: state.lines.toReversed(), evidence: state.evidence.toReversed() };
-    await expect(entryVersionOf(shuffled)).resolves.toStrictEqual(await entryVersionOf(state));
+    await expect(entryVersionOf(shuffled, 'add')).resolves.toStrictEqual(await entryVersionOf(state, 'add'));
   });
 
   it.each<[string, Partial<EntryState>]>([
@@ -90,25 +97,25 @@ describe('entry version', () => {
     ['a moved line', { lines: spendLines({ accountId: FOOD }) }],
     ['a cash count of its own', { countId: 'count-1' }],
   ])('moves the entry part with %s', async (_what, change) => {
-    const base = await entryVersionOf(fresh());
-    const moved = await entryVersionOf(fresh(change));
+    const base = await entryVersionOf(fresh(), 'add');
+    const moved = await entryVersionOf(fresh(change), 'add');
     expect(moved.entry).not.toBe(base.entry);
   });
 
   it('moves only the cash part when its cash place is counted again', async () => {
-    const base = await entryVersionOf(fresh());
-    const counted = await entryVersionOf(fresh({ cashCounts: [{ accountId: CASH, counts: 1 }] }));
+    const base = await entryVersionOf(fresh(), 'add');
+    const counted = await entryVersionOf(fresh({ cashCounts: [{ accountId: CASH, counts: 1 }] }), 'add');
     expect(counted.entry).toBe(base.entry);
     expect(counted.cash).not.toBe(base.cash);
   });
 
   it('keeps exact amounts as text, never as floats', () => {
     const big = fresh({ lines: spendLines({}, '9007199254740993') });
-    expect(versionTexts(big).entry).toContain('9007199254740993');
+    expect(versionTexts(big, 'add').entry).toContain('9007199254740993');
   });
 
   it('round-trips through its string', async () => {
-    const version = await entryVersionOf(fresh());
+    const version = await entryVersionOf(fresh(), 'add');
     expect(parseVersion(formatVersion(version))).toStrictEqual(version);
   });
 
@@ -187,10 +194,39 @@ describe('undoDecision', () => {
 
   it('refuses a version that is missing or not one', async () => {
     const now = fresh();
-    const current = await entryVersionOf(now);
+    const current = await entryVersionOf(now, 'add');
     expect(undoDecision(now, { current, given: null }, REASON)).toStrictEqual({
       kind: 'refuse',
       refusal: 'changed',
     });
+  });
+});
+
+describe('flows and the version they issue', () => {
+  it('issues a different version for each flow, so a ticket names its flow', async () => {
+    const state = fresh({ kind: 'settlement' });
+    const add = await entryVersionOf(state, 'add');
+    const settle = await entryVersionOf(state, 'settle');
+    expect(add.entry).not.toBe(settle.entry);
+    await expect(issuedFor(state, settle)).resolves.toBe('settle');
+    await expect(issuedFor(state, add)).resolves.toBe('add');
+  });
+
+  it('says a changed or missing version was issued for no flow', async () => {
+    const before = await entryVersionOf(fresh(), 'add');
+    await expect(issuedFor(fresh({ updatedAt: '1796384400000005' }), before)).resolves.toBeNull();
+    await expect(issuedFor(fresh(), null)).resolves.toBeNull();
+  });
+
+  it.each<[string, Partial<EntryState>, 'add' | 'cash_count' | 'settle', string | null]>([
+    ['a spend under Add', {}, 'add', null],
+    ['a settlement under Add (a person owes all of it)', { kind: 'settlement' }, 'add', null],
+    ['a settlement under Settle up', { kind: 'settlement' }, 'settle', null],
+    ['a spend under Settle up', {}, 'settle', 'this is not a settlement'],
+    ['a count under Count cash', { kind: 'cash_gap', countId: 'c1' }, 'cash_count', null],
+    ['a count under Add', { kind: 'cash_gap', countId: 'c1' }, 'add', 'this is a cash count, not an entry'],
+    ['a spend under Count cash', {}, 'cash_count', 'this is not a cash count'],
+  ])('fits %s', (_what, overrides, flow, refusal) => {
+    expect(flowMismatch(fresh(overrides), flow)).toBe(refusal);
   });
 });

@@ -45,7 +45,11 @@ async function added(user: TestUser, input: AddTransactionInput): Promise<UndoEn
     user,
     async (ctx) => {
       const detail = await addTransaction(ctx, input);
-      return { transactionId: detail.id, flow: 'add' as const, version: await entryVersion(ctx, detail.id) };
+      return {
+        transactionId: detail.id,
+        flow: 'add' as const,
+        version: await entryVersion(ctx, detail.id, 'add'),
+      };
     },
     { now: NOW },
   );
@@ -61,7 +65,11 @@ async function counted(user: TestUser, countedMinor: number): Promise<UndoEntryI
     async (ctx) => {
       const result = await recordCashCount(ctx, { countedMinor });
       const id = result.transactionId ?? '';
-      return { transactionId: id, flow: 'cash_count' as const, version: await entryVersion(ctx, id) };
+      return {
+        transactionId: id,
+        flow: 'cash_count' as const,
+        version: await entryVersion(ctx, id, 'cash_count'),
+      };
     },
     { now: NOW },
   );
@@ -191,7 +199,7 @@ describe('undo an entry just made', () => {
         return {
           transactionId: detail.id,
           flow: 'settle' as const,
-          version: await entryVersion(ctx, detail.id),
+          version: await entryVersion(ctx, detail.id, 'settle'),
         };
       },
       { now: NOW },
@@ -236,6 +244,67 @@ describe('undo an entry just made', () => {
     await expect(
       Promise.all([txnRow(user, spend.transactionId), txnRow(user, count.transactionId)]),
     ).resolves.toMatchObject([{ state: 'confirmed' }, { state: 'confirmed' }]);
+  });
+
+  it('never undoes a settlement with Add’s reason, nor an Add with Settle up’s', async () => {
+    const { user, bank } = await setup('undo-flow-bound');
+    const ama = await createPlace(user, 'person', 'Ama');
+    const settled = await asUser(
+      user,
+      async (ctx) => {
+        const detail = await settlePerson(ctx, {
+          personId: ama,
+          amount: LKR(200_000),
+          direction: 'they_paid_me',
+          accountId: bank,
+          date: '2026-12-01',
+        });
+        return {
+          transactionId: detail.id,
+          flow: 'settle' as const,
+          version: await entryVersion(ctx, detail.id, 'settle'),
+        };
+      },
+      { now: NOW },
+    );
+    // Add makes a settlement too when a person owes all of it: same kind, its own flow.
+    const lent = await added(user, {
+      amount: LKR(5000),
+      direction: 'out',
+      description: 'ticket',
+      personId: ama,
+    });
+    await expect(undo(user, { ...settled, flow: 'add' })).rejects.toMatchObject({
+      code: 'invalid_input',
+      message: 'this Undo was issued for settle, not add',
+    });
+    await expect(undo(user, { ...lent, flow: 'settle' })).rejects.toMatchObject({
+      code: 'invalid_input',
+      message: 'this Undo was issued for add, not settle',
+    });
+    await expect(
+      Promise.all([txnRow(user, settled.transactionId), txnRow(user, lent.transactionId)]),
+    ).resolves.toMatchObject([{ state: 'estimated' }, { state: 'confirmed' }]);
+    await expect(undo(user, settled)).resolves.toMatchObject({ voided: true });
+    await expect(txnRow(user, settled.transactionId)).resolves.toMatchObject({
+      void_reason: 'Settlement undone',
+    });
+  });
+
+  it('refuses Settle up’s Undo on a spend, and issues no version for a flow that is not the entry’s', async () => {
+    const { user } = await setup('undo-flow-kind');
+    const spend = await cashSpend(user, 1000);
+    const count = await counted(user, 100_000);
+    await expect(undo(user, { ...spend, flow: 'settle' })).rejects.toMatchObject({
+      code: 'invalid_input',
+      message: 'this is not a settlement',
+    });
+    await expect(
+      asUser(user, async (ctx) => entryVersion(ctx, count.transactionId, 'add')),
+    ).rejects.toMatchObject({ code: 'invalid_input', message: 'this is a cash count, not an entry' });
+    await expect(
+      asUser(user, async (ctx) => entryVersion(ctx, spend.transactionId, 'cash_count')),
+    ).rejects.toMatchObject({ code: 'invalid_input', message: 'this is not a cash count' });
   });
 
   it('refuses an entry voided some other way meanwhile', async () => {
@@ -368,7 +437,7 @@ describe('undo an entry just made', () => {
           transactionId: before.transactionId,
           via: 'web',
         });
-        return { ...before, version: await entryVersion(ctx, before.transactionId) };
+        return { ...before, version: await entryVersion(ctx, before.transactionId, 'add') };
       },
       { now: NOW },
     );
@@ -384,11 +453,11 @@ describe('undo an entry just made', () => {
     const { user: other } = await setup('undo-other');
     const ticket = await cashSpend(owner, 1000);
     await expect(undo(other, ticket)).rejects.toMatchObject({ code: 'not_found' });
-    await expect(asUser(other, async (ctx) => entryVersion(ctx, ticket.transactionId))).rejects.toMatchObject(
-      {
-        code: 'not_found',
-      },
-    );
+    await expect(
+      asUser(other, async (ctx) => entryVersion(ctx, ticket.transactionId, 'add')),
+    ).rejects.toMatchObject({
+      code: 'not_found',
+    });
     await expect(undo(other, { ...ticket, transactionId: 'not-a-uuid' })).rejects.toMatchObject({
       code: 'not_found',
     });
@@ -406,14 +475,14 @@ describe('undo an entry just made', () => {
         async (ctx) => undoEntry(ctx, t),
       );
     await call(ticket);
-    await expect(call({ ...ticket, flow: 'settle' })).rejects.toMatchObject({ code: 'conflict' });
+    await expect(call({ ...ticket, flow: 'settle' })).rejects.toMatchObject({ code: 'invalid_input' });
     const rows = await asUser(user, async (ctx) => [
       ...(await ctx.tx<{ outcome: string; detail: unknown }[]>`
         select outcome, detail from nett.audit_log where action = 'web.void_transaction' order by id`),
     ]);
     expect(rows).toStrictEqual([
       { outcome: 'ok', detail: { undo: 'add' } },
-      { outcome: 'error', detail: { undo: 'settle', error: 'conflict' } },
+      { outcome: 'error', detail: { undo: 'settle', error: 'invalid_input' } },
     ]);
   });
 });
