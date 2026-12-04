@@ -676,8 +676,12 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 - **Online,** the worker stays out of page loads, and the browser loads them itself.
 - **Offline** (`navigator.onLine` false), the worker answers a page load with the cached `/offline` page.
 - **Unchanged:** hashed build assets and icons are still cache-first, and push still works as before.
-- **Tests:** `apps/web/src/sw.test.ts` pins the worker's behaviour. Journey S03 checks in a real browser that a page load is not answered by the worker; it fails on the old worker in both WebKit and Chromium.
+- **Tests:** `apps/web/src/sw.test.ts` pins the worker's behaviour. Journey S03 checks in a real browser that a page load is not answered by the worker; it fails on the old worker in both WebKit and Chromium. Journey S04 checks the offline side the same way: offline, the worker answers with the offline page at the page's own address; back online, the next load comes from the network.
 
 **Trade-off:** when the device reports a connection but nett cannot be reached (nett is down, or a captive portal), the browser's own error page shows instead of "You are offline". Keeping "You are offline" for that case would put the worker back in every page load, which is the bug.
 
-**Rollout:** browsers check `sw.js` on navigation (`updateViaCache: 'none'`), and a new worker takes over at once (`skipWaiting`, `clients.claim`). So the old worker can relay only the first page load or two after the deploy.
+**Rollout:** a new worker takes over as soon as it is installed (`skipWaiting`, `clients.claim`), but the browser's own check for one is not enough (review-18, production build, `sw.js` swapped under an installed old worker):
+
+- **WebKit** checks after a page load, and the new worker answered loads from about a second after the deploy.
+- **Chromium** holds its check back while the page keeps making requests. With a request every 300 ms (prefetches, soft navigations), the old worker still answered full page loads 20 s after the deploy; it went only after about 1.5 s with no requests.
+- **So the registrar asks.** On a device that already has a worker, every page load calls `registration.update()` (`service-worker-registrar.tsx`). The old worker then answered only the first page load after the deploy, in both engines, with or without 20 s of requests.
