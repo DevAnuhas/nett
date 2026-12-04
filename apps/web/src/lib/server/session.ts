@@ -108,12 +108,15 @@ async function verifiedClaims(): Promise<VerifiedClaims> {
   return supabase.auth.getClaims();
 }
 
+/** A real check: Next's connection() is request time, so a prerender or a prefetch stops there (D-060). */
+export const requestSessionSteps: SessionCheckSteps = {
+  requestTime: connection,
+  claims: verifiedClaims,
+  isActive: sessionStillActive,
+};
+
 export async function getSessionCheck(): Promise<SessionCheck> {
-  return checkSessionAtRequest({
-    requestTime: connection,
-    claims: verifiedClaims,
-    isActive: sessionStillActive,
-  });
+  return checkSessionAtRequest(requestSessionSteps);
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
