@@ -2,6 +2,7 @@
 import { useCallback, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import type { ReturnFocus } from '@/lib/use-sheet-focus';
 import { cn } from '@/lib/utils';
 import { VoidConfirm } from './void-confirm';
 
@@ -14,7 +15,14 @@ const REASONS = [
  * Void needs a reason, then the ConfirmSheet: it takes the money out of your balances and nett
  * cannot undo it.
  */
-export function VoidPicker({ onVoid }: { onVoid: (reason: string, label: string) => void }) {
+export function VoidPicker({
+  onVoid,
+  returnFocus,
+}: {
+  onVoid: (reason: string, label: string) => void;
+  /** Voided, the question's card leaves with this sheet: where focus goes then. */
+  returnFocus?: ReturnFocus;
+}) {
   const [picked, setPicked] = useState<(typeof REASONS)[number] | null>(null);
   const handlePick = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     const { reason } = event.currentTarget.dataset;
@@ -63,6 +71,7 @@ export function VoidPicker({ onVoid }: { onVoid: (reason: string, label: string)
         reason={confirming && picked !== null ? picked.label : null}
         onConfirm={handleConfirm}
         onCancel={handleCancel}
+        returnFocus={returnFocus}
       />
     </div>
   );

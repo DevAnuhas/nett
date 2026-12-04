@@ -13,6 +13,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DESKTOP_SHEET_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import { useSheetFocus } from '@/lib/use-sheet-focus';
+import type { ReturnFocus } from '@/lib/use-sheet-focus';
 import { cn } from '@/lib/utils';
 
 interface ResponsiveSheetProps {
@@ -24,6 +25,8 @@ interface ResponsiveSheetProps {
   hideTitle?: boolean;
   children: ReactNode;
   className?: string;
+  /** Where focus goes when the control that opened the sheet has left the page (useSheetFocus). */
+  returnFocus?: ReturnFocus;
 }
 
 /**
@@ -38,10 +41,11 @@ export function ResponsiveSheet({
   hideTitle = false,
   children,
   className,
+  returnFocus,
 }: ResponsiveSheetProps) {
   const desktop = useMediaQuery(DESKTOP_SHEET_QUERY);
   // Sheets here open from state, not a Radix trigger: return focus to the control that opened them.
-  const { handleOpenAutoFocus, handleCloseAutoFocus } = useSheetFocus();
+  const { handleOpenAutoFocus, handleCloseAutoFocus } = useSheetFocus(returnFocus);
   const titleClass = cn('text-xl font-semibold tracking-tight', hideTitle && 'sr-only');
   const body = cn(
     'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))] md:px-6 md:pb-6',

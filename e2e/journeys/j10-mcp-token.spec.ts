@@ -48,6 +48,8 @@ test('J10 PAT reads, resolves, is audited, and stops on revoke', async ({ page, 
   await expect(log).not.toContainText('mcp.');
 
   await revokeAgentToken(page, 'j10 agent');
+  // Its only token gone, focus is on the section's heading, not lost on the page (D-115).
+  await expect(page.getByRole('heading', { name: 'Agents', level: 2 })).toBeFocused();
   const denied = await mcpCall(token, 'tools/call', { name: 'get_balances', arguments: {} });
   expect(denied.status).toBe(401);
   expect(denied.wwwAuthenticate).toContain('resource_metadata');
