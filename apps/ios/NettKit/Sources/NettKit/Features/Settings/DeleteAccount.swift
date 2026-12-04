@@ -34,7 +34,7 @@ public enum DeleteAccountEnd: Equatable, Sendable {
 /// outcome-named button is tapped; the server checks the phrase again. A deletion that did not
 /// finish shows the server's words for it as they come (account-deletion-words.ts, the web's). The
 /// app keeps only what the server cannot send: the refusals' headings over the server's message,
-/// and the case where no answer came back (`noAnswer`). Draft copy for the owner throughout.
+/// and the case where it could not tell what happened (`couldNotConfirm`). Draft copy for the owner throughout.
 @MainActor
 @Observable
 public final class DeleteAccountModel {
@@ -69,14 +69,14 @@ public final class DeleteAccountModel {
     title: nothingDeletedTitle, message: "Nett couldn’t start deleting your account. Try again in a moment.",
     retryable: true)
 
-  /// The app's own case, which the web cannot have: the request went out and no answer came back
-  /// (no connection, a timeout, a gateway error, a server error, an answer this build cannot
-  /// read). The deletion may not have started, or may have gone partway or all the way. Draft
-  /// copy, not the web's.
-  static let noAnswer = DeleteAccountProblem(
-    title: "Nett didn’t get an answer",
+  /// The app's own case, which the web cannot have: the request went out and nothing readable came
+  /// back (`DeleteAccountUnconfirmed`: a 5xx, the platform cutting the worker, no connection, a
+  /// timeout, an answer this build cannot read). The deletion may not have started, or may have
+  /// gone partway or all the way. Never "your data is safe". Draft copy, not the web's.
+  static let couldNotConfirm = DeleteAccountProblem(
+    title: "Nett couldn’t confirm what happened",
     message:
-      "Your account may not be deleted, or only partly. Check your connection and try again: trying again finishes the job, and if your account is already gone, you’ll be signed out.",
+      "Your account may not be deleted, or only partly. Try again to finish: trying again is safe, and if your account is already gone, you’ll be signed out.",
     retryable: true)
 
   /// The privacy page's deletion section on the web (`/privacy#deletion`): what deleting means,
@@ -173,11 +173,12 @@ public final class DeleteAccountModel {
   /// What a failed call means for the person. Every 4xx but 401 comes from the server's checks
   /// before the deletion starts, so nothing changed: a heading over the server's own sentences. A
   /// refused session (401) is not a problem but an end (`delete()`), and a cancelled call shows
-  /// nothing. Anything else may have come after the deletion began: `noAnswer`.
+  /// nothing. Anything else may have come after the deletion began: `couldNotConfirm`.
   static func problem(for error: any Error) -> DeleteAccountProblem? {
     if error is CancellationError { return nil }
     if let urlError = error as? URLError, urlError.code == .cancelled { return nil }
-    guard let apiError = error as? APIError else { return noAnswer }
+    if error is DeleteAccountUnconfirmed { return couldNotConfirm }
+    guard let apiError = error as? APIError else { return couldNotConfirm }
     switch apiError {
     case .unauthorized:
       return nil
@@ -186,10 +187,14 @@ public final class DeleteAccountModel {
         title: nothingDeletedTitle, message: apiError.userMessage, retryable: apiError.isRetryable)
     case .permissionDenied:
       return DeleteAccountProblem(title: demoTitle, message: apiError.userMessage, retryable: false)
-    case .notFound, .conflict, .unsupported, .payloadTooLarge:
+    case .conflict:
+      // Switched off (no secret key on the server): its words say so and that nothing was deleted.
+      return DeleteAccountProblem(title: nothingDeletedTitle, message: apiError.userMessage, retryable: false)
+    case .notFound, .unsupported, .payloadTooLarge:
       return couldNotStart
     case .server, .serviceUnavailable, .offline, .decoding:
-      return noAnswer
+      // LiveNettAPI already throws DeleteAccountUnconfirmed for these; another client may not.
+      return couldNotConfirm
     }
   }
 }

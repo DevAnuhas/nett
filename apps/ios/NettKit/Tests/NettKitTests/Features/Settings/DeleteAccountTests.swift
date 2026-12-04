@@ -130,24 +130,24 @@ struct DeleteAccountModelTests {
   @Test("a retry after a lost answer that finds every session ended: signed out, not 'no answer' again")
   func retryAfterCut() async {
     let api = ScriptedAPI()
-    await api.fail("deleteAccount", with: APIError.offline)
+    await api.fail("deleteAccount", with: DeleteAccountUnconfirmed(cause: .server("HTTP 546")))
     await api.fail("deleteAccount", with: APIError.unauthorized)
     let model = await loaded(api)
     model.typed = "delete my account"
     #expect(await model.delete() == nil)
-    #expect(model.problem == DeleteAccountModel.noAnswer && model.confirmLabel == "Try again")
+    #expect(model.problem == DeleteAccountModel.couldNotConfirm && model.confirmLabel == "Try again")
     #expect(await model.delete() == .signedOut)
     #expect(model.problem == nil)
   }
 
-  @Test("a lost answer says the app can't know, and trying again is offered")
-  func noAnswer() async {
+  @Test("an unconfirmed deletion (a cut, a 5xx, no answer) says the app can't tell, and offers Try again")
+  func unconfirmedAnswer() async {
     let api = ScriptedAPI()
-    await api.fail("deleteAccount", with: APIError.offline)
+    await api.fail("deleteAccount", with: DeleteAccountUnconfirmed(cause: .offline))
     let model = await loaded(api)
     model.typed = "delete my account"
     #expect(await model.delete() == nil)
-    #expect(model.problem == DeleteAccountModel.noAnswer)
+    #expect(model.problem == DeleteAccountModel.couldNotConfirm)
     #expect(model.confirmLabel == "Try again" && model.canConfirm)
     #expect(await model.delete() == .deleted(filesLeft: false))
   }
@@ -172,18 +172,27 @@ struct DeleteAccountModelTests {
     #expect(demo == DeleteAccountProblem(title: "Can’t delete this account", message: "The demo workspace cannot be deleted", retryable: false))
     let limit = DeleteAccountModel.problem(for: APIError.rateLimited(retryAfter: 20, message: "Too many requests at once. Try again in 20 seconds."))
     #expect(limit?.title == "Nothing was deleted" && limit?.message.contains("20 seconds") == true && limit?.retryable == true)
-    for error in [APIError.notFound("x"), .conflict("x"), .unsupported("x"), .payloadTooLarge("x")] {
+    for error in [APIError.notFound("x"), .unsupported("x"), .payloadTooLarge("x")] {
       #expect(DeleteAccountModel.problem(for: error) == DeleteAccountModel.couldNotStart, "\(error)")
     }
+    let switchedOff = "Deleting your account isn't available right now. Nothing was deleted."
+    #expect(
+      DeleteAccountModel.problem(for: APIError.conflict(switchedOff))
+        == DeleteAccountProblem(title: "Nothing was deleted", message: switchedOff, retryable: false))
   }
 
   @Test("anything that may have come after the deletion began is a lost answer, never 'nothing deleted'")
   func ambiguous() {
     for error in [APIError.server("boom"), .serviceUnavailable, .offline, .decoding("status")] {
-      #expect(DeleteAccountModel.problem(for: error) == DeleteAccountModel.noAnswer, "\(error)")
+      #expect(DeleteAccountModel.problem(for: error) == DeleteAccountModel.couldNotConfirm, "\(error)")
     }
-    #expect(DeleteAccountModel.problem(for: URLError(.timedOut)) == DeleteAccountModel.noAnswer)
-    #expect(DeleteAccountModel.noAnswer.title != DeleteAccountModel.nothingDeletedTitle)
+    #expect(DeleteAccountModel.problem(for: URLError(.timedOut)) == DeleteAccountModel.couldNotConfirm)
+    for cause in [APIError.server("HTTP 546"), .serviceUnavailable, .offline, .decoding("status")] {
+      #expect(
+        DeleteAccountModel.problem(for: DeleteAccountUnconfirmed(cause: cause)) == DeleteAccountModel.couldNotConfirm)
+    }
+    #expect(!DeleteAccountModel.couldNotConfirm.message.contains("data is safe"))
+    #expect(DeleteAccountModel.couldNotConfirm.title != DeleteAccountModel.nothingDeletedTitle)
   }
 
   @Test("a refused session and a cancelled call show nothing: the session guard signs out")
