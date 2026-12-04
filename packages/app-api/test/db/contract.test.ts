@@ -143,7 +143,8 @@ describe('contract fixtures', () => {
     const demo = await createTestUser('app-contract-demo');
     const burst = await createTestUser('app-contract-burst');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
-    const api = await appApi({ now: tickingClock(API_START) });
+    // Refile is switched off for the release; its fixtures describe the switched-on contract.
+    const api = await appApi({ now: tickingClock(API_START), features: { refile: true } });
     run = {
       owner,
       users: { owner: owner.user, demo, burst },

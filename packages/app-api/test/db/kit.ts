@@ -9,6 +9,7 @@
 import { supabaseOAuth } from '@nett/mcp/auth.ts';
 import type { AppAuthConfig } from '../../src/auth.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
+import type { AppApiOptions } from '../../src/handler.ts';
 import { testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { ISSUER, jwtKit } from '../unit/jwt-kit.ts';
@@ -80,7 +81,9 @@ export async function readReply(res: Response): Promise<Reply> {
  * The handler as the Edge Function builds it, with a local key set; `auth` replaces the key set
  * the handler verifies with (tokens are still signed by the local kit).
  */
-export async function appApi(opts: { now?: () => Date; auth?: AppAuthConfig } = {}): Promise<Api> {
+export async function appApi(
+  opts: { now?: () => Date; auth?: AppAuthConfig; features?: AppApiOptions['features'] } = {},
+): Promise<Api> {
   const jwt = await jwtKit();
   let last = new Date();
   const source = opts.now ?? tickingClock(new Date());
@@ -88,7 +91,12 @@ export async function appApi(opts: { now?: () => Date; auth?: AppAuthConfig } = 
     last = source();
     return last;
   };
-  const handler = createAppApiHandler({ sql: testSql(), auth: opts.auth ?? jwt.auth, now });
+  const handler = createAppApiHandler({
+    sql: testSql(),
+    auth: opts.auth ?? jwt.auth,
+    now,
+    features: opts.features,
+  });
   const tokens = new Map<string, string>();
   const tokenFor = async (user: TestUser): Promise<string> => {
     const cached = tokens.get(user.userId);

@@ -145,8 +145,30 @@ describe('change category with a rule through the app API', () => {
   async function setup(label: string): Promise<Setup> {
     const seeded = await seedRichUser(label);
     users.push(seeded.user);
-    return { seeded, api: await appApi({ now: tickingClock(API_START) }) };
+    return { seeded, api: await appApi({ now: tickingClock(API_START), features: { refile: true } }) };
   }
+
+  it('is switched off by default: both routes answer 409 and nothing runs (review-21)', async () => {
+    const seeded = await seedRichUser('app-refile-off');
+    users.push(seeded.user);
+    const s: Setup = { seeded, api: await appApi({ now: tickingClock(API_START) }) };
+    const id = await addSpend(s, 'Sample switched off', 900, 'category:eating-out');
+    const rulesBefore = await ruleCount(s.seeded.user);
+    const told = await preview(s, id, ref(s, 'category:groceries'));
+    const done = await refile(s, id, ref(s, 'category:groceries'));
+    const detail = await s.api.call(s.seeded.user, 'GET', `/v1/transactions/${id}`);
+    expect({
+      preview: `${told.status} ${errorCode(told)} ${String(field(told, 'error', 'message'))}`,
+      write: `${done.status} ${errorCode(done)} ${String(field(done, 'error', 'message'))}`,
+      categories: categoryNames(detail.body),
+      rules: await ruleCount(s.seeded.user),
+    }).toStrictEqual({
+      preview: "409 conflict Change category isn't available yet.",
+      write: "409 conflict Change category isn't available yet.",
+      categories: ['Eating out'],
+      rules: rulesBefore,
+    });
+  });
 
   it('previews the merchant rule and the waiting payment it would file, writing nothing', async () => {
     const s = await setup('app-refile-preview');

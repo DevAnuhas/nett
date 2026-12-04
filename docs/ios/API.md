@@ -135,6 +135,13 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
   -d '{"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch"}'
 ```
 
+**Switched off for the first release (review-21).** Both refile routes answer **409 `conflict`
+"Change category isn't available yet."** before anything runs, unless the handler is created with
+`features: { refile: true }`; the Edge function turns nothing on. The installed app shows that line
+under the category picked and keeps the button off (no sign-out, nothing written). It comes back
+with the ranking fix, its own review and the owner's answer. The contract below (and its fixtures)
+is the switched-on one.
+
 **Change category saves a rule** (owner, 4 Dec). `POST /v1/transactions/:id/refile` files the
 payment under the category and saves the rule an answer would (core `ruleFromAnswer`, what `PATCH`
 with `saveAsRule` runs), and answers which rule, so the app can offer Undo:
@@ -160,13 +167,14 @@ interface RefileResult {
   its shares and swap only its category is an owner question, not built. The write locks the
   payment's row first, so an edit elsewhere cannot turn it into a split between the check and the
   edit.
-- **One rule, never twins:** an identical active rule (same match, no amount bounds, same action)
-  is reused and its id returned with `created: false`, so a retried POST or a second payment from
-  the same merchant never stacks a duplicate, but only while it is the rule that files payments
-  like this one (the core's order: most specific, then newest). When a newer, different rule
-  outranks it, a new rule is saved (`created: true`) so the owner's latest choice wins, and Undo
-  puts the order back (review-20). Refiles that would save the same rule wait for each other (a
-  transaction-scoped advisory lock), so two at once never save twins.
+- **Reusing a rule:** an identical active rule (same match, no amount bounds, same action) is
+  reused and its id returned with `created: false` while it is the rule that files payments like
+  this one (the core's order: most specific, then newest), so a retried POST or a second payment
+  from the same merchant does not stack a duplicate. When a newer, different rule outranks it, a
+  new rule is saved deliberately (`created: true`): it wins on recency, and Undo removes only it.
+  Refiles that would save the same rule wait for each other (a transaction-scoped advisory lock).
+  Known gap (review-21): a MORE specific rule (place-scoped, `starts_with`, a longer pattern) above
+  the draft still wins over a saved rule; the fix follows in its own PR, hence the switch below.
 - **Ids:** every JSON body has its UUIDs under id keys (`id`, `…Id`, `…Ids`, at any depth)
   lower-cased before it is read, as path ids and queries are, so an upper-case UUID (Swift's
   `uuidString`) still matches. Free text is never touched.

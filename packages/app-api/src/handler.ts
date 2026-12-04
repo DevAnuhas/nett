@@ -31,7 +31,7 @@ import { lowerCaseIds } from './ids.ts';
 import { APP_LIMITS } from './limits.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
-import type { Call, Outcome, Route } from './routes.ts';
+import type { Call, Feature, Outcome, Route } from './routes.ts';
 
 export interface AppApiOptions {
   /** The runtime role's pool (nett_app; RLS applies through withUser). */
@@ -42,7 +42,18 @@ export interface AppApiOptions {
   now?: () => Date;
   /** Called with unexpected errors (never request bodies or tokens). */
   onError?: (error: unknown) => void;
+  /**
+   * Endpoints switched on; every other switchable one is off. Off for the first release:
+   * `refile` (Change category saving a rule, review-21: its rule could lose to a more specific
+   * one), until its fix is reviewed and the owner has answered. The Edge function turns none on.
+   */
+  features?: Readonly<Partial<Record<Feature, boolean>>>;
 }
+
+/** What a switched-off endpoint answers: 409, which the app shows in place and never signs out on. */
+export const FEATURE_OFF_MESSAGES: Readonly<Record<Feature, string>> = {
+  refile: "Change category isn't available yet.",
+};
 
 function bodyLimit(route: Route): number {
   return route.body === 'file' ? APP_LIMITS.maxFileBodyBytes : APP_LIMITS.maxJsonBodyBytes;
@@ -85,6 +96,7 @@ interface Deps {
   sql: Sql;
   now: () => Date;
   onError?: ((error: unknown) => void) | undefined;
+  features: Readonly<Partial<Record<Feature, boolean>>>;
 }
 
 interface Matched {
@@ -179,6 +191,10 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
     }
     return errorResponse({ code: 'unauthorized', message: authed.message }, { 'www-authenticate': 'Bearer' });
   }
+  // A switched-off endpoint: refused before any body is read or anything runs.
+  if (route.feature !== null && deps.features[route.feature] !== true) {
+    return errorResponse({ code: 'conflict', message: FEATURE_OFF_MESSAGES[route.feature] });
+  }
   return runRoute(deps, {
     req,
     actor: authed.actor,
@@ -189,7 +205,12 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
 
 /** The app API handler: `/app/v1/...` as the Edge runtime passes it, or `/v1/...`. */
 export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Promise<Response> {
-  const deps: Deps = { sql: opts.sql, now: opts.now ?? (() => new Date()), onError: opts.onError };
+  const deps: Deps = {
+    sql: opts.sql,
+    now: opts.now ?? (() => new Date()),
+    onError: opts.onError,
+    features: opts.features ?? {},
+  };
   return async (req) => {
     try {
       return await handle(deps, opts.auth, req);

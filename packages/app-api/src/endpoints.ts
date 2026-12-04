@@ -129,6 +129,8 @@ const READS: Route[] = [
   }),
   read({
     pattern: '/v1/transactions/:id/refile-preview',
+    // Switched off for the first release (review-21): see AppApiOptions.features.
+    feature: 'refile',
     parse: (call) => ({
       ...parseWith(refilePreviewQuery, queryObject(call.query, REFILE_PREVIEW_QUERY)),
       transactionId: param(call, 'id'),
@@ -318,6 +320,7 @@ const LEDGER_WRITES: Route[] = [
     method: 'POST',
     pattern: '/v1/transactions/:id/refile',
     name: 'refile_transaction',
+    feature: 'refile',
     parse: (call) => ({ ...parseWith(refileBody, bodyObject(call)), transactionId: param(call, 'id') }),
     // Change category: files it and saves the rule an answer would (app only; refile.ts).
     run: async (ctx, input) => refile(ctx, input),

@@ -162,7 +162,7 @@ describe('review-20: refile after the review-19 fixes', () => {
   async function setup(label: string): Promise<Setup> {
     const seeded = await seedLightUser(label);
     users.push(seeded.user);
-    return { seeded, api: await appApi({ now: tickingClock(API_START) }) };
+    return { seeded, api: await appApi({ now: tickingClock(API_START), features: { refile: true } }) };
   }
 
   it("a reused rule must still be the one that files the merchant's next payment", async () => {
@@ -240,7 +240,10 @@ describe('review-20: refile after the review-19 fixes', () => {
   it('answering a question takes an upper-case category id', async () => {
     const seeded = await seedRichUser('review20-upper-answer');
     users.push(seeded.user);
-    const s: Setup = { seeded, api: await appApi({ now: tickingClock(API_START) }) };
+    const s: Setup = {
+      seeded,
+      api: await appApi({ now: tickingClock(API_START), features: { refile: true } }),
+    };
     const queue = await s.api.call(seeded.user, 'GET', '/v1/questions', { query: { limit: '200' } });
     const [group] = items(queue, 'groups');
     const questionId = text(group, 'representativeQuestionId');
