@@ -31,8 +31,59 @@ export async function createUser(label: string): Promise<E2eUser> {
   return { id, email };
 }
 
+/**
+ * Whether Auth still knows the user, by its own lookup: 'gone' only for its 404 `user_not_found`, so
+ * a wrong URL or an outage never reads as gone.
+ */
+export async function authUserState(user: E2eUser): Promise<'present' | 'gone'> {
+  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/admin/users/${user.id}`, {
+    headers: { apikey: e2eEnv.secretKey, authorization: `Bearer ${e2eEnv.secretKey}` },
+  });
+  if (res.ok) return 'present';
+  const body = await res.text();
+  if (res.status === 404 && body.includes('user_not_found')) return 'gone';
+  throw new Error(`admin /users/${user.id}: ${res.status} ${body}`);
+}
+
+/** Supabase Auth's audit log, newest first (GoTrue `GET /admin/audit`; `query` is `author:<email>` and the like). */
+async function authAudit(params: Record<string, string>): Promise<unknown[]> {
+  const body = await admin(`/audit?${new URLSearchParams(params).toString()}`, { method: 'GET' });
+  return Array.isArray(body) ? body.map((entry: unknown) => entry) : [];
+}
+
+/**
+ * Auth's audit entries that still name the user: their own events (by address), and any of the
+ * newest entries that carry their id or address anywhere (an Admin API event about them, such as
+ * `user_deleted`). Deleting the account purges them all (D-107).
+ */
+export async function authAuditNaming(user: E2eUser): Promise<number> {
+  const own = await authAudit({ query: `author:${user.email}`, per_page: '100' });
+  const newest = await authAudit({ per_page: '200' });
+  const naming = newest.filter((entry) => {
+    const text = JSON.stringify(entry).toLowerCase();
+    return text.includes(user.id) || text.includes(user.email.toLowerCase());
+  });
+  return new Set([...own, ...naming].map((entry) => JSON.stringify(field(entry, 'id')))).size;
+}
+
+/**
+ * Deletes the user. One the journey already deleted through the app (J26) counts as done: Auth
+ * answers 404 `user_not_found` for it, and nothing else.
+ */
 export async function deleteUser(user: E2eUser): Promise<void> {
-  await admin(`/users/${user.id}`, { method: 'DELETE' });
+  const headers = {
+    apikey: e2eEnv.secretKey,
+    authorization: `Bearer ${e2eEnv.secretKey}`,
+    'content-type': 'application/json',
+  };
+  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/admin/users/${user.id}`, {
+    method: 'DELETE',
+    headers,
+  });
+  if (res.ok) return;
+  const body = await res.text();
+  if (res.status === 404 && body.includes('user_not_found')) return;
+  throw new Error(`admin /users/${user.id}: ${res.status} ${body}`);
 }
 
 /**

@@ -27,16 +27,19 @@ function bodyKeys(call: Call | undefined): string[] {
 /** Answers by "METHOD path" (path relative to /auth/v1/admin); unknown routes get 500. */
 function fakeFetch(routes: Record<string, [number, unknown]>) {
   const calls: Call[] = [];
+  /** Each call's abort signal, in order (null when none was given). */
+  const signals: (AbortSignal | null)[] = [];
   const impl = async (input: string, init?: RequestInit): Promise<Response> => {
     const method = init?.method ?? 'GET';
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
     const headers = new Headers(init?.headers);
     calls.push({ method, url: input, body, auth: headers.get('authorization') });
+    signals.push(init?.signal ?? null);
     const path = input.replace('https://project.example.test/auth/v1/admin', '');
     const [status, json] = routes[`${method} ${path}`] ?? [500, { msg: 'unexpected' }];
     return new Response(json === null ? null : JSON.stringify(json), { status });
   };
-  return { calls, impl };
+  return { calls, signals, impl };
 }
 
 describe('mintSignIn', () => {
@@ -113,6 +116,44 @@ describe('resetUser', () => {
     await expect(createAuthAdmin(CONFIG, fake.impl).resetUser(USER, null)).rejects.toThrow('update user');
     await expect(createAuthAdmin(CONFIG, fake.impl).resetUser('../users', null)).rejects.toThrow(RangeError);
     expect(fake.calls.map((c) => c.method)).toStrictEqual(['PUT']);
+  });
+});
+
+describe('deleteUser', () => {
+  it('hard-deletes the user with the secret key', async () => {
+    const fake = fakeFetch({ [`DELETE /users/${USER}`]: [200, {}] });
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser(USER)).resolves.toBeUndefined();
+    expect(
+      fake.calls.map((c) => [c.method, c.url.split('/admin')[1], bodyField(c, 'should_soft_delete'), c.auth]),
+    ).toStrictEqual([['DELETE', `/users/${USER}`, false, 'Bearer sb_secret_synthetic_key']]);
+  });
+
+  it('takes Auth’s own “no such user” as done: a deletion that raced it (another tab) already went through', async () => {
+    const fake = fakeFetch({
+      [`DELETE /users/${USER}`]: [404, { code: 404, error_code: 'user_not_found', msg: 'User not found' }],
+    });
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser(USER)).resolves.toBeUndefined();
+  });
+
+  it('hands Auth’s call the caller’s signal, so a step deadline cancels it', async () => {
+    const fake = fakeFetch({ [`DELETE /users/${USER}`]: [200, {}] });
+    const step = new AbortController();
+    await createAuthAdmin(CONFIG, fake.impl).deleteUser(USER, { signal: step.signal });
+    expect(fake.signals).toStrictEqual([step.signal]);
+  });
+
+  it('never takes another 404 (a wrong URL, a proxy) as gone', async () => {
+    const wrongRoute = fakeFetch({ [`DELETE /users/${USER}`]: [404, { message: 'no Route matched' }] });
+    const noBody = fakeFetch({ [`DELETE /users/${USER}`]: [404, null] });
+    await expect(createAuthAdmin(CONFIG, wrongRoute.impl).deleteUser(USER)).rejects.toThrow('404');
+    await expect(createAuthAdmin(CONFIG, noBody.impl).deleteUser(USER)).rejects.toThrow('404');
+  });
+
+  it('fails loudly on any other status, and refuses a malformed id before calling', async () => {
+    const fake = fakeFetch({ [`DELETE /users/${USER}`]: [500, { msg: 'down' }] });
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser(USER)).rejects.toThrow('delete user');
+    await expect(createAuthAdmin(CONFIG, fake.impl).deleteUser('../users')).rejects.toThrow(RangeError);
+    expect(fake.calls.map((c) => c.method)).toStrictEqual(['DELETE']);
   });
 });
 

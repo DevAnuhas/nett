@@ -78,6 +78,8 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ...prefixed('cron', SCHEDULED),
   ...prefixed('web', YOU),
   ['workspace.reset', 'Ledger wiped: nett starts counting again'],
+  ['account.delete', 'You started deleting your account: phones, agents and alerts disconnected'],
+  ['account.delete_stopped', 'Deleting your account stopped before it finished'],
   ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],
 ]);
 

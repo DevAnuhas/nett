@@ -19,6 +19,30 @@ function redirectKeepingCookies(request: NextRequest, from: NextResponse, path: 
   return target;
 }
 
+/**
+ * A Server Action call from the page (Next's client sends `Next-Action`), not a page load. Without
+ * JavaScript a form posts no such header and gets the plain redirect.
+ */
+function isServerActionCall(request: NextRequest): boolean {
+  return request.method === 'POST' && request.headers.has('next-action');
+}
+
+/**
+ * Sends a Server Action call to `path` before it runs, the way Next answers an action that called
+ * redirect(): 200 with `x-action-redirect` and no Location, so the action client loads `path` as a
+ * whole page (Next 16's server-action-reducer). A 307 would make the browser post the action again
+ * to `path`, which the client cannot read back: the error page (D-107). Covered by
+ * proxy-signed-out.test.ts and e2e j26.
+ */
+function actionRedirectKeepingCookies(from: NextResponse, path: string): NextResponse {
+  const target = new NextResponse(null, {
+    status: 200,
+    headers: { 'x-action-redirect': `${path};replace`, 'content-type': 'text/plain' },
+  });
+  for (const cookie of from.cookies.getAll()) target.cookies.set(cookie);
+  return target;
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (uiFixturesEnabled()) return NextResponse.next({ request });
 
@@ -46,7 +70,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
 
   if (!signedIn && !isPublicPath(pathname)) {
-    return redirectKeepingCookies(request, response, signInPath(`${pathname}${search}`));
+    const signIn = signInPath(`${pathname}${search}`);
+    return isServerActionCall(request)
+      ? actionRedirectKeepingCookies(response, signIn)
+      : redirectKeepingCookies(request, response, signIn);
   }
   if (signedIn && pathname === '/sign-in') return redirectKeepingCookies(request, response, '/');
   return response;
