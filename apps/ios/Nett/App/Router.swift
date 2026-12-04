@@ -21,6 +21,8 @@ enum AppRoute: Hashable, Sendable {
   case importFileFor(accountId: String)
   /// A statement opened in nett from Files or Mail ("Open in nett"): the import sheet on that file.
   case importFileAt(URL)
+  /// Add, straight on the Spend form (the Home Screen's "Add a spend"); Back shows the choices.
+  case addSpend
   // Pushed screens
   /// The timeline narrowed to one account, person or category, with a clearable chip.
   case timelineFiltered(TimelineScope)
@@ -49,6 +51,7 @@ enum AppRoute: Hashable, Sendable {
     switch self {
     case .home, .timeline, .questions, .more: .tab
     case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileFor, .importFileAt: .sheet
+    case .addSpend: .sheet
     case .timelineFiltered, .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
       .textCapture, .passkeys, .devices, .agents, .activityLog, .notifications:
       .push
@@ -127,6 +130,8 @@ final class Router {
       show(.more, path: [.importList, .importResult(id: id)])
     case .textCapture:
       show(.more, path: [.settings, .textCapture])
+    case .addSpend:
+      sheet = .addSpend
     }
   }
 

@@ -30,6 +30,7 @@ struct ShellRoot: View {
       .task { await shell.gate.run() }
       .task {
         takePendingRoute()
+        takeQuickAction()
         if shell.gate.phase.isSettled { shell.splash.appIsReady() }
         if shell.lock.isLocked, scenePhase == .active, !shell.splash.isShowing { await shell.lock.unlock() }
       }
@@ -54,6 +55,7 @@ struct ShellRoot: View {
         guard let token else { return }
         Task { await shell.received(pushToken: token) }
       }
+      .onChange(of: appDelegate.quickAction) { _, _ in takeQuickAction() }
       .onChange(of: appDelegate.tappedPath) { _, path in
         guard let path else { return }
         appDelegate.tappedPath = nil
@@ -110,6 +112,15 @@ struct ShellRoot: View {
     shell.follow(link)
   }
 
+  /// A Home Screen quick action: a link like any other (kept while signed out, in setup, locked or
+  /// under the splash). Taken only once the scene is active, so a return that must lock has locked
+  /// first.
+  private func takeQuickAction() {
+    guard scenePhase == .active, let action = appDelegate.quickAction else { return }
+    appDelegate.quickAction = nil
+    shell.follow(action.link)
+  }
+
   private func sceneChanged(_ phase: ScenePhase) {
     switch phase {
     case .background:
@@ -118,6 +129,7 @@ struct ShellRoot: View {
     case .active:
       if shell.lock.didBecomeActive(), !shell.splash.isShowing { Task { await shell.lock.unlock() } }
       takePendingRoute()
+      takeQuickAction()
       Task { await shell.refreshQuestions() }
     default:
       break

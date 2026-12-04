@@ -29,6 +29,8 @@ struct RouteDestination: View {
       // Never pushed: `Router.open` turns tabs into a tab switch and sheets into a sheet. A stray
       // value still shows its place rather than a blank page.
       TabOrSheetRedirect(route: route)
+    case .addSpend:
+      TabOrSheetRedirect(route: route)
     }
   }
 }
@@ -55,6 +57,8 @@ struct SheetDestination: View {
     switch route {
     case .add:
       AddSheet().presentationDetents([.medium, .large])
+    case .addSpend:
+      AddSpendSheet()
     case .transaction(let id):
       TransactionDetailSheet(id: id).presentationDetents([.medium, .large])
     case .addAccount:

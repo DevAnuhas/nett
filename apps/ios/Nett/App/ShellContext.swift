@@ -181,7 +181,9 @@ final class ShellContext {
   // MARK: Links
 
   /// The tabs are showing, unlocked, with the splash gone: a link or a sheet can open now.
-  private var canOpenNow: Bool { gate.phase == .ready && !lock.isLocked && !splash.isShowing }
+  private var canOpenNow: Bool {
+    LinkGate.canOpen(phase: gate.phase, isLocked: lock.isLocked, isSplashShowing: splash.isShowing)
+  }
 
   /// Follows a link now when the tabs can show it, else keeps it for then.
   func follow(_ link: DeepLink) {

@@ -52,6 +52,29 @@
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<false/>
 	</dict>
+	<!--
+	  Home Screen quick actions (long-press the icon; owner, B2). Types are <bundle id>.<action>,
+	  parsed by NettKit's QuickAction; titles and symbols match the Add sheet's rows.
+	-->
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).add-spend</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Add a spend</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>arrow.up.right.circle</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).count-cash</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Count cash</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>banknote</string>
+		</dict>
+	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>CFBundleDocumentTypes</key>
