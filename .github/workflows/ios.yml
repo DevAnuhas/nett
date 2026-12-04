@@ -81,7 +81,10 @@ jobs:
         run: bun apps/ios/Shortcut/generate.ts --check
       - name: NettKit tests (swift test, macOS, no simulator)
         working-directory: apps/ios/NettKit
-        run: swift test 2>&1 | tee ../swift-test.log
+        # pipefail: without it the step takes tee's status, and failing tests never failed the job.
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee ../swift-test.log
       - name: Unsigned build (generic iOS device)
         run: |
           set -o pipefail

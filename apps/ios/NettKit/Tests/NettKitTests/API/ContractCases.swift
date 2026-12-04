@@ -14,6 +14,11 @@ struct ContractCase: Sendable {
   var wrapperKey: String?
   /// Why the client sends a different request than the fixture records, when it does.
   var differentRequest: String?
+  /// Fields of the response the client does not read on purpose, as paths with `[]` for any index
+  /// (`deletes[].rows`), each with why. The round trip (ContractModelTests) excuses only their
+  /// absence from the model, and fails once one is no longer in the fixture, so none outlives its
+  /// reason.
+  var unread: [String: String] = [:]
 }
 
 /// One case per fixture in `packages/app-api/fixtures` (a test fails, naming them, when a fixture
@@ -146,7 +151,12 @@ enum ContractCases {
       wrapperKey: "entries"),
 
     // Start over
-    "get-workspace": ContractCase { api, _ in try await api.workspace() },
+    "get-workspace": ContractCase(
+      call: { api, _ in try await api.workspace() },
+      unread: [
+        "deletes[].rows":
+          "table-row sizes, not counts of things: the app reads lines by label, and per-item counts replace them on the web and here together"
+      ]),
     "post-workspace-reset": ContractCase { api, f in
       try await api.resetWorkspace(try f.body(ResetWorkspaceInput.self))
     },
