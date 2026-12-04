@@ -1,5 +1,7 @@
 /** The runtime role (D-021) can only reach data by becoming `authenticated` with claims. */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+// oxlint-disable-next-line import/no-nodejs-modules -- tests run in Node; a real wait, not a faked clock
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAgentToken, createDevice, upsertOAuthGrant } from '../../src/access.ts';
 import { createDb } from '../../src/db.ts';
 import type { Sql } from '../../src/db.ts';
@@ -17,6 +19,31 @@ import {
 } from '../../src/system.ts';
 import { TEST_DATABASE_URL, asUser, createTestUser, deleteTestUsers, testSql } from './helpers.ts';
 import type { TestUser } from './helpers.ts';
+
+/** A promise and the function that settles it. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  const out: { resolve?: () => void } = {};
+  // oxlint-disable-next-line promise/avoid-new -- a gate the test opens by hand
+  const promise = new Promise<void>((resolve) => {
+    out.resolve = resolve;
+  });
+  return {
+    promise,
+    resolve: () => {
+      out.resolve?.();
+    },
+  };
+}
+
+/** Resolves once a backend running a statement that contains `fragment` waits on a lock. */
+async function waitsOnLock(fragment: string): Promise<void> {
+  await vi.waitFor(async () => {
+    const [row] = await testSql()<{ n: number }[]>`
+      select count(*)::integer as n from pg_stat_activity
+      where wait_event_type = 'Lock' and query like ${`%${fragment}%`}`;
+    expect(row?.n).toBeGreaterThan(0);
+  });
+}
 
 describe('nett_app runtime role', () => {
   let app: Sql;
@@ -45,13 +72,52 @@ describe('nett_app runtime role', () => {
     expect(row?.timeout).toBe('30s');
   });
 
-  it('cancels a statement after 15 s and a lock wait after 5 s, so a stuck one fails fast', async () => {
+  it('cancels a statement after 15 s, a lock wait included, and sets no shorter lock timeout', async () => {
     // A statement that cannot finish (a lock it waits on, a pooler connection gone quiet) held a
     // pooled connection until Vercel ended the request at 300 s. Far above any real statement
-    // (the slowest in production is under half a second); far below the platform's limit.
+    // (the slowest in production is under half a second); far below the platform's limit. A lock
+    // wait is part of its statement, so it stops at 15 s too: no separate, shorter lock timeout
+    // (see the ingest test below).
     const [row] = await app<{ statement: string; lock: string }[]>`
       select current_setting('statement_timeout') as statement, current_setting('lock_timeout') as lock`;
-    expect([row?.statement, row?.lock]).toStrictEqual(['15s', '5s']);
+    expect([row?.statement, row?.lock]).toStrictEqual(['15s', '0']);
+  });
+
+  // A reset, an import or a question-group answer can hold the phone's device row for seconds (the
+  // longest measured: 9.1 s). The phone's token lookup waits on that row, outside any try: a lock
+  // timeout there is a 500, and the Shortcut does not retry, so the SMS would be lost.
+  it('lets an SMS whose device lookup waits 6 s behind a held lock still land', async () => {
+    const device = await asUser(user, async (ctx) => createDevice(ctx, 'Runtime locked phone'));
+    const ingest = createIngestHandler({ sql: app, ingestSms: async () => ({ status: 'accepted' }) });
+    const locked = deferred();
+    const queued = deferred();
+    const holder = testSql().begin(async (tx) => {
+      await tx`select id from nett.devices where id = ${device.item.id} for update`;
+      locked.resolve();
+      await queued.promise;
+      await sleep(6000);
+    });
+    await locked.promise;
+    const started = performance.now();
+    const sent = ingest(
+      new Request('http://localhost/ingest', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${device.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          text: 'Synthetic SMS',
+          sender: 'COMBANK',
+          received_at: new Date().toISOString(),
+        }),
+      }),
+    );
+    await waitsOnLock('resolve_device_token');
+    queued.resolve();
+    const [res] = await Promise.all([sent, holder]);
+    const waited = performance.now() - started;
+    expect({ status: res.status, waitedPastSixSeconds: waited >= 6000 }).toStrictEqual({
+      status: 202,
+      waitedPastSixSeconds: true,
+    });
   });
 
   it('has no table access without set role', async () => {
