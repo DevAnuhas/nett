@@ -132,7 +132,8 @@ export async function oldestAuthEmailSendSince(sql: Sql | TxSql, since: Date): P
  * Whether a Supabase Auth session still exists and has not reached its end time
  * (nett.session_is_active). The web app asks on every request on top of the access token's
  * signature, so a token whose session was ended (a link tapped, Sign out) stops working at once.
- * Throws when the database cannot answer: callers treat that as signed out. `signal` withdraws the
+ * Throws when the database cannot answer. Callers treat that as unknown, never as signed out: the
+ * web signs nobody in and ends nothing, the app API answers 503 (D-090). `signal` withdraws the
  * query: still waiting for a connection, it is never sent; already running, it is cancelled.
  */
 export async function sessionIsActive(

@@ -58,6 +58,7 @@
     "get-audit",
     "get-audit-before",
     "error-401-unauthorized",
+    "error-401-session-ended",
     "error-404-not-found",
     "error-400-invalid-input",
     "error-409-conflict",
