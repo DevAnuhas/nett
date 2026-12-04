@@ -8,7 +8,7 @@ import { applyAction } from './answers.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces } from './places.ts';
 import type { Places } from './places.ts';
-import { loadQuestionRow } from './question-rows.ts';
+import { lockQuestionForAnswer } from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
 import { ruleFromAnswer } from './rule-from-answer.ts';
 import { jsonValue } from './rows.ts';
@@ -74,7 +74,8 @@ export async function answerQuestionImpl(
   ctx: Ctx,
   input: AnswerQuestionInput,
 ): Promise<AnswerQuestionResult> {
-  const row = await loadQuestionRow(ctx, input.questionId, { lock: true });
+  // Transaction first, then the question: the order every other writer of both uses (review-24).
+  const row = await lockQuestionForAnswer(ctx, input.questionId);
   if (!row) throw new NettError('not_found', 'question not found');
   if (row.status !== 'open') {
     throw new NettError('conflict', `this question is already ${row.status.replace('_', ' ')}`);
