@@ -294,13 +294,16 @@
       // stack's own mail catcher (Mailpit, `inbucket` on the stack's network, SMTP on 1025; read
       // mail on the local_smtp port), so the custom-SMTP path runs with no Resend key: the
       // templates, the subjects, the sender and the email limit are all GoTrue's custom-SMTP
-      // behaviour. Mailpit asks for no login, so none is configured here. Production's server
+      // behaviour. The CLI requires a user and a password; Mailpit asks for no login, so the
+      // password stays unset (never put the Resend key here). Production's server
       // (smtp.resend.com:465, user `resend`, the API key from RESEND_API_KEY) is set only by
       // scripts/auth/cutover.ts, never from this file: do not `supabase config push` it.
       "smtp": {
         "enabled": true,
         "host": "inbucket",
         "port": 1025,
+        "user": "nett",
+        "pass": "env(NETT_LOCAL_SMTP_PASS)",
         "admin_email": "hello@nett.test",
         "sender_name": "Nett",
       },

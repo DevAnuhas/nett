@@ -12,6 +12,10 @@
  *   … bun scripts/auth/cutover.ts --apply --before-file ~/nett-cutover/before.json
  *   … bun scripts/auth/cutover.ts --rollback ~/nett-cutover/before.json [--keys site_url,…] [--apply]
  *
+ * --without-passkey-origins leaves `webauthn_rp_origins` alone: for when the Management API refuses
+ * an origin outside the RP ID (its docs ask for one under it; GoTrue itself does not check, D-104).
+ * Passkeys then work only on nett-ledger.vercel.app; the email code works everywhere.
+ *
  * --apply saves the project's current values of every key a rollback restores to --before-file
  * (never inside the repo, never over an existing file), writes the patch, then reads the config
  * back and fails unless every key reads as sent. It never changes the passkey RP ID, DNS, Vercel
@@ -149,6 +153,7 @@ async function cutover(
     current,
   );
   if (!plan.ok) throw new Error(plan.error);
+  if (args.includes('--without-passkey-origins')) delete plan.patch.webauthn_rp_origins;
   say([
     ...summary(io, apply ? 'applying' : 'dry run (add --apply --before-file <path> to write)', current),
     'Changes:',

@@ -245,6 +245,15 @@ describe('the cutover command, against a stub of the Management API', () => {
     expect(s.printed()).not.toContain(RESEND_KEY);
   });
 
+  it('--without-passkey-origins sends everything but the passkey origins', async () => {
+    const s = stub({ RESEND_API_KEY: RESEND_KEY });
+    await expect(
+      runCutover(['--apply', '--before-file', '/home/owner/b.json', '--without-passkey-origins'], s.io),
+    ).resolves.toBe(0);
+    expect(s.requests[1]?.body).toMatchObject({ site_url: 'https://nettledger.com' });
+    expect(s.requests[1]?.body).not.toHaveProperty('webauthn_rp_origins');
+  });
+
   it('--apply refuses a before-file inside the repo, or without one, before writing anything', async () => {
     const inside = stub({ RESEND_API_KEY: RESEND_KEY });
     const missing = stub({ RESEND_API_KEY: RESEND_KEY });
