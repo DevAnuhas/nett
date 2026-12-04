@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Where Delete account lands, signed out (the web's /account-deleted pages): the account is gone,
 /// what went (never "every file" when one may be left), the Shortcut to remove, what the hosting
-/// providers' logs keep, then "Back to sign in". It names no account: by now this iPhone holds
-/// nothing of it.
+/// providers' logs keep, then "Back to sign in" and the help and legal links. It names no account:
+/// by now this iPhone holds nothing of it.
 struct AccountDeletedScreen: View {
   @Environment(ShellContext.self) private var shell
   let deleted: DeletedAccount
@@ -24,7 +24,7 @@ struct AccountDeletedScreen: View {
           Text(deleted.whatWent)
           Text(DeletedAccount.shortcut)
           Text(DeletedAccount.traces)
-          Link(destination: DeleteAccountModel.privacyURL(webURL: shell.services.config.webURL)) {
+          Link(destination: LegalLinks.privacyDeletion(webURL: shell.services.config.webURL)) {
             Label(DeletedAccount.tracesLink, systemImage: "arrow.up.right.square")
           }
         }
@@ -33,6 +33,7 @@ struct AccountDeletedScreen: View {
           shell.gate.dismissDeletedAccount()
         }
         .controlSize(.large)
+        LegalLinksRow()
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 32)

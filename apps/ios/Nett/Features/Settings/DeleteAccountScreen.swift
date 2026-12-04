@@ -66,7 +66,7 @@ struct DeleteAccountScreen: View {
         Text(DeleteAccountModel.explanation)
       }
       Section {
-        Link(destination: DeleteAccountModel.privacyURL(webURL: shell.services.config.webURL)) {
+        Link(destination: LegalLinks.privacyDeletion(webURL: shell.services.config.webURL)) {
           Label(DeleteAccountModel.moreTitle, systemImage: "arrow.up.right.square")
         }
       }
