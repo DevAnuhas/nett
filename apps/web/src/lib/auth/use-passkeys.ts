@@ -5,7 +5,13 @@ import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { uiError } from '@/lib/ui-error';
 import type { UiError } from '@/lib/ui-error';
 import { useHydrated } from '@/lib/use-hydrated';
-import { PASSKEY_NAME_PROBLEM, passkeyName, renamedPasskey } from './passkey-name.ts';
+import {
+  PASSKEY_GONE,
+  PASSKEY_NAME_PROBLEM,
+  passkeyName,
+  renameRefusal,
+  renamedPasskey,
+} from './passkey-name.ts';
 import { registerPasskey } from './register-passkey.ts';
 
 export interface PasskeyItem {
@@ -26,6 +32,7 @@ const FIXTURE_PASSKEYS: PasskeyItem[] = [
 
 /** A name GoTrue would not keep, said before any request (the iPhone app's words). */
 const NAME_REFUSED: UiError = { ...uiError('invalid_input'), message: PASSKEY_NAME_PROBLEM };
+const GONE: UiError = { ...uiError('not_found'), message: PASSKEY_GONE };
 
 /**
  * The signed-in user's passkeys (Supabase native): list, add, rename, remove. Fixture mode shows a
@@ -78,7 +85,11 @@ export function usePasskeys(fixture: boolean) {
     [fixture, load],
   );
 
-  /** Renames a passkey (GoTrue `PATCH /passkeys/:id`); an empty or over-long name is refused here. */
+  /**
+   * Renames a passkey (GoTrue `PATCH /passkeys/:id`); an empty or over-long name is refused here.
+   * A passkey removed elsewhere (404) is said in the section, where it outlives the rename sheet,
+   * and the list is read again without it.
+   */
   const rename = useCallback(
     async (id: string, name: string): Promise<ActionResult<null>> => {
       const friendlyName = renamedPasskey(name);
@@ -91,7 +102,14 @@ export function usePasskeys(fixture: boolean) {
         passkeyId: id,
         friendlyName,
       });
-      if (failure !== null) return { ok: false, error: uiError('unexpected') };
+      if (failure !== null) {
+        const refusal = renameRefusal(failure.status);
+        if (refusal === 'name') return { ok: false, error: NAME_REFUSED };
+        if (refusal === 'failed') return { ok: false, error: uiError('unexpected') };
+        setError(PASSKEY_GONE);
+        await load();
+        return { ok: false, error: GONE };
+      }
       await load();
       return { ok: true, data: null };
     },

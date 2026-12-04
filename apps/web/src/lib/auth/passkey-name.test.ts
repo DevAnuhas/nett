@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PASSKEY_NAME, PASSKEY_NAME_PROBLEM, passkeyName, renamedPasskey } from './passkey-name';
+import {
+  MAX_PASSKEY_NAME,
+  PASSKEY_NAME_PROBLEM,
+  passkeyName,
+  renameRefusal,
+  renamedPasskey,
+} from './passkey-name';
 
 describe('passkeyName', () => {
   it('shows a passkey’s own name, trimmed, or Passkey when it has none', () => {
@@ -27,5 +33,18 @@ describe('renamedPasskey', () => {
   it('refuses an empty name, in the app’s words', () => {
     expect([renamedPasskey(''), renamedPasskey('   ')]).toStrictEqual([null, null]);
     expect(PASSKEY_NAME_PROBLEM).toBe('Give the passkey a name of up to 120 characters.');
+  });
+});
+
+describe('renameRefusal', () => {
+  it('tells a passkey removed elsewhere and a refused name from a failure to retry', () => {
+    expect([404, 400, 500, 429, 401, undefined].map((status) => renameRefusal(status))).toStrictEqual([
+      'gone',
+      'name',
+      'failed',
+      'failed',
+      'failed',
+      'failed',
+    ]);
   });
 });

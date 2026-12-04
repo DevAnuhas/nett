@@ -22,3 +22,16 @@ export function renamedPasskey(name: string): string | null {
   const trimmed = name.trim();
   return trimmed === '' || trimmed.length > MAX_PASSKEY_NAME ? null : trimmed;
 }
+
+/** Said in the Passkeys section when a rename finds the passkey gone (removed on another device). */
+export const PASSKEY_GONE = 'That passkey was removed elsewhere, so there is nothing to rename.';
+
+/**
+ * Why GoTrue refused a rename, from its HTTP status: 404, the passkey is no longer on the account;
+ * 400, GoTrue would not keep the name; anything else, a failure to try again.
+ */
+export function renameRefusal(status: number | undefined): 'gone' | 'name' | 'failed' {
+  if (status === 404) return 'gone';
+  if (status === 400) return 'name';
+  return 'failed';
+}
