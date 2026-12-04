@@ -175,7 +175,7 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
   }
   // A valid signature is not a live session (D-090): signed out everywhere, timed out or deleted,
   // the token is refused before anything is counted, audited or read.
-  const live = await checkSession(deps.sql, authed.actor);
+  const live = await checkSession(deps.sql, authed.sessionId);
   if (live.kind === 'unknown') {
     deps.onError?.(live.cause);
     return signInUnchecked();
