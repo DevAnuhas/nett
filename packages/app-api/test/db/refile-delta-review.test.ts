@@ -133,6 +133,25 @@ async function previewThenWrite(s: Setup, id: string, categoryId: string): Promi
   return `${told.status}/${done.status} ${errorCode(told)}/${errorCode(done)} ${kept ? 'kept' : 'changed'}`;
 }
 
+/**
+ * Waits (by asking Postgres, no timers) until some session is blocked by `pid`: the refile waiting
+ * for the row the other session holds. Bounded, so a refile that never waits fails the test.
+ */
+async function waitUntilBlockedBy(pid: number, attemptsLeft = 2000): Promise<void> {
+  const [row] = await testSql()<{ n: number }[]>`
+    select count(*)::int as n from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`;
+  if ((row?.n ?? 0) > 0) return;
+  if (attemptsLeft === 0) throw new Error('refile never waited for the payment row');
+  await waitUntilBlockedBy(pid, attemptsLeft - 1);
+}
+
+/** The one row's pid (`select pg_backend_pid() as pid`). */
+function onlyPid(rows: readonly { pid: number }[]): number {
+  const [row] = rows;
+  if (row === undefined) throw new Error('no backend pid');
+  return row.pid;
+}
+
 describe('review-20: refile after the review-19 fixes', () => {
   const users: TestUser[] = [];
 
@@ -161,16 +180,20 @@ describe('review-20: refile after the review-19 fixes', () => {
     await backdateRule(text(r1, 'rule', 'id'), '2026-10-01T09:00:00Z');
     const r2 = await refile(s, b, household);
     await backdateRule(text(r2, 'rule', 'id'), '2026-11-01T09:00:00Z');
-    // Today: back to Groceries. The answer names a Groceries rule ...
+    // Today: back to Groceries. R1 is outranked by the newer R2, so it is not reused: a new
+    // Groceries rule is saved (created: true), which wins, and Undo would remove only it, putting
+    // R2 back in charge as before (the fix; the repro first expected a reused R1).
     const r3 = await refile(s, c, groceries);
     expect({
       status: r3.status,
       summary: field(r3, 'rule', 'summary'),
       created: field(r3, 'rule', 'created'),
+      reusedR1: text(r3, 'rule', 'id') === text(r1, 'rule', 'id'),
     }).toStrictEqual({
       status: 200,
       summary: 'Description contains "SAMPLE BAKERY" on Cash -> Groceries',
-      created: false,
+      created: true,
+      reusedR1: false,
     });
     // ... so the next Sample bakery payment must be filed under Groceries, not Household.
     await expect(nextPaymentFiledUnder(s, 'Sample bakery')).resolves.toBe('Groceries');
@@ -273,6 +296,58 @@ describe('review-20: refile after the review-19 fixes', () => {
       income: refused,
       twoLines: refused,
       fx: refused,
+    });
+  });
+  it("a cash count's gap is refused by the preview and the write, and stays as it is (interim)", async () => {
+    const s = await setup('review20-cash-gap');
+    const counted = await s.api.call(s.seeded.user, 'POST', '/v1/cash-counts', {
+      body: { countedMinor: 7_777_700, accountId: ref(s, 'account:cash') },
+    });
+    const gap = text(counted, 'transactionId');
+    await expect(previewThenWrite(s, gap, ref(s, 'category:groceries'))).resolves.toBe(
+      '409/409 conflict/conflict kept',
+    );
+  });
+
+  it('two refiles at once that would save the same rule save it once (the advisory lock)', async () => {
+    const s = await setup('review20-concurrent');
+    const groceries = ref(s, 'category:groceries');
+    const eatingOut = ref(s, 'category:eating-out');
+    const [a, b] = [await addSpend(s, 'Sample deli', eatingOut), await addSpend(s, 'Sample deli', eatingOut)];
+    const [one, two] = await Promise.all([refile(s, a, groceries), refile(s, b, groceries)]);
+    const [count] = await testSql()<{ n: number }[]>`
+      select count(*)::int as n from nett.rules
+      where owner_id = ${s.seeded.user.userId} and active and pattern = 'SAMPLE DELI'`;
+    expect({
+      statuses: [one.status, two.status],
+      created: [field(one, 'rule', 'created'), field(two, 'rule', 'created')].map(String).toSorted(),
+      sameRule: text(one, 'rule', 'id') === text(two, 'rule', 'id'),
+      activeRules: count?.n,
+    }).toStrictEqual({ statuses: [200, 200], created: ['false', 'true'], sameRule: true, activeRules: 1 });
+  });
+
+  it('a split made while refile waits is never overwritten: refile locks the payment first', async () => {
+    const s = await setup('review20-row-lock');
+    const eatingOut = ref(s, 'category:eating-out');
+    const id = await addSpend(s, 'Sample supper', eatingOut);
+    const owner = s.seeded.user.userId;
+    // Another session (the web) holds the payment and turns it into a split three ways ...
+    const { pending } = await testSql().begin(async (tx) => {
+      const pid = onlyPid(await tx<{ pid: number }[]>`select pg_backend_pid() as pid`);
+      await tx`select 1 from nett.transactions where id = ${id} for update`;
+      const waiting = refile(s, id, ref(s, 'category:groceries'));
+      await waitUntilBlockedBy(pid);
+      await tx`update nett.ledger_lines set amount_minor = 30000 where transaction_id = ${id} and account_id = ${eatingOut}`;
+      await tx`insert into nett.ledger_lines (owner_id, transaction_id, account_id, amount_minor, currency, position)
+               values (${owner}, ${id}, ${ref(s, 'person:ama')}, 30000, 'LKR', 5),
+                      (${owner}, ${id}, ${ref(s, 'person:kamal')}, 30000, 'LKR', 6)`;
+      return { pending: waiting };
+    });
+    // ... and refile, which waited for it, sees the split and refuses: the shares stay.
+    const done = await pending;
+    expect({ refile: `${done.status} ${errorCode(done)}`, lines: await linesOf(id) }).toStrictEqual({
+      refile: '409 conflict',
+      lines: ['Ama Perera 30000 LKR', 'Cash -90000 LKR', 'Eating out 30000 LKR', 'Kamal Silva 30000 LKR'],
     });
   });
 });
