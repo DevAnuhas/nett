@@ -21,7 +21,12 @@ import { withFormattedMoney } from '@nett/mcp/format.ts';
 import { audit, audited, withUser } from '@nett/server/db.ts';
 import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
 import { NO_STORE } from '@nett/server/platform/http.ts';
-import { AUTH_MESSAGES, KEY_SET_RETRY_AFTER_SECONDS, authenticateApp } from './auth.ts';
+// One wait for both sign-in checks (the key set and the session); auth.ts keeps its own name for it.
+import {
+  AUTH_MESSAGES,
+  KEY_SET_RETRY_AFTER_SECONDS as SIGN_IN_RETRY_AFTER_SECONDS,
+  authenticateApp,
+} from './auth.ts';
 import type { AppAuthConfig } from './auth.ts';
 import { ROUTES } from './endpoints.ts';
 import { bodyLimit, declaredLength, readJsonBody, tooLarge } from './body.ts';
@@ -65,7 +70,7 @@ function unauthorized(message: string): Response {
 function signInUnchecked(): Response {
   return errorResponse(
     { code: 'unavailable', message: UNAVAILABLE_MESSAGE },
-    { 'retry-after': String(KEY_SET_RETRY_AFTER_SECONDS), 'cache-control': 'no-store' },
+    { 'retry-after': String(SIGN_IN_RETRY_AFTER_SECONDS), 'cache-control': 'no-store' },
   );
 }
 

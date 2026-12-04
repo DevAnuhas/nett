@@ -11,6 +11,7 @@
  * meet the 20-writes-a-minute limit by accident (rate.test.ts freezes the clock on purpose).
  */
 import { supabaseOAuth } from '@nett/mcp/auth.ts';
+import { AUTH_MESSAGES } from '../../src/auth.ts';
 import type { AppAuthConfig } from '../../src/auth.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
 import type { AppApiOptions } from '../../src/handler.ts';
@@ -163,10 +164,35 @@ const UNREACHABLE_JWKS = 'http://127.0.0.1:1/auth/v1/.well-known/jwks.json';
 
 /**
  * The handler configured as the Edge Function configures it (`supabaseOAuth`) while Supabase
- * Auth's key set cannot be reached: an authenticated call is a 500, never a 401 (B-003).
+ * Auth's key set cannot be reached: an authenticated call is a 503 with Retry-After, never a 401
+ * (B-003, D-059).
  */
 export async function appApiDuringAuthOutage(): Promise<Api> {
   return appApi({ auth: supabaseOAuth(ISSUER, UNREACHABLE_JWKS) });
+}
+
+/** A token whose session has ended, as the app sees it: the same 401 as any token that no longer works (D-090). */
+export const ENDED_SESSION = {
+  status: 401,
+  challenge: 'Bearer',
+  body: { error: { code: 'unauthorized', message: AUTH_MESSAGES.invalid } },
+};
+
+/** The parts of a reply `ENDED_SESSION` describes. */
+export function sessionRefusal(reply: Reply): unknown {
+  return { status: reply.status, challenge: reply.headers.get('www-authenticate'), body: reply.body };
+}
+
+/** What a person's account shows of a request: the profile's digest hour, audit rows, rate counts. */
+export async function accountTraces(
+  user: TestUser,
+): Promise<{ digestHour: number; audited: number; counted: number }> {
+  const [row] = await testSql()<{ digestHour: number; audited: number; counted: number }[]>`
+    select
+      (select digest_hour from nett.profiles where owner_id = ${user.userId})::int as "digestHour",
+      (select count(*)::int from nett.audit_log where owner_id = ${user.userId}) as audited,
+      (select count(*)::int from nett.app_rate where owner_id = ${user.userId}) as counted`;
+  return row ?? { digestHour: -1, audited: -1, counted: -1 };
 }
 
 /** The `error.code` of an error reply ('' when the body is not the envelope). */

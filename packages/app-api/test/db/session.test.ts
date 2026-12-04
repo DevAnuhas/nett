@@ -2,31 +2,40 @@
  * The app API refuses a token whose Supabase Auth session has ended (D-090; independent review 27,
  * L3): Sign out everywhere, a session past its `not_after`, a deleted account. In every case the
  * token itself is still validly signed and unexpired, so only the session check can refuse it.
- * auth.sessions comes from packages/server/test/db/fixtures/gotrue-sessions.sql.
+ * auth.sessions comes from packages/server/test/db/fixtures/gotrue-sessions.sql. Review-29's own
+ * tests (every route, a database error, a saturated pool) are in liveness-review.test.ts.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { AUTH_MESSAGES } from '../../src/auth.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { appApi, buildRequest, endSessions, readReply } from './kit.ts';
+import {
+  ENDED_SESSION as ENDED,
+  accountTraces as traces,
+  appApi,
+  buildRequest,
+  endSessions,
+  readReply,
+  sessionRefusal as refusal,
+} from './kit.ts';
 import type { Api, Reply } from './kit.ts';
 
 const HOUR_MS = 3_600_000;
 
-/** What a refusal for an ended session looks like: the same 401 as any token that no longer works. */
-function refusal(reply: Reply): unknown {
-  return { status: reply.status, challenge: reply.headers.get('www-authenticate'), body: reply.body };
-}
-
-const ENDED = {
-  status: 401,
-  challenge: 'Bearer',
-  body: { error: { code: 'unauthorized', message: AUTH_MESSAGES.invalid } },
-};
-
 /** Sends a request to `/v1/me` with this exact token, not the one `call` keeps for the user. */
 async function send(api: Api, token: string, method = 'GET', body?: unknown): Promise<Reply> {
   return readReply(await api.handler(buildRequest(token, method, '/v1/me', { body })));
+}
+
+/** The database's clock: `not_after` is compared with its `now()`, never with this host's. */
+async function dbNow(): Promise<Date> {
+  const [row] = await testSql()<{ now: Date }[]>`select now() as now`;
+  return row?.now ?? new Date(Number.NaN);
+}
+
+/** `ms` from the database's clock (negative: in its past). */
+async function fromDbNow(ms: number): Promise<Date> {
+  const now = await dbNow();
+  return new Date(now.getTime() + ms);
 }
 
 describe('session liveness (D-090)', () => {
@@ -52,7 +61,7 @@ describe('session liveness (D-090)', () => {
   it('serves a session whose not_after is still ahead', async () => {
     const api = await appApi();
     const user = await person('app-live-boxed');
-    const { token } = await api.signIn(user, { notAfter: new Date(Date.now() + HOUR_MS) });
+    const { token } = await api.signIn(user, { notAfter: await fromDbNow(HOUR_MS) });
     const reply = await send(api, token);
     expect(reply.status).toBe(200);
   });
@@ -69,7 +78,7 @@ describe('session liveness (D-090)', () => {
   it('refuses a session past its not_after with 401', async () => {
     const api = await appApi();
     const user = await person('app-timed-out');
-    const { token } = await api.signIn(user, { notAfter: new Date(Date.now() - 1000) });
+    const { token } = await api.signIn(user, { notAfter: await fromDbNow(-1000) });
     expect(refusal(await send(api, token))).toStrictEqual(ENDED);
   });
 
@@ -95,17 +104,9 @@ describe('session liveness (D-090)', () => {
     const user = await person('app-ended-write');
     const ended = await api.signIn(user);
     await endSessions(user);
-    const traces = async () => {
-      const [row] = await testSql()<{ digestHour: number; audited: number; counted: number }[]>`
-        select
-          (select digest_hour from nett.profiles where owner_id = ${user.userId})::int as "digestHour",
-          (select count(*)::int from nett.audit_log where owner_id = ${user.userId}) as audited,
-          (select count(*)::int from nett.app_rate where owner_id = ${user.userId}) as counted`;
-      return row;
-    };
-    const before = await traces();
+    const before = await traces(user);
     const reply = await send(api, ended.token, 'PATCH', { digestHour: 7 });
-    expect({ before, refusal: refusal(reply), after: await traces() }).toStrictEqual({
+    expect({ before, refusal: refusal(reply), after: await traces(user) }).toStrictEqual({
       before: { digestHour: 20, audited: 0, counted: 0 },
       refusal: ENDED,
       after: { digestHour: 20, audited: 0, counted: 0 },
