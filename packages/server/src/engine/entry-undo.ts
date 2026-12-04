@@ -91,12 +91,13 @@ export async function entryVersion(ctx: Ctx, transactionId: string, flow: UndoFl
  * longer as the client last saw it. A repeated Undo of an entry it already voided changes nothing.
  *
  * Locks, in this order: the transaction row (`for update`), then the cash-count lock of each cash
- * place the entry moves money on. Every writer that could change the entry takes one of them first:
- * an edit or an answer updates the row; an SMS join and a statement match lock their candidates'
- * rows when they read them (`loadPendingLines`); a cash count holds its place's lock. So whichever
+ * place the entry moves money on, then (writing) its questions. Every writer that could change the
+ * entry takes one of the first two before anything else of it: an edit updates the row; an answer
+ * locks the row before its question; an SMS join and a statement match lock their candidates' rows
+ * when they read them (`loadPendingLines`); a cash count holds its place's lock. So whichever
  * commits first, the other sees it: Undo refuses, or the SMS / statement passes the voided entry by.
- * Undo never takes the SMS-text or import locks, and SMS ingest and imports never take a cash-count
- * lock, so the orders cannot cross.
+ * Undo takes no SMS-text, import or pay-cycle lock, and nothing that holds a cash-count lock waits
+ * on a transaction row. The full order of every path is in D-070.
  */
 export async function undoEntry(ctx: Ctx, input: UndoEntryInput): Promise<UndoEntryResult> {
   if (!isUndoFlow(input.flow)) throw new NettError('invalid_input', 'unknown undo');

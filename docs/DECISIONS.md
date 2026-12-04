@@ -711,13 +711,28 @@ The version is two SHA-256 hashes: the entry (row, lines, evidence, links, quest
 
 **The flow is the server's, not the client's choice** (review-22). A version is issued for the flow that made the entry (the flow is hashed in), so a ticket used under another flow is refused (`invalid_input`, "this Undo was issued for settle, not add") instead of stamping a settlement "added by mistake". The flow must also fit the entry: Count cash undoes only a count's gap, and Settle up only a settlement. Add makes settlements too, when a person owes all of it, which is why the kind alone cannot tell the two apart.
 
-**Locks: nothing slips between the check and the void.** Undo locks the transaction row (`for update`), then the cash-count lock of each cash place the entry moves money on, and only then compares. Every writer that could change the entry goes through one of those locks:
+**Locks: nothing slips between the check and the void.** Undo locks the transaction row (`for update`), then the cash-count lock of each cash place the entry moves money on, and only then compares. Every writer that could change the entry goes through one of those locks first (review-22, review-24).
 
-- an edit or an answer updates the row;
-- SMS ingest and statement import lock their candidates' rows as they read them (`loadPendingLines`: `for update of t order by t.id`). Without that lock (review-22), an Undo committing between their read and their write left the bank SMS on a void entry, or held a correct statement as `closing_mismatch` with no suspects. Now whichever commits first, the other sees it: Undo waits, then refuses as `bank_message` or `statement`; or the SMS or import waits, then drops the voided row on the read-committed re-check and posts the payment as its own entry;
-- a cash count holds its place's count lock.
+The order every path takes, by lock:
 
-The orders cannot cross. Undo never takes the SMS-text or import locks. SMS ingest and imports never take a cash-count lock, and lock their candidates in id order. All of them, counts too, take the owner's pay-cycle lock only last, if at all (`detectPaydays`), and wait on nothing after it. `undo-race.test.ts` runs each pair both ways.
+| Path             | Locks, in this order                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Undo             | the transaction (`for update`); the cash-count lock of its cash places, sorted; then it writes the transaction and its questions                                        |
+| Edit             | the transaction (its UPDATE); then its questions                                                                                                                        |
+| Answer           | the question's transaction (`for no key update`); the question (`for update`); a rule it saves then files other waiting payments, each transaction before its questions |
+| Group answer     | the members' transactions, in id order; the members' questions, in id order; then as an answer                                                                          |
+| SMS ingest       | the (sender, text) lock; the join candidates' transactions (`for no key update`, in id order); then its writes                                                          |
+| Statement import | the place's import lock; the match candidates' transactions (`for no key update`, in id order); then its writes                                                         |
+| Cash count       | the wallet's cash-count lock; then inserts                                                                                                                              |
+| Any of them      | the owner's pay-cycle lock, last if at all (`detectPaydays`), with nothing waited on after it                                                                           |
+
+- **A transaction before its questions, everywhere.** Answers used to lock the question first and then park on its transaction. Since the candidate lock, an SMS waiting on a later candidate already held the entry being answered, then rekeyed that question: a deadlock, and Postgres aborted the SMS (review-24). Answers now lock the transaction first, and the question is re-read under that lock.
+- **Candidates: locked first, read after the wait.** `loadPendingLines` locks the candidates in one statement and reads their lines in the next. Read in the locking statement, the lines and the "still unclassified" flag came from before the wait: an import that waited on the user filing an entry filed it again, over the user's choice, by rule. The lock is `no key update`: it still excludes Undo's `for update` and every edit's UPDATE, but not the key-share locks other inserts' foreign keys take.
+- **Only what can be matched.** An import locks the place's pending lines and only the Unassigned lines its rows could match (`unassignedReach`: same currency, an amount within 10 % of a row's, a date in a row's window; a property test holds it to `matchEstimates`). So a card's SMS no longer waits for an import of another account over a receipt neither can take.
+- **Undo and the SMS or import.** Whichever commits first, the other sees it: Undo waits, then refuses as `bank_message` or `statement`; or the SMS or import waits, drops the voided row on the read-committed re-check, and posts the payment as its own entry.
+- **Undo and a count.** Undo never takes the SMS-text or import locks. SMS ingest, imports and answers never take a cash-count lock, and a count never locks an existing transaction, so those cannot cycle.
+
+**One cycle is still possible, and ingest survives it.** An answer that saves a rule files other waiting payments after its own entry, in no particular id order. An SMS whose candidates include both can meet it the other way round. Postgres then aborts one of the two. The ingest is run once more after a 50–250 ms jittered pause whenever Postgres aborts it as a deadlock or serialization failure (`audited` with `retryTransientOnce`, ingest only): it is idempotent by fingerprint and same-text dedupe, and the Shortcut never retries. The audit row says `retried: 1`, a count with no text. A second abort is a 500, never a third try.
 
 **On the web.** Each Undo is the existing toast (10 s, D-055; sonner shows three at once, each with its own timer). A refusal says why, with View; a passing failure offers Try again; success says "Undone".
 
