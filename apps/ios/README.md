@@ -106,8 +106,8 @@ Public by design (the web bundle has it) but kept out of git until the owner con
 ## Colours
 
 The **"Deep forest"** palette is the owner's choice (4 Dec 2026). `Shared/Palette.xcassets` holds
-`AccentColor` (the app tint: dark `#86E3A8`, light `#1F8A4C`, the light value still a placeholder)
-and a `Palette/` folder of roles:
+`AccentColor` (the app tint: dark `#86E3A8`, light `#187A42`, the owner's decision C2) and a
+`Palette/` folder of roles:
 
 | Role (`Color.palette.…`) | Dark          | Light (live iOS system colour)     |
 | ------------------------ | ------------- | ---------------------------------- |
@@ -117,8 +117,9 @@ and a `Palette/` folder of roles:
 | `border`                 | `#1E2923`     | `separator`                        |
 | `textPrimary`            | `#E8EFEA`     | `label`                            |
 | `textMuted`              | `#A9B6AE`     | `secondaryLabel`                   |
-| `accent`                 | `#86E3A8`     | `#1F8A4C` (placeholder)            |
+| `accent`                 | `#86E3A8`     | `#187A42` (owner's decision C2)    |
 | `onAccent`               | `#06130C`     | white                              |
+| `swipeAccent`            | `#187A42`     | `#187A42` (white labels, proposed) |
 | `moneyIn`                | system green  | `#187A42` (proposed, AA)           |
 | `warning`                | system orange | `#7A5600` (proposed, AA)           |
 | `danger`                 | system red    | `#C4221F` (proposed, AA)           |
