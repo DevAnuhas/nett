@@ -77,6 +77,7 @@ struct StartOverScreen: View {
         } label: {
           Label("Start over", systemImage: "arrow.counterclockwise")
         }
+        .actionTone(.destructive)
         .disabled(!model.canAsk)
       } footer: {
         if view.isDemo { Text(StartOverModel.demoNote) }
@@ -85,7 +86,7 @@ struct StartOverScreen: View {
     .listStyle(.insetGrouped)
     .scrollContentBackground(.hidden)
     .refreshable { await model.load() }
-    .sheet(isPresented: $confirming, onDismiss: { model.cancel() }) {
+    .nettSheet(isPresented: $confirming, onDismiss: { model.cancel() }) {
       StartOverConfirmSheet(model: model) {
         confirming = false
         // Not tied to this screen: the shell's clean-up closes it on the way.
@@ -171,6 +172,7 @@ private struct StartOverConfirmSheet: View {
           } label: {
             WorkingLabel(StartOverModel.confirmTitle, systemImage: "trash").frame(maxWidth: .infinity)
           }
+          .actionTone(.destructive)
           .buttonStyle(.bordered)
           .controlSize(.large)
           .buttonWork(.working(when: model.isResetting))
@@ -187,7 +189,6 @@ private struct StartOverConfirmSheet: View {
         }
       }
     }
-    .presentationDetents([.medium, .large])
     .interactiveDismissDisabled(model.isResetting)
     // Focus starts on the phrase, never on the action (the web's ConfirmSheet does the same).
     .onAppear { typing = true }
