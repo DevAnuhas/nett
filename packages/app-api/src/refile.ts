@@ -14,18 +14,19 @@
  * as they arrive. The re-filed payment itself is not linked to the rule (an edit without a question
  * never is), so undoing the rule leaves it where the owner put it.
  */
-import { actionFits, deriveRule, ruleMatches, ruleSummary } from '@nett/core/rules/index.ts';
-import type { RuleDraft } from '@nett/core/rules/index.ts';
+import { actionFits, ruleMatches, ruleSummary } from '@nett/core/rules/index.ts';
 import type { Rule, SystemRole } from '@nett/core/types.ts';
 import { NettError, entries, transactions } from '@nett/server';
 import type { Ctx, TransactionDetail } from '@nett/server';
 import { afterPosted } from '@nett/server/engine/hooks.ts';
+import { actionFromLines } from '@nett/server/engine/lines.ts';
 import { loadPlaces, placeCurrencies } from '@nett/server/engine/places.ts';
 import type { Places } from '@nett/server/engine/places.ts';
 import { loadSnapshot, loadSnapshots, subjectOf } from '@nett/server/engine/reclassify.ts';
+import type { TxnSnapshot } from '@nett/server/engine/reclassify.ts';
 import { ruleFromAnswer } from '@nett/server/engine/rule-from-answer.ts';
-import { ruleSubjects } from '@nett/server/engine/rule-subjects.ts';
-import { CLASSIFY_KINDS, nameMap } from '@nett/server/engine/rules.ts';
+import { CLASSIFY_KINDS, applyRuleToWaiting, nameMap } from '@nett/server/engine/rules.ts';
+import { draftFor, identicalRule } from './refile-rule.ts';
 
 export interface RefileInput {
   transactionId: string;
@@ -53,16 +54,31 @@ export interface RefileResult {
 /** Places a picker never offers (apps/web/src/lib/data/picker.ts): filing under them answers nothing. */
 const NOT_AN_ANSWER: ReadonlySet<SystemRole> = new Set(['uncategorised', 'unidentified', 'cash_untracked']);
 
+export const REFILE_MESSAGES = {
+  notOneCategory:
+    'Change category works only for a payment filed under one category. A split bill, money for a person, a transfer or income keeps its shares: change it in Questions or on the web.',
+} as const;
+
 /**
  * The payment can be re-filed from its detail: it is the user's and not void, it has no open
- * question (answering that files it and can teach a rule, in Questions), and the target is a
- * category that answers something.
+ * question (answering that files it and can teach a rule, in Questions), it is filed under exactly
+ * one plain category, and the target is a category that answers something. Both routes check
+ * this first, so the preview refuses exactly what the write refuses (review-19).
+ *
+ * One plain category only: the core edit replaces the whole classification side, so re-filing a
+ * split bill would drop the people's shares, and a payment for a person would stop being owed;
+ * a transfer or a payment in two currencies cannot take a category at all. Whether a split
+ * should keep its shares and swap only its category is an owner question, not built.
  */
-async function checkRefile(ctx: Ctx, places: Places, input: RefileInput): Promise<void> {
+async function checkRefile(ctx: Ctx, places: Places, input: RefileInput): Promise<TxnSnapshot> {
   const detail = await transactions.getTransaction(ctx, input.transactionId);
   if (detail.state === 'void') throw new NettError('conflict', 'This payment is void.');
   if (detail.questionId !== null) {
     throw new NettError('conflict', 'This payment has an open question: answer it in Questions.');
+  }
+  const txn = await loadSnapshot(ctx, places, input.transactionId);
+  if (actionFromLines(txn.lines)?.type !== 'categorize') {
+    throw new NettError('conflict', REFILE_MESSAGES.notOneCategory);
   }
   const category = places.get(input.categoryId);
   if (category.kind !== 'expense' || category.archived) {
@@ -71,14 +87,7 @@ async function checkRefile(ctx: Ctx, places: Places, input: RefileInput): Promis
   if (category.systemRole !== null && NOT_AN_ANSWER.has(category.systemRole)) {
     throw new NettError('invalid_input', `${category.name} files nothing: pick a category.`);
   }
-}
-
-/** The rule `ruleFromAnswer` would derive for this payment and action (same subject, same draft). */
-async function draftFor(ctx: Ctx, places: Places, input: RefileInput): Promise<RuleDraft | null> {
-  const txn = await loadSnapshot(ctx, places, input.transactionId);
-  const subjects = await ruleSubjects(ctx, [txn]);
-  const subject = subjects.get(txn.id) ?? null;
-  return subject === null ? null : deriveRule(subject, { type: 'categorize', categoryId: input.categoryId });
+  return txn;
 }
 
 /**
@@ -108,8 +117,8 @@ async function waitingMatches(ctx: Ctx, places: Places, rule: Rule, sourceId: st
 
 export async function previewRefile(ctx: Ctx, input: RefileInput): Promise<RefilePreview> {
   const places = await loadPlaces(ctx);
-  await checkRefile(ctx, places, input);
-  const draft = await draftFor(ctx, places, input);
+  const txn = await checkRefile(ctx, places, input);
+  const draft = await draftFor(ctx, txn, input.categoryId);
   if (draft === null) return { rule: null, alsoFiledTransactionIds: [] };
   const rule: Rule = {
     ...draft,
@@ -128,13 +137,30 @@ export async function previewRefile(ctx: Ctx, input: RefileInput): Promise<Refil
 
 export async function refile(ctx: Ctx, input: RefileInput): Promise<RefileResult> {
   const places = await loadPlaces(ctx);
-  await checkRefile(ctx, places, input);
+  const txn = await checkRefile(ctx, places, input);
   const action = { type: 'categorize', categoryId: input.categoryId } as const;
+  // The subject (merchant, description, direction) does not change with the category.
+  const draft = await draftFor(ctx, txn, input.categoryId);
   // The core edit files it (and runs the post-posting hooks for it) ...
   const transaction = await entries.editTransaction(ctx, {
     transactionId: input.transactionId,
     classify: action,
   });
+  // ... then the rule: an identical active one is reused, as ruleFromAnswer would use a new one.
+  const existing = draft === null ? null : await identicalRule(ctx, draft);
+  if (existing !== null) {
+    await ctx.tx`update nett.rules set hit_count = hit_count + 1, last_hit_at = ${ctx.now} where id = ${existing.id}`;
+    const applied = await applyRuleToWaiting(ctx, places, existing, {
+      excludeTransactionIds: [input.transactionId],
+      includeUnclassified: false,
+    });
+    await afterPosted(ctx, applied.transactionIds);
+    return {
+      transaction,
+      rule: { id: existing.id, summary: ruleSummary(existing, await nameMap(ctx, places)) },
+      alsoFiledTransactionIds: applied.transactionIds,
+    };
+  }
   // ... then the rule, as editTransaction's saveAsRule saves it (no question: the payment stays unlinked).
   const made = await ruleFromAnswer(ctx, places, {
     questionId: null,
