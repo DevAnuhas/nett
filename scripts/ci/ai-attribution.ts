@@ -69,6 +69,10 @@ const MODEL_WORDS: ReadonlySet<string> = new Set(['code', 'opus', 'sonnet', 'hai
 const GENERIC_WORDS: ReadonlySet<string> = new Set(['agent', 'bot']);
 const GENERIC_AI = 'AI';
 
+/** Local parts of an address nobody reads: a tool's, like noreply@anthropic.com or noreply@opencode.ai. */
+const NOREPLY_MAILBOXES: ReadonlySet<string> = new Set(['noreply', 'no-reply']);
+const PLATFORM_DOMAIN = 'github.com';
+
 /** Trailer keys that credit someone with the change, compared without case, spaces or hyphens. */
 const CREDIT_KEYS: ReadonlySet<string> = new Set([
   'coauthored',
@@ -140,8 +144,12 @@ function namesAgentInName(name: string): boolean {
 
 function namesAgentInEmail(email: string): boolean {
   const lower = email.toLowerCase();
-  const domain = lower.slice(lower.lastIndexOf('@') + 1);
+  const at = lower.lastIndexOf('@');
+  const domain = lower.slice(at + 1);
   if (VENDOR_DOMAINS.some((vendor) => domain === vendor || domain.endsWith(`.${vendor}`))) return true;
+  // No person writes from a noreply mailbox, so it is a tool's, whichever tool. GitHub's own
+  // (noreply@github.com, the committer of web edits and squash merges) is the platform's.
+  if (at !== -1 && NOREPLY_MAILBOXES.has(lower.slice(0, at)) && domain !== PLATFORM_DOMAIN) return true;
   return words(lower).some((word) => isVendorWord(word) || GENERIC_WORDS.has(word));
 }
 
@@ -171,7 +179,10 @@ function undecorated(line: string): string {
   return line.replace(LEADING_DECORATION, '').replace(TRAILING_DECORATION, '');
 }
 
-/** The line without HTML markup (a body may wrap a footer in `<sub>` or hide it in a comment), and with each markdown link replaced by its text. */
+/**
+ * The line without HTML markup (a body may wrap a footer in `<sub>` or hide it in a comment), and
+ * with each markdown link replaced by its text.
+ */
 function withoutMarkup(line: string): string {
   return line.replaceAll(HTML_MARKUP, '').replaceAll(MARKDOWN_LINK, '$<text>');
 }
@@ -189,9 +200,11 @@ function isAttribution(line: string): boolean {
 
   const plain = plainText(line);
   const agent = ATTRIBUTION.exec(plain)?.groups?.agent;
-  if (agent !== undefined && namesAiAgent(firstPhrase(agent))) return true;
+  const robot = ROBOT_START.test(withoutMarkup(line));
+  // "🤖 Generated with [any tool](…)" is a tool's footer, whichever tool it names.
+  if (agent !== undefined && (robot || namesAiAgent(firstPhrase(agent)))) return true;
   // "🤖 Claude Code": a robot that names an agent.
-  return ROBOT_START.test(withoutMarkup(line)) && namesAiAgent(firstPhrase(plain));
+  return robot && namesAiAgent(firstPhrase(plain));
 }
 
 /** Each line of `text` that attributes the change to an AI, trimmed, in order. */
