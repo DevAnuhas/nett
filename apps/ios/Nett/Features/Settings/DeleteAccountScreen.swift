@@ -5,7 +5,8 @@ import SwiftUI
 /// goes, in the server's words; what else happens and the gentler choice (Start over); the privacy
 /// page's deletion section; then "Delete account", which opens a confirmation that states the
 /// consequence and works only once the web's phrase is typed. Once the server says the account is
-/// gone, the gate lets go of it on this iPhone and says it is deleted.
+/// gone, the gate lets go of it on this iPhone and says it is deleted; when the deletion is refused
+/// for an ended session (probably the account having gone), it signs out locally and says that.
 struct DeleteAccountScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var model: DeleteAccountModel?
@@ -85,10 +86,15 @@ struct DeleteAccountScreen: View {
     .scrollContentBackground(.hidden)
     .refreshable { await model.load() }
     .nettSheet(isPresented: $confirming, onDismiss: { model.cancel() }) {
-      DeleteAccountConfirmSheet(model: model, userId: shell.gate.userId) { userId, filesLeft in
+      DeleteAccountConfirmSheet(model: model, userId: shell.gate.userId) { userId, end in
         confirming = false
         // Not tied to this screen: leaving the tabs closes it on the way.
-        Task { await shell.gate.accountWasDeleted(userId: userId, filesLeft: filesLeft) }
+        Task {
+          switch end {
+          case .deleted(let filesLeft): await shell.gate.accountWasDeleted(userId: userId, filesLeft: filesLeft)
+          case .signedOut: await shell.gate.accountMayBeDeleted()
+          }
+        }
       }
       .privacyCover(shell.lock)
     }
@@ -99,12 +105,12 @@ struct DeleteAccountScreen: View {
 /// button, which reads "Try again" once trying again is what helps. It cannot be swiped away while
 /// the deletion runs, so nobody walks away thinking they cancelled something that went through
 /// (as the web's ConfirmSheet). A deletion that did not finish says what is gone and what is still
-/// here, in the web's words.
+/// here, in the server's words (the web's).
 private struct DeleteAccountConfirmSheet: View {
   @Bindable var model: DeleteAccountModel
   /// Who was signed in when the sheet opened: the account the deletion is for.
   let userId: String?
-  let deleted: (_ userId: String, _ filesLeft: Bool) -> Void
+  let ended: (_ userId: String, _ end: DeleteAccountEnd) -> Void
   @Environment(\.dismiss) private var dismiss
   @FocusState private var typing: Bool
 
@@ -173,8 +179,9 @@ private struct DeleteAccountConfirmSheet: View {
     Task {
       // A deletion can take a minute: if Nett goes to the background meanwhile, iOS gives it time
       // to hear the answer instead of suspending the request.
-      let gone = await BackgroundTime.run(named: "Delete account") { await model.delete() }
-      if gone, let filesLeft = model.deletedWithFilesLeft { deleted(userId, filesLeft) }
+      if let end = await BackgroundTime.run(named: "Delete account", { await model.delete() }) {
+        ended(userId, end)
+      }
     }
   }
 }
@@ -207,7 +214,7 @@ private struct DeleteAccountConfirmSheet: View {
   let shell = ShellContext.preview(api: api)
   NavigationStack { DeleteAccountScreen() }.shellEnvironment(shell)
     .task {
-      await api.scriptDeletion([.stopped(at: .files)])
+      await api.scriptDeletion([.stopped(at: .files, words: MockNettAPI.stoppedWords(at: .files))])
       await shell.signInForPreview()
     }
 }

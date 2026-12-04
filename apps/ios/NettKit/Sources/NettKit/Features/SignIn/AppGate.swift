@@ -288,6 +288,24 @@ public final class AppGateModel {
     await apply(.signedOut)
   }
 
+  /// Said on sign-in when Delete account was refused for an ended session (draft copy).
+  public static let mayBeDeletedMessage =
+    "You’re signed out. Your account was deleted or is being deleted; signing in again will show whether it still exists."
+
+  /// Delete account was refused for an ended session (401). After an answer lost on its way back,
+  /// that is the account having gone with every session, but it is not known: the session could
+  /// have ended another way. So this iPhone signs out with nothing sent anywhere
+  /// (`SignOutSequence.signOutLocally`), keeps the account's choices in case it still exists, and
+  /// sign-in says what probably happened.
+  public func accountMayBeDeleted() async {
+    await deviceTask?.value
+    await signOutSequence.signOutLocally()
+    signIn.reset()
+    deletedAccount = nil
+    signOutNotice = Self.mayBeDeletedMessage
+    await apply(.signedOut)
+  }
+
   /// "Back to sign in" on the deleted screen.
   public func dismissDeletedAccount() {
     deletedAccount = nil

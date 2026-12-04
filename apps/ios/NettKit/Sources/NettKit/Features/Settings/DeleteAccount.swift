@@ -15,15 +15,26 @@ public struct DeleteAccountProblem: Equatable, Sendable {
   }
 }
 
+/// How a deletion ended for this iPhone, once it did.
+public enum DeleteAccountEnd: Equatable, Sendable {
+  /// The server said the account is gone; `filesLeft`: a file may be left in storage.
+  case deleted(filesLeft: Bool)
+  /// The deletion was refused for an ended session (401): after an answer lost on its way back,
+  /// that is the account having gone with every session. Probably deleted, not known: the gate
+  /// signs out locally and says so.
+  case signedOut
+}
+
 /// Settings → Delete account, natively (D-107): the web's Delete account section
 /// (`apps/web/src/components/settings/delete-account-*.tsx`) over `GET /v1/account/deletion` and
 /// `POST /v1/account/delete`.
 ///
 /// The screen lists everything that goes, in the server's words, and asks for the typed phrase in a
 /// confirmation that states the consequence. Nothing is sent until the phrase matches and the
-/// outcome-named button is tapped; the server checks the phrase again. Every word is the web's
-/// (`apps/web/src/lib/settings/delete-account.ts`, draft copy for the owner) except where the app
-/// alone can lose an answer on the way back (`noAnswer`).
+/// outcome-named button is tapped; the server checks the phrase again. A deletion that did not
+/// finish shows the server's words for it as they come (account-deletion-words.ts, the web's). The
+/// app keeps only what the server cannot send: the refusals' headings over the server's message,
+/// and the case where no answer came back (`noAnswer`). Draft copy for the owner throughout.
 @MainActor
 @Observable
 public final class DeleteAccountModel {
@@ -48,31 +59,14 @@ public final class DeleteAccountModel {
   /// The confirm button once something went wrong that trying again can fix.
   public static let retryTitle = "Try again"
 
-  /// A refusal before anything changed (the web's `NOTHING_DELETED`).
+  /// The headings over a refusal before anything changed (the web's `NOTHING_DELETED` titles); the
+  /// sentences under them are the server's error message.
   static let nothingDeletedTitle = "Nothing was deleted"
-  static let demoRefusal = DeleteAccountProblem(
-    title: "Can’t delete this account", message: "The demo workspace can’t be deleted.", retryable: false)
+  static let demoTitle = "Can’t delete this account"
+  /// A refusal the server has no words for here: a 4xx from a server without this route (the web's
+  /// `NOTHING_DELETED.unexpected`).
   static let couldNotStart = DeleteAccountProblem(
     title: nothingDeletedTitle, message: "Nett couldn’t start deleting your account. Try again in a moment.",
-    retryable: true)
-
-  /// A deletion that stopped partway (the web's `stoppedError`).
-  static func stopped(at step: DeleteAccountStop) -> DeleteAccountProblem {
-    let message =
-      switch step {
-      case .files:
-        "Your phones, agents and alerts are disconnected, and some of your files may already be gone. Your account and your ledger are still here. Try again to finish."
-      case .account:
-        "Your phones, agents and alerts are disconnected, and your files are deleted. Your account and your ledger are still here. Try again to finish."
-      }
-    return DeleteAccountProblem(title: "Your account isn’t deleted yet", message: message, retryable: true)
-  }
-
-  /// Auth's answer was lost on the server (the web's `UNCONFIRMED_ERROR`).
-  static let unconfirmed = DeleteAccountProblem(
-    title: "Nett couldn’t confirm your account is deleted",
-    message:
-      "Your phones, agents and alerts are disconnected, and your files are deleted. Nett asked for your account to be deleted but couldn’t confirm it went through. Try again: if it did, you’ll be signed out.",
     retryable: true)
 
   /// The app's own case, which the web cannot have: the request went out and no answer came back
@@ -103,8 +97,8 @@ public final class DeleteAccountModel {
   public private(set) var isDeleting = false
   /// Why the last attempt did not end with the account gone (shown in the confirmation).
   public private(set) var problem: DeleteAccountProblem?
-  /// Set once the server said the account is gone: whether a file may be left in storage.
-  public private(set) var deletedWithFilesLeft: Bool?
+  /// Set once the deletion ended for this iPhone: gone, or probably gone (`DeleteAccountEnd`).
+  public private(set) var end: DeleteAccountEnd?
 
   private let api: any NettAPI
 
@@ -136,7 +130,7 @@ public final class DeleteAccountModel {
   public var phraseMatches: Bool { TypedPhrase.matches(typed, phrase) }
 
   /// "Delete account" opens the confirmation: once the list is known, outside the demo.
-  public var canAsk: Bool { isAvailable && !isDeleting && deletedWithFilesLeft == nil }
+  public var canAsk: Bool { isAvailable && !isDeleting && end == nil }
 
   /// The confirmation's button works only once the phrase matches.
   public var canConfirm: Bool { canAsk && phraseMatches }
@@ -151,35 +145,35 @@ public final class DeleteAccountModel {
     problem = nil
   }
 
-  /// "Delete my account for good" (or "Try again"). True once the server said the account is gone;
-  /// `deletedWithFilesLeft` then says which "deleted" words apply.
+  /// "Delete my account for good" (or "Try again"). Returns how the deletion ended for this iPhone,
+  /// or nil while it has not (a refusal, a stop, no answer: `problem` says which).
   @discardableResult
-  public func delete() async -> Bool {
-    guard canConfirm else { return false }
+  public func delete() async -> DeleteAccountEnd? {
+    guard canConfirm else { return nil }
     isDeleting = true
     defer { isDeleting = false }
     problem = nil
     do {
       switch try await api.deleteAccount(DeleteAccountInput(confirmation: typed)) {
       case .deleted(let filesLeft):
-        deletedWithFilesLeft = filesLeft
-        return true
-      case .stopped(let step):
-        problem = Self.stopped(at: step)
-      case .unconfirmed:
-        problem = Self.unconfirmed
+        end = .deleted(filesLeft: filesLeft)
+      case .stopped(_, let words), .unconfirmed(let words):
+        problem = DeleteAccountProblem(title: words.title, message: words.message, retryable: true)
       }
+    } catch APIError.unauthorized {
+      // The session ended: after an answer lost on its way back, with the account (the retry never
+      // reaches the deletion). Not the usual "session ended": the gate says what it probably means.
+      end = .signedOut
     } catch {
       problem = Self.problem(for: error)
     }
-    return false
+    return end
   }
 
   /// What a failed call means for the person. Every 4xx but 401 comes from the server's checks
-  /// before the deletion starts, so nothing changed. A refused session (401) is the session guard's:
-  /// it signs this phone out (after a deletion whose answer was lost, that is the account having
-  /// gone, as the web's "if it did, you'll be signed out" says), so nothing is shown here; nor for a
-  /// cancelled call. Anything else may have come after the deletion began: `noAnswer`.
+  /// before the deletion starts, so nothing changed: a heading over the server's own sentences. A
+  /// refused session (401) is not a problem but an end (`delete()`), and a cancelled call shows
+  /// nothing. Anything else may have come after the deletion began: `noAnswer`.
   static func problem(for error: any Error) -> DeleteAccountProblem? {
     if error is CancellationError { return nil }
     if let urlError = error as? URLError, urlError.code == .cancelled { return nil }
@@ -191,7 +185,7 @@ public final class DeleteAccountModel {
       return DeleteAccountProblem(
         title: nothingDeletedTitle, message: apiError.userMessage, retryable: apiError.isRetryable)
     case .permissionDenied:
-      return demoRefusal
+      return DeleteAccountProblem(title: demoTitle, message: apiError.userMessage, retryable: false)
     case .notFound, .conflict, .unsupported, .payloadTooLarge:
       return couldNotStart
     case .server, .serviceUnavailable, .offline, .decoding:

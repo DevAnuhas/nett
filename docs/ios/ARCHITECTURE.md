@@ -233,6 +233,10 @@ entitlements only from variables; the passkey relying parties equal the `webcred
   registered push token, removes the account's own choices (lock, setup, text capture), a pending
   email link and the App Group snapshot, then shows "Your account is deleted" (the web's
   /account-deleted words; the "files left" wording when the sweep failed) until "Back to sign in".
+- **Delete account refused with 401** (a retry after an answer lost on its way back finds every
+  session ended with the account): the same local sign-out, past the session guard (no `/logout`),
+  keeping the account's choices in case it still exists; sign-in says "You're signed out. Your
+  account was deleted or is being deleted; signing in again will show whether it still exists."
 - **App lock** (Settings, off by default): Face ID / Touch ID / passcode through
   `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` when the app returns after 60 s or more in the
   background, and at launch. A privacy cover hides content in the app switcher whenever lock is on.

@@ -6,6 +6,11 @@ import Testing
 @Suite("Settings: Delete account")
 @MainActor
 struct DeleteAccountModelTests {
+  /// Words no copy in the app has: the screen can only show them by showing what the server sent.
+  static let serverWords = DeleteAccountWords(title: "Sample heading", message: "Sample sentences from the server.")
+  static let shown = DeleteAccountProblem(
+    title: "Sample heading", message: "Sample sentences from the server.", retryable: true)
+
   /// A loaded model over `api` (a fresh mock unless given).
   func loaded(_ api: any NettAPI = MockNettAPI()) async -> DeleteAccountModel {
     let model = DeleteAccountModel(api: api)
@@ -49,7 +54,7 @@ struct DeleteAccountModelTests {
     let api = MockNettAPI()
     let model = await loaded(api)
     model.typed = "delete"
-    #expect(await model.delete() == false)
+    #expect(await model.delete() == nil)
     #expect(!(await api.calls.contains("deleteAccount")))
   }
 
@@ -60,7 +65,7 @@ struct DeleteAccountModelTests {
     let model = await loaded(api)
     model.typed = "delete my account"
     #expect(model.view?.isDemo == true && !model.isAvailable && !model.canAsk)
-    #expect(await model.delete() == false)
+    #expect(await model.delete() == nil)
     #expect(!(await api.calls.contains("deleteAccount")))
   }
 
@@ -69,8 +74,8 @@ struct DeleteAccountModelTests {
     let api = MockNettAPI()
     let model = await loaded(api)
     model.typed = "Delete my account"
-    #expect(await model.delete())
-    #expect(model.deletedWithFilesLeft == false)
+    #expect(await model.delete() == .deleted(filesLeft: false))
+    #expect(model.end == .deleted(filesLeft: false))
     #expect(model.problem == nil && !model.isDeleting)
     #expect(!model.canAsk, "nothing to delete twice")
     #expect(await api.calls.suffix(1) == ["deleteAccount"])
@@ -83,43 +88,56 @@ struct DeleteAccountModelTests {
     await api.scriptDeletion([.deleted(filesLeft: true)])
     let model = await loaded(api)
     model.typed = "delete my account"
-    #expect(await model.delete())
-    #expect(model.deletedWithFilesLeft == true)
+    #expect(await model.delete() == .deleted(filesLeft: true))
   }
 
   @Test(
-    "a deletion that stops says what is gone and what is still here, and Try again finishes it",
+    "a deletion that stops shows the server's words as they came, and Try again finishes it",
     arguments: [DeleteAccountStop.files, .account])
   func stopped(_ step: DeleteAccountStop) async {
     let api = MockNettAPI()
-    await api.scriptDeletion([.stopped(at: step)])
+    await api.scriptDeletion([.stopped(at: step, words: Self.serverWords)])
     let model = await loaded(api)
     model.typed = "delete my account"
-    #expect(await model.delete() == false)
-    #expect(model.problem == DeleteAccountModel.stopped(at: step))
-    #expect(model.problem?.title == "Your account isn’t deleted yet")
-    #expect(model.problem?.message.contains("Your account and your ledger are still here. Try again to finish.") == true)
+    #expect(await model.delete() == nil)
+    #expect(model.problem == Self.shown)
     #expect(model.confirmLabel == "Try again" && model.canConfirm)
-    #expect(await model.delete())
+    #expect(await model.delete() == .deleted(filesLeft: false))
     #expect(model.problem == nil)
   }
 
-  @Test("the two stops differ only in what happened to the files")
-  func stoppedWords() {
-    #expect(DeleteAccountModel.stopped(at: .files).message.contains("some of your files may already be gone"))
-    #expect(DeleteAccountModel.stopped(at: .account).message.contains("your files are deleted"))
-  }
-
-  @Test("an unconfirmed deletion never says the account is still here")
+  @Test("an unconfirmed deletion shows the server's words as they came, with Try again")
   func unconfirmed() async {
     let api = MockNettAPI()
-    await api.scriptDeletion([.unconfirmed])
+    await api.scriptDeletion([.unconfirmed(words: Self.serverWords)])
     let model = await loaded(api)
     model.typed = "delete my account"
-    #expect(await model.delete() == false)
-    #expect(model.problem == DeleteAccountModel.unconfirmed)
-    #expect(model.problem?.message.contains("still here") == false)
+    #expect(await model.delete() == nil)
+    #expect(model.problem == Self.shown)
     #expect(model.confirmLabel == "Try again")
+  }
+
+  @Test("a deletion refused for an ended session ends as signed out: probably deleted, no problem shown")
+  func endedSession() async {
+    let api = ScriptedAPI()
+    await api.fail("deleteAccount", with: APIError.unauthorized)
+    let model = await loaded(api)
+    model.typed = "delete my account"
+    #expect(await model.delete() == .signedOut)
+    #expect(model.end == .signedOut && model.problem == nil && !model.canAsk)
+  }
+
+  @Test("a retry after a lost answer that finds every session ended: signed out, not 'no answer' again")
+  func retryAfterCut() async {
+    let api = ScriptedAPI()
+    await api.fail("deleteAccount", with: APIError.offline)
+    await api.fail("deleteAccount", with: APIError.unauthorized)
+    let model = await loaded(api)
+    model.typed = "delete my account"
+    #expect(await model.delete() == nil)
+    #expect(model.problem == DeleteAccountModel.noAnswer && model.confirmLabel == "Try again")
+    #expect(await model.delete() == .signedOut)
+    #expect(model.problem == nil)
   }
 
   @Test("a lost answer says the app can't know, and trying again is offered")
@@ -128,16 +146,16 @@ struct DeleteAccountModelTests {
     await api.fail("deleteAccount", with: APIError.offline)
     let model = await loaded(api)
     model.typed = "delete my account"
-    #expect(await model.delete() == false)
+    #expect(await model.delete() == nil)
     #expect(model.problem == DeleteAccountModel.noAnswer)
     #expect(model.confirmLabel == "Try again" && model.canConfirm)
-    #expect(await model.delete())
+    #expect(await model.delete() == .deleted(filesLeft: false))
   }
 
   @Test("closing the confirmation forgets what was typed and the last problem")
   func cancel() async {
     let api = MockNettAPI()
-    await api.scriptDeletion([.stopped(at: .account)])
+    await api.scriptDeletion([.stopped(at: .account, words: Self.serverWords)])
     let model = await loaded(api)
     model.typed = "delete my account"
     await model.delete()
@@ -146,12 +164,12 @@ struct DeleteAccountModelTests {
     #expect(model.confirmLabel == "Delete my account for good")
   }
 
-  @Test("refusals before anything changed say nothing was deleted, in the web's words")
+  @Test("refusals before anything changed: a heading over the server's own sentences")
   func refusals() {
     let phrase = DeleteAccountModel.problem(for: APIError.invalidInput("Type delete my account to confirm."))
     #expect(phrase == DeleteAccountProblem(title: "Nothing was deleted", message: "Type delete my account to confirm.", retryable: false))
-    #expect(DeleteAccountModel.problem(for: APIError.permissionDenied("The demo workspace cannot be deleted")) == DeleteAccountModel.demoRefusal)
-    #expect(DeleteAccountModel.demoRefusal.message == "The demo workspace can’t be deleted.")
+    let demo = DeleteAccountModel.problem(for: APIError.permissionDenied("The demo workspace cannot be deleted"))
+    #expect(demo == DeleteAccountProblem(title: "Can’t delete this account", message: "The demo workspace cannot be deleted", retryable: false))
     let limit = DeleteAccountModel.problem(for: APIError.rateLimited(retryAfter: 20, message: "Too many requests at once. Try again in 20 seconds."))
     #expect(limit?.title == "Nothing was deleted" && limit?.message.contains("20 seconds") == true && limit?.retryable == true)
     for error in [APIError.notFound("x"), .conflict("x"), .unsupported("x"), .payloadTooLarge("x")] {
