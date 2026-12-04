@@ -94,14 +94,36 @@ public enum HeroText {
 
 /// Home's large title (proposed: the web has no greeting; §10.2 asks for one).
 public enum GreetingText {
+  /// The greeting in its two parts, so Home can move the name to its own line when the whole
+  /// greeting does not fit on one (owner, UI4: never truncated). The name is the profile's display
+  /// name as saved, only trimmed of surrounding spaces.
+  public struct Greeting: Equatable, Sendable {
+    /// "Good morning", "Good afternoon" or "Good evening".
+    public let salutation: String
+    /// The display name, or nil when there is none.
+    public let name: String?
+
+    /// The whole greeting on one line: "Good morning, Dilan", or "Good morning" with no name.
+    public var text: String { name.map { "\(salutation), \($0)" } ?? salutation }
+
+    /// The first line when the name moves to the next: "Good morning," ("Good morning" with no
+    /// name). `lead` and `name` together say exactly what `text` says.
+    public var lead: String { name == nil ? salutation : "\(salutation)," }
+  }
+
   /// "Good morning" before 12:00, "Good afternoon" before 18:00, "Good evening" after, in the
-  /// owner's time zone; ", Dilan" when the profile has a display name.
-  public static func greeting(now: Date, timeZone: TimeZone, displayName: String?) -> String {
+  /// owner's time zone, with the display name when the profile has one.
+  public static func parts(now: Date, timeZone: TimeZone, displayName: String?) -> Greeting {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = timeZone
     let hour = calendar.component(.hour, from: now)
-    let part = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
+    let salutation = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
     let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return name.isEmpty ? part : "\(part), \(name)"
+    return Greeting(salutation: salutation, name: name.isEmpty ? nil : name)
+  }
+
+  /// The whole greeting on one line ("Good morning, Dilan").
+  public static func greeting(now: Date, timeZone: TimeZone, displayName: String?) -> String {
+    parts(now: now, timeZone: timeZone, displayName: displayName).text
   }
 }

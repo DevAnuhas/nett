@@ -545,7 +545,9 @@ signed out, in setup, locked or under the splash). Launch: a `UILaunchScreen` (p
 - **Sign in:** wordmark, one line of purpose, "Sign in with a passkey" (`PrimaryButton`), email
   field with "Email me a sign-in link", "Link sent to <email>" state with "Open Mail" and resend
   countdown. Errors in words (rate limits per D-046 wording).
-- **Home:** large title greeting; hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
+- **Home:** the greeting as the page's heading in the large title's style (NettKit
+  `GreetingHeading`; owner, UI4: never truncated, it wraps with the name moving to the next line;
+  the bar shows no title); hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
   subline "Rs 18,400 left this cycle · 12 days" (whole rupees, D-039) or the provisional explanation;
   over budget shows "Over by Rs …" in `Color.palette.warning` (amber; owner, 4 Dec) text (not a tinted surface). Sections: **Everyday**
   (bank, card, cash, wallet), **Savings & investments**, each row = logo, name, balance, freshness

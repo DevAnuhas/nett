@@ -111,5 +111,23 @@ struct HomeTextTests {
     let morning = Date(timeIntervalSince1970: 1_796_342_400 + 8 * 3_600)  // 2026-12-04 08:00 UTC
     #expect(GreetingText.greeting(now: morning, timeZone: utc, displayName: nil) == "Good morning")
     #expect(GreetingText.greeting(now: morning, timeZone: utc, displayName: "   ") == "Good morning")
+    #expect(GreetingText.parts(now: morning, timeZone: utc, displayName: "  ").name == nil)
+  }
+
+  @Test("the two lines say what the one line says, the saved name untouched but for its outer spaces")
+  func greetingParts() {
+    let utc = TimeZone(identifier: "UTC")!
+    let evening = Date(timeIntervalSince1970: 1_796_342_400 + 19 * 3_600)  // 2026-12-04 19:00 UTC
+    let named = GreetingText.parts(
+      now: evening, timeZone: utc, displayName: "  Sampleperson Withaverylong-Syntheticname  ")
+    #expect(named.salutation == "Good evening")
+    #expect(named.name == "Sampleperson Withaverylong-Syntheticname")
+    #expect(named.text == "Good evening, Sampleperson Withaverylong-Syntheticname")
+    #expect(named.lead == "Good evening,")
+    #expect(named.lead + " " + (named.name ?? "") == named.text)
+
+    let unnamed = GreetingText.parts(now: evening, timeZone: utc, displayName: nil)
+    #expect(unnamed.text == "Good evening")
+    #expect(unnamed.lead == "Good evening")
   }
 }
