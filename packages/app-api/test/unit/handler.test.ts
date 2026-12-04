@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createDb } from '@nett/server/db.ts';
-import { AUTH_MESSAGES } from '../../src/auth.ts';
+import { AUTH_MESSAGES, KeySetUnavailableError } from '../../src/auth.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
 import { jwtKit } from './jwt-kit.ts';
 
@@ -116,7 +116,7 @@ describe('the handler before the database', () => {
     expect(res.status).toBe(401);
   });
 
-  it('answers 500 with a generic message when the key set is unreachable', async () => {
+  it('answers 503 with Retry-After and logs it when the key set is unreachable', async () => {
     const kit = await jwtKit();
     const errors: unknown[] = [];
     const handler = createAppApiHandler({
@@ -134,10 +134,20 @@ describe('the handler before the database', () => {
     const res = await handler(
       request('/app/v1/me', { headers: { authorization: `Bearer ${await kit.token(USER)}` } }),
     );
-    expect(res.status).toBe(500);
+    expect({
+      status: res.status,
+      retryAfter: res.headers.get('retry-after'),
+      challenge: res.headers.get('www-authenticate'),
+      logged: errors,
+    }).toStrictEqual({
+      status: 503,
+      retryAfter: '5',
+      challenge: null,
+      logged: [expect.any(KeySetUnavailableError)],
+    });
     await expect(errorOf(res)).resolves.toStrictEqual({
-      code: 'internal',
-      message: 'Something went wrong in nett. Try again later.',
+      code: 'unavailable',
+      message: 'Nett could not check your sign-in just now. Try again in a few seconds.',
     });
   });
 

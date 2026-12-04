@@ -19,6 +19,8 @@ export const API_ERROR_STATUS = {
   unsupported: 422,
   rate_limited: 429,
   internal: 500,
+  /** Auth's key set could not be read: the token was checked neither way (sent with Retry-After). */
+  unavailable: 503,
 } as const;
 
 export type ApiErrorCode = keyof typeof API_ERROR_STATUS;
@@ -27,6 +29,8 @@ export interface ApiError {
   code: ApiErrorCode;
   message: string;
 }
+
+export const UNAVAILABLE_MESSAGE = 'Nett could not check your sign-in just now. Try again in a few seconds.';
 
 export const INTERNAL_MESSAGE = 'Something went wrong in nett. Try again later.';
 

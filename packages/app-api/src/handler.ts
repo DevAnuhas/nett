@@ -23,10 +23,10 @@ import {
   parseJsonBytes,
   readBodyLimited,
 } from '@nett/server/platform/http.ts';
-import { authenticateApp } from './auth.ts';
+import { KEY_SET_RETRY_AFTER_SECONDS, KeySetUnavailableError, authenticateApp } from './auth.ts';
 import type { AppAuthConfig } from './auth.ts';
 import { ROUTES } from './endpoints.ts';
-import { AppApiError, INTERNAL_MESSAGE, errorResponse, toApiError } from './errors.ts';
+import { AppApiError, UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
 import { APP_LIMITS } from './limits.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
@@ -83,6 +83,7 @@ function success(route: Route, outcome: Outcome): Response {
 interface Deps {
   sql: Sql;
   now: () => Date;
+  onError?: ((error: unknown) => void) | undefined;
 }
 
 interface Matched {
@@ -166,7 +167,15 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
 
   const authed = await authenticateApp(req.headers.get('authorization'), auth);
   if (!authed.ok) {
-    if (authed.kind === 'unavailable') return errorResponse({ code: 'internal', message: INTERNAL_MESSAGE });
+    if (authed.kind === 'unavailable') {
+      // Logged (the function's one log line), answered 503 with Retry-After and no challenge, so the
+      // app retries and never signs anyone out during an Auth outage (as MCP, D-059).
+      deps.onError?.(new KeySetUnavailableError(null));
+      return errorResponse(
+        { code: 'unavailable', message: UNAVAILABLE_MESSAGE },
+        { 'retry-after': String(KEY_SET_RETRY_AFTER_SECONDS), 'cache-control': 'no-store' },
+      );
+    }
     return errorResponse({ code: 'unauthorized', message: authed.message }, { 'www-authenticate': 'Bearer' });
   }
   return runRoute(deps, {
@@ -179,7 +188,7 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
 
 /** The app API handler: `/app/v1/...` as the Edge runtime passes it, or `/v1/...`. */
 export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Promise<Response> {
-  const deps: Deps = { sql: opts.sql, now: opts.now ?? (() => new Date()) };
+  const deps: Deps = { sql: opts.sql, now: opts.now ?? (() => new Date()), onError: opts.onError };
   return async (req) => {
     try {
       return await handle(deps, opts.auth, req);

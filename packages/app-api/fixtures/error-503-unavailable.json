@@ -6,11 +6,14 @@
     "body": null
   },
   "response": {
-    "status": 500,
+    "status": 503,
+    "headers": {
+      "retry-after": "5"
+    },
     "body": {
       "error": {
-        "code": "internal",
-        "message": "Something went wrong in nett. Try again later."
+        "code": "unavailable",
+        "message": "Nett could not check your sign-in just now. Try again in a few seconds."
       }
     }
   }

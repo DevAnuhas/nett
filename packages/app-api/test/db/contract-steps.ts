@@ -491,6 +491,6 @@ export function steps(heldStatementBase64: string): Step[] {
       body: { digestHour: 8 },
       status: 429,
     },
-    { name: 'error-500-internal', caller: 'outage', method: 'GET', path: '/v1/home', status: 500 },
+    { name: 'error-503-unavailable', caller: 'outage', method: 'GET', path: '/v1/home', status: 503 },
   ];
 }
