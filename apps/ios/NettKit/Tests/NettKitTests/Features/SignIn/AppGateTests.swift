@@ -4,25 +4,46 @@ import Testing
 
 @testable import NettKit
 
-/// Serves one profile (or an error), counts the asks, and takes onboarding patches as the server
-/// does (merged in; `failWrites` makes them fail as offline).
+/// Serves one profile (or an error), counts the asks, and takes onboarding and first-day patches as
+/// the server does (merged in; `failWrites` makes them fail as offline).
 final class ProfileSource: Sendable {
-  private let state: Mutex<(profile: ProfileView?, error: APIError?, calls: Int, patches: [OnboardingPatch], failWrites: Bool)>
+  private struct State {
+    var profile: ProfileView?
+    var error: APIError?
+    var calls = 0
+    var patches: [OnboardingPatch] = []
+    var trackFroms: [String] = []
+    var failWrites = false
+  }
+
+  private let state: Mutex<State>
 
   init(_ profile: ProfileView?, error: APIError? = nil) {
-    state = Mutex((profile, error, 0, [], false))
+    state = Mutex(State(profile: profile, error: error))
   }
 
   func set(_ profile: ProfileView) { state.withLock { $0.profile = profile; $0.error = nil } }
   var calls: Int { state.withLock { $0.calls } }
   var patches: [OnboardingPatch] { state.withLock { $0.patches } }
+  /// Every `trackFrom` written, in order.
+  var trackFroms: [String] { state.withLock { $0.trackFroms } }
   var profile: ProfileView? { state.withLock { $0.profile } }
   func failWrites(_ fail: Bool) { state.withLock { $0.failWrites = fail } }
 
   func update(_ patch: ProfilePatch) throws -> ProfileView {
     try state.withLock { state in
       if state.failWrites { throw APIError.offline }
-      guard var profile = state.profile, let onboarding = patch.onboarding else { throw APIError.invalidInput("x") }
+      guard var profile = state.profile, patch.onboarding != nil || patch.trackFrom != nil else {
+        throw APIError.invalidInput("x")
+      }
+      if let day = patch.trackFrom {
+        state.trackFroms.append(day)
+        profile.trackFrom = day
+      }
+      guard let onboarding = patch.onboarding else {
+        state.profile = profile
+        return profile
+      }
       state.patches.append(onboarding)
       func merge(_ value: Bool?, _ done: inout Bool, _ continued: inout Bool) {
         guard let value else { return }
@@ -258,6 +279,25 @@ struct AppGateTests {
     #expect(again.gate.phase == .ready, "left for later here")
     #expect(again.source.patches == [OnboardingPatch(accountsDone: true, dismissed: true)])
     #expect(again.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState())
+  }
+
+  @Test("offline on the first step with no day yet: the day goes with the next profile read too")
+  func offlineDaySentLater() async {
+    let h = harness(profile: Shell.profile(trackFrom: nil))
+    h.source.failWrites(true)
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.onboarding?.continueStep()
+    let kept = h.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))
+    let day = kept?.trackFrom
+    #expect(day?.hasSuffix("-01") == true, "the first of this month")
+
+    let again = harness(profile: Shell.profile(trackFrom: nil))
+    again.preferences.set(kept ?? OnboardingLocalState(), for: PreferenceKeys.onboarding(userId: Shell.userId))
+    await again.gate.apply(await again.sessions.state)
+    #expect(again.source.trackFroms == [day].compactMap { $0 })
+    #expect(again.source.patches == [OnboardingPatch(accountsDone: true)])
+    #expect(again.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState())
+    #expect(again.gate.profile?.trackFrom == day)
   }
 
   @Test("offline profile: the tabs open anyway and say why later; no device is made")
