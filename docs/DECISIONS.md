@@ -617,3 +617,71 @@ With `cacheComponents` and `partialPrefetching`, every `<Link>` prefetches its r
 - **Why not `io()` or `"use cache: private"`.** `io()` would also keep it out of prerenders, but the session check is about this request's session and must never be answered for anything else. A private cache would put the token check and the session query back into every prefetch.
 - **Evidence and limits.** On a production build (`next build && next start`, and a server that gives `after()` a `waitUntil` the way Vercel does) the fix leaves no `Date.now()` errors, no `after()` work in prefetches, and the full suite passes. The 300-second function timeouts were not reproduced locally: a plain production build of the batch passes there too, and with database latency added both the old and the new build slow down alike. Check a preview deployment with the journeys before promoting.
 - **Real requests paid twice too** (review-14, same build and stack). Before the fix, a real page load logged the same `Date.now()` error and did its session and data work twice: `/` cost 34 statements in 16 transactions with 2 session queries, against 17, 8 and 1 after. A prefetch's work did not stop with its response either: the 19 prefetches Home makes ran 44 transactions in the background, against none after. J2 on desktop went from 489 transactions and 142 session queries to 75 and 28.
+
+## D-061 Page reads get their own pool, and nothing waits on the database forever
+
+After D-060 shipped (4 Dec), 52 of 58 journeys passed in production, but 6 page loads (`/onboarding`, `/import`, `/settings`) hung until Vercel ended them at 300 s. One session check was cancelled by a statement timeout, although the same query averages 1.3 ms.
+
+**Reproduced locally:** a production build in one process behind Supavisor in transaction mode, 50 ms per round trip, four Playwright workers at once. 53 passed and 5 failed, in 9.6 min, with production's `page.goto` timeouts on `/import` and `/onboarding`. The hangs themselves turned out to be the service worker (D-062); the pool, below, is what made pages slow enough for it to bite. Pool instrumentation showed:
+
+- 1,535 waits over 300 ms for a connection (p50 1.0 s, p90 2.3 s, max 5.6 s), with up to 22 transactions queued behind 3 connections.
+- Server Actions held a connection for seconds: question groups 6.8 s on average (9.1 s at most), statement imports 6.0 s (8.2 s). Both are many short statements in one transaction.
+- Session checks waited up to 3.8 s.
+- No deadlock, and no `after()` work left pending.
+
+**Why pages were slow:** one pool of three per instance, which Fluid compute shares between page renders (each needs several short pooled trips) and Server Actions (some hold a connection for seconds). Nothing bounded a wait or a statement, so any connection that stalls (a slow statement, a pooler connection gone quiet) stalls every request queued behind it, up to the platform's 300 s.
+
+**What changed:**
+
+- **Two pools.** Reads (`getReadSql`, 4 connections: the session check, the viewer's profile, every section's loader) never queue behind writes (`getSql`, 3: Server Actions and route handlers).
+- **Give up in time, run nothing.** `withUser` and `audited` take `acquireTimeoutMs`: reads 8 s, writes 15 s. A missed deadline is `PoolBusyError` before the use-case starts. The queued transaction leaves the pool's queue (postgres.js withdraws a queued `begin` on an abort signal), so it never takes a connection from those still waiting; one that got its connection just as the deadline passed ends without running. Nothing is half-written. A use-case that has started is never cut short. 8 s is above the worst wait measured (5.6 s) and below the journeys' 15 s expectations; 15 s outlasts the longest hold measured (9.1 s).
+- **Bounded statements.** `nett_app` gets `statement_timeout = 15s` (migration `20261204200000`). Real statements take well under a second. A lock wait is part of its statement, so it stops at 15 s too.
+- **No separate lock timeout** (review-15). A first version also set `lock_timeout = 5s`. But a reset, an import or a question-group answer holds the owner's rows, the phone's device row among them, for as long as its transaction runs (up to 9.1 s measured). The ingest's device lookup waits on that row outside any try, so at 5 s it was a 500 (5,074 ms in the review's run). The Shortcut does not retry, so the SMS was lost. `runtime-role.test.ts` now asserts no lock timeout, and that a lookup waiting 6 s behind a held lock lands, as `nett_app` (tests otherwise connect as `postgres`, which has no role defaults).
+- **A client limit on reads only.** The read pool sets postgres.js's `query_timeout` to 20 s (`READ_POOL`), above the server's 15 s, so while the server answers, its own limit comes first and says what happened. The client limit is for a pooler connection gone silent, where no server limit can help: the read rejects with `QUERY_TIMEOUT` once its 20 s and postgres.js's 5 s cancel wait have passed, instead of holding the page until 300 s. A read-only transaction cut short has no unknown outcome. Writes get no client limit, because a `COMMIT` cut short would leave the outcome unknown; the server's 15 s bounds them.
+- **The error row after a busy pool waits 2 s.** A write that gave up with `PoolBusyError` already waited its whole deadline (15 s). Its error audit row is best effort: it waits at most `BUSY_ERROR_AUDIT_WAIT_MS` (2 s) for a connection, not the deadline again. It is still written when the pool frees in that time.
+- **One session check per request.** `getSessionCheck` is wrapped in React's `cache()`, so the shell's passkey offer and the page share one check. When its 8 s deadline passes, its query is withdrawn (`withinDeadline` hands it an `AbortSignal`), so a check that missed its deadline never runs later on a connection the waiting requests need.
+
+**After** (same harness, with D-062 too): 60 of 60 passed, in 6.3 min.
+
+- 1,026 waits over 300 ms (p50 0.7 s, p90 1.5 s, max 3.5 s), almost all for the read pool, with up to 25 queued behind its 4 connections. Writes rarely waited (17, at most 2 queued).
+- Session checks waited up to 3.2 s.
+- Writes held their connection as long as before (question groups 6.8 s on average, imports 6.1 s), now without blocking a page.
+- No request gave up, and no `after()` work was left pending.
+
+**A pooler connection gone quiet** (the latency proxy stopped for 16 s): `/timeline` and `/settings` showed their error screen after 8.0 s (`PoolBusyError`, then the session check unavailable), and loaded in 1.1 s and 1.5 s once it resumed.
+
+**Still open:**
+
+- Reads still queue. Each read transaction is about five round trips (begin, role, claims, the query, commit). Fewer trips per read, or fewer transactions per page, would shorten the queue.
+- Production is not yet shown.
+- Who set the statement timeout that cancelled the session check in production: `nett_app` had none.
+
+## D-062 The service worker never relays a page
+
+After D-061, the same harness still hung four page loads, all on the iPhone (WebKit) project. `page.goto('/onboarding')` waited 120 s for a `load` event that never came, and the page showed its shell with "Loading setup".
+
+- **Traces:** 0.6 s into the load, WebKit reported "Service Worker context closed".
+- **Server:** the connection was closed from the browser's side 0.6 to 4 s in, while the page was still streaming.
+- **Production (4 Dec, Chromium):** the same shape. The page and the worker's own fetch each got headers in 85 ms and never a body.
+
+**Cause:** `sw.js` answered every navigation with `respondWith(fetch(request))`, so every page streamed through the worker. A Next page streams for seconds while its data loads. If the browser stops the worker in that time, the page loses the rest of its stream: WebKit says so, Chromium just stalls. Slow pages made it likely, which is why it showed with D-061's pool queueing and on cold starts.
+
+**Evidence:**
+
+- **Workers blocked:** same build, harness and load, with service workers blocked in Playwright. 58 of 58 passed in 6.3 min, with more read queueing (up to 28) than in the failing run (24).
+- **This change, workers allowed:** 60 of 60 passed, with no page response left unfinished.
+
+**What changed:**
+
+- **Online,** the worker stays out of page loads, and the browser loads them itself.
+- **Offline** (`navigator.onLine` false), the worker answers a page load with the cached `/offline` page.
+- **Unchanged:** hashed build assets and icons are still cache-first, and push still works as before.
+- **Tests:** `apps/web/src/sw.test.ts` pins the worker's behaviour. Journey S03 checks in a real browser that a page load is not answered by the worker; it fails on the old worker in both WebKit and Chromium. Journey S04 checks the offline side the same way: offline, the worker answers with the offline page at the page's own address; back online, the next load comes from the network.
+
+**Trade-off:** when the device reports a connection but nett cannot be reached (nett is down, or a captive portal), the browser's own error page shows instead of "You are offline". Keeping "You are offline" for that case would put the worker back in every page load, which is the bug.
+
+**Rollout:** a new worker takes over as soon as it is installed (`skipWaiting`, `clients.claim`), but the browser's own check for one is not enough (review-18, production build, `sw.js` swapped under an installed old worker):
+
+- **WebKit** checks after a page load, and the new worker answered loads from about a second after the deploy.
+- **Chromium** holds its check back while the page keeps making requests. With a request every 300 ms (prefetches, soft navigations), the old worker still answered full page loads 20 s after the deploy; it went only after about 1.5 s with no requests.
+- **So the registrar asks.** On a device that already has a worker, every page load calls `registration.update()` (`service-worker-registrar.tsx`). The old worker then answered only the first page load after the deploy, in both engines, with or without 20 s of requests.

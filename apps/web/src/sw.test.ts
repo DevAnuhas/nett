@@ -57,6 +57,36 @@ async function dispatch(h: Harness, type: string, event: Record<string, unknown>
   await Promise.all(pending);
 }
 
+interface FetchRequest {
+  url: string;
+  method?: string;
+  mode?: string;
+}
+
+/** Saved responses by path, as the worker's cache answers them. */
+function stubCaches(saved: Record<string, Response>): void {
+  vi.stubGlobal('caches', {
+    match: async (request: string | FetchRequest) =>
+      saved[new URL(typeof request === 'string' ? request : request.url, location.origin).pathname],
+  });
+}
+
+function stubOnline(onLine: boolean): void {
+  vi.stubGlobal('navigator', { onLine });
+}
+
+/** Dispatches a fetch event: the response the worker answered with, or null when it left it alone. */
+async function fetched(h: Harness, request: FetchRequest): Promise<Response | null> {
+  const answer: { response: Promise<Response> | null } = { response: null };
+  await dispatch(h, 'fetch', {
+    request: { method: 'GET', mode: 'cors', ...request },
+    respondWith: (response: Promise<Response>) => {
+      answer.response = response;
+    },
+  });
+  return (await answer.response) ?? null;
+}
+
 function pushEvent(payload: unknown) {
   return { data: { json: () => payload, text: () => JSON.stringify(payload) } };
 }
@@ -128,6 +158,46 @@ describe('service worker', () => {
     expect(focused).toStrictEqual(['yes']);
     expect(h.navigated).toStrictEqual([`${location.origin}/questions`]);
     expect(h.opened).toStrictEqual([]);
+  });
+
+  // A page streams in for seconds. Relayed through the worker, it dies when the browser stops the
+  // worker mid-stream and the page never finishes loading (D-062), so online the worker stays out.
+  it('leaves page loads to the browser while the device is online', async () => {
+    stubOnline(true);
+    stubCaches({ '/offline': new Response('offline page') });
+    await expect(fetched(h, { url: `${location.origin}/onboarding`, mode: 'navigate' })).resolves.toBeNull();
+  });
+
+  it('answers a page load with the saved offline page while the device is offline', async () => {
+    stubOnline(false);
+    stubCaches({ '/offline': new Response('offline page') });
+    const response = await fetched(h, { url: `${location.origin}/timeline`, mode: 'navigate' });
+    await expect(response?.text()).resolves.toBe('offline page');
+  });
+
+  it('answers an offline page load with a network error when no offline page was saved', async () => {
+    stubOnline(false);
+    stubCaches({});
+    const response = await fetched(h, { url: `${location.origin}/timeline`, mode: 'navigate' });
+    expect(response?.type).toBe('error');
+  });
+
+  it('serves hashed build assets from its cache, online or not', async () => {
+    stubOnline(true);
+    stubCaches({ '/_next/static/chunks/app.js': new Response('saved chunk') });
+    const response = await fetched(h, { url: `${location.origin}/_next/static/chunks/app.js` });
+    await expect(response?.text()).resolves.toBe('saved chunk');
+  });
+
+  it('leaves other requests alone: posts, other sites, pages offline from another site', async () => {
+    stubOnline(false);
+    stubCaches({ '/offline': new Response('offline page') });
+    const results = await Promise.all([
+      fetched(h, { url: `${location.origin}/onboarding`, mode: 'navigate', method: 'POST' }),
+      fetched(h, { url: 'https://elsewhere.example/', mode: 'navigate' }),
+      fetched(h, { url: `${location.origin}/api/export` }),
+    ]);
+    expect(results).toStrictEqual([null, null, null]);
   });
 
   it('opens Home for a foreign link on click', async () => {

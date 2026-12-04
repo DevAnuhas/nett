@@ -52,11 +52,30 @@ export interface Ctx {
 export interface WithUserOptions {
   readOnly?: boolean;
   now?: Date;
+  /**
+   * Give up when no pooled connection is free within this many ms (default: wait as long as it
+   * takes). The use-case never starts then, so nothing is half-written; the caller gets
+   * PoolBusyError. A use-case that has started is never cut short: statement_timeout bounds it.
+   */
+  acquireTimeoutMs?: number;
+}
+
+/** No pooled connection came free in time: the use-case did not run. */
+export class PoolBusyError extends Error {
+  override name = 'PoolBusyError';
 }
 
 export interface DbOptions {
   /** Max pool size. Serverless: keep small. */
   max?: number;
+  /**
+   * Client limit per query, waiting and running together (postgres.js `query_timeout`; inside a
+   * transaction, from when the query is sent). The backstop for a connection that goes silent,
+   * where the server's statement_timeout cannot help: the query rejects with QUERY_TIMEOUT once
+   * this and postgres.js's 5 s cancel wait have passed, and the pool connects again. Only for pools
+   * that never write: a COMMIT cut short this way has an unknown outcome. Default: no limit.
+   */
+  queryTimeoutMs?: number;
 }
 
 /** int8 text → safe integer. Exported for tests. */
@@ -72,6 +91,7 @@ export function createDb(url: string, opts: DbOptions = {}): Sql {
     max: opts.max ?? 3,
     idle_timeout: 20,
     connect_timeout: 10,
+    query_timeout: opts.queryTimeoutMs === undefined ? 0 : opts.queryTimeoutMs / 1000,
     types: {
       // int8 → JS number, refusing anything beyond Number.MAX_SAFE_INTEGER (a lost cent is worse
       // than an error). numeric (e.g. sum(bigint)) still arrives as a string: cast it `::bigint`.
@@ -123,16 +143,59 @@ export function isReadOnly(actor: Actor): boolean {
   return (actor.type === 'agent_token' || actor.type === 'oauth') && actor.scope !== 'read_write';
 }
 
+/**
+ * sql.begin, but giving up when no connection is free within `acquireTimeoutMs`. Still queued at
+ * the deadline, the transaction is taken out of the pool's queue (postgres.js `.signal()`), so it
+ * never takes a connection from the callers still waiting. One that got its connection just as the
+ * deadline passed (its BEGIN on the wire) throws before `body` runs: an empty transaction that
+ * rolls back. Either way the caller hears PoolBusyError at the deadline.
+ */
+async function beginWithin<T>(
+  sql: Sql,
+  acquireTimeoutMs: number | undefined,
+  body: (tx: TxSql) => Promise<T>,
+): Promise<T> {
+  if (acquireTimeoutMs === undefined) return sql.begin(body) as Promise<T>;
+  let state: 'waiting' | 'running' | 'abandoned' = 'waiting';
+  const busy = new PoolBusyError(`no database connection was free within ${acquireTimeoutMs} ms`);
+  const expired = new AbortController();
+  const timer = setTimeout(() => {
+    if (state !== 'waiting') return;
+    state = 'abandoned';
+    expired.abort(busy);
+  }, acquireTimeoutMs);
+  // oxlint-disable-next-line promise/avoid-new -- a timer racing the pool: no promise API offers one
+  const deadline = new Promise<never>((_resolve, reject) => {
+    expired.signal.addEventListener('abort', () => {
+      reject(busy);
+    });
+  });
+  const work = sql
+    .begin(async (tx) => {
+      if (state === 'abandoned') throw busy;
+      state = 'running';
+      clearTimeout(timer);
+      return body(tx);
+    })
+    .signal(expired.signal) as Promise<T>;
+  try {
+    // race subscribes to `work`, so its later rejection (once abandoned) is handled, not unhandled.
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** One RLS-scoped transaction as the actor. `readOnly` is decided by the caller. */
 async function runAsUser<T>(
   sql: Sql,
   actor: Actor,
   fn: (ctx: Ctx) => Promise<T>,
-  opts: { readOnly: boolean; now?: Date },
+  opts: { readOnly: boolean; now?: Date; acquireTimeoutMs?: number },
 ): Promise<T> {
   const { readOnly, now } = opts;
   if (!actor.userId || !/^[0-9a-f-]{36}$/iu.test(actor.userId)) throw new Error('withUser: invalid userId');
-  const result = await sql.begin(async (tx) => {
+  const result = await beginWithin(sql, opts.acquireTimeoutMs, async (tx) => {
     if (readOnly) await tx.unsafe('set transaction read only');
     await tx.unsafe('set local role authenticated');
     const claims = JSON.stringify({ sub: actor.userId, role: 'authenticated', nett_actor: actor.type });
@@ -162,7 +225,11 @@ export async function withUser<T>(
   fn: (ctx: Ctx) => Promise<T>,
   opts: WithUserOptions = {},
 ): Promise<T> {
-  return runAsUser(sql, actor, fn, { readOnly: opts.readOnly === true || isReadOnly(actor), now: opts.now });
+  return runAsUser(sql, actor, fn, {
+    readOnly: opts.readOnly === true || isReadOnly(actor),
+    now: opts.now,
+    acquireTimeoutMs: opts.acquireTimeoutMs,
+  });
 }
 
 export interface AuditEntry {
@@ -179,7 +246,12 @@ export interface AuditEntry {
  * Always a writable transaction: a read-scoped actor's use-case runs read-only, its audit row
  * must still be written (RLS still pins the row to the actor's own owner_id).
  */
-export async function audit(sql: Sql, actor: Actor, entry: AuditEntry): Promise<void> {
+export async function audit(
+  sql: Sql,
+  actor: Actor,
+  entry: AuditEntry,
+  opts: { acquireTimeoutMs?: number } = {},
+): Promise<void> {
   await runAsUser(
     sql,
     actor,
@@ -189,8 +261,21 @@ export async function audit(sql: Sql, actor: Actor, entry: AuditEntry): Promise<
       values (${actor.userId}, ${actor.type}, ${actor.id ?? null}, ${actor.label ?? null}, ${entry.action},
               ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.outcome}, ${tx.json(entry.detail ?? {})})`;
     },
-    { readOnly: false },
+    { readOnly: false, acquireTimeoutMs: opts.acquireTimeoutMs },
   );
+}
+
+/**
+ * How long the error row after a PoolBusyError waits for a connection (never longer than the call's
+ * own deadline). The call already waited out its whole deadline; its error row is best effort and
+ * must not make the caller wait that long a second time, but is still written when the pool frees.
+ */
+export const BUSY_ERROR_AUDIT_WAIT_MS = 2000;
+
+/** The error row's wait: short after PoolBusyError, otherwise the call's own deadline. */
+function errorAuditWait(error: unknown, acquireTimeoutMs: number | undefined): number | undefined {
+  if (!(error instanceof PoolBusyError)) return acquireTimeoutMs;
+  return Math.min(BUSY_ERROR_AUDIT_WAIT_MS, acquireTimeoutMs ?? BUSY_ERROR_AUDIT_WAIT_MS);
 }
 
 export interface AuditedCall<T> extends WithUserOptions {
@@ -227,11 +312,19 @@ export async function audited<T>(
     });
     return result;
   } catch (error) {
-    await audit(sql, actor, {
-      action: call.action,
-      outcome: isPermissionError(error) ? 'denied' : 'error',
-      detail: { ...call.detail, error: errorCode(error) },
-    }).catch(() => null);
+    // Best effort, and never waiting longer than the call itself was willing to; after a busy pool,
+    // only briefly (errorAuditWait). (The ok row above waits as long as it takes: its use-case has
+    // committed, and failing now would report a write that happened as one that did not.)
+    await audit(
+      sql,
+      actor,
+      {
+        action: call.action,
+        outcome: isPermissionError(error) ? 'denied' : 'error',
+        detail: { ...call.detail, error: errorCode(error) },
+      },
+      { acquireTimeoutMs: errorAuditWait(error, call.acquireTimeoutMs) },
+    ).catch(() => null);
     throw error;
   }
 }

@@ -1,7 +1,10 @@
 /**
  * nett service worker (hand-written; no build step).
  *
- * - Navigations go to the network; when it is unreachable, the cached /offline page answers.
+ * - Pages load straight from the network: the worker never relays one. A page streams in for seconds
+ *   while its data loads, and a stream relayed through the worker dies when the browser stops the
+ *   worker, leaving a half-drawn page that never finishes loading (D-062). Only when the device is
+ *   offline does the worker answer a page load, with the cached /offline page.
  * - Hashed build assets (/_next/static) and icons are cache-first: they never change.
  * - Nothing else is cached. Pages and data are financial records and must not linger on disk.
  * - Push: shows the notification the server sent (the platform builder owns sending); a click
@@ -34,6 +37,7 @@
  *   clients: ClientsLike,
  *   registration: RegistrationLike,
  *   location: { origin: string },
+ *   navigator: { onLine: boolean },
  * }} WorkerScope
  */
 
@@ -98,15 +102,7 @@ const readPush = (event) => {
     await worker.clients.claim();
   };
 
-  /** @param {Request} request */
-  const navigate = async (request) => {
-    try {
-      return await fetch(request);
-    } catch {
-      const cached = await caches.match(OFFLINE_URL);
-      return cached ?? Response.error();
-    }
-  };
+  const offlinePage = async () => (await caches.match(OFFLINE_URL)) ?? Response.error();
 
   /** @param {Request} request */
   const cacheFirst = async (request) => {
@@ -147,7 +143,7 @@ const readPush = (event) => {
     const url = new URL(request.url);
     if (url.origin !== worker.location.origin) return;
     if (request.mode === 'navigate') {
-      event.respondWith(navigate(request));
+      if (!worker.navigator.onLine) event.respondWith(offlinePage());
       return;
     }
     if (isCacheFirst(url)) event.respondWith(cacheFirst(request));
