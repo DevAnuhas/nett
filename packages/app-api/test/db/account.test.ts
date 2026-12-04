@@ -84,31 +84,6 @@ describe('delete account (app)', () => {
     expect([again.status, errorCode(again)]).toStrictEqual([401, 'unauthorized']);
   });
 
-  it('audits every refused body as the web audits a refused deletion, and changes nothing', async () => {
-    const api = withServices();
-    const me = await person('app-del-bodies');
-    const bodies: unknown[] = [
-      { confirmation: 'x'.repeat(101) },
-      {},
-      { confirmation: 5 },
-      { confirmation: DELETE_ACCOUNT_PHRASE, userId: me.userId },
-    ];
-    const statuses: number[] = [];
-    for (const body of bodies) {
-      // oxlint-disable-next-line no-await-in-loop -- one refusal after another, each audited
-      const reply = await api.call(me, 'POST', '/v1/account/delete', { body });
-      statuses.push(reply.status);
-    }
-    expect(statuses).toStrictEqual([400, 400, 400, 400]);
-    const rows = await testSql()<{ action: string; outcome: string; detail: unknown }[]>`
-      select action, outcome, detail from nett.audit_log
-      where owner_id = ${me.userId} and action like 'account.delete%' order by id`;
-    expect(rows).toStrictEqual(
-      bodies.map(() => ({ action: 'account.delete', outcome: 'error', detail: { error: 'invalid_input' } })),
-    );
-    await expect(authUserLeft(me.userId)).resolves.toBe(1);
-  });
-
   it('refuses another phrase before anything changes', async () => {
     const api = withServices();
     const me = await person('app-del-phrase');

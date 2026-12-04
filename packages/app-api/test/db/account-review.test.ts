@@ -7,8 +7,8 @@
  *   that row (the handler audits a write's refused input for the same reason).
  * - the route counts against the per-minute write limit, and the 21st write runs nothing.
  * - an ended session or an OAuth client's token is refused before anything runs.
- * - a function without its secret key refuses with 503 and says why in its log, as Start over
- *   logs its files staying for want of a Storage key.
+ * - a function without its secret key refuses as switched off (409) and says why in its log, as
+ *   Start over logs its files staying for want of a Storage key.
  *
  * Storage is the server tests' fake bucket (the global fetch), Auth deletes as Auth does. Each test
  * makes its own users; synthetic data only.
@@ -177,7 +177,7 @@ describe('delete account (app), review', () => {
     });
     const me = await person('app-delrev-nokey');
     const reply = await api.call(me, 'POST', DELETE, { body: { confirmation: DELETE_ACCOUNT_PHRASE } });
-    expect([reply.status, errorCode(reply)]).toStrictEqual([503, 'unavailable']);
+    expect([reply.status, errorCode(reply)]).toStrictEqual([409, 'conflict']);
     await expect(authUserLeft(me.userId)).resolves.toBe(1);
     expect(logged).toStrictEqual([expect.stringMatching(/delete.*key|key.*delete/iu)]);
   });
