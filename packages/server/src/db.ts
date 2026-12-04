@@ -135,9 +135,11 @@ export function isReadOnly(actor: Actor): boolean {
 }
 
 /**
- * sql.begin, but giving up when no connection is free within `acquireTimeoutMs`. postgres.js has no
- * acquire timeout and cannot take a queued transaction back, so the queued one stays queued and,
- * when it gets a connection, throws before `body` runs: an empty transaction that rolls back.
+ * sql.begin, but giving up when no connection is free within `acquireTimeoutMs`. Still queued at
+ * the deadline, the transaction is taken out of the pool's queue (postgres.js `.signal()`), so it
+ * never takes a connection from the callers still waiting. One that got its connection just as the
+ * deadline passed (its BEGIN on the wire) throws before `body` runs: an empty transaction that
+ * rolls back. Either way the caller hears PoolBusyError at the deadline.
  */
 async function beginWithin<T>(
   sql: Sql,
@@ -151,7 +153,7 @@ async function beginWithin<T>(
   const timer = setTimeout(() => {
     if (state !== 'waiting') return;
     state = 'abandoned';
-    expired.abort();
+    expired.abort(busy);
   }, acquireTimeoutMs);
   // oxlint-disable-next-line promise/avoid-new -- a timer racing the pool: no promise API offers one
   const deadline = new Promise<never>((_resolve, reject) => {
@@ -159,12 +161,14 @@ async function beginWithin<T>(
       reject(busy);
     });
   });
-  const work = sql.begin(async (tx) => {
-    if (state === 'abandoned') throw busy;
-    state = 'running';
-    clearTimeout(timer);
-    return body(tx);
-  }) as Promise<T>;
+  const work = sql
+    .begin(async (tx) => {
+      if (state === 'abandoned') throw busy;
+      state = 'running';
+      clearTimeout(timer);
+      return body(tx);
+    })
+    .signal(expired.signal) as Promise<T>;
   try {
     // race subscribes to `work`, so its later rejection (once abandoned) is handled, not unhandled.
     return await Promise.race([work, deadline]);

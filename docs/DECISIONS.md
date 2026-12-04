@@ -634,7 +634,7 @@ After D-060 shipped (4 Dec), 52 of 58 journeys passed in production, but 6 page 
 **What changed:**
 
 - **Two pools.** Reads (`getReadSql`, 4 connections: the session check, the viewer's profile, every section's loader) never queue behind writes (`getSql`, 3: Server Actions and route handlers).
-- **Give up in time, run nothing.** `withUser` and `audited` take `acquireTimeoutMs`: reads 8 s, writes 15 s. A missed deadline is `PoolBusyError` before the use-case starts. The queued transaction ends without running once it gets a connection, so nothing is half-written. A use-case that has started is never cut short. 8 s is above the worst wait measured (5.6 s) and below the journeys' 15 s expectations; 15 s outlasts the longest hold measured (9.1 s).
+- **Give up in time, run nothing.** `withUser` and `audited` take `acquireTimeoutMs`: reads 8 s, writes 15 s. A missed deadline is `PoolBusyError` before the use-case starts. The queued transaction leaves the pool's queue (postgres.js withdraws a queued `begin` on an abort signal), so it never takes a connection from those still waiting; one that got its connection just as the deadline passed ends without running. Nothing is half-written. A use-case that has started is never cut short. 8 s is above the worst wait measured (5.6 s) and below the journeys' 15 s expectations; 15 s outlasts the longest hold measured (9.1 s).
 - **Bounded statements.** `nett_app` gets `statement_timeout = 15s` and `lock_timeout = 5s` (migration `20261204200000`). Real statements take well under a second.
 - **One session check per request.** `getSessionCheck` is wrapped in React's `cache()`, so the shell's passkey offer and the page share one check.
 
