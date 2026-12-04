@@ -5,6 +5,10 @@ const PUBLIC_PREFIXES = [
   '/sign-in',
   '/auth/',
   '/offline',
+  // Help and the legal pages (D-108), read before signing up.
+  '/terms',
+  '/privacy',
+  '/support',
   '/dev/',
   '/shortcuts/',
   '/institutions/',

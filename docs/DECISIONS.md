@@ -743,3 +743,16 @@ After D-061, the same harness still hung four page loads, all on the iPhone (Web
 **Not added (proposal):** a record that "an account was deleted". A row without the email can't show that a particular person's request was honoured, so it would not prove an erasure. A row with the email keeps personal data after erasure. The owner decides whether either is wanted.
 
 **Not run:** the e2e journey on both Playwright projects. The machine had 17 GiB free, under the 18 GiB a full stack needs. The DB tests cover the server side. The Admin API's `user_not_found` body was not checked against a live GoTrue here.
+
+## D-108 Draft Terms, Privacy and Support pages, marked as drafts until the owner approves them
+
+**Owner decision, 4 Dec 2026 (verbatim):** "Also draft terms, privacy (PDPA Schedule V items, Resend US data disclosure) and support pages… Legal text is a draft for the owner's review, not final."
+
+- **Public pages.** `/terms`, `/privacy` and `/support` are public (`isPublicPath`), so the proxy never sends them to sign-in.
+- **The draft marker.** Each page opens with "Draft for review: not yet in effect", before its title, and an "In effect from [date, once approved]" line. Gaps the owner fills are visible placeholders (`[Owner legal name]`, `[contact email]`), never invented details.
+- **Privacy.** It answers every Schedule V item 1 point, and item 4 (data obtained through the person's bank), under the amended Act. It names Supabase (Mumbai, `ap-south-1`), Vercel (Mumbai functions, worldwide edge) and Resend (United States) as processors, and the push services as recipients. It discloses the transfer out of Sri Lanka under s. 26 as replaced by Act No. 22 of 2025. The research, the section-by-section mapping and what is unsure are in [`docs/legal/pdpa.md`](legal/pdpa.md).
+- **Claims.** The pages claim only what the code does: OTPs dropped, tokens hashed, RLS, five-minute file links, the session check. Encryption at rest and every retention period beyond the code's own are placeholders.
+- **Links (proposal).**
+  - Sign-in, Settings (after Sign out), `/account-deleted` and each legal page end with "Help and support · Privacy · Terms" (`LegalLinks`).
+  - Settings › Delete account links to `/privacy#deletion`.
+- **Every word is draft wording** for the owner, and counsel should review the legal text. "Nett" is capitalised in every new sentence.
