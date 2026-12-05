@@ -134,6 +134,33 @@ struct MockAITests {
     #expect(off.aiEnabled == false && off.aiConsent == agreed.aiConsent)
   }
 
+  @Test("the server's verdict: only its current version counts; with no notice needed, no consent counts too")
+  func consentVerdict() async throws {
+    let api = MockNettAPI()
+    let start = try await api.me()
+    #expect(start.aiConsented == false && start.aiDisclosureVersion == AIDisclosure.current.version)
+    await api.setDisclosure(existingPeopleNeedNotice: false)
+    #expect(try await api.me().aiConsented == true, "people from before AI need no notice")
+    await api.setDisclosure(version: "2027-01-01", existingPeopleNeedNotice: true)
+    await #expect(throws: APIError.invalidInput("This explanation of how Nett uses AI is out of date. Show the current one, then try again.")) {
+      try await api.updateMe(ProfilePatch(aiEnabled: true, aiConsent: .init(version: AIDisclosure.current.version)))
+    }
+    let agreed = try await api.updateMe(ProfilePatch(aiConsent: .init(version: "2027-01-01")))
+    #expect(agreed.aiConsented == true && agreed.aiDisclosureVersion == "2027-01-01")
+  }
+
+  @Test("the demo refuses any AI change, as the server does; other settings still change")
+  func demoRefusesAI() async throws {
+    let api = MockNettAPI()
+    await api.setDemo(true)
+    for patch in [ProfilePatch(aiEnabled: false), ProfilePatch(aiConsent: .init(version: AIDisclosure.current.version))] {
+      await #expect(throws: APIError.permissionDenied("AI settings are not available in the demo workspace")) {
+        try await api.updateMe(patch)
+      }
+    }
+    #expect(try await api.updateMe(ProfilePatch(digestHour: 7)).digestHour == 7)
+  }
+
   @Test("seeded memory lists newest first, as Remember leaves it")
   func seededMemory() async throws {
     let api = MockNettAPI()

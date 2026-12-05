@@ -186,7 +186,8 @@ public enum SampleData {
     onboarding: OnboardingState(
       accountsDone: true, shortcutDone: true, firstImportDone: true, agentDone: false, dismissed: true,
       continued: SetupSteps(accountsDone: true, shortcutDone: true, firstImportDone: true, agentDone: false)),
-    isDemo: false, trackFrom: "2026-08-01", aiEnabled: true, aiConsent: nil)
+    isDemo: false, trackFrom: "2026-08-01", aiEnabled: true, aiConsent: nil, aiConsented: false,
+    aiDisclosureVersion: AIDisclosure.current.version)
 
   // MARK: - What Nett remembers (previews and tests; the mock starts with none)
 

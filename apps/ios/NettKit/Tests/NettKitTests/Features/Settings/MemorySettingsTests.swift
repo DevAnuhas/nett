@@ -60,10 +60,10 @@ struct MemorySettingsTests {
   @Test("the off note shows whenever AI isn't running, and never before the app API sends the switch")
   func offNote() {
     let agreed = AIConsent(version: AIDisclosure.current.version, at: "2026-12-01T10:00:00.000Z")
-    #expect(!MemorySettingsModel.showsOffNote(AIProfileFields(aiEnabled: true, aiConsent: agreed), isDemo: false))
-    #expect(MemorySettingsModel.showsOffNote(AIProfileFields(aiEnabled: false, aiConsent: agreed), isDemo: false))
-    #expect(MemorySettingsModel.showsOffNote(AIProfileFields(aiEnabled: true, aiConsent: nil), isDemo: false))
-    #expect(MemorySettingsModel.showsOffNote(AIProfileFields(aiEnabled: true, aiConsent: agreed), isDemo: true))
+    #expect(!MemorySettingsModel.showsOffNote(AIProfileFields.sample(on: true, consent: agreed), isDemo: false))
+    #expect(MemorySettingsModel.showsOffNote(AIProfileFields.sample(on: false, consent: agreed), isDemo: false))
+    #expect(MemorySettingsModel.showsOffNote(AIProfileFields.sample(on: true, consent: nil), isDemo: false))
+    #expect(MemorySettingsModel.showsOffNote(AIProfileFields.sample(on: true, consent: agreed), isDemo: true))
     #expect(!MemorySettingsModel.showsOffNote(nil, isDemo: false))
   }
 

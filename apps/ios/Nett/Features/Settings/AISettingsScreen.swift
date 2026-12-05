@@ -59,7 +59,7 @@ struct AISettingsScreen: View {
             ProgressView().padding(.leading, 8)
           }
         }
-        if model.status == .needsAgreement {
+        if model.status == .needsAgreement, model.showsCurrentDisclosure {
           Button(AISettingsModel.readAndAgreeLabel) { model.showDisclosure() }
             .disabled(!model.canChange)
         }
@@ -68,6 +68,8 @@ struct AISettingsScreen: View {
           Text(problem).foregroundStyle(Color.palette.danger)
         } else if model.isDemo {
           Text(AISettingsModel.demoNote)
+        } else if model.needsUpdate {
+          Text(AISettingsModel.updateNeeded)
         } else if model.status == .needsAgreement {
           Text(AISettingsModel.needsAgreement)
         } else {
@@ -116,6 +118,12 @@ struct AIDisclosureSheet: View {
   var body: some View {
     NavigationStack {
       List {
+        if !model.showsCurrentDisclosure {
+          Section {
+            Label(AISettingsModel.olderText, systemImage: "exclamationmark.circle")
+              .foregroundStyle(Color.palette.textPrimary)
+          }
+        }
         Section {
           Text(disclosure.intro).foregroundStyle(Color.palette.textPrimary)
         }

@@ -31,13 +31,13 @@ struct AISettingsTests {
       (false, nil, true, .demo),
     ] as [(Bool, AIConsent?, Bool, AISettingsModel.Status)])
   func status(_ on: Bool, _ consent: AIConsent?, _ isDemo: Bool, _ expected: AISettingsModel.Status) {
-    #expect(AISettingsModel.status(AIProfileFields(aiEnabled: on, aiConsent: consent), isDemo: isDemo) == expected)
+    #expect(AISettingsModel.status(AIProfileFields.sample(on: on, consent: consent), isDemo: isDemo) == expected)
   }
 
   @Test("turning it on without agreement shows the disclosure and saves nothing until Agree")
   func onShowsDisclosure() async throws {
     let api = MockNettAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
     #expect(!model.isRunning && model.canChange)
     #expect(await model.setEnabled(true) == nil)
     #expect(model.isDisclosing && model.offersAgree && !model.isSaving)
@@ -52,7 +52,7 @@ struct AISettingsTests {
   @Test("Not now, or the sheet swiped away: nothing changes and nothing is sent")
   func notNow() async throws {
     let api = MockNettAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
     _ = await model.setEnabled(true)
     model.closeDisclosure()
     #expect(model.phase == .idle && !model.isRunning && model.consent == nil)
@@ -80,7 +80,7 @@ struct AISettingsTests {
     arguments: [nil, older, AIConsent(version: "2027-01-01", at: "2027-01-01T00:00:00.000Z")] as [AIConsent?])
   func offAlwaysSendable(_ consent: AIConsent?) async throws {
     let api = MockNettAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: true, aiConsent: consent), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: true, consent: consent), isDemo: false)
     #expect(model.switchIsOn && model.canChange)
     let off = try #require(await model.setEnabled(false), "sent at once, no disclosure")
     #expect(off.aiEnabled == false && !model.switchIsOn && !model.isDisclosing)
@@ -89,7 +89,7 @@ struct AISettingsTests {
   @Test("an Agree whose answer was lost but landed: read again, AI runs, the sheet closes, nothing to say")
   func lostAgreeLanded() async throws {
     let api = ScriptedAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
     _ = await model.setEnabled(true)
     // The server saved it; the answer never arrived.
     _ = try await api.base.updateMe(ProfilePatch(aiEnabled: true, aiConsent: .init(version: AIDisclosure.current.version)))
@@ -102,7 +102,7 @@ struct AISettingsTests {
   @Test("an Agree whose answer was lost and that never landed: read again, the sheet stays with the reason")
   func lostAgreeNotLanded() async throws {
     let api = ScriptedAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
     _ = await model.setEnabled(true)
     await api.fail("updateMe", with: APIError.offline)
     #expect(await model.agree() != nil, "the profile was read again")
@@ -112,7 +112,7 @@ struct AISettingsTests {
   @Test("a lost answer and a failed read again: as before, with the reason")
   func lostAndUnreadable() async throws {
     let api = ScriptedAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: true, consent: Self.agreed), isDemo: false)
     await api.fail("updateMe", with: APIError.server("HTTP 502"))
     await api.fail("me", with: APIError.offline)
     #expect(await model.setEnabled(false) == nil)
@@ -122,7 +122,7 @@ struct AISettingsTests {
   @Test("a switch-off whose answer was lost but landed shows off, with nothing to say")
   func lostOffLanded() async throws {
     let api = ScriptedAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: true, consent: Self.agreed), isDemo: false)
     _ = try await api.base.updateMe(ProfilePatch(aiEnabled: false))
     await api.fail("updateMe", with: APIError.serviceUnavailable)
     #expect(await model.setEnabled(false)?.aiEnabled == false)
@@ -132,7 +132,7 @@ struct AISettingsTests {
   @Test("a refusal is not read again: it changed nothing")
   func refusalNotReread() async throws {
     let api = ScriptedAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: true, consent: Self.agreed), isDemo: false)
     await api.fail("updateMe", with: APIError.invalidInput("No."))
     #expect(await model.setEnabled(false) == nil)
     #expect(model.switchIsOn && model.problem == "No.")
@@ -154,8 +154,8 @@ struct AISettingsTests {
   @Test("agreed to an older disclosure: turning it on shows the new one first")
   func olderDisclosure() async throws {
     let model = AISettingsModel(
-      api: MockNettAPI(), fields: AIProfileFields(aiEnabled: false, aiConsent: Self.older), isDemo: false)
-    #expect(model.needsDisclosure)
+      api: MockNettAPI(), fields: AIProfileFields.sample(on: false, consent: Self.older), isDemo: false)
+    #expect(model.needsAgreement)
     #expect(await model.setEnabled(true) == nil)
     #expect(model.isDisclosing && model.offersAgree)
   }
@@ -174,7 +174,7 @@ struct AISettingsTests {
   @Test("the demo: the switch can't move and Agree isn't offered; the disclosure can still be read")
   func demo() async throws {
     let api = MockNettAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: true, aiConsent: nil), isDemo: true)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: true, consent: nil), isDemo: true)
     #expect(!model.canChange && model.status == .demo)
     #expect(await model.setEnabled(true) == nil && !model.isDisclosing)
     model.showDisclosure()
@@ -188,7 +188,7 @@ struct AISettingsTests {
     // The server's updateProfile takes a consent from the demo too (only the app refuses to send
     // one), and the gate answers off for the demo whatever the switch and consent say.
     let model = AISettingsModel(
-      api: MockNettAPI(), fields: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed), isDemo: true)
+      api: MockNettAPI(), fields: AIProfileFields.sample(on: true, consent: Self.agreed), isDemo: true)
     #expect(model.status == .demo)
     #expect(!model.isRunning, "AI never runs in the demo, so the switch must not show on")
   }
@@ -196,7 +196,7 @@ struct AISettingsTests {
   @Test("a refused Agree keeps the disclosure open with the reason")
   func refusedAgree() async throws {
     let api = MockNettAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
     _ = await model.setEnabled(true)
     let outOfDate = "This explanation of how Nett uses AI is out of date. Show the current one, then try again."
     await api.failNext(with: .invalidInput(outOfDate))
@@ -220,7 +220,7 @@ struct AISettingsTests {
   @Test("while a change saves: no second change, the disclosure can't close, and the shell's profile waits")
   func whileSaving() async throws {
     let api = GatedAPI()
-    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
     _ = await model.setEnabled(true)
     await api.hold(.updateMe)
     let agreeing = Task { await model.agree() }
@@ -229,7 +229,7 @@ struct AISettingsTests {
     model.closeDisclosure()
     #expect(model.isAgreeing, "the sheet stays until Agree has saved")
     #expect(await model.setEnabled(false) == nil)
-    model.replace(with: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed))
+    model.replace(with: AIProfileFields.sample(on: true, consent: Self.agreed))
     #expect(!model.isRunning && model.consent == nil, "an older profile never lands mid-change")
     await api.release(.updateMe)
     #expect(await agreeing.value != nil)
@@ -238,28 +238,57 @@ struct AISettingsTests {
 
   @Test("the shell's newer profile replaces what is shown")
   func replace() {
-    let model = AISettingsModel(api: MockNettAPI(), fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
-    model.replace(with: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed))
+    let model = AISettingsModel(api: MockNettAPI(), fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
+    model.replace(with: AIProfileFields.sample(on: true, consent: Self.agreed))
     #expect(model.isRunning && model.consent == Self.agreed)
   }
 
   @Test("the demo shows no agreement, whatever the server holds")
   func demoAgreedDay() {
     let dates = SettingsDates(now: SampleData.now, timeZone: TimeZone(identifier: "Asia/Colombo")!)
-    let fields = AIProfileFields(aiEnabled: true, aiConsent: Self.agreed)
+    let fields = AIProfileFields.sample(on: true, consent: Self.agreed)
     let demo = AISettingsModel(api: MockNettAPI(), fields: fields, isDemo: true)
     #expect(demo.agreedDay(dates: dates) == nil && !demo.switchIsOn, "no agreement and the switch off")
     #expect(AISettingsModel(api: MockNettAPI(), fields: fields, isDemo: false).agreedDay(dates: dates) != nil)
   }
 
-  @Test("when they agreed: the day for the current version only, never for an older one or an unreadable time")
+  @Test("when they agreed: the day for the server's current version only, never an older one or an unreadable time")
   func agreedDay() {
     let dates = SettingsDates(now: SampleData.now, timeZone: TimeZone(identifier: "Asia/Colombo")!)
-    let today = AIConsent(version: AIDisclosure.current.version, at: SampleData.now.ISO8601Format())
-    #expect(AISettingsModel.agreedDay(today, dates: dates) == "today")
-    #expect(AISettingsModel.agreedDay(Self.agreed, dates: dates) != nil)
-    #expect(AISettingsModel.agreedDay(Self.older, dates: dates) == nil)
-    #expect(AISettingsModel.agreedDay(AIConsent(version: AIDisclosure.current.version, at: "soon"), dates: dates) == nil)
-    #expect(AISettingsModel.agreedDay(nil, dates: dates) == nil)
+    func day(_ consent: AIConsent?, server: String = AIDisclosure.current.version) -> String? {
+      AISettingsModel(api: MockNettAPI(), fields: .sample(on: true, consent: consent, server: server), isDemo: false)
+        .agreedDay(dates: dates)
+    }
+    #expect(day(AIConsent(version: AIDisclosure.current.version, at: SampleData.now.ISO8601Format())) == "today")
+    #expect(day(Self.agreed) != nil)
+    #expect(day(Self.older) == nil)
+    #expect(day(AIConsent(version: AIDisclosure.current.version, at: "soon")) == nil)
+    #expect(day(nil) == nil)
+    #expect(day(Self.agreed, server: "2027-01-01") == nil, "the server has moved on: that agreement no longer counts")
+  }
+
+  // MARK: The server's verdict, and a build whose disclosure is older (D-123)
+
+  @Test("the server moved on to a disclosure this build doesn't have: no Agree, an update is asked for, Off still sends")
+  func olderBuild() async throws {
+    let api = MockNettAPI()
+    await api.setDisclosure(version: "2027-01-01")
+    let fields = AIProfileFields.sample(on: false, consent: Self.agreed, server: "2027-01-01")
+    let model = AISettingsModel(api: api, fields: fields, isDemo: false)
+    #expect(model.needsAgreement && model.needsUpdate && !model.offersAgree && !model.showsCurrentDisclosure)
+    #expect(await model.setEnabled(true) == nil)
+    #expect(!model.isDisclosing && model.problem == AISettingsModel.updateNeeded)
+    let on = AISettingsModel(api: api, fields: .sample(on: true, consent: Self.agreed, server: "2027-01-01"), isDemo: false)
+    #expect(on.switchIsOn && !on.isRunning && on.status == .needsAgreement)
+    #expect(await on.setEnabled(false)?.aiEnabled == false, "Off always sends")
+  }
+
+  @Test("agreed is the server's verdict: no consent can count, and an agreement this build would call current may not")
+  func serverVerdict() {
+    let counted = AISettingsModel(api: MockNettAPI(), fields: .sample(on: true, consent: nil, consented: true), isDemo: false)
+    #expect(counted.isRunning && counted.status == .on && !counted.offersAgree)
+    let notCounted = AISettingsModel(
+      api: MockNettAPI(), fields: .sample(on: true, consent: Self.agreed, consented: false), isDemo: false)
+    #expect(!notCounted.isRunning && notCounted.status == .needsAgreement && notCounted.offersAgree)
   }
 }

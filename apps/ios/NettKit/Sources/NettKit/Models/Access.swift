@@ -71,11 +71,16 @@ public struct ProfileView: Codable, Hashable, Sendable {
   /// The disclosure version the person agreed to, and when. Nil until they have seen one (or until the
   /// app API sends it).
   public var aiConsent: AIConsent?
+  /// Whether the consent counts, by the server's rule (`AIProfileFields.aiConsented`).
+  public var aiConsented: Bool?
+  /// The disclosure version the server holds as current.
+  public var aiDisclosureVersion: String?
 
   public init(
     userId: String, email: String?, displayName: String?, baseCurrency: String, timeZone: String,
     pushThresholdMajor: Int, digestHour: Int, cashCheckWeekday: Int, onboarding: OnboardingState, isDemo: Bool,
-    trackFrom: String? = nil, aiEnabled: Bool? = nil, aiConsent: AIConsent? = nil
+    trackFrom: String? = nil, aiEnabled: Bool? = nil, aiConsent: AIConsent? = nil, aiConsented: Bool? = nil,
+    aiDisclosureVersion: String? = nil
   ) {
     self.userId = userId
     self.email = email
@@ -90,11 +95,15 @@ public struct ProfileView: Codable, Hashable, Sendable {
     self.trackFrom = trackFrom
     self.aiEnabled = aiEnabled
     self.aiConsent = aiConsent
+    self.aiConsented = aiConsented
+    self.aiDisclosureVersion = aiDisclosureVersion
   }
 
-  /// The AI switch and consent as one value, once the app API sends them.
+  /// The AI fields as one value, once the app API sends them (all together, or none).
   public var aiFields: AIProfileFields? {
-    aiEnabled.map { AIProfileFields(aiEnabled: $0, aiConsent: aiConsent) }
+    guard let aiEnabled, let aiConsented, let aiDisclosureVersion else { return nil }
+    return AIProfileFields(
+      aiEnabled: aiEnabled, aiConsent: aiConsent, aiConsented: aiConsented, aiDisclosureVersion: aiDisclosureVersion)
   }
 }
 

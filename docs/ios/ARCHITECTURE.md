@@ -503,7 +503,10 @@ shapes and nothing calls them:
   `MemorySettings.swift`; routes `.aiSettings`, `.memory`): shown once `/v1/me` sends the switch
   (`ProfileView.aiFields`; nil until the app API's wrapper adds them). `AISettingsModel`'s switch
   shows the person's setting (never on in the demo), so Off can always be sent; whether AI runs
-  (on, agreed to the current disclosure, not the demo) is said under it. Turning it on without agreement
+  (on, the server's verdict `aiConsented`, not the demo) is said under it. "Agreed" is read from
+  `aiConsented`, never from the build's own disclosure version (D-123); `aiDisclosureVersion` only
+  says whether this build's text is current, and when it isn't the screen asks for an update and
+  never offers Agree. Turning it on without agreement
   opens the disclosure, and "Agree and turn on" sends `aiEnabled` with `aiConsent { version }` in
   one `PATCH /v1/me`. Off sends `aiEnabled: false` alone. The demo can't change it. Memory lists
   facts newest first. `MemoryEditModel` edits the words (1-280) or clears the split (`split: null`),
