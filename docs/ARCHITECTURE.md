@@ -14,13 +14,16 @@ Pinned artefacts referenced below:
 | Server use-case signatures                                  | `packages/server/src/*.ts` stubs              |
 | Request context, RLS-scoped transactions, audit             | `packages/server/src/db.ts`                   |
 | MCP tool names, scopes, input schemas                       | `packages/mcp/src/schemas.ts`                 |
+| AI questions and memory: design, routes, schema plan        | `docs/ai.md`                                  |
+| AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`        |
+| AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`          |
 
 ---
 
 ## 1. Principles
 
 1. **Exact to the cent.** Amounts are integer minor units (`bigint` in Postgres, safe integers in TS) plus an ISO currency. No floats anywhere near money. FX uses integer parts-per-million rates and banker's rounding (`money.ts`).
-2. **Deterministic core, no LLM.** Parsing, matching, reconciliation, balances, rules and planning maths are pure, tested TypeScript. Judgement (categorising unknown merchants, reading photos, advice) belongs to the user's own agent via MCP.
+2. **Deterministic core; AI only proposes.** Parsing, matching, reconciliation, balances, rules and planning maths are pure, tested TypeScript. Nett's AI (OpenAI, `docs/ai.md`, D-117, built from phase B) only proposes a category or reads the person's own words into drafts: code validates every proposal, it never changes an amount, a balance, a link or reconciliation, and what the person explains waits for their Confirm. Other judgement (reading photos, advice) belongs to the user's own agent via MCP.
 3. **Double entry.** Every transaction is ≥ 2 ledger lines that sum to zero per currency. A balance is the sum of a place's lines. Both are enforced by the database.
 4. **The bank statement is the truth.** SMS and manual entries are _estimates_ until a statement row clears them. An import that does not reconcile to the cent is _held_, never partially applied.
 5. **Isolation by the database.** Every row has `owner_id`; RLS restricts rows to `auth.uid()`. Server code never bypasses it (§7.1).
@@ -325,7 +328,7 @@ Connections: Next.js on Vercel → Supavisor **transaction pooler** (`DATABASE_U
 
 ### 7.2 Errors
 
-Use-cases throw `NettError(code)` (`errors.ts`): `not_found`, `invalid_input`, `permission_denied`, `conflict`, `unsupported`, `rate_limited`. Adapters map them: web → inline error states; MCP → tool error result with a plain message; ingest → HTTP status.
+Use-cases throw `NettError(code)` (`errors.ts`): `not_found`, `invalid_input`, `permission_denied`, `conflict`, `unsupported`, `rate_limited`, `ai_unavailable` (raised only through `aiUnavailable(reason)`, `detail.reason` one of `off`, `cap`, `outage`, `timeout`; the caller falls back to a question, `docs/ai.md` §9). Adapters map them: web → inline error states; MCP → tool error result with a plain message; ingest → HTTP status; app API → its status per code (`ai_unavailable` is 409, never 5xx).
 
 ### 7.3 Writing rules for use-cases
 

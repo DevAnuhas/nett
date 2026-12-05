@@ -60,6 +60,12 @@ const DEFAULTS: Record<UiErrorCode, Copy & { retryable: boolean }> = {
     message: 'Wait a minute, then try again.',
     retryable: true,
   },
+  // The way forward is the question's own options, not "Try again" (docs/ai.md §9). Draft words.
+  ai_unavailable: {
+    title: 'AI isn’t available',
+    message: 'Nett couldn’t work this out just now. Choose one of the answers instead.',
+    retryable: false,
+  },
   unexpected: {
     title: 'Something went wrong',
     message: 'Nett could not finish this. Try again in a moment.',
