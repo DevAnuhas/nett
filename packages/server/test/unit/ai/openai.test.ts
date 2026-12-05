@@ -9,7 +9,7 @@ import { EXPLAIN_SETTINGS, MODEL_PRICES } from '../../../src/ai/config.ts';
 import { decodeExplanationOutput, EXPLANATION_SCHEMA } from '../../../src/ai/explain-schema.ts';
 import { callCost, failureOf, ModelCallError } from '../../../src/ai/model-call.ts';
 import { EXPLAIN_INSTRUCTIONS } from '../../../src/ai/explain-prompt.ts';
-import { OPENAI_RESPONSES_URL, openAiModel, openAiPorts } from '../../../src/ai/openai.ts';
+import { ESTIMATED, OPENAI_RESPONSES_URL, openAiModel, openAiPorts } from '../../../src/ai/openai.ts';
 import type { ExplanationOutput, ExplanationRequest } from '../../../src/contracts-ai-model.ts';
 import { aiUnavailable, aiUnavailableReason, NettError } from '../../../src/errors.ts';
 
@@ -242,28 +242,51 @@ describe('the answer', () => {
 });
 
 describe('failures', () => {
-  it('an aborted call is timeout', async () => {
+  it('a call aborted after it was sent is timeout, with a pessimistic cost estimate', async () => {
     const controller = new AbortController();
-    const { port } = model(abortingFetch(controller));
+    const { port, seen } = model(abortingFetch(controller));
     const f = await failure(port.readExplanation(sampleRequest(), controller.signal));
-    expect(f.reason).toBe('timeout');
-    expect(f.failure).toStrictEqual({ outcome: 'timeout', errorCode: 'timeout', usage: null });
-    expect(f.detail).toStrictEqual({ reason: 'timeout' });
+    const sentBytes = new TextEncoder().encode(bodyText(seen[0]?.init)).length;
+    expect([f.reason, f.detail]).toStrictEqual(['timeout', { reason: 'timeout' }]);
+    expect(f.failure).toStrictEqual({
+      outcome: 'timeout',
+      errorCode: ESTIMATED.timeout,
+      usage: {
+        model: EXPLAIN_SETTINGS.model,
+        inputTokens: Math.ceil(sentBytes / 3),
+        outputTokens: EXPLAIN_SETTINGS.maxOutputTokens,
+        latencyMs: 250,
+      },
+    });
+    expect(callCost(f.failure.usage)).toBeGreaterThan(0);
+  });
+
+  it('a call aborted before anything was sent costs nothing', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const { port, seen } = model(async () => json(completed(sampleOutput())));
+    const f = await failure(port.readExplanation(sampleRequest(), controller.signal));
+    expect([seen.length, f.failure]).toStrictEqual([
+      0,
+      { outcome: 'timeout', errorCode: 'timeout', usage: null },
+    ]);
   });
 
   it.each([500, 502, 503, 429, 401, 400])('an answer with status %i is outage', async (status) => {
     const { port } = model(async () => json({ error: { message: 'sample words never logged' } }, status));
     const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
     expect(f.reason).toBe('outage');
+    // OpenAI answered with an error: nothing is billed, nothing is estimated.
     expect(f.failure).toStrictEqual({ outcome: 'outage', errorCode: `http_${status}`, usage: null });
   });
 
-  it('a network failure is outage', async () => {
+  it('a network failure is outage, with a pessimistic cost estimate', async () => {
     const { port } = model(async () => {
       throw new TypeError('fetch failed');
     });
     const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
-    expect(f.failure).toStrictEqual({ outcome: 'outage', errorCode: 'network', usage: null });
+    expect(f.failure).toMatchObject({ outcome: 'outage', errorCode: ESTIMATED.network });
+    expect(f.failure.usage?.outputTokens).toBe(EXPLAIN_SETTINGS.maxOutputTokens);
   });
 
   it.each([

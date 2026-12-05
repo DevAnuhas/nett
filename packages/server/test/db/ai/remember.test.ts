@@ -6,8 +6,7 @@
  * original words that never change, and Start over clearing it all. Every test makes its own owner.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { proposeFromMemory } from '../../../src/ai/memory-proposals.ts';
-import { ai, review, system, workspace } from '../../../src/index.ts';
+import { ai, entries, review, system, workspace } from '../../../src/index.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { codeOf } from '../platform/outcomes.ts';
@@ -115,6 +114,82 @@ async function storedSplitFact(
   return row.id;
 }
 
+/** Every column of a fact, with a value of its type for an update attempt. */
+const FACT_COLUMN_VALUES: Readonly<Record<string, unknown>> = {
+  fact: 'Edited words.',
+  split: null,
+  updated_at: '2026-12-01T00:00:00Z',
+  original_words: 'edited',
+  merchant_key: 'OTHER',
+  merchant_label: 'OTHER',
+  source_transaction_id: null,
+  source_proposal_id: null,
+  source_date: '2026-12-01',
+  created_via: 'seed',
+  created_at: '2026-12-01T00:00:00Z',
+  id: '00000000-0000-4000-8000-000000000001',
+  owner_id: '00000000-0000-4000-8000-000000000001',
+};
+
+/** The columns the owner may change (the migration's column-level grant). */
+const EDITABLE: ReadonlySet<string> = new Set(['fact', 'split', 'updated_at']);
+
+/** What an update of the column must end in: 'ok' for the three the owner may change, else 42501. */
+function expectedUpdate(column: string): string {
+  return EDITABLE.has(column) ? 'ok' : '42501';
+}
+
+/** Updates one column of a fact as the owner: 'ok', or the Postgres code that refused it. */
+async function updateAs(o: Owner, factId: string, column: string, value: unknown): Promise<string> {
+  try {
+    await asUser(
+      o.user,
+      async (ctx) =>
+        ctx.tx`update nett.memory_facts set ${ctx.tx({ [column]: value }, column)} where id = ${factId}`,
+    );
+    return 'ok';
+  } catch (error) {
+    return codeOf(error);
+  }
+}
+
+/** Every AI owner table, by its short name and its full one. */
+const AI_TABLES = {
+  ai_calls: 'nett.ai_calls',
+  ai_decisions: 'nett.ai_decisions',
+  ai_jobs: 'nett.ai_jobs',
+  ai_proposals: 'nett.ai_proposals',
+  memory_facts: 'nett.memory_facts',
+  memory_fact_people: 'nett.memory_fact_people',
+} as const;
+
+function zeroCounts(): Record<string, number> {
+  return Object.fromEntries(Object.keys(AI_TABLES).map((t) => [t, 0]));
+}
+
+/** The owner's rows in every AI owner table. */
+async function aiRowCounts(ownerId: string): Promise<Record<string, number>> {
+  const counts = await Promise.all(
+    Object.entries(AI_TABLES).map(async ([table, full]) => {
+      const [row] = await testSql()<{ n: number }[]>`
+        select count(*)::int as n from ${testSql()(full)} where owner_id = ${ownerId}`;
+      return [table, row?.n ?? 0] as const;
+    }),
+  );
+  return Object.fromEntries(counts);
+}
+
+/** A row in the AI tables B2 does not write (a category decision and its job), so every table has one. */
+async function everyAiTable(o: Owner): Promise<void> {
+  await testSql()`
+    insert into nett.ai_decisions (owner_id, transaction_id, question_id, thresholds, threshold_version, outcome, unavailable_reason)
+    values (${o.user.userId}, ${o.world.amaIn}, null, '{}', 'sample-1', 'unavailable', 'off')`;
+  await testSql()`
+    insert into nett.ai_jobs (owner_id, question_id, transaction_id)
+    select ${o.user.userId}, id, transaction_id from nett.questions
+    where owner_id = ${o.user.userId} and status = 'open' limit 1`;
+}
+
 describe('remember and memory proposals', () => {
   const users: TestUser[] = [];
 
@@ -202,6 +277,16 @@ describe('remember and memory proposals', () => {
       await expect(factsOf(o)).resolves.toStrictEqual([
         { id: saved.id, fact: saved.fact, people: [o.world.ama] },
       ]);
+    });
+  });
+
+  describe('what a split may name', () => {
+    it('refuses a split whose category was archived since Confirm, and stores nothing', async () => {
+      const o = await owner('ai-remember-archived');
+      const proposalId = await explainAndConfirm(o);
+      await testSql()`update nett.accounts set archived_at = now() where id = ${o.world.subscriptions}`;
+      await expect(refusalOf(remember(o, proposalId))).resolves.toStrictEqual(['invalid_input', null]);
+      await expect(factsOf(o)).resolves.toStrictEqual([]);
     });
   });
 
@@ -343,14 +428,19 @@ describe('remember and memory proposals', () => {
       const next = await asUser(o.user, async (ctx) => anotherBill(ctx), { now: NOW });
       await remember(o, await explainAndConfirm(o));
       const before = await card(o, next.question);
-      await testSql()`insert into nett.transaction_links (owner_id, from_transaction_id, to_transaction_id, kind)
-                      values (${o.user.userId}, ${o.world.oldAmaIn}, ${next.id}, 'refund_of')`;
-      await asUser(o.user, async (ctx) => proposeFromMemory(ctx, { questionIds: [next.question] }));
+      // A real write that changes the payment and leaves its question open: afterPosted rebuilds.
+      await asUser(o.user, async (ctx) =>
+        entries.editTransaction(ctx, { transactionId: next.id, description: 'SAMPLE HOSTING DECEMBER' }),
+      );
       const after = await card(o, next.question);
       expect([after.proposal?.proposalId, after.proposal?.version]).toStrictEqual([
         before.proposal?.proposalId,
         2,
       ]);
+      expect(after.proposal?.preview[0]).toMatchObject({
+        kind: 'payment',
+        description: 'SAMPLE HOSTING DECEMBER',
+      });
     });
 
     it('are not shown once confirmed, and an Explain proposal (open or expired) is never shown on a card', async () => {
@@ -458,27 +548,40 @@ describe('remember and memory proposals', () => {
       expect(result).toStrictEqual({ expired: 1, orphaned: 1, cleared: 0 });
     });
 
-    it('never lets the owner change a fact’s original words', async () => {
-      const o = await owner('ai-original-words');
+    it('lets the owner change only a fact’s words, its split and the time', async () => {
+      const o = await owner('ai-fact-columns');
       const fact = await remember(o, await explainAndConfirm(o));
-      const refused = await asUser(
-        o.user,
-        async (ctx) => ctx.tx`update nett.memory_facts set original_words = 'edited' where id = ${fact.id}`,
-      ).catch((error: unknown) => codeOf(error));
-      expect(refused).toBe('42501');
+      const tries = await Promise.all(
+        Object.entries(FACT_COLUMN_VALUES).map(async ([column, value]) => [
+          column,
+          await updateAs(o, fact.id, column, value),
+        ]),
+      );
+      expect(Object.fromEntries(tries)).toStrictEqual(
+        Object.fromEntries(Object.keys(FACT_COLUMN_VALUES).map((column) => [column, expectedUpdate(column)])),
+      );
     });
 
-    it('clears every proposal, call and fact with Start over', async () => {
+    it('clears every AI table with Start over', async () => {
       const o = await owner('ai-start-over');
       await remember(o, await explainAndConfirm(o));
+      await everyAiTable(o);
+      const before = await aiRowCounts(o.user.userId);
       await asUser(o.user, async (ctx) => workspace.resetWorkspace(ctx, { trackFrom: '2026-11-01' }), {
         now: minutesLater(10),
       });
-      const [left] = await testSql()<{ n: number }[]>`
-        select (select count(*) from nett.ai_proposals where owner_id = ${o.user.userId})
-             + (select count(*) from nett.ai_calls where owner_id = ${o.user.userId})
-             + (select count(*) from nett.memory_facts where owner_id = ${o.user.userId})::int as n`;
-      expect(left?.n).toBe(0);
+      expect(Object.values(before).every((n) => n > 0)).toBe(true);
+      await expect(aiRowCounts(o.user.userId)).resolves.toStrictEqual(zeroCounts());
+    });
+
+    it('clears every AI table with the account', async () => {
+      const o = await owner('ai-delete-account');
+      await remember(o, await explainAndConfirm(o));
+      await everyAiTable(o);
+      const before = await aiRowCounts(o.user.userId);
+      await deleteTestUsers(o.user);
+      expect(Object.values(before).every((n) => n > 0)).toBe(true);
+      await expect(aiRowCounts(o.user.userId)).resolves.toStrictEqual(zeroCounts());
     });
   });
 });

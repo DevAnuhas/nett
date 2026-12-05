@@ -53,6 +53,7 @@ function context(overrides: Partial<ValidationContext> = {}): ValidationContext 
       { id: 'id-food', name: 'Eating out' },
     ],
     facts: [],
+    ownerName: null,
   });
   return {
     currency: LKR,
