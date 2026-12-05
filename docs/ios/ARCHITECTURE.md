@@ -268,7 +268,8 @@ Delete account), and Sign out ends it as usual.
   (`packages/mcp/src/auth.ts`): JWKS, issuer `<SUPABASE>/auth/v1`, audience `authenticated`, ES256 /
   RS256 / EdDSA only, `exp` + `sub` required. **Refused:** tokens with a `client_id` claim (an MCP
   OAuth client is not the app), `is_anonymous: true`, a role other than `authenticated`, and a token
-  whose session has ended or that names none (`nett.session_is_active` on every request, D-090).
+  whose session has ended, names none, is someone else's or an OAuth client's
+  (`nett.sign_in_session_is_active(session, user)` on every request, D-090, D-118).
   Failure -> `401 {"error":{"code":"unauthorized",...}}`. When the key set or the session check
   can't answer: `503 unavailable` with `Retry-After`, never 401. The one exception is `POST
   /v1/demo/session`, which takes no token (a `public` route, API.md B-013).
