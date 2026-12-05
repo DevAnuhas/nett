@@ -274,6 +274,45 @@ public actor MockNettAPI: NettAPI {
     try await call("deleteAccount") { try $0.deleteAccount(input) }
   }
 
+  // MARK: - AI questions and memory
+
+  /// Explain and Answer refuse with `ai_unavailable` for `reason` (nil: the AI answers again).
+  public func setAIUnavailable(_ reason: AIUnavailableReason?) {
+    state.aiUnavailable = reason
+  }
+
+  public func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await call("explainQuestion") { try $0.explainQuestion(id: id, input) }
+  }
+
+  public func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await call("answerProposal") { try $0.answerProposal(id: id, input) }
+  }
+
+  public func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
+    try await call("confirmProposal") { try $0.confirmProposal(id: id, version: version) }
+  }
+
+  public func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
+    try await call("undoProposal") { try $0.undoProposal(id: id, version: version) }
+  }
+
+  public func rememberProposal(id: String) async throws -> MemoryFact {
+    try await call("rememberProposal") { try $0.rememberProposal(id: id) }
+  }
+
+  public func memory() async throws -> [MemoryFact] {
+    try await call("memory") { $0.memoryFacts }
+  }
+
+  public func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact {
+    try await call("updateMemoryFact") { try $0.updateMemoryFact(id: id, patch) }
+  }
+
+  public func deleteMemoryFact(id: String) async throws {
+    try await call("deleteMemoryFact") { $0.deleteMemoryFact(id: id) }
+  }
+
   // MARK: - Plumbing
 
   /// Logs the call, waits the latency, throws an injected failure, then runs `body` on the state.

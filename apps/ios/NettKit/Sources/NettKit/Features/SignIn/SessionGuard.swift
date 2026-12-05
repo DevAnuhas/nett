@@ -117,6 +117,26 @@ public struct GuardedNettAPI: NettAPI {
   public func accountDeletion() async throws -> AccountDeletionView {
     try await guarded { try await base.accountDeletion() }
   }
+  public func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await guarded { try await base.explainQuestion(id: id, input) }
+  }
+  public func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await guarded { try await base.answerProposal(id: id, input) }
+  }
+  public func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
+    try await guarded { try await base.confirmProposal(id: id, version: version) }
+  }
+  public func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
+    try await guarded { try await base.undoProposal(id: id, version: version) }
+  }
+  public func rememberProposal(id: String) async throws -> MemoryFact {
+    try await guarded { try await base.rememberProposal(id: id) }
+  }
+  public func memory() async throws -> [MemoryFact] { try await guarded { try await base.memory() } }
+  public func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact {
+    try await guarded { try await base.updateMemoryFact(id: id, patch) }
+  }
+  public func deleteMemoryFact(id: String) async throws { try await guarded { try await base.deleteMemoryFact(id: id) } }
   /// Not guarded. A 401 here is not the usual "session ended": a retry after an answer lost on its
   /// way back finds every session ended with the account. The caller signs out locally with words
   /// for that (`AppGateModel.accountMayBeDeleted`), never through the guard's `/logout`

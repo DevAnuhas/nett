@@ -40,6 +40,12 @@ struct MockState: Sendable {
   var deletionScript: [DeleteAccountAnswer] = []
   /// The account was deleted: every call is then refused, as the server refuses its ended session.
   var isAccountDeleted = false
+  /// Set: Explain and Answer refuse with `ai_unavailable` for this reason (previews of the fallback).
+  var aiUnavailable: AIUnavailableReason?
+  /// AI proposals by id (`MockState+AI.swift`).
+  var proposals: [String: MockProposal] = [:]
+  /// What Nett remembers, newest first.
+  var memoryFacts: [MemoryFact] = []
 
   struct UndoRecord: Sendable {
     var questions: [MockQuestion]

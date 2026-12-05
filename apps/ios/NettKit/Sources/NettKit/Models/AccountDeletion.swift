@@ -123,7 +123,7 @@ public struct DeleteAccountUnconfirmed: Error, Equatable, Sendable {
     switch error {
     case .server, .serviceUnavailable, .offline, .decoding: true
     case .unauthorized, .notFound, .invalidInput, .permissionDenied, .conflict, .unsupported, .payloadTooLarge,
-      .rateLimited:
+      .rateLimited, .aiUnavailable, .proposalRefused:
       false
     }
   }

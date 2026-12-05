@@ -11,6 +11,8 @@ extension APIError {
     case .invalidInput: "invalidInput"
     case .permissionDenied: "permissionDenied"
     case .conflict: "conflict"
+    case .aiUnavailable: "aiUnavailable"
+    case .proposalRefused: "proposalRefused"
     case .unsupported: "unsupported"
     case .payloadTooLarge: "payloadTooLarge"
     case .rateLimited: "rateLimited"

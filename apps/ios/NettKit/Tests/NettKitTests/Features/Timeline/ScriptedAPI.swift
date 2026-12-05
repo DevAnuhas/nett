@@ -159,6 +159,38 @@ actor ScriptedAPI: NettAPI {
     try check("deleteAccount")
     return try await base.deleteAccount(input)
   }
+  func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try check("explainQuestion")
+    return try await base.explainQuestion(id: id, input)
+  }
+  func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try check("answerProposal")
+    return try await base.answerProposal(id: id, input)
+  }
+  func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
+    try check("confirmProposal")
+    return try await base.confirmProposal(id: id, version: version)
+  }
+  func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
+    try check("undoProposal")
+    return try await base.undoProposal(id: id, version: version)
+  }
+  func rememberProposal(id: String) async throws -> MemoryFact {
+    try check("rememberProposal")
+    return try await base.rememberProposal(id: id)
+  }
+  func memory() async throws -> [MemoryFact] {
+    try check("memory")
+    return try await base.memory()
+  }
+  func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact {
+    try check("updateMemoryFact")
+    return try await base.updateMemoryFact(id: id, patch)
+  }
+  func deleteMemoryFact(id: String) async throws {
+    try check("deleteMemoryFact")
+    try await base.deleteMemoryFact(id: id)
+  }
 
   func importStatement(_ input: StatementUpload) async throws -> ImportResult {
     try check("importStatement")
