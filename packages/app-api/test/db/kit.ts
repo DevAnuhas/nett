@@ -326,6 +326,15 @@ export function keysOf(value: unknown): string[] {
   return typeof value === 'object' && value !== null ? Object.keys(value).toSorted() : [];
 }
 
+/**
+ * A new synthetic APNs device token: 64 lower-case hex characters, random. Registering a token takes
+ * it from whoever held it (nett.apns_tokens_take_over), and test files run side by side on one
+ * database, so a fixed token shared by two files lets one take the other's mid-test.
+ */
+export function apnsToken(): string {
+  return `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll('-', '');
+}
+
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 export const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
 

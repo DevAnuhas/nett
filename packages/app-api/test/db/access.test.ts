@@ -2,18 +2,13 @@
  * APNs push tokens (nett.apns_tokens through POST/DELETE /v1/push-tokens) and the demo workspace:
  * register, refresh, link to a device, the 10-token limit, a token moving to whoever registered
  * it last, idempotent removal, and every refusal the web makes in the demo (devices, push, agent
- * tokens). Plain synthetic users; each test makes its own.
+ * tokens). Plain synthetic users and fresh random tokens (kit.ts apnsToken); each test makes its own.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDevice } from '@nett/server/access.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { appApi, appAudit, errorCode, field } from './kit.ts';
-
-/** A synthetic APNs token: 64 hex characters from one byte value. */
-function apnsToken(byte: number): string {
-  return byte.toString(16).padStart(2, '0').repeat(32);
-}
+import { apnsToken, appApi, appAudit, errorCode, field } from './kit.ts';
 
 interface TokenRow {
   owner_id: string;
@@ -56,7 +51,7 @@ describe('push tokens and the demo workspace', () => {
   it('registers a token (204), lower-cased, and refreshes it in place', async () => {
     const api = await appApi();
     const me = await user('app-push-reg');
-    const token = apnsToken(171);
+    const token = apnsToken();
     const first = await api.call(me, 'POST', '/v1/push-tokens', {
       body: { token: token.toUpperCase(), environment: 'development' },
     });
@@ -79,34 +74,34 @@ describe('push tokens and the demo workspace', () => {
     const other = await user('app-push-device-other');
     const mine = await asUser(me, async (ctx) => createDevice(ctx, 'Sample iPhone'));
     const theirs = await asUser(other, async (ctx) => createDevice(ctx, 'Other iPhone'));
+    const [linkedToken, foreignToken] = [apnsToken(), apnsToken()];
     const linked = await api.call(me, 'POST', '/v1/push-tokens', {
-      body: { token: apnsToken(1), environment: 'production', deviceId: mine.item.id },
+      body: { token: linkedToken, environment: 'production', deviceId: mine.item.id },
     });
     expect(linked.status).toBe(204);
     const foreign = await api.call(me, 'POST', '/v1/push-tokens', {
-      body: { token: apnsToken(2), environment: 'production', deviceId: theirs.item.id },
+      body: { token: foreignToken, environment: 'production', deviceId: theirs.item.id },
     });
     expect(`${foreign.status} ${errorCode(foreign)}`).toBe('404 not_found');
     await expect(tokenRows(me)).resolves.toStrictEqual([
-      { owner_id: me.userId, token: apnsToken(1), environment: 'production', device_id: mine.item.id },
+      { owner_id: me.userId, token: linkedToken, environment: 'production', device_id: mine.item.id },
     ]);
   });
 
   it('allows ten tokens per user and refuses an eleventh (409); refreshing one of the ten still works', async () => {
     const api = await appApi();
     const me = await user('app-push-limit');
-    for (let i = 0; i < 10; i += 1) {
+    const tokens = Array.from({ length: 11 }, () => apnsToken());
+    for (const token of tokens.slice(0, 10)) {
       // oxlint-disable-next-line no-await-in-loop -- ten phones, one after the other
-      await api.call(me, 'POST', '/v1/push-tokens', {
-        body: { token: apnsToken(i), environment: 'production' },
-      });
+      await api.call(me, 'POST', '/v1/push-tokens', { body: { token, environment: 'production' } });
     }
     const eleventh = await api.call(me, 'POST', '/v1/push-tokens', {
-      body: { token: apnsToken(10), environment: 'production' },
+      body: { token: tokens[10], environment: 'production' },
     });
     expect(`${eleventh.status} ${errorCode(eleventh)}`).toBe('409 conflict');
     const refresh = await api.call(me, 'POST', '/v1/push-tokens', {
-      body: { token: apnsToken(3), environment: 'development' },
+      body: { token: tokens[3], environment: 'development' },
     });
     expect(refresh.status).toBe(204);
     await expect(tokenRows(me)).resolves.toHaveLength(10);
@@ -116,7 +111,7 @@ describe('push tokens and the demo workspace', () => {
     const api = await appApi();
     const first = await user('app-push-move-a');
     const second = await user('app-push-move-b');
-    const token = apnsToken(94);
+    const token = apnsToken();
     await api.call(first, 'POST', '/v1/push-tokens', { body: { token, environment: 'production' } });
     await api.call(second, 'POST', '/v1/push-tokens', { body: { token, environment: 'production' } });
     await expect(tokenRows(first, second)).resolves.toStrictEqual([
@@ -128,16 +123,13 @@ describe('push tokens and the demo workspace', () => {
     const api = await appApi();
     const me = await user('app-push-del');
     const other = await user('app-push-del-other');
-    await api.call(other, 'POST', '/v1/push-tokens', {
-      body: { token: apnsToken(7), environment: 'production' },
-    });
-    await api.call(me, 'POST', '/v1/push-tokens', {
-      body: { token: apnsToken(8), environment: 'production' },
-    });
+    const [mine, theirs] = [apnsToken(), apnsToken()];
+    await api.call(other, 'POST', '/v1/push-tokens', { body: { token: theirs, environment: 'production' } });
+    await api.call(me, 'POST', '/v1/push-tokens', { body: { token: mine, environment: 'production' } });
     const replies = await Promise.all([
-      api.call(me, 'DELETE', `/v1/push-tokens/${apnsToken(8).toUpperCase()}`),
-      api.call(me, 'DELETE', `/v1/push-tokens/${apnsToken(8)}`),
-      api.call(me, 'DELETE', `/v1/push-tokens/${apnsToken(7)}`),
+      api.call(me, 'DELETE', `/v1/push-tokens/${mine.toUpperCase()}`),
+      api.call(me, 'DELETE', `/v1/push-tokens/${mine}`),
+      api.call(me, 'DELETE', `/v1/push-tokens/${theirs}`),
       api.call(me, 'DELETE', '/v1/push-tokens/not-hex'),
     ]);
     expect(replies.map((r) => `${r.status} ${errorCode(r)}`)).toStrictEqual([
@@ -147,7 +139,7 @@ describe('push tokens and the demo workspace', () => {
       '400 invalid_input',
     ]);
     await expect(tokenRows(me, other)).resolves.toStrictEqual([
-      { owner_id: other.userId, token: apnsToken(7), environment: 'production', device_id: null },
+      { owner_id: other.userId, token: theirs, environment: 'production', device_id: null },
     ]);
   });
 
@@ -157,7 +149,7 @@ describe('push tokens and the demo workspace', () => {
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
     const replies = await Promise.all([
       api.call(demo, 'POST', '/v1/devices', { body: { name: 'iPhone 14 Pro' } }),
-      api.call(demo, 'POST', '/v1/push-tokens', { body: { token: apnsToken(9), environment: 'production' } }),
+      api.call(demo, 'POST', '/v1/push-tokens', { body: { token: apnsToken(), environment: 'production' } }),
       api.call(demo, 'POST', '/v1/agent-tokens', { body: { name: 'Sample agent', scope: 'read' } }),
     ]);
     expect(replies.map((r) => `${r.status} ${errorCode(r)}`)).toStrictEqual([
@@ -193,7 +185,7 @@ describe('push tokens and the demo workspace', () => {
     const outcome = await outcomeOf(
       asUser(me, async (ctx) => {
         await ctx.tx`insert into nett.apns_tokens (owner_id, token, environment)
-                     values (${other.userId}, ${apnsToken(4)}, 'production')`;
+                     values (${other.userId}, ${apnsToken()}, 'production')`;
       }),
     );
     // Row level security: the row's owner must be the caller.

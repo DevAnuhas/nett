@@ -18,6 +18,7 @@ import { jwtKit } from '../unit/jwt-kit.ts';
 import {
   ENDED_SESSION,
   accountTraces,
+  apnsToken,
   appApi,
   buildRequest,
   endSessions,
@@ -38,11 +39,11 @@ function keyOf(route: Route): string {
 /** Every route a token reaches. The public one (POST /v1/demo/session, API.md B-013) checks none. */
 const SIGNED_IN_ROUTES = ROUTES.filter((route) => route.kind !== 'public');
 
-/** A concrete path for a route pattern: every `:id` a fresh UUID, a push `:token` hex. */
+/** A concrete path for a route pattern: every `:id` a fresh UUID, a push `:token` a fresh token. */
 function concretePath(route: Route): string {
   const parts = route.segments.map((part) => {
     if (part === ':id') return crypto.randomUUID();
-    if (part.startsWith(':')) return 'ab'.repeat(32);
+    if (part.startsWith(':')) return apnsToken();
     return part;
   });
   return `/${parts.join('/')}`;
