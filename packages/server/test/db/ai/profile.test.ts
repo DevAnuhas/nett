@@ -170,10 +170,12 @@ describe('the AI switch and consent on the profile', () => {
     const u = await user('ai-profile-version');
     const before = await asUser(u, async (ctx) => getProfile(ctx));
     const after = await patch(u, { aiConsent: { version: AI_DISCLOSURE_VERSION } });
-    expect([before.aiDisclosureVersion, after.aiDisclosureVersion, after.aiConsent?.version]).toStrictEqual([
-      AI_DISCLOSURE_VERSION,
-      AI_DISCLOSURE_VERSION,
-      AI_DISCLOSURE_VERSION,
-    ]);
+    expect([
+      before.aiDisclosureVersion,
+      before.aiConsented,
+      after.aiDisclosureVersion,
+      after.aiConsent?.version,
+      after.aiConsented,
+    ]).toStrictEqual([AI_DISCLOSURE_VERSION, false, AI_DISCLOSURE_VERSION, AI_DISCLOSURE_VERSION, true]);
   });
 });

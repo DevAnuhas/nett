@@ -102,6 +102,7 @@ function profileWithAi(): ProfileView {
     trackFrom: null,
     aiEnabled: true,
     aiConsent: { version: '2026-12-05-draft', at: '2026-12-05T04:30:00.000Z' },
+    aiConsented: true,
     aiDisclosureVersion: '2026-12-05-draft',
   };
 }
@@ -111,7 +112,7 @@ describe('profileWithoutAi', () => {
   it('drops every AI field and keeps everything else', () => {
     const profile = profileWithAi();
     const stripped = profileWithoutAi(profile);
-    const aiKeys = new Set(['aiEnabled', 'aiConsent', 'aiDisclosureVersion']);
+    const aiKeys = new Set(['aiEnabled', 'aiConsent', 'aiConsented', 'aiDisclosureVersion']);
     expect(Object.keys(stripped).filter((key) => aiKeys.has(key))).toStrictEqual([]);
     expect(Object.keys(stripped).toSorted()).toStrictEqual(
       Object.keys(profile)

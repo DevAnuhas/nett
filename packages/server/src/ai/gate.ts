@@ -20,6 +20,7 @@ import { aiUnavailable } from '../errors.ts';
 import type { NettError } from '../errors.ts';
 import { AI_POLICY } from './config.ts';
 import type { AiPolicy } from './config.ts';
+import { consentCounts } from './consent.ts';
 
 /** What `nett.ai_gate()` says about Nett as a whole: on, switched off by an admin, or capped. */
 export type AiGlobalState = 'on' | 'off' | 'cap';
@@ -45,12 +46,6 @@ export type AiGateRefusal =
 
 export type AiGateAnswer = { enabled: true } | AiGateRefusal;
 
-function consented(version: string | null, policy: AiGatePolicy): boolean {
-  if (version === policy.disclosureVersion) return true;
-  // Someone who never saw a disclosure (signed up before AI) runs it only when no notice is needed.
-  return version === null && !policy.existingPeopleNeedNotice;
-}
-
 function off(cause: AiOffCause): AiGateRefusal {
   return { enabled: false, reason: 'off', cause };
 }
@@ -58,7 +53,7 @@ function off(cause: AiOffCause): AiGateRefusal {
 /** The gate's answer from its facts, in the order the module comment gives. Pure. */
 export function decideAiGate(facts: AiGateFacts, policy: AiGatePolicy): AiGateAnswer {
   if (!facts.aiEnabled) return off('switch');
-  if (!consented(facts.consentVersion, policy)) return off('consent');
+  if (!consentCounts(facts.consentVersion, policy)) return off('consent');
   if (facts.isDemo && !policy.aiInDemo) return off('demo');
   if (!facts.modelConfigured) return off('no_model');
   if (facts.global === 'off') return off('global');

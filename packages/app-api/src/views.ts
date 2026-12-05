@@ -36,6 +36,7 @@ export function profileWithoutAi(profile: ProfileView): Omit<ProfileView, keyof 
   const {
     aiEnabled: _aiEnabled,
     aiConsent: _aiConsent,
+    aiConsented: _aiConsented,
     aiDisclosureVersion: _aiDisclosureVersion,
     ...rest
   } = profile;

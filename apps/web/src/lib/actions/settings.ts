@@ -13,6 +13,7 @@ import type {
 } from '@nett/server/contracts.ts';
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
+import { profileRefusal } from '@/lib/settings/profile';
 import { uiError } from '@/lib/ui-error';
 
 const ID = z.uuid();
@@ -45,6 +46,7 @@ export async function updateProfileAction(input: unknown): Promise<ActionResult<
   if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
   const result = await mutate({
     action: 'update_profile',
+    explain: profileRefusal,
     real: async (ctx) => access.updateProfile(ctx, parsed.data),
     fixture: async () => {
       const f = await import('@/dev/fixtures');

@@ -404,6 +404,7 @@ describe('profile', () => {
         trackFrom: null,
         aiEnabled: true,
         aiConsent: null,
+        aiConsented: false,
         aiDisclosureVersion: AI_DISCLOSURE_VERSION,
       });
     } finally {

@@ -32,6 +32,7 @@ export const profile: ProfileView = {
   trackFrom: '2026-12-01',
   aiEnabled: true,
   aiConsent: null,
+  aiConsented: false,
   aiDisclosureVersion: AI_DISCLOSURE_VERSION,
 };
 

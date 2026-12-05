@@ -7,6 +7,19 @@
 import type { AiProfileFields, AiSettingsPatch } from '../contracts-ai.ts';
 import { NettError } from '../errors.ts';
 import { isoRequired } from '../platform/validate.ts';
+import type { AiPolicy } from './config.ts';
+
+/** What the consent rule reads from the policy. */
+export type ConsentPolicy = Pick<AiPolicy, 'disclosureVersion' | 'existingPeopleNeedNotice'>;
+
+/**
+ * Whether a recorded consent counts: it names the current disclosure, or there is none and people
+ * who signed up before AI need no notice. The gate and the profile both read it from here (D-123).
+ */
+export function consentCounts(version: string | null, policy: ConsentPolicy): boolean {
+  if (version === policy.disclosureVersion) return true;
+  return version === null && !policy.existingPeopleNeedNotice;
+}
 
 /** The profile's AI columns, as `select ai_enabled, ai_consent_version, ai_consent_at` returns them. */
 export interface AiProfileRow {
@@ -16,15 +29,18 @@ export interface AiProfileRow {
 }
 
 /**
- * The fields `ProfileView` carries, with the disclosure version the server holds as current. Half a
- * consent (the database forbids it) reads as none.
+ * The fields `ProfileView` carries: the switch, the consent, whether it counts (the gate's own rule)
+ * and the disclosure version the server holds as current. Half a consent (the database forbids it)
+ * reads as none.
  */
-export function aiProfileFields(row: AiProfileRow, currentVersion: string): AiProfileFields {
-  const { ai_consent_version: version, ai_consent_at: at } = row;
+export function aiProfileFields(row: AiProfileRow, policy: ConsentPolicy): AiProfileFields {
+  const { ai_consent_version: recorded, ai_consent_at: at } = row;
+  const version = at === null ? null : recorded;
   return {
     aiEnabled: row.ai_enabled,
     aiConsent: version === null || at === null ? null : { version, at: isoRequired(at) },
-    aiDisclosureVersion: currentVersion,
+    aiConsented: consentCounts(version, policy),
+    aiDisclosureVersion: policy.disclosureVersion,
   };
 }
 

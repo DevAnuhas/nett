@@ -1,5 +1,6 @@
-/** Profile form parsing. Pure. */
+/** Profile form parsing, and how a refused profile change reads. Pure. */
 import { readDecimal } from '@nett/core/money.ts';
+import type { NettError } from '@nett/server/errors.ts';
 
 export const PROFILE_WEEKDAYS = [
   'Sunday',
@@ -52,4 +53,12 @@ export function profilePatch(data: FormData): ProfilePatch | null {
     digestHour,
     cashCheckWeekday: weekday,
   };
+}
+
+/**
+ * A refused profile change, in the server's words when they say why: the demo's AI settings are
+ * fixed (D-123). Anything else keeps the default copy.
+ */
+export function profileRefusal(error: NettError): { title: string; message: string } | undefined {
+  return error.code === 'permission_denied' ? { title: 'Not saved', message: error.message } : undefined;
 }

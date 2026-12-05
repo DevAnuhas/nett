@@ -1374,19 +1374,21 @@ Phase B of AI questions and memory (D-117, [docs/ai.md](ai.md)) ships as three P
 
 **What it costs:** columns and tables with no behaviour for a phase or two, which B2 and B3 must honour as written, or change by a migration and a decision; and a second place (`ai_settings`) for one of the owner's open proposals.
 
-## D-123 The profile names the current disclosure, and the demo's AI settings are fixed
+## D-123 The profile says whether the consent counts and names the current disclosure, and the demo's AI settings are fixed
 
 An installed iPhone build judged "agreed to the current disclosure" by the version built into it. The version changes at least once, when the owner approves the draft words. After that, an older build gets the switch wrong both ways:
 
 - it shows AI on when the person's consent is to the old version, so AI is off on the server;
 - it shows "Off until you agree" when they agreed again on the web, so AI is running. It then can't send Off, and its Agree sends the old version, which is refused.
 
-The web is deployed with the server, so it never lags. Native builds do.
+The web is deployed with the server, so it never lags. Native builds do. Comparing the consent with a version from the server isn't enough either: the gate also counts no consent at all while people who signed up before AI need no notice (`AI_POLICY.existingPeopleNeedNotice`, an open owner proposal). Flipping that one flag would bring the same mismatch back.
 
-- **`AiProfileFields.aiDisclosureVersion`** is the version the server holds as current (`AI_POLICY.disclosureVersion`), on every profile.
-  - A consent counts only when its version equals it, and clients read "agreed" from that comparison.
-  - A client whose own disclosure is another version can't show the current text, so it asks for an update instead of offering to agree. Off can always be sent.
-- **The demo refuses AI changes.** A patch that changes `aiEnabled` or records a consent in the demo is `permission_denied` ("AI settings are not available in the demo workspace"). The demo is one workspace every visitor shares, and AI is off there (D-117). The server accepted these before, so one visitor's agreement showed for everyone until the nightly reset. Other profile fields still change there, and the nightly reset still restores the AI defaults.
-- **The app API** strips `aiDisclosureVersion` with the other AI fields (`profileWithoutAi`) until the iPhone's wrapper turns them on. A unit test checks that every AI field is dropped and nothing else.
+- **`AiProfileFields.aiConsented`** is the gate's own verdict on the consent. `consentCounts` in `ai/consent.ts` is the one rule, and both the gate and the profile call it. A unit test checks that they agree for every version and both settings of the open flag. Clients read "agreed" from this.
+- **`AiProfileFields.aiDisclosureVersion`** is the version the server holds as current (`AI_POLICY.disclosureVersion`). A client whose own disclosure is another version can't show the current text, so it asks for an update instead of offering to agree. Outside the demo, Off can always be sent.
+- **The demo refuses AI changes.** A patch that changes `aiEnabled` or records a consent in the demo is `permission_denied` ("AI settings are not available in the demo workspace"). The demo is one workspace every visitor shares, and AI is off there (D-117). The server accepted these before, so one visitor's agreement showed for everyone until the nightly reset.
+  - The check runs before the write and is held by the write's own `where`, so a demo flag set in between can't let a change land.
+  - Other profile fields still change there, and the nightly reset still restores the AI defaults.
+  - The web shows the server's words for the refusal.
+- **The app API** strips both fields with the other AI fields (`profileWithoutAi`) until the iPhone's wrapper turns them on. A unit test checks that every AI field is dropped and nothing else.
 
-**What it costs:** one more field on every profile, and a demo that can't show what agreeing looks like.
+**What it costs:** two more fields on every profile, and a demo that can't show what agreeing looks like.
