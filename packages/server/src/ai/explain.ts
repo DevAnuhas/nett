@@ -2,15 +2,16 @@
  * Explain and Answer (docs/ai.md §5.1, §6, §10.4; contracts-ai.ts AiUseCases; D-117, D-122). They
  * call OpenAI for up to about 15 s, so no transaction stays open across the call:
  *
- *   1. a short read-only transaction (explain-read.ts): the question or proposal, the gate, the
- *      rate, and everything the request and the fingerprint need;
+ *   1. a short transaction (explain-read.ts): the question or proposal, the gate, everything the
+ *      request and the fingerprint need, and the rate, which reserves the call's `ai_calls` row
+ *      under the owner's rate lock (so calls in flight count);
  *   2. the model call under its timeout, with no connection held (explain-calls.ts);
- *   3. a short write transaction (explain-write.ts): the proposal and the call's `ai_calls` row;
+ *   3. a short write transaction (explain-write.ts): the proposal, and the call's row settled;
  *   4. the spend, in its own transaction (`nett.ai_record_spend` locks the day's row until it ends).
  *
  * Every model call leaves exactly one `ai_calls` row and its spend, whether it failed, its answer was
- * refused by the validator, or the write was refused (a question closed meanwhile): the call is
- * then logged on its own. Each use-case call writes exactly one audit row under the caller's action
+ * refused by the validator, or the write was refused (a question closed meanwhile): its reserved row
+ * is then settled on its own. Each use-case call writes exactly one audit row under the caller's action
  * (`AiCaller`): ok with counts and enums, or error/denied with the code and the reason or refusal.
  * Never wrap them in `audited(...)`: a retry would call OpenAI again.
  *
@@ -30,7 +31,7 @@ import type { Actor, Sql } from '../db.ts';
 import { audit, isRefusal, withUser } from '../db.ts';
 import { aiUnavailableReason, NettError } from '../errors.ts';
 import { isUuid } from '../platform/validate.ts';
-import { callModel, costOf, EXPLAIN_DEPS, insertCall } from './explain-calls.ts';
+import { callModel, costOf, EXPLAIN_DEPS, settleCall } from './explain-calls.ts';
 import type { CallResult, ExplainDeps } from './explain-calls.ts';
 import { prepareAnswer, prepareExplain } from './explain-read.ts';
 import type { Prepared } from './explain-read.ts';
@@ -89,9 +90,9 @@ async function auditedOnce(
   }
 }
 
-/** The call's `ai_calls` row on its own (when the write that would carry it did not happen). */
-async function logCall(sql: Sql, actor: Actor, call: CallResult, deps: ExplainDeps): Promise<void> {
-  await withUser(sql, actor, async (ctx) => insertCall(ctx, call, deps.settings), { now: call.startedAt });
+/** The call's reserved row settled on its own (when the write that would carry it did not happen). */
+async function settleAlone(sql: Sql, actor: Actor, call: CallResult, callId: string): Promise<void> {
+  await withUser(sql, actor, async (ctx) => settleCall(ctx, callId, call), { now: call.startedAt });
 }
 
 type Write = typeof writeExplain;
@@ -107,7 +108,7 @@ async function callAndWrite(
   const call = await callModel(prepared.ports, prepared.request, { deps, startedAt: now });
   const spend = async (): Promise<void> => deps.recordSpend(sql, actor, costOf(call));
   if (!call.ok) {
-    await logCall(sql, actor, call, deps);
+    await settleAlone(sql, actor, call, prepared.callId);
     await spend();
     throw call.error;
   }
@@ -119,15 +120,19 @@ async function callAndWrite(
         sql,
         actor,
         async (ctx) => {
-          const callId = await insertCall(ctx, call, deps.settings);
-          return write(ctx, prepared, { outcome, callId, lifetimeMs: deps.settings.proposalLifetimeMs });
+          await settleCall(ctx, prepared.callId, call);
+          return write(ctx, prepared, {
+            outcome,
+            callId: prepared.callId,
+            lifetimeMs: deps.settings.proposalLifetimeMs,
+          });
         },
         { now },
       );
       return { outcome, written };
     } catch (error) {
-      // The call happened: it is logged and its spend recorded even when nothing was written.
-      await logCall(sql, actor, call, deps);
+      // The call happened: it is settled and its spend recorded even when nothing was written.
+      await settleAlone(sql, actor, call, prepared.callId);
       await spend();
       throw error;
     }
@@ -188,7 +193,7 @@ export function explainUseCases(deps: ExplainDeps): ExplainUseCases {
           sql,
           caller.actor,
           async (ctx) => prepareExplain(ctx, deps, { ports, questionId, words: text }),
-          { now, readOnly: true },
+          { now },
         );
         return callAndWrite(sql, caller.actor, deps, { prepared, now, write: writeExplain });
       }),
@@ -205,7 +210,7 @@ export function explainUseCases(deps: ExplainDeps): ExplainUseCases {
           sql,
           caller.actor,
           async (ctx) => prepareAnswer(ctx, deps, { ports, proposalId: input.proposalId, words: text }),
-          { now, readOnly: true },
+          { now },
         );
         return callAndWrite(sql, caller.actor, deps, { prepared, now, write: writeAnswer });
       }),

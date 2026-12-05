@@ -4,8 +4,8 @@
  * 1. A confirmed proposal returns its stored result at once, before any lock, version, fingerprint
  *    or question check: a retry after a lost answer is safe whatever happened since (a confirmed
  *    proposal's result never changes).
- * 2. Lock in every writer's order: the payments (id order), the question, then the question's
- *    proposals (id order), and read this one again. Then: undone refuses, expired is not found, a
+ * 2. Lock in every writer's order (locks.ts): the payments (id order), every question about them,
+ *    then the question's proposals (id order), and read this one again. Then: undone refuses, expired is not found, a
  *    pending follow-up refuses, and a `version` other than the proposal's refuses `moved_on` (as
  *    does one that moved while the locks were taken: they might not cover it). A question no longer
  *    open, or a subject fingerprint that moved since the preview, refuses `stale`.
@@ -18,8 +18,8 @@ import type { ConfirmProposalInput, ConfirmResult } from '../contracts-ai.ts';
 import type { Ctx } from '../db.ts';
 import { afterPosted } from '../engine/hooks.ts';
 import { loadPlaces } from '../engine/places.ts';
-import { loadQuestionRow, lockTransactions } from '../engine/question-rows.ts';
 import { changedIds, planOf, writePlan } from './confirm-write.ts';
+import { lockSubjectQuestion } from './locks.ts';
 import { settleQuestion } from './settle-question.ts';
 import { confirmedFingerprint } from './entry-states.ts';
 import {
@@ -46,8 +46,10 @@ export async function confirmProposal(ctx: Ctx, input: ConfirmProposalInput): Pr
   const peek = await proposalRow(ctx, input.proposalId);
   if (peek === null) throw proposalNotFound();
   if (peek.status === 'confirmed') return storedResult(peek);
-  await lockTransactions(ctx, [peek.transaction_id, ...subjectOf(peek.drafts).transactionIds]);
-  const question = await loadQuestionRow(ctx, peek.question_id, { lock: true });
+  const question = await lockSubjectQuestion(ctx, {
+    transactionIds: [peek.transaction_id, ...subjectOf(peek.drafts).transactionIds],
+    questionId: peek.question_id,
+  });
   const row = await lockQuestionProposals(ctx, peek.id);
   if (row === null) throw proposalNotFound();
   if (row.status === 'confirmed') return storedResult(row);

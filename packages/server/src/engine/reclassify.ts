@@ -276,7 +276,10 @@ export async function fileExactly(
   const total = await replaceCounter(ctx, places, txn, {
     counter: (signed) => {
       if (sumAmounts(parts) !== Math.abs(signed)) {
-        throw new NettError('conflict', 'the parts no longer add up to the payment');
+        // Refused as a stale proposal (docs/ai.md §6): the payment changed since it was drafted.
+        throw new NettError('conflict', 'The payment changed since this was worked out. Explain it again.', {
+          refusal: 'stale',
+        });
       }
       return {
         kind: 'weighted',

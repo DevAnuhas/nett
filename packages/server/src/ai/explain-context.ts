@@ -15,9 +15,11 @@ import {
   merchantIdentity,
   namedIn,
   notExplainable,
+  ownerName,
   questionGone,
   questionNotFound,
   relevantFacts,
+  wholeIsOpen,
   windowCandidates,
 } from './explain-subject.ts';
 import type { ExplainableKind, WindowPayment } from './explain-subject.ts';
@@ -36,6 +38,8 @@ export interface ExplainSubject {
   people: NamedId[];
   categories: NamedId[];
   facts: string[];
+  /** The owner's display name: scrubbed from descriptors, never sent. */
+  ownerName: string | null;
   validation: Omit<ValidationContext, 'refs' | 'askedNames'>;
   states: SubjectStates;
 }
@@ -58,6 +62,7 @@ export async function loadExplainSubject(
   const side = moneySide(txn);
   if (txn.state === 'void') throw questionGone();
   if (side.amount >= 0) throw notExplainable('money_in');
+  if (!wholeIsOpen(txn)) throw notExplainable('part_filed');
   const { currency } = side;
   const candidates = await windowCandidates(ctx, { id: txn.id, date: txn.purchaseDate, currency }, settings);
   const people = places.list
@@ -88,6 +93,7 @@ export async function loadExplainSubject(
   return {
     questionId: question.id,
     questionKind: question.kind,
+    ownerName: await ownerName(ctx),
     currency,
     payment,
     candidates,

@@ -17,10 +17,10 @@ import type { UndoProposalInput, UndoResult } from '../contracts-ai.ts';
 import type { Ctx } from '../db.ts';
 import { afterPosted } from '../engine/hooks.ts';
 import { lockPlace } from '../engine/places.ts';
-import { lockTransactions } from '../engine/question-rows.ts';
 import { UNDO_REFUSALS } from '../engine/undo-check.ts';
 import { NettError } from '../errors.ts';
 import { undoRefusal } from './entry-states.ts';
+import { lockPayments, lockQuestionsOf } from './locks.ts';
 import { expired, isExpired, proposalNotFound, proposalRow, refused, requireVersion } from './proposals.ts';
 import type { ProposalRow } from './proposals.ts';
 import { applyUndo } from './undo-apply.ts';
@@ -50,7 +50,7 @@ export async function undoProposal(ctx: Ctx, input: UndoProposalInput): Promise<
     ...result.changed.map((c) => c.transactionId),
     ...result.created.filter((c) => c.kind === 'cash').map((c) => c.id),
   ];
-  await lockTransactions(ctx, entries);
+  await lockPayments(ctx, entries);
   const cashPlaces = [
     ...new Set(peek.drafts.flatMap((d) => (d.kind === 'cash' ? [d.accountId] : []))),
   ].toSorted();
@@ -58,6 +58,8 @@ export async function undoProposal(ctx: Ctx, input: UndoProposalInput): Promise<
     // oxlint-disable-next-line no-await-in-loop -- one lock at a time, in sorted order (undoEntry's order)
     await lockPlace(ctx, 'cash_count', place);
   }
+  // Then the questions about them (Undo asks again and closes), then the proposal (locks.ts).
+  await lockQuestionsOf(ctx, entries);
   // Another Undo may have won while this one waited for the locks.
   const row = await proposalRow(ctx, peek.id, { lock: true });
   if (row?.status !== 'confirmed') return alreadyUndone(peek.id);

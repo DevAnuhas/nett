@@ -7,7 +7,7 @@ import type { AiPorts, ExplanationOutput, ExplanationRequest, ModelAnswer } from
 import type { Actor, Ctx, Sql } from '../db.ts';
 import { one, withUser } from '../db.ts';
 import type { NettError } from '../errors.ts';
-import { EXPLAIN_SETTINGS, MODEL_PRICES } from './config.ts';
+import { EXPLAIN_SETTINGS } from './config.ts';
 import type { ExplainSettings } from './config.ts';
 import { requireAiGate } from './gate.ts';
 import { callCost, failureOf } from './model-call.ts';
@@ -66,18 +66,19 @@ export function costOf(call: CallResult): number {
   return callCost(call.ok ? call.answer.usage : call.failure.usage);
 }
 
-/** The call's `ai_calls` row: how it went and what it cost, never content. Returns its id. */
-export async function insertCall(ctx: Ctx, call: CallResult, settings: ExplainSettings): Promise<string> {
+/**
+ * Settles the call's reserved `ai_calls` row (rate.ts reserveCall): how it went and what it cost,
+ * never content, through `nett.ai_settle_call`, which settles a row of the owner's once and only
+ * while it is in flight (the table stays add-only for the owner's role).
+ */
+export async function settleCall(ctx: Ctx, callId: string, call: CallResult): Promise<void> {
   const usage = call.ok ? call.answer.usage : call.failure.usage;
   const outcome: ModelCallOutcome = call.ok ? 'ok' : call.failure.outcome;
-  const row = one(
-    await ctx.tx<{ id: string }[]>`
-      insert into nett.ai_calls (kind, model, prompt_version, price_version, started_at, latency_ms,
-                                 input_tokens, output_tokens, cost_micro_usd, outcome, error_code)
-      values ('explanation', ${usage?.model ?? settings.model}, ${settings.promptVersion}, ${MODEL_PRICES.version},
-              ${call.startedAt}, ${call.latencyMs}, ${usage?.inputTokens ?? 0}, ${usage?.outputTokens ?? 0},
-              ${costOf(call)}, ${outcome}, ${call.ok ? null : call.failure.errorCode})
-      returning id`,
+  const settled = one(
+    await ctx.tx<{ settled: boolean }[]>`
+      select nett.ai_settle_call(${callId}, ${outcome}, ${call.latencyMs}, ${usage?.inputTokens ?? 0},
+                                 ${usage?.outputTokens ?? 0}, ${costOf(call)},
+                                 ${call.ok ? null : call.failure.errorCode}, ${usage?.model ?? null}) as settled`,
   );
-  return row.id;
+  if (!settled.settled) throw new Error('a model call was settled twice, or was never reserved');
 }

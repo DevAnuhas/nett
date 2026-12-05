@@ -301,6 +301,8 @@ export async function updateMemoryFact(ctx: Ctx, input: UpdateMemoryFactInput): 
 export async function deleteMemoryFact(ctx: Ctx, input: DeleteMemoryFactInput): Promise<void> {
   if (!isUuid(input.factId)) return;
   const factId = input.factId.toLowerCase();
+  // The fact before its pre-fills: the lock order every AI write takes (locks.ts).
+  await ctx.tx`select id from nett.memory_facts where id = ${factId} for update`;
   await ctx.tx`delete from nett.ai_proposals where memory_fact_id = ${factId} and status = 'open'`;
   await ctx.tx`delete from nett.memory_facts where id = ${factId}`;
 }

@@ -1,8 +1,9 @@
 /**
  * Before the call (docs/ai.md §5.1, §6, §10.4): what Explain and Answer read in their short
- * read-only transaction. The question or proposal is checked first (it is the person's input), then
- * the gate, then the rate; then the request is built, with its refs and the states its fingerprint
- * will be taken from, all as of this one read.
+ * transaction before the model call. The question or proposal is checked first (it is the person's
+ * input), then the gate; the request is built, with its refs and the states its fingerprint will be
+ * taken from, all as of this one read; last, the rate, which reserves the call's `ai_calls` row
+ * (rate.ts), so a call in flight counts.
  */
 import type { AiPorts, ExplanationRequest } from '../contracts-ai-model.ts';
 import type { Ctx } from '../db.ts';
@@ -14,7 +15,7 @@ import { buildExplanationRequest } from './payload.ts';
 import type { RequestRefs } from './payload.ts';
 import { askedNames, expired, isExpired, proposalNotFound, proposalRow, refused } from './proposals.ts';
 import type { ProposalRow, Turn } from './proposals.ts';
-import { checkExplainRate } from './rate.ts';
+import { reserveCall } from './rate.ts';
 
 /** Everything the call and the write need, read at one moment. */
 export interface Prepared {
@@ -28,6 +29,8 @@ export interface Prepared {
   asked: string[];
   /** Answer only: the proposal as read (its version is what the answer was given against). */
   proposal: ProposalRow | null;
+  /** The call's reserved `ai_calls` row, settled after the call. */
+  callId: string;
 }
 
 /** The question asked when an answer came with no follow-up pending: more words. */
@@ -47,6 +50,7 @@ function request(
     people: subject.people,
     categories: subject.categories,
     facts: subject.facts,
+    ownerName: subject.ownerName,
   });
 }
 
@@ -62,9 +66,11 @@ export async function prepareExplain(
     deps.settings,
   );
   const ports = await deps.gate(ctx, input.ports);
-  await checkExplainRate(ctx);
   const turns: Turn[] = [{ text: input.words, answering: null }];
-  return { ports, subject, ...request(subject, turns), turns, asked: [], proposal: null };
+  const built = request(subject, turns);
+  // Last: the reservation commits with this transaction, so a refusal above leaves no row.
+  const callId = await reserveCall(ctx, deps.settings);
+  return { ports, subject, ...built, turns, asked: [], proposal: null, callId };
 }
 
 /** Answer: the proposal (open, not expired, an Explain one), its question's subject, the gate, the rate. */
@@ -95,13 +101,15 @@ export async function prepareAnswer(
     deps.settings,
   );
   const ports = await deps.gate(ctx, input.ports);
-  await checkExplainRate(ctx);
+  const built = request(subject, turns);
+  const callId = await reserveCall(ctx, deps.settings);
   return {
     ports,
     subject,
-    ...request(subject, turns),
+    ...built,
     turns,
     asked: askedNames(row.turns, row.follow_up),
     proposal: row,
+    callId,
   };
 }
