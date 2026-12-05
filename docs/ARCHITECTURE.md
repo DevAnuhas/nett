@@ -415,8 +415,11 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 | `NETT_DB_URL`                                                      | functions               | `nett_app` role; never `SUPABASE_DB_URL`      |
 | `SUPABASE_URL`                                                     | functions (auto)        |                                               |
 | `NETT_APP_URL`                                                     | functions               | links in tool results                         |
+| `OPENAI_API_KEY`                                                   | web (server), functions | AI (D-117); server secret, never a client     |
 
 Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/functions/_shared/env.ts`) and validated at startup.
+
+`OPENAI_API_KEY` is optional. Each runtime's env module passes it into `AiPorts` (phase B2's OpenAI adapter). Unset, the runtime has no model and the AI gate answers `off` (`packages/server/src/ai/gate.ts`, D-121), so Nett runs on rules and questions alone. It is never logged, never in a client bundle and never in a test: tests pass a model double.
 
 ## 9. MCP tools
 
@@ -433,6 +436,7 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 | `get_goals`           | read       | `goals.getGoals`                        |
 | `get_holdings`        | read       | `goals.getHoldings`                     |
 | `get_import_status`   | read       | `imports.getImportStatus` / `getImport` |
+| `list_memory`         | read       | `ai.listMemory`                         |
 | `add_transaction`     | read_write | `entries.addTransaction` (source agent) |
 | `resolve_question`    | read_write | `review.answerQuestion`                 |
 | `resolve_group`       | read_write | `review.answerGroup` (saves a rule)     |
@@ -444,7 +448,7 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 | `settle_person`       | read_write | `entries.settlePerson`                  |
 | `set_plan`            | read_write | `planning.setPlan`                      |
 
-19 tools. `resolve_group` is audited once per call with the count of questions it resolved. Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints.
+20 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words. Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5). Phase B2 adds the five proposal tools.
 
 ## 10. Web app
 
