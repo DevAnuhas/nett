@@ -46,7 +46,7 @@ struct InstitutionMarkTests {
 
   // MARK: The real list and catalog
 
-  @Test("every supported wallet resolves: PayPal and Genie to their bundled logos, FriMi to its monogram")
+  @Test("every supported wallet resolves to its bundled logo: PayPal, Genie and FriMi")
   func wallets() throws {
     let wallets = try Self.institutions().filter { $0.kind == .wallet }
     #expect(wallets.map(\.code) == ["genie", "frimi", "paypal"], "a wallet was added or removed: audit it here")
@@ -57,8 +57,7 @@ struct InstitutionMarkTests {
     }
     #expect(marks["paypal"] == .logo(assetName: "Institutions/paypal"))
     #expect(marks["genie"] == .logo(assetName: "Institutions/genie"))
-    // FriMi has no logo in core (`logo: null`), on the web too.
-    #expect(marks["frimi"] == .monogram(Monogram.text(name: "FriMi", shortCode: "FRIMI")))
+    #expect(marks["frimi"] == .logo(assetName: "Institutions/frimi"))
   }
 
   @Test("every provider core gives a logo resolves to it in the app's catalog, banks and wallets alike")
