@@ -669,7 +669,10 @@ update never unlocks anyone.
   sent to <email>" and what to do with the link, "Open Mail" (`PrimaryButton`), then the code as
   the secondary path ("Or type the 6-digit code if your email shows one", the field "Code", "Sign
   in" bordered once six digits are in), "Send the link again" after a 60 s countdown, "Use a
-  different email". Errors in words (rate limits per D-046 wording).
+  different email". Errors in words (rate limits per D-046 wording). At the foot, the web's help and
+  legal links (Help and support, Privacy, Terms; `LegalLinks`, held to core's `LEGAL_LINKS`, which
+  the web uses too, through `apps/ios/scripts/export-legal-links.ts`), opening in Safari; the
+  "deleted" screen shows them too.
 - **Home:** the greeting as the page's heading in the large title's style (NettKit
   `GreetingHeading`; owner, UI4: never truncated, it wraps with the name moving to the next line;
   the bar shows no title); hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
@@ -725,7 +728,8 @@ update never unlocks anyone.
   typed phrase "delete my account" and names the outcome, "Delete my account for good". A deletion
   that stopped, could not be confirmed or got no answer says so in the web's words and the button
   reads "Try again"; the request may take up to 120 s and asks iOS for background time), Sign out
-  (destructive confirmation), About (version, build).
+  (destructive confirmation), About (version, build, then Help and support, Privacy and Terms,
+  each opening in Safari, as the web's Settings ends with them).
 
 ### 10.3 Design rules
 

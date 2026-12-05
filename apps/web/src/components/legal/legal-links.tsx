@@ -1,11 +1,8 @@
+import { LEGAL_LINKS } from '@nett/core/legal-links.ts';
 import { ChevronLink } from '@/components/nett/chevron-link';
 
-/** Help and the legal pages, each a link that looks like one (D-055). Sign-in, Settings and the legal pages show it. */
-export const LEGAL_LINKS = [
-  { href: '/support', label: 'Help and support' },
-  { href: '/privacy', label: 'Privacy' },
-  { href: '/terms', label: 'Terms' },
-] as const;
+/** Help and the legal pages, each a link that looks like one (D-055): the list is core's, shared with the iPhone app. */
+export { LEGAL_LINKS } from '@nett/core/legal-links.ts';
 
 export function LegalLinks() {
   return (

@@ -31,6 +31,8 @@ struct SignInScreen: View {
         case .enterEmail: emailFirst
         case .sent(let email): sent(email)
         }
+        // Help and the legal pages, as the web's sign-in shows them.
+        LegalLinksRow()
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 32)
