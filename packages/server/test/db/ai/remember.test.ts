@@ -80,19 +80,29 @@ async function card(o: Owner, questionId: string) {
 }
 
 async function factsOf(o: Owner) {
-  return testSql()<{ id: string; fact: string; people: string[] }[]>`
+  const rows = await testSql()<{ id: string; fact: string; people: string[] }[]>`
     select f.id, f.fact,
            coalesce(array_agg(p.person_id order by p.person_id) filter (where p.person_id is not null), '{}') as people
     from nett.memory_facts f left join nett.memory_fact_people p on p.fact_id = f.id
     where f.owner_id = ${o.user.userId} group by f.id order by f.created_at, f.id`;
+  // Plain rows in a plain array (postgres.js answers with its own array class).
+  return rows.map((r) => ({ id: r.id, fact: r.fact, people: [...r.people] }));
 }
 
-/** A split stored straight into a fact, as an older Remember would have left it. */
-async function storedSplitFact(o: Owner, people: readonly string[]): Promise<string> {
+/**
+ * A split stored straight into a fact, as an older Remember would have left it: its people linked,
+ * and the split naming `splitPeople` (by default the same people; a place that is gone makes a split
+ * that no longer reads).
+ */
+async function storedSplitFact(
+  o: Owner,
+  people: readonly string[],
+  splitPeople: readonly string[] = people,
+): Promise<string> {
   const split = {
     categoryId: o.world.subscriptions,
     myWeight: 1,
-    shares: people.map((personId) => ({ personId, weight: 1 })),
+    shares: splitPeople.map((personId) => ({ personId, weight: 1 })),
   };
   const [row] = await testSql()<{ id: string }[]>`
     insert into nett.memory_facts (owner_id, fact, original_words, merchant_key, merchant_label, split, source_date, created_via)
@@ -198,8 +208,8 @@ describe('remember and memory proposals', () => {
   describe('one split per merchant', () => {
     it('lets a stored split that no longer reads be replaced by an edit, as it shows as none', async () => {
       const o = await owner('ai-unreadable');
-      const stale = await storedSplitFact(o, [o.world.kamal]);
-      await testSql()`update nett.accounts set archived_at = now() where id = ${o.world.kamal}`;
+      // Its person is no longer one of the owner's places (an id that reads as nothing): no split shows.
+      const stale = await storedSplitFact(o, [o.world.kamal], [crypto.randomUUID()]);
       const proposalId = await explainAndConfirm(o, (r) => ({
         ...halfWithAma(r),
         remember: { ...halfWithAma(r).remember!, split_method: 'none' },
