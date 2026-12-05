@@ -110,10 +110,12 @@ private struct StartOverLineRow: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(label).foregroundStyle(Color.palette.textPrimary)
         if let summary {
+          // The normal text colour, as the web draws its counts: the muted colour is under 4.5:1 in
+          // light mode.
           Text(summary)
             .font(.footnote)
             .monospacedDigit()
-            .foregroundStyle(Color.palette.textMuted)
+            .foregroundStyle(Color.palette.textPrimary)
         }
       }
     } icon: {
