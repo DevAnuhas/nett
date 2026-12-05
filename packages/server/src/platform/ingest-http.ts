@@ -150,6 +150,8 @@ const ERROR_RESPONSES: Record<NettErrorCode, (error: NettError) => Response> = {
   not_found: () => json({ error: 'internal' }, 500),
   conflict: () => json({ error: 'internal' }, 500),
   unsupported: () => json({ error: 'internal' }, 500),
+  // Never reaches ingest: the category pipeline falls back to a question when AI is unavailable.
+  ai_unavailable: () => json({ error: 'internal' }, 500),
 };
 
 /** Use-case failures as statuses. Never echoes internal messages except validation messages. */

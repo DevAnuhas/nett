@@ -73,6 +73,8 @@ const NETT_CODES: Record<NettError['code'], ApiErrorCode> = {
   unsupported: 'unsupported',
   rate_limited: 'rate_limited',
   not_implemented: 'internal',
+  // 409, never 5xx (docs/ai.md §9). Nothing raises it yet; the AI routes' own code and reason come with them.
+  ai_unavailable: 'conflict',
 };
 
 /**

@@ -21,6 +21,7 @@ describe('toUiError', () => {
     ['conflict', true],
     ['unsupported', false],
     ['rate_limited', true],
+    ['ai_unavailable', false],
   ] as const)('maps %s', (code, retryable) => {
     const e = toUiError(new NettError(code, 'internal detail'));
     expect(e.code).toBe(code);
