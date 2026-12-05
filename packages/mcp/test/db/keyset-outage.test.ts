@@ -10,6 +10,11 @@ import type { FetchImplementation, JWK, JWTPayload, RemoteJWKSetOptions } from '
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { upsertOAuthGrant } from '@nett/server/access.ts';
 import { createNettMcpHandler } from '../../src/server.ts';
+import {
+  createTestOAuthClient,
+  deleteTestOAuthClients,
+  startClientSession,
+} from '../../../server/test/db/auth-sessions.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { sampleUseCases } from './fakes.ts';
@@ -150,6 +155,8 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
   let otherKey: CryptoKey;
   let jwk: JWK;
   let clientId: string;
+  /** The token's live grant session for the client (D-118): every healthy token names it. */
+  let sessionId: string;
 
   beforeAll(async () => {
     user = await createTestUser('mcp-keyset');
@@ -158,13 +165,15 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
     ({ privateKey } = pair);
     ({ privateKey: otherKey } = other);
     jwk = { ...(await exportJWK(pair.publicKey)), kid: 'live-key', alg: 'ES256', use: 'sig' };
-    clientId = `client-${crypto.randomUUID()}`;
+    clientId = await createTestOAuthClient('Agent');
+    sessionId = await startClientSession(user, clientId);
     await asUser(user, async (ctx) =>
       upsertOAuthGrant(ctx, { clientId, clientName: 'Agent', scope: 'read' }),
     );
   });
 
   afterAll(async () => {
+    await deleteTestOAuthClients(clientId);
     await deleteTestUsers(user);
   });
 
@@ -174,7 +183,11 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
   it.each(OUTAGES)(
     'answers 503 with Retry-After, not invalid_token, when it %s',
     async (_what, fetchKeys) => {
-      const token = await signed(privateKey, { sub: user.userId, client_id: clientId }, 'live-key');
+      const token = await signed(
+        privateKey,
+        { sub: user.userId, client_id: clientId, session_id: sessionId },
+        'live-key',
+      );
       await expect(outcomeOf(handlerWith(fetchKeys), token)).resolves.toStrictEqual({
         status: 503,
         retryAfter: '5',
@@ -187,12 +200,16 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
   );
 
   it('accepts the same token once the key set answers', async () => {
-    const token = await signed(privateKey, { sub: user.userId, client_id: clientId }, 'live-key');
+    const token = await signed(
+      privateKey,
+      { sub: user.userId, client_id: clientId, session_id: sessionId },
+      'live-key',
+    );
     await expect(outcomeOf(handlerWith(healthy), token)).resolves.toMatchObject({ status: 200 });
   });
 
   it('still answers invalid_token for a bad signature, an expired token or an unknown key', async () => {
-    const claims = { sub: user.userId, client_id: clientId };
+    const claims = { sub: user.userId, client_id: clientId, session_id: sessionId };
     const tokens = await Promise.all([
       signed(otherKey, claims, 'live-key'),
       signed(privateKey, claims, 'live-key', { expiresIn: Math.floor(Date.now() / 1000) - 60 }),
@@ -205,7 +222,7 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
   });
 
   it('answers invalid_token for a wrong issuer, audience or algorithm read against the remote key set', async () => {
-    const claims = { sub: user.userId, client_id: clientId };
+    const claims = { sub: user.userId, client_id: clientId, session_id: sessionId };
     const rsa = await generateKeyPair('RS256');
     const tokens = [
       ...(await Promise.all([
@@ -232,7 +249,7 @@ describe('the MCP endpoint when the Auth key set cannot be read', () => {
       // No cooldown, so an unknown key id refetches the set at once rather than after 30 s.
       { cooldownDuration: 0 },
     );
-    const claims = { sub: user.userId, client_id: clientId };
+    const claims = { sub: user.userId, client_id: clientId, session_id: sessionId };
     const valid = await signed(privateKey, claims, 'live-key');
     const warm = await outcomeOf(handler, valid);
     expect(warm.status).toBe(200);

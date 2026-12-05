@@ -1,0 +1,208 @@
+{
+  "proposalId": "e1000000-0000-4000-8000-000000000001",
+  "version": 2,
+  "understood": true,
+  "followUp": null,
+  "preview": [
+    {
+      "kind": "new_person",
+      "key": "new:1",
+      "name": "Nimal"
+    },
+    {
+      "kind": "payment",
+      "transactionId": "t1000000-0000-4000-8000-000000000001",
+      "date": "2026-11-28",
+      "description": "SAMPLE CLOUD HOSTING",
+      "total": {
+        "minor": -400000,
+        "currency": "LKR"
+      },
+      "myShare": {
+        "categoryId": "b1000000-0000-4000-8000-000000000021",
+        "categoryName": "Subscriptions",
+        "amount": {
+          "minor": 100000,
+          "currency": "LKR"
+        }
+      },
+      "shares": [
+        {
+          "person": {
+            "kind": "existing",
+            "personId": "p1000000-0000-4000-8000-000000000001",
+            "name": "Ama"
+          },
+          "amount": {
+            "minor": 100000,
+            "currency": "LKR"
+          },
+          "relation": "already_paid"
+        },
+        {
+          "person": {
+            "kind": "existing",
+            "personId": "p1000000-0000-4000-8000-000000000002",
+            "name": "Kamal"
+          },
+          "amount": {
+            "minor": 100000,
+            "currency": "LKR"
+          },
+          "relation": "already_paid"
+        },
+        {
+          "person": {
+            "kind": "new",
+            "key": "new:1",
+            "name": "Nimal"
+          },
+          "amount": {
+            "minor": 100000,
+            "currency": "LKR"
+          },
+          "relation": "already_paid"
+        }
+      ]
+    },
+    {
+      "kind": "repayment",
+      "transactionId": "t1000000-0000-4000-8000-000000000002",
+      "date": "2026-11-29",
+      "description": "SAMPLE TRANSFER FROM AMA",
+      "person": {
+        "kind": "existing",
+        "personId": "p1000000-0000-4000-8000-000000000001",
+        "name": "Ama"
+      },
+      "amount": {
+        "minor": 100000,
+        "currency": "LKR"
+      }
+    },
+    {
+      "kind": "repayment",
+      "transactionId": "t1000000-0000-4000-8000-000000000003",
+      "date": "2026-11-29",
+      "description": "SAMPLE TRANSFER FROM KAMAL",
+      "person": {
+        "kind": "existing",
+        "personId": "p1000000-0000-4000-8000-000000000002",
+        "name": "Kamal"
+      },
+      "amount": {
+        "minor": 100000,
+        "currency": "LKR"
+      }
+    },
+    {
+      "kind": "cash",
+      "date": "2026-11-30",
+      "person": {
+        "kind": "new",
+        "key": "new:1",
+        "name": "Nimal"
+      },
+      "amount": {
+        "minor": 100000,
+        "currency": "LKR"
+      },
+      "direction": "they_paid_me",
+      "accountId": "a1000000-0000-4000-8000-000000000009",
+      "accountName": "Cash"
+    },
+    {
+      "kind": "person_balance",
+      "person": {
+        "kind": "existing",
+        "personId": "p1000000-0000-4000-8000-000000000001",
+        "name": "Ama"
+      },
+      "change": {
+        "minor": 0,
+        "currency": "LKR"
+      }
+    },
+    {
+      "kind": "person_balance",
+      "person": {
+        "kind": "existing",
+        "personId": "p1000000-0000-4000-8000-000000000002",
+        "name": "Kamal"
+      },
+      "change": {
+        "minor": 0,
+        "currency": "LKR"
+      }
+    },
+    {
+      "kind": "person_balance",
+      "person": {
+        "kind": "new",
+        "key": "new:1",
+        "name": "Nimal"
+      },
+      "change": {
+        "minor": 0,
+        "currency": "LKR"
+      }
+    }
+  ],
+  "remember": {
+    "fact": "Server bills are split equally with Ama, Kamal and Nimal.",
+    "merchant": {
+      "key": "SAMPLE CLOUD HOSTING",
+      "label": "Sample Cloud Hosting"
+    },
+    "people": [
+      {
+        "kind": "existing",
+        "personId": "p1000000-0000-4000-8000-000000000001",
+        "name": "Ama"
+      },
+      {
+        "kind": "existing",
+        "personId": "p1000000-0000-4000-8000-000000000002",
+        "name": "Kamal"
+      },
+      {
+        "kind": "new",
+        "key": "new:1",
+        "name": "Nimal"
+      }
+    ],
+    "split": {
+      "category": {
+        "id": "b1000000-0000-4000-8000-000000000021",
+        "name": "Subscriptions"
+      },
+      "myWeight": 1,
+      "shares": [
+        {
+          "person": {
+            "kind": "existing",
+            "personId": "p1000000-0000-4000-8000-000000000001",
+            "name": "Ama"
+          },
+          "weight": 1
+        },
+        {
+          "person": {
+            "kind": "existing",
+            "personId": "p1000000-0000-4000-8000-000000000002",
+            "name": "Kamal"
+          },
+          "weight": 1
+        },
+        {
+          "person": {
+            "kind": "new",
+            "key": "new:1",
+            "name": "Nimal"
+          },
+          "weight": 1
+        }
+      ]
+    }
+  }
+}

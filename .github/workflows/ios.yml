@@ -60,6 +60,8 @@ jobs:
         run: bun apps/ios/scripts/export-institutions.ts --check
       - name: The app's help and legal links match core's
         run: bun apps/ios/scripts/export-legal-links.ts --check
+      - name: The app's AI disclosure matches core's
+        run: bun apps/ios/scripts/export-ai-disclosure.ts --check
 
   # swift test (NettKit) + the unsigned device build of the app and its extensions. The `xcode-27`
   # image (GitHub's Xcode 27 macOS image) carries Xcode 27.2 (27B52), the toolchain the app is built

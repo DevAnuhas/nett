@@ -1,0 +1,192 @@
+{
+  "unknownDraft": {
+    "proposalId": "e1000000-0000-4000-8000-000000000002",
+    "version": 1,
+    "understood": true,
+    "followUp": null,
+    "remember": null,
+    "preview": [
+      {
+        "kind": "refund",
+        "transactionId": "t1000000-0000-4000-8000-000000000004",
+        "amount": {
+          "minor": 5000,
+          "currency": "LKR"
+        }
+      }
+    ]
+  },
+  "followUp": {
+    "proposalId": "e1000000-0000-4000-8000-000000000003",
+    "version": 1,
+    "understood": true,
+    "remember": null,
+    "followUp": {
+      "question": "Is this the right person?",
+      "kind": "which_person"
+    },
+    "preview": [
+      {
+        "kind": "person_balance",
+        "person": {
+          "kind": "existing",
+          "personId": "p1000000-0000-4000-8000-000000000001",
+          "name": "Ama"
+        },
+        "change": {
+          "minor": 100000,
+          "currency": "LKR"
+        }
+      }
+    ]
+  },
+  "onlyForOthers": {
+    "kind": "payment",
+    "transactionId": "t1000000-0000-4000-8000-000000000005",
+    "date": "2026-11-30",
+    "description": "SAMPLE GIFT SHOP",
+    "total": {
+      "minor": -200000,
+      "currency": "LKR"
+    },
+    "myShare": null,
+    "shares": [
+      {
+        "person": {
+          "kind": "existing",
+          "personId": "p1000000-0000-4000-8000-000000000001",
+          "name": "Ama"
+        },
+        "amount": {
+          "minor": 200000,
+          "currency": "LKR"
+        },
+        "relation": "owes"
+      }
+    ]
+  },
+  "questionFields": [
+    {
+      "provenance": "suggested",
+      "preselectedOptionId": "opt-2",
+      "proposal": null
+    },
+    {
+      "provenance": "none",
+      "preselectedOptionId": null,
+      "proposal": null
+    },
+    {
+      "provenance": "from_the_future",
+      "preselectedOptionId": "opt-3",
+      "proposal": null
+    }
+  ],
+  "confirm": {
+    "proposalId": "e1000000-0000-4000-8000-000000000001",
+    "created": [
+      {
+        "kind": "cash",
+        "id": "t1000000-0000-4000-8000-000000000006"
+      },
+      {
+        "kind": "new_person",
+        "id": "p1000000-0000-4000-8000-000000000003"
+      }
+    ],
+    "changed": [
+      {
+        "kind": "payment",
+        "transactionId": "t1000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "undo": {
+      "proposalId": "e1000000-0000-4000-8000-000000000001",
+      "version": 2
+    }
+  },
+  "undo": {
+    "proposalId": "e1000000-0000-4000-8000-000000000001",
+    "undone": true,
+    "voided": ["t1000000-0000-4000-8000-000000000006"],
+    "restored": ["t1000000-0000-4000-8000-000000000001"],
+    "archivedPeople": ["p1000000-0000-4000-8000-000000000003"]
+  },
+  "memory": {
+    "facts": [
+      {
+        "id": "f1000000-0000-4000-8000-000000000001",
+        "fact": "Server bills are split equally with Ama and Kamal.",
+        "originalWords": "split the server bill with ama and kamal",
+        "merchant": {
+          "key": "SAMPLE CLOUD HOSTING",
+          "label": "Sample Cloud Hosting"
+        },
+        "people": [
+          {
+            "personId": "p1000000-0000-4000-8000-000000000001",
+            "name": "Ama"
+          },
+          {
+            "personId": "p1000000-0000-4000-8000-000000000002",
+            "name": "Kamal"
+          }
+        ],
+        "split": {
+          "category": {
+            "id": "b1000000-0000-4000-8000-000000000021",
+            "name": "Subscriptions"
+          },
+          "myWeight": 1,
+          "shares": [
+            {
+              "personId": "p1000000-0000-4000-8000-000000000001",
+              "name": "Ama",
+              "weight": 1
+            },
+            {
+              "personId": "p1000000-0000-4000-8000-000000000002",
+              "name": "Kamal",
+              "weight": 1
+            }
+          ]
+        },
+        "source": {
+          "transactionId": "t1000000-0000-4000-8000-000000000001",
+          "proposalId": "e1000000-0000-4000-8000-000000000001",
+          "date": "2026-11-28"
+        },
+        "createdAt": "2026-12-01T05:00:00.000Z",
+        "updatedAt": "2026-12-01T05:00:00.000Z"
+      },
+      {
+        "id": "f1000000-0000-4000-8000-000000000002",
+        "fact": "Ama always pays for her own coffee.",
+        "originalWords": "ama pays her own coffee",
+        "merchant": null,
+        "people": [
+          {
+            "personId": "p1000000-0000-4000-8000-000000000001",
+            "name": "Ama"
+          }
+        ],
+        "split": null,
+        "source": {
+          "transactionId": null,
+          "proposalId": null,
+          "date": "2026-11-20"
+        },
+        "createdAt": "2026-11-20T05:00:00.000Z",
+        "updatedAt": "2026-11-21T05:00:00.000Z"
+      }
+    ]
+  },
+  "fractionalWeight": {
+    "category": {
+      "id": "b1000000-0000-4000-8000-000000000021",
+      "name": "Subscriptions"
+    },
+    "myWeight": 1.5,
+    "shares": []
+  }
+}
