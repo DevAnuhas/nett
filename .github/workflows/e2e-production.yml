@@ -52,7 +52,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha || github.sha }}
-          filter: 'blob:none'
       - uses: ./.github/actions/setup
       - name: Restore Playwright browsers
         id: browsers

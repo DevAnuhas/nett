@@ -212,7 +212,7 @@ function relativeImports(script: string, folder: string): string[] {
 /** Each job of the workflow by id, with its text. */
 function jobs(yml: string): Map<string, string> {
   const body = yml.slice(yml.indexOf('\njobs:\n'));
-  const parts = body.split(/\n(?= {2}[a-z-]+:\n)/u).slice(1);
+  const parts = body.split(/\n(?= {2}[a-z0-9_-]+:\n)/u).slice(1);
   return new Map(parts.map((part) => [part.slice(2, part.indexOf(':')), part]));
 }
 
@@ -223,12 +223,30 @@ describe('the sparse checkouts', () => {
       repoText('scripts/ci/ios-paths.ts'),
     ]);
     const imports = relativeImports(script, 'scripts/ci');
-    const needed = ['scripts/ci/ios-paths.ts', ...imports, 'package.json'].toSorted();
+    // `/package.json` is anchored: in non-cone mode a bare `package.json` matches every one in the repo.
+    const needed = ['scripts/ci/ios-paths.ts', ...imports, '/package.json'].toSorted();
     const runners = [...jobs(yml)].filter(([, text]) => text.includes('run: bun scripts/ci/ios-paths.ts'));
     expect(runners.map(([id]) => id).toSorted()).toStrictEqual(['changes', 'generated', 'ios-build']);
     expect(runners.map(([id, text]) => [id, sparsePaths(text)?.toSorted()])).toStrictEqual(
       runners.map(([id]) => [id, needed]),
     );
+  });
+
+  it('list exact paths (cone mode off), and the change check keeps the full history it diffs', async () => {
+    const all = jobs(await repoText('.github/workflows/ios.yml'));
+    const sparse = [...all].filter(([, text]) => sparsePaths(text) !== null).map(([id]) => id);
+    expect(sparse.toSorted()).toStrictEqual(['changes', 'generated', 'ios-build']);
+    expect(sparse.map((id) => all.get(id)?.includes('sparse-checkout-cone-mode: false'))).toStrictEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(all.get('changes')).toMatch(/\n {10}fetch-depth: 0\n/u);
+  });
+
+  it('reads a job whose id has digits or an underscore', () => {
+    const yml = 'on: push\njobs:\n  build_2:\n    steps: []\n  e2e-3:\n    steps: []\n';
+    expect([...jobs(yml).keys()]).toStrictEqual(['build_2', 'e2e-3']);
   });
 });
 

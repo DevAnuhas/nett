@@ -36,7 +36,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/ios-paths.ts
             scripts/shortcut/run.ts
-            package.json
+            /package.json
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: package.json }
@@ -57,7 +57,6 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-        with: { filter: 'blob:none' }
       - uses: ./.github/actions/setup
       - name: Money vectors match core formatMoney
         run: bun apps/ios/scripts/export-money-vectors.ts --check
@@ -85,7 +84,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: { filter: 'blob:none' }
       - name: Select Xcode 27.2
         run: |
           xc=/Applications/Xcode_27.2.app
@@ -133,7 +131,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/ios-paths.ts
             scripts/shortcut/run.ts
-            package.json
+            /package.json
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: package.json }
@@ -156,7 +154,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/ios-paths.ts
             scripts/shortcut/run.ts
-            package.json
+            /package.json
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: package.json }
