@@ -282,6 +282,18 @@ struct QuestionsModelTests {
     #expect(!model.singles.contains { $0.id == question.id })
   }
 
+  @Test("closed while Confirm's answer was lost: the list is read again and shows what is left")
+  func reloadAfterUnconfirmed() async throws {
+    let (model, api) = await loaded()
+    let question = try #require(model.singles.first { $0.transaction != nil })
+    let proposal = try await api.explainQuestion(id: question.id, ExplainInput(text: "Split it"))
+    // Filed on the server; the screen never heard the answer.
+    _ = try await api.confirmProposal(id: proposal.proposalId, version: proposal.version)
+    #expect(model.singles.contains { $0.id == question.id }, "the screen hasn't heard yet")
+    await model.reloadAfterUnconfirmed()
+    #expect(!model.singles.contains { $0.id == question.id })
+  }
+
   @Test("a failed single comes back; answered elsewhere it stays gone")
   func singleFailures() async throws {
     let (model, api) = await loaded()

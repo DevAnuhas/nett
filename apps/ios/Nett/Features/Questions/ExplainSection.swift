@@ -8,8 +8,6 @@ import SwiftUI
 /// there. Words and layout are proposed for the owner (DECISIONS-FOR-OWNER, "Proposed in the build").
 struct ExplainSection: View {
   @Bindable var model: ExplainModel
-  /// Confirm wrote it and the remember offer (if any) is answered: the sheet closes. Called once.
-  let done: (ConfirmResult) -> Void
 
   private var today: LocalDate { LocalDate(containing: .now, in: .current) }
 
@@ -32,10 +30,6 @@ struct ExplainSection: View {
       }
     } header: {
       Text(ExplainModel.prompt).textCase(nil)
-    }
-    // Written and answered: hand the result back once (never from a lazy row's onAppear).
-    .onChange(of: model.phase, initial: true) { _, phase in
-      if case .confirmed(_, nil) = phase, let confirmed = model.handBack() { done(confirmed) }
     }
   }
 

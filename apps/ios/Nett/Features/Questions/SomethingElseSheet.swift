@@ -48,7 +48,7 @@ struct SomethingElseSheet: View {
     NavigationStack {
       List {
         if let explain {
-          ExplainSection(model: explain) { confirmed in onFile(.explained(confirmed)) }
+          ExplainSection(model: explain)
         }
         // While Confirm runs, or once it may have written, the lists and Void can't file the question
         // a second way: that would race Confirm and lose its Undo.
@@ -78,12 +78,18 @@ struct SomethingElseSheet: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           // Once Confirm wrote it, closing hands the result back once (the list catches up, Undo
-          // shows); if its answer was lost, the list is read again.
-          Button("Cancel") { close() }
+          // shows); if its answer was lost, the list is read again. The label says which: closing
+          // after a filing keeps it, so it never reads "Cancel".
+          Button(closeLabel) { close() }
             .disabled(explain?.isConfirming == true)
         }
       }
       .interactiveDismissDisabled(explain?.holdsSheet == true)
+      // Written and the remember offer answered: hand the result back once. Here, not on the
+      // section's row, so it fires however far the list is scrolled.
+      .onChange(of: explain?.phase, initial: true) { _, phase in
+        if case .confirmed(_, nil)? = phase, let confirmed = explain?.handBack() { onFile(.explained(confirmed)) }
+      }
       .task {
         if explain == nil, let question = target.explainable {
           explain = ExplainModel(api: services.api, questionId: question.id)
@@ -94,13 +100,18 @@ struct SomethingElseSheet: View {
     }
   }
 
+  /// "Done" once Confirm has filed it, "Close" when it may have, else "Cancel" (proposed words).
+  private var closeLabel: String {
+    if explain?.confirmed != nil { return ExplainModel.doneLabel }
+    if explain?.isUnconfirmed == true { return ExplainModel.closeLabel }
+    return ExplainModel.cancelLabel
+  }
+
   private func close() {
-    if let confirmed = explain?.handBack() {
-      onFile(.explained(confirmed))
-    } else if explain?.isUnconfirmed == true {
-      onFile(.unconfirmed)
-    } else {
-      dismiss()
+    switch explain?.close() ?? .nothing {
+    case .filed(let confirmed): onFile(.explained(confirmed))
+    case .maybeFiled: onFile(.unconfirmed)
+    case .nothing: dismiss()
     }
   }
 

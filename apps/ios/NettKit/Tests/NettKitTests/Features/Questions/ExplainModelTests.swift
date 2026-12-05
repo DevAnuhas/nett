@@ -75,6 +75,21 @@ struct ExplainModelTests {
     #expect(model.handBack() == nil, "a second close hands nothing back")
   }
 
+  @Test("closing hands back what happened: nothing, maybe filed after a lost answer, or the filing once")
+  func closing() async throws {
+    let api = ScriptedAPI()
+    let model = ExplainModel(api: api, questionId: try await paymentQuestion(api))
+    #expect(model.close() == .nothing)
+    _ = await explained(model)
+    #expect(model.close() == .nothing, "a preview wrote nothing")
+    await api.fail("confirmProposal", with: APIError.offline)
+    _ = await model.confirm()
+    #expect(model.close() == .maybeFiled)
+    let confirmed = try #require(await model.confirm())
+    #expect(model.close() == .filed(confirmed))
+    #expect(model.close() == .nothing, "handed back once")
+  }
+
   // MARK: Follow-ups
 
   @Test("a follow-up blocks Confirm; Answer gives version 2, and Confirm sends 2")

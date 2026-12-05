@@ -35,6 +35,10 @@ public final class ExplainModel {
   public static let explainLabel = "Work it out"
   public static let workingLabel = "Working it out…"
   public static let cancelLabel = "Cancel"
+  /// The sheet's close once Confirm has filed it (closing keeps the filing, so never "Cancel").
+  public static let doneLabel = "Done"
+  /// The sheet's close when Confirm's answer was lost (it may have filed it).
+  public static let closeLabel = "Close"
   public static let previewTitle = "Nett will file this"
   public static let confirmLabel = "Confirm"
   public static let answerLabel = "Answer"
@@ -131,6 +135,22 @@ public final class ExplainModel {
     return confirmed
   }
 
+  /// What closing the sheet hands the screen.
+  public enum Closing: Equatable, Sendable {
+    /// Filed: the screen catches up and offers Undo (handed back once).
+    case filed(ConfirmResult)
+    /// Confirm's answer was lost: it may have been filed, so the screen reads the list again.
+    case maybeFiled
+    /// Nothing was written (or it was already handed back).
+    case nothing
+  }
+
+  /// The sheet is closing ("Done", "Close" or "Cancel").
+  public func close() -> Closing {
+    if let confirmed = handBack() { return .filed(confirmed) }
+    return isUnconfirmed ? .maybeFiled : .nothing
+  }
+
   // MARK: Asking
 
   /// "Work it out".
@@ -207,9 +227,15 @@ public final class ExplainModel {
   /// back to the words; an answer that was lost keeps the sheet and offers Confirm again.
   public func confirm() async -> ConfirmResult? {
     let result: ExplainResult
+    /// Confirm again after a lost answer: the first may have filed it, whatever this one meets.
+    let afterLostAnswer: Bool
     switch phase {
-    case .proposal(let shown) where shown.isConfirmable: result = shown
-    case .unconfirmed(let shown): result = shown
+    case .proposal(let shown) where shown.isConfirmable:
+      result = shown
+      afterLostAnswer = false
+    case .unconfirmed(let shown):
+      result = shown
+      afterLostAnswer = true
     default: return nil
     }
     notice = nil
@@ -233,8 +259,15 @@ public final class ExplainModel {
         notice = apiError.userMessage
         phase = .writing
       default:
-        notice = apiError.userMessage
-        phase = .proposal(result)
+        if afterLostAnswer {
+          // Refused before it ran (the per-minute write limit, say): the first Confirm may still have
+          // filed it, so it stays "couldn't confirm", held, with the refusal's words.
+          notice = "\(Self.couldNotConfirm) \(apiError.userMessage)"
+          phase = .unconfirmed(result)
+        } else {
+          notice = apiError.userMessage
+          phase = .proposal(result)
+        }
       }
       return nil
     }

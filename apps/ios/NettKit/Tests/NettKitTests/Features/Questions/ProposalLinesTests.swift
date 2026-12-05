@@ -21,9 +21,9 @@ struct ProposalLinesTests {
       "Ama paid you back",
       "Kamal paid you back",
       "Cash from Nimal",
-      "Ama: settled, no change to what they owe",
-      "Kamal: settled, no change to what they owe",
-      "Nimal: settled, no change to what they owe",
+      "Ama: no change to what they owe",
+      "Kamal: no change to what they owe",
+      "Nimal: no change to what they owe",
     ])
     #expect(lines[1].amount == Money(minor: 100_000, currency: "LKR"), "Money, so it is spoken as money")
     #expect(lines[1].detail == "SAMPLE CLOUD HOSTING · 28 Nov", "the app's short date")

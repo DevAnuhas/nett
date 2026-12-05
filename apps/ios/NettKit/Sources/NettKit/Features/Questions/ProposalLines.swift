@@ -76,7 +76,7 @@ public enum ProposalLines {
   /// What the proposal does to one person's balance: a change, said as one, so it reads true
   /// whatever they owed before (+ they owe the owner more, - less).
   private static func balanceTitle(_ name: String, _ change: Money) -> String {
-    if change.isZero { return "\(name): settled, no change to what they owe" }
+    if change.isZero { return "\(name): no change to what they owe" }
     return change.isPositive ? "\(name) owes you this much more" : "\(name) owes you this much less"
   }
 }
