@@ -85,7 +85,9 @@ struct ShellRoot: View {
       if shell.gate.isOfferingLock {
         AppLockOfferScreen()
       } else if let model = shell.gate.onboarding {
+        // Setup shows the AI disclosure once too, after the lock question (proposed placement).
         OnboardingScreen(model: model)
+          .aiNotice()
       } else {
         LaunchView()
       }
