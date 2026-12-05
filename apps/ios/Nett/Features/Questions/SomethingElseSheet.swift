@@ -9,6 +9,8 @@ enum SomethingElseAnswer {
   case assetSale
   /// It didn't happen (never a rule).
   case void(VoidReason)
+  /// Filed from the person's own words: an AI proposal they confirmed (docs/ai.md §5).
+  case explained(ConfirmResult)
 }
 
 /// File a question under anything: a category or income source, a person, an own account, or
@@ -25,6 +27,8 @@ struct SomethingElseSheet: View {
   @State private var remember = true
   @State private var voidReason: VoidReason?
   @State private var lists: Lists = .loading
+  /// "Something else" in the person's own words, for a question about one payment (docs/ai.md §5).
+  @State private var explain: ExplainModel?
 
   private enum Lists {
     case loading
@@ -41,6 +45,9 @@ struct SomethingElseSheet: View {
   var body: some View {
     NavigationStack {
       List {
+        if let explain {
+          ExplainSection(model: explain) { confirmed in onFile(.explained(confirmed)) }
+        }
         Section {
           Text(target.prompt).font(.subheadline).foregroundStyle(Color.palette.textMuted)
           Picker("File it as", selection: $tab) {
@@ -63,10 +70,20 @@ struct SomethingElseSheet: View {
       .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tab.searchPrompt)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }
+          // Once Confirm wrote it, closing hands the result back (the list catches up, Undo shows).
+          Button("Cancel") {
+            if let confirmed = explain?.confirmed { onFile(.explained(confirmed)) } else { dismiss() }
+          }
+          .disabled(explain?.isConfirming == true)
         }
       }
-      .task { await loadLists() }
+      .interactiveDismissDisabled(explain?.holdsSheet == true)
+      .task {
+        if explain == nil, let question = target.explainable {
+          explain = ExplainModel(api: services.api, questionId: question.id)
+        }
+        await loadLists()
+      }
       .onChange(of: tab) { query = "" }
     }
   }

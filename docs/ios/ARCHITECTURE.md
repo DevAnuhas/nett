@@ -473,6 +473,13 @@ shapes and nothing calls them:
 - **Errors** (docs/ai.md §10.2): `409 ai_unavailable { reason }` is `APIError.aiUnavailable` (the app
   keeps the words and offers the question's options; never a sign-out), and `409 conflict { refusal }`
   is `APIError.proposalRefused`; a conflict without a refusal stays `.conflict`.
+- **Something else, in the person's words** (`ExplainModel`, `ExplainSection`): for a question about
+  one payment (`categorize`, `transfer_or_spend`), the top of the Something else sheet. Work it out,
+  "Working it out…" with Cancel, the preview in words (`ProposalLines`), Confirm with the preview's
+  version (or a follow-up first), then the offer to remember. The words stay whenever the AI can't
+  help, and the sheet's lists file it instead. Once Confirm has written, the sheet can't be swiped
+  away and closing it hands the result back: the questions screen reloads and offers Undo
+  (`AnswerFeedback.Action.undoProposal`). Against `MockNettAPI` until the routes ship.
 - **The disclosure** (`Features/AI/AIDisclosure.swift`): core's `AI_DISCLOSURE`, ported, held to it
   through the fixture `apps/ios/scripts/export-ai-disclosure.ts` writes (CI checks it against core).
   Draft words until the owner approves them. The consent sent is its `version`.

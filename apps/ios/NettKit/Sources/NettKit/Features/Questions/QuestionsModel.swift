@@ -10,6 +10,9 @@ public struct AnswerFeedback: Hashable, Sendable {
     case view(transactionId: String)
     /// A cash count that posted a gap: Undo voids that transaction; the count stays.
     case voidCount(transactionId: String)
+    /// Filed from the person's own words (a confirmed AI proposal): Undo takes back everything it
+    /// wrote, with the version that was confirmed (docs/ai.md §5.7).
+    case undoProposal(id: String, version: Int)
     /// Nothing to undo or open; the snackbar just confirms.
     case none
   }
@@ -288,6 +291,33 @@ public final class QuestionsModel {
         rollBack(question.id, in: &hiddenQuestions)
       }
       await fail(with: apiError)
+      return nil
+    }
+  }
+
+  // MARK: - Filed from the person's words
+
+  /// "Something else" in the person's own words was confirmed (`ExplainModel`): the question is
+  /// answered, so it goes from the list at once, and the queue is read again for whatever else the
+  /// proposal settled. Undo takes it back.
+  public func filedFromWords(_ question: QuestionCard, confirmed: ConfirmResult) async -> AnswerFeedback {
+    hide(question.id, in: &hiddenQuestions)
+    await load(limit: lastLimit)
+    return AnswerFeedback(
+      message: ExplainModel.filedMessage, action: .undoProposal(id: confirmed.undo.proposalId, version: confirmed.undo.version))
+  }
+
+  /// Undoes a confirmed proposal: everything it wrote is taken back, and the server opens its
+  /// question again as a fresh one, which the queue read afterwards brings in. Returns what to say,
+  /// or nil when it failed (`problem`).
+  @discardableResult
+  public func undoProposal(id: String, version: Int) async -> String? {
+    do {
+      let result = try await api.undoProposal(id: id, version: version)
+      await load(limit: lastLimit)
+      return result.undone ? ExplainModel.undoneMessage : ExplainModel.alreadyUndoneMessage
+    } catch {
+      await fail(with: error)
       return nil
     }
   }

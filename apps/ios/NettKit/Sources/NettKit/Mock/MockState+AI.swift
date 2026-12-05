@@ -129,7 +129,10 @@ extension MockState {
     }
     stored.status = .undone
     proposals[id] = stored
-    questions.insert(stored.question, at: 0)
+    // The question opens again as a fresh one, as the server's Undo raises it (docs/ai.md §5.7).
+    var reopened = stored.question
+    reopened.card.id = nextId("q")
+    questions.insert(reopened, at: 0)
     return UndoProposalResult(
       proposalId: id, undone: true, voided: [], restored: [stored.transactionId], archivedPeople: [])
   }
