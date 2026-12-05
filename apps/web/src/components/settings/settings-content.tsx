@@ -41,7 +41,12 @@ export async function SettingsContent() {
       {orFailed(data.audit, { id: 'activity', title: 'Activity log' }, (entries) => (
         <ActivitySection entries={entries} today={today} timeZone={timeZone} />
       ))}
-      <ClosingSections email={viewer.email} demo={demo} />
+      <ClosingSections
+        email={viewer.email}
+        demo={demo}
+        today={today}
+        startOver={data.startOver.ok ? data.startOver.data : null}
+      />
     </div>
   );
 }

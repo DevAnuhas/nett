@@ -1,3 +1,5 @@
+import { RESETS_PER_HOUR } from '@nett/server/workspace.ts';
+
 /** Every limit of the app API in one place (docs/ios/ARCHITECTURE.md §4.1, §4.2). */
 export const APP_LIMITS = {
   /** POST /v1/imports and /v1/receipts: base64 files inside JSON. */
@@ -10,10 +12,11 @@ export const APP_LIMITS = {
   requestsPerMinute: 120,
   writesPerMinute: 20,
   /**
-   * Start over (POST /v1/workspace/reset), per user in the last hour, counting the web's resets
-   * too: each one wipes and rebuilds the whole workspace and walks the stored files.
+   * Start over (POST /v1/workspace/reset), per user in the last hour, the web's resets included.
+   * The use-case enforces it for every caller (workspace.resetWorkspace); listed here as the
+   * contract's limit.
    */
-  resetsPerHour: 3,
+  resetsPerHour: RESETS_PER_HOUR,
 } as const;
 
 /** Limits of query parameters and path values. */

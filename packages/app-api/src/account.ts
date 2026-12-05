@@ -16,7 +16,7 @@ import { UNCONFIRMED_WORDS, deleteStepLogScope, stoppedWords } from '@nett/serve
 import type { DeleteAccountWords } from '@nett/server/account-deletion-words.ts';
 import type { DeleteAccountResult } from '@nett/server/contracts.ts';
 import type { Ctx } from '@nett/server/db.ts';
-import { DELETE_ACCOUNT_PHRASE } from '@nett/server/typed-confirmation.ts';
+import { DELETE_ACCOUNT_PHRASE } from '@nett/core/typed-phrase.ts';
 import { AppApiError, parseWith } from './errors.ts';
 import { noInput, own, read } from './routes.ts';
 import type { OwnEnv, Route } from './routes.ts';

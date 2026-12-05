@@ -8,6 +8,7 @@ import type {
   OAuthGrantView,
   ProfileView,
 } from '@nett/server/contracts.ts';
+import type { StartOverThingCounts } from '@nett/server/workspace.ts';
 
 export const profile: ProfileView = {
   userId: '0b3f1c2e-0000-4000-8000-000000000001',
@@ -209,3 +210,45 @@ export function cashCountFor(countedMinor: number): CashCountResult {
     transactionId: expected === countedMinor ? null : crypto.randomUUID(),
   };
 }
+
+/** What Start over would delete in the sample workspace, counted in things (synthetic). */
+export const startOverThings: StartOverThingCounts = {
+  account: 4,
+  category: 2,
+  person: 3,
+  transaction: 1204,
+  statement: 6,
+  text: 412,
+  photo: 9,
+  question: 7,
+  rule: 3,
+  cap: 2,
+  shared_bill: 1,
+  income_source: 1,
+  goal: 2,
+  project: 1,
+  investment: 2,
+  cash_count: 5,
+  alert: 40,
+};
+
+/** A new workspace: nothing of the owner's own to delete. */
+export const noStartOverThings: StartOverThingCounts = {
+  account: 0,
+  category: 0,
+  person: 0,
+  transaction: 0,
+  statement: 0,
+  text: 0,
+  photo: 0,
+  question: 0,
+  rule: 0,
+  cap: 0,
+  shared_bill: 0,
+  income_source: 0,
+  goal: 0,
+  project: 0,
+  investment: 0,
+  cash_count: 0,
+  alert: 0,
+};

@@ -1,6 +1,7 @@
 /** Profile, devices, agent access and the audit log (access.ts, platform builder). */
 import 'server-only';
-import { access } from '@nett/server';
+import { access, workspace } from '@nett/server';
+import type { StartOverLineText } from '@nett/server/workspace.ts';
 import type {
   AgentTokenView,
   AuditEntryView,
@@ -65,15 +66,28 @@ export async function loadAudit(limit = 50): Promise<Loaded<AuditEntryView[]>> {
   });
 }
 
+/** Start over's Deletes lines with what each holds today ("1,204 transactions"), counts only. */
+export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>> {
+  return load({
+    name: 'settings.startOver',
+    real: async (ctx) => workspace.startOverCountText(await workspace.countStartOverThings(ctx)),
+    fixture: async (scenario) => {
+      const f = await import('@/dev/fixtures');
+      return workspace.startOverCountText(scenario === 'empty' ? f.noStartOverThings : f.startOverThings);
+    },
+  });
+}
+
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
-  const [viewer, profile, places, devices, agents, audit] = await Promise.all([
+  const [viewer, profile, places, devices, agents, audit, startOver] = await Promise.all([
     getViewer(),
     loadProfile(),
     loadBalances(),
     loadDevices(),
     loadAgentAccess(),
     loadAudit(),
+    loadStartOverCounts(),
   ]);
-  return { viewer, profile, places, devices, agents, audit };
+  return { viewer, profile, places, devices, agents, audit, startOver };
 }

@@ -5,6 +5,7 @@ import {
   dateInZone,
   daysBetween,
   formatShortDate,
+  ISO_DATE_FORMAT,
   isIsoDate,
   isoWeekKey,
   withinDays,
@@ -20,6 +21,20 @@ describe('dates', () => {
     ['2026-11-3', false],
   ])('validates %s as YYYY-MM-DD: %s', (value, ok) => {
     expect(isIsoDate(value)).toBe(ok);
+  });
+
+  it.each([
+    ['2026-12-01', true],
+    ['2026-02-30', true], // the shape only: isIsoDate refuses a day that does not exist
+    ['2026-12-1', false],
+    ['26-12-01', false],
+    ['2026-12-01T00:00', false],
+    [' 2026-12-01', false],
+    ['2026-12-01\n', false],
+    ['2026/12/01', false],
+    ['', false],
+  ])('reads %j as the YYYY-MM-DD shape: %s', (value, ok) => {
+    expect(ISO_DATE_FORMAT.test(value)).toBe(ok);
   });
 
   it('adds days across month and year ends', () => {

@@ -4,6 +4,7 @@
  * the contracts.ts types they stand for. Query schemas pair with a `QuerySpec` (query.ts).
  */
 import { z } from 'zod';
+import { ISO_DATE_FORMAT } from '@nett/core/ledger/dates.ts';
 import { TXN_KINDS } from '@nett/core/types.ts';
 import { effectiveSchemas } from '@nett/mcp/tools.ts';
 import { uuid } from '@nett/mcp/uuid.ts';
@@ -113,10 +114,10 @@ function changesSomething(patch: { onboarding?: object | undefined }): boolean {
 }
 
 /**
- * The first day nett counts, as the web's updateProfileAction takes it: the shape only. The
+ * The first day Nett counts, as the web's actions take it: the shape only (@nett/core). The
  * use-cases refuse a day that is not real or is after today in the owner's zone (requireTrackFrom).
  */
-const trackFrom = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u);
+const trackFrom = z.string().regex(ISO_DATE_FORMAT);
 
 /**
  * PATCH /v1/me: the settings and setup flags the app edits, with the web's limits

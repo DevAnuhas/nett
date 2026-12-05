@@ -10,7 +10,7 @@ import {
   deleteStepLogScope,
   stoppedWords,
 } from '../../src/account-deletion-words.ts';
-import { DELETE_ACCOUNT_PHRASE } from '../../src/typed-confirmation.ts';
+import { DELETE_ACCOUNT_PHRASE } from '@nett/core/typed-phrase.ts';
 
 describe('delete account words', () => {
   it('asks for the phrase the deletion checks, in the words its refusal uses', () => {

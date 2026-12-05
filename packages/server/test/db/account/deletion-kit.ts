@@ -12,7 +12,7 @@ import type {
 import type { DeleteAccountResult } from '../../../src/contracts.ts';
 import type { Actor, Sql } from '../../../src/db.ts';
 import { resolveAgentToken, resolveDeviceToken, sessionIsActive } from '../../../src/system.ts';
-import { DELETE_ACCOUNT_PHRASE } from '../../../src/typed-confirmation.ts';
+import { DELETE_ACCOUNT_PHRASE } from '@nett/core/typed-phrase.ts';
 import { STORAGE_CONFIG } from '../../support/fake-storage.ts';
 import type { FakeStorage } from '../../support/fake-storage.ts';
 import { testSql } from '../helpers.ts';
