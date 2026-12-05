@@ -257,6 +257,96 @@ export async function reclassify(
 }
 
 /**
+ * Files the non-money side with exact amounts per place: what a confirmed AI proposal writes
+ * (docs/ai.md §5.5). The parts must carry the classification's whole amount; each becomes one line
+ * of exactly its amount (allocate over weights that sum to the total is exact). The kind follows
+ * `kindAction`, as an answer with that action would set it. Never a rule.
+ */
+export async function fileExactly(
+  ctx: Ctx,
+  places: Places,
+  txn: TxnSnapshot,
+  opts: { parts: readonly { placeId: string; amount: number }[]; kindAction: ClassifyingAction },
+): Promise<void> {
+  if (txn.state === 'void') throw new NettError('conflict', 'this transaction is void');
+  const parts = opts.parts.filter((p) => p.amount !== 0);
+  if (parts.some((p) => !Number.isSafeInteger(p.amount) || p.amount < 0)) {
+    throw new NettError('invalid_input', 'every part must be a whole amount above zero');
+  }
+  const total = await replaceCounter(ctx, places, txn, {
+    counter: (signed) => {
+      if (sumAmounts(parts) !== Math.abs(signed)) {
+        // Refused as a stale proposal (docs/ai.md §6): the payment changed since it was drafted.
+        throw new NettError('conflict', 'The payment changed since this was worked out. Explain it again.', {
+          refusal: 'stale',
+        });
+      }
+      return {
+        kind: 'weighted',
+        places: parts.map((p) => ({
+          place: { by: 'id', accountId: places.get(p.placeId).id },
+          weight: p.amount,
+        })),
+      };
+    },
+  });
+  await ctx.tx`
+    update nett.transactions set kind = ${kindAfter(txn.kind, opts.kindAction, total > 0)}, rule_id = null,
+      confidence = 100
+    where id = ${txn.id}`;
+}
+
+function sumAmounts(lines: readonly { amount: number }[]): number {
+  let sum = 0;
+  for (const l of lines) sum += l.amount;
+  return sum;
+}
+
+/** A classification line as stored for Undo: place, signed amount, currency. */
+export interface StoredLine {
+  accountId: string;
+  amount: number;
+  currency: string;
+}
+
+/** The classification side as it stands: the lines a reclassification would replace. */
+export function classificationLines(txn: TxnSnapshot): StoredLine[] {
+  return replaceableLines(txn.lines).map((l) => ({
+    accountId: l.accountId,
+    amount: l.amount,
+    currency: l.currency,
+  }));
+}
+
+/**
+ * Puts back a classification side stored earlier (Undo of a confirmed AI proposal): the current
+ * classification lines are replaced by exactly `lines`, which must carry the same total, and the
+ * kind, rule and confidence go back as they were.
+ */
+export async function restoreClassification(
+  ctx: Ctx,
+  txn: TxnSnapshot,
+  before: { lines: readonly StoredLine[]; kind: TxnKind; ruleId: string | null; confidence: number },
+): Promise<void> {
+  const current = replaceableLines(txn.lines);
+  if (current.length === 0 || before.lines.length === 0 || sumAmounts(current) !== sumAmounts(before.lines)) {
+    throw new NettError('conflict', 'this payment changed since, so it stays');
+  }
+  await ctx.tx`delete from nett.ledger_lines where id = any(${current.map((l) => l.id)}::uuid[])`;
+  const rows = before.lines.map((l, i) => ({
+    transaction_id: txn.id,
+    account_id: l.accountId,
+    amount_minor: l.amount,
+    currency: l.currency,
+    position: txn.lines.length + i,
+  }));
+  await ctx.tx`insert into nett.ledger_lines ${ctx.tx(rows)}`;
+  await ctx.tx`
+    update nett.transactions set kind = ${before.kind}, rule_id = ${before.ruleId}, confidence = ${before.confidence}
+    where id = ${txn.id}`;
+}
+
+/**
  * The lines undoing a rule sends back to review: the classification side; or, when the rule filed
  * a transfer to another own place (every line is a money line), that place's line, but only while
  * no statement has confirmed it. Empty: nothing an undo may change.

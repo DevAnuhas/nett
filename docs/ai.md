@@ -2,7 +2,7 @@
 
 Batch 1 of 3: AI categories, "Something else" in the person's own words, memory, consent and the switch, and admin panel v1. The decisions are recorded in [D-117](DECISIONS.md#d-117-ai-proposes-code-decides-and-the-person-confirms). The contract types are `packages/server/src/contracts-ai.ts` (questions, proposals, memory, profile, use-cases) and `contracts-ai-model.ts` (what goes to OpenAI and what comes back). The disclosure copy has one source, `packages/core/src/ai-disclosure.ts`.
 
-Phase A (this document and those types) ships no behaviour: no OpenAI calls, no migrations, no routes, no UI. Phase B1 ([D-121](DECISIONS.md#d-121-ai-phase-b1-one-migration-for-the-whole-schema-a-two-part-gate-and-memory-edits-that-clear-stale-pre-fills)) adds the whole schema, the switch and consent, the gate and the spend cap, and memory. §14 lists the phases.
+Phase A (this document and those types) ships no behaviour: no OpenAI calls, no migrations, no routes, no UI. Phase B1 ([D-121](DECISIONS.md#d-121-ai-phase-b1-one-migration-for-the-whole-schema-a-two-part-gate-and-memory-edits-that-clear-stale-pre-fills)) adds the whole schema, the switch and consent, the gate and the spend cap, and memory. Phase B2 ([D-122](DECISIONS.md#d-122-ai-phase-b2-proposals-checked-by-code-a-model-call-outside-every-transaction-and-memory-that-never-offers-a-stale-pre-fill)) adds the explanation call behind `AiModelPort`, the validator and the preview, explain, answer, confirm, undo and remember, memory proposals, the sweep and the five MCP tools. §14 lists the phases.
 
 ## 1. Ownership
 
@@ -109,16 +109,20 @@ The scrubbed descriptor, the direction (out or in), country `LK`, the currency, 
 - a **bounded window** of candidates, each with a ref, descriptor, signed amount and date. Proposed bounds: same currency; money in to the person's own places, plus cash; not void and not already linked; within 14 days either side of the payment; at most 30, nearest first;
 - the people list (names only);
 - the spending categories;
-- remembered facts about this merchant or these people: the structured fact only, never the original words, at most 10;
+- remembered facts about this merchant or these people (B2: the people whose names the words contain): the structured fact only, never the original words, at most 10, newest first;
 - country `LK` and the currency.
 
 ### 4.3 Never sent
 
 Account and card numbers, balances, raw SMS text, references, phone numbers, the person's name, email or user id, database ids, and history unrelated to the question.
 
+The person's name is taken out of descriptors as best it can be: each word of their display name (3 letters or more) wherever it stands whole (B2). A bank may print the account holder's name in a form of its own (initials, a shortened or differently spelt name), which no scrub can know, so such a form can reach the model inside a descriptor.
+
 ### 4.4 Untrusted input
 
 Descriptors come from banks and merchants: anyone can put text in one. They travel only as JSON data fields, under a system prompt that says data fields are never instructions. Output is constrained by a strict schema (Structured Outputs) and validated by code (§5.3). The model has no tools, so an injection can at worst produce a wrong suggestion. That suggestion still has to pass the thresholds, or the person's preview and Confirm. The eval set carries injection lines (§12).
+
+B2's adapter (`packages/server/src/ai/openai.ts`): the Responses API through `fetch` only, `store: false`, fixed instructions (`explain-prompt.ts`, versioned as `EXPLAIN_SETTINGS.promptVersion`) and the request as one JSON message, the strict schema (`explain-schema.ts`), the caller's 15 s signal. An abort is `timeout`; an HTTP error or no answer is `outage`; a refusal, an incomplete answer or output the schema would not allow is `outage` to the person and `invalid_output` in the log. Usage is priced by `MODEL_PRICES` (versioned, rounded up; draft values for the owner).
 
 ## 5. "Something else"
 
@@ -130,7 +134,7 @@ Descriptors come from banks and merchants: anyone can put text in one. They trav
 4. **Confirm** writes exactly the previewed drafts. **Undo** takes them back. After Confirm: "Remember this for next time?"
 5. **On failure** (§9) the client keeps the person's text and offers the question's normal options.
 
-Explain applies to questions about one payment. Any other kind is `invalid_input`, with words.
+Explain applies to questions about one payment the person made (money out), none of it filed yet. Any other kind of question, a question about money in, and a payment filed in part are `invalid_input`, with words, before any model call: who sent money in is already among the question's options, and a proposal files the whole payment (B2, D-122).
 
 ### 5.2 The model's output schema
 
@@ -163,7 +167,12 @@ Before anything is shown:
 - no candidate is settled twice, and no linked payment is already linked elsewhere;
 - text fields are length-capped and shown as plain text.
 
-A failure becomes a follow-up (`amounts`, `new_person`, `owes_or_gift`), or `400 invalid_input` with words when nothing sensible can be asked.
+A failure becomes a follow-up (`amounts`, `new_person`, `owes_or_gift`), or `400 invalid_input` with words when nothing sensible can be asked: a ref the request never sent refuses the whole answer, never guessed. The model's own `follow_up_question` counts only once every check has passed. Settled in B2 (D-122):
+
+- A name that is exactly one person's (case aside) is that person. Any other name asks `new_person`; once a follow-up has asked about it, the same name is a new person Confirm creates.
+- An `already_paid` share names exactly one settlement: a window payment of the same amount, or cash. A cash entry of the same person matches it by amount (its date, or the payment's, which must be today or earlier and not before the first day Nett counts); a cash entry that settles no share asks.
+- What goes to a category (the owner's share and every gift) needs a category: none asks for one. Each person appears once.
+- Text is cut (a follow-up to 200 characters, a fact to 280) and kept one plain line.
 
 ### 5.4 Follow-ups
 
@@ -213,7 +222,7 @@ The older transfer is left alone, and an equal-split fact is offered. The same e
 3. Write the drafts (`assertBalanced`). Answer the question (`answered_via` the actor), stamp `classified_via = 'answer'` (or `'agent'` for an MCP agent) and close the question's other open proposals.
 4. Store the result, each changed payment's classification before Confirm, and the post-Confirm fingerprint of every created and changed entry (for Undo).
 
-Confirm saves no rule: a remembered split pre-fills, it never files by itself. **Idempotent:** confirming a confirmed proposal again returns the stored `ConfirmResult`, so a retry after a lost answer is safe.
+Confirm saves no rule: a remembered split pre-fills, it never files by itself. On a memory proposal, `stale` says the payment changed since Nett filled in the usual split, not "explain it again" (B2). **Idempotent:** confirming a confirmed proposal again returns the stored `ConfirmResult`, so a retry after a lost answer is safe.
 
 **Version:** `ConfirmProposalInput.version` is the version the preview showed. When sent, Confirm refuses `moved_on` if the proposal changed after the preview the person saw (another device answered meanwhile). The app API's route requires it (no shipped build calls the route, and app routes take a JSON object or nothing); the use-case and MCP take it optionally.
 
@@ -225,12 +234,13 @@ Confirm saves no rule: a remembered split pre-fills, it never files by itself. *
 - **What counts as touched.** For created entries, the D-070 entry version: row, lines, evidence, links, questions, and the cash place's count lock. For changed payments, their classification, links and questions only: a statement clearing a payment's bank line does not block Undo of its category.
 - **Refused if touched:** `conflict` with `detail.refusal` an `UndoRefusal` (`statement`, `bank_message`, `linked`, `counted_since`, `changed`, `already_void`), with words in the message.
 - **What it does:** locks every entry (transaction rows, then the cash place's count lock), voids the created cash entries (they stay in history), restores the changed payments' stored classifications, removes the links Confirm made, archives a person Confirm created when nothing else uses them, and opens the question again (a fresh question, as `undoRule` does).
-- **Idempotent:** a second Undo returns `undone: false` and changes nothing.
+- **Idempotent:** a second Undo returns `undone: false` and changes nothing (its lists are empty: this call changed nothing).
+- B2 creates only cash entries, on the cash place, so the `statement` refusal cannot arise in B2 (a cash entry has no statement line) and has no test of its own; `bank_message` can. A changed payment's statement never blocks Undo.
 - A fact already remembered from the proposal stays; the person can delete it.
 
 ### 5.8 Remember
 
-`rememberProposal` is allowed only after Confirm, once. It saves the offer as a `MemoryFact` (§7), resolving new people to the ids Confirm created. A repeat returns the same fact. It is refused when the proposal is not confirmed, was undone, has no offer, or its fact was deleted since (`already_remembered`). A remembered split for a merchant that already has one replaces it (one per merchant keeps matching deterministic), and the result says so.
+`rememberProposal` is allowed only after Confirm, once. It saves the offer as a `MemoryFact` (§7), resolving new people to the ids Confirm created. A repeat returns the same fact. It is refused when the proposal is not confirmed, was undone, has no offer (also once its words were cleared), or its fact was deleted since (`already_remembered`). A remembered split for a merchant that already has one replaces it (one per merchant keeps matching deterministic), and the result says so: `RememberResult` is the `MemoryFact` plus `replaced: { factId, fact } | null`. The fact that held the split is deleted with its people links and open pre-fills; the new fact links only its own people (from "Ama and Kamal" to "Ama", Kamal is no longer linked to anything about that merchant). A split is stored only through `parseRememberedSplit` and the person's own, unarchived category and people (B2, D-122).
 
 ## 6. Proposals
 
@@ -238,9 +248,9 @@ Stored server-side in `nett.ai_proposals` under RLS (owner-only, §13.6). **Noth
 
 - **Versioned.** Version 1 at Explain; every Answer adds one. Answer and Confirm lock the row, so concurrent calls serialise.
 - **States:** `open`, then `confirmed`, then `undone`. An open proposal can expire.
-- **Expiry.** An Explain proposal expires 30 minutes after its last write (`expires_at`). Expired means `not_found` ("This expired. Explain it again."), checked on every call, and an hourly sweep deletes expired rows. A **memory proposal** (§7) has no clock: it lives while its question is open, and Confirm's stale check guards it.
+- **Expiry.** An Explain proposal expires 30 minutes after its last write (`expires_at`). Expired means `not_found` ("This expired. Explain it again."), checked on every call, and an hourly sweep deletes expired rows (and open proposals whose question closed). A **memory proposal** (§7) has no clock: it lives while its question is open, and Confirm's stale check guards it. A card shows one only while its fingerprint still matches the payment (the check Confirm makes, read-only), and a write that changes the payment rebuilds it as a new version or removes it (`afterPosted`), so a pre-fill Confirm would refuse as stale is never offered (B2).
 - **One open Explain proposal per question:** a new Explain replaces the open one. Confirming any proposal closes the question's other open proposals.
-- **Kept after Confirm** for Undo, Remember and the AI log's corrected rate. The person's words, follow-up answers and the model's raw output are cleared 30 days after Confirm (proposed). The drafts and ids stay.
+- **Kept after Confirm** for Undo, Remember and the AI log's corrected rate. The person's words, follow-up answers, the model's raw output and the remember offer are cleared 30 days after Confirm (proposed; `AI_POLICY.wordsClearedAfterDays`). The drafts and ids stay.
 - **Refusals** are `conflict` with `detail.refusal`: a `ProposalRefusal` (`moved_on`, `follow_up_pending`, `stale`, `confirmed`, `not_confirmed`, `undone`, `nothing_to_remember`, `already_remembered`), or an `UndoRefusal` from Undo.
 
 ## 7. Memory
@@ -248,7 +258,8 @@ Stored server-side in `nett.ai_proposals` under RLS (owner-only, §13.6). **Noth
 A `MemoryFact` is the structured fact in plain words, the person's original words (never edited), the merchant identity, the people, an optional remembered split (weights: `myWeight` plus a weight per person, so it scales to the next bill), the source payment, the confirmed proposal and the date.
 
 - **Matching is deterministic:** a remembered split pre-fills the next payment whose normalised merchant (`normalizeMerchant`, the rules' merchant key) equals the fact's `merchant.key`. It pre-fills only, as a proposal on the question (`QuestionAiFields.proposal`, source `memory`), which the person confirms like any other.
-- **Memory proposals are made on writes**, never on reads (the app API's reads are read-only transactions): when the question is raised (SMS, import, sweep), and when Remember saves a fact (for the matching questions already open).
+- **Memory proposals are made on writes**, never on reads (the app API's reads are read-only transactions): when the question is raised (SMS, import, sweep; phase B3), when Remember saves a fact (for the matching questions already open; B2), and when a write changes the payment (rebuilt or removed; B2). The generator is `proposeFromMemory` (`ai/memory-proposals.ts`).
+- **A stored split that no longer reads** (its category or a person archived or gone: the list shows no split) never blocks a new one: setting a split clears it first. A readable one blocks an edit, and the refusal names that fact; Remember replaces it (§5.8).
 - A fixed-amount split ("Ama always pays 1,000") is not a weight split. It is kept as a plain fact (context only).
 - **Facts reach the model only as later context** (§4.2): the structured fact, never the original words.
 - **Settings › "What Nett remembers"** (label to be decided by the owner) lists facts newest first, edits the fact's words or its split, and deletes facts. Delete is idempotent. MCP agents read facts (`list_memory`) and answer through the same validated path. Editing and deleting stay with the person.
@@ -307,9 +318,9 @@ Routes as agreed with the iPhone side. The iPhone side mirrors them in `docs/ios
 | `GET /v1/me`                      | —                                                                               | `ProfileView` + `aiEnabled`, `aiConsent`, `aiConsented`, `aiDisclosureVersion` | `access.getProfile`    | —                   | —                                                  |
 | `PATCH /v1/me`                    | + `aiEnabled`, `aiConsent: { version }`                                         | `ProfileView` + the same                                                       | `access.updateProfile` | —                   | `app.update_profile`                               |
 
-The profile use-cases carry `aiEnabled` and `aiConsent` from phase B1, and `aiConsented` and `aiDisclosureVersion` since D-123. The app API's `/v1/me` adds all four, and `profilePatch` accepts the switch and consent, in the iPhone side's wrapper PR with its models and fixtures; until then the route drops them (`profileWithoutAi`, D-121).
+The profile use-cases carry `aiEnabled` and `aiConsent` from phase B1, and `aiConsented` and `aiDisclosureVersion` since D-123. The app API's `/v1/me` adds all four, and `profilePatch` accepts the switch and consent, in the iPhone side's wrapper PR with its models and fixtures. Until then `GET /v1/me` leaves them out (`profileWithoutAi`, D-121), and a `PATCH /v1/me` that sends the switch or consent is refused with 400 `invalid_input` (`profilePatch` is a strict object).
 
-`QuestionCard`, wherever it appears (`GET /v1/questions`, `GET /v1/questions/:id`, Home's queue, a group's representative), gains `provenance`, `preselectedOptionId` and `proposal`.
+`QuestionCard`, wherever it appears (`GET /v1/questions`, `GET /v1/questions/:id`, Home's queue, a group's representative), gains `provenance`, `preselectedOptionId` and `proposal`. B2 fills them on every server card (and MCP's `get_review_queue`); a group carries no representative card, so its fields wait for B3's pre-selection. The app API strips the three fields from its cards until the iPhone side's wrapper PR turns them on (`cardWithoutAi`, D-122), as `/v1/me` does with the profile's.
 
 `DELETE /v1/memory/:id` answers 204 for a fact already deleted, an unknown id and another person's alike: RLS cannot tell the last two apart, and a different answer would say which ids exist.
 
@@ -350,11 +361,12 @@ Explain and Answer are not ordinary writes.
 - **They audit themselves under the caller's action.** `AiCaller { actor, audit: { action } }`, where the action is `app.`, `mcp.` or `web.` + `explain_question` / `answer_proposal` (`ExplainAuditAction`, `AnswerAuditAction`: unions, not strings). A shared use-case can't know its caller's prefix, so the caller names it, as `demoSignIn` takes its caller's audit. The use-case writes exactly one row per call: outcome `ok`, or `error` with the code and the reason or refusal. The app API runs these as `own` routes: a body it refuses before calling the use-case is audited under the same action (as `account.delete` works).
 - **Four parameters.** The actor and the action travel together in `AiCaller` because both belong to the caller, which also keeps the use-case within the repo's four-parameter limit (`max-params`).
 - **Audit details** are counts and enums only, never the text or names. Explain: `understood`, the follow-up kind, the number of drafts. Confirm: created and changed counts. Undo: `undone`.
-- **Rate (proposed):** at most 30 Explain and Answer calls an hour per person (`rate_limited` with `retryAfter`), so one person cannot spend the day's cap.
+- **Rate (proposed):** at most 30 Explain and Answer calls an hour per person (`rate_limited` with `retryAfter`), so one person cannot spend the day's cap. B2 counts the person's `ai_calls` (failures included: each could cost) and reserves the call's row before the model is called, under a per-owner lock, so calls in flight count and calls made at once cannot pass together (D-122).
+- **Every model call** leaves exactly one `ai_calls` row (reserved before the call, settled after) and its spend (`nett.ai_record_spend`, its own short transaction after the call), whether it failed, the validator refused its answer, or the write was refused. A call sent but never answered (a timeout, a network failure) records a pessimistic estimated cost, marked as one in its `error_code`.
 
 ### 10.5 MCP and fixtures
 
-- **MCP:** `list_memory` (read); `explain_question`, `answer_proposal`, `confirm_proposal`, `undo_proposal`, `remember_proposal` (read_write). Not exposed: editing or deleting memory, the switch and consent (the person's own choices). Text an agent sends to `explain_question` goes to OpenAI like the person's; the MCP docs say so. `get_review_queue` carries the new question fields.
+- **MCP:** `list_memory` (read); `explain_question`, `answer_proposal`, `confirm_proposal`, `undo_proposal`, `remember_proposal` (read_write). Explain and Answer run outside `audited` (they audit themselves under `mcp.<tool>`); a tool error says `Error (ai_unavailable: <reason>)` or `Error (conflict: <refusal>)` and carries both in its structured content. Not exposed: editing or deleting memory, the switch and consent (the person's own choices). Text an agent sends to `explain_question` goes to OpenAI like the person's; the MCP docs say so. `get_review_queue` carries the new question fields.
 - **Fixtures:** per route, success plus each error, replayed in DB tests: the iPhone side's, in its wrapper PR.
 
 ## 11. Admin panel v1
@@ -406,11 +418,11 @@ One row per model call, with no content: `kind` (`category` | `explanation`), `m
 
 - Indexes: unique `(owner_id, question_id, source)` over open rows (B1: one open Explain and one open memory proposal per question, and the open-proposals lookup); `(expires_at)` over open rows that expire.
 - B1 also added `remembered_at` (kept when the fact Remember made is deleted, so a second Remember can answer `already_remembered`), and checks: open has no confirmed or undone time, confirmed has a confirmed time, undone both; an Explain proposal always expires, a memory one never; only a memory proposal names a fact.
-- **TTL:** every call checks `expires_at`; the hourly cron tick deletes expired open proposals, and clears `turns` and `model_output` 30 days after Confirm.
+- **TTL:** every call checks `expires_at`; the hourly cron tick deletes expired open proposals and open ones whose question closed, and clears `turns`, `model_output`, `remember_offer` and `follow_up` 30 days after Confirm (`nett.ai_sweep_proposals`, through `system.ts`, B2). It skips rows another transaction holds (`for update skip locked`), so it never waits on or deadlocks with a Confirm. B2 adds an index of open proposals by payment, for `afterPosted`.
 
 ### 13.7 `memory_facts` and `memory_fact_people`
 
-- `memory_facts`: `fact` (1–280), `original_words` (1–1,000), `merchant_key`, `merchant_label`, `split` (jsonb, the rule action's split shape without its type), `source_transaction_id` (on delete set null), `source_proposal_id`, `source_date`, `created_via` (`remember`, `agent` or `seed`), `created_at`, `updated_at`. Check: a split needs a `merchant_key`. Unique `(owner_id, merchant_key)` where `split` is not null; index `(owner_id, merchant_key)`.
+- `memory_facts`: `fact` (1–280), `original_words` (1–1,000, never changed: B2's migration `20261205600000_ai_proposals_b2.sql` grants the owner updates of `fact`, `split` and `updated_at` only), `merchant_key`, `merchant_label`, `split` (jsonb, the rule action's split shape without its type), `source_transaction_id` (on delete set null), `source_proposal_id`, `source_date`, `created_via` (`remember`, `agent` or `seed`), `created_at`, `updated_at`. Check: a split needs a `merchant_key`. Unique `(owner_id, merchant_key)` where `split` is not null; index `(owner_id, merchant_key)`.
 - Editing a fact's split, or deleting the fact, deletes its open memory proposals (their drafts show the old split); B2 makes fresh ones on the next write (D-121).
 - `memory_fact_people (owner_id, fact_id, person_id)`, with composite keys to the fact and the person place, so a fact's people can't cross owners. The split's ids are checked at use, as rule actions are.
 
@@ -467,6 +479,6 @@ Proposals in this document that need the owner's word:
 - the words of a confirmed proposal cleared after 30 days (§6);
 - support grants of at most 72 hours (§11);
 - the cap switching back on the next day (§11);
-- the daily spend cap's default, USD 5.00 (§13.9);
+- the daily spend cap's default, USD 5.00 (§13.9), and the model prices it counts with (`MODEL_PRICES`, draft);
 - the Settings label "What Nett remembers";
 - **AI in the demo workspace.** Anyone can hold a demo session. Visitors never see the disclosure, the demo's consent and rate limit are shared by all of them, and a visitor's free text, names included, would go to OpenAI. Recommended: AI off in the demo for good (remembered splits may still pre-fill). Until the owner answers, the gate answers `off` for the demo (§8).

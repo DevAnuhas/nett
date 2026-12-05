@@ -1,0 +1,359 @@
+/**
+ * The OpenAI adapter against a fake fetch (ai/openai.ts; docs/ai.md §5.2, §9): the request's shape
+ * and its strict schema, every failure as the reason the person hears and the outcome the log keeps
+ * (timeout, outage, invalid_output), usage priced by the versioned table, and the category call
+ * unreachable until phase B3. No network, no key: the key here is a placeholder.
+ */
+import { describe, expect, it } from 'vitest';
+import { EXPLAIN_SETTINGS, MODEL_PRICES } from '../../../src/ai/config.ts';
+import { decodeExplanationOutput, EXPLANATION_SCHEMA } from '../../../src/ai/explain-schema.ts';
+import { callCost, failureOf, ModelCallError } from '../../../src/ai/model-call.ts';
+import { EXPLAIN_INSTRUCTIONS } from '../../../src/ai/explain-prompt.ts';
+import { ESTIMATED, OPENAI_RESPONSES_URL, openAiModel, openAiPorts } from '../../../src/ai/openai.ts';
+import type { ExplanationOutput, ExplanationRequest } from '../../../src/contracts-ai-model.ts';
+import { aiUnavailable, aiUnavailableReason, NettError } from '../../../src/errors.ts';
+
+const KEY = 'test-placeholder-key';
+
+function sampleRequest(): ExplanationRequest {
+  return {
+    explanation: 'Ama paid me back',
+    followUps: [],
+    payment: { ref: 't1', descriptor: 'SAMPLE HOSTING', amount: '-2000.00', date: '2026-11-28' },
+    candidates: [{ ref: 't2', descriptor: 'CEFT AMA', amount: '1000.00', date: '2026-11-27' }],
+    people: [{ ref: 'p1', name: 'Ama' }],
+    categories: [{ ref: 'c1', name: 'Subscriptions', description: null }],
+    facts: [],
+    country: 'LK',
+    currency: 'LKR',
+  };
+}
+
+function sampleOutput(): ExplanationOutput {
+  return {
+    understood: true,
+    category: 'c1',
+    my_share: '1000.00',
+    shares: [
+      {
+        person: 'p1',
+        amount: '1000.00',
+        relation: 'already_paid',
+        settled_by_transaction_id: 't2',
+        settled_in_cash: false,
+      },
+    ],
+    link_transaction_ids: ['t2'],
+    new_cash_entries: [],
+    remember: null,
+    follow_up_question: null,
+  };
+}
+
+const SAMPLE_USAGE = { input_tokens: 1200, output_tokens: 300 };
+
+/** A completed response whose one output_text is `text` (the model's JSON, or anything). */
+function completedText(text: string): Record<string, unknown> {
+  return {
+    id: 'resp_sample',
+    object: 'response',
+    status: 'completed',
+    output: [
+      { type: 'reasoning', id: 'rs_sample', summary: [] },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text, annotations: [] }],
+      },
+    ],
+    usage: SAMPLE_USAGE,
+  };
+}
+
+function completed(output: unknown): Record<string, unknown> {
+  return completedText(JSON.stringify(output));
+}
+
+function urlOf(input: string | URL | Request): string {
+  if (typeof input === 'string') return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
+function bodyText(init: RequestInit | undefined): string {
+  return typeof init?.body === 'string' ? init.body : '';
+}
+
+interface Seen {
+  url: string;
+  init: RequestInit;
+}
+
+function fakeFetch(respond: (seen: Seen) => Promise<Response>): { fetch: typeof fetch; seen: Seen[] } {
+  const seen: Seen[] = [];
+  const fn: typeof fetch = async (input, init) => {
+    const call = { url: urlOf(input), init: init ?? {} };
+    seen.push(call);
+    return respond(call);
+  };
+  return { fetch: fn, seen };
+}
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status });
+}
+
+/** A fetch that aborts the call's signal, then fails as fetch does when its signal aborts. */
+function abortingFetch(controller: AbortController): (seen: Seen) => Promise<Response> {
+  return async () => {
+    const reason = new DOMException('timed out', 'TimeoutError');
+    controller.abort(reason);
+    throw reason;
+  };
+}
+
+function model(respond: (seen: Seen) => Promise<Response>) {
+  const fake = fakeFetch(respond);
+  let now = 1000;
+  return {
+    port: openAiModel({ apiKey: KEY, fetch: fake.fetch, clock: () => (now += 250) }),
+    seen: fake.seen,
+  };
+}
+
+async function failure(promise: Promise<unknown>) {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ModelCallError) {
+      return { reason: aiUnavailableReason(error), failure: error.failure, detail: error.detail };
+    }
+    throw error;
+  }
+  throw new TypeError('expected the call to fail');
+}
+
+async function sentBody(): Promise<unknown> {
+  const { port, seen } = model(async () => json(completed(sampleOutput())));
+  await port.readExplanation(sampleRequest(), new AbortController().signal);
+  return JSON.parse(bodyText(seen[0]?.init));
+}
+
+describe('the request', () => {
+  it('posts once to the Responses API with the key as a bearer token', async () => {
+    const { port, seen } = model(async () => json(completed(sampleOutput())));
+    await port.readExplanation(sampleRequest(), new AbortController().signal);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe(OPENAI_RESPONSES_URL);
+    expect(seen[0]?.init.method).toBe('POST');
+    expect(new Headers(seen[0]?.init.headers).get('authorization')).toBe(`Bearer ${KEY}`);
+  });
+
+  it('sends the model, no storing, the instructions, one JSON message and the strict schema', async () => {
+    const body = await sentBody();
+    expect(body).toMatchObject({
+      model: EXPLAIN_SETTINGS.model,
+      store: false,
+      max_output_tokens: EXPLAIN_SETTINGS.maxOutputTokens,
+      text: { format: { type: 'json_schema', strict: true, schema: EXPLANATION_SCHEMA } },
+      input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify(sampleRequest()) }] }],
+    });
+    expect(body).toHaveProperty('instructions', EXPLAIN_INSTRUCTIONS);
+  });
+
+  it('passes the caller’s signal to fetch', async () => {
+    const controller = new AbortController();
+    const { port, seen } = model(async () => json(completed(sampleOutput())));
+    await port.readExplanation(sampleRequest(), controller.signal);
+    expect(seen[0]?.init.signal).toBe(controller.signal);
+  });
+});
+
+function isNode(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function propertyNames(o: Record<string, unknown>): string[] {
+  return isNode(o.properties) ? Object.keys(o.properties) : [];
+}
+
+/** Every object in a schema, nested ones included. */
+function objects(schema: unknown): Record<string, unknown>[] {
+  if (!isNode(schema)) return [];
+  const node = schema;
+  const children = Object.values(node).flatMap((v) =>
+    Array.isArray(v) ? v.flatMap((x) => objects(x)) : objects(v),
+  );
+  return node.type === 'object' ? [node, ...children] : children;
+}
+
+describe('the strict schema', () => {
+  it('lists every property as required and allows no other, at every level (strict mode’s rules)', () => {
+    const all = objects(EXPLANATION_SCHEMA);
+    expect(all.length).toBeGreaterThanOrEqual(4);
+    expect(all.every((o) => o.additionalProperties === false)).toBe(true);
+    expect(all.map((o) => o.required)).toStrictEqual(all.map((o) => propertyNames(o)));
+  });
+
+  it('decodes a valid answer exactly, and refuses anything the schema would not allow', () => {
+    expect(decodeExplanationOutput(sampleOutput())).toStrictEqual(sampleOutput());
+    const bad: unknown[] = [
+      { ...sampleOutput(), extra: 1 },
+      { ...sampleOutput(), my_share: 1000 },
+      { ...sampleOutput(), my_share: '-1000.00' },
+      { ...sampleOutput(), category: 3 },
+      { ...sampleOutput(), shares: [{ ...sampleOutput().shares[0], relation: 'loan' }] },
+      { ...sampleOutput(), remember: { fact: 'x', merchant: null, people: [], split_method: 'thirds' } },
+      { ...sampleOutput(), shares: Array.from({ length: 13 }, () => sampleOutput().shares[0]) },
+      (({ follow_up_question: _f, ...rest }) => rest)(sampleOutput()),
+      null,
+      [],
+    ];
+    for (const value of bad) expect(() => decodeExplanationOutput(value)).toThrow(/malformed model output/u);
+  });
+});
+
+describe('the answer', () => {
+  it('returns the decoded output and the usage under the configured model', async () => {
+    const { port } = model(async () => json(completed(sampleOutput())));
+    const answer = await port.readExplanation(sampleRequest(), new AbortController().signal);
+    expect(answer.value).toStrictEqual(sampleOutput());
+    expect(answer.usage).toStrictEqual({
+      model: EXPLAIN_SETTINGS.model,
+      inputTokens: 1200,
+      outputTokens: 300,
+      latencyMs: 250,
+    });
+  });
+
+  it('prices usage by the versioned table, rounding up', () => {
+    const price = MODEL_PRICES.perMillion[EXPLAIN_SETTINGS.model];
+    expect(price).toBeDefined();
+    const usage = {
+      model: EXPLAIN_SETTINGS.model,
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+      latencyMs: 1,
+    };
+    expect(callCost(usage)).toBe(price!.input + price!.output);
+    expect(callCost({ ...usage, inputTokens: 1, outputTokens: 0 })).toBe(Math.ceil(price!.input / 1_000_000));
+    expect(callCost({ ...usage, inputTokens: 0, outputTokens: 0 })).toBe(0);
+    expect(callCost(null)).toBe(0);
+  });
+});
+
+describe('failures', () => {
+  it('a call aborted after it was sent is timeout, with a pessimistic cost estimate', async () => {
+    const controller = new AbortController();
+    const { port, seen } = model(abortingFetch(controller));
+    const f = await failure(port.readExplanation(sampleRequest(), controller.signal));
+    const sentBytes = new TextEncoder().encode(bodyText(seen[0]?.init)).length;
+    expect([f.reason, f.detail]).toStrictEqual(['timeout', { reason: 'timeout' }]);
+    expect(f.failure).toStrictEqual({
+      outcome: 'timeout',
+      errorCode: ESTIMATED.timeout,
+      usage: {
+        model: EXPLAIN_SETTINGS.model,
+        inputTokens: Math.ceil(sentBytes / 3),
+        outputTokens: EXPLAIN_SETTINGS.maxOutputTokens,
+        latencyMs: 250,
+      },
+    });
+    expect(callCost(f.failure.usage)).toBeGreaterThan(0);
+  });
+
+  it('a call aborted before anything was sent costs nothing', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const { port, seen } = model(async () => json(completed(sampleOutput())));
+    const f = await failure(port.readExplanation(sampleRequest(), controller.signal));
+    expect([seen.length, f.failure]).toStrictEqual([
+      0,
+      { outcome: 'timeout', errorCode: 'timeout', usage: null },
+    ]);
+  });
+
+  it.each([500, 502, 503, 429, 401, 400])('an answer with status %i is outage', async (status) => {
+    const { port } = model(async () => json({ error: { message: 'sample words never logged' } }, status));
+    const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+    expect(f.reason).toBe('outage');
+    // OpenAI answered with an error: nothing is billed, nothing is estimated.
+    expect(f.failure).toStrictEqual({ outcome: 'outage', errorCode: `http_${status}`, usage: null });
+  });
+
+  it('a network failure is outage, with a pessimistic cost estimate', async () => {
+    const { port } = model(async () => {
+      throw new TypeError('fetch failed');
+    });
+    const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+    expect(f.failure).toMatchObject({ outcome: 'outage', errorCode: ESTIMATED.network });
+    expect(f.failure.usage?.outputTokens).toBe(EXPLAIN_SETTINGS.maxOutputTokens);
+  });
+
+  it.each([
+    [
+      'refusal',
+      {
+        ...completed(sampleOutput()),
+        output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'no' }] }],
+      },
+    ],
+    [
+      'incomplete',
+      {
+        ...completed(sampleOutput()),
+        status: 'incomplete',
+        incomplete_details: { reason: 'max_output_tokens' },
+      },
+    ],
+    ['not_completed', { ...completed(sampleOutput()), status: 'failed' }],
+    ['no_output_text', { ...completed(sampleOutput()), output: [] }],
+    ['not_json', completedText('{oops')],
+    ['output_keys', completed({ ...sampleOutput(), extra: true })],
+  ])(
+    'malformed output (%s) is outage for the person and invalid_output for the log, with usage',
+    async (code, body) => {
+      const { port } = model(async () => json(body));
+      const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+      expect(f.reason).toBe('outage');
+      expect(f.failure).toMatchObject({ outcome: 'invalid_output', errorCode: code });
+      expect(f.failure.usage).toMatchObject({ inputTokens: 1200, outputTokens: 300 });
+    },
+  );
+
+  it('a body that is not JSON is invalid_output', async () => {
+    const { port } = model(async () => new Response('<html>busy</html>', { status: 200 }));
+    const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+    expect(f.failure).toStrictEqual({ outcome: 'invalid_output', errorCode: 'not_json', usage: null });
+  });
+
+  it('reads any other port rejection as the outcome the log keeps', () => {
+    expect(failureOf(aiUnavailable('timeout')).failure.outcome).toBe('timeout');
+    expect(failureOf(aiUnavailable('outage')).failure).toStrictEqual({
+      outcome: 'outage',
+      errorCode: 'outage',
+      usage: null,
+    });
+    const unknown = failureOf(new TypeError('a bug'));
+    expect(unknown.failure.errorCode).toBe('port_error');
+    expect(aiUnavailableReason(unknown.error)).toBe('outage');
+  });
+});
+
+describe('the category call and the ports', () => {
+  it('refuses the category call loudly until phase B3', async () => {
+    const { port, seen } = model(async () => json({}));
+    const call = port.decideCategory(
+      { descriptor: 'SAMPLE', direction: 'out', country: 'LK', currency: 'LKR', categories: [] },
+      new AbortController().signal,
+    );
+    await expect(call).rejects.toBeInstanceOf(NettError);
+    await expect(call).rejects.toMatchObject({ code: 'not_implemented' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it('builds no ports without a key', () => {
+    expect(openAiPorts(null)).toBeNull();
+    expect(openAiPorts('   ')).toBeNull();
+    expect(openAiPorts(KEY)).not.toBeNull();
+  });
+});

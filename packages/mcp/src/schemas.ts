@@ -6,7 +6,8 @@
  *
  * Not exposed, by design: deleting originals, editing confirmed statement rows, changing checkpoints,
  * and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices,
- * docs/ai.md §10.5).
+ * docs/ai.md §10.5). explain_question and answer_proposal send the agent's text to OpenAI, as the
+ * person's own words would be (their descriptions say so).
  */
 import { z } from 'zod';
 import { uuid } from './uuid.ts';
@@ -15,6 +16,10 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'YYYY-MM-DD');
 const currency = z.string().regex(/^[A-Z]{3}$/u, 'ISO 4217, e.g. LKR');
 const minor = z.number().int().refine(Number.isSafeInteger, 'safe integer');
 const money = z.object({ minor, currency });
+
+/** The person's words, as Explain and Answer take them: 1-1,000 characters after trimming. */
+const words = z.string().trim().min(1).max(1000);
+const version = z.number().int().min(1);
 
 const categorizeAction = z.object({ type: z.literal('categorize'), categoryId: uuid });
 const personAction = z.object({ type: z.literal('person'), personId: uuid });
@@ -67,6 +72,11 @@ export const TOOL_SCOPES = {
   attach_receipt: 'read_write',
   settle_person: 'read_write',
   set_plan: 'read_write',
+  explain_question: 'read_write',
+  answer_proposal: 'read_write',
+  confirm_proposal: 'read_write',
+  undo_proposal: 'read_write',
+  remember_proposal: 'read_write',
 } as const;
 export type ToolName = keyof typeof TOOL_SCOPES;
 
@@ -216,4 +226,9 @@ export const inputSchemas = {
       'savings_decision',
     ]),
   }),
+  explain_question: z.object({ questionId: uuid, text: words }),
+  answer_proposal: z.object({ proposalId: uuid, text: words }),
+  confirm_proposal: z.object({ proposalId: uuid, version: version.optional() }),
+  undo_proposal: z.object({ proposalId: uuid, version }),
+  remember_proposal: z.object({ proposalId: uuid }),
 } satisfies Record<ToolName, z.ZodType>;

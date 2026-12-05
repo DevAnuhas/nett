@@ -337,3 +337,26 @@ export async function finishStorageSweep(
     select nett.finish_storage_sweep(${runId}, ${record.finishedAt}, ${sql.json(record.counts)},
                                      ${record.goneOwnerIds}::uuid[], ${record.capped})`.signal(opts.signal);
 }
+
+/**
+ * The AI proposals' hourly sweep (docs/ai.md §6, §13.6; nett.ai_sweep_proposals, across owners):
+ * deletes Explain proposals that expired and open proposals whose question is no longer open, and
+ * clears a confirmed proposal's words, answers, model output and offer `clearAfterDays` after
+ * Confirm (its drafts and ids stay). Counts only.
+ */
+export async function sweepAiProposals(
+  sql: Sql | TxSql,
+  run: { now: Date; clearAfterDays: number; ownerIds: readonly string[] | null },
+): Promise<{ expired: number; orphaned: number; cleared: number }> {
+  if (!Number.isInteger(run.clearAfterDays) || run.clearAfterDays < 1) {
+    throw new RangeError('sweepAiProposals: clearAfterDays must be a whole number from 1');
+  }
+  if (run.ownerIds !== null && !run.ownerIds.every((id) => isUuid(id))) {
+    throw new RangeError('sweepAiProposals: invalid owner id');
+  }
+  const owners = run.ownerIds === null ? null : [...run.ownerIds];
+  const rows = await sql<{ expired: number; orphaned: number; cleared: number }[]>`
+    select expired, orphaned, cleared
+    from nett.ai_sweep_proposals(${run.now}, ${run.clearAfterDays}, ${owners}::uuid[])`;
+  return rows[0] ?? { expired: 0, orphaned: 0, cleared: 0 };
+}

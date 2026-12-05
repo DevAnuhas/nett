@@ -21,6 +21,9 @@ const AUTHENTICATED_DEFINERS = new Set([
   'ai_gate',
   'ai_record_spend',
   'is_admin',
+  // AI (D-122): settles a model call's reserved ai_calls row, once, and only a row of auth.uid()'s
+  // that is still in flight (the table stays add-only for the owner's role).
+  'ai_settle_call',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */

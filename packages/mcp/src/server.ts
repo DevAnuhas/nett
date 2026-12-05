@@ -174,7 +174,13 @@ function isMetadataPath(pathname: string): boolean {
 }
 
 export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Promise<Response> {
-  const deps: CallDeps = { sql: opts.sql, useCases: opts.useCases, now: opts.now, appUrl: opts.appUrl };
+  const deps: CallDeps = {
+    sql: opts.sql,
+    useCases: opts.useCases,
+    now: opts.now,
+    appUrl: opts.appUrl,
+    aiPorts: opts.aiPorts,
+  };
   const mcp = createMcpHandler((ctx) => buildServer(deps, principalOf(ctx)), {
     legacy: 'stateless',
     maxRequestBodySize: MAX_REQUEST_BYTES,

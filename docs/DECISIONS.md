@@ -1373,11 +1373,67 @@ Phase B of AI questions and memory (D-117, [docs/ai.md](ai.md)) ships as three P
 
 **Start over and Delete account.** Every new owner table is wiped by Start over and cascades with the account. In Start over's lists they sit under "Questions and rules" for now; phase C gives remembered facts their own words and count, which the owner chooses (docs/ai.md §13.11). The admin and spend tables belong to no owner (`WORKSPACE_UNOWNED_TABLES`, the RLS suite's `SYSTEM_TABLES`). `ai_spend_daily` and `ai_daily_stats` reference no user, so they survive any deletion.
 
-**The app API's `/v1/me` keeps its current body** until the iPhone side's AI wrapper PR adds `aiEnabled` and `aiConsent` to its models, its fixtures and the route's `profilePatch`. `access.getProfile` and `updateProfile` carry the fields now, for the web's `updateProfileAction`; the app API's route drops them (`profileWithoutAi`), as its 409 `ai_unavailable` mapping waits for the same PR. Serving them now would fail NettKit's contract round-trip test (its `ProfileView` has no such fields) on a required check this PR does not own.
+**The app API's `/v1/me` keeps its current body** until the iPhone side's AI wrapper PR adds `aiEnabled` and `aiConsent` to its models, its fixtures and the route's `profilePatch`. `access.getProfile` and `updateProfile` carry the fields now, for the web's `updateProfileAction`; the app API's `GET /v1/me` leaves them out (`profileWithoutAi`) and its `PATCH /v1/me` refuses them with 400 (`profilePatch` is a strict object), as its 409 `ai_unavailable` mapping waits for the same PR. Serving them now would fail NettKit's contract round-trip test (its `ProfileView` has no such fields) on a required check this PR does not own.
 
 **Tests that change Nett's global AI state live in one file** (`packages/server/test/db/ai/gate.test.ts`). It snapshots and restores the settings row and the spend table around each test, because files run in parallel against one database. No other file may assert an enabled gate.
 
 **What it costs:** columns and tables with no behaviour for a phase or two, which B2 and B3 must honour as written, or change by a migration and a decision; and a second place (`ai_settings`) for one of the owner's open proposals.
+
+## D-122 AI phase B2: proposals checked by code, a model call outside every transaction, and memory that never offers a stale pre-fill
+
+Phase B2 of AI questions and memory (D-117, D-121, [docs/ai.md](ai.md)) builds the explanation call and everything around it. The model is OpenAI's Responses API with a strict JSON schema, through `fetch` only, behind `AiModelPort` (`packages/server/src/ai/openai.ts`). Code builds the request, checks every answer and writes the drafts. It is never called in CI or in tests: there is no key, and tests pass a scripted model. B3 keeps the category call: the adapter's `decideCategory` refuses loudly until then, and nothing calls it.
+
+**What is sent is built and cut in one place.** `buildExplanationRequest` takes what the use-case read and gives the request with refs (`t1` the payment, `t2`… the window, `p…` people, `c…` categories). The ids stay on the server, and a ref the request never sent maps to nothing. Descriptors, names and facts go through one scrubber: masked numbers, any number of 7 digits or more printed in groups (spaces, dots, slashes, underscores, dashes or brackets between them), and five-digit runs become `#`. Digits count in any script (`\p{Nd}`: Sinhala lith, Tamil and full-width too), and letters keep their script. The owner's display name is taken out of every descriptor, word by word (3+ letters, whole words, any case). That is best effort: a bank can print the account holder's name in a form of its own (initials, a shortened name), which no scrub can know, and docs/ai.md §4.3 says so. Amounts are written and read with `money.ts`. The window's bounds, the facts' cap, the timeout, the model and the prompt version are config (`EXPLAIN_SETTINGS`), and the request is cut to them whatever the query returned. A property test holds the payload: no field outside the type, no five-digit run, no account number from any transaction.
+
+**The answer is untrusted twice.** The decoder holds it to the schema again in code: anything else is malformed (`invalid_output` in the log, `outage` for the person), never repaired. The validator then checks what the values mean (§5.3), and a check that fails asks one follow-up in code's own words; a ref never sent refuses the whole answer. The model's own question counts only after every check has passed. Drafts, the remember offer (its merchant is the payment's own, never the model's text) and its weights come from code (`drafts.ts`). Explain reads money out only: money in is refused before the call, as who sent it is already among the question's options. So is a payment filed in part (some lines filed, some open): a proposal files the whole payment exactly, and no remembered split pre-fills one either. `fileExactly` refuses `stale` as a backstop when the parts no longer add up.
+
+**No transaction is open across the model call, and every call leaves its trace.** Explain and Answer each run three steps:
+
+- a short transaction: the question, the gate, the states the fingerprint is taken from, and the rate, which reserves the call's `ai_calls` row;
+- the call, with no connection held;
+- a short write transaction: the proposal and its `ai_calls` row.
+
+The spend is recorded last, in its own transaction, because `nett.ai_record_spend` locks the day's row until its transaction ends. A test in gate.test.ts holds two explains inside the model at once while probing that neither the spend row nor the settings row is locked. A failed call, an answer the validator refuses and a write refused because the question closed meanwhile each still settle their call's row and record its spend. Each use-case call audits itself once under the caller's action, with counts and enums only. The gate and the spend are seams (`ExplainDeps`), so only gate.test.ts touches Nett's global AI state.
+
+**The rate counts calls in flight.** The pre-call transaction takes a per-owner advisory lock (`pg_advisory_xact_lock`), counts the hour's `ai_calls`, and inserts the call's row before the model is called: outcome `outage`, `error_code` `in_flight`. Calls made at the same moment queue on the lock and see each other's rows, so 30 an hour holds. After the call `nett.ai_settle_call` settles that row once, only the signed-in owner's, only while it is in flight, so the table stays add-only for the owner's role. A row a crash leaves unsettled stays an outage that cost nothing and still counts. The global cap is unchanged: checked before a call and recorded after. Concurrent calls can overshoot it by at most their own cost, which the rate bounds per person (at most 30 calls in flight).
+
+**A call sent but never answered is still counted.** OpenAI may bill a request whose answer was lost. A timeout or a network failure after the request went out records a pessimistic cost: input tokens as the request's bytes over 3, and every output token it was allowed. Its `error_code` says so (`timeout_estimated_cost`, `network_estimated_cost`). An HTTP error costs nothing (OpenAI answered and does not bill it), and nor does an abort before anything was sent.
+
+**Fingerprints decide `stale` and "touched".** The subject fingerprint covers each payment the drafts change (its non-money lines, kind, rule, links, questions and void flag) and every place they name. It is taken from the states read before the call, so a change during the call refuses Confirm. A statement clearing a bank line changes none of it. After Confirm each entry's state is stored: a created cash entry keeps its D-070 version, so Undo refuses exactly as undoEntry does; a changed payment keeps its classification state, so a new link is `linked`, a void `already_void` and anything else `changed`.
+
+**One lock order for every AI write**, the engine's own (`ai/locks.ts`):
+
+1. payments (transaction rows, id order), then a cash place's count lock where Undo takes one;
+2. their questions (id order);
+3. memory facts (id order);
+4. proposals (id order).
+
+Each path follows it:
+
+- Confirm locks the payments and every question about them before the question's proposals.
+- Undo locks its entries, the cash lock, their questions, then the proposal.
+- Explain's write locks the payment and the question before replacing its open proposal.
+- Remember locks the payments of the merchant's open questions, those questions, the merchant's facts, then its proposal, before it replaces the merchant's split and re-makes its pre-fills.
+- Deleting a fact locks the fact before its pre-fills.
+- Answer locks only its proposal.
+- The memory-proposal refresh runs inside a write that already holds its payments.
+- The sweep takes only rows nobody holds (`for update skip locked`, id order): it never waits, never deadlocks, and a held row waits for the next tick.
+
+So no two of them wait on each other in a circle. A test forces Remember against a Confirm of the pre-fill it replaces.
+
+**Confirm is idempotent before anything else.** A confirmed proposal returns its stored `ConfirmResult` before the version, the follow-up, the fingerprint or the question are looked at: the iPhone app confirms again after a lost answer. Confirm and Undo lock in the engine's order: the payments (id order), then the question, then the question's proposals (id order). So two Confirms on one question (an Explain and a memory proposal) cannot deadlock when one closes the other, and neither can a Confirm and a write that refreshes the payment's memory proposals. A confirmed proposal is marked so before the hooks run, so that refresh never takes it for an open one. It writes each part as exactly its amount, through the engine's own line replacement (`fileExactly`). It stamps `classified_via` (`answer`, or `agent`) and saves no rule.
+
+**Remember replaces, it does not merge.** A split for a merchant that already has one deletes the fact that held it, with that fact's people links and open pre-fills. The result names the deleted fact (`RememberResult.replaced`, an addition to the contract). Merging would keep people the person no longer named: from "Ama and Kamal" to "Ama", Kamal stays linked to nothing about that merchant. A stored split that no longer reads (shown as no split) never blocks a new one: setting a split clears it, so what the person sees is what holds. A readable one blocks an edit, and the refusal names the fact. The owner's database role may update only a fact's words, its split and the time (a new migration): the original words never change.
+
+**A stale memory proposal is never offered.** A card shows a memory proposal only while its fingerprint matches the payment as it is now. That is the check Confirm makes, done read-only, so it holds even though Confirm's refusal rolls back. On top of that, `afterPosted` (the hook every write that changes a transaction runs) rebuilds a payment's open memory proposals as a new version, or removes those that no longer apply. Between writes nothing stale shows; after a write the pre-fill comes back current. On a memory proposal, `stale` says the payment changed since the usual split was filled in, not "explain it again".
+
+**The sweep is one function across owners, through `system.ts`.** `nett.ai_sweep_proposals` deletes expired Explain proposals and open ones whose question closed, and clears a confirmed proposal's words, answers, model output and offer after `AI_POLICY.wordsClearedAfterDays`. The hourly tick runs it once, for every owner, or only the owners a manual run (or a test) names, so tests sharing one database never sweep each other's rows.
+
+**Question cards carry the AI fields now; the app API strips them.** Every server card has `provenance`, `preselectedOptionId` (paired, as the database checks; `none` until B3) and its shown memory proposal, MCP's included. The app API strips the three fields from its cards (`cardWithoutAi`, `queueWithoutAi`) until the iPhone side's wrapper PR adds them to its models and fixtures, as it does for `/v1/me`.
+
+**MCP.** Five tools (25 in all). Explain and Answer run outside `audited`, given the function's model ports (built from `OPENAI_API_KEY`, none without it: the gate then says `off`). A tool error names the AI reason or the refusal.
+
+**What it costs:** a fingerprint read on every card with a memory proposal, and one indexed lookup in `afterPosted` for every write. Draft model prices the owner must check, since the cap counts with them. And a contract addition (`RememberResult`) the iPhone side decodes in its wrapper PR.
 
 ## D-123 The profile says whether the consent counts and names the current disclosure, and the demo's AI settings are fixed
 
