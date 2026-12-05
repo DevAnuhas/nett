@@ -343,7 +343,33 @@ describe('remember and memory proposals', () => {
       ]);
     });
 
-    it('show nothing for a confirmed proposal or none at all, and the pre-selection as stored', async () => {
+    it('are not shown once confirmed, and an Explain proposal (open or expired) is never shown on a card', async () => {
+      const o = await owner('ai-card-hidden');
+      const next = await asUser(o.user, async (ctx) => anotherBill(ctx), { now: NOW });
+      await remember(o, await explainAndConfirm(o));
+      const memory = await card(o, next.question);
+      await asUser(o.user, async (ctx) =>
+        ai.confirmProposal(ctx, { proposalId: memory.proposal!.proposalId }),
+      );
+      const afterConfirm = await card(o, next.question);
+      const third = await asUser(o.user, async (ctx) => anotherBill(ctx, { merchant: 'SAMPLE BAKERY' }), {
+        now: NOW,
+      });
+      const { ports } = scriptedModel(halfWithAma);
+      await aiUseCases().explainQuestion(testSql(), explainCaller(webActor(o.user)), ports, {
+        questionId: third.question,
+        text: WORDS,
+        now: NOW,
+      });
+      const withExplain = await card(o, third.question);
+      expect([memory.proposal === null, afterConfirm.proposal, withExplain.proposal]).toStrictEqual([
+        false,
+        null,
+        null,
+      ]);
+    });
+
+    it('show nothing when there is none, and the pre-selection as stored, paired', async () => {
       const o = await owner('ai-card-fields');
       const plain = await card(o, o.world.billQuestion);
       await testSql()`update nett.questions set provenance = 'suggested', preselected_option_id = 'a' where id = ${o.world.billQuestion}`;
