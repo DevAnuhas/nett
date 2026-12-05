@@ -40,7 +40,13 @@ const SCHEMA = 'the Postgres schema `nett`, in SQL';
 export const ALLOWED_LINES: readonly AllowedLine[] = [
   // The Shortcut's installed name.
   { path: 'apps/web/src/lib/shortcut/file.ts', text: "SHORTCUT_NAME = 'nett'", reason: SHORTCUT_NAME },
-  { path: 'apps/web/src/lib/shortcut/file.ts', text: '"nett"', reason: SHORTCUT_NAME },
+  {
+    path: 'apps/web/src/lib/shortcut/file.ts',
+    text: 'The signed "nett" iPhone Shortcut',
+    reason: SHORTCUT_NAME,
+  },
+  { path: 'apps/web/src/lib/shortcut/file.ts', text: 'the automation runs "nett"', reason: SHORTCUT_NAME },
+  { path: 'apps/web/src/lib/shortcut/file.ts', text: 'the shortcut\'s name, "nett")', reason: SHORTCUT_NAME },
   {
     path: 'apps/web/src/lib/shortcut/file.test.ts',
     text: "expect(SHORTCUT_NAME).toBe('nett')",
@@ -69,11 +75,6 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
   },
   {
     path: 'apps/web/src/components/shortcut/message-automation.tsx',
-    text: '<strong>nett</strong>',
-    reason: SHORTCUT_NAME,
-  },
-  {
-    path: 'apps/web/src/components/shortcut/message-automation.tsx',
     text: "key: 'nett'",
     reason: 'the step key named after the Shortcut: an identifier',
   },
@@ -82,12 +83,8 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
     text: "sketch: 'nett'",
     reason: 'the sketch step named after the Shortcut: an identifier',
   },
-  {
-    path: 'apps/web/src/components/shortcut/shortcut-copy.test.tsx',
-    text: 'tap Library, then nett.',
-    reason: SHORTCUT_NAME,
-  },
-  { path: 'docs/shortcut.md', text: '"nett"', reason: SHORTCUT_NAME },
+  { path: 'docs/shortcut.md', text: '# The "nett" iPhone Shortcut', reason: SHORTCUT_NAME },
+  { path: 'docs/shortcut.md', text: 'names the shortcut "nett"', reason: SHORTCUT_NAME },
   { path: 'docs/shortcut.md', text: '**nett**', reason: SHORTCUT_NAME },
   { path: 'docs/shortcut.md', text: 'Run Shortcut → nett', reason: SHORTCUT_NAME },
   { path: 'docs/shortcut.md', text: 'Next → nett', reason: SHORTCUT_NAME },

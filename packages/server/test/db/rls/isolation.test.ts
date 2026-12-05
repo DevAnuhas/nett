@@ -110,7 +110,7 @@ describe('schema reachability and privileged functions', () => {
     expect(report.violations).toStrictEqual([]);
   });
 
-  it('keeps every Nett view security_invoker, so the caller RLS applies', async () => {
+  it('keeps every `nett` view security_invoker, so the caller RLS applies', async () => {
     await expect(nonInvokerViews()).resolves.toStrictEqual([]);
   });
 

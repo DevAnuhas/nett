@@ -12,6 +12,10 @@
  * checkFiles applies that list and also fails on an entry that no longer allows anything, so the
  * list cannot rot into a blanket pass.
  *
+ * Known gaps, which only a parser would close: the word alone in a TypeScript template literal
+ * (`` `nett` ``) passes as a code span, and Markdown code spans are not read at all, so a code span
+ * quoting copy (an email subject) must be checked by eye.
+ *
  * The lint job (.github/workflows/ci.yml) runs this file over the tracked files under CHECKED_PATHS.
  *
  * Usage, from the repo root: bun scripts/ci/product-name.ts
@@ -96,6 +100,10 @@ const LOWERCASE_NAME = /(?<![\p{L}\p{N}])nett(?![\p{L}\p{N}])/gu;
 const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
 /** What ends the path segment before a slash: a letter, a digit, or one of . _ - ~ */
 const PATH_SEGMENT_END = /^[\p{L}\p{N}._~-]$/u;
+/** What follows a regex literal's closing slash: its flags, then the end of the expression. */
+const REGEX_CLOSE = /^[dgimsuvy]*(?:[\s),;\]}]|$)/u;
+/** A slash that opens a regex literal earlier on the line (after an operator, bracket or space), not yet closed. */
+const REGEX_OPEN = /(?:^|[\s(=,:[!&|?{};])\/[^/]*$/u;
 const IDENTIFIER_START = /^[A-Za-z_]$/u;
 /** scheme://anything up to a space, quote or bracket. */
 const URL_PATTERN = /[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s'"`<>()[\]{}]*/gu;
@@ -130,6 +138,15 @@ function insideMatch(line: string, at: number, pattern: RegExp): boolean {
   return [...line.matchAll(pattern)].some(
     (match) => match.index <= at && at + NAME.length <= match.index + match[0].length,
   );
+}
+
+/**
+ * Whether the slash right after the word closes a regex literal (`toMatch(/sent to nett/u)`): flags
+ * or the end of the expression follow it, and an open regex starts before the word. Then "nett/"
+ * is copy, not a path segment.
+ */
+function closesRegex(line: string, at: number): boolean {
+  return REGEX_CLOSE.test(line.slice(at + NAME.length + 1)) && REGEX_OPEN.test(line.slice(0, at));
 }
 
 /** `nett` + joiner + a letter or digit, or a letter or digit + joiner + `nett`. */
@@ -180,7 +197,7 @@ export const SHAPES: readonly Shape[] = [
     name: 'path',
     what: 'a path segment: components/nett/wordmark.tsx, ~/Projects/nett, nett/README.md',
     test: (line, at) => {
-      if (before(line, at) !== '/') return after(line, at) === '/';
+      if (before(line, at) !== '/') return after(line, at) === '/' && !closesRegex(line, at);
       // The slash must end a path segment (Projects/nett); after `(`, `=`, a quote or a space it opens a regex.
       return PATH_SEGMENT_END.test(before(line, at, 2));
     },

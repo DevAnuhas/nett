@@ -30,7 +30,7 @@ one hour.
   `supabase/templates/confirmation.html` (first sign-in). The code is big, the one-tap link is
   underneath, and the 15 minutes are stated. Inline styles only, and no text or background
   colours, so dark-mode mail clients keep a readable pair.
-- Subjects carry the code (`{{ .Token }} is your nett sign-in code`), so it shows in the
+- Subjects carry the code (`{{ .Token }} is your Nett sign-in code`), so it shows in the
   notification and iOS can offer it as AutoFill from Mail.
 - Local Supabase reads all of it from `supabase/config.jsonc` (`auth.email`).
 - The hosted project gets the same values from the same files:
@@ -150,7 +150,7 @@ bun scripts/auth/push-email-config.ts --smtp            # dry run; the key is ne
 ```
 
 This sets `smtp_host` `smtp.resend.com`, `smtp_port` 465 (TLS from the start), `smtp_user`
-`resend`, `smtp_pass` (the API key), `smtp_admin_email` (the sender), `smtp_sender_name` `nett`
+`resend`, `smtp_pass` (the API key), `smtp_admin_email` (the sender), `smtp_sender_name` `Nett`
 (`NETT_SMTP_SENDER_NAME` to change it) and `rate_limit_email_sent` 30 (`NETT_SMTP_EMAILS_PER_HOUR`).
 It sends the template keys too, so templates and SMTP always change together.
 

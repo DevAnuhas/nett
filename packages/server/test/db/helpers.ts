@@ -39,7 +39,7 @@ export async function createTestUser(label = 'user'): Promise<TestUser> {
 /**
  * A connection as supabase_admin (superuser in the local/CI image), which can act as
  * supabase_auth_admin: the role Supabase Auth deletes users with, which has no access to schema
- * Nett. The caller ends it (`await sql.end({ timeout: 5 })`) in afterAll.
+ * `nett`. The caller ends it (`await sql.end({ timeout: 5 })`) in afterAll.
  */
 export function supabaseAdminSql(): Sql {
   const url = new URL(TEST_DATABASE_URL);
