@@ -9,11 +9,16 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { money, negate, sumMoney, zero } from '@nett/core/money.ts';
 import type { Money } from '@nett/core/types.ts';
 import type {
+  AiApiError,
+  AiCaller,
   AiConsent,
   AiProfileFields,
   AiUseCases,
+  AnswerAuditAction,
   CategoryDecisionRequest,
+  ConfirmProposalInput,
   ConfirmResult,
+  ExplainAuditAction,
   ExplainResult,
   ExplanationOutput,
   ExplanationRequest,
@@ -23,6 +28,7 @@ import type {
   ModelPayment,
   PaymentDraft,
   ProposalDraft,
+  ProposalConflict,
   ProposalPerson,
   QuestionPreselection,
   QuestionProvenance,
@@ -30,6 +36,8 @@ import type {
   UndoResult,
 } from '../../src/contracts.ts';
 import type { Actor, Ctx, Sql } from '../../src/db.ts';
+import type { AiUnavailableReason } from '../../src/errors.ts';
+import type { UndoRefusal } from '../../src/contracts-undo.ts';
 
 const LKR = 'LKR';
 
@@ -81,8 +89,31 @@ describe('the agreed shapes', () => {
 describe('the use-case signatures', () => {
   it('explain and answer hold no transaction across the model call: they take sql, never a Ctx', () => {
     expectTypeOf<Parameters<AiUseCases['explainQuestion']>[0]>().toEqualTypeOf<Sql>();
-    expectTypeOf<Parameters<AiUseCases['explainQuestion']>[1]>().toEqualTypeOf<Actor>();
     expectTypeOf<Parameters<AiUseCases['answerProposal']>[0]>().toEqualTypeOf<Sql>();
+  });
+
+  it('explain and answer audit themselves under the action their caller names, one per caller', () => {
+    expectTypeOf<Parameters<AiUseCases['explainQuestion']>[1]>().toEqualTypeOf<
+      AiCaller<ExplainAuditAction>
+    >();
+    expectTypeOf<Parameters<AiUseCases['answerProposal']>[1]>().toEqualTypeOf<AiCaller<AnswerAuditAction>>();
+    expectTypeOf<AiCaller<ExplainAuditAction>['actor']>().toEqualTypeOf<Actor>();
+    expectTypeOf<ExplainAuditAction>().toEqualTypeOf<
+      'app.explain_question' | 'mcp.explain_question' | 'web.explain_question'
+    >();
+    expectTypeOf<AnswerAuditAction>().toEqualTypeOf<
+      'app.answer_proposal' | 'mcp.answer_proposal' | 'web.answer_proposal'
+    >();
+    expectTypeOf<string>().not.toExtend<ExplainAuditAction>();
+  });
+
+  it('keeps explain and answer to four parameters, as max-params requires', () => {
+    expectTypeOf<Parameters<AiUseCases['explainQuestion']>['length']>().toEqualTypeOf<4>();
+    expectTypeOf<Parameters<AiUseCases['answerProposal']>['length']>().toEqualTypeOf<4>();
+  });
+
+  it('confirm takes the version optionally; the app API route requires it', () => {
+    expectTypeOf<ConfirmProposalInput>().toEqualTypeOf<{ proposalId: string; version?: number }>();
   });
 
   it('confirm, undo, remember and memory run in one transaction, like every other use-case', () => {
@@ -91,6 +122,26 @@ describe('the use-case signatures', () => {
     expectTypeOf<Parameters<AiUseCases['rememberProposal']>[0]>().toEqualTypeOf<Ctx>();
     expectTypeOf<Parameters<AiUseCases['listMemory']>[0]>().toEqualTypeOf<Ctx>();
     expectTypeOf<ReturnType<AiUseCases['undoProposal']>>().toEqualTypeOf<Promise<UndoResult>>();
+  });
+});
+
+describe('the error bodies on the wire', () => {
+  it('ai_unavailable carries its reason; conflict carries its refusal', () => {
+    expectTypeOf<Extract<AiApiError, { code: 'ai_unavailable' }>>().toEqualTypeOf<{
+      code: 'ai_unavailable';
+      message: string;
+      reason: AiUnavailableReason;
+    }>();
+    expectTypeOf<Extract<AiApiError, { code: 'conflict' }>>().toEqualTypeOf<{
+      code: 'conflict';
+      message: string;
+      refusal: ProposalConflict;
+    }>();
+  });
+
+  it('a refusal is a proposal refusal or an Undo refusal', () => {
+    expectTypeOf<'stale' | 'moved_on' | 'follow_up_pending'>().toExtend<ProposalConflict>();
+    expectTypeOf<UndoRefusal>().toExtend<ProposalConflict>();
   });
 });
 
@@ -266,6 +317,11 @@ function onlyPayment(preview: readonly ProposalDraft[]): PaymentDraft {
   return payment;
 }
 
+/** What goes to the category: the owner's share, or nothing (zero) when there is no category line. */
+function categoryAmount(payment: PaymentDraft): Money {
+  return payment.myShare?.amount ?? zero(payment.total.currency);
+}
+
 function repaidTransactions(preview: readonly ProposalDraft[]): string[] {
   return preview.flatMap((d) => (d.kind === 'repayment' ? [d.transactionId] : []));
 }
@@ -273,8 +329,8 @@ function repaidTransactions(preview: readonly ProposalDraft[]): string[] {
 describe('the acceptance example, in the contract', () => {
   it('files 1,000 as the owner’s share and 3,000 as shares: 4,000 to the cent', () => {
     const payment = onlyPayment(acceptanceExample().explain.preview);
-    expect(payment.myShare.amount).toStrictEqual(money(100_000, LKR));
-    const parts = [payment.myShare.amount, ...payment.shares.map((s) => s.amount)];
+    expect(payment.myShare?.amount).toStrictEqual(money(100_000, LKR));
+    const parts = [categoryAmount(payment), ...payment.shares.map((s) => s.amount)];
     expect(sumMoney(parts, LKR)).toStrictEqual(payment.total);
     expect(payment.total).toStrictEqual(money(400_000, LKR));
   });
@@ -300,5 +356,25 @@ describe('the acceptance example, in the contract', () => {
     expect(explain.remember?.split?.shares.map((s) => s.weight)).toStrictEqual([1, 1, 1]);
     expect(explain.remember?.split?.myWeight).toBe(1);
     expect(confirm.undo).toStrictEqual({ proposalId: explain.proposalId, version: explain.version });
+  });
+});
+
+describe('a payment made only for others', () => {
+  it('has no category line when no share is a gift: myShare is null and the shares make the total', () => {
+    const ama = person('p-ama', 'Ama');
+    const payment: PaymentDraft = {
+      kind: 'payment',
+      transactionId: 't-tickets',
+      date: '2026-11-30',
+      description: 'SAMPLE TICKETS',
+      total: rs(2500),
+      myShare: null,
+      shares: [{ person: ama, amount: rs(2500), relation: 'owes' }],
+    };
+    expect(categoryAmount(payment)).toStrictEqual(zero(LKR));
+    expect(sumMoney([categoryAmount(payment), ...payment.shares.map((s) => s.amount)], LKR)).toStrictEqual(
+      payment.total,
+    );
+    expect(balanceChanges([payment])).toStrictEqual(new Map([['p-ama', rs(2500)]]));
   });
 });

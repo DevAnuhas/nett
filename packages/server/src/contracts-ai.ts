@@ -9,11 +9,17 @@
  *
  * Conventions (as contracts.ts): Money is integer minor units; dates 'YYYY-MM-DD'; instants ISO
  * 8601; ids UUID strings. Fields that may be absent are present with null, never left out.
+ *
+ * Enums that may gain values, each with its rule for a client that meets one it doesn't know
+ * (docs/ai.md §10.3): a draft kind (no Confirm), a follow-up kind (show its question, treat it as
+ * unclear), a provenance (none, no label), a refusal and an unavailable reason (show the message).
+ * Every other enum here is closed, so clients decode them strictly.
  */
 import type { Money, RuleAction } from '@nett/core/types.ts';
 import type { ProfileView } from './contracts.ts';
 import type { UndoRefusal } from './contracts-undo.ts';
 import type { ProfilePatch } from './access.ts';
+import type { AiUnavailableReason } from './errors.ts';
 import type { AiPorts } from './contracts-ai-model.ts';
 import type { Actor, Ctx, Sql } from './db.ts';
 
@@ -27,6 +33,7 @@ import type { Actor, Ctx, Sql } from './db.ts';
  * - confirmed: "You confirmed this before" (the person's own earlier answer for this merchant);
  * - suggested: "Suggested" (the AI's top category, below the auto-file thresholds);
  * - none: nothing is pre-selected; the options keep today's best-guess order.
+ * May gain values: a client treats one it doesn't know as none, with no label.
  */
 export type QuestionProvenance = 'rule' | 'confirmed' | 'suggested' | 'none';
 
@@ -79,8 +86,8 @@ export interface PaymentShare {
 
 /**
  * The payment the question is about (money out), filed as the owner's share plus each person's.
- * total = myShare.amount + every share's amount, exactly. Gift shares go to the owner's category
- * with their own share; owes and already_paid shares go to the person.
+ * total = (myShare's amount, or zero) + every share's amount, exactly. Gift shares go to the
+ * category with the owner's share; owes and already_paid shares go to the person.
  */
 export interface PaymentDraft {
   kind: 'payment';
@@ -88,8 +95,12 @@ export interface PaymentDraft {
   date: string;
   description: string;
   total: Money;
-  /** The owner's own share and its category. Zero when they paid only for others. */
-  myShare: { categoryId: string; categoryName: string; amount: Money };
+  /**
+   * The category line: the owner's own share (zero when only gift shares go there) and the
+   * category it and every gift share are filed to. Null exactly when nothing goes to a category:
+   * the owner paid only for others and no share is a gift.
+   */
+  myShare: { categoryId: string; categoryName: string; amount: Money } | null;
   shares: PaymentShare[];
 }
 
@@ -127,8 +138,8 @@ export interface PersonBalanceDraft {
 
 /**
  * One line of the preview. Confirm writes exactly the drafts the preview showed, never a fresh
- * reading. A client that meets a kind it does not know must not offer Confirm (it cannot show
- * what would be written); it offers the question's normal options instead.
+ * reading. May gain kinds: a client that meets one it does not know must not offer Confirm (it
+ * cannot show what would be written); it offers the question's normal options instead.
  */
 export type ProposalDraft = NewPersonDraft | PaymentDraft | RepaymentDraft | CashDraft | PersonBalanceDraft;
 
@@ -138,6 +149,7 @@ export type ProposalDraft = NewPersonDraft | PaymentDraft | RepaymentDraft | Cas
  * - owes_or_gift: whether someone owes their share or it was a gift;
  * - amounts: the shares do not add up to the payment;
  * - unclear: the AI's own question.
+ * May gain values: a client shows the question of one it doesn't know and treats it as unclear.
  */
 export type FollowUpKind = 'new_person' | 'owes_or_gift' | 'amounts' | 'unclear';
 
@@ -147,7 +159,10 @@ export interface FollowUp {
   kind: FollowUpKind;
 }
 
-/** A split the person may keep for next time; weights, so it scales to the next bill. */
+/**
+ * A split the person may keep for next time; weights, so it scales to the next bill. Weights are
+ * non-negative integers with at least one above zero (`allocate`'s rule, as in a rule's split).
+ */
 export interface RememberedSplit {
   category: { id: string; name: string };
   myWeight: number;
@@ -161,7 +176,7 @@ export interface RememberOffer {
   /** The merchant identity it applies to (the normalised merchant), when it is about one. */
   merchant: { key: string; label: string } | null;
   people: ProposalPerson[];
-  /** Null: a fact for later AI context only, never a pre-fill. */
+  /** Null: a fact for later AI context only, never a pre-fill. Weights as in `RememberedSplit`. */
   split: {
     category: { id: string; name: string };
     myWeight: number;
@@ -211,8 +226,8 @@ export interface AnswerProposalInput {
 export interface ConfirmProposalInput {
   proposalId: string;
   /**
-   * The version the preview showed. Optional in the agreed contract; when sent, Confirm refuses
-   * (`conflict`, refusal `moved_on`) if the proposal has moved on since. Every client should send it.
+   * The version the preview showed. Required on the app API's route; optional here and in MCP.
+   * When sent, Confirm refuses (`conflict`, refusal `moved_on`) if the proposal has moved on since.
    */
   version?: number;
 }
@@ -258,6 +273,7 @@ export interface RememberProposalInput {
  * - undone: Confirm, Answer or Remember after Undo;
  * - nothing_to_remember: Remember on a proposal with no offer;
  * - already_remembered: Remember again after the fact it made was deleted.
+ * May gain values, as may `UndoRefusal`: a client shows the message of one it doesn't know.
  */
 export type ProposalRefusal =
   | 'moved_on'
@@ -270,6 +286,14 @@ export type ProposalRefusal =
   | 'already_remembered';
 
 export type ProposalConflict = ProposalRefusal | UndoRefusal;
+
+/**
+ * The two AI error bodies on the wire (the app API's envelope, `{ error: … }`, 409 both): the
+ * NettError's `detail.reason` and `detail.refusal`, named the same everywhere (docs/ai.md §10.2).
+ */
+export type AiApiError =
+  | { code: 'ai_unavailable'; message: string; reason: AiUnavailableReason }
+  | { code: 'conflict'; message: string; refusal: ProposalConflict };
 
 // ------------------------------------------------------------------------------------------
 // Memory: what Nett remembers
@@ -299,7 +323,7 @@ export interface MemoryFact {
   updatedAt: string;
 }
 
-/** A remembered split as an edit sends it: the rule action's split, without its type. */
+/** A remembered split as an edit sends it: the rule action's split, without its type (same weights rule). */
 export type RememberedSplitInput = Omit<Extract<RuleAction, { type: 'split' }>, 'type'>;
 
 export interface UpdateMemoryFactInput {
@@ -345,27 +369,44 @@ export interface AiSettingsPatch {
 // Use-cases
 // ------------------------------------------------------------------------------------------
 
+/** The audit actions Explain and Answer may write: one per caller (the app API, MCP, the web). */
+export type ExplainAuditAction = 'app.explain_question' | 'mcp.explain_question' | 'web.explain_question';
+export type AnswerAuditAction = 'app.answer_proposal' | 'mcp.answer_proposal' | 'web.answer_proposal';
+
+/**
+ * Who calls Explain or Answer, and the action the use-case audits the call under. The use-case
+ * writes that one row itself, outcome ok or error with the code (and the reason or refusal), so
+ * a caller never audits it again; a body the caller refuses before calling is audited by the
+ * caller under the same action (as `account.delete` works). The actor and the action travel
+ * together because both belong to the caller (as in demoSignIn's audit), and so the use-case keeps
+ * to four parameters.
+ */
+export interface AiCaller<A extends ExplainAuditAction | AnswerAuditAction> {
+  actor: Actor;
+  audit: { action: A };
+}
+
 /**
  * The AI use-cases, as phase B implements them (`packages/server/src/ai.ts`, held to this type by
  * a type test). Names match the MCP tools and the app API's audit actions (docs/ai.md §10).
  *
  * explainQuestion and answerProposal call OpenAI for up to about 15 seconds, so they do not take a
  * `Ctx`: no transaction may stay open across that call. Each runs a short read transaction, the
- * model call, then a short write transaction, through `sql` as `actor`, and refuses with
- * `ai_unavailable` (detail.reason) when the AI cannot answer. Wrap them like
- * accountDeletion.deleteAccount, never in `audited(...)`, which holds a transaction around its
- * callback and retries it (a retry would call OpenAI again).
+ * model call, then a short write transaction, through `sql` as the caller's actor, audits itself
+ * under the caller's action (`AiCaller`), and refuses with `ai_unavailable` (detail.reason) when
+ * the AI cannot answer. Wrap them like accountDeletion.deleteAccount, never in `audited(...)`,
+ * which holds a transaction around its callback and retries it (a retry would call OpenAI again).
  */
 export interface AiUseCases {
   explainQuestion: (
     sql: Sql,
-    actor: Actor,
+    caller: AiCaller<ExplainAuditAction>,
     ports: AiPorts,
     input: ExplainQuestionInput,
   ) => Promise<ExplainResult>;
   answerProposal: (
     sql: Sql,
-    actor: Actor,
+    caller: AiCaller<AnswerAuditAction>,
     ports: AiPorts,
     input: AnswerProposalInput,
   ) => Promise<ExplainResult>;
@@ -378,7 +419,10 @@ export interface AiUseCases {
   /** Newest first. */
   listMemory: (ctx: Ctx) => Promise<MemoryFact[]>;
   updateMemoryFact: (ctx: Ctx, input: UpdateMemoryFactInput) => Promise<MemoryFact>;
-  /** Idempotent: deleting a deleted fact changes nothing. */
+  /**
+   * Idempotent: a deleted fact, an unknown id and another person's (RLS can't tell them apart)
+   * all change nothing and succeed.
+   */
   deleteMemoryFact: (ctx: Ctx, input: DeleteMemoryFactInput) => Promise<void>;
 }
 

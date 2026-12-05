@@ -180,15 +180,17 @@ A failure becomes a follow-up (`amounts`, `new_person`, `owes_or_gift`), or `400
 
 `ProposalDraft` is the exact list the preview shows, every amount a `Money`. Confirm writes the stored drafts, never a fresh reading.
 
-| Draft            | Confirm writes                                                                                                                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new_person`     | a person place.                                                                                                                                                                                                                                               |
-| `payment`        | replaces the payment's non-money side: the owner's share and every `gift` share go to the category; every `owes` and `already_paid` share goes to the person (+, they owe the owner). The money line is untouched. `total` = my share + every share, exactly. |
-| `repayment`      | replaces an existing incoming payment's non-money side with the person (−), kind settlement, linked `settles` to the payment.                                                                                                                                 |
-| `cash`           | a new transaction on the cash place: they paid me (Cash +, person −) or I paid them (Cash −, person +), kind settlement.                                                                                                                                      |
-| `person_balance` | nothing: it states each person's net change across the drafts. A change, not a balance, so it stays exact however the balance moves before Confirm.                                                                                                           |
+| Draft            | Confirm writes                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new_person`     | a person place.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `payment`        | replaces the payment's non-money side: the owner's share and every `gift` share go to the category; every `owes` and `already_paid` share goes to the person (+, they owe the owner). The money line is untouched. `total` = the owner's share + every share, exactly. `myShare` is null exactly when nothing goes to a category (the owner paid only for others and no share is a gift); otherwise it names the category, with the owner's share possibly zero when only gifts go there. |
+| `repayment`      | replaces an existing incoming payment's non-money side with the person (−), kind settlement, linked `settles` to the payment.                                                                                                                                                                                                                                                                                                                                                             |
+| `cash`           | a new transaction on the cash place: they paid me (Cash +, person −) or I paid them (Cash −, person +), kind settlement.                                                                                                                                                                                                                                                                                                                                                                  |
+| `person_balance` | nothing: it states each person's net change across the drafts. A change, not a balance, so it stays exact however the balance moves before Confirm.                                                                                                                                                                                                                                                                                                                                       |
 
-A client that meets a draft kind it does not know must not offer Confirm: it cannot show what would be written. It offers the question's normal options instead, so later batches can add kinds safely.
+A client that meets a draft kind it does not know must not offer Confirm: it cannot show what would be written. It offers the question's normal options instead, so later batches can add kinds safely (§10.3).
+
+Split weights (a remembered split's `myWeight` and each share's `weight`, as in a rule's split) are non-negative integers with at least one above zero: `allocate`'s rule.
 
 **Acceptance example.** Ama and Kamal each send Rs 1,000 by transfer and Nimal gives Rs 1,000 in cash; the owner pays Rs 4,000 for a server bill (an older Rs 1,000 transfer from Ama is also in the window). The preview:
 
@@ -213,7 +215,7 @@ The older transfer is left alone, and an equal-split fact is offered. The same e
 
 Confirm saves no rule: a remembered split pre-fills, it never files by itself. **Idempotent:** confirming a confirmed proposal again returns the stored `ConfirmResult`, so a retry after a lost answer is safe.
 
-**Contract note:** the agreed route has no body. `ConfirmProposalInput.version` is optional and additive; when sent, Confirm refuses `moved_on` if the proposal changed after the preview the person saw (another device answered meanwhile). Every client should send it.
+**Version:** `ConfirmProposalInput.version` is the version the preview showed. When sent, Confirm refuses `moved_on` if the proposal changed after the preview the person saw (another device answered meanwhile). The app API's route requires it (no shipped build calls the route, and app routes take a JSON object or nothing); the use-case and MCP take it optionally.
 
 ### 5.7 Undo
 
@@ -257,7 +259,8 @@ A `MemoryFact` is the structured fact in plain words, the person's original word
 - **AI is on by default** (`profiles.ai_enabled`, default true). The Settings switch turns it off: rules and questions only. Open proposals expire on their own.
 - **The disclosure** is `AI_DISCLOSURE` in `@nett/core/ai-disclosure.ts`, with a version. It is the one source: the web renders it, the iPhone app exports it to NettKit the way the legal links are exported, and the privacy page and MCP docs quote it. It is a draft until the owner approves the words (`approved: false`, `-draft` in the version).
 - **Consent** is the version the person saw and when (`aiConsent { version, at }`). The client sends the version it showed in `PATCH /v1/me` (`AiSettingsPatch`); the server refuses any but the current version and stamps the time.
-- **AI runs for a person only when** Nett's global switch is on, the cap is not reached, their switch is on, and their consent names the current disclosure version. Otherwise the reason is `off` (or `cap`).
+- **AI runs for a person only when** Nett's global switch is on, the cap is not reached, their switch is on, their consent names the current disclosure version, and the account is not the demo workspace. Otherwise the reason is `off` (or `cap`).
+- **The demo workspace (interim, until the owner decides, §15):** the gate answers `off` when `profiles.is_demo`. Anyone can hold a demo session (the web, and the app); visitors never see the disclosure, the demo's consent and its rate limit would be shared by all of them, and a visitor's free text, names included, would go to OpenAI. Remembered splits may still pre-fill in the demo, since no model is involved.
 - **Sign-up** shows the disclosure, and continuing records consent; the switch is on the same screen. **Existing people (proposed):** a one-time notice shows the disclosure, and AI does not run for them until they have seen it. A new disclosure version shows the notice again. So bump the version whenever what is sent changes.
 - Phase C replaces the "no AI of its own" wording in onboarding, Settings, the privacy page and the MCP docs.
 
@@ -265,49 +268,87 @@ A `MemoryFact` is the structured fact in plain words, the person's original word
 
 `AiUnavailableReason = 'off' | 'cap' | 'outage' | 'timeout'`, raised only as `aiUnavailable(reason)` (`packages/server/src/errors.ts`): NettError code `ai_unavailable`, `detail.reason`, and a message in words per reason.
 
-| Reason    | Means                                                                              |
-| --------- | ---------------------------------------------------------------------------------- |
-| `off`     | the person's switch, Nett's global switch, or no consent to the current disclosure |
-| `cap`     | today's spend cap was reached (the person is told no more than for an outage)      |
-| `outage`  | OpenAI answered with an error or could not be reached, or its output was malformed |
-| `timeout` | no answer within about 15 s                                                        |
+| Reason    | Means                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `off`     | the person's switch, Nett's global switch, no consent to the current disclosure, or the demo workspace (interim, §8) |
+| `cap`     | today's spend cap was reached (the person is told no more than for an outage)                                        |
+| `outage`  | OpenAI answered with an error or could not be reached, or its output was malformed                                   |
+| `timeout` | no answer within about 15 s                                                                                          |
 
 Where each lands:
 
 - **Categories:** never an error. The question stays as raised (§3.5).
 - **Explain and Answer:** `ai_unavailable`. The client keeps the text and offers the question's normal options.
-  - App API: **409 `ai_unavailable` with `{ reason }`, never 5xx and never a sign-out.** That mapping is the iPhone side's. Until its routes land, `packages/app-api/src/errors.ts` maps the code to 409 `conflict` (nothing raises it yet).
+  - App API: **409 `ai_unavailable` with its `reason` (§10.2), never 5xx and never a sign-out.** That mapping is the iPhone side's. Until its routes land, `packages/app-api/src/errors.ts` maps the code to 409 `conflict` (nothing raises it yet).
   - Web: an inline state that keeps the text; the default copy is in `lib/ui-error.ts`, not retryable, because the way forward is the options.
-  - MCP: a tool error with the code and the message.
+  - MCP: a tool error with the code, the message and the reason.
 - **Validation** becomes a follow-up, or `400 invalid_input` with words.
 - **Ingest** never sees `ai_unavailable`: the pipeline falls back first. Its map has the code only because the map must name every code.
 
 ## 10. App API routes and MCP tools
 
+### 10.1 Routes
+
 Routes as agreed with the iPhone side. The iPhone side mirrors them in `docs/ios/API.md` in its own PR. `ai.*` is phase B's `packages/server/src/ai.ts` (held to `AiUseCases`).
 
-| Route                             | Body                                    | →                                        | Use-case               | MCP tool            | App audit                |
-| --------------------------------- | --------------------------------------- | ---------------------------------------- | ---------------------- | ------------------- | ------------------------ |
-| `POST /v1/questions/:id/explain`  | `{ text }`                              | `ExplainResult`                          | `ai.explainQuestion`   | `explain_question`  | `app.explain_question`   |
-| `POST /v1/proposals/:id/answer`   | `{ text }`                              | `ExplainResult` (same id, new version)   | `ai.answerProposal`    | `answer_proposal`   | `app.answer_proposal`    |
-| `POST /v1/proposals/:id/confirm`  | — (optional `{ version }`, §5.6)        | `ConfirmResult`                          | `ai.confirmProposal`   | `confirm_proposal`  | `app.confirm_proposal`   |
-| `POST /v1/proposals/:id/undo`     | `{ version }`                           | `UndoResult`                             | `ai.undoProposal`      | `undo_proposal`     | `app.undo_proposal`      |
-| `POST /v1/proposals/:id/remember` | —                                       | `MemoryFact`                             | `ai.rememberProposal`  | `remember_proposal` | `app.remember_proposal`  |
-| `GET /v1/memory`                  | —                                       | `{ facts: MemoryFact[] }`                | `ai.listMemory`        | `list_memory`       | —                        |
-| `PATCH /v1/memory/:id`            | some of `fact`, `split` (null clears)   | `MemoryFact`                             | `ai.updateMemoryFact`  | —                   | `app.update_memory_fact` |
-| `DELETE /v1/memory/:id`           | —                                       | 204 (idempotent)                         | `ai.deleteMemoryFact`  | —                   | `app.delete_memory_fact` |
-| `GET /v1/me`                      | —                                       | `ProfileView` + `aiEnabled`, `aiConsent` | `access.getProfile`    | —                   | —                        |
-| `PATCH /v1/me`                    | + `aiEnabled`, `aiConsent: { version }` | `ProfileView` + the same                 | `access.updateProfile` | —                   | `app.update_profile`     |
+| Route                             | Body                                                                            | →                                                            | Use-case               | MCP tool            | App audit                                          |
+| --------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------- | ------------------- | -------------------------------------------------- |
+| `POST /v1/questions/:id/explain`  | `{ text }`                                                                      | `ExplainResult`                                              | `ai.explainQuestion`   | `explain_question`  | `app.explain_question` (the use-case's own, §10.4) |
+| `POST /v1/proposals/:id/answer`   | `{ text }`                                                                      | `ExplainResult` (same id, new version)                       | `ai.answerProposal`    | `answer_proposal`   | `app.answer_proposal` (the use-case's own, §10.4)  |
+| `POST /v1/proposals/:id/confirm`  | `{ version }` (required on the app API; optional in the use-case and MCP, §5.6) | `ConfirmResult`                                              | `ai.confirmProposal`   | `confirm_proposal`  | `app.confirm_proposal`                             |
+| `POST /v1/proposals/:id/undo`     | `{ version }`                                                                   | `UndoResult`                                                 | `ai.undoProposal`      | `undo_proposal`     | `app.undo_proposal`                                |
+| `POST /v1/proposals/:id/remember` | —                                                                               | `MemoryFact`                                                 | `ai.rememberProposal`  | `remember_proposal` | `app.remember_proposal`                            |
+| `GET /v1/memory`                  | —                                                                               | `{ facts: MemoryFact[] }`                                    | `ai.listMemory`        | `list_memory`       | —                                                  |
+| `PATCH /v1/memory/:id`            | some of `fact`, `split` (null clears)                                           | `MemoryFact`                                                 | `ai.updateMemoryFact`  | —                   | `app.update_memory_fact`                           |
+| `DELETE /v1/memory/:id`           | —                                                                               | 204, also for an unknown id or another person's (idempotent) | `ai.deleteMemoryFact`  | —                   | `app.delete_memory_fact`                           |
+| `GET /v1/me`                      | —                                                                               | `ProfileView` + `aiEnabled`, `aiConsent`                     | `access.getProfile`    | —                   | —                                                  |
+| `PATCH /v1/me`                    | + `aiEnabled`, `aiConsent: { version }`                                         | `ProfileView` + the same                                     | `access.updateProfile` | —                   | `app.update_profile`                               |
 
 `QuestionCard`, wherever it appears (`GET /v1/questions`, `GET /v1/questions/:id`, Home's queue, a group's representative), gains `provenance`, `preselectedOptionId` and `proposal`.
 
-- **Explain and Answer are not ordinary writes.** They take `sql`, `actor` and `ports` and run two short transactions around the model call. Wrap them like `accountDeletion.deleteAccount`, never in `audited(...)`: `audited` holds a transaction around its callback and retries it, and a retry would call OpenAI again. Phase B adds an audit helper with no transaction around the call.
-- **Errors:**
-  - Explain and Answer: 409 `ai_unavailable` `{ reason }`; 400 for empty or over-long text (1–1,000 characters after trimming) or a question that cannot be explained; 404 for a question no longer open, or a proposal that is missing or expired; 409 `conflict` with a refusal.
-  - Confirm, Undo and Remember: 404 when missing or expired, 409 with a refusal (§6).
-  - Memory: 400 (words: length, a split without a merchant, an unknown person or category), 404.
+`DELETE /v1/memory/:id` answers 204 for a fact already deleted, an unknown id and another person's alike: RLS cannot tell the last two apart, and a different answer would say which ids exist.
+
+### 10.2 Errors on the wire
+
+The use-case's NettError carries `detail.reason` (`ai_unavailable`) or `detail.refusal` (`conflict`). The web, MCP and the app API use those names. On the app API (`AiApiError`):
+
+```
+409 { "error": { "code": "ai_unavailable", "message": "…", "reason": "off" | "cap" | "outage" | "timeout" } }
+409 { "error": { "code": "conflict", "message": "…", "refusal": <ProposalConflict> } }
+```
+
+`ProposalConflict` is a `ProposalRefusal` (`stale`, `moved_on`, `follow_up_pending`, `confirmed`, `not_confirmed`, `undone`, `nothing_to_remember`, `already_remembered`) or an `UndoRefusal` (`statement`, `bank_message`, `linked`, `counted_since`, `changed`, `already_void`). The iPhone side adds both fields in its wrapper PR. Messages are written for people and safe to show.
+
+Per route:
+
+- Explain and Answer: 409 `ai_unavailable`; 400 for empty or over-long text (1–1,000 characters after trimming) or a question that cannot be explained; 404 for a question no longer open, or a proposal that is missing or expired; 409 `conflict` with a refusal.
+- Confirm, Undo and Remember: 404 when missing or expired; 409 `conflict` with a refusal (§6).
+- Memory: 400 (in words: length, a split without a merchant, an unknown person or category); 404 on `PATCH` for a fact that isn't there.
+
+### 10.3 Enums that may gain values
+
+Each comes with the rule for a client that meets a value it does not know. Every other enum in the contract is closed, so clients decode them strictly.
+
+| Enum                                       | A value the client doesn't know                           |
+| ------------------------------------------ | --------------------------------------------------------- |
+| draft kind (`ProposalDraft['kind']`)       | no Confirm: offer the question's normal options (§5.5)    |
+| follow-up kind (`FollowUpKind`)            | show its `question`, treat it as `unclear`                |
+| provenance (`QuestionProvenance`)          | treat it as `none`: no label, nothing pre-selected        |
+| refusal (`ProposalConflict`)               | show the message                                          |
+| unavailable reason (`AiUnavailableReason`) | show the message, and offer the question's normal options |
+
+### 10.4 Calling Explain and Answer
+
+Explain and Answer are not ordinary writes.
+
+- **No transaction around the call.** They take `sql`, an `AiCaller` and `ports`, and run two short transactions around the model call. Wrap them like `accountDeletion.deleteAccount`, never in `audited(...)`: `audited` holds a transaction around its callback and retries it, and a retry would call OpenAI again.
+- **They audit themselves under the caller's action.** `AiCaller { actor, audit: { action } }`, where the action is `app.`, `mcp.` or `web.` + `explain_question` / `answer_proposal` (`ExplainAuditAction`, `AnswerAuditAction`: unions, not strings). A shared use-case can't know its caller's prefix, so the caller names it, as `demoSignIn` takes its caller's audit. The use-case writes exactly one row per call: outcome `ok`, or `error` with the code and the reason or refusal. The app API runs these as `own` routes: a body it refuses before calling the use-case is audited under the same action (as `account.delete` works).
+- **Four parameters.** The actor and the action travel together in `AiCaller` because both belong to the caller, which also keeps the use-case within the repo's four-parameter limit (`max-params`).
 - **Audit details** are counts and enums only, never the text or names. Explain: `understood`, the follow-up kind, the number of drafts. Confirm: created and changed counts. Undo: `undone`.
 - **Rate (proposed):** at most 30 Explain and Answer calls an hour per person (`rate_limited` with `retryAfter`), so one person cannot spend the day's cap.
+
+### 10.5 MCP and fixtures
+
 - **MCP:** `list_memory` (read); `explain_question`, `answer_proposal`, `confirm_proposal`, `undo_proposal`, `remember_proposal` (read_write). Not exposed: editing or deleting memory, the switch and consent (the person's own choices). Text an agent sends to `explain_question` goes to OpenAI like the person's; the MCP docs say so. `get_review_queue` carries the new question fields.
 - **Fixtures:** per route, success plus each error, replayed in DB tests: the iPhone side's, in its wrapper PR.
 
@@ -417,4 +458,5 @@ Proposals in this document that need the owner's word:
 - the words of a confirmed proposal cleared after 30 days (§6);
 - support grants of at most 72 hours (§11);
 - the cap switching back on the next day (§11);
-- the Settings label "What Nett remembers".
+- the Settings label "What Nett remembers";
+- **AI in the demo workspace.** Anyone can hold a demo session. Visitors never see the disclosure, the demo's consent and rate limit are shared by all of them, and a visitor's free text, names included, would go to OpenAI. Recommended: AI off in the demo for good (remembered splits may still pre-fill). Until the owner answers, the gate answers `off` for the demo (§8).

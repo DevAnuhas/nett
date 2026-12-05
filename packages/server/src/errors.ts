@@ -32,11 +32,12 @@ export async function notImplementedAsync(fn: string): Promise<never> {
 /**
  * Why the AI could not answer (docs/ai.md §9, D-117). Every caller falls back to a question, never
  * to a silent default:
- * - off: the person's switch is off, Nett's global switch is off, or the person has not seen the
- *   current disclosure;
+ * - off: the person's switch is off, Nett's global switch is off, the person has not seen the
+ *   current disclosure, or the account is the demo workspace (until the owner decides otherwise);
  * - cap: Nett's daily AI spend cap was reached (the admin panel's cap switched AI off);
  * - outage: OpenAI answered with an error, or could not be reached;
  * - timeout: OpenAI did not answer in time.
+ * May gain values: a client shows the message of a reason it doesn't know.
  */
 export const AI_UNAVAILABLE_REASONS = ['off', 'cap', 'outage', 'timeout'] as const;
 export type AiUnavailableReason = (typeof AI_UNAVAILABLE_REASONS)[number];
