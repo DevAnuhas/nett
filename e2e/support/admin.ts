@@ -1,4 +1,5 @@
 /** Test users through the Supabase Auth Admin API. Each journey creates and deletes its own. */
+import { removeOwnerObjects } from '../../packages/server/src/platform/demo-storage.ts';
 import { e2eEnv } from './env.ts';
 
 export interface E2eUser {
@@ -67,10 +68,27 @@ export async function authAuditNaming(user: E2eUser): Promise<number> {
 }
 
 /**
- * Deletes the user. One the journey already deleted through the app (J26) counts as done: Auth
- * answers 404 `user_not_found` for it, and nothing else.
+ * Deletes the user's stored files, then the user. Auth's admin DELETE leaves Storage alone, so every
+ * run against production used to leave its users' uploads behind in `originals`. The daily clean-up
+ * refuses to remove folders while most of them look gone (D-119), so they piled up for good.
+ * The user is deleted even when removing its files fails, and that failure is thrown afterwards: a
+ * leak fails the journey instead of piling up quietly. One the journey already deleted through the
+ * app (J26) counts as done: its files went with it, and Auth answers 404 `user_not_found`.
  */
 export async function deleteUser(user: E2eUser): Promise<void> {
+  let filesFailure: unknown = null;
+  try {
+    await removeOwnerObjects({ url: e2eEnv.supabaseUrl, secretKey: e2eEnv.secretKey }, user.id);
+  } catch (error) {
+    filesFailure = error;
+  }
+  await deleteAuthUser(user);
+  if (filesFailure !== null) {
+    throw new Error(`removing ${user.id}'s stored files failed`, { cause: filesFailure });
+  }
+}
+
+async function deleteAuthUser(user: E2eUser): Promise<void> {
   const headers = {
     apikey: e2eEnv.secretKey,
     authorization: `Bearer ${e2eEnv.secretKey}`,
