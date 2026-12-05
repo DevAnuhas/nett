@@ -9,10 +9,14 @@ enum SomethingElseAnswer {
   case assetSale
   /// It didn't happen (never a rule).
   case void(VoidReason)
-  /// Filed from the person's own words: an AI proposal they confirmed (docs/ai.md §5).
-  case explained(ConfirmResult)
+  /// Filed from a proposal they confirmed: worked out from their words (docs/ai.md §5), or a
+  /// remembered split (§7); `source` says which, for the snackbar.
+  case explained(ConfirmResult, source: ExplainModel.Source)
   /// Closed while Confirm's answer was lost: it may have been filed, so the list is read again.
   case unconfirmed
+  /// Closed after the remembered split the card offered was refused: nothing was written, and the
+  /// list is read again so the card stops offering it.
+  case outOfDate
 }
 
 /// File a question under anything: a category or income source, a person, an own account, or
@@ -84,15 +88,24 @@ struct SomethingElseSheet: View {
             .disabled(explain?.isConfirming == true)
         }
       }
-      .interactiveDismissDisabled(explain?.holdsSheet == true)
+      // A swipe skips `close()`: while there is an outcome to hand back, or the card's remembered
+      // split was refused (the list must be read again), the top-left button is the way out.
+      .interactiveDismissDisabled(explain?.closesByButtonOnly == true)
       // Written and the remember offer answered: hand the result back once. Here, not on the
       // section's row, so it fires however far the list is scrolled.
       .onChange(of: explain?.phase, initial: true) { _, phase in
-        if case .confirmed(_, nil)? = phase, let confirmed = explain?.handBack() { onFile(.explained(confirmed)) }
+        if case .confirmed(_, nil)? = phase, let explain, let confirmed = explain.handBack() {
+          onFile(.explained(confirmed, source: explain.source))
+        }
       }
       .task {
         if explain == nil, let question = target.explainable {
-          explain = ExplainModel(api: services.api, questionId: question.id)
+          explain =
+            if let remembered = target.prefill {
+              ExplainModel(api: services.api, questionId: question.id, remembered: remembered)
+            } else {
+              ExplainModel(api: services.api, questionId: question.id)
+            }
         }
         await loadLists()
       }
@@ -109,8 +122,9 @@ struct SomethingElseSheet: View {
 
   private func close() {
     switch explain?.close() ?? .nothing {
-    case .filed(let confirmed): onFile(.explained(confirmed))
+    case .filed(let confirmed): onFile(.explained(confirmed, source: explain?.source ?? .words))
     case .maybeFiled: onFile(.unconfirmed)
+    case .outOfDate: onFile(.outOfDate)
     case .nothing: dismiss()
     }
   }

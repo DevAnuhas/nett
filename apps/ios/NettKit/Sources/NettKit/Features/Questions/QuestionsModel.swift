@@ -297,20 +297,24 @@ public final class QuestionsModel {
 
   // MARK: - Filed from the person's words
 
-  /// "Something else" in the person's own words was confirmed (`ExplainModel`): the question is
-  /// answered, so it goes from the list at once, and the queue is read again for whatever else the
-  /// proposal settled. Undo takes it back.
-  public func filedFromWords(_ question: QuestionCard, confirmed: ConfirmResult) async -> AnswerFeedback {
+  /// A proposal was confirmed in Something else (`ExplainModel`), worked out from the person's words
+  /// or a remembered split (`source`, which the snackbar names): the question is answered, so it goes
+  /// from the list at once, and the queue is read again for whatever else the proposal settled. Undo
+  /// takes it back.
+  public func filedFromWords(
+    _ question: QuestionCard, confirmed: ConfirmResult, source: ExplainModel.Source
+  ) async -> AnswerFeedback {
     hiddenQuestions.insert(question.id)
     finish(question.id)
     await load(limit: lastLimit)
     return AnswerFeedback(
-      message: ExplainModel.filedMessage, action: .undoProposal(id: confirmed.undo.proposalId, version: confirmed.undo.version))
+      message: source.filedMessage, action: .undoProposal(id: confirmed.undo.proposalId, version: confirmed.undo.version))
   }
 
-  /// Something else closed while Confirm's answer was lost: whether it was filed is unknown, so the
-  /// queue is read again and shows what is left (the same question, or not).
-  public func reloadAfterUnconfirmed() async {
+  /// Something else closed while Confirm's answer was lost (whether it was filed is unknown), or
+  /// after the remembered split a card offered was refused: the queue is read again and shows what
+  /// is left (the same question, or not; the card's offer as the server has it now).
+  public func reloadQueue() async {
     await load(limit: lastLimit)
   }
 

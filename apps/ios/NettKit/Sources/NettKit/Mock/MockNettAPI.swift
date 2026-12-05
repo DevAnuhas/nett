@@ -281,6 +281,17 @@ public actor MockNettAPI: NettAPI {
     state.aiUnavailable = reason
   }
 
+  /// The server's pre-selection on a question: its provenance and the option it puts first.
+  public func suggest(questionId: String, provenance: QuestionProvenance, optionId: String?) throws {
+    try state.suggest(questionId: questionId, provenance: provenance, optionId: optionId)
+  }
+
+  /// A remembered split on a question, ready to confirm (a fact in memory, a proposal on the card).
+  @discardableResult
+  public func rememberSplit(forQuestion id: String, version: Int = 1) throws -> RememberedSplitProposal {
+    try state.rememberSplit(forQuestion: id, version: version)
+  }
+
   /// How the next Explains answer: a follow-up first, or nothing understood (nil: a split at once).
   public func scriptExplain(_ script: MockExplainScript?) {
     state.explainScript = script

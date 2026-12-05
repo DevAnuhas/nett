@@ -262,7 +262,7 @@ struct QuestionsModelTests {
     let question = try #require(model.singles.first { $0.transaction != nil })
     let proposal = try await api.explainQuestion(id: question.id, ExplainInput(text: "Split it"))
     let confirmed = try await api.confirmProposal(id: proposal.proposalId, version: proposal.version)
-    let feedback = await model.filedFromWords(question, confirmed: confirmed)
+    let feedback = await model.filedFromWords(question, confirmed: confirmed, source: .words)
     #expect(feedback.message == ExplainModel.filedMessage)
     #expect(feedback.action == .undoProposal(id: proposal.proposalId, version: proposal.version))
     #expect(!model.singles.contains { $0.id == question.id })
@@ -278,19 +278,19 @@ struct QuestionsModelTests {
     let proposal = try await api.explainQuestion(id: question.id, ExplainInput(text: "Split it"))
     let confirmed = try await api.confirmProposal(id: proposal.proposalId, version: proposal.version)
     await api.fail(.reviewQueue, with: .offline)
-    _ = await model.filedFromWords(question, confirmed: confirmed)
+    _ = await model.filedFromWords(question, confirmed: confirmed, source: .words)
     #expect(!model.singles.contains { $0.id == question.id })
   }
 
   @Test("closed while Confirm's answer was lost: the list is read again and shows what is left")
-  func reloadAfterUnconfirmed() async throws {
+  func reloadQueue() async throws {
     let (model, api) = await loaded()
     let question = try #require(model.singles.first { $0.transaction != nil })
     let proposal = try await api.explainQuestion(id: question.id, ExplainInput(text: "Split it"))
     // Filed on the server; the screen never heard the answer.
     _ = try await api.confirmProposal(id: proposal.proposalId, version: proposal.version)
     #expect(model.singles.contains { $0.id == question.id }, "the screen hasn't heard yet")
-    await model.reloadAfterUnconfirmed()
+    await model.reloadQueue()
     #expect(!model.singles.contains { $0.id == question.id })
   }
 

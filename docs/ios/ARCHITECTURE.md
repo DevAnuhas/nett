@@ -485,6 +485,17 @@ shapes and nothing calls them:
   a server error: `APIError.mightHaveBeenApplied`, as Delete account) is "couldn't confirm": the
   sheet stays and Confirm again files it once; closing reads the list again. Preview amounts are
   `MoneyText`, spoken as money. Against `MockNettAPI` until the routes ship.
+- **Question cards** (`QuestionCard.provenance`, `preselectedOptionId`, `proposal`; nil until the
+  server sends them): the pre-selected option leads, with its source in words above it
+  (`QuestionChoices.preselected`, `firstOptionId`, `provenanceLabel`; an unknown provenance, an option
+  the card doesn't have, or "Something else" pre-selects nothing). A full swipe still files the best
+  guess (`swipeAnswer`: `bestOptionId`, the owner's rule), whatever leads. A remembered split shows
+  "From what Nett remembers" with "Use this", which opens Something else on its preview
+  (`PickerTarget.remembered`, `ExplainModel(remembered:)`), confirmed like any proposal.
+  `ExplainModel.source` is memory only while that proposal is on screen (a rewrite or a refusal
+  turns it to words), and names the filing ("Filed from what Nett remembers"). A refused remembered
+  split closes as `outOfDate`, and the screen reads the list again (`QuestionsModel.reloadQueue`).
+  Single cards for now: a group card has no representative question to carry them yet.
 - **The disclosure** (`Features/AI/AIDisclosure.swift`): core's `AI_DISCLOSURE`, ported, held to it
   through the fixture `apps/ios/scripts/export-ai-disclosure.ts` writes (CI checks it against core).
   Draft words until the owner approves them. The consent sent is its `version`.

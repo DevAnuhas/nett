@@ -19,18 +19,59 @@ public enum QuestionChoices {
     return (best + filing.filter { $0.id != group.bestOptionId }, other)
   }
 
-  /// A single's one-tap answers, best guess first (the server already orders them so; this keeps
-  /// it true if it ever does not).
+  /// The pre-selected option the card shows first (docs/ai.md §3.6): the server's, when it is one of
+  /// the one-tap answers. A pre-selection naming "Something else" (not an answer a tap can give) or
+  /// an option the card doesn't have is ignored, and the best guess leads as before.
+  public static func preselected(_ question: QuestionCard) -> QuestionOption? {
+    guard let option = question.preselectedOption else { return nil }
+    return split(question.options).choices.contains(option) ? option : nil
+  }
+
+  /// The option that leads: the pre-selected one when the server says where it came from (docs/ai.md
+  /// §3.6), else the best guess.
+  public static func firstOptionId(_ question: QuestionCard) -> String {
+    preselected(question)?.id ?? question.bestOptionId
+  }
+
+  /// The words above the leading option ("Suggested", "Your rule", "You confirmed this before"); nil
+  /// when nothing is pre-selected.
+  public static func provenanceLabel(_ question: QuestionCard) -> String? {
+    preselected(question) == nil ? nil : question.provenance?.label
+  }
+
+  /// VoiceOver's hint for an option: "Best guess" on the best guess, unless a caption already says
+  /// where it came from (the caption is in the label; a hint would read it twice).
+  public static func optionHint(isBestGuess: Bool, provenance: String?) -> String {
+    provenance == nil && isBestGuess ? "Best guess" : ""
+  }
+
+  /// The remembered split "Use this" opens: one that can be confirmed, on a question Something else
+  /// can work out from words (the sheet opens on its preview). Nil otherwise.
+  public static func usableRemembered(_ question: QuestionCard) -> RememberedSplitProposal? {
+    guard let remembered = question.proposal, remembered.isConfirmable,
+      PickerTarget.question(question).explainable != nil
+    else { return nil }
+    return remembered
+  }
+
+  /// A single's one-tap answers, the leading option first (`firstOptionId`: the pre-selection, else
+  /// the best guess; the server already orders them so, and this keeps it true if it ever does not).
   public static func singleChoices(_ question: QuestionCard) -> (choices: [QuestionOption], other: QuestionOption?) {
     let (choices, other) = split(question.options)
-    let best = choices.filter { $0.id == question.bestOptionId }
-    return (best + choices.filter { $0.id != question.bestOptionId }, other)
+    let first = firstOptionId(question)
+    let best = choices.filter { $0.id == first }
+    return (best + choices.filter { $0.id != first }, other)
   }
 
   /// The best-guess answer a leading swipe gives, or nil when the best guess needs more than a tap
-  /// (a cash count needs the amount; voiding needs a confirmation).
+  /// (a cash count needs the amount; voiding needs a confirmation). Always the best guess
+  /// (`bestOptionId`, the owner's rule "full swipe = best guess"), whatever a pre-selection puts
+  /// first on the card.
   public static func swipeAnswer(_ question: QuestionCard) -> QuestionOption? {
-    guard let best = singleChoices(question).choices.first, !needsCount(best.action), !isDestructive(best.action)
+    let choices = split(question.options).choices
+    // The best guess, else the first answer (as before pre-selections: the server's order).
+    guard let best = choices.first(where: { $0.id == question.bestOptionId }) ?? choices.first,
+      !needsCount(best.action), !isDestructive(best.action)
     else { return nil }
     return best
   }
@@ -149,6 +190,8 @@ public struct PickerTarget: Hashable, Sendable, Identifiable {
   public var ruleSubject: String?
   /// A group answer always saves its rule: no "remember" choice, no voiding, no asset sale.
   public var alwaysRule: Bool
+  /// A remembered split to open the sheet on ("Use this" on a card): its preview, ready to confirm.
+  public var prefill: RememberedSplitProposal? = nil
 
   /// The question "Something else" can work out from the person's own words (docs/ai.md §5.1):
   /// one question about one payment, asking for its category or whether it was a transfer. Nil for
@@ -167,6 +210,13 @@ public struct PickerTarget: Hashable, Sendable, Identifiable {
     case .question(let question): "question/\(question.id)"
     case .group(let group): "group/\(group.key)"
     }
+  }
+
+  /// The sheet for a question, opened on its remembered split's preview (docs/ai.md §7).
+  public static func remembered(_ question: QuestionCard) -> PickerTarget {
+    var target = PickerTarget.question(question)
+    target.prefill = question.proposal
+    return target
   }
 
   public static func question(_ question: QuestionCard) -> PickerTarget {
