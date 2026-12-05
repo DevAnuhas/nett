@@ -4,7 +4,7 @@ import Testing
 @testable import NettKit
 
 /// Builds already on phones read `/v1/me` with `ProfileView` as it was before the AI fields:
-/// `aiEnabled` and `aiConsent` are keys they don't know. Synthesized `Decodable` with
+/// `aiEnabled`, `aiConsent`, `aiConsented` and `aiDisclosureVersion` are keys they don't know. Synthesized `Decodable` with
 /// `JSONDecoder.nett` ignores unknown keys, so the server can add fields without breaking them.
 ///
 /// This pins that against the server's real answers. Every recorded `/v1/me` answer, AI fields
@@ -88,9 +88,9 @@ struct ShippedProfileDecodingTests {
       let body = try #require(answer.response.body, "\(answer.name): no body")
       let data = try JSONEncoder().encode(body)
       let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-      #expect(
-        object["aiEnabled"] != nil && object["aiConsent"] != nil,
-        "\(answer.name): the keys a shipped build doesn't know, which this test exists for")
+      for key in ["aiEnabled", "aiConsent", "aiConsented", "aiDisclosureVersion"] {
+        #expect(object[key] != nil, "\(answer.name): \(key), a key a shipped build doesn't know, which this test exists for")
+      }
       let shipped = try LiveNettAPI.decode(ShippedProfileView.self, from: data)
       let current = try LiveNettAPI.decode(ProfileView.self, from: data)
       #expect(shipped == ShippedProfileView(current), "\(answer.name): a shipped build reads what this one does")
