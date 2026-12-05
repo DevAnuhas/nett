@@ -22,6 +22,7 @@ import {
   appApi,
   appApiDuringAuthOutage,
   appApiForDeletion,
+  demoMinting,
   endSessions,
   groupMemberQuestion,
   tickingClock,
@@ -163,8 +164,16 @@ describe('contract fixtures', () => {
     const ended = await createTestUser('app-contract-ended');
     const deleter = await createTestUser('app-contract-deleter');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
-    // Refile is switched off for the release; its fixtures describe the switched-on contract.
-    const api = await appApi({ now: tickingClock(API_START), features: { refile: true } });
+    // Refile is switched off for the release; its fixtures describe the switched-on contract. The
+    // demo's Auth Admin mints for the demo user, with a synthetic token hash.
+    const api = await appApi({
+      now: tickingClock(API_START),
+      features: { refile: true },
+      demo: {
+        email: 'demo@example.test',
+        authAdmin: demoMinting(demo.userId, 'sample-demo-token-hash').authAdmin,
+      },
+    });
     // Signed in once, then signed out everywhere: `call` keeps sending the token it minted.
     await api.tokenFor(ended);
     await endSessions(ended);

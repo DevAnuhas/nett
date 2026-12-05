@@ -2,12 +2,11 @@
  * Plain-words messages for sign-in. Pure, so every path is tested. `codes` is the sign-in mode
  * (D-046): with codes off the email carries only a link, so no message may mention a code.
  */
+import { DEMO_UNAVAILABLE_MESSAGE } from '@nett/core/demo-words.ts';
 import { codeExpired, secondsUntil } from './limits.ts';
 import type { SendFailure } from './limits.ts';
 
-const MESSAGES = new Map<string, string>([
-  ['demo', 'The demo is not available right now. Sign in with your email instead.'],
-]);
+const MESSAGES = new Map<string, string>([['demo', DEMO_UNAVAILABLE_MESSAGE]]);
 const UNKNOWN = 'Sign-in did not work. Try again.';
 
 /** What a new sign-in email brings: a code (and a link), or only a link. */

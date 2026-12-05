@@ -35,5 +35,11 @@ Deno.serve(
     // Delete account: the shared deletion's Storage and Auth Admin, with the same secret key. Without
     // it the app is told deleting isn't available, before anything changes.
     accountDeletion: storage === null ? undefined : { storage, authAdmin: createAuthAdmin(storage) },
+    // Explore the demo: Auth Admin mints the demo account's one-time sign-in (the same secret key).
+    // Without the key or DEMO_USER_EMAIL the app is told the demo isn't available.
+    demo:
+      storage === null || env.DEMO_USER_EMAIL === null
+        ? undefined
+        : { authAdmin: createAuthAdmin(storage), email: env.DEMO_USER_EMAIL },
   }),
 );

@@ -251,7 +251,8 @@ entitlements only from variables; the passkey relying parties equal the `webcred
   OAuth client is not the app), `is_anonymous: true`, a role other than `authenticated`, and a token
   whose session has ended or that names none (`nett.session_is_active` on every request, D-090).
   Failure -> `401 {"error":{"code":"unauthorized",...}}`. When the key set or the session check
-  can't answer: `503 unavailable` with `Retry-After`, never 401.
+  can't answer: `503 unavailable` with `Retry-After`, never 401. The one exception is `POST
+  /v1/demo/session`, which takes no token (a `public` route, API.md B-013).
 - **Actor:** `{ type: 'web', userId: sub, id: <session_id claim>, label: 'Nett for iPhone' }`. Every
   call runs through `withUser` (RLS, D-002/D-021). Mutations go through `audited` with action
   `app.<name>` (names below); reads are not audited (the web does not audit reads either).
@@ -330,6 +331,7 @@ Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
 | `POST /v1/workspace/reset`                            | `{ trackFrom, confirmation }` (the web's typed phrase)                                                   | `ResetWorkspaceResult`                                      | `workspace.resetWorkspace` (3 an hour); then `removeOwnerObjects` after the commit                                           | `app.reset_workspace` (+ the reset's `workspace.reset`)          |
 | `GET /v1/account/deletion`                            | —                                                                                                        | `AccountDeletionView` (API.md "Delete account")             | `access.getProfile`, `accountDeletion.accountDeletionList`                                                                   | —                                                                |
 | `POST /v1/account/delete`                             | `{ confirmation }` (the web's typed phrase)                                                              | `DeleteAccountAnswer` (`deleted`, `stopped`, `unconfirmed`) | `accountDeletion.deleteAccount` (D-107), outside the handler's transaction (B-012)                                           | the deletion's own `account.delete` (+ `account.delete_stopped`) |
+| `POST /v1/demo/session`                               | no token, no body                                                                                        | `DemoSession` (API.md "Explore the demo")                   | `demoSignIn` (platform/demo-auth.ts, the web's), a `public` route (B-013)                                                    | the sign-in's own `app.demo_sign_in`                             |
 
 Files: decoded size <= 5,250,000 bytes (as MCP). Statement mime from the extension when absent
 (`guessStatementMime`). Receipts: `image/jpeg`, `image/png`, `image/heic`; the app re-encodes to JPEG

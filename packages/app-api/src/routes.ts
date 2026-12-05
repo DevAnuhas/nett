@@ -5,6 +5,7 @@
  */
 import type { AccountDeletionPorts } from '@nett/server/account-deletion.ts';
 import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
+import type { DemoSignIn } from '@nett/server/platform/demo-auth.ts';
 import { isUuid } from '@nett/server/platform/validate.ts';
 import type { StartOverThingCounts } from '@nett/server/workspace.ts';
 
@@ -65,12 +66,38 @@ export interface OwnEnv {
   onError: (error: unknown) => void;
 }
 
+/**
+ * The services a `public` route can use (AppApiOptions), each a whole use-case with the pool and
+ * its other ports already bound in; null when absent.
+ */
+export interface PublicServices {
+  /**
+   * One demo sign-in (platform/demo-auth.ts demoSignIn, audited as the app's), with the function's
+   * Auth Admin and demo email. Null when the function has no demo email or secret key.
+   */
+  demoSignIn: (() => Promise<DemoSignIn>) | null;
+}
+
+/**
+ * What a `public` route runs with. Nobody signed in for it, so it gets no actor, no transaction and
+ * no pool: it can reach nobody's data, only the use-cases its services bind.
+ */
+export interface PublicEnv {
+  now: Date;
+  services: PublicServices;
+  /** The function's log, for what the route reports but never answers with. */
+  onError: (error: unknown) => void;
+}
+
 export interface Route {
   method: Method;
   pattern: string;
   segments: readonly string[];
-  /** `own`: runs outside the handler's transaction (`own` below), counted as a write. */
-  kind: 'read' | 'write' | 'own';
+  /**
+   * `own`: runs outside the handler's transaction (`own` below), counted as a write. `public`: no
+   * sign-in, no body, no rate count (`publicRoute` below).
+   */
+  kind: 'read' | 'write' | 'own' | 'public';
   body: BodyKind;
   /**
    * The action a refused body or input is audited under, and a write's use-case: 'app.<name>' for
@@ -87,6 +114,8 @@ export interface Route {
   prepare: (call: Call, env: ReadEnv) => (ctx: Ctx) => Promise<Outcome>;
   /** An `own` route's run (validated first, like `prepare`); null for reads and writes. */
   own: ((call: Call) => (env: OwnEnv) => Promise<unknown>) | null;
+  /** A `public` route's run; null for every other kind. */
+  publicRun: ((env: PublicEnv) => Promise<unknown>) | null;
 }
 
 /** Where a read reports a failure it recovered from (the function's log, never the answer). */
@@ -138,6 +167,12 @@ export interface WriteDef<I, O> {
   afterCommit?: AfterCommit;
 }
 
+export interface PublicDef {
+  method: 'POST';
+  pattern: string;
+  run: (env: PublicEnv) => Promise<unknown>;
+}
+
 export interface OwnDef<I> {
   method: Exclude<Method, 'GET'>;
   pattern: string;
@@ -164,6 +199,7 @@ export function read<I>(def: ReadDef<I>): Route {
     feature: def.feature ?? null,
     afterCommit: null,
     own: null,
+    publicRun: null,
     prepare: (call, env) => {
       const input = def.parse(call);
       return async (ctx) => ({ body: await def.run(ctx, input, env) });
@@ -183,6 +219,7 @@ export function write<I, O>(def: WriteDef<I, O>): Route {
     feature: def.feature ?? null,
     afterCommit: def.afterCommit ?? null,
     own: null,
+    publicRun: null,
     prepare: (call) => {
       const input = def.parse(call);
       return async (ctx) => {
@@ -275,8 +312,34 @@ export function own<I>(def: OwnDef<I>): Route {
       const input = def.parse(call);
       return async (env) => def.run(env, input);
     },
+    publicRun: null,
     prepare: () => async () => {
       throw new Error(`${def.pattern} is an own route: it never runs in the handler's transaction`);
+    },
+  };
+}
+
+/**
+ * A route nobody signs in for (only `POST /v1/demo/session`; routes.test.ts pins the set). The
+ * handler skips the token, the session check, the feature switch and the rate count, refuses any
+ * body, and runs it with PublicEnv: no actor, no transaction, no pool. Its `prepare` is never
+ * called; a call to it is a bug, said as one.
+ */
+export function publicRoute(def: PublicDef): Route {
+  return {
+    method: def.method,
+    pattern: def.pattern,
+    segments: segmentsOf(def.pattern),
+    kind: 'public',
+    body: 'none',
+    action: null,
+    status: 200,
+    feature: null,
+    afterCommit: null,
+    own: null,
+    publicRun: def.run,
+    prepare: () => async () => {
+      throw new Error(`${def.pattern} is a public route: it never runs in a transaction`);
     },
   };
 }

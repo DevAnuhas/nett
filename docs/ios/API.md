@@ -21,7 +21,8 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   read (a non-200 or non-JSON answer, a timeout, fetch failing) the answer is **503 `unavailable`
   with `Retry-After: 5`, not 401**, so an Auth outage does not sign the app out. Only the key
   getter's own failures count (as MCP, D-059): anything wrong with the token itself, a forged
-  header without `kid` included, stays a 401.
+  header without `kid` included, stays a 401. One route takes no token at all: `POST
+  /v1/demo/session` ("Explore the demo", below).
 - **Live session** (D-090). A valid token is not enough: its `session_id` must name a Supabase
   Auth session that still exists and is before its `not_after` (`nett.session_is_active`, asked on
   every request). After Sign out everywhere, a timed-out session or account deletion, the token is
@@ -36,7 +37,8 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
 - **Order of checks.** Route and method (404 / 405) → declared `Content-Length` (413) → bearer and
   its claims (401; 503 if the key set is down) → live session (401; 503 if the database can't say)
   → switched-off endpoint (409, see `features`) → rate limit (429) → body (400 / 413) → input (400)
-  → the use-case.
+  → the use-case. `POST /v1/demo/session` stops after the route: any body is 400, then it runs
+  (B-013).
 - **Paths.** The Edge runtime passes `/app/v1/...`; `/v1/...` and `/functions/v1/app/v1/...` are
   accepted too, and a trailing slash is ignored. A path `:id` that is not a UUID is **404**, like an
   id that does not exist or is someone else's (a missing row is never a leak).
@@ -510,6 +512,46 @@ curl -s -X POST "$NETT_APP_API/v1/account/delete" -H "authorization: Bearer $TOK
   -d '{"confirmation":"delete my account"}'
 ```
 
+### Explore the demo
+
+The web's "Explore the demo" (`apps/web/src/lib/actions/auth.ts` `signInDemoAction`) on the shared
+demo sign-in, `demoSignIn` (`packages/server/src/platform/demo-auth.ts`), which mints a one-time
+magic link for `DEMO_USER_EMAIL` with Auth Admin and hands it over only when that account is the
+demo workspace (`profiles.is_demo`). Code: `packages/app-api/src/demo.ts`.
+
+| Call                    | Request           | →             | Audit                                                            |
+| ----------------------- | ----------------- | ------------- | ---------------------------------------------------------------- |
+| `POST /v1/demo/session` | no token, no body | `DemoSession` | the shared sign-in's own: `app.demo_sign_in` (on the demo's log) |
+
+```ts
+interface DemoSession {
+  tokenHash: string; // the one-time token's hash: POST <SUPABASE>/auth/v1/verify { type, token_hash }
+  type: 'magiclink'; // always: the demo account already exists
+}
+```
+
+- **The app verifies the token with Auth itself,** as it does a sign-in link's (`verifyTokenHash`),
+  and keeps the session like any other sign-in. No session or refresh token passes through this
+  API.
+- **One token per account at a time.** Auth keeps a single magic-link token for the demo account,
+  and every mint replaces it, on the web and in the app alike. Another visitor's mint between this
+  answer and the app's verify makes the token stale (Auth answers that it expired). The window is
+  about one round trip from the phone; the app then asks once more for a fresh one, as the web's
+  `signInDemoAction` tries twice.
+- **Refused:** `409 conflict` with the web's words, "The demo is not available right now. Sign in
+  with your email instead.", when the function has no `DEMO_USER_EMAIL` (unset, or not an address:
+  `_shared/env-parse.ts` logs that once and leaves every other function alone) or no secret key, or
+  the account is not the demo (a misconfigured email, or one Auth just created). `503
+  unavailable`, same words, when Auth could not mint (logged as the function's one line). Any body:
+  `400 invalid_input` ("Send no body."), whatever its size.
+- **Not counted, not switched:** nobody is signed in, so there is no one to count a rate limit
+  against and no session to check. The web's demo sign-in has no limit either; a global cap on demo
+  mints for both is a follow-up.
+
+```sh
+curl -s -X POST "$NETT_APP_API/v1/demo/session"
+```
+
 ## Where this differs from MCP
 
 - `POST /v1/transactions` records `source: 'manual'` (MCP: `agent`); imports and receipts record
@@ -569,3 +611,10 @@ curl -s -X POST "$NETT_APP_API/v1/account/delete" -H "authorization: Bearer $TOK
   request's time is known), audits a refused body or input under its use-case's action as a write
   does under `app.<name>`, and gets the injected services (`accountDeletion`: the Edge function's
   Storage and Auth Admin, tests the server tests' fakes).
+- **B-013 One route nobody signs in for (`public`).** "Explore the demo" is asked for on the
+  sign-in screen, before there is a token. A `public` route skips the token, the session check,
+  the feature switch and the rate count; refuses any body with 400; and runs with no actor, no
+  transaction and no pool: only the use-cases its services bind (`demoSignIn`, with the pool and
+  Auth Admin bound in by the handler), so it can reach nobody's data. It keeps the envelope,
+  `Cache-Control: no-store` and the function's log. Only `POST /v1/demo/session` is public;
+  `routes.test.ts` pins that set.

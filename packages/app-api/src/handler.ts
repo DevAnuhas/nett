@@ -5,6 +5,8 @@
  *
  * Order of checks, cheapest and least revealing first:
  *   1. route and method                  -> 404 / 405 (OPTIONS too: no CORS, native client only)
+ *      A `public` route (only POST /v1/demo/session) then refuses any body (400) and runs with
+ *      PublicEnv: no token, session check, feature switch or rate count (steps 2-10 are not its).
  *   2. declared Content-Length           -> 413 (before any work)
  *   3. bearer token (JWKS) and its claims (never an OAuth client) -> 401 (503 when the key set is
  *      unreachable)
@@ -33,12 +35,25 @@ import {
 } from './auth.ts';
 import type { AppAuthConfig } from './auth.ts';
 import { ROUTES } from './endpoints.ts';
-import { bodyLimit, declaredLength, readJsonBody, tooLarge } from './body.ts';
+import { bodyLimit, declaredLength, readJsonBody, refuseAnyBody, tooLarge } from './body.ts';
 import { UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
+import { boundDemoSignIn } from './demo.ts';
+import type { DemoConfig } from './demo.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
+// oxlint-disable-next-line import/max-dependencies -- the handler wires every stage of a request: Start over's file clean-up (shared with the web) and the demo's sign-in included
 import { apiPath, matchRoute } from './routes.ts';
-import type { Call, Feature, Outcome, OwnEnv, OwnServices, ReadEnv, ReadServices, Route } from './routes.ts';
-// oxlint-disable-next-line import/max-dependencies -- the handler wires every stage of a request, Start over's file clean-up (shared with the web) included
+import type {
+  Call,
+  Feature,
+  Outcome,
+  OwnEnv,
+  OwnServices,
+  PublicEnv,
+  PublicServices,
+  ReadEnv,
+  ReadServices,
+  Route,
+} from './routes.ts';
 import { checkSession } from './session.ts';
 
 export interface AppApiOptions {
@@ -72,6 +87,11 @@ export interface AppApiOptions {
    * Production leaves it unset (workspace.countStartOverThings).
    */
   countStartOverThings?: ReadServices['countStartOverThings'];
+  /**
+   * "Explore the demo" (POST /v1/demo/session): the Auth Admin (the function's secret key) and the
+   * demo account's email (DEMO_USER_EMAIL). Absent: the route says the demo isn't available (409).
+   */
+  demo?: DemoConfig;
 }
 
 /** What a switched-off endpoint answers: 409, which the app shows in place and never signs out on. */
@@ -109,6 +129,8 @@ interface Deps {
   services: OwnServices;
   /** What reads get besides their transaction: the log for a failure they recover from, services. */
   readEnv: ReadEnv;
+  /** The use-cases a `public` route may run, bound to the pool by the handler. */
+  publicServices: PublicServices;
 }
 
 /**
@@ -238,6 +260,26 @@ async function startOwn(
   }
 }
 
+/**
+ * Runs a `public` route: any body refused (400, whatever its size), then its run with no actor,
+ * transaction or pool. Its answer and errors go through the same envelope and headers as every
+ * other route's.
+ */
+async function runPublic(
+  deps: Deps,
+  req: Request,
+  route: Route,
+  run: (env: PublicEnv) => Promise<unknown>,
+): Promise<Response> {
+  await refuseAnyBody(req);
+  const output = await run({
+    now: deps.now(),
+    services: deps.publicServices,
+    onError: (error) => deps.onError?.(error),
+  });
+  return success(route, { body: output });
+}
+
 async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = apiPath(url.pathname);
@@ -251,6 +293,8 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
     );
   }
   const { route, params } = match;
+  // Nobody signs in for a public route: none of the checks below are its (runPublic).
+  if (route.publicRun !== null) return runPublic(deps, req, route, route.publicRun);
   if ((declaredLength(req) ?? 0) > bodyLimit(route)) {
     return errorResponse({ code: 'payload_too_large', message: tooLarge(route) });
   }
@@ -295,6 +339,12 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
     readEnv: {
       report: (error) => opts.onError?.(error),
       services: { countStartOverThings: opts.countStartOverThings ?? null },
+    },
+    publicServices: {
+      demoSignIn:
+        opts.demo === undefined
+          ? null
+          : boundDemoSignIn({ sql: opts.sql, demo: opts.demo, report: (error) => opts.onError?.(error) }),
     },
   };
   return async (req) => {
