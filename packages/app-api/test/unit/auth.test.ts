@@ -178,7 +178,7 @@ describe('authenticateApp', () => {
         throw new TypeError('fetch failed');
       },
     };
-    // The cause travels with the outage, for the function's log line (review-20).
+    // The cause travels with the outage, for the function's log line.
     expect([
       outageCause(await authenticateApp(token, timeout)),
       outageCause(await authenticateApp(token, network)),

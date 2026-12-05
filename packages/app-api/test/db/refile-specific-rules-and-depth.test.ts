@@ -1,21 +1,17 @@
 /**
- * Review-21: refile's rule ranking and the body id pass after review-20 (92a3928..311190e). Each
- * test seeds its own light user; every spend is a Cash spend without a merchant, so the rule a
- * refile derives is `Description contains "<PATTERN>" on Cash` (core deriveRule).
+ * Refile's rule when a more specific rule files the payment, and deep bodies. Each test seeds its
+ * own light user; every spend is a Cash spend without a merchant, so the rule a refile derives is
+ * `Description contains "<PATTERN>" on Cash` (core deriveRule).
  *
- * - Ranking: `reusableRule` reuses the identical rule only while it is the top-ranked match, else it
- *   saves a new one "so the owner's latest choice wins". That holds when the rule above it is only
- *   newer (same specificity), but not when it is MORE specific than the draft (core compareRules:
- *   place-scoped, then equals / starts_with / contains, then longer pattern, then newest): the new
- *   rule is saved (`created: true`, "-> Groceries") and still loses, so the next payment goes where
- *   the more specific rule sends it. With an identical rule already there, a twin is saved too.
- * - Bodies: `lowerCaseIds` recurses once per nesting level, so a deeply nested body (legal JSON,
- *   well under the 64 KB limit) overflows the stack: a 500 `internal` instead of a 4xx.
- * The two ranking repros failed until the refile follow-up's fix (the reviewer's recommendation:
- * save the new rule with the top-ranked rule's match plus the new action). With it, repro 1's rule
- * is the more specific rule's match (starts with) filing under Groceries, so its summary says so.
- * - Guards (pass): a newer amount-bounded rule and a global rule are handled right, Undo restores
- *   the order, and the remaining body routes take upper-case ids.
+ * - Ranking (core compareRules: place-scoped, then equals / starts_with / contains, then longer
+ *   pattern, then newest): the rule a refile saves files the next payment like this one even when a
+ *   more specific rule filed this one (it takes that rule's match with the new category), and a
+ *   twin of an identical rule it cannot reuse is never saved.
+ * - Guards: a newer amount-bounded rule above the identical one makes a new rule win and Undo
+ *   restores the order; a newer rule on any place ranks below this place's identical rule, which is
+ *   reused.
+ * - Bodies: a deeply nested body (legal JSON, well under the 64 KB limit) is refused as input,
+ *   never a 500, and the remaining body routes take upper-case ids.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { classify } from '@nett/core/rules/index.ts';
@@ -118,7 +114,7 @@ async function draftTwins(s: Setup, pattern: string, categoryId: string): Promis
   return row?.n ?? 0;
 }
 
-describe('review-21: refile ranking and body ids after the review-20 fixes', () => {
+describe('refile: more specific rules and deep bodies', () => {
   const users: TestUser[] = [];
 
   afterAll(async () => {

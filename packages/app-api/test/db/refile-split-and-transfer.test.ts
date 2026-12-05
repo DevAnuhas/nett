@@ -1,12 +1,10 @@
 /**
- * Review-19: refile (POST /v1/transactions/:id/refile) and its preview on payments that are not a
- * plain one-category spend. Each test seeds its own light user (Ama and Kamal are people, cash and
- * a wallet are money places).
+ * Refile (POST /v1/transactions/:id/refile) and its preview on payments that are not a plain
+ * one-category spend. Each test seeds its own light user (Ama and Kamal are people, cash and a
+ * wallet are money places).
  *
- * - A split bill: refile replaces the whole classification side with one category line, so the
- *   people's shares (what Ama and Kamal owe) vanish. The app's Undo (undo the rule, then PATCH back
- *   to the previous category) cannot bring a split back.
- * - A transfer between own places: the preview promises a rule and 200, the write refuses (400).
+ * - A split bill: refile never drops the people's shares (what Ama and Kamal owe).
+ * - A transfer between own places: the preview refuses what the write refuses.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { deleteTestUsers } from '../../../server/test/db/helpers.ts';
@@ -61,7 +59,7 @@ async function spendFiledAs(s: Setup, description: string, classify: unknown): P
   return id;
 }
 
-describe('review-19: refile on split bills and transfers', () => {
+describe('refile on split bills and transfers', () => {
   const users: TestUser[] = [];
 
   afterAll(async () => {

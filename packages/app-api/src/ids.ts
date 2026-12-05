@@ -1,14 +1,14 @@
 /**
  * Ids are lower-case everywhere in Nett, and the database finds places by their lower-case id, so
  * an upper-case UUID (Swift's `uuidString`) would answer "not found". Every JSON body the app API
- * reads is passed through `lowerCaseIds` first (review-20): the schemas built on MCP's `uuid` and
+ * reads is passed through `lowerCaseIds` first: the schemas built on MCP's `uuid` and
  * the app's own already lower-case, but `set_plan` is validated later by the use-case and nested
  * answers arrive as `unknown`, so this one pass covers every body alike.
  */
 
 import { AppApiError } from './errors.ts';
 
-/** How deep a body may nest. Real bodies nest a few levels; deeper is refused as input (review-21). */
+/** How deep a body may nest. Real bodies nest a few levels; deeper is refused as input. */
 export const MAX_BODY_DEPTH = 32;
 
 /** A UUID in either case. */

@@ -133,7 +133,7 @@ const READS: Route[] = [
   }),
   read({
     pattern: '/v1/transactions/:id/refile-preview',
-    // Switched off for the first release (review-21): see AppApiOptions.features.
+    // Switched off for the first release: see AppApiOptions.features.
     feature: 'refile',
     parse: (call) => ({
       ...parseWith(refilePreviewQuery, queryObject(call.query, REFILE_PREVIEW_QUERY)),

@@ -1,15 +1,16 @@
 /**
- * Review-20: the fixes to refile after review-19 (b9f79b2..92a3928). Each test seeds its own light
- * user (cash spends, so each rule is a description rule scoped to Cash).
+ * Refile's rule reuse, upper-case ids and locks. Each test seeds its own light user (cash spends,
+ * so each rule is a description rule scoped to Cash).
  *
- * - Rule reuse: rules rank newest first among equally specific ones (core compareRules). Reusing an
- *   older identical rule leaves a newer conflicting rule in charge, so a refile that answers "rule:
- *   Groceries" teaches nothing and the next payment goes elsewhere. Creating a rule (as before the
- *   fix) made the owner's latest choice win.
- * - Upper-case ids: only the app-only schemas lower-case them. Bodies that reuse an MCP schema
- *   (add transaction, answer, settle, cash count) still compare an upper-case id against
- *   lower-case place ids.
- * - The guard: preview and write agree on every shape of payment the ledger can hold (passes).
+ * - Rule reuse: rules rank newest first among equally specific ones (core compareRules). A reused
+ *   rule must still be the one that files the merchant's next payment; with a newer conflicting
+ *   rule above the identical one, the refile saves a new rule, so the owner's latest choice wins.
+ * - Upper-case ids: refile, its preview and every body that names a place take an upper-case id
+ *   (Swift sends uuidString) as the same lower-case id, bodies that reuse an MCP schema included.
+ * - Preview and write agree on every shape of payment the ledger can hold; a cash count's gap is
+ *   refused by both (interim, until the owner decides).
+ * - Locks: two refiles at once that would save the same rule save it once (the advisory lock), and
+ *   a split made while a refile waits is never overwritten (refile locks the payment first).
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { classify } from '@nett/core/rules/index.ts';
@@ -152,7 +153,7 @@ function onlyPid(rows: readonly { pid: number }[]): number {
   return row.pid;
 }
 
-describe('review-20: refile after the review-19 fixes', () => {
+describe('refile: rule reuse, upper-case ids and locks', () => {
   const users: TestUser[] = [];
 
   afterAll(async () => {

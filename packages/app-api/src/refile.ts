@@ -4,7 +4,7 @@
  * it (core `ruleFromAnswer`, what `editTransaction` runs with `saveAsRule`), but it returns the
  * rule, so the app can offer Undo. When a more specific rule would still beat that rule, the rule
  * saved takes that rule's match instead, so it files the next payment like this one under the new
- * category (refile-rule.ts, review-21). `previewRefile` says beforehand which rule and what it
+ * category (refile-rule.ts). `previewRefile` says beforehand which rule and what it
  * would file, with the same choice and matching, writing nothing.
  *
  * Built only on @nett/server and @nett/core (no app-api imports), so the web can share it once it
@@ -73,7 +73,7 @@ export const REFILE_MESSAGES = {
  * The payment can be re-filed from its detail: it is the user's and not void, it has no open
  * question (answering that files it and can teach a rule, in Questions), it is filed under exactly
  * one plain category, and the target is a category that answers something. Both routes check
- * this first, so the preview refuses exactly what the write refuses (review-19).
+ * this first, so the preview refuses exactly what the write refuses.
  *
  * One plain category only: the core edit replaces the whole classification side, so re-filing a
  * split bill would drop the people's shares, and a payment for a person would stop being owed;
@@ -91,7 +91,7 @@ async function checkRefile(ctx: Ctx, places: Places, input: RefileInput): Promis
     throw new NettError('conflict', REFILE_MESSAGES.notOneCategory);
   }
   // A cash count's gap sits under Cash, untracked: a plain line, but no category the owner chose.
-  // Interim until the owner decides (refile it without a rule, or refuse): refused (review-20).
+  // Interim until the owner decides (refile it without a rule, or refuse): refused.
   const filedUnder = txn.lines.find((l) => l.kind === 'expense')?.systemRole ?? null;
   if (txn.kind === 'cash_gap' || (filedUnder !== null && NOT_AN_ANSWER.has(filedUnder))) {
     throw new NettError('conflict', REFILE_MESSAGES.cashGap);
@@ -156,7 +156,7 @@ export async function previewRefile(ctx: Ctx, input: RefileInput): Promise<Refil
 
 export async function refile(ctx: Ctx, input: RefileInput): Promise<RefileResult> {
   // The payment's row first: an edit elsewhere (a split made on the web) cannot slip in between
-  // the plain-category check and the edit (review-20). RLS keeps the lock to the owner's rows.
+  // the plain-category check and the edit. RLS keeps the lock to the owner's rows.
   await ctx.tx`select 1 from nett.transactions where id = ${input.transactionId} for update`;
   const places = await loadPlaces(ctx);
   const txn = await checkRefile(ctx, places, input);

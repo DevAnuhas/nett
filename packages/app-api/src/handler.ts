@@ -52,8 +52,8 @@ export interface AppApiOptions {
   onError?: (error: unknown) => void;
   /**
    * Endpoints switched on; every other switchable one is off. Off for the first release:
-   * `refile` (Change category saving a rule, review-21: its rule could lose to a more specific
-   * one), until its fix is reviewed and the owner has answered. The Edge function turns none on.
+   * `refile` (Change category saving a rule), until the owner has answered. The Edge function
+   * turns none on.
    */
   features?: Readonly<Partial<Record<Feature, boolean>>>;
   /**

@@ -1,8 +1,9 @@
 /**
- * Review-29 (independent, of PR #50): the app API's session check on every route, on a database
- * error of the server's own, and with a saturated pool. From origin/review/app-api-liveness 6cd1a2d.
- * Its test that a token naming another person's live session is refused stays out until the shared
- * nett.session_is_active binds the session to `sub` (the orchestrator's follow-up; D-090 "Not done").
+ * The app API's session check (D-090) beyond session.test.ts: an ended session is refused on every
+ * route before anything is counted or audited; a database error of the server's own, or a pool with
+ * every connection busy, is a 503 with Retry-After within the deadline, never a 401. A token naming
+ * another person's live session is not covered here: that waits for nett.session_is_active to bind
+ * the session to `sub` (D-090 "Not done").
  */
 // oxlint-disable-next-line import/no-nodejs-modules -- tests run in Node; a real wait, not a faked clock
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -55,7 +56,7 @@ async function stillWaitingAfter(ms: number, signal: AbortSignal): Promise<strin
   }
 }
 
-describe('review-29: session liveness on PR #50', () => {
+describe('session liveness on every route', () => {
   const users: TestUser[] = [];
 
   async function person(label: string): Promise<TestUser> {
