@@ -23,12 +23,21 @@ permissions:
 jobs:
   changes:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 5
     outputs:
       ios: ${{ steps.diff.outputs.ios }}
     steps:
+      # Only what the change check runs (its imports and Bun's version), with the full history for the
+      # diff: a full checkout of a blob-less clone downloads every file, and once stalled past the limit.
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0, filter: 'blob:none' }
+        with:
+          fetch-depth: 0
+          filter: 'blob:none'
+          sparse-checkout: |
+            scripts/ci/ios-paths.ts
+            scripts/shortcut/run.ts
+            package.json
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: package.json }
       - id: diff
@@ -116,10 +125,16 @@ jobs:
     needs: [changes, generated-checks]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-        with: { filter: 'blob:none' }
+        with:
+          filter: 'blob:none'
+          sparse-checkout: |
+            scripts/ci/ios-paths.ts
+            scripts/shortcut/run.ts
+            package.json
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: package.json }
       - name: The generated checks passed, or this change doesn't touch the app
@@ -133,10 +148,16 @@ jobs:
     needs: [changes, build]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-        with: { filter: 'blob:none' }
+        with:
+          filter: 'blob:none'
+          sparse-checkout: |
+            scripts/ci/ios-paths.ts
+            scripts/shortcut/run.ts
+            package.json
+          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: package.json }
       - name: The macOS tests and build passed, or this change doesn't touch the app
