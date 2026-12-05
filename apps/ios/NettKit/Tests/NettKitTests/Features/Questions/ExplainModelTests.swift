@@ -43,8 +43,10 @@ struct ExplainModelTests {
       return
     }
     #expect(result.isConfirmable && model.canConfirm)
+    #expect(!model.holdsSheet && model.confirmed == nil, "nothing written yet: the sheet may close")
     let confirmed = try #require(await model.confirm())
     #expect(confirmed.undo.version == result.version)
+    #expect(model.holdsSheet && model.confirmed == confirmed, "written: closing must hand it back")
     guard case .confirmed(_, let offer) = model.phase else {
       Issue.record("\(model.phase)")
       return
@@ -63,6 +65,21 @@ struct ExplainModelTests {
     #expect(model.phase == .writing && model.text == "Split it")
     try await Task.sleep(for: .milliseconds(400))
     #expect(model.phase == .writing, "the cancelled answer never lands")
+  }
+
+  @Test("an answer that arrives after Cancel is dropped, though the call went through")
+  func lateAnswerDropped() async throws {
+    let api = GatedAPI()
+    let card = try #require(try await api.reviewQueue(limit: 50).singles.first { $0.transaction != nil })
+    let model = ExplainModel(api: api, questionId: card.id)
+    await api.hold(.explain)
+    model.text = "Split it"
+    model.explain()
+    await api.arrived(.explain)
+    model.cancel()
+    await api.release(.explain)
+    for _ in 0..<200 { await Task.yield() }
+    #expect(model.phase == .writing && model.notice == nil, "the late proposal never shows")
   }
 
   @Test("with AI off the words stay, and the notice says why")

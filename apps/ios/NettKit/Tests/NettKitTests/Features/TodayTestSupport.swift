@@ -13,7 +13,7 @@ import Testing
 /// It also records the requests the view models send.
 actor GatedAPI: NettAPI {
   enum Method: Hashable, Sendable {
-    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question
+    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question, explain
   }
 
   let mock: MockNettAPI
@@ -120,8 +120,11 @@ actor GatedAPI: NettAPI {
   func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
     try await mock.deleteAccount(input)
   }
+  /// Held like the others: a held answer comes back when released, cancelled or not (a reply
+  /// already on its way).
   func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
-    try await mock.explainQuestion(id: id, input)
+    try await enter(.explain)
+    return try await mock.explainQuestion(id: id, input)
   }
   func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
     try await mock.answerProposal(id: id, input)
