@@ -37,7 +37,9 @@
       "aiConsent": {
         "version": "2026-12-05-draft",
         "at": "2026-12-01T04:30:00.000Z"
-      }
+      },
+      "aiConsented": true,
+      "aiDisclosureVersion": "2026-12-05-draft"
     }
   }
 }

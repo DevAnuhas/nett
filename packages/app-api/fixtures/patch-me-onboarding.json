@@ -38,7 +38,9 @@
       "isDemo": false,
       "trackFrom": null,
       "aiEnabled": true,
-      "aiConsent": null
+      "aiConsent": null,
+      "aiConsented": false,
+      "aiDisclosureVersion": "2026-12-05-draft"
     }
   }
 }
