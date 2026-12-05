@@ -62,29 +62,29 @@ export function keptLines(): KeptLine[] {
 /**
  * Start over's Deletes lines with what each holds (the web's words), counted inside `savepoint`. If
  * the count fails, the lines still come, each with `summary: null`, and the failure is reported once
- * (D-114: the lists still show, on the web and in the app). Only the count's own failure falls back:
- * the savepoint's rollback failing (the connection gone) fails the request.
+ * (D-114: the lists still show, on the web and in the app). Only the count's own failure falls back.
+ * A failed rollback fails the request; a lost connection fails it too (the read's transaction has
+ * gone with it), and the log may then also carry the count's line.
  */
 export async function countedLines<Tx>(
   savepoint: (fn: (tx: Tx) => Promise<StartOverThingCounts>) => Promise<StartOverThingCounts>,
   count: (tx: Tx) => Promise<StartOverThingCounts>,
   report: Report,
 ): Promise<StartOverLine[]> {
-  // The count's own error, set inside the savepoint: what the catch below may fall back from.
-  const seen: { failed: boolean; error: unknown } = { failed: false, error: undefined };
+  // The count's own failure, boxed inside the savepoint: what the catch below may fall back from.
+  const seen: { failure?: { error: unknown } } = {};
   try {
     const counts = await savepoint(async (tx) => {
       try {
         return await count(tx);
       } catch (error) {
-        seen.failed = true;
-        seen.error = error;
+        seen.failure = { error };
         throw error;
       }
     });
     return workspace.startOverCountText(counts);
   } catch (error) {
-    if (!seen.failed || error !== seen.error) throw error;
+    if (seen.failure === undefined || error !== seen.failure.error) throw error;
     const cause = error instanceof Error ? error.message : 'unknown cause';
     report(new Error(`start over counts: ${cause}`));
     return workspace.startOverList('wiped').map((label) => ({ label, summary: null }));

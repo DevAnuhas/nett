@@ -35,15 +35,20 @@ async function savepoint(fn: (tx: null) => Promise<StartOverThingCounts>): Promi
   return fn(null);
 }
 
-/** A savepoint whose rollback fails (the connection gone): its own error, not the callback's. */
+/** A savepoint whose rollback fails: its own error comes out, not the callback's. */
 async function brokenSavepoint(
   fn: (tx: null) => Promise<StartOverThingCounts>,
 ): Promise<StartOverThingCounts> {
   try {
     return await fn(null);
   } catch {
-    throw new Error('connection gone');
+    throw new Error('rollback failed');
   }
+}
+
+/** A savepoint that fails before the count runs (it could not be set). */
+async function unsetSavepoint(): Promise<StartOverThingCounts> {
+  throw new Error('savepoint not set');
 }
 
 async function counted(): Promise<StartOverThingCounts> {
@@ -72,13 +77,23 @@ describe('countedLines', () => {
     expect(reports).toStrictEqual([new Error('start over counts: sample counting failure')]);
   });
 
+  it('fails the request when the savepoint fails before the count runs, and reports nothing', async () => {
+    const reports: unknown[] = [];
+    await expect(
+      countedLines(unsetSavepoint, counted, (error) => {
+        reports.push(error);
+      }),
+    ).rejects.toStrictEqual(new Error('savepoint not set'));
+    expect(reports).toStrictEqual([]);
+  });
+
   it('fails the request when the savepoint itself fails, and reports nothing', async () => {
     const reports: unknown[] = [];
     await expect(
       countedLines(brokenSavepoint, failing, (error) => {
         reports.push(error);
       }),
-    ).rejects.toStrictEqual(new Error('connection gone'));
+    ).rejects.toStrictEqual(new Error('rollback failed'));
     expect(reports).toStrictEqual([]);
   });
 });
