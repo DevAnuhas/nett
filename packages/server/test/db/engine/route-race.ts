@@ -4,7 +4,7 @@
  */
 import type { IngestSmsInput } from '../../../src/contracts.ts';
 import type { Ctx } from '../../../src/db.ts';
-import { attachReceipt, voidTransaction } from '../../../src/entries.ts';
+import { attachReceipt } from '../../../src/entries.ts';
 import { ingestSms } from '../../../src/ingest.ts';
 import { asUser } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -42,28 +42,20 @@ export interface RouteRace {
   high: string;
 }
 
-/** A receipt photo with no card picked, Rs 3,0nn.00 at a bakery: it waits on Unassigned payment. */
-async function receipt(ctx: Ctx, n: number, date: string): Promise<string> {
+/** A receipt photo with no card picked, Rs 3,00n.00 at a bakery on 13 Nov: it waits on Unassigned payment. */
+async function receipt(ctx: Ctx, n: number): Promise<string> {
   const made = await attachReceipt(ctx, {
     bytes: new Uint8Array([n, n + 1, n + 2]),
     mimeType: 'image/jpeg',
     via: 'web',
-    extracted: { merchant: 'Sample Bakery', date, total: { minor: 300_000 + n * 1000, currency: 'LKR' } },
+    extracted: {
+      merchant: 'Sample Bakery',
+      date: '2026-11-13',
+      total: { minor: 300_000 + n * 1000, currency: 'LKR' },
+    },
   });
   if (!made.created || made.joined) throw new Error('the receipt did not wait on Unassigned payment');
   return made.transactionId;
-}
-
-/** A 10 Nov receipt whose id sorts after `after`; the ones that do not are voided (no candidates). */
-async function receiptAfter(ctx: Ctx, after: string): Promise<string> {
-  for (let n = 10; n < 70; n += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- one at a time, until one sorts last
-    const id = await receipt(ctx, n, '2026-11-10');
-    if (id > after) return id;
-    // oxlint-disable-next-line no-await-in-loop -- void each one that does not
-    await voidTransaction(ctx, id, 'test: sorts too early');
-  }
-  throw new Error(`no receipt sorted after ${after}`);
 }
 
 /**
@@ -72,6 +64,11 @@ async function receiptAfter(ctx: Ctx, after: string): Promise<string> {
  * (window 12-15 Nov); and three receipts on Unassigned payment, in id order: `low` (13 Nov),
  * `middle` (13 Nov), `high` (10 Nov). The first waiting SMS takes only `high`, the second `low`
  * and `middle`, and the card SMS of 11 Nov all three. Nothing joins: every amount differs.
+ *
+ * Ids are random, so the roles are given by id once the receipts exist: all three are attached on
+ * 13 Nov and the one that sorts last is moved to 10 Nov. The race reads that date only through the
+ * SMS candidate windows, and no SMS has arrived yet. Drawing receipts until one happened to sort
+ * last was a gamble: with 60 draws it lost about one run in 31.
  */
 export async function routeRace(user: TestUser): Promise<RouteRace> {
   await createBank(user, {
@@ -83,11 +80,12 @@ export async function routeRace(user: TestUser): Promise<RouteRace> {
   return asUser(
     user,
     async (ctx) => {
-      const [low = '', middle = ''] = [
-        await receipt(ctx, 1, '2026-11-13'),
-        await receipt(ctx, 2, '2026-11-13'),
+      const [low = '', middle = '', high = ''] = [
+        await receipt(ctx, 1),
+        await receipt(ctx, 2),
+        await receipt(ctx, 3),
       ].toSorted();
-      const high = await receiptAfter(ctx, middle);
+      await ctx.tx`update nett.transactions set purchase_date = ${'2026-11-10'}::date where id = ${high}`;
       for (const waiting of [
         purchase('5555', '100.00', '10', 'SAMPLE SHOP'),
         purchase('5555', '200.00', '13', 'SAMPLE SHOP'),
