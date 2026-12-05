@@ -59,6 +59,8 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['GET', '/v1/account/deletion', null],
   // Audited by the shared deletion itself (account.delete), as on the web: no app.* row around it.
   ['POST', '/v1/account/delete', 'account.delete'],
+  // Nobody is signed in for it; the shared demo sign-in audits itself (app.demo_sign_in).
+  ['POST', '/v1/demo/session', null],
 ];
 
 describe('the route table', () => {
@@ -74,6 +76,14 @@ describe('the route table', () => {
       ['POST /v1/account/delete', 'account.delete', false],
     ]);
     expect(ROUTES.filter((r) => r.kind !== 'own').every((r) => r.own === null)).toBe(true);
+  });
+
+  it('serves exactly one route without a sign-in: the demo session, which reads no body', () => {
+    const open = ROUTES.filter((r) => r.kind === 'public');
+    expect(
+      open.map((r) => [`${r.method} ${r.pattern}`, r.body, r.action, r.publicRun === null]),
+    ).toStrictEqual([['POST /v1/demo/session', 'none', null, false]]);
+    expect(ROUTES.filter((r) => r.kind !== 'public').every((r) => r.publicRun === null)).toBe(true);
   });
 
   it('has no duplicate method + pattern', () => {

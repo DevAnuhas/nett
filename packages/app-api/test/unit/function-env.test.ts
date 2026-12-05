@@ -1,0 +1,60 @@
+/**
+ * The Edge Functions' environment (supabase/functions/_shared/env-parse.ts, read by env.ts at cold
+ * start): a missing or invalid required variable fails the function loudly, but an optional one
+ * that only one feature uses never takes the others down. An invalid DEMO_USER_EMAIL reads as
+ * unset (the demo route then answers its 409), with one warning that never repeats the value.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  DEMO_EMAIL_INVALID_WARNING,
+  parseFunctionEnv,
+} from '../../../../supabase/functions/_shared/env-parse.ts';
+
+const REQUIRED: Readonly<Record<string, string>> = {
+  NETT_DB_URL: 'postgresql://nett_app.sampleref:sample-password@pooler.example.test:6543/postgres',
+  SUPABASE_URL: 'https://sampleref.supabase.test',
+  SUPABASE_SECRET_KEY: 'sample-secret-key',
+  NETT_APP_URL: 'https://app.example.test',
+};
+
+function reading(vars: Readonly<Record<string, string>>): (name: string) => string | undefined {
+  return (name) => vars[name];
+}
+
+describe('the Edge Functions environment', () => {
+  it('reads a valid demo email', () => {
+    const parsed = parseFunctionEnv(reading({ ...REQUIRED, DEMO_USER_EMAIL: 'demo@example.test' }));
+    expect(parsed.env.DEMO_USER_EMAIL).toBe('demo@example.test');
+    expect(parsed.warnings).toStrictEqual([]);
+  });
+
+  it('reads an unset or blank demo email as unset, with no warning', () => {
+    for (const vars of [REQUIRED, { ...REQUIRED, DEMO_USER_EMAIL: '   ' }]) {
+      const parsed = parseFunctionEnv(reading(vars));
+      expect(parsed.env.DEMO_USER_EMAIL).toBeNull();
+      expect(parsed.warnings).toStrictEqual([]);
+    }
+  });
+
+  it('reads an invalid demo email as unset, warns once without the value, and changes nothing else', () => {
+    const invalid = 'not an address';
+    const parsed = parseFunctionEnv(reading({ ...REQUIRED, DEMO_USER_EMAIL: invalid }));
+    expect(parsed.env).toStrictEqual(parseFunctionEnv(reading(REQUIRED)).env);
+    expect(parsed.warnings).toStrictEqual([DEMO_EMAIL_INVALID_WARNING]);
+    expect(DEMO_EMAIL_INVALID_WARNING).toBe('DEMO_USER_EMAIL is not a valid address; the demo is off');
+    expect(parsed.warnings.join(' ')).not.toContain(invalid);
+  });
+
+  it('still fails loudly on a missing required variable or an invalid optional URL', () => {
+    const { NETT_DB_URL: _omitted, ...withoutDb } = REQUIRED;
+    expect(() => parseFunctionEnv(reading(withoutDb))).toThrow('NETT_DB_URL');
+    expect(() => parseFunctionEnv(reading({ ...REQUIRED, NETT_APP_URL: 'not a url' }))).toThrow(
+      'NETT_APP_URL',
+    );
+  });
+
+  it('refuses a database URL that is not the runtime role', () => {
+    const postgres = 'postgresql://postgres:sample-password@pooler.example.test:6543/postgres';
+    expect(() => parseFunctionEnv(reading({ ...REQUIRED, NETT_DB_URL: postgres }))).toThrow('NETT_DB_URL');
+  });
+});

@@ -63,6 +63,7 @@ import {
 import { WORKSPACE_ROUTES } from './workspace.ts';
 // oxlint-disable-next-line import/max-dependencies -- the route table takes each endpoint module once
 import { ACCOUNT_ROUTES } from './account.ts';
+import { DEMO_ROUTES } from './demo.ts';
 
 /** The `:id` (or `:token`) path parameter; the router guarantees it exists. */
 function param(call: Call, name: 'id' | 'token'): string {
@@ -502,4 +503,5 @@ export const ROUTES: readonly Route[] = [
   ...ACCESS_WRITES,
   ...WORKSPACE_ROUTES,
   ...ACCOUNT_ROUTES,
+  ...DEMO_ROUTES,
 ];

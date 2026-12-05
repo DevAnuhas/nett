@@ -32,6 +32,15 @@ extension LiveNettAPI {
     return try Self.successBody(retryData, retryResponse)
   }
 
+  /// The body of the 2xx answer to `endpoint`, sent with no token: the one route nobody signs in
+  /// for (`POST /v1/demo/session`). The token provider is never asked, and a 401 is not refreshed:
+  /// there is no session to refresh.
+  func performSignedOut(_ endpoint: Endpoint) async throws -> Data {
+    let request = try urlRequest(for: endpoint)
+    let (data, response) = try await exchange(request, token: nil)
+    return try Self.successBody(data, response)
+  }
+
   /// The token to retry with after `refused` got a 401.
   ///
   /// When many calls are refused at once (the token was revoked, or expired early), they must
@@ -63,11 +72,12 @@ extension LiveNettAPI {
     }
   }
 
-  /// One attempt: `request` with `token`, through the transport. Every failure without an HTTP
-  /// response is mapped; the response itself is returned whatever its status.
-  private func exchange(_ request: URLRequest, token: String) async throws -> (Data, HTTPURLResponse) {
+  /// One attempt: `request` with `token` (none for a signed-out call), through the transport.
+  /// Every failure without an HTTP response is mapped; the response itself is returned whatever
+  /// its status.
+  private func exchange(_ request: URLRequest, token: String?) async throws -> (Data, HTTPURLResponse) {
     var request = request
-    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     do {
       return try await transport.send(request)
     } catch {

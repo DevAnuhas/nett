@@ -514,6 +514,8 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 200,
     },
     { name: 'get-account-deletion', method: 'GET', path: '/v1/account/deletion', status: 200 },
+    // Explore the demo: the one route nobody signs in for. It answers the demo's one-time token.
+    { name: 'post-demo-session', caller: 'none', method: 'POST', path: '/v1/demo/session', status: 200 },
     // Delete account last, as its own user: it takes the account it runs for with it. First it
     // stops at the files (Storage fails), which leaves the account, then it goes.
     {

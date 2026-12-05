@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { MintedSignIn } from '../../../src/platform/auth-admin.ts';
 import { demoSignIn, isDemoWorkspace } from '../../../src/platform/demo-auth.ts';
+import type { DemoSignInAudit } from '../../../src/platform/demo-auth.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { outcomes } from './outcomes.ts';
@@ -47,6 +48,28 @@ describe('demo sign-in', () => {
     });
     expect(fake.asked).toStrictEqual(['demo@example.test']);
     await expect(signInAudit(demo.userId)).resolves.toStrictEqual([{ outcome: 'ok' }]);
+  });
+
+  it("audits under the caller's action and actor when one is passed (the app's)", async () => {
+    const fake = admin({
+      userId: demo.userId,
+      tokenHash: 'synthetic-app-hash',
+      verificationType: 'magiclink',
+    });
+    const app: DemoSignInAudit = {
+      action: 'app.demo_sign_in',
+      actor: (userId) => ({ type: 'web', userId, id: 'demo-sign-in', label: 'Sample client' }),
+    };
+    await expect(demoSignIn(testSql(), fake, 'demo@example.test', app)).resolves.toStrictEqual({
+      tokenHash: 'synthetic-app-hash',
+      type: 'magiclink',
+    });
+    const rows = await testSql()<{ outcome: string; actor_id: string; actor_label: string }[]>`
+      select outcome, actor_id, actor_label from nett.audit_log
+      where owner_id = ${demo.userId} and action = 'app.demo_sign_in' order by id`;
+    expect([...rows]).toStrictEqual([
+      { outcome: 'ok', actor_id: 'demo-sign-in', actor_label: 'Sample client' },
+    ]);
   });
 
   it('refuses an account that is not the demo, and records the attempt in its audit log', async () => {

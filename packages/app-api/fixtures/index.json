@@ -71,6 +71,7 @@
     "patch-me-track-from",
     "post-workspace-reset",
     "get-account-deletion",
+    "post-demo-session",
     "post-account-delete-stopped",
     "post-account-delete"
   ]
