@@ -51,6 +51,10 @@ public final class SignInModel {
   /// A link that came back and did not work (expired, used, another iPhone, another email's link,
   /// a link asked for on the web).
   public private(set) var linkError: String?
+  /// "Explore the demo" is signing in.
+  public private(set) var isEnteringDemo = false
+  /// Why the demo did not open, under its button.
+  public private(set) var demoError: String?
   /// Bumped after every successful email sign-in, by link or code.
   public private(set) var emailSignIns = 0
   /// Bumped after every email that went out from here (the success haptic), not when "Check your
@@ -93,6 +97,10 @@ public final class SignInModel {
   public static let codeFieldLabel = "Code"
   public static let codePlaceholder = "6-digit code"
   public static let differentEmailLabel = "Use a different email"
+
+  /// "Explore the demo" and the line under it: the web's words (components/auth/demo-entry.tsx).
+  public static let demoLabel = "Explore the demo"
+  public static let demoNote = "A sample workspace with invented banks, merchants and people. It resets every night."
 
   public static func sentTo(_ address: String) -> String { "Link sent to \(address)" }
 
@@ -303,6 +311,29 @@ public final class SignInModel {
     onEmailSignIn?()
   }
 
+  // MARK: The demo
+
+  /// "Explore the demo": the shared sample workspace, signed into without a password. It is not an
+  /// email sign-in, so no passkey is offered after it (a passkey on the demo would sign strangers in,
+  /// and the demo refuses them anyway).
+  public func exploreDemo() async {
+    guard !isEnteringDemo else { return }
+    isEnteringDemo = true
+    defer { isEnteringDemo = false }
+    demoError = nil
+    linkError = nil
+    do {
+      try await service.signInDemo()
+      stage = .enterEmail
+      message = nil
+      limit = nil
+      sentAt = nil
+      clearCode()
+    } catch {
+      demoError = error.message
+    }
+  }
+
   // MARK: Passkey
 
   /// "Sign in with a passkey": options, the system sheet (`present`), verify. Cancelling stays
@@ -354,6 +385,7 @@ public final class SignInModel {
     message = nil
     passkeyError = nil
     linkError = nil
+    demoError = nil
     limit = nil
     resendAvailableAt = nil
     sentAt = nil

@@ -67,7 +67,8 @@ public final class AppServices {
       api: api,
       sessions: sessions,
       goTrue: goTrue,
-      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending),
+      // Explore the demo asks the app API for the demo's one-time token (POST /v1/demo/session).
+      signIn: SignInService(client: goTrue, sessions: sessions, pending: pending, demo: api),
       pendingSignIn: pending,
       // Saving a text runs inside an App Intent with a hard deadline: short timeouts.
       ingest: IngestGate(
