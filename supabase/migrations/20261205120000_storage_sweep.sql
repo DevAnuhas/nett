@@ -27,7 +27,7 @@ create table nett.storage_sweeps (
   started_at timestamptz not null,
   finished_at timestamptz,
   dry_run boolean not null,
-  -- {"goneOwners": {found, owners, objects, young, failed},
+  -- {"goneOwners": {folders, found, owners, objects, young, failed, refused},
   --  "startOver": {found, owners, objects, referenced, failed}}
   counts jsonb,
   capped boolean,

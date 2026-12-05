@@ -14,7 +14,8 @@
  *    the failure it covers (`through`): later runs pass that failure by, never a later one.
  *
  * Part 1 refuses to delete anything when too many owners look gone at once (every folder, or more
- * than half of at least ten): the database and Storage may not be the same project's.
+ * than half of at least ten): the database and Storage may not be the same project's. Part 2 is then
+ * skipped too: its owners come from the database, but their files would be listed in that Storage.
  *
  * Conservative throughout: no file younger than the grace period is touched (an upload in flight),
  * a run visits at most `maxOwners` owners per part and removes at most `maxObjects` files, every call
@@ -147,7 +148,8 @@ export interface GoneOwnersCounts {
   failed: number;
   /**
    * Too many owners looked gone at once (every folder, or more than `maxGoneShare` of at least
-   * `goneShareMinFolders`), so part 1 deleted nothing: the database and Storage may not be one project.
+   * `goneShareMinFolders`), so the run deleted nothing and skipped part 2: the database and Storage
+   * may not be one project's.
    */
   refused: boolean;
 }
@@ -498,6 +500,9 @@ async function retryStartOver(run: Run, leftover: StartOverLeftover): Promise<vo
 /** Part 2: owners whose Start over removal failed, oldest failure first, at most maxOwners per run. */
 async function sweepStartOverLeftovers(run: Run): Promise<void> {
   const { maxOwners } = run.limits;
+  // Part 1 just distrusted this Storage: an empty listing there proves nothing, and a cleared row
+  // written on it would hide an owner's real leftovers for good. Skipped, with no row written.
+  if (run.goneOwners.refused) return;
   if (!timeLeft(run)) return;
   // One more than the cap tells whether owners are left for the next run.
   const leftovers = await attempt(

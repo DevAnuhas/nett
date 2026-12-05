@@ -794,7 +794,7 @@ describe('part 1 refuses when too many owners look gone at once', () => {
     expect(tooManyLookGone(asked, gone, STORAGE_SWEEP_LIMITS)).toBe(refused);
   });
 
-  it('deletes nothing and names no owner when every folder looks gone, and says why', async () => {
+  it('deletes nothing, names no owner and skips part 2 when every folder looks gone, and says why', async () => {
     const s = owner(50);
     const storage = fakeSweepStorage({ originals: ownersWithFiles(1, 2) });
     const db = fakeSweepDb({ users: new Set([s]), failures: [{ ownerId: s, failedAt: ago(3 * DAY) }] });
@@ -804,14 +804,18 @@ describe('part 1 refuses when too many owners look gone at once', () => {
       left: left(storage).length,
       removeCalls: storage.removeCalls,
       listed: storage.calls.filter((c) => c.startsWith('list:')),
+      leftovers: db.askedLeftovers,
+      cleared: db.cleared,
       goneOwners: run.goneOwners,
       record: [db.records[0]?.goneOwners.refused, db.records[0]?.goneOwnerIds],
       logged: messages(errors),
     }).toStrictEqual({
       left: 2,
       removeCalls: 0,
-      // Part 2 still runs: its owner comes from the database, not from Storage.
-      listed: [`list:${s}`],
+      // Part 2 is skipped: its owner comes from the database, but the files from this Storage.
+      listed: [],
+      leftovers: [],
+      cleared: [],
       goneOwners: { folders: 2, found: 2, owners: 0, objects: 0, young: 0, failed: 0, refused: true },
       record: [true, []],
       logged: [
