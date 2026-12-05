@@ -670,8 +670,9 @@ update never unlocks anyone.
   the secondary path ("Or type the 6-digit code if your email shows one", the field "Code", "Sign
   in" bordered once six digits are in), "Send the link again" after a 60 s countdown, "Use a
   different email". Errors in words (rate limits per D-046 wording). At the foot, the web's help and
-  legal links (Help and support, Privacy, Terms; `LegalLinks`, held to the web's `LEGAL_LINKS` by a
-  test), opening in Safari; the "deleted" screen shows them too.
+  legal links (Help and support, Privacy, Terms; `LegalLinks`, held to core's `LEGAL_LINKS`, which
+  the web uses too, through `apps/ios/scripts/export-legal-links.ts`), opening in Safari; the
+  "deleted" screen shows them too.
 - **Home:** the greeting as the page's heading in the large title's style (NettKit
   `GreetingHeading`; owner, UI4: never truncated, it wraps with the name moving to the next line;
   the bar shows no title); hero card "Safe to spend today" (`.largeTitle`, monospaced digits),

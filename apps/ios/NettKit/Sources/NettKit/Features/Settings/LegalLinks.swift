@@ -8,15 +8,16 @@ public struct LegalLink: Identifiable, Hashable, Sendable {
   public var id: String { label }
 }
 
-/// Help and the legal pages, as the web lists them (`LEGAL_LINKS`,
-/// apps/web/src/components/legal/legal-links.tsx, D-055). The web shows them on sign-in, in
+/// Help and the legal pages, as core lists them for every app (`LEGAL_LINKS`,
+/// packages/core/src/legal-links.ts, D-055). The web shows them on sign-in, in
 /// Settings and on the "deleted" page; so does the app (Settings › About). They open in Safari: the
 /// app claims only `/auth/app/*` of the web's domain (apple-app-site-association).
 public enum LegalLinks {
   /// The privacy page's path, which Delete account also links into.
   static let privacyPath = "privacy"
 
-  /// The web's paths and labels, in its order (`LegalLinksTests` holds them to the web's file).
+  /// Core's paths and labels, in its order (`LegalLinksTests` holds them to core's list through
+  /// the fixture apps/ios/scripts/export-legal-links.ts writes, which CI checks against core).
   static let pages: [(path: String, label: String)] = [
     ("support", "Help and support"),
     (privacyPath, "Privacy"),

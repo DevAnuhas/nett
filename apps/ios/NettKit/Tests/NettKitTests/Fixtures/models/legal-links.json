@@ -1,0 +1,16 @@
+{
+  "links": [
+    {
+      "href": "/support",
+      "label": "Help and support"
+    },
+    {
+      "href": "/privacy",
+      "label": "Privacy"
+    },
+    {
+      "href": "/terms",
+      "label": "Terms"
+    }
+  ]
+}

@@ -25,13 +25,19 @@ struct LegalLinksTests {
     }
   }
 
-  @Test("the list is the web's LEGAL_LINKS, path for path and word for word")
-  func matchesTheWeb() throws {
-    let source = String(decoding: try KitRepo.data("apps/web/src/components/legal/legal-links.tsx"), as: UTF8.self)
-    let entry = #/\{\s*href:\s*'/([^']+)',\s*label:\s*'([^']+)'\s*\}/#
-    let web = source.matches(of: entry).map { "\($0.1) \($0.2)" }
-    #expect(!web.isEmpty, "no LEGAL_LINKS entries found: the web file's shape changed")
-    #expect(LegalLinks.pages.map { "\($0.path) \($0.label)" } == web)
+  @Test("the list is core's LEGAL_LINKS, path for path and word for word (the web's too)")
+  func matchesCore() throws {
+    struct Exported: Decodable {
+      struct Link: Decodable, Equatable {
+        let href: String
+        let label: String
+      }
+      let links: [Link]
+    }
+    // Written by apps/ios/scripts/export-legal-links.ts from packages/core/src/legal-links.ts; CI
+    // checks the fixture against core, so this compares with core itself.
+    let exported = try JSONDecoder().decode(Exported.self, from: try KitRepo.fixture("models/legal-links.json"))
+    #expect(LegalLinks.pages.map { Exported.Link(href: "/\($0.path)", label: $0.label) } == exported.links)
   }
 
   @Test("none of them is a path the app claims, so each opens in Safari")
