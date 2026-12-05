@@ -58,6 +58,9 @@ function question(id: string, subject: Subject | null): QuestionCard {
     amount: null,
     urgent: false,
     createdAt: '2026-11-30T00:00:00.000Z',
+    provenance: 'none',
+    preselectedOptionId: null,
+    proposal: null,
     transaction:
       subject === null
         ? null

@@ -1,7 +1,8 @@
 /** Question rows and the QuestionCard read model. */
 import type { QuestionKind, QuestionOption } from '@nett/core/types.ts';
+import { cardProposals } from '../ai/memory-cards.ts';
 import type { Ctx } from '../db.ts';
-import type { QuestionCard } from '../contracts.ts';
+import type { QuestionCard, QuestionPreselection, QuestionProvenance } from '../contracts.ts';
 import { NettError } from '../errors.ts';
 import type { Places } from './places.ts';
 import { isUuid, toInstant, toMinorOrNull } from './rows.ts';
@@ -22,10 +23,25 @@ export interface QuestionDbRow {
   urgent: boolean;
   created_at: Date;
   group_key: string | null;
+  provenance: QuestionProvenance;
+  preselected_option_id: string | null;
 }
 
 export const QUESTION_COLUMNS = `id, kind, status, prompt, detail, options, best_option_id, transaction_id, context,
-  amount_minor, currency, urgent, created_at, group_key`;
+  amount_minor, currency, urgent, created_at, group_key, provenance, preselected_option_id`;
+
+/**
+ * The pre-selection as the contract pairs it: an option exactly when there is a provenance (the
+ * database checks the same pairing; phase B3 writes them, until then every question reads none).
+ */
+export function preselectionOf(
+  row: Pick<QuestionDbRow, 'provenance' | 'preselected_option_id'>,
+): QuestionPreselection {
+  if (row.provenance === 'none' || row.preselected_option_id === null) {
+    return { provenance: 'none', preselectedOptionId: null };
+  }
+  return { provenance: row.provenance, preselectedOptionId: row.preselected_option_id };
+}
 
 export async function loadQuestionRow(
   ctx: Ctx,
@@ -79,9 +95,15 @@ export async function questionCards(
     places,
     rows.flatMap((r) => (r.transaction_id === null ? [] : [r.transaction_id])),
   );
+  const proposals = await cardProposals(
+    ctx,
+    rows.map((r) => r.id),
+  );
   return rows.map((r) => {
     const minor = toMinorOrNull(r.amount_minor);
     return {
+      ...preselectionOf(r),
+      proposal: proposals.get(r.id) ?? null,
       id: r.id,
       kind: r.kind,
       prompt: r.prompt,

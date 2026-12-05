@@ -19,7 +19,9 @@ import type {
   PlanView,
   ProfileView,
   AiProfileFields,
+  QuestionAiFields,
   QuestionCard,
+  QuestionCardBase,
   ReviewQueue,
   SafeToSpend,
   SpendingReport,
@@ -37,12 +39,30 @@ export function profileWithoutAi(profile: ProfileView): Omit<ProfileView, keyof 
   return rest;
 }
 
+/**
+ * A question card without the AI fields (`provenance`, `preselectedOptionId`, `proposal`), until
+ * the iPhone side's AI wrapper adds them to its models and fixtures and turns them on here, as
+ * profileWithoutAi does for /v1/me (docs/ai.md §10.1, D-121, D-122).
+ */
+export function cardWithoutAi(card: QuestionCard): QuestionCardBase {
+  const { provenance: _p, preselectedOptionId: _o, proposal: _m, ...rest } = card satisfies QuestionAiFields;
+  return rest;
+}
+
+/** The review queue with its single cards stripped of the AI fields (cardWithoutAi). */
+export function queueWithoutAi(queue: ReviewQueue): AppReviewQueue {
+  return { ...queue, singles: queue.singles.map((card) => cardWithoutAi(card)) };
+}
+
+/** The queue as the app API sends it until the iPhone side's AI wrapper. */
+export type AppReviewQueue = Omit<ReviewQueue, 'singles'> & { singles: QuestionCardBase[] };
+
 export interface HomeView {
   safeToSpend: SafeToSpend;
   accounts: AccountSummary[];
   /** goals.getHoldings: Home shows investment places at their value, as Plan does (D-038). */
   holdings: HoldingView[];
-  queue: ReviewQueue;
+  queue: AppReviewQueue;
   cycleSpending: SpendingReport | null;
   profile: { displayName: string | null; baseCurrency: string; timeZone: string; isDemo: boolean };
 }
@@ -122,7 +142,7 @@ export async function homeView(ctx: Ctx, queueLimit: number): Promise<HomeView> 
     safeToSpend,
     accounts: balances,
     holdings,
-    queue,
+    queue: queueWithoutAi(queue),
     cycleSpending: await cycleSpending(ctx, safeToSpend, profile.timeZone),
     profile: {
       displayName: profile.displayName,
@@ -158,13 +178,13 @@ export async function accountsView(ctx: Ctx): Promise<AccountsView> {
  * id. Answered, dismissed or superseded: not found too, saying so (the card has no status, and
  * the web treats a link to a closed question as gone).
  */
-export async function openQuestion(ctx: Ctx, id: string): Promise<QuestionCard> {
+export async function openQuestion(ctx: Ctx, id: string): Promise<QuestionCardBase> {
   const questionId = requireId(id, 'question');
   const [row] = await ctx.tx<{ status: string }[]>`
     select status::text from nett.questions where id = ${questionId}`;
   if (row === undefined) throw new NettError('not_found', 'question not found');
   if (row.status !== 'open') throw new NettError('not_found', 'This question is no longer open.');
-  return review.getQuestion(ctx, questionId);
+  return cardWithoutAi(await review.getQuestion(ctx, questionId));
 }
 
 /** GET /v1/accounts/:id: one money place and its most recent transactions. */

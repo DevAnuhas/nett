@@ -9,8 +9,9 @@
 import { audit, one, withUser } from '../db.ts';
 import type { Actor, Ctx, Sql } from '../db.ts';
 import { enqueueNotification } from '../notify.ts';
+import { AI_POLICY } from '../ai/config.ts';
 import { raiseCashCheck, runReviewSweep } from '../review.ts';
-import { listOwnersForJobs } from '../system.ts';
+import { listOwnersForJobs, sweepAiProposals } from '../system.ts';
 import { digestNotification } from './notifications.ts';
 
 export type JobName = 'digest' | 'cash_check' | 'review_sweep' | 'demo_reset';
@@ -106,6 +107,8 @@ export interface TickSummary {
   /** Jobs that changed something (and were audited). */
   acted: Record<JobName, number>;
   failed: number;
+  /** The AI proposals' sweep (docs/ai.md §6): counts, or null when it failed. */
+  ai: { expired: number; orphaned: number; cleared: number } | null;
 }
 
 function jobActor(userId: string, job: JobName): Actor {
@@ -170,12 +173,36 @@ function emptyCounts(): Record<JobName, number> {
   return { digest: 0, cash_check: 0, review_sweep: 0, demo_reset: 0 };
 }
 
+/**
+ * The AI proposals' sweep, once per tick across every owner (or only `ownerIds`): expired Explain
+ * proposals and open ones whose question closed are deleted, confirmed ones' words cleared after
+ * AI_POLICY.wordsClearedAfterDays. Through system.ts: no owner is signed in. Null when it failed.
+ */
+async function aiSweep(deps: TickDeps, now: Date): Promise<TickSummary['ai']> {
+  try {
+    return await sweepAiProposals(deps.sql, {
+      now,
+      clearAfterDays: AI_POLICY.wordsClearedAfterDays,
+      ownerIds: deps.ownerIds ?? null,
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Runs every due job for every owner. Returns counts only (no user data). */
 export async function runTick(deps: TickDeps, now: Date = new Date()): Promise<TickSummary> {
   const all = await listOwnersForJobs(deps.sql);
   const only = deps.ownerIds === undefined ? null : new Set(deps.ownerIds);
   const owners = only === null ? all : all.filter((o) => only.has(o.userId));
-  const summary: TickSummary = { owners: owners.length, ran: emptyCounts(), acted: emptyCounts(), failed: 0 };
+  const summary: TickSummary = {
+    owners: owners.length,
+    ran: emptyCounts(),
+    acted: emptyCounts(),
+    failed: 0,
+    ai: await aiSweep(deps, now),
+  };
+  if (summary.ai === null) summary.failed += 1;
   await Promise.all(
     owners.map(async (owner) => {
       for (const job of jobsDue(owner, now)) {

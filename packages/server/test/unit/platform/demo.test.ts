@@ -42,6 +42,9 @@ function card(merchant: string, date: string, minor: number, fx = false): Questi
     amount: null,
     urgent: false,
     createdAt: '2026-11-30T00:00:00Z',
+    provenance: 'none',
+    preselectedOptionId: null,
+    proposal: null,
     transaction: {
       id: 't',
       kind: 'purchase',

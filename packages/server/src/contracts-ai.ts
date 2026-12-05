@@ -263,6 +263,16 @@ export interface RememberProposalInput {
 }
 
 /**
+ * What Remember saved, and the fact it replaced when the merchant already had a split (one split
+ * per merchant keeps matching deterministic; docs/ai.md §5.8). The replaced fact is deleted with its
+ * people links, so `replaced` carries its words for the person to read. Null when nothing was
+ * replaced, and on a repeat.
+ */
+export interface RememberResult extends MemoryFact {
+  replaced: { factId: string; fact: string } | null;
+}
+
+/**
  * Why a proposal call was refused (NettError `conflict`, `detail.refusal`; the message says it in
  * words). Undo also refuses with `UndoRefusal` when an entry was touched since Confirm.
  * - moved_on: a newer version exists than the one sent;
@@ -415,7 +425,7 @@ export interface AiUseCases {
   /** Idempotent; refused if any entry was touched since Confirm. */
   undoProposal: (ctx: Ctx, input: UndoProposalInput) => Promise<UndoResult>;
   /** Only after Confirm, once: a repeat returns the fact it made. */
-  rememberProposal: (ctx: Ctx, input: RememberProposalInput) => Promise<MemoryFact>;
+  rememberProposal: (ctx: Ctx, input: RememberProposalInput) => Promise<RememberResult>;
   /** Newest first. */
   listMemory: (ctx: Ctx) => Promise<MemoryFact[]>;
   updateMemoryFact: (ctx: Ctx, input: UpdateMemoryFactInput) => Promise<MemoryFact>;
