@@ -393,7 +393,7 @@ Use-cases call `notify.enqueueNotification` (outbox row, same transaction). Disp
 
 ### 8.5 Scheduled jobs
 
-pg_cron (hosted) → `POST /api/cron/tick` (hourly, `CRON_SECRET`): per owner in their time zone: evening digest at `digest_hour`, weekly cash check, `review.runReviewSweep` (never-posted estimates, stale MMF prices, FD maturity reminders), demo reset at 03:00.
+pg_cron (hosted) → `POST /api/cron/tick` (hourly, `CRON_SECRET`): per owner in their time zone: evening digest at `digest_hour`, weekly cash check, `review.runReviewSweep` (never-posted estimates, stale MMF prices, FD maturity reminders), demo reset at 03:00. Once per tick, across owners through `system.ts`: the AI proposals' sweep (`nett.ai_sweep_proposals`: expired Explain proposals and open ones whose question closed deleted, a confirmed proposal's words cleared after 30 days; `docs/ai.md` §6, D-122).
 
 pg_cron → `POST /api/cron/storage-sweep` (daily at 21:37 UTC, `CRON_SECRET`; D-119): the clean-up of stored files nothing owns (`platform/storage-sweep.ts`). It removes the folders of owners no longer in `auth.users` and retries Start over's failed file removals, never touching a file younger than a day, with caps per run and a run record in `nett.storage_sweeps`. Every run is a dry run until `NETT_STORAGE_SWEEP=delete` (Production only), and part 1 refuses to delete when too many owners look gone at once.
 
@@ -419,7 +419,7 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 
 Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/functions/_shared/env.ts`) and validated at startup.
 
-`OPENAI_API_KEY` is optional. Each runtime's env module passes it into `AiPorts` (phase B2's OpenAI adapter). Unset, the runtime has no model and the AI gate answers `off` (`packages/server/src/ai/gate.ts`, D-121), so Nett runs on rules and questions alone. It is never logged, never in a client bundle and never in a test: tests pass a model double.
+`OPENAI_API_KEY` is optional. Each runtime's env module passes it into `AiPorts` (`openAiPorts`, phase B2's OpenAI adapter); since B2 the MCP function does (`supabase/functions/_shared/env.ts`), and the web and the app function add it with the routes that call the model. Unset, the runtime has no model and the AI gate answers `off` (`packages/server/src/ai/gate.ts`, D-121), so Nett runs on rules and questions alone. It is never logged, never in a client bundle and never in a test: tests pass a model double.
 
 ## 9. MCP tools
 
@@ -447,8 +447,13 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 | `attach_receipt`      | read_write | `entries.attachReceipt`                 |
 | `settle_person`       | read_write | `entries.settlePerson`                  |
 | `set_plan`            | read_write | `planning.setPlan`                      |
+| `explain_question`    | read_write | `ai.explainQuestion` (audits itself)    |
+| `answer_proposal`     | read_write | `ai.answerProposal` (audits itself)     |
+| `confirm_proposal`    | read_write | `ai.confirmProposal`                    |
+| `undo_proposal`       | read_write | `ai.undoProposal`                       |
+| `remember_proposal`   | read_write | `ai.rememberProposal`                   |
 
-20 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words. Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5). Phase B2 adds the five proposal tools.
+25 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
 
 ## 10. Web app
 
