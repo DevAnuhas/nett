@@ -395,7 +395,7 @@ Use-cases call `notify.enqueueNotification` (outbox row, same transaction). Disp
 
 pg_cron (hosted) → `POST /api/cron/tick` (hourly, `CRON_SECRET`): per owner in their time zone: evening digest at `digest_hour`, weekly cash check, `review.runReviewSweep` (never-posted estimates, stale MMF prices, FD maturity reminders), demo reset at 03:00.
 
-pg_cron → `POST /api/cron/storage-sweep` (daily at 21:37 UTC, `CRON_SECRET`; D-119): the clean-up of stored files nothing owns (`platform/storage-sweep.ts`). It removes the folders of owners no longer in `auth.users` and retries Start over's failed file removals, never touching a file younger than a day, with caps per run and a run record in `nett.storage_sweeps`. Every run is a dry run until `NETT_STORAGE_SWEEP=delete`.
+pg_cron → `POST /api/cron/storage-sweep` (daily at 21:37 UTC, `CRON_SECRET`; D-119): the clean-up of stored files nothing owns (`platform/storage-sweep.ts`). It removes the folders of owners no longer in `auth.users` and retries Start over's failed file removals, never touching a file younger than a day, with caps per run and a run record in `nett.storage_sweeps`. Every run is a dry run until `NETT_STORAGE_SWEEP=delete` (Production only), and part 1 refuses to delete when too many owners look gone at once.
 
 ### 8.6 Storage
 
@@ -410,7 +410,7 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 | `SUPABASE_SECRET_KEY`                                              | web (server), functions | storage + admin; never shipped to the browser |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`           | web                     | push                                          |
 | `CRON_SECRET`                                                      | web + DB vault          | cron/dispatch auth                            |
-| `NETT_STORAGE_SWEEP`                                               | web (server)            | `delete` lets the clean-up remove (D-119)     |
+| `NETT_STORAGE_SWEEP`                                               | web (server)            | `delete` (Production only): clean-up removes  |
 | `DEMO_USER_EMAIL`                                                  | web (server), functions | turns the demo on; session minted server-side |
 | `NETT_DB_URL`                                                      | functions               | `nett_app` role; never `SUPABASE_DB_URL`      |
 | `SUPABASE_URL`                                                     | functions (auto)        |                                               |
