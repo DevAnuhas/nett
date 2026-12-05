@@ -123,7 +123,7 @@ struct MockAITests {
     let api = MockNettAPI()
     let start = try await api.me()
     #expect(start.aiEnabled == true && start.aiConsent == nil, "on by default, never agreed")
-    await #expect(throws: APIError.invalidInput("That isn’t the current disclosure. Read it again, then agree.")) {
+    await #expect(throws: APIError.invalidInput("This explanation of how Nett uses AI is out of date. Show the current one, then try again.")) {
       try await api.updateMe(ProfilePatch(aiEnabled: true, aiConsent: .init(version: "2026-01-01-draft")))
     }
     #expect(try await api.me().aiFields == start.aiFields, "a refused change writes nothing")

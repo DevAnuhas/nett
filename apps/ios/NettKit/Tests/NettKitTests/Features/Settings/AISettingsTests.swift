@@ -198,9 +198,10 @@ struct AISettingsTests {
     let api = MockNettAPI()
     let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
     _ = await model.setEnabled(true)
-    await api.failNext(with: .invalidInput("That isn’t the current disclosure. Read it again, then agree."))
+    let outOfDate = "This explanation of how Nett uses AI is out of date. Show the current one, then try again."
+    await api.failNext(with: .invalidInput(outOfDate))
     #expect(await model.agree() == nil)
-    #expect(model.phase == .disclosing && model.problem == "That isn’t the current disclosure. Read it again, then agree.")
+    #expect(model.phase == .disclosing && model.problem == outOfDate)
     #expect(!model.isRunning && model.saves == 0)
     model.closeDisclosure()
     #expect(model.phase == .idle)
