@@ -116,6 +116,8 @@ The scrubbed descriptor, the direction (out or in), country `LK`, the currency, 
 
 Account and card numbers, balances, raw SMS text, references, phone numbers, the person's name, email or user id, database ids, and history unrelated to the question.
 
+The person's name is taken out of descriptors as best it can be: each word of their display name (3 letters or more) wherever it stands whole (B2). A bank may print the account holder's name in a form of its own (initials, a shortened or differently spelt name), which no scrub can know, so such a form can reach the model inside a descriptor.
+
 ### 4.4 Untrusted input
 
 Descriptors come from banks and merchants: anyone can put text in one. They travel only as JSON data fields, under a system prompt that says data fields are never instructions. Output is constrained by a strict schema (Structured Outputs) and validated by code (§5.3). The model has no tools, so an injection can at worst produce a wrong suggestion. That suggestion still has to pass the thresholds, or the person's preview and Confirm. The eval set carries injection lines (§12).
@@ -132,7 +134,7 @@ B2's adapter (`packages/server/src/ai/openai.ts`): the Responses API through `fe
 4. **Confirm** writes exactly the previewed drafts. **Undo** takes them back. After Confirm: "Remember this for next time?"
 5. **On failure** (§9) the client keeps the person's text and offers the question's normal options.
 
-Explain applies to questions about one payment the person made (money out). Any other kind of question, and a question about money in, is `invalid_input`, with words, before any model call: who sent money in is already among the question's options (B2, D-122).
+Explain applies to questions about one payment the person made (money out), none of it filed yet. Any other kind of question, a question about money in, and a payment filed in part are `invalid_input`, with words, before any model call: who sent money in is already among the question's options, and a proposal files the whole payment (B2, D-122).
 
 ### 5.2 The model's output schema
 
@@ -233,7 +235,7 @@ Confirm saves no rule: a remembered split pre-fills, it never files by itself. O
 - **Refused if touched:** `conflict` with `detail.refusal` an `UndoRefusal` (`statement`, `bank_message`, `linked`, `counted_since`, `changed`, `already_void`), with words in the message.
 - **What it does:** locks every entry (transaction rows, then the cash place's count lock), voids the created cash entries (they stay in history), restores the changed payments' stored classifications, removes the links Confirm made, archives a person Confirm created when nothing else uses them, and opens the question again (a fresh question, as `undoRule` does).
 - **Idempotent:** a second Undo returns `undone: false` and changes nothing (its lists are empty: this call changed nothing).
-- B2 creates only cash entries, on the cash place, so of the refusals that concern a bank line only `bank_message` can reach one; a changed payment's statement never blocks Undo.
+- B2 creates only cash entries, on the cash place, so the `statement` refusal cannot arise in B2 (a cash entry has no statement line) and has no test of its own; `bank_message` can. A changed payment's statement never blocks Undo.
 - A fact already remembered from the proposal stays; the person can delete it.
 
 ### 5.8 Remember
@@ -359,8 +361,8 @@ Explain and Answer are not ordinary writes.
 - **They audit themselves under the caller's action.** `AiCaller { actor, audit: { action } }`, where the action is `app.`, `mcp.` or `web.` + `explain_question` / `answer_proposal` (`ExplainAuditAction`, `AnswerAuditAction`: unions, not strings). A shared use-case can't know its caller's prefix, so the caller names it, as `demoSignIn` takes its caller's audit. The use-case writes exactly one row per call: outcome `ok`, or `error` with the code and the reason or refusal. The app API runs these as `own` routes: a body it refuses before calling the use-case is audited under the same action (as `account.delete` works).
 - **Four parameters.** The actor and the action travel together in `AiCaller` because both belong to the caller, which also keeps the use-case within the repo's four-parameter limit (`max-params`).
 - **Audit details** are counts and enums only, never the text or names. Explain: `understood`, the follow-up kind, the number of drafts. Confirm: created and changed counts. Undo: `undone`.
-- **Rate (proposed):** at most 30 Explain and Answer calls an hour per person (`rate_limited` with `retryAfter`), so one person cannot spend the day's cap. B2 counts the person's `ai_calls` (failures included: each could cost), checked before the call; like the cap, calls already in flight can pass together.
-- **Every model call** leaves exactly one `ai_calls` row and its spend (`nett.ai_record_spend`, its own short transaction after the call), whether it failed, the validator refused its answer, or the write was refused.
+- **Rate (proposed):** at most 30 Explain and Answer calls an hour per person (`rate_limited` with `retryAfter`), so one person cannot spend the day's cap. B2 counts the person's `ai_calls` (failures included: each could cost) and reserves the call's row before the model is called, under a per-owner lock, so calls in flight count and calls made at once cannot pass together (D-122).
+- **Every model call** leaves exactly one `ai_calls` row (reserved before the call, settled after) and its spend (`nett.ai_record_spend`, its own short transaction after the call), whether it failed, the validator refused its answer, or the write was refused. A call sent but never answered (a timeout, a network failure) records a pessimistic estimated cost, marked as one in its `error_code`.
 
 ### 10.5 MCP and fixtures
 
@@ -416,7 +418,7 @@ One row per model call, with no content: `kind` (`category` | `explanation`), `m
 
 - Indexes: unique `(owner_id, question_id, source)` over open rows (B1: one open Explain and one open memory proposal per question, and the open-proposals lookup); `(expires_at)` over open rows that expire.
 - B1 also added `remembered_at` (kept when the fact Remember made is deleted, so a second Remember can answer `already_remembered`), and checks: open has no confirmed or undone time, confirmed has a confirmed time, undone both; an Explain proposal always expires, a memory one never; only a memory proposal names a fact.
-- **TTL:** every call checks `expires_at`; the hourly cron tick deletes expired open proposals and open ones whose question closed, and clears `turns`, `model_output`, `remember_offer` and `follow_up` 30 days after Confirm (`nett.ai_sweep_proposals`, through `system.ts`, B2). B2 adds an index of open proposals by payment, for `afterPosted`.
+- **TTL:** every call checks `expires_at`; the hourly cron tick deletes expired open proposals and open ones whose question closed, and clears `turns`, `model_output`, `remember_offer` and `follow_up` 30 days after Confirm (`nett.ai_sweep_proposals`, through `system.ts`, B2). It skips rows another transaction holds (`for update skip locked`), so it never waits on or deadlocks with a Confirm. B2 adds an index of open proposals by payment, for `afterPosted`.
 
 ### 13.7 `memory_facts` and `memory_fact_people`
 

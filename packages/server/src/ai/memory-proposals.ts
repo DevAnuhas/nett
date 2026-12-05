@@ -21,7 +21,7 @@ import type { Places } from '../engine/places.ts';
 import { loadSnapshots, moneySide } from '../engine/reclassify.ts';
 import type { TxnSnapshot } from '../engine/reclassify.ts';
 import { buildDrafts } from './drafts.ts';
-import { EXPLAINABLE_KINDS, merchantIdentity } from './explain-subject.ts';
+import { EXPLAINABLE_KINDS, merchantIdentity, wholeIsOpen } from './explain-subject.ts';
 import { splitOrNull } from './memory.ts';
 import { asJson, sameJson } from './proposals.ts';
 import { currentFingerprint } from './subject.ts';
@@ -41,7 +41,7 @@ interface SplitFact {
 function memoryDrafts(fact: SplitFact, txn: TxnSnapshot, places: Places): ProposalDraft[] | null {
   if (txn.state === 'void') return null;
   const side = moneySide(txn);
-  if (side.amount >= 0) return null;
+  if (side.amount >= 0 || !wholeIsOpen(txn)) return null;
   const split = splitOrNull(fact.split);
   if (split === null) return null;
   const category = places.byId.get(split.categoryId);

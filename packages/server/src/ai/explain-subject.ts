@@ -6,6 +6,9 @@
 import { addDays } from '@nett/core/ledger/dates.ts';
 import { normalizeMerchant } from '@nett/core/parsers/index.ts';
 import type { Ctx } from '../db.ts';
+import { isOpenLine } from '../engine/lines.ts';
+import { moneySide } from '../engine/reclassify.ts';
+import type { TxnSnapshot } from '../engine/reclassify.ts';
 import { toMinor } from '../engine/rows.ts';
 import { NettError } from '../errors.ts';
 import type { ExplainSettings } from './config.ts';
@@ -102,16 +105,37 @@ export function merchantIdentity(merchant: string | null): { key: string; label:
   return key.length === 0 || label.length === 0 ? null : { key, label };
 }
 
-/** A question Explain does not take: only one about a payment the person made (docs/ai.md §5.1). */
-export function notExplainable(what: 'question' | 'money_in'): NettError {
-  return new NettError(
-    'invalid_input',
-    what === 'question'
-      ? 'Nett can work out only a question about one payment from your words. Choose an answer instead.'
-      : 'Nett can work out a payment you made from your words. For money in, choose an answer instead.',
-  );
+/** What each kind of refusal says (docs/ai.md §5.1, D-122). */
+const NOT_EXPLAINABLE: Readonly<Record<'question' | 'money_in' | 'part_filed', string>> = {
+  question: 'Nett can work out only a question about one payment from your words. Choose an answer instead.',
+  money_in: 'Nett can work out a payment you made from your words. For money in, choose an answer instead.',
+  part_filed:
+    'Part of this payment is already filed, so Nett can’t work out the rest from your words. Choose an answer instead.',
+};
+
+/** A question Explain does not take: only one about a payment the person made, none of it filed yet. */
+export function notExplainable(what: keyof typeof NOT_EXPLAINABLE): NettError {
+  return new NettError('invalid_input', NOT_EXPLAINABLE[what]);
 }
 
 export function questionNotFound(): NettError {
   return new NettError('not_found', 'question not found');
+}
+
+/**
+ * Whether the whole payment still waits to be filed: its open lines (Uncategorised, Unidentified)
+ * carry all of the money side. A payment filed in part (some lines filed, some open) is not one a
+ * proposal can file exactly, so Explain refuses it and no remembered split pre-fills it (D-122).
+ */
+export function wholeIsOpen(txn: TxnSnapshot): boolean {
+  let open = 0;
+  for (const line of txn.lines) if (isOpenLine(line)) open += line.amount;
+  return open === -moneySide(txn).amount;
+}
+
+/** The owner's display name (never sent: its words are scrubbed from descriptors), or null. */
+export async function ownerName(ctx: Ctx): Promise<string | null> {
+  const [row] = await ctx.tx<{ display_name: string | null }[]>`
+    select display_name from nett.profiles where owner_id = ${ctx.userId}`;
+  return row?.display_name ?? null;
 }

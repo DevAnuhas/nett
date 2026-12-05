@@ -12,12 +12,17 @@
  *   The new fact links only its own people: from "Ama and Kamal" to "Ama", Kamal is no longer
  *   linked to anything about this merchant.
  * - Then the memory proposals for the matching questions already open (memory-proposals.ts).
+ * - Locks in the engine's order (locks.ts): the merchant's open payments and their questions, the
+ *   merchant's facts, then the proposal. So Remember never deadlocks with a Confirm of the pre-fill
+ *   it replaces.
  */
 import type { RememberProposalInput, RememberResult, RememberedSplitInput } from '../contracts-ai.ts';
 import type { Ctx } from '../db.ts';
 import { one } from '../db.ts';
 import { NettError } from '../errors.ts';
+import { lockMerchantQuestions } from './locks.ts';
 import { checkSplitPlaces, memoryFact, merchantSplits } from './memory.ts';
+import type { MerchantSplit } from './memory.ts';
 import { parseRememberedSplit } from './memory-split.ts';
 import { proposeFromMemory } from './memory-proposals.ts';
 import { expired, isExpired, proposalNotFound, proposalRow, refused } from './proposals.ts';
@@ -62,12 +67,19 @@ async function factPeople(ctx: Ctx, ids: readonly string[]): Promise<string[]> {
 }
 
 /** The merchant's other split, replaced: the fact deleted with its links and open pre-fills. */
-async function replaceSplit(ctx: Ctx, merchantKey: string): Promise<RememberResult['replaced']> {
-  const [other] = await merchantSplits(ctx, merchantKey, null);
-  if (other === undefined) return null;
-  await ctx.tx`delete from nett.ai_proposals where memory_fact_id = ${other.id} and status = 'open'`;
-  await ctx.tx`delete from nett.memory_facts where id = ${other.id}`;
-  return { factId: other.id, fact: other.fact };
+/** The merchant's earlier splits (locked), replaced: each fact deleted with its links and open pre-fills. */
+async function replaceSplits(
+  ctx: Ctx,
+  others: readonly MerchantSplit[],
+): Promise<RememberResult['replaced']> {
+  for (const other of others) {
+    // oxlint-disable-next-line no-await-in-loop -- at most one, by the unique index
+    await ctx.tx`delete from nett.ai_proposals where memory_fact_id = ${other.id} and status = 'open'`;
+    // oxlint-disable-next-line no-await-in-loop -- see above
+    await ctx.tx`delete from nett.memory_facts where id = ${other.id}`;
+  }
+  const [first] = others;
+  return first === undefined ? null : { factId: first.id, fact: first.fact };
 }
 
 /** What a proposal not yet remembered must have to be remembered now, or its refusal. */
@@ -89,13 +101,35 @@ function sourceDateOf(row: ProposalRow, now: Date): string {
   return payment?.kind === 'payment' ? payment.date : now.toISOString().slice(0, 10);
 }
 
+/** The fact a repeat returns, or null when the proposal was never remembered. */
+async function repeatOf(ctx: Ctx, row: ProposalRow): Promise<RememberResult | null> {
+  if (row.remembered_fact_id === null) return null;
+  return { ...(await memoryFact(ctx, row.remembered_fact_id)), replaced: null };
+}
+
+/**
+ * The engine's lock order (locks.ts), before any proposal is touched: for a split, the merchant's
+ * open payments and their questions, then the merchant's facts (returned: the splits to replace).
+ */
+async function lockMerchant(ctx: Ctx, peek: ProposalRow): Promise<MerchantSplit[]> {
+  const { offer, before } = rememberable(peek, ctx.now);
+  if (splitOf(offer, before) === null || offer.merchant === null) return [];
+  await lockMerchantQuestions(ctx, offer.merchant.key);
+  return merchantSplits(ctx, offer.merchant.key, null);
+}
+
 /** Remember: once; a repeat returns the fact it made. */
 export async function rememberProposal(ctx: Ctx, input: RememberProposalInput): Promise<RememberResult> {
-  const row = await proposalRow(ctx, input.proposalId, { lock: true });
+  const peek = await proposalRow(ctx, input.proposalId);
+  if (peek === null) throw proposalNotFound();
+  const earlier = await repeatOf(ctx, peek);
+  if (earlier !== null) return earlier;
+  const others = await lockMerchant(ctx, peek);
+  // Then the proposal itself, read again under its lock.
+  const row = await proposalRow(ctx, peek.id, { lock: true });
   if (row === null) throw proposalNotFound();
-  if (row.remembered_fact_id !== null) {
-    return { ...(await memoryFact(ctx, row.remembered_fact_id)), replaced: null };
-  }
+  const raced = await repeatOf(ctx, row);
+  if (raced !== null) return raced;
   const { offer, words, before } = rememberable(row, ctx.now);
   const split = splitOf(offer, before);
   if (split !== null) await checkSplitPlaces(ctx, split);
@@ -103,15 +137,14 @@ export async function rememberProposal(ctx: Ctx, input: RememberProposalInput): 
     ...offer.people.map((p) => personId(p, before)),
     ...(split?.shares.map((s) => s.personId) ?? []),
   ]);
-  const { merchant } = offer;
-  const replaced = split !== null && merchant !== null ? await replaceSplit(ctx, merchant.key) : null;
+  const replaced = split === null || offer.merchant === null ? null : await replaceSplits(ctx, others);
   const sourceDate = sourceDateOf(row, ctx.now);
   const fact = one(
     await ctx.tx<{ id: string }[]>`
       insert into nett.memory_facts (fact, original_words, merchant_key, merchant_label, split,
                                      source_transaction_id, source_proposal_id, source_date, created_via,
                                      created_at, updated_at)
-      values (${offer.fact}, ${words.slice(0, 1000)}, ${merchant?.key ?? null}, ${merchant?.label ?? null},
+      values (${offer.fact}, ${words.slice(0, 1000)}, ${offer.merchant?.key ?? null}, ${offer.merchant?.label ?? null},
               ${split === null ? null : ctx.tx.json(split)}::jsonb, ${row.transaction_id}, ${row.id}, ${sourceDate},
               ${sourceOf(ctx) === 'agent' ? 'agent' : 'remember'}, ${ctx.now}, ${ctx.now})
       returning id`,

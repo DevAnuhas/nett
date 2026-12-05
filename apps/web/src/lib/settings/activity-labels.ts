@@ -30,11 +30,11 @@ const AGENT: Record<ToolName, string> = {
   attach_receipt: 'Agent attached a receipt',
   settle_person: 'Agent recorded a settlement',
   set_plan: 'Agent changed your plan',
-  explain_question: 'Agent asked Nett to work out a payment from its words',
+  explain_question: 'Agent asked Nett to work out a payment from words it sent',
   answer_proposal: 'Agent answered Nett’s question about a payment',
   confirm_proposal: 'Agent confirmed what Nett worked out',
   undo_proposal: 'Agent undid what Nett worked out',
-  remember_proposal: 'Agent asked Nett to remember a split',
+  remember_proposal: 'Agent asked Nett to remember something about a payment',
 };
 
 /**
@@ -46,7 +46,7 @@ const SOMETHING_ELSE: Record<string, string> = {
   answer_proposal: 'You answered Nett’s question about a payment',
   confirm_proposal: 'You confirmed what Nett worked out',
   undo_proposal: 'You undid what Nett worked out',
-  remember_proposal: 'You asked Nett to remember a split',
+  remember_proposal: 'You asked Nett to remember something about a payment',
 };
 
 /** What Nett remembers, changed or deleted by the person (web or iPhone app). */

@@ -6,6 +6,8 @@
  *
  * - `store: false`: OpenAI keeps no copy of the response for later retrieval.
  * - The caller's signal bounds the call (the use-case gives it about 15 s): an abort is `timeout`.
+ * - A timeout or a network failure after the request went out records an estimated cost (it may
+ *   still be billed); its `error_code` says the cost is an estimate (ESTIMATED).
  * - An HTTP error, a network failure, a refusal, an incomplete answer or output that does not match
  *   the schema is `outage` for the person; the log tells `invalid_output` apart (model-call.ts).
  * - Usage is reported under the configured model's name, so the price table prices it.
@@ -150,6 +152,29 @@ async function readJson(response: Response, usageAt: (body: Json) => ModelUsage)
   return body;
 }
 
+/** The error codes of a call whose cost is an estimate, not OpenAI's own count (`ai_calls.error_code`). */
+export const ESTIMATED = { timeout: 'timeout_estimated_cost', network: 'network_estimated_cost' } as const;
+
+/** Characters per input token assumed for an estimate: few, so the estimate errs high (scripts other than Latin take more tokens). */
+const BYTES_PER_TOKEN = 3;
+
+/**
+ * What a call that was sent but never answered may have cost, pessimistically: its input as the
+ * request's size in bytes over BYTES_PER_TOKEN, and every output token it was allowed. HTTP errors
+ * are not estimated: OpenAI answered, and an error is not billed.
+ */
+export function estimatedUsage(
+  sent: string,
+  at: { settings: Pick<ExplainSettings, 'model' | 'maxOutputTokens'>; latencyMs: number },
+): ModelUsage {
+  return {
+    model: at.settings.model,
+    inputTokens: Math.ceil(new TextEncoder().encode(sent).length / BYTES_PER_TOKEN),
+    outputTokens: at.settings.maxOutputTokens,
+    latencyMs: at.latencyMs,
+  };
+}
+
 /** The explanation call itself. */
 async function readExplanation(
   options: OpenAiOptions,
@@ -161,11 +186,15 @@ async function readExplanation(
   const doFetch = options.fetch ?? fetch;
   const started = clock();
   const usageAt = (body: Json): ModelUsage => usageOf(body, settings.model, clock() - started);
+  const sent = JSON.stringify(responsesBody(request, settings));
+  // Aborted before anything was sent: nothing was billed.
+  if (signal.aborted) return fail({ outcome: 'timeout', errorCode: 'timeout', usage: null });
+  const estimate = (): ModelUsage => estimatedUsage(sent, { settings, latencyMs: clock() - started });
   try {
     const response = await doFetch(OPENAI_RESPONSES_URL, {
       method: 'POST',
       headers: { authorization: `Bearer ${options.apiKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify(responsesBody(request, settings)),
+      body: sent,
       signal,
     });
     if (!response.ok) {
@@ -178,9 +207,10 @@ async function readExplanation(
     return { value: parseOutput(outputText(body, usage), usage), usage };
   } catch (error) {
     if (error instanceof ModelCallError) throw error;
-    if (isAbort(error, signal)) fail({ outcome: 'timeout', errorCode: 'timeout', usage: null });
+    // Once the request went out, a lost answer may still be billed: count the pessimistic estimate.
+    if (isAbort(error, signal)) fail({ outcome: 'timeout', errorCode: ESTIMATED.timeout, usage: estimate() });
     if (error instanceof SyntaxError) fail({ outcome: 'invalid_output', errorCode: 'not_json', usage: null });
-    return fail({ outcome: 'outage', errorCode: 'network', usage: null });
+    return fail({ outcome: 'outage', errorCode: ESTIMATED.network, usage: estimate() });
   }
 }
 
