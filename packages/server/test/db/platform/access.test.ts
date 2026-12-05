@@ -401,6 +401,8 @@ describe('profile', () => {
         },
         isDemo: false,
         trackFrom: null,
+        aiEnabled: true,
+        aiConsent: null,
       });
     } finally {
       await deleteTestUsers(fresh);

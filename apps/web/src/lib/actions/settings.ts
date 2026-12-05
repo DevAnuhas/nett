@@ -34,6 +34,10 @@ const PROFILE = z.object({
       dismissed: z.boolean().optional(),
     })
     .optional(),
+  // AI (docs/ai.md §8): the switch, and the disclosure version the page showed. The use-case
+  // accepts only the current version and stamps the time itself.
+  aiEnabled: z.boolean().optional(),
+  aiConsent: z.object({ version: z.string().min(1).max(64) }).optional(),
 });
 
 export async function updateProfileAction(input: unknown): Promise<ActionResult<ProfileView>> {
@@ -44,10 +48,13 @@ export async function updateProfileAction(input: unknown): Promise<ActionResult<
     real: async (ctx) => access.updateProfile(ctx, parsed.data),
     fixture: async () => {
       const f = await import('@/dev/fixtures');
+      const { aiConsent, ...settings } = parsed.data;
       return {
         ...f.profile,
-        ...parsed.data,
-        onboarding: { ...f.profile.onboarding, ...parsed.data.onboarding },
+        ...settings,
+        onboarding: { ...f.profile.onboarding, ...settings.onboarding },
+        aiConsent:
+          aiConsent === undefined ? f.profile.aiConsent : { ...aiConsent, at: new Date().toISOString() },
       };
     },
   });
