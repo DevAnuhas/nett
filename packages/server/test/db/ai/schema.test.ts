@@ -430,14 +430,18 @@ describe('the admin and spend tables', () => {
 
   it('say whether the caller is an admin, and forget an admin with their account', async () => {
     const admin = await createTestUser('ai-admin');
-    const before = await isAdmin(admin);
-    await testSql()`insert into nett.admins (user_id) values (${admin.userId})`;
-    const after = await isAdmin(admin);
-    const other = await isAdmin(user);
-    await deleteTestUsers(admin);
+    let seen: boolean[];
+    try {
+      const before = await isAdmin(admin);
+      await testSql()`insert into nett.admins (user_id) values (${admin.userId})`;
+      seen = [before, await isAdmin(admin), await isAdmin(user)];
+    } finally {
+      // The admin row goes with the account (on delete cascade), whatever failed above.
+      await deleteTestUsers(admin);
+    }
     const left = await testSql()<{ n: number }[]>`
       select count(*)::int as n from nett.admins where user_id = ${admin.userId}`;
-    expect([before, after, other, one(left).n]).toStrictEqual([false, true, false, 0]);
+    expect([...seen, one(left).n]).toStrictEqual([false, true, false, 0]);
   });
 
   it('refuse the gate to a caller who is not signed in (the spend function: ai/gate.test.ts)', async () => {

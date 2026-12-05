@@ -10,6 +10,7 @@ import { money, negate, sumMoney, zero } from '@nett/core/money.ts';
 import type { Money } from '@nett/core/types.ts';
 import type {
   AiApiError,
+  AiPorts,
   AiCaller,
   AiConsent,
   AiProfileFields,
@@ -40,7 +41,7 @@ import type { AiUnavailableReason } from '../../src/errors.ts';
 import type { UndoRefusal } from '../../src/contracts-undo.ts';
 import type { AiProfileUseCases } from '../../src/contracts-ai.ts';
 import { getProfile, updateProfile } from '../../src/access.ts';
-import { deleteMemoryFact, listMemory, updateMemoryFact } from '../../src/ai.ts';
+import { ai } from '../../src/index.ts';
 
 const LKR = 'LKR';
 
@@ -129,10 +130,24 @@ describe('the use-case signatures', () => {
 });
 
 describe('the implementation is held to the contract', () => {
-  it('ai.* implements the memory use-cases exactly (phase B2 adds the other five)', () => {
-    expectTypeOf(listMemory).toEqualTypeOf<AiUseCases['listMemory']>();
-    expectTypeOf(updateMemoryFact).toEqualTypeOf<AiUseCases['updateMemoryFact']>();
-    expectTypeOf(deleteMemoryFact).toEqualTypeOf<AiUseCases['deleteMemoryFact']>();
+  it('ai.* implements every AI use-case (typeof ai is an AiUseCases)', () => {
+    expectTypeOf(ai).toExtend<AiUseCases>();
+    expectTypeOf<keyof AiUseCases>().toExtend<keyof typeof ai>();
+  });
+
+  it('implements the memory, confirm, undo and remember use-cases exactly', () => {
+    expectTypeOf(ai.listMemory).toEqualTypeOf<AiUseCases['listMemory']>();
+    expectTypeOf(ai.updateMemoryFact).toEqualTypeOf<AiUseCases['updateMemoryFact']>();
+    expectTypeOf(ai.deleteMemoryFact).toEqualTypeOf<AiUseCases['deleteMemoryFact']>();
+    expectTypeOf(ai.confirmProposal).toEqualTypeOf<AiUseCases['confirmProposal']>();
+    expectTypeOf(ai.undoProposal).toEqualTypeOf<AiUseCases['undoProposal']>();
+  });
+
+  it('explain and answer also take no ports (a runtime with no key: the gate then answers off)', () => {
+    expectTypeOf(ai.rememberProposal).toEqualTypeOf<AiUseCases['rememberProposal']>();
+    expectTypeOf(ai.explainQuestion).toExtend<AiUseCases['explainQuestion']>();
+    expectTypeOf(ai.answerProposal).toExtend<AiUseCases['answerProposal']>();
+    expectTypeOf<Parameters<typeof ai.explainQuestion>[2]>().toEqualTypeOf<AiPorts | null>();
   });
 
   it('the profile use-cases read and write the AI fields (GET and PATCH /v1/me stay one call)', () => {
