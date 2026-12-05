@@ -6,7 +6,8 @@ import SwiftUI
 /// follows "or" (also offered as AutoFill on the email field). "Check your email" leads with the
 /// link and offers the 6-digit code as the secondary path, for the branded email that shows one:
 /// typed, pasted or from Mail's AutoFill, checked at the sixth digit. There is no mode: the screen
-/// is the same before and after the Resend cutover. The web's wording where the web says it
+/// is the same before and after the Resend cutover. Under every step, as the web shows it under its
+/// form: "Explore the demo" (D8). The web's wording where the web says it
 /// (apps/web/src/components/auth/**).
 struct SignInScreen: View {
   @Environment(ShellContext.self) private var shell
@@ -31,6 +32,7 @@ struct SignInScreen: View {
         case .enterEmail: emailFirst
         case .sent(let email): sent(email)
         }
+        demoEntry
         // Help and the legal pages, as the web's sign-in shows them.
         LegalLinksRow()
       }
@@ -142,6 +144,29 @@ struct SignInScreen: View {
       Text(error).font(.callout).foregroundStyle(Color.palette.danger)
     } else {
       Text(SignInModel.passkeyHint).font(.footnote).foregroundStyle(Color.palette.textMuted)
+    }
+  }
+
+  /// "Explore the demo" under a rule, as the web's DemoEntry sits under its form (border-t): the
+  /// shared sample workspace, signed into without a password. A refusal replaces the line under it.
+  private var demoEntry: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Rectangle().fill(Color.palette.border).frame(height: 1).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 8) {
+        Button {
+          Task { await model.exploreDemo() }
+        } label: {
+          WorkingLabel(SignInModel.demoLabel, systemImage: "binoculars").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .buttonWork(.working(when: model.isEnteringDemo))
+        if let error = model.demoError {
+          Text(error).font(.callout).foregroundStyle(Color.palette.danger)
+        } else {
+          Text(SignInModel.demoNote).font(.footnote).foregroundStyle(Color.palette.textMuted)
+        }
+      }
     }
   }
 

@@ -34,6 +34,9 @@ public enum AuthError: Error, Equatable, Sendable {
   /// The sign-in link of an email asked for on the web (no `via=app`): never verified here, so it
   /// gives no session.
   case linkForWeb
+  /// "Explore the demo" did not get in: the demo is not set up, the server refused, or Auth refused
+  /// the demo's token twice (another visitor's sign-in replaced it each time).
+  case demoUnavailable
   /// The person closed the passkey sheet (or a background AutoFill request ended): stay quiet.
   case passkeyCancelled
   case noPasskey
@@ -79,6 +82,8 @@ public enum AuthError: Error, Equatable, Sendable {
     case .codeRejected: Self.codeDidNotWork
     case .linkNotForSignIn: "That link isn't for signing in, so Nett can't use it here. To sign in, ask for a new link."
     case .linkForWeb: "That sign-in link is for the web, so Nett can't use it here. To sign in here, ask for a new link."
+    // The web's words (@nett/core demo-words.ts; DemoSignInTests holds them equal).
+    case .demoUnavailable: "The demo is not available right now. Sign in with your email instead."
     case .passkeyCancelled, .cancelled: nil
     case .noPasskey: "No passkey worked for Nett. Sign in with an email link, then add a passkey."
     case .passkeyChallengeExpired: "That took too long. Try the passkey again."
