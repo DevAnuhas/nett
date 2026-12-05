@@ -85,6 +85,79 @@ function aUser(): { id: string; email: string } {
   return { id, email: `e2e-teardown-${id.slice(0, 8)}@nett.test` };
 }
 
+/** A deadline the teardown asked for, which the test fires itself. */
+interface Deadline {
+  ms: number;
+  controller: AbortController;
+}
+
+/** Replaces `AbortSignal.timeout` with signals the test fires itself, and returns them in order. */
+function controlledDeadlines(): Deadline[] {
+  const deadlines: Deadline[] = [];
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+    const controller = new AbortController();
+    deadlines.push({ ms, controller });
+    return controller.signal;
+  });
+  return deadlines;
+}
+
+/** Fires a deadline the way `AbortSignal.timeout` does when its time is up. */
+function expire(deadline: Deadline | undefined): void {
+  deadline?.controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+}
+
+/**
+ * Stubs `fetch`: the silent side takes each request and never answers, giving up only when the
+ * request's signal aborts (with the signal's reason, as fetch does). The other side answers at once:
+ * an empty folder, a deleted user.
+ */
+function silentStack(silent: 'storage' | 'auth'): Call[] {
+  const calls: Call[] = [];
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const url = input instanceof URL ? input.href : input;
+    const call = { method: init?.method ?? 'GET', url, body: parsed(init), signal: init?.signal ?? null };
+    calls.push(call);
+    const side = url.startsWith(`${BASE}/storage/`) ? 'storage' : 'auth';
+    if (side !== silent) return side === 'storage' ? Response.json([]) : new Response('{}');
+    return hangUntilAborted(call.signal);
+  });
+  return calls;
+}
+
+/**
+ * A request that never answers: it gives up only when its signal aborts, with the signal's reason,
+ * as fetch does. Without a signal it waits for good.
+ */
+async function hangUntilAborted(signal: AbortSignal | null): Promise<never> {
+  // oxlint-disable-next-line promise/avoid-new -- a call that never answers: no promise API offers one
+  return new Promise<never>((_resolve, reject) => {
+    const giveUp = (): void => {
+      const why: unknown = signal?.reason;
+      reject(why instanceof Error ? why : new Error('aborted'));
+    };
+    if (signal?.aborted === true) giveUp();
+    else signal?.addEventListener('abort', giveUp, { once: true });
+  });
+}
+
+/** What a promise rejects with, or null when it resolves: a teardown's failure, awaited later. */
+async function failureOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
+/** The names of an error and of every error in its causes, outermost first. */
+function errorNames(error: unknown): string[] {
+  const names: string[] = [];
+  for (let e: unknown = error; e instanceof Error; e = e.cause) names.push(e.name);
+  return names;
+}
+
 describe('deleteUser (the journeys teardown)', () => {
   beforeEach(() => {
     vi.stubEnv('E2E_SUPABASE_URL', BASE);
@@ -94,6 +167,7 @@ describe('deleteUser (the journeys teardown)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it('removes every stored file under the user’s folder, by exact path, before deleting the user', async () => {
@@ -185,6 +259,62 @@ describe('deleteUser (the journeys teardown)', () => {
     const storage = calls.filter((c) => c.url.startsWith(`${BASE}/storage/`));
     expect(kinds(storage)).toStrictEqual(['list', 'remove files']);
     expect(storage.map((c) => c.signal instanceof AbortSignal)).toStrictEqual([true, true]);
+  });
+
+  // A signal on each request is not yet a deadline: one that never fires (or fires after Playwright
+  // has given up on the teardown) leaves the user just as surely. These fire the deadline themselves.
+  it('gives up on a Storage that never answers when its deadline passes, and still deletes the user', async () => {
+    const user = aUser();
+    const deadlines = controlledDeadlines();
+    const calls = silentStack('storage');
+    const pending = failureOf(deleteUser(user));
+    await vi.waitFor(() => {
+      expect(kinds(calls)).toStrictEqual(['list']);
+    });
+    expect(deadlines).toHaveLength(1);
+    expire(deadlines[0]);
+    const failure = await pending;
+    expect(kinds(calls)).toStrictEqual(['list', 'DELETE auth user']);
+    expect(String(prop(failure, 'message'))).toContain(user.id);
+    expect(errorNames(failure)).toContain('TimeoutError');
+  });
+
+  it('gives up on an Auth that never answers when its deadline passes', async () => {
+    const user = aUser();
+    const deadlines = controlledDeadlines();
+    const calls = silentStack('auth');
+    const pending = failureOf(deleteUser(user));
+    await vi.waitFor(() => {
+      expect(kinds(calls)).toStrictEqual(['list', 'DELETE auth user']);
+    });
+    expect(deadlines).toHaveLength(2);
+    expire(deadlines[1]);
+    expect(errorNames(await pending)).toContain('TimeoutError');
+  });
+
+  // Playwright gives every test-scoped fixture's teardown, the browsers' closing included, one slot
+  // of the test timeout (120 s). The two steps run one after the other, so their deadlines add up.
+  it('keeps both deadlines together within half of Playwright’s teardown slot', async () => {
+    const user = aUser();
+    const deadlines = controlledDeadlines();
+    fakeStack({ folders: { [`${user.id}/`]: [{ name: 'statement.csv', id: crypto.randomUUID() }] } });
+    await deleteUser(user);
+    expect(deadlines.length).toBeGreaterThan(0);
+    expect(deadlines.reduce((total, d) => total + d.ms, 0)).toBeLessThanOrEqual(60_000);
+  });
+
+  it('deletes every user at the same time, so one silent Storage cannot use up the others’ teardown', async () => {
+    const users = [aUser(), aUser()];
+    const deadlines = controlledDeadlines();
+    const calls = silentStack('storage');
+    const pending = failureOf(deleteUsers(users));
+    await vi.waitFor(() => {
+      expect(kinds(calls)).toStrictEqual(['list', 'list']);
+    });
+    for (const deadline of deadlines) expire(deadline);
+    const failure = await pending;
+    expect(calls.filter((c) => c.url.startsWith(`${BASE}/auth/`))).toHaveLength(2);
+    expect(prop(failure, 'errors')).toHaveLength(2);
   });
 
   it('counts a user the journey already deleted through the app as done', async () => {
