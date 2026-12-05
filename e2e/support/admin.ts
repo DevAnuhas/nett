@@ -1,5 +1,5 @@
 /** Test users through the Supabase Auth Admin API. Each journey creates and deletes its own. */
-import { removeOwnerObjects } from '../../packages/server/src/platform/demo-storage.ts';
+import { listOwnerObjects, removeOwnerPaths } from '../../packages/server/src/platform/demo-storage.ts';
 import { e2eEnv } from './env.ts';
 
 export interface E2eUser {
@@ -68,24 +68,74 @@ export async function authAuditNaming(user: E2eUser): Promise<number> {
 }
 
 /**
+ * How long each teardown step may take: removing a user's files, then deleting the user. Playwright
+ * gives a test's teardown the test timeout (120 s), and Node's fetch can wait 300 s for an answer, so
+ * without a deadline a silent Storage would end the teardown before the user is deleted.
+ */
+const TEARDOWN_STEP_MS = 30_000;
+
+/** The message of each failure, for one line that names them all. */
+function messages(failures: readonly unknown[]): string {
+  return failures.map((f) => (f instanceof Error ? f.message : 'an unknown failure')).join('; ');
+}
+
+/**
  * Deletes the user's stored files, then the user. Auth's admin DELETE leaves Storage alone, so every
  * run against production used to leave its users' uploads behind in `originals`. The daily clean-up
  * refuses to remove folders while most of them look gone (D-119), so they piled up for good.
- * The user is deleted even when removing its files fails, and that failure is thrown afterwards: a
- * leak fails the journey instead of piling up quietly. One the journey already deleted through the
- * app (J26) counts as done: its files went with it, and Auth answers 404 `user_not_found`.
+ * The user is deleted even when removing its files fails or runs out of time, and that failure is
+ * thrown afterwards (both, when Auth fails too): a leak fails the journey instead of piling up
+ * quietly. One the journey already deleted through the app (J26) counts as done: its files went with
+ * it, and Auth answers 404 `user_not_found`.
  */
 export async function deleteUser(user: E2eUser): Promise<void> {
-  let filesFailure: unknown = null;
+  let filesFailure: Error | null = null;
   try {
-    await removeOwnerObjects({ url: e2eEnv.supabaseUrl, secretKey: e2eEnv.secretKey }, user.id);
+    await removeUserFiles(user);
   } catch (error) {
-    filesFailure = error;
+    filesFailure = new Error(`removing ${user.id}'s stored files failed`, { cause: error });
   }
-  await deleteAuthUser(user);
-  if (filesFailure !== null) {
-    throw new Error(`removing ${user.id}'s stored files failed`, { cause: filesFailure });
+  try {
+    await deleteAuthUser(user);
+  } catch (error) {
+    if (filesFailure === null) throw error;
+    const both = [filesFailure, error];
+    throw new AggregateError(both, `deleting ${user.id} failed twice: ${messages(both)}`, { cause: error });
   }
+  if (filesFailure !== null) throw filesFailure;
+}
+
+/**
+ * Deletes every user, each whatever happens to the others, and then names every one that failed.
+ * `Promise.all` would give up at the first failure, and the worker could stop before the rest were
+ * deleted.
+ */
+export async function deleteUsers(users: readonly E2eUser[]): Promise<void> {
+  const results = await Promise.allSettled(users.map(async (user) => deleteUser(user)));
+  const failures = results.flatMap((r): unknown[] => {
+    if (r.status === 'fulfilled') return [];
+    const reason: unknown = r.reason;
+    return [reason];
+  });
+  if (failures.length > 0) {
+    throw new AggregateError(failures, `test users not deleted cleanly: ${messages(failures)}`);
+  }
+}
+
+/**
+ * Removes every file under the user's folder, by exact path. `removeOwnerPaths` refuses a path
+ * outside `<userId>/` (or with an empty, `.` or `..` segment) before any delete is sent.
+ */
+async function removeUserFiles(user: E2eUser): Promise<void> {
+  const config = { url: e2eEnv.supabaseUrl, secretKey: e2eEnv.secretKey };
+  const signal = AbortSignal.timeout(TEARDOWN_STEP_MS);
+  const objects = await listOwnerObjects(config, user.id, { signal });
+  await removeOwnerPaths(
+    config,
+    user.id,
+    objects.map((o) => o.path),
+    { signal },
+  );
 }
 
 async function deleteAuthUser(user: E2eUser): Promise<void> {
@@ -97,6 +147,7 @@ async function deleteAuthUser(user: E2eUser): Promise<void> {
   const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/admin/users/${user.id}`, {
     method: 'DELETE',
     headers,
+    signal: AbortSignal.timeout(TEARDOWN_STEP_MS),
   });
   if (res.ok) return;
   const body = await res.text();

@@ -5,7 +5,7 @@
  * fake `fetch` here: the order of calls and the exact paths are what is checked.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteUser } from '../../../../e2e/support/admin.ts';
+import { deleteUser, deleteUsers } from '../../../../e2e/support/admin.ts';
 
 const BASE = 'http://stack.test';
 const LIST = `${BASE}/storage/v1/object/list/originals`;
@@ -23,6 +23,8 @@ interface FakeOptions {
   /** Entries per listed prefix: a file has an id, a folder has none. */
   folders: Record<string, { name: string; id: string | null }[]>;
   storageStatus?: number;
+  /** Only listings under this user's folder fail, with `storageStatus`; others answer. */
+  storageFailsFor?: string;
   authStatus?: number;
   authBody?: string;
 }
@@ -38,8 +40,11 @@ function parsed(init: RequestInit | undefined): unknown {
 function answer(options: FakeOptions, call: Call): Response {
   const storageStatus = options.storageStatus ?? 200;
   if (call.url === LIST) {
-    if (storageStatus !== 200) return new Response('unavailable', { status: storageStatus });
     const prefix = prop(call.body, 'prefix');
+    const failing =
+      options.storageFailsFor === undefined ||
+      (typeof prefix === 'string' && prefix.startsWith(`${options.storageFailsFor}/`));
+    if (storageStatus !== 200 && failing) return new Response('unavailable', { status: storageStatus });
     const entries = typeof prefix === 'string' ? (options.folders[prefix] ?? []) : [];
     return Response.json(
       entries.map((e) => ({ name: e.name, id: e.id, created_at: '2026-12-01T00:00:00Z' })),
@@ -118,6 +123,54 @@ describe('deleteUser (the journeys teardown)', () => {
     expect(kinds(calls)).toStrictEqual(['list', 'DELETE auth user']);
     expect(failure).toBeInstanceOf(Error);
     expect(String(prop(failure, 'message'))).toContain(user.id);
+    expect(String(prop(prop(failure, 'cause'), 'message'))).toBe('storage list failed: 503');
+  });
+
+  it('gives the Auth delete a deadline too', async () => {
+    const user = aUser();
+    const calls = fakeStack({ folders: {} });
+    await deleteUser(user);
+    const auth = calls.filter((c) => c.url.startsWith(`${BASE}/auth/`));
+    expect(auth.map((c) => c.signal instanceof AbortSignal)).toStrictEqual([true]);
+  });
+
+  it('names both failures when removing the files and deleting the user both fail', async () => {
+    const user = aUser();
+    fakeStack({ folders: {}, storageStatus: 503, authStatus: 500, authBody: 'boom' });
+    const failure: unknown = await deleteUser(user)
+      .then(() => null)
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect(prop(failure, 'errors')).toHaveLength(2);
+    expect(String(prop(failure, 'message'))).toContain(`removing ${user.id}'s stored files failed`);
+    expect(String(prop(failure, 'message'))).toContain(`admin /users/${user.id}: 500`);
+  });
+
+  it('deletes every user when one user’s files cannot be removed, then names that user', async () => {
+    const failing = aUser();
+    const fine = aUser();
+    const calls = fakeStack({
+      folders: { [`${fine.id}/`]: [{ name: 'statement.csv', id: crypto.randomUUID() }] },
+      storageStatus: 503,
+      storageFailsFor: failing.id,
+    });
+    const failure: unknown = await deleteUsers([failing, fine])
+      .then(() => null)
+      .catch((error: unknown) => error);
+    const deleted = calls.filter((c) => c.url.startsWith(`${BASE}/auth/`)).map((c) => c.url);
+    expect(deleted.toSorted()).toStrictEqual(
+      [failing.id, fine.id].map((id) => `${BASE}/auth/v1/admin/users/${id}`).toSorted(),
+    );
+    expect(calls.some((c) => c.url === OBJECTS)).toBe(true);
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect(String(prop(failure, 'message'))).toContain(failing.id);
+  });
+
+  it('deletes every user without complaint when nothing fails', async () => {
+    const users = [aUser(), aUser()];
+    const calls = fakeStack({ folders: {} });
+    await expect(deleteUsers(users)).resolves.toBeUndefined();
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(2);
   });
 
   // Playwright gives a test's teardown the test timeout (120 s), and Node's fetch waits up to 300 s
