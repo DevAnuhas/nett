@@ -5,16 +5,21 @@ import Foundation
 // phrase with the web's rule, the demo refused, today or earlier in the owner's zone.
 
 extension MockState {
-  /// The server's words (`workspace.startOverList`), in its order.
-  static let startOverDeletes = [
-    "Your accounts, categories and people",
-    "Every transaction",
-    "Statements and SMS sent to Nett, with their files and photos",
-    "Questions and rules",
-    "Your plan: savings, caps, shared bills, income, goals and projects",
-    "Investments, their prices and cash counts",
-    "Alerts already sent",
+  /// The server's Deletes lines (`workspace.startOverList('wiped')`), in its order, each with sample
+  /// words for what it holds as the server writes them (workspace.startOverCountText), for
+  /// previews: the mock does not count. Nil: nothing to count. One list, so a renamed line keeps its
+  /// sample.
+  static let startOverDeleteLines: [(label: String, sample: String?)] = [
+    ("Your accounts, categories and people", "4 accounts, 2 people"),
+    ("Every transaction", "38 transactions"),
+    ("Statements and SMS sent to Nett, with their files and photos", "2 statements, 24 texts, 1 photo"),
+    ("Questions and rules", "6 questions, 3 rules"),
+    ("Your plan: savings, caps, shared bills, income, goals and projects", nil),
+    ("Investments, their prices and cash counts", nil),
+    ("Alerts already sent", nil),
   ]
+  /// The server's words (`workspace.startOverList`), in its order.
+  static let startOverDeletes = startOverDeleteLines.map { $0.label }
   static let startOverKeeps = [
     "Your sign-in, passkeys and settings",
     "Phones that forward SMS, with their tokens",
@@ -27,7 +32,10 @@ extension MockState {
   /// `GET /v1/workspace`: the web's two lists, by label.
   func workspace() -> WorkspaceView {
     WorkspaceView(
-      deletes: Self.startOverDeletes.map { WorkspaceView.DeleteLine(label: $0, summary: nil) },
+      // After a reset the ledger is empty: nothing to count.
+      deletes: Self.startOverDeleteLines.map { line in
+        WorkspaceView.DeleteLine(label: line.label, summary: transactions.isEmpty ? nil : line.sample)
+      },
       keeps: Self.startOverKeeps.map { WorkspaceView.Line(label: $0) },
       trackFrom: profile.trackFrom, defaultTrackFrom: today.firstOfMonth.description, today: today.description,
       phrase: Self.startOverPhrase, isDemo: profile.isDemo)

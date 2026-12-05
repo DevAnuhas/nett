@@ -64,6 +64,13 @@ public final class StartOverModel {
   /// False in the demo, and until the lists are known.
   public var isAvailable: Bool { view.map { !$0.isDemo } ?? false }
 
+  /// A deleted line as VoiceOver reads it: its words, then what it holds ("Every transaction, 1,204
+  /// transactions"), as the screen shows the count under the line.
+  public nonisolated static func spoken(_ line: WorkspaceView.DeleteLine) -> String {
+    guard let summary = line.summary else { return line.label }
+    return "\(line.label), \(summary)"
+  }
+
   /// "Type start over to confirm" (the web's label; the view sets the phrase in bold).
   public var phrasePrompt: String { "Type \(phrase) to confirm" }
 

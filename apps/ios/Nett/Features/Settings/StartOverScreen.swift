@@ -56,14 +56,16 @@ struct StartOverScreen: View {
     List {
       Section {
         ForEach(view.deletes) { line in
-          StartOverLineRow(label: line.label, systemImage: "trash")
+          StartOverLineRow(label: line.label, summary: line.summary, systemImage: "trash")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(StartOverModel.spoken(line))
         }
       } header: {
         Text("Deletes")
       }
       Section("Keeps") {
         ForEach(view.keeps) { line in
-          StartOverLineRow(label: line.label, systemImage: "checkmark.circle")
+          StartOverLineRow(label: line.label, summary: nil, systemImage: "checkmark.circle")
         }
       }
       if model.isAvailable {
@@ -96,14 +98,24 @@ struct StartOverScreen: View {
   }
 }
 
-/// One line of the web's lists. The rows are not things to tap: plain text with a muted icon.
+/// One line of the web's lists, and under a deleted line what it holds today ("1,204
+/// transactions", the server's words). The rows are not things to tap: plain text with a muted icon.
 private struct StartOverLineRow: View {
   let label: String
+  let summary: String?
   let systemImage: String
 
   var body: some View {
     Label {
-      Text(label).foregroundStyle(Color.palette.textPrimary)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(label).foregroundStyle(Color.palette.textPrimary)
+        if let summary {
+          Text(summary)
+            .font(.footnote)
+            .monospacedDigit()
+            .foregroundStyle(Color.palette.textMuted)
+        }
+      }
     } icon: {
       Image(systemName: systemImage).foregroundStyle(Color.palette.textMuted)
     }

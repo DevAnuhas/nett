@@ -125,6 +125,13 @@ struct StartOverModelTests {
     #expect(model.selection?.description == "2026-10-02")
   }
 
+  @Test("VoiceOver reads a deleted line with what it holds, or its words alone when it holds nothing")
+  func spokenLine() {
+    let counted = WorkspaceView.DeleteLine(label: "Every transaction", summary: "1,204 transactions")
+    #expect(StartOverModel.spoken(counted) == "Every transaction, 1,204 transactions")
+    #expect(StartOverModel.spoken(WorkspaceView.DeleteLine(label: "Alerts already sent", summary: nil)) == "Alerts already sent")
+  }
+
   @Test("a deleted line carries what it holds in the server's words; an older server's rows are ignored")
   func deleteLineSummaries() throws {
     func decode(_ deletes: String) throws -> WorkspaceView {

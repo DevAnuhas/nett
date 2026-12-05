@@ -186,7 +186,8 @@ describe('start over', () => {
         workspace.startOverCountText(await workspace.countStartOverThings(ctx)),
       );
       expect(items(reply, 'deletes')).toStrictEqual(web);
-      // Never an empty comparison: the light seed has a bank account and two people (null fails too).
+      // Never an empty comparison: the light seed has two accounts (a bank and a wallet) and two people
+      // (null fails too).
       expect(deleteSummaries(reply)['Your accounts, categories and people']).toMatch(/account.*people/u);
       expect(deleteSummaries(reply)).toMatchObject({
         'Questions and rules': null,
