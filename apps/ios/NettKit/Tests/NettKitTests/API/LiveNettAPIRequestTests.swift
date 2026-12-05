@@ -414,8 +414,12 @@ struct LiveNettAPIRequestTests {
       do {
         let answer = try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account"))
         Issue.record("\(body) decoded as \(answer)")
-      } catch APIError.decoding {
-        // The app then says it could not confirm what happened.
+      } catch let unconfirmed as DeleteAccountUnconfirmed {
+        // An answer this build cannot read: "couldn't confirm", with the decoding error as the cause.
+        switch unconfirmed.cause {
+        case .decoding: break
+        default: Issue.record("\(body): \(unconfirmed.cause)")
+        }
       } catch {
         Issue.record("\(body): \(error)")
       }
