@@ -366,4 +366,112 @@ struct LiveNettAPIRequestTests {
     }
     #expect(APITest.apiPath(request) == "/v1/imports")
   }
+
+  // MARK: Delete account
+
+  @Test("Delete account waits up to 2 minutes of silence for its answer; other calls keep the transport's")
+  func deleteAccountTimeout() async throws {
+    let reply = RecordingTransport.Reply.json(200, #"{"status":"deleted","filesLeft":false}"#)
+    let delete = try await Self.request(reply: reply) {
+      _ = try await $0.deleteAccount(DeleteAccountInput(confirmation: "delete my account"))
+    }
+    #expect(delete.httpMethod == "POST" && APITest.apiPath(delete) == "/v1/account/delete")
+    #expect(String(decoding: try #require(delete.httpBody), as: UTF8.self) == #"{"confirmation":"delete my account"}"#)
+    #expect(delete.timeoutInterval == 120)
+    #expect(LiveNettAPI.deleteAccountTimeout > 70, "above the server's worst case (docs/ios/API.md)")
+    let list = try await Self.request { _ = try await $0.accountDeletion() }
+    #expect(list.httpMethod == "GET" && APITest.apiPath(list) == "/v1/account/deletion")
+    let untouched = try URLRequest(url: #require(URL(string: "https://nett.example"))).timeoutInterval
+    #expect(list.timeoutInterval == untouched, "the session's 30 s applies")
+  }
+
+  @Test("each deletion answer decodes with its words; an unknown status or missing words is a decoding error")
+  func deleteAccountAnswers() async throws {
+    let words = DeleteAccountWords(title: "Sample heading", message: "Sample sentences.")
+    let answers: [(String, DeleteAccountAnswer)] = [
+      (#"{"status":"deleted","filesLeft":true}"#, .deleted(filesLeft: true)),
+      (
+        #"{"status":"stopped","stoppedAt":"files","title":"Sample heading","message":"Sample sentences."}"#,
+        .stopped(at: .files, words: words)
+      ),
+      (
+        #"{"status":"stopped","stoppedAt":"account","title":"Sample heading","message":"Sample sentences."}"#,
+        .stopped(at: .account, words: words)
+      ),
+      (#"{"status":"unconfirmed","title":"Sample heading","message":"Sample sentences."}"#, .unconfirmed(words: words)),
+    ]
+    for (body, expected) in answers {
+      let (api, _) = APITest.api(answering: .json(200, body))
+      #expect(try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account")) == expected)
+    }
+    let unreadable = [
+      #"{"status":"paused"}"#, #"{"status":"deleted"}"#,
+      #"{"status":"stopped","stoppedAt":"auth_log","title":"t","message":"m"}"#,
+      #"{"status":"stopped","stoppedAt":"files"}"#, #"{"status":"unconfirmed","title":"t"}"#,
+    ]
+    for body in unreadable {
+      let (api, _) = APITest.api(answering: .json(200, body))
+      do {
+        let answer = try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account"))
+        Issue.record("\(body) decoded as \(answer)")
+      } catch let unconfirmed as DeleteAccountUnconfirmed {
+        // An answer this build cannot read: "couldn't confirm", with the decoding error as the cause.
+        switch unconfirmed.cause {
+        case .decoding: break
+        default: Issue.record("\(body): \(unconfirmed.cause)")
+        }
+      } catch {
+        Issue.record("\(body): \(error)")
+      }
+    }
+  }
+
+  @Test("Delete account: a 4xx is the server's refusal; any 5xx, no answer or an unreadable one is unconfirmed")
+  func deleteAccountFailures() async throws {
+    let input = DeleteAccountInput(confirmation: "delete my account")
+    let unconfirmed: [RecordingTransport.Reply] = [
+      .json(500, #"{"error":{"code":"internal","message":"Something went wrong."}}"#),
+      .json(503, #"{"error":{"code":"unavailable","message":"Try again."}}"#),
+      .response(status: 546, body: Data("WORKER_LIMIT".utf8), headers: [:]),
+      .response(status: 504, body: Data(), headers: [:]),
+      .response(status: 502, body: Data("Bad gateway".utf8), headers: [:]),
+      .failure(.offline),
+      .failure(.timedOut),
+      .json(200, #"{"status":"paused"}"#),
+    ]
+    for reply in unconfirmed {
+      let (api, _) = APITest.api(answering: reply)
+      await #expect(throws: DeleteAccountUnconfirmed.self, "\(reply)") { try await api.deleteAccount(input) }
+    }
+    let refusals: [(RecordingTransport.Reply, APIError)] = [
+      (
+        .json(400, #"{"error":{"code":"invalid_input","message":"Type delete my account to confirm."}}"#),
+        .invalidInput("Type delete my account to confirm.")
+      ),
+      (
+        .json(403, #"{"error":{"code":"permission_denied","message":"The demo workspace cannot be deleted"}}"#),
+        .permissionDenied("The demo workspace cannot be deleted")
+      ),
+      (
+        .json(409, #"{"error":{"code":"conflict","message":"Deleting your account isn't available right now."}}"#),
+        .conflict("Deleting your account isn't available right now.")
+      ),
+      (.json(401, #"{"error":{"code":"unauthorized","message":"Your session has ended."}}"#), .unauthorized),
+    ]
+    for (reply, expected) in refusals {
+      let (api, _) = APITest.api(answering: reply)
+      await #expect(throws: expected) { try await api.deleteAccount(input) }
+    }
+  }
+
+  @Test("a deletion answer encodes back to the server's shape")
+  func deleteAccountAnswerShape() throws {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    func text(_ answer: DeleteAccountAnswer) throws -> String { String(decoding: try encoder.encode(answer), as: UTF8.self) }
+    #expect(try text(.deleted(filesLeft: false)) == #"{"filesLeft":false,"status":"deleted"}"#)
+    let words = DeleteAccountWords(title: "T", message: "M.")
+    #expect(try text(.stopped(at: .account, words: words)) == #"{"message":"M.","status":"stopped","stoppedAt":"account","title":"T"}"#)
+    #expect(try text(.unconfirmed(words: words)) == #"{"message":"M.","status":"unconfirmed","title":"T"}"#)
+  }
 }

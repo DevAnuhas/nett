@@ -35,6 +35,11 @@ struct MockState: Sendable {
   /// Newest first.
   var auditLog: [AuditEntryView]
   var serial = 0
+  /// Outcomes the next deletions answer, in order, once past the phrase and the demo (tests and
+  /// previews); empty: the account goes.
+  var deletionScript: [DeleteAccountAnswer] = []
+  /// The account was deleted: every call is then refused, as the server refuses its ended session.
+  var isAccountDeleted = false
 
   struct UndoRecord: Sendable {
     var questions: [MockQuestion]

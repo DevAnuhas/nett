@@ -143,6 +143,14 @@ export const resetBody = z.strictObject({
   confirmation: z.string().max(100),
 });
 
+/**
+ * POST /v1/account/delete: what the person typed. The deletion checks it against the phrase itself
+ * (accountDeletion.deleteAccount, the web's rule), so the screen is never the only guard.
+ */
+export const deleteAccountBody = z.strictObject({
+  confirmation: z.string().max(100),
+});
+
 /** CreateAccountInput, validated with the schema accounts.createAccount uses. */
 export { createAccountSchema as createAccountBody } from '@nett/server/planning/validate.ts';
 

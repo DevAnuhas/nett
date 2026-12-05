@@ -1,11 +1,11 @@
 /**
  * What Delete account says after the server answers (Settings, D-107). Pure, so tests can hold the
- * copy to each outcome. The typed phrase is checked by the deletion itself (accountDeletion
- * .deleteAccount, by the sheet's own rule), so every app is held to it. Every sentence is draft
- * wording for the owner.
+ * copy to each outcome. The sentences are the server's (account-deletion-words.ts), shared with the
+ * iPhone app, which the app API sends them to. The typed phrase is checked by the deletion itself
+ * (accountDeletion.deleteAccount, by the sheet's own rule), so every app is held to it.
  */
 import { NettError } from '@nett/server/errors.ts';
-import type { DeleteAccountStep } from '@nett/server/account-deletion.ts';
+import { NOTHING_DELETED, UNCONFIRMED_WORDS, stoppedWords } from '@nett/server/account-deletion-words.ts';
 import type { DeleteAccountResult } from '@nett/server/contracts.ts';
 import type { ActionResult } from '@/lib/data/result';
 import { toUiError } from '@/lib/ui-error';
@@ -28,63 +28,19 @@ export function accountDeletedPath(lateFilesRemoved: number | null): string {
   return lateFilesRemoved === null ? ACCOUNT_DELETED_FILES_LEFT_PATH : ACCOUNT_DELETED_PATH;
 }
 
-/** A failure before anything changed (the first step throws, in one transaction). */
-const NOTHING_DELETED = {
-  invalid_input: {
-    title: 'Nothing was deleted',
-    message: 'Type delete my account to confirm.',
-  },
-  permission_denied: {
-    title: 'Can’t delete this account',
-    message: 'The demo workspace can’t be deleted.',
-  },
-  unexpected: {
-    title: 'Nothing was deleted',
-    message: 'Nett couldn’t start deleting your account. Try again in a moment.',
-  },
-} as const;
-
-/** A deletion that stopped partway: what is already gone, what is still here, and what to do. */
-const STOPPED: Record<'files' | 'account', string> = {
-  files:
-    'Your phones, agents and alerts are disconnected, and some of your files may already be gone. Your account and your ledger are still here. Try again to finish.',
-  account:
-    'Your phones, agents and alerts are disconnected, and your files are deleted. Your account and your ledger are still here. Try again to finish.',
-};
+/** The server log's scope for a failed step (the owner id only once the account may be gone). */
+export { deleteStepLogScope } from '@nett/server/account-deletion-words.ts';
 
 /** The error the screen shows for a deletion that stopped at a step (retrying finishes it). */
 export function stoppedError(stoppedAt: 'files' | 'account'): UiError {
-  return {
-    code: 'unexpected',
-    title: 'Your account isn’t deleted yet',
-    message: STOPPED[stoppedAt],
-    retryable: true,
-  };
+  return { code: 'unexpected', ...stoppedWords(stoppedAt), retryable: true };
 }
 
 /**
  * Auth was asked to delete the account and its answer was lost; whether it is gone could not be
  * checked. Never "still here": trying again finishes it, or finds the account gone and signs out.
  */
-export const UNCONFIRMED_ERROR: UiError = {
-  code: 'unexpected',
-  title: 'Nett couldn’t confirm your account is deleted',
-  message:
-    'Your phones, agents and alerts are disconnected, and your files are deleted. Nett asked for your account to be deleted but couldn’t confirm it went through. Try again: if it did, you’ll be signed out.',
-  retryable: true,
-};
-
-/** Steps whose failure can concern an account that is already gone: only the owner id says whose. */
-const AFTER_ACCOUNT: ReadonlySet<DeleteAccountStep> = new Set(['confirm', 'auth_log', 'late_files']);
-
-/**
- * The server log's scope for a failed step. Once the account may be gone, its id (a random UUID,
- * nothing else) is the only way an operator can check it, purge Auth's audit log or remove late
- * files for it; before, the log needs no id.
- */
-export function deleteStepLogScope(userId: string, step: DeleteAccountStep): string {
-  return AFTER_ACCOUNT.has(step) ? `account.delete.${step} owner=${userId}` : `account.delete.${step}`;
-}
+export const UNCONFIRMED_ERROR: UiError = { code: 'unexpected', ...UNCONFIRMED_WORDS, retryable: true };
 
 export interface DeleteAccountSteps {
   /** Runs accountDeletion.deleteAccount for the signed-in person, with what they typed. */

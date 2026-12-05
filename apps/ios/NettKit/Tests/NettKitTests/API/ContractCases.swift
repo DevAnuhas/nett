@@ -161,6 +161,15 @@ enum ContractCases {
       try await api.resetWorkspace(try f.body(ResetWorkspaceInput.self))
     },
 
+    // Delete account
+    "get-account-deletion": ContractCase { api, _ in try await api.accountDeletion() },
+    "post-account-delete-stopped": ContractCase { api, f in
+      try await api.deleteAccount(try f.body(DeleteAccountInput.self))
+    },
+    "post-account-delete": ContractCase { api, f in
+      try await api.deleteAccount(try f.body(DeleteAccountInput.self))
+    },
+
     // Errors: the same calls, answered with the server's error envelopes.
     "error-400-invalid-input": ContractCase { api, f in
       try await api.addTransaction(try f.body(AddTransactionInput.self))
