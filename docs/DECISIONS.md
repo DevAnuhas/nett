@@ -1146,7 +1146,7 @@ So accounts are money places without a system role; categories are the spending 
 
 - `workspace.resetWorkspace` can refuse with `rate_limited` (`detail.retryAfter`, `detail.resets`). The app API's answer is unchanged.
 - New in `workspace.ts`: `RESETS_PER_HOUR`, `START_OVER_THINGS` / `StartOverThing`, `countStartOverThings(ctx)`, `startOverCountText(counts)` (`{ label, summary }` per Deletes line), `NEW_OWNER_CATEGORIES`. `WORKSPACE_TABLES` entries gain optional `things`.
-- The app API's `GET /v1/workspace` still sends `rows` per line. The app takes the same `summary` in its own change.
+- The app API's `GET /v1/workspace` now sends each deleted line's `summary` (the web's `startOverCountText`) and no longer `rows`. Dropping `rows` breaks no app build: NettKit has read Start over's lines by `label` only since it first shipped (#56), so the change keeps to the app API's additive-only rule for v1 (docs/ios/ARCHITECTURE.md §4.1).
 
 **Proposed, for the owner:**
 

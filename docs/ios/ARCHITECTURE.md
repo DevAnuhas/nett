@@ -259,7 +259,7 @@ entitlements only from variables; the passkey relying parties equal the `webcred
   exists, and handlers call the same `@nett/server` use-cases (reusing `TOOLS[...].run` where the
   semantics are identical). Differences are listed per endpoint (e.g. `source: 'manual'`).
 - **Versioning:** path `/v1/`. Additive changes only (new fields, new endpoints). A breaking change is
-  `/v2/`. The client sends `X-Nett-Client: ios/<CFBundleShortVersionString> (<CFBundleVersion>)`.
+  `/v2/`. Dropping a field no shipped build reads is not breaking (Start over's `rows`: D-114). The client sends `X-Nett-Client: ios/<CFBundleShortVersionString> (<CFBundleVersion>)`.
 - **JSON:** camelCase keys exactly as `contracts.ts`; dates `YYYY-MM-DD`; instants ISO 8601. Every
   Money is `{ minor, currency, formatted }` (`withFormattedMoney`); the app formats with its own
   `MoneyFormatter` (proven equal to `formatMoney`) and ignores `formatted` except in tests.
@@ -323,7 +323,7 @@ Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
 | `POST /v1/transactions/:id/refile`                    | `{ categoryId }`                                                                                         | `{ transaction, rule, alsoFiledTransactionIds }`            | `entries.editTransaction` with `saveAsRule` + `ruleFromAnswer` (`refile.ts`; to move into `@nett/server` for the web, B-009) | `app.refile_transaction`                                         |
 | `POST /v1/questions/:id/dismiss`                      | —                                                                                                        | `204`                                                       | `review.dismissQuestion` (if implemented)                                                                                    | `app.dismiss_question`                                           |
 | `DELETE /v1/push-tokens/:token`                       | —                                                                                                        | `204`                                                       | delete own row                                                                                                               | `app.unregister_push`                                            |
-| `GET /v1/workspace`                                   | —                                                                                                        | `WorkspaceView` (API.md "Start over")                       | `access.getProfile`, `workspace.workspaceCounts`, `startOverList`                                                            | —                                                                |
+| `GET /v1/workspace`                                   | —                                                                                                        | `WorkspaceView` (API.md "Start over")                       | `access.getProfile`, `workspace.countStartOverThings`, `startOverCountText`                                                  | —                                                                |
 | `POST /v1/workspace/reset`                            | `{ trackFrom, confirmation }` (the web's typed phrase)                                                   | `ResetWorkspaceResult`                                      | `workspace.resetWorkspace` (3 an hour); then `removeOwnerObjects` after the commit                                           | `app.reset_workspace` (+ the reset's `workspace.reset`)          |
 | `GET /v1/account/deletion`                            | —                                                                                                        | `AccountDeletionView` (API.md "Delete account")             | `access.getProfile`, `accountDeletion.accountDeletionList`                                                                   | —                                                                |
 | `POST /v1/account/delete`                             | `{ confirmation }` (the web's typed phrase)                                                              | `DeleteAccountAnswer` (`deleted`, `stopped`, `unconfirmed`) | `accountDeletion.deleteAccount` (D-107), outside the handler's transaction (B-012)                                           | the deletion's own `account.delete` (+ `account.delete_stopped`) |
@@ -387,8 +387,8 @@ interface PushTokenInput {
 }
 interface WorkspaceView {
   // GET /v1/workspace (docs/ios/API.md "Start over")
-  deletes: { label: string; rows: number }[]; // workspace.startOverList('wiped'), with rows
-  keeps: { label: string; rows: number }[]; // workspace.startOverList('kept')
+  deletes: { label: string; summary: string | null }[]; // workspace.startOverCountText: "1,204 transactions"
+  keeps: { label: string }[]; // workspace.startOverList('kept'), labels only
   trackFrom: string | null;
   defaultTrackFrom: string; // the first of this month in the owner's zone
   today: string; // the owner's today
