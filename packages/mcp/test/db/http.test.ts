@@ -236,7 +236,7 @@ describe('mcp endpoint', () => {
     ]).toStrictEqual([204, true]);
   });
 
-  it('initializes and lists all 19 tools for a PAT (2025 protocol)', async () => {
+  it('initializes and lists all 20 tools for a PAT (2025 protocol)', async () => {
     const handler = createNettMcpHandler(keys.options);
     const { token } = await asUser(user, async (ctx) =>
       createAgentToken(ctx, { name: 'Lister', scope: 'read' }),
@@ -256,7 +256,7 @@ describe('mcp endpoint', () => {
       'minor units',
     );
     const list = await rpcBody(await handler(rpcRequest(token, 'tools/list', {}, 'legacy')));
-    expect(z.looseObject({ tools: z.array(z.unknown()) }).parse(list.result).tools).toHaveLength(19);
+    expect(z.looseObject({ tools: z.array(z.unknown()) }).parse(list.result).tools).toHaveLength(20);
   });
 
   it('calls a tool on both protocol eras and audits each call', async () => {

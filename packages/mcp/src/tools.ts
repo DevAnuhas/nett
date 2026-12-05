@@ -5,7 +5,7 @@
  * real modules (`defaultUseCases`).
  */
 import type { z } from 'zod';
-import { accounts, entries, goals, imports, planning, review, transactions } from '@nett/server';
+import { accounts, ai, entries, goals, imports, planning, review, transactions } from '@nett/server';
 import type { Ctx } from '@nett/server';
 import type { AccountKind, QuestionAnswer } from '@nett/core/types.ts';
 import { decodeBase64 } from './base64.ts';
@@ -21,6 +21,7 @@ export interface UseCases {
   goals: Pick<typeof goals, 'getGoals' | 'getHoldings'>;
   imports: Pick<typeof imports, 'getImportStatus' | 'getImport' | 'importStatement'>;
   entries: Pick<typeof entries, 'addTransaction' | 'recordCashCount' | 'attachReceipt' | 'settlePerson'>;
+  ai: Pick<typeof ai, 'listMemory'>;
 }
 
 export const defaultUseCases: UseCases = {
@@ -31,6 +32,7 @@ export const defaultUseCases: UseCases = {
   goals,
   imports,
   entries,
+  ai,
 };
 
 /**
@@ -161,6 +163,13 @@ export const TOOLS: Registry = {
       input.importId === undefined
         ? { ...(await uc.imports.getImportStatus(ctx, { limit: input.limit })) }
         : { import: await uc.imports.getImport(ctx, input.importId) },
+  },
+  list_memory: {
+    name: 'list_memory',
+    scope: TOOL_SCOPES.list_memory,
+    input: effectiveSchemas.list_memory,
+    run: async (ctx, _input, uc) => ({ facts: await uc.ai.listMemory(ctx) }),
+    detail: (output) => ({ count: countOf(output, 'facts') }),
   },
   add_transaction: {
     name: 'add_transaction',
@@ -315,6 +324,7 @@ const PREPARED: Record<ToolName, PreparedTool> = {
   get_goals: erase(TOOLS.get_goals),
   get_holdings: erase(TOOLS.get_holdings),
   get_import_status: erase(TOOLS.get_import_status),
+  list_memory: erase(TOOLS.list_memory),
   add_transaction: erase(TOOLS.add_transaction),
   resolve_question: erase(TOOLS.resolve_question),
   resolve_group: erase(TOOLS.resolve_group),

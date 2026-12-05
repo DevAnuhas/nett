@@ -11,6 +11,10 @@ import type {
 } from './contracts.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { dateInZone } from '@nett/core/ledger/dates.ts';
+import type { AiSettingsPatch } from './contracts-ai.ts';
+import { AI_POLICY } from './ai/config.ts';
+import { aiProfileFields, aiSettingsPatch } from './ai/consent.ts';
+import type { AiProfileRow } from './ai/consent.ts';
 import { NettError } from './errors.ts';
 import { displayPrefix, generateToken, sha256Hex } from './platform/tokens.ts';
 import {
@@ -33,7 +37,7 @@ const DAY_MS = 86_400_000;
 // Profile
 // ------------------------------------------------------------------------------------------
 
-interface ProfileRow {
+interface ProfileRow extends AiProfileRow {
   owner_id: string;
   email: string | null;
   display_name: string | null;
@@ -93,6 +97,7 @@ function toProfile(row: ProfileRow & SetupFacts): ProfileView {
     },
     isDemo: row.is_demo,
     trackFrom: row.track_from,
+    ...aiProfileFields(row),
   };
 }
 
@@ -105,7 +110,7 @@ export async function getProfile(ctx: Ctx): Promise<ProfileView> {
   const rows = await ctx.tx<(ProfileRow & SetupFacts)[]>`
     select owner_id, nett.my_email() as email, display_name, base_currency::text, timezone,
            push_threshold_major, digest_hour, cash_check_weekday, onboarding, is_demo,
-           track_from::text as track_from,
+           track_from::text as track_from, ai_enabled, ai_consent_version, ai_consent_at,
            exists (select 1 from nett.accounts
                    where kind in ('bank', 'credit_card') and archived_at is null) as has_accounts,
            exists (select 1 from nett.devices where revoked_at is null) as has_device,
@@ -127,7 +132,7 @@ export type ProfilePatch = Partial<
    * SMS that arrive afterwards; nothing already in the ledger moves (docs/DECISIONS.md).
    */
   trackFrom?: string;
-};
+} & AiSettingsPatch;
 
 function onboardingPatch(patch: ProfilePatch['onboarding']): Record<string, boolean> {
   const out: Record<string, boolean> = {};
@@ -166,6 +171,9 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
   const onboarding = onboardingPatch(patch.onboarding);
   const trackFrom =
     patch.trackFrom === undefined ? undefined : await trackFromPatch(ctx, patch.trackFrom, timeZone);
+  // The switch, and consent to the current disclosure only, stamped with the request's time.
+  const ai = aiSettingsPatch(patch, AI_POLICY.disclosureVersion);
+  const consenting = ai.consentVersion !== undefined;
 
   const updated = await ctx.tx`
     update nett.profiles set
@@ -175,7 +183,10 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
       digest_hour = coalesce(${digestHour ?? null}::smallint, digest_hour),
       cash_check_weekday = coalesce(${weekday ?? null}::smallint, cash_check_weekday),
       onboarding = onboarding || ${ctx.tx.json(onboarding)}::jsonb,
-      track_from = coalesce(${trackFrom ?? null}::date, track_from)
+      track_from = coalesce(${trackFrom ?? null}::date, track_from),
+      ai_enabled = coalesce(${ai.aiEnabled ?? null}::boolean, ai_enabled),
+      ai_consent_version = case when ${consenting} then ${ai.consentVersion ?? null} else ai_consent_version end,
+      ai_consent_at = case when ${consenting} then ${ctx.now}::timestamptz else ai_consent_at end
     where owner_id = ${ctx.userId}
     returning owner_id`;
   one(updated, 'profile');

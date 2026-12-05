@@ -140,9 +140,48 @@ async function seedLedger(ctx: Ctx, places: Awaited<ReturnType<typeof seedPlaces
   await tx`insert into nett.fx_rates (from_currency, to_currency, rate_ppm, source, observed_on)
            values ('USD', 'LKR', 346000000, 'default', '2026-11-17')`;
   await tx`insert into nett.fee_patterns (bank_code, kind, remainder_minor, decision) values ('sampath', 'atm_folded', 3000, 'split_fee')`;
-  await tx`insert into nett.questions (kind, prompt, options, transaction_id, dedupe_key)
-           values ('categorize', 'Rs 850.00 at SAMPLE CAFE on 17 Nov. What was it?', '[]', ${purchase}, ${crypto.randomUUID()})`;
-  return { purchase };
+  const question = await firstId(
+    tx<{ id: string }[]>`insert into nett.questions (kind, prompt, options, transaction_id, dedupe_key)
+       values ('categorize', 'Rs 850.00 at SAMPLE CAFE on 17 Nov. What was it?', '[]', ${purchase}, ${crypto.randomUUID()})
+       returning id`,
+    'question',
+  );
+  return { purchase, question };
+}
+
+/** AI questions and memory (docs/ai.md §13): a row in each owner table, linked as the code links them. */
+async function seedAi(
+  ctx: Ctx,
+  places: Awaited<ReturnType<typeof seedPlaces>>,
+  ledger: Awaited<ReturnType<typeof seedLedger>>,
+) {
+  const { tx } = ctx;
+  const call = await firstId(
+    tx<
+      { id: string }[]
+    >`insert into nett.ai_calls (kind, model, prompt_version, price_version, started_at, latency_ms, outcome)
+       values ('category', 'gpt-6-luna', 'fixture-1', 'fixture-1', now(), 1200, 'ok') returning id`,
+    'ai call',
+  );
+  await tx`insert into nett.ai_decisions (call_id, transaction_id, question_id, needs_owner_bps, business_known_bps,
+             top_category_id, top_category_bps, thresholds, threshold_version, outcome)
+           values (${call}, ${ledger.purchase}, ${ledger.question}, 1000, 9000, ${places.eatingOut}, 9500,
+                   ${tx.json({ needsOwnerBelowBps: 5000 })}, 'fixture-1', 'auto_filed')`;
+  await tx`insert into nett.ai_jobs (question_id, transaction_id) values (${ledger.question}, ${ledger.purchase})`;
+  const fact = await firstId(
+    tx<
+      { id: string }[]
+    >`insert into nett.memory_facts (fact, original_words, merchant_key, merchant_label, split,
+             source_transaction_id, source_date, created_via)
+       values ('Sample cafe lunches are split with Sample Friend.', 'I split lunch with my friend', 'SAMPLE CAFE',
+               'Sample Cafe', ${tx.json({ categoryId: places.eatingOut, myWeight: 1, shares: [{ personId: places.person, weight: 1 }] })},
+               ${ledger.purchase}, '2026-11-17', 'seed')
+       returning id`,
+    'memory fact',
+  );
+  await tx`insert into nett.memory_fact_people (fact_id, person_id) values (${fact}, ${places.person})`;
+  await tx`insert into nett.ai_proposals (question_id, transaction_id, source, memory_fact_id, subject_fingerprint)
+           values (${ledger.question}, ${ledger.purchase}, 'memory', ${fact}, 'fixture')`;
 }
 
 async function seedPlanning(ctx: Ctx, places: Awaited<ReturnType<typeof seedPlaces>>) {
@@ -167,6 +206,7 @@ async function seedPlanning(ctx: Ctx, places: Awaited<ReturnType<typeof seedPlac
 export async function seedEverything(ctx: Ctx): Promise<void> {
   const places = await seedPlaces(ctx);
   const { device } = await seedAccess(ctx);
-  await seedLedger(ctx, places, device);
+  const ledger = await seedLedger(ctx, places, device);
   await seedPlanning(ctx, places);
+  await seedAi(ctx, places, ledger);
 }

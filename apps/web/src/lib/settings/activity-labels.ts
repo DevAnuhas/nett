@@ -19,6 +19,7 @@ const AGENT: Record<ToolName, string> = {
   get_goals: 'Agent read your goals',
   get_holdings: 'Agent read your holdings',
   get_import_status: 'Agent checked your statement imports',
+  list_memory: 'Agent read what Nett remembers',
   add_transaction: 'Agent added a transaction',
   resolve_question: 'Agent answered a question',
   resolve_group: 'Agent answered a group of questions',

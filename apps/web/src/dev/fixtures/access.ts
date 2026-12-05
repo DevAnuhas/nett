@@ -29,6 +29,8 @@ export const profile: ProfileView = {
   },
   isDemo: false,
   trackFrom: '2026-12-01',
+  aiEnabled: true,
+  aiConsent: null,
 };
 
 /** The shared demo workspace (the 'demo' scenario): it never offers setup (D-034). */

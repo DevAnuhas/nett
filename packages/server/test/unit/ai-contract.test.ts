@@ -38,6 +38,9 @@ import type {
 import type { Actor, Ctx, Sql } from '../../src/db.ts';
 import type { AiUnavailableReason } from '../../src/errors.ts';
 import type { UndoRefusal } from '../../src/contracts-undo.ts';
+import type { AiProfileUseCases } from '../../src/contracts-ai.ts';
+import { getProfile, updateProfile } from '../../src/access.ts';
+import { deleteMemoryFact, listMemory, updateMemoryFact } from '../../src/ai.ts';
 
 const LKR = 'LKR';
 
@@ -122,6 +125,23 @@ describe('the use-case signatures', () => {
     expectTypeOf<Parameters<AiUseCases['rememberProposal']>[0]>().toEqualTypeOf<Ctx>();
     expectTypeOf<Parameters<AiUseCases['listMemory']>[0]>().toEqualTypeOf<Ctx>();
     expectTypeOf<ReturnType<AiUseCases['undoProposal']>>().toEqualTypeOf<Promise<UndoResult>>();
+  });
+});
+
+describe('the implementation is held to the contract', () => {
+  it('ai.* implements the memory use-cases exactly (phase B2 adds the other five)', () => {
+    expectTypeOf(listMemory).toEqualTypeOf<AiUseCases['listMemory']>();
+    expectTypeOf(updateMemoryFact).toEqualTypeOf<AiUseCases['updateMemoryFact']>();
+    expectTypeOf(deleteMemoryFact).toEqualTypeOf<AiUseCases['deleteMemoryFact']>();
+  });
+
+  it('the profile use-cases read and write the AI fields (GET and PATCH /v1/me stay one call)', () => {
+    expectTypeOf(getProfile).toExtend<AiProfileUseCases['getProfile']>();
+    expectTypeOf(updateProfile).toExtend<AiProfileUseCases['updateProfile']>();
+    expectTypeOf<Parameters<typeof updateProfile>[1]>().toExtend<{
+      aiEnabled?: boolean;
+      aiConsent?: { version: string };
+    }>();
   });
 });
 

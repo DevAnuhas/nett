@@ -24,6 +24,7 @@ import type {
   TxnState,
   ClearState,
 } from '@nett/core/types.ts';
+import type { AiProfileFields } from './contracts-ai.ts';
 import type { HeldReason } from './contracts-held.ts';
 
 // ------------------------------------------------------------------------------------------
@@ -685,7 +686,8 @@ export interface SetupSteps {
   agentDone: boolean;
 }
 
-export interface ProfileView {
+/** The profile; phase B1 adds the AI switch and consent (AiProfileFields, docs/ai.md §8). */
+export interface ProfileView extends AiProfileFields {
   userId: string;
   email: string | null;
   displayName: string | null;

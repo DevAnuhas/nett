@@ -8,6 +8,7 @@ import type { Ctx } from '@nett/server';
 import type {
   AccountSummary,
   ImportResult,
+  MemoryFact,
   QuestionCard,
   QuestionGroup,
   TransactionDetail,
@@ -58,6 +59,7 @@ export function fakeUseCases(over: Overrides = {}): UseCases {
       settlePerson: notImplemented,
       ...over.entries,
     },
+    ai: { listMemory: notImplemented, ...over.ai },
   };
 }
 
@@ -182,6 +184,23 @@ export const SAMPLE_IMPORT: ImportResult = {
 };
 
 /** Contract-shaped answers for every tool (Ctx unused: no DB work beyond the audit). */
+/** A remembered split, as list_memory returns it. */
+export const SAMPLE_FACT: MemoryFact = {
+  id: IDS.rule,
+  fact: 'Sample Cafe lunches are split equally with Sample Friend.',
+  originalWords: 'I paid for lunch with my friend, we split it',
+  merchant: { key: 'SAMPLE CAFE', label: 'Sample Cafe' },
+  people: [{ personId: IDS.person, name: 'Sample Friend' }],
+  split: {
+    category: { id: IDS.category, name: 'Eating out' },
+    myWeight: 1,
+    shares: [{ personId: IDS.person, name: 'Sample Friend', weight: 1 }],
+  },
+  source: { transactionId: IDS.txn, proposalId: null, date: '2026-11-20' },
+  createdAt: '2026-11-20T08:00:00.000Z',
+  updatedAt: '2026-11-20T08:00:00.000Z',
+};
+
 export function sampleUseCases(): UseCases {
   return fakeUseCases({
     accounts: {
@@ -303,5 +322,6 @@ export function sampleUseCases(): UseCases {
       }),
       settlePerson: async () => ({ ...SAMPLE_DETAIL, kind: 'settlement' }),
     },
+    ai: { listMemory: async () => [SAMPLE_FACT] },
   });
 }

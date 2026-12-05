@@ -4,7 +4,9 @@
  * Descriptions must let an agent use each tool with no other docs: say what it returns, units
  * (amounts are integer minor units: 125000 = Rs 1,250.00), and when to use it.
  *
- * Not exposed, by design: deleting originals, editing confirmed statement rows, changing checkpoints.
+ * Not exposed, by design: deleting originals, editing confirmed statement rows, changing checkpoints,
+ * and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices,
+ * docs/ai.md §10.5).
  */
 import { z } from 'zod';
 import { uuid } from './uuid.ts';
@@ -54,6 +56,7 @@ export const TOOL_SCOPES = {
   get_goals: 'read',
   get_holdings: 'read',
   get_import_status: 'read',
+  list_memory: 'read',
   add_transaction: 'read_write',
   resolve_question: 'read_write',
   resolve_group: 'read_write',
@@ -96,6 +99,7 @@ export const inputSchemas = {
     importId: uuid.optional(),
     limit: z.number().int().min(1).max(50).default(10),
   }),
+  list_memory: z.object({}),
 
   add_transaction: z.object({
     amount: money.refine((m) => m.minor > 0, 'positive'),

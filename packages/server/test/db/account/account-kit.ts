@@ -182,6 +182,44 @@ async function fillTheRest(user: TestUser, deviceToken: string): Promise<void> {
   await sql`
     insert into nett.audit_log (owner_id, actor_type, actor_id, action, outcome, detail)
     values (${owner}, 'web', 'sample-session', 'web.update_profile', 'ok', '{}')`;
+  await fillAi(owner);
+}
+
+/**
+ * AI questions and memory (docs/ai.md §13): a model call, a decision, a job, a remembered fact with
+ * its person, and its pre-fill, on one of the month's payments and its question.
+ */
+async function fillAi(owner: string): Promise<void> {
+  const sql = testSql();
+  const [question] = await sql<{ id: string; transaction_id: string }[]>`
+    select id, transaction_id from nett.questions
+    where owner_id = ${owner} and transaction_id is not null and status = 'open'
+    order by id limit 1`;
+  if (question === undefined) throw new Error('fillAi: the scenario raised no open question about a payment');
+  const [person] = await sql<{ id: string }[]>`
+    insert into nett.accounts (owner_id, kind, name) values (${owner}, 'person', 'Sample Friend') returning id`;
+  const [call] = await sql<{ id: string }[]>`
+    insert into nett.ai_calls (owner_id, kind, model, prompt_version, price_version, started_at, latency_ms, outcome)
+    values (${owner}, 'category', 'gpt-6-luna', 'sample-1', 'sample-1', now(), 900, 'ok') returning id`;
+  await sql`
+    insert into nett.ai_decisions (owner_id, call_id, transaction_id, question_id, needs_owner_bps,
+                                   business_known_bps, thresholds, threshold_version, outcome)
+    values (${owner}, ${call?.id ?? null}, ${question.transaction_id}, ${question.id}, 2000, 4000,
+            '{}'::jsonb, 'sample-1', 'asked')`;
+  await sql`
+    insert into nett.ai_jobs (owner_id, question_id, transaction_id)
+    values (${owner}, ${question.id}, ${question.transaction_id})`;
+  const [fact] = await sql<{ id: string }[]>`
+    insert into nett.memory_facts (owner_id, fact, original_words, source_transaction_id, source_date, created_via)
+    values (${owner}, 'Sample Friend shares the phone bill.', 'my friend and I share it',
+            ${question.transaction_id}, '2026-11-20', 'seed')
+    returning id`;
+  await sql`
+    insert into nett.memory_fact_people (owner_id, fact_id, person_id)
+    values (${owner}, ${fact?.id ?? null}, ${person?.id ?? null})`;
+  await sql`
+    insert into nett.ai_proposals (owner_id, question_id, transaction_id, source, memory_fact_id, subject_fingerprint)
+    values (${owner}, ${question.id}, ${question.transaction_id}, 'memory', ${fact?.id ?? null}, 'sample')`;
 }
 
 /** A user with a month of statements and SMS, a phone, an agent, a session and a row in every owner table. */
