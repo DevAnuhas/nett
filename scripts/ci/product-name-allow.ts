@@ -60,11 +60,6 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
   { path: 'apps/web/src/lib/shortcut/connect.test.ts', text: "name: 'nett'", reason: SHORTCUT_NAME },
   {
     path: 'apps/web/src/components/shortcut/automation-sketch.tsx',
-    text: 'nett',
-    reason: `the sketch's tile label: ${SHORTCUT_NAME}`,
-  },
-  {
-    path: 'apps/web/src/components/shortcut/automation-sketch.tsx',
     text: "| 'nett'",
     reason: 'the sketch step named after the Shortcut: an identifier',
   },
@@ -85,7 +80,8 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
   },
   { path: 'docs/shortcut.md', text: '# The "nett" iPhone Shortcut', reason: SHORTCUT_NAME },
   { path: 'docs/shortcut.md', text: 'names the shortcut "nett"', reason: SHORTCUT_NAME },
-  { path: 'docs/shortcut.md', text: '**nett**', reason: SHORTCUT_NAME },
+  { path: 'docs/shortcut.md', text: 'Shortcut called **nett**', reason: SHORTCUT_NAME },
+  { path: 'docs/shortcut.md', text: '→ **nett**', reason: SHORTCUT_NAME },
   { path: 'docs/shortcut.md', text: 'Run Shortcut → nett', reason: SHORTCUT_NAME },
   { path: 'docs/shortcut.md', text: 'Next → nett', reason: SHORTCUT_NAME },
   { path: 'docs/DECISIONS.md', text: 'one signed shortcut, "nett"', reason: SHORTCUT_NAME },

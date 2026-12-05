@@ -13,7 +13,7 @@ import type { ActionResult } from '@/lib/data/result';
 import { uiError } from '@/lib/ui-error';
 import { AddShortcut } from './add-shortcut';
 import type { GuideDevice } from '@/lib/shortcut/devices';
-import { SHORTCUT_FILE_PATH } from '@/lib/shortcut/file';
+import { SHORTCUT_FILE_PATH, SHORTCUT_NAME } from '@/lib/shortcut/file';
 
 type Created = ActionResult<CreatedSecret<DeviceView>>;
 
@@ -114,6 +114,10 @@ describe('<AddShortcut>', () => {
     await screen.findByText('Token copied');
     expect(assign).toHaveBeenCalledWith(SHORTCUT_FILE_PATH);
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Open the shortcut' }));
+    // The prompt names the Shortcut as the phone does (its installed name), not the product.
+    expect(screen.getByText(/^Paste it when Shortcuts asks/u).textContent).toContain(
+      `Paste it when Shortcuts asks for your ${SHORTCUT_NAME} device token.`,
+    );
   });
 
   // One device per setup (D-056): the device Settings just made gets the shortcut's token.

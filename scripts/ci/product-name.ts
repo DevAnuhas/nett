@@ -14,7 +14,10 @@
  *
  * Known gaps, which only a parser would close: the word alone in a TypeScript template literal
  * (`` `nett` ``) passes as a code span, and Markdown code spans are not read at all, so a code span
- * quoting copy (an email subject) must be checked by eye.
+ * quoting copy (an email subject) must be checked by eye. Two more the shapes cannot tell apart:
+ * prose with a slash ("a nett/month plan", "the nett/iPhone app") passes as a path, and a regex
+ * escape next to the word (`/\bnett\b/`, `/to\snett/`) hides it, since `b` and `s` count as
+ * letters that touch it.
  *
  * The lint job (.github/workflows/ci.yml) runs this file over the tracked files under CHECKED_PATHS.
  *
@@ -100,8 +103,8 @@ const LOWERCASE_NAME = /(?<![\p{L}\p{N}])nett(?![\p{L}\p{N}])/gu;
 const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
 /** What ends the path segment before a slash: a letter, a digit, or one of . _ - ~ */
 const PATH_SEGMENT_END = /^[\p{L}\p{N}._~-]$/u;
-/** What follows a regex literal's closing slash: its flags, then the end of the expression. */
-const REGEX_CLOSE = /^[dgimsuvy]*(?:[\s),;\]}]|$)/u;
+/** What follows a regex literal's closing slash: its flags, then the end of the expression or a method call. */
+const REGEX_CLOSE = /^[dgimsuvy]*(?:[\s),;\]}.]|$)/u;
 /** A slash that opens a regex literal earlier on the line (after an operator, bracket or space), not yet closed. */
 const REGEX_OPEN = /(?:^|[\s(=,:[!&|?{};])\/[^/]*$/u;
 const IDENTIFIER_START = /^[A-Za-z_]$/u;

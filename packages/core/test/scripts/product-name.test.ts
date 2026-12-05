@@ -127,6 +127,7 @@ describe('identifier shapes', () => {
         'see [the guide](nett/README.md)',
         'mv dist/ nett/',
         'ls nett/ docs/',
+        'mv /tmp nett/public',
       ],
       nearMisses: [
         '"Share > nett" on a statement file',

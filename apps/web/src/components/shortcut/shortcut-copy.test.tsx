@@ -68,6 +68,9 @@ describe('what the Shortcut guide promises', () => {
     expect(within(ios26Region()).getByText(/type one space in/u).textContent).toBe(
       'Choose Message, and type one space in Message Contains.',
     );
+    expect(within(ios26Region()).getByText(/That is the whole automation/u).textContent).toBe(
+      `Choose ${SHORTCUT_NAME}. That is the whole automation.`,
+    );
   });
 
   it('asks for one test by hand, so iOS’s one-time Allow question is answered before the first alert', () => {

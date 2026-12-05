@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 
 /**
  * Small drawings of the Shortcuts screens step 2 happens on (drawn here, not Apple screenshots).
@@ -51,7 +52,7 @@ const SHAPES: Record<SketchStep, ReactNode> = {
       <rect x="7" y="15" width="27" height="16" rx="4" className={BAR} />
       <rect x="38" y="15" width="27" height="16" rx="4" className={PICK} />
       <text x="51.5" y="26" textAnchor="middle" className="fill-mint-foreground text-[8px] font-semibold">
-        nett
+        {SHORTCUT_NAME}
       </text>
       <rect x="7" y="35" width="27" height="14" rx="4" className={BAR} />
       <rect x="38" y="35" width="27" height="14" rx="4" className={BAR} />
@@ -166,7 +167,7 @@ const SHAPES: Record<SketchStep, ReactNode> = {
       <rect x="7" y="9" width="27" height="38" rx="6" className={BAR} />
       <rect x="38" y="9" width="27" height="38" rx="6" className={PICK} />
       <text x="51.5" y="32" textAnchor="middle" className="fill-mint-foreground text-[9px] font-semibold">
-        nett
+        {SHORTCUT_NAME}
       </text>
     </>
   ),
