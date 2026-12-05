@@ -59,8 +59,8 @@ Each of these shows its short code on a tile, because no clean mark could be tak
 | habib      | Habib Bank           | https://www.hbl.com/ refused automated downloads (redirect loop).                                                                                  |
 | indianbank | Indian Bank          | Only a wide bilingual lockup and a 32 px icon on https://www.indianbank.in/.                                                                       |
 | iob        | Indian Overseas Bank | https://www.iob.in/ returned 404 to automated downloads.                                                                                           |
-| pabc       | Pan Asia Bank        | https://www.pabcbank.com/ serves a JavaScript bot challenge; nett does not get around it.                                                          |
-| unionb     | Union Bank           | https://www.unionb.com/ serves a bot challenge (Incapsula); nett does not get around it.                                                           |
+| pabc       | Pan Asia Bank        | https://www.pabcbank.com/ serves a JavaScript bot challenge; Nett does not get around it.                                                          |
+| unionb     | Union Bank           | https://www.unionb.com/ serves a bot challenge (Incapsula); Nett does not get around it.                                                           |
 
 ## Licensed banks (CBSL check)
 

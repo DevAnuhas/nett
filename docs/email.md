@@ -1,6 +1,6 @@
 # Sign-in email
 
-nett signs in with a 6-digit code from one email (D-046). This page covers what that email is,
+Nett signs in with a 6-digit code from one email (D-046). This page covers what that email is,
 how its settings reach the hosted project, and how to move it from Supabase's built-in mailer to
 custom SMTP when the owner is ready. **Custom SMTP is prepared, not switched on.**
 
@@ -21,7 +21,7 @@ end-to-end journeys never send email: they mint the same code through the Admin 
 
 When Supabase refuses a send, the sign-in screen says which limit it was and when trying again
 will work: the real seconds for the same address, and for the hourly limit the oldest send in the
-last hour (from nett's own log, `nett.auth_email_sends`, which holds no address and no user) plus
+last hour (from Nett's own log, `nett.auth_email_sends`, which holds no address and no user) plus
 one hour.
 
 ## The email and its settings
@@ -58,7 +58,7 @@ one hour.
 
 The built-in mailer allows 2 sign-in emails an hour, project-wide, and the email can carry only the link (D-046). Any of these lifts both limits. The script sets the server for you; you supply only the sender and a secret.
 
-**Never paste a password or key into chat.** nett asks for it in a private prompt, and it goes straight to Supabase.
+**Never paste a password or key into chat.** Nett asks for it in a private prompt, and it goes straight to Supabase.
 
 ### Secrets: a private prompt, never the command line
 
@@ -78,7 +78,7 @@ Close the terminal when you are done, and the secrets go with it. The script nev
 ### A. Gmail app password: fastest, no domain needed
 
 1. In your Google account, turn on **2-Step Verification** (myaccount.google.com → Security).
-2. Open **myaccount.google.com/apppasswords**, create an app password named "nett", and keep the 16 letters.
+2. Open **myaccount.google.com/apppasswords**, create an app password named "Nett", and keep the 16 letters.
 3. **Provide:** the Gmail address to send from, and the app password.
 4. **Limits:** a personal Gmail account sends about 500 messages a day. Sign-in mail comes from that Gmail address.
 
@@ -91,7 +91,7 @@ SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --smtp   # dry ru
 ### B. Zoho Mail, from an address on your own domain
 
 1. **Prerequisite:** a Zoho Mail mailbox on your domain whose plan allows SMTP from other apps. Check your plan: the Forever Free plan may not include it.
-2. In **accounts.zoho.com → Security → App Passwords**, create one named "nett".
+2. In **accounts.zoho.com → Security → App Passwords**, create one named "Nett".
 3. **Find your Zoho data centre's SMTP host.** It's one of `smtp.zoho.com`, `smtp.zoho.eu`, `smtp.zoho.in`, `smtp.zoho.com.au` or `smtp.zoho.jp`; match the domain you sign in to Zoho on.
 4. **Provide:** the sender address, the app password and the host.
 5. **DNS:** if the mailbox already sends mail, its SPF and DKIM are set. Confirm DKIM shows as verified in Zoho Mail's admin console.
@@ -112,7 +112,7 @@ Best deliverability. It needs DNS records; see below.
 2. `--templates` (dry run), then `--templates --apply`, puts the 6-digit code in the email (D-046).
 3. Ask for a sign-in on your phone, and check the email arrives with the code.
 4. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
-5. With templates changeable, the email's link can stop being Supabase's `/verify` (which hands a session to whoever fetches it first). That needs a nett page built with the template change (D-046, "When custom SMTP lands"): its GET reveals nothing about the token hash, its POST verifies the hash through Supabase, and the session then goes through the same "Continue as" step as today. Do not point templates at `/auth/confirm`: it is retired and only redirects to sign-in.
+5. With templates changeable, the email's link can stop being Supabase's `/verify` (which hands a session to whoever fetches it first). That needs a Nett page built with the template change (D-046, "When custom SMTP lands"): its GET reveals nothing about the token hash, its POST verifies the hash through Supabase, and the session then goes through the same "Continue as" step as today. Do not point templates at `/auth/confirm`: it is retired and only redirects to sign-in.
 
 ## Resend, the default choice
 
