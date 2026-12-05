@@ -92,6 +92,19 @@ public enum APIError: Error, Equatable, Sendable {
     }
   }
 
+  /// Whether the call may have gone through though no answer says so: no connection, no answer in
+  /// time, a server error, or an answer that didn't decode. Every 4xx is a refusal before anything
+  /// changed. A write that fails this way is "couldn't confirm", never "nothing changed" (Delete
+  /// account, an AI Confirm).
+  public var mightHaveBeenApplied: Bool {
+    switch self {
+    case .server, .serviceUnavailable, .offline, .decoding: true
+    case .unauthorized, .notFound, .invalidInput, .permissionDenied, .conflict, .unsupported, .payloadTooLarge,
+      .rateLimited, .aiUnavailable, .proposalRefused:
+      false
+    }
+  }
+
   /// True when trying the same call again later can succeed.
   public var isRetryable: Bool {
     switch self {

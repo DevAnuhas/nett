@@ -23,11 +23,12 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   getter's own failures count (as MCP, D-059): anything wrong with the token itself, a forged
   header without `kid` included, stays a 401. One route takes no token at all: `POST
   /v1/demo/session` ("Explore the demo", below).
-- **Live session** (D-090). A valid token is not enough: its `session_id` must name a Supabase
-  Auth session that still exists and is before its `not_after` (`nett.session_is_active`, asked on
-  every request). After Sign out everywhere, a timed-out session or account deletion, the token is
-  refused with **401** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`), as is
-  a token naming no session. If the database can't answer, it's **503 `unavailable` with
+- **Live session** (D-090, D-118). A valid token is not enough: its `session_id` must name a
+  Supabase Auth session that still exists, is before its `not_after`, belongs to the token's own
+  user and is a person's sign-in, not an OAuth client's (`nett.sign_in_session_is_active(session,
+  user)`, asked on every request). After Sign out everywhere, a timed-out session or account
+  deletion, the token is refused with **401** ("Your session has ended. Sign in again.",
+  `WWW-Authenticate: Bearer`), as is a token naming no session, someone else's or an OAuth client's. If the database can't answer, it's **503 `unavailable` with
   `Retry-After: 5`**, never 401, so an outage signs nobody out.
 - **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'Nett for iPhone' }`
   through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in

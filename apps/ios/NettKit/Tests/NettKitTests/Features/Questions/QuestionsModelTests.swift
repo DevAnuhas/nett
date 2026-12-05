@@ -252,8 +252,46 @@ struct QuestionsModelTests {
     #expect(feedback.message == "Answered: \(skip.label)")
     switch feedback.action {
     case .view, .none: break
-    case .undoRule, .voidCount: Issue.record("no rule was saved and no count posted")
+    case .undoRule, .voidCount, .undoProposal: Issue.record("no rule was saved, no count posted, nothing proposed")
     }
+  }
+
+  @Test("filed from the person's words: the question goes at once with Undo, and Undo brings a fresh one back")
+  func filedFromWords() async throws {
+    let (model, api) = await loaded()
+    let question = try #require(model.singles.first { $0.transaction != nil })
+    let proposal = try await api.explainQuestion(id: question.id, ExplainInput(text: "Split it"))
+    let confirmed = try await api.confirmProposal(id: proposal.proposalId, version: proposal.version)
+    let feedback = await model.filedFromWords(question, confirmed: confirmed)
+    #expect(feedback.message == ExplainModel.filedMessage)
+    #expect(feedback.action == .undoProposal(id: proposal.proposalId, version: proposal.version))
+    #expect(!model.singles.contains { $0.id == question.id })
+    #expect(await model.undoProposal(id: proposal.proposalId, version: proposal.version) == ExplainModel.undoneMessage)
+    #expect(model.singles.contains { $0.transaction?.id == question.transaction?.id && $0.id != question.id })
+    #expect(await model.undoProposal(id: proposal.proposalId, version: proposal.version) == ExplainModel.alreadyUndoneMessage)
+  }
+
+  @Test("filed from the person's words: the question goes even when the list can't be read again")
+  func filedFromWordsOffline() async throws {
+    let (model, api) = await loaded()
+    let question = try #require(model.singles.first { $0.transaction != nil })
+    let proposal = try await api.explainQuestion(id: question.id, ExplainInput(text: "Split it"))
+    let confirmed = try await api.confirmProposal(id: proposal.proposalId, version: proposal.version)
+    await api.fail(.reviewQueue, with: .offline)
+    _ = await model.filedFromWords(question, confirmed: confirmed)
+    #expect(!model.singles.contains { $0.id == question.id })
+  }
+
+  @Test("closed while Confirm's answer was lost: the list is read again and shows what is left")
+  func reloadAfterUnconfirmed() async throws {
+    let (model, api) = await loaded()
+    let question = try #require(model.singles.first { $0.transaction != nil })
+    let proposal = try await api.explainQuestion(id: question.id, ExplainInput(text: "Split it"))
+    // Filed on the server; the screen never heard the answer.
+    _ = try await api.confirmProposal(id: proposal.proposalId, version: proposal.version)
+    #expect(model.singles.contains { $0.id == question.id }, "the screen hasn't heard yet")
+    await model.reloadAfterUnconfirmed()
+    #expect(!model.singles.contains { $0.id == question.id })
   }
 
   @Test("a failed single comes back; answered elsewhere it stays gone")

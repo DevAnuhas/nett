@@ -44,6 +44,8 @@ struct MockState: Sendable {
   var aiUnavailable: AIUnavailableReason?
   /// AI proposals by id (`MockState+AI.swift`).
   var proposals: [String: MockProposal] = [:]
+  /// How the next Explains answer (previews and tests); nil: a confirmable split at once.
+  var explainScript: MockExplainScript?
   /// What Nett remembers, newest first.
   var memoryFacts: [MemoryFact] = []
 

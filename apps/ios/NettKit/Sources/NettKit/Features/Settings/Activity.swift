@@ -30,6 +30,7 @@ public enum ActivityLabels {
       "get_review_queue": "Agent read your open questions",
       "get_people_balances": "Agent read who owes what",
       "get_safe_to_spend": "Agent read Safe to spend",
+      "list_memory": "Agent read what Nett remembers",
       "get_goals": "Agent read your goals",
       "get_holdings": "Agent read your holdings",
       "get_import_status": "Agent checked your statement imports",

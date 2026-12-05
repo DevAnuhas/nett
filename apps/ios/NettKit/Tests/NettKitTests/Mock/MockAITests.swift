@@ -51,17 +51,20 @@ struct MockAITests {
     #expect(try await api.confirmProposal(id: proposal.proposalId, version: 1) == first)
   }
 
-  @Test("Undo: refused before Confirm; after it the question is back; a second Undo changes nothing")
+  @Test("Undo: refused before Confirm; after it a fresh question about the payment; a second Undo changes nothing")
   func undo() async throws {
     let (api, questionId, _) = try await paymentQuestion()
+    let transactionId = try #require(
+      try await api.reviewQueue(limit: 50).singles.first { $0.id == questionId }?.transaction?.id)
     let proposal = try await api.explainQuestion(id: questionId, ExplainInput(text: "Split it"))
     await #expect(throws: APIError.proposalRefused(.notConfirmed, message: "Confirm it first.")) {
       try await api.undoProposal(id: proposal.proposalId, version: 1)
     }
     let confirmed = try await api.confirmProposal(id: proposal.proposalId, version: 1)
     let undone = try await api.undoProposal(id: proposal.proposalId, version: confirmed.undo.version)
-    #expect(undone.undone && undone.restored.count == 1)
-    #expect(await api.openQuestionIds().contains(questionId))
+    #expect(undone.undone && undone.restored == [transactionId])
+    let reopened = try #require(try await api.reviewQueue(limit: 50).singles.first { $0.transaction?.id == transactionId })
+    #expect(reopened.id != questionId, "a fresh question, as the server raises it")
     #expect(try await api.undoProposal(id: proposal.proposalId, version: confirmed.undo.version).undone == false)
   }
 
