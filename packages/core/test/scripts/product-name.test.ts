@@ -131,6 +131,8 @@ describe('identifier shapes', () => {
         'expect(e.why).toMatch(/nett’s fault/u);',
         'expect(text).toMatch(/nett/u);',
         'screen.getByText(/nett starts counting/u)',
+        'expect(e.why).toMatch(/sent to nett/u);',
+        "screen.getByRole('heading', { name: /^Teach nett/ })",
       ],
     },
     dotted: {
