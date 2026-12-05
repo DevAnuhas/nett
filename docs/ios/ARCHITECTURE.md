@@ -453,6 +453,22 @@ tests read them from the repo at test time (path relative to `#filePath`), so th
   checks the real response has the same **shape** as `response.body` (same keys recursively, same
   JSON types, Money stays Money). Drift either side fails a test.
 
+### 4.5 AI questions and memory (D-117, docs/ai.md)
+
+The contract is the web side's (`packages/server/src/contracts-ai.ts`, docs/ai.md §10); the routes
+arrive with its phase B, then the app API's wrappers and their fixtures. Until then NettKit has the
+shapes and nothing calls them:
+
+- **Models** (`Models/AIProposals.swift`, `Models/AIMemory.swift`): the question's pre-selection
+  (`QuestionAIFields`), the proposal drafts, `ExplainResult`, Confirm and Undo answers, memory facts,
+  the switch and consent. Every union decodes leniently (§9); docs/ai.md §10.3 names the five that
+  may grow and what the app does with an unknown value. A draft kind, or a value inside a draft,
+  this build does not know means no Confirm (`isConfirmable`): the app cannot show what it would
+  write. `myShare` is optional (null when nothing goes to a category); weights are whole numbers.
+- **The disclosure** (`Features/AI/AIDisclosure.swift`): core's `AI_DISCLOSURE`, ported, held to it
+  through the fixture `apps/ios/scripts/export-ai-disclosure.ts` writes (CI checks it against core).
+  Draft words until the owner approves them. The consent sent is its `version`.
+
 ## 5. Ingest from the phone (SMS capture)
 
 - **Device token.** On the first sign-in on an install the app creates one device
