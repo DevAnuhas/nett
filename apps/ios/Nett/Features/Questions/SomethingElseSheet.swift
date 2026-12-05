@@ -11,6 +11,8 @@ enum SomethingElseAnswer {
   case void(VoidReason)
   /// Filed from the person's own words: an AI proposal they confirmed (docs/ai.md §5).
   case explained(ConfirmResult)
+  /// Closed while Confirm's answer was lost: it may have been filed, so the list is read again.
+  case unconfirmed
 }
 
 /// File a question under anything: a category or income source, a person, an own account, or
@@ -48,20 +50,25 @@ struct SomethingElseSheet: View {
         if let explain {
           ExplainSection(model: explain) { confirmed in onFile(.explained(confirmed)) }
         }
-        Section {
-          Text(target.prompt).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-          Picker("File it as", selection: $tab) {
-            ForEach(target.tabs) { Text($0.title).tag($0) }
+        // While Confirm runs, or once it may have written, the lists and Void can't file the question
+        // a second way: that would race Confirm and lose its Undo.
+        Group {
+          Section {
+            Text(target.prompt).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+            Picker("File it as", selection: $tab) {
+              ForEach(target.tabs) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
           }
-          .pickerStyle(.segmented)
-          .listRowBackground(Color.clear)
+          if tab == .void {
+            voidSection
+          } else {
+            placesSection
+            ruleSection
+          }
         }
-        if tab == .void {
-          voidSection
-        } else {
-          placesSection
-          ruleSection
-        }
+        .disabled(explain?.holdsSheet == true)
       }
       .scrollContentBackground(.hidden)
       .background(Color.palette.page)
@@ -70,11 +77,10 @@ struct SomethingElseSheet: View {
       .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tab.searchPrompt)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          // Once Confirm wrote it, closing hands the result back (the list catches up, Undo shows).
-          Button("Cancel") {
-            if let confirmed = explain?.confirmed { onFile(.explained(confirmed)) } else { dismiss() }
-          }
-          .disabled(explain?.isConfirming == true)
+          // Once Confirm wrote it, closing hands the result back once (the list catches up, Undo
+          // shows); if its answer was lost, the list is read again.
+          Button("Cancel") { close() }
+            .disabled(explain?.isConfirming == true)
         }
       }
       .interactiveDismissDisabled(explain?.holdsSheet == true)
@@ -85,6 +91,16 @@ struct SomethingElseSheet: View {
         await loadLists()
       }
       .onChange(of: tab) { query = "" }
+    }
+  }
+
+  private func close() {
+    if let confirmed = explain?.handBack() {
+      onFile(.explained(confirmed))
+    } else if explain?.isUnconfirmed == true {
+      onFile(.unconfirmed)
+    } else {
+      dismiss()
     }
   }
 

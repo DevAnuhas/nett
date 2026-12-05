@@ -478,9 +478,13 @@ shapes and nothing calls them:
   one payment (`categorize`, `transfer_or_spend`), the top of the Something else sheet. Work it out,
   "Working it out…" with Cancel, the preview in words (`ProposalLines`), Confirm with the preview's
   version (or a follow-up first), then the offer to remember. The words stay whenever the AI can't
-  help, and the sheet's lists file it instead. Once Confirm has written, the sheet can't be swiped
-  away and closing it hands the result back: the questions screen reloads and offers Undo
-  (`AnswerFeedback.Action.undoProposal`). Against `MockNettAPI` until the routes ship.
+  help, and the sheet's lists file it instead. While Confirm runs and once it may have written, the
+  sheet can't be swiped away and its lists and Void are off (no second filing racing it); closing
+  hands the result back once, and the questions screen reloads and offers Undo
+  (`AnswerFeedback.Action.undoProposal`). A Confirm whose answer was lost (no connection, too slow,
+  a server error: `APIError.mightHaveBeenApplied`, as Delete account) is "couldn't confirm": the
+  sheet stays and Confirm again files it once; closing reads the list again. Preview amounts are
+  `MoneyText`, spoken as money. Against `MockNettAPI` until the routes ship.
 - **The disclosure** (`Features/AI/AIDisclosure.swift`): core's `AI_DISCLOSURE`, ported, held to it
   through the fixture `apps/ios/scripts/export-ai-disclosure.ts` writes (CI checks it against core).
   Draft words until the owner approves them. The consent sent is its `version`.

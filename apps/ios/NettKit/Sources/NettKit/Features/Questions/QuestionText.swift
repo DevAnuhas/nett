@@ -101,7 +101,7 @@ public enum QuestionText {
   /// The alert title for a failed answer or Undo; its message is `APIError.userMessage`.
   public static func problemTitle(_ error: APIError) -> String {
     switch error {
-    case .conflict, .notFound: "That changed in the meantime"
+    case .conflict, .notFound, .proposalRefused: "That changed in the meantime"
     case .offline: "You're offline"
     case .rateLimited: "Too many at once"
     default: "That didn't save"

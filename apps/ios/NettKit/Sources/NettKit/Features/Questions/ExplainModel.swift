@@ -19,6 +19,9 @@ public final class ExplainModel {
     case proposal(ExplainResult)
     /// Confirming the preview.
     case confirming(ExplainResult)
+    /// Confirm's answer was lost (no connection, too slow, a server error): it may have been filed.
+    /// Confirm again files it once at most (the server answers a repeat with what it stored).
+    case unconfirmed(ExplainResult)
     /// Written. The offer to remember, when there is one.
     case confirmed(ConfirmResult, offer: RememberOffer?)
     /// Remembering the offer.
@@ -38,6 +41,9 @@ public final class ExplainModel {
   public static let rewriteLabel = "Write it another way"
   public static let notUnderstood = "Nett couldn’t work that out. Write it another way, or choose an answer below."
   public static let movedOn = "This changed since you saw it. Work it out again."
+  public static let couldNotConfirm =
+    "Nett couldn’t confirm whether this was filed. Confirm again: it won’t be filed twice."
+  public static let tooLong = "Keep it to 1,000 characters."
   public static let rememberQuestion = "Remember this for next time?"
   public static let rememberLabel = "Remember"
   public static let notNowLabel = "Not now"
@@ -58,6 +64,10 @@ public final class ExplainModel {
   private let api: any NettAPI
   private let questionId: String
   private var task: Task<Void, Never>?
+  /// The preview an Answer was asked from: a failed or cancelled Answer goes back to it.
+  private var askedFrom: ExplainResult?
+  /// What Confirm wrote has been handed back to the screen (once only).
+  private var handedBack = false
 
   public init(api: any NettAPI, questionId: String) {
     self.api = api
@@ -72,14 +82,20 @@ public final class ExplainModel {
 
   public var canExplain: Bool { phase == .writing && Self.words(text) != nil }
 
+  /// Over the limit: why Work it out is off.
+  public var isTooLong: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.maxCharacters }
+
   public var canAnswer: Bool {
     guard case .proposal(let result) = phase, result.followUp != nil else { return false }
     return Self.words(answerText) != nil
   }
 
   public var canConfirm: Bool {
-    guard case .proposal(let result) = phase else { return false }
-    return result.isConfirmable
+    switch phase {
+    case .proposal(let result): result.isConfirmable
+    case .unconfirmed: true
+    default: false
+    }
   }
 
   public var isWorking: Bool { phase == .working }
@@ -88,11 +104,15 @@ public final class ExplainModel {
     if case .confirming = phase { true } else { false }
   }
 
+  public var isUnconfirmed: Bool {
+    if case .unconfirmed = phase { true } else { false }
+  }
+
   public var isRemembering: Bool {
     if case .remembering = phase { true } else { false }
   }
 
-  /// What Confirm wrote, once it has: closing the sheet then must still hand it back (for Undo).
+  /// What Confirm wrote, once it has.
   public var confirmed: ConfirmResult? {
     switch phase {
     case .confirmed(let result, _), .remembering(let result, _): result
@@ -100,38 +120,50 @@ public final class ExplainModel {
     }
   }
 
-  /// Confirming or past it: the sheet must not be swiped away without handing the result back.
-  public var holdsSheet: Bool { isConfirming || confirmed != nil }
+  /// Confirming, confirmed, or perhaps filed: the sheet must not close, and its lists must not file
+  /// it again, without handing the outcome back.
+  public var holdsSheet: Bool { isConfirming || isUnconfirmed || confirmed != nil }
+
+  /// What Confirm wrote, for the screen's Undo: once only, however the sheet closes.
+  public func handBack() -> ConfirmResult? {
+    guard !handedBack, let confirmed else { return nil }
+    handedBack = true
+    return confirmed
+  }
 
   // MARK: Asking
 
   /// "Work it out".
   public func explain() {
     guard canExplain, let words = Self.words(text) else { return }
+    askedFrom = nil
     ask { [api, questionId] in try await api.explainQuestion(id: questionId, ExplainInput(text: words)) }
   }
 
   /// "Answer", under a follow-up.
   public func answer() {
     guard canAnswer, case .proposal(let result) = phase, let words = Self.words(answerText) else { return }
+    askedFrom = result
     ask { [api] in try await api.answerProposal(id: result.proposalId, ExplainInput(text: words)) }
   }
 
-  /// Cancel while working: back to the words, nothing kept.
+  /// Cancel while working: back where it was asked from (the words, or the follow-up), nothing kept.
   public func cancel() {
     guard phase == .working else { return }
     task?.cancel()
     task = nil
-    phase = .writing
+    phase = askedFrom.map { .proposal($0) } ?? .writing
+    askedFrom = nil
   }
 
-  /// Back to the words from a preview ("Work it out again"), keeping them.
+  /// Back to the words from a preview ("Write it another way"), keeping them.
   public func rewrite() {
     guard case .proposal = phase else { return }
     phase = .writing
   }
 
-  /// The call runs in a task Cancel can stop; its answer is applied only if it is still awaited.
+  /// The call runs in a task Cancel can stop; its answer is applied only if that task is still the
+  /// one awaited (a cancelled one, asked again since, never lands).
   private func ask(_ call: @escaping @Sendable () async throws -> ExplainResult) {
     notice = nil
     phase = .working
@@ -149,6 +181,7 @@ public final class ExplainModel {
 
   private func received(_ result: ExplainResult) {
     task = nil
+    askedFrom = nil
     answerText = ""
     guard result.understood || result.followUp != nil else {
       notice = Self.notUnderstood
@@ -158,23 +191,27 @@ public final class ExplainModel {
     phase = .proposal(result)
   }
 
-  /// The AI's refusals and every failure keep the words: the notice says why, and the question's
-  /// normal options are still there.
+  /// The AI's refusals and every failure keep what was written: the notice says why, a failed Answer
+  /// goes back to its follow-up with the reply, and the question's normal options are still there.
   private func failed(_ error: any Error) {
     task = nil
-    if error is CancellationError {
-      phase = .writing
-      return
-    }
-    notice = QuestionsModel.apiError(error).userMessage
-    phase = .writing
+    let previous = askedFrom
+    askedFrom = nil
+    if !(error is CancellationError) { notice = QuestionsModel.apiError(error).userMessage }
+    phase = previous.map { .proposal($0) } ?? .writing
   }
 
   // MARK: Confirm, then Remember
 
-  /// "Confirm": the version the preview showed. A preview that moved on goes back to the words.
+  /// "Confirm": the version the preview showed. A preview that moved on, went stale or expired goes
+  /// back to the words; an answer that was lost keeps the sheet and offers Confirm again.
   public func confirm() async -> ConfirmResult? {
-    guard canConfirm, case .proposal(let result) = phase else { return nil }
+    let result: ExplainResult
+    switch phase {
+    case .proposal(let shown) where shown.isConfirmable: result = shown
+    case .unconfirmed(let shown): result = shown
+    default: return nil
+    }
     notice = nil
     phase = .confirming(result)
     do {
@@ -183,9 +220,17 @@ public final class ExplainModel {
       return confirmed
     } catch {
       let apiError = QuestionsModel.apiError(error)
+      if apiError.mightHaveBeenApplied {
+        notice = Self.couldNotConfirm
+        phase = .unconfirmed(result)
+        return nil
+      }
       switch apiError {
-      case .proposalRefused(.movedOn, _), .proposalRefused(.stale, _), .notFound:
+      case .proposalRefused(.movedOn, _):
         notice = Self.movedOn
+        phase = .writing
+      case .proposalRefused(.stale, _), .proposalRefused(.undone, _), .notFound:
+        notice = apiError.userMessage
         phase = .writing
       default:
         notice = apiError.userMessage
@@ -201,15 +246,17 @@ public final class ExplainModel {
     phase = .confirmed(confirmed, offer: nil)
   }
 
-  /// "Remember". Done either way; a refusal only says so.
+  /// "Remember". Saved: done. Refused: the offer stays with the reason, and Not now still closes.
   public func remember() async {
     guard case .confirmed(let confirmed, let offer?) = phase else { return }
+    notice = nil
     phase = .remembering(confirmed, offer: offer)
     do {
       remembered = try await api.rememberProposal(id: confirmed.proposalId)
+      phase = .confirmed(confirmed, offer: nil)
     } catch {
       notice = QuestionsModel.apiError(error).userMessage
+      phase = .confirmed(confirmed, offer: offer)
     }
-    phase = .confirmed(confirmed, offer: nil)
   }
 }

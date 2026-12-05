@@ -13,13 +13,15 @@ import Testing
 /// It also records the requests the view models send.
 actor GatedAPI: NettAPI {
   enum Method: Hashable, Sendable {
-    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question, explain
+    case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question, explain, confirm
   }
 
   let mock: MockNettAPI
-  private var armed: Set<Method> = []
-  private var held: [Method: CheckedContinuation<Void, Never>] = [:]
-  private var arrivals: [Method: CheckedContinuation<Void, Never>] = [:]
+  /// How many coming calls of each method wait at the gate.
+  private var armed: [Method: Int] = [:]
+  /// Calls waiting at the gate, oldest first: `release` lets the oldest through.
+  private var held: [Method: [CheckedContinuation<Void, Never>]] = [:]
+  private var arrivals: [Method: [CheckedContinuation<Void, Never>]] = [:]
   private var failures: [Method: APIError] = [:]
   private(set) var groupInputs: [AnswerGroupInput] = []
   private(set) var answers: [(id: String, answer: QuestionAnswer)] = []
@@ -29,24 +31,33 @@ actor GatedAPI: NettAPI {
     self.mock = mock
   }
 
-  func hold(_ method: Method) { armed.insert(method) }
+  /// The next call of `method` waits at the gate (call it twice to hold two).
+  func hold(_ method: Method) { armed[method, default: 0] += 1 }
 
-  /// Returns once a held call of `method` is waiting.
-  func arrived(_ method: Method) async {
-    if held[method] != nil { return }
-    await withCheckedContinuation { arrivals[method] = $0 }
+  /// Returns once `count` held calls of `method` are waiting.
+  func arrived(_ method: Method, count: Int = 1) async {
+    while (held[method]?.count ?? 0) < count {
+      await withCheckedContinuation { arrivals[method, default: []].append($0) }
+    }
   }
 
-  func release(_ method: Method) { held.removeValue(forKey: method)?.resume() }
+  /// Lets the oldest held call of `method` through.
+  func release(_ method: Method) {
+    guard var waiting = held[method], !waiting.isEmpty else { return }
+    let first = waiting.removeFirst()
+    held[method] = waiting
+    first.resume()
+  }
 
   func fail(_ method: Method, with error: APIError) { failures[method] = error }
 
   private func enter(_ method: Method) async throws(APIError) {
     calls.append(method)
-    if armed.remove(method) != nil {
+    if let count = armed[method], count > 0 {
+      armed[method] = count - 1
       await withCheckedContinuation { continuation in
-        held[method] = continuation
-        arrivals.removeValue(forKey: method)?.resume()
+        held[method, default: []].append(continuation)
+        for arrival in arrivals.removeValue(forKey: method) ?? [] { arrival.resume() }
       }
     }
     if let error = failures.removeValue(forKey: method) { throw error }
@@ -130,7 +141,8 @@ actor GatedAPI: NettAPI {
     try await mock.answerProposal(id: id, input)
   }
   func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
-    try await mock.confirmProposal(id: id, version: version)
+    try await enter(.confirm)
+    return try await mock.confirmProposal(id: id, version: version)
   }
   func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
     try await mock.undoProposal(id: id, version: version)

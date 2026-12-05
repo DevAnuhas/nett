@@ -8,8 +8,10 @@ import SwiftUI
 /// there. Words and layout are proposed for the owner (DECISIONS-FOR-OWNER, "Proposed in the build").
 struct ExplainSection: View {
   @Bindable var model: ExplainModel
-  /// Confirm wrote it, and the remember offer (if any) is answered: the sheet closes.
+  /// Confirm wrote it and the remember offer (if any) is answered: the sheet closes. Called once.
   let done: (ConfirmResult) -> Void
+
+  private var today: LocalDate { LocalDate(containing: .now, in: .current) }
 
   var body: some View {
     Section {
@@ -18,23 +20,22 @@ struct ExplainSection: View {
         writing
       case .working:
         working
-      case .proposal(let result), .confirming(let result):
+      case .proposal(let result), .confirming(let result), .unconfirmed(let result):
         proposal(result)
-      case .confirmed(let confirmed, let offer):
-        if let offer {
-          rememberOffer(offer)
-        } else {
-          Text(ExplainModel.filedMessage).foregroundStyle(Color.palette.textPrimary)
-            .onAppear { done(confirmed) }
-        }
-      case .remembering(_, let offer):
+      case .confirmed(_, let offer?), .remembering(_, let offer):
         rememberOffer(offer)
+      case .confirmed(_, nil):
+        Text(ExplainModel.filedMessage).foregroundStyle(Color.palette.textPrimary)
       }
       if let notice = model.notice {
         Label(notice, systemImage: "info.circle").font(.callout).foregroundStyle(Color.palette.textMuted)
       }
     } header: {
       Text(ExplainModel.prompt).textCase(nil)
+    }
+    // Written and answered: hand the result back once (never from a lazy row's onAppear).
+    .onChange(of: model.phase, initial: true) { _, phase in
+      if case .confirmed(_, nil) = phase, let confirmed = model.handBack() { done(confirmed) }
     }
   }
 
@@ -46,26 +47,33 @@ struct ExplainSection: View {
         .lineLimit(3...6)
         .foregroundStyle(Color.palette.textPrimary)
         .accessibilityLabel(ExplainModel.prompt)
+      if model.isTooLong {
+        Text(ExplainModel.tooLong).font(.footnote).foregroundStyle(Color.palette.danger)
+      }
       PrimaryButton(ExplainModel.explainLabel, systemImage: "text.bubble") { model.explain() }
         .disabled(!model.canExplain)
     }
   }
 
+  /// The words stay in view while Nett works them out.
   private var working: some View {
-    HStack(spacing: 12) {
-      ProgressView()
-      Text(ExplainModel.workingLabel).foregroundStyle(Color.palette.textPrimary)
-      Spacer()
-      Button(ExplainModel.cancelLabel) { model.cancel() }
-        .buttonStyle(.bordered)
+    VStack(alignment: .leading, spacing: 12) {
+      Text(model.text).font(.callout).foregroundStyle(Color.palette.textMuted).lineLimit(4)
+      HStack(spacing: 12) {
+        ProgressView()
+        Text(ExplainModel.workingLabel).foregroundStyle(Color.palette.textPrimary)
+        Spacer()
+        Button(ExplainModel.cancelLabel) { model.cancel() }
+          .buttonStyle(.bordered)
+      }
+      .accessibilityElement(children: .combine)
     }
-    .accessibilityElement(children: .combine)
   }
 
   private func proposal(_ result: ExplainResult) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(ExplainModel.previewTitle).font(.headline).foregroundStyle(Color.palette.textPrimary)
-      ForEach(ProposalLines.lines(result.preview)) { line in
+      ForEach(ProposalLines.lines(result.preview, today: today)) { line in
         HStack(alignment: .firstTextBaseline) {
           VStack(alignment: .leading, spacing: 2) {
             Text(line.title).foregroundStyle(Color.palette.textPrimary)
@@ -75,12 +83,12 @@ struct ExplainSection: View {
           }
           Spacer()
           if let amount = line.amount {
-            Text(amount).monospacedDigit().foregroundStyle(Color.palette.textPrimary)
+            MoneyText(money: amount, sign: .never).monospacedDigit()
           }
         }
         .accessibilityElement(children: .combine)
       }
-      if let followUp = result.followUp {
+      if let followUp = result.followUp, case .proposal = model.phase {
         Text(followUp.question).foregroundStyle(Color.palette.textPrimary)
         TextField(ExplainModel.answerLabel, text: $model.answerText, axis: .vertical)
           .lineLimit(1...4)
@@ -92,13 +100,19 @@ struct ExplainSection: View {
         .buttonStyle(.bordered)
         .disabled(!model.canAnswer)
       } else {
+        if result.followUp == nil, !result.isConfirmable {
+          // A line, or a value in one, this version can't show: no Confirm, and this says why.
+          Text(ProposalLines.unknownLine).font(.footnote).foregroundStyle(Color.palette.textMuted)
+        }
         PrimaryButton(ExplainModel.confirmLabel, systemImage: "checkmark", work: .working(when: model.isConfirming)) {
           Task { _ = await model.confirm() }
         }
         .disabled(!model.canConfirm)
       }
-      Button(ExplainModel.rewriteLabel) { model.rewrite() }
-        .buttonStyle(.borderless)
+      if case .proposal = model.phase {
+        Button(ExplainModel.rewriteLabel) { model.rewrite() }
+          .buttonStyle(.borderless)
+      }
     }
   }
 
@@ -121,6 +135,7 @@ struct ExplainSection: View {
           Text(ExplainModel.notNowLabel).frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
+        .disabled(model.isRemembering)
       }
     }
   }

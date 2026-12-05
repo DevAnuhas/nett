@@ -301,10 +301,17 @@ public final class QuestionsModel {
   /// answered, so it goes from the list at once, and the queue is read again for whatever else the
   /// proposal settled. Undo takes it back.
   public func filedFromWords(_ question: QuestionCard, confirmed: ConfirmResult) async -> AnswerFeedback {
-    hide(question.id, in: &hiddenQuestions)
+    hiddenQuestions.insert(question.id)
+    finish(question.id)
     await load(limit: lastLimit)
     return AnswerFeedback(
       message: ExplainModel.filedMessage, action: .undoProposal(id: confirmed.undo.proposalId, version: confirmed.undo.version))
+  }
+
+  /// Something else closed while Confirm's answer was lost: whether it was filed is unknown, so the
+  /// queue is read again and shows what is left (the same question, or not).
+  public func reloadAfterUnconfirmed() async {
+    await load(limit: lastLimit)
   }
 
   /// Undoes a confirmed proposal: everything it wrote is taken back, and the server opens its

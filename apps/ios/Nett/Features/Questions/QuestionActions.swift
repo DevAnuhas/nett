@@ -87,6 +87,9 @@ struct QuestionActions {
     case (.question(let question), .explained(let confirmed)):
       // Already written by Confirm in the sheet: the list catches up, and Undo takes it back.
       Task { present(await model.filedFromWords(question, confirmed: confirmed)) }
+    case (.question, .unconfirmed):
+      // Confirm's answer was lost: whether it was filed is unknown, so the list is read again.
+      Task { await model.reloadAfterUnconfirmed() }
     case (.question(let question), .place(let tab, let place, let remember)):
       guard let classification = tab.classification(place.id) else { return }
       Task {
