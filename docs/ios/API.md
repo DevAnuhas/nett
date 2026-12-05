@@ -341,6 +341,11 @@ interface ResetWorkspaceInput {
 // ResetWorkspaceResult (contracts.ts): { trackFrom, deleted: Record<table, number>, deletedTotal }
 ```
 
+- **When the counts can't be read,** the lists still come: every deleted line with `summary: null`,
+  and the rest of the view as usual (D-114). The count runs in a savepoint of its own inside the read,
+  so its failure rolls back only the count, and the function's log says why once (`start over
+  counts: <cause>`). A failed rollback fails the request; a lost connection fails it too, and the
+  log may then also carry the count's line.
 - **Older builds.** An app on an older NettKit reads each deleted line's `label` only and ignores
   `summary`; an app on this NettKit against an older server (`rows`, no `summary`) shows no counts.
 - **The reset is the web's.** `workspace.resetWorkspace` in the audited transaction
