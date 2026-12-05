@@ -1,7 +1,7 @@
 /**
  * The audited tool-call path against Postgres (ARCHITECTURE.md §8.3): one audit row per call with
  * its outcome, scope enforcement before anything runs, read tools in read-only transactions,
- * input validation, error mapping, and output shapes (formatted money) for all 19 tools.
+ * input validation, error mapping, and output shapes (formatted money) for all 20 tools.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NettError } from '@nett/server';
@@ -51,6 +51,7 @@ const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
   get_goals: ['goals'],
   get_holdings: ['holdings'],
   get_import_status: ['trackFrom', 'imports', 'accounts'],
+  list_memory: ['facts'],
   add_transaction: ['transaction'],
   resolve_question: ['questionId', 'transactionId', 'rule', 'autoResolvedQuestionIds'],
   resolve_group: ['groupKey', 'rule', 'resolvedQuestionIds', 'transactionIds'],

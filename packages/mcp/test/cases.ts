@@ -39,6 +39,7 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
   get_safe_to_spend: { good: [{}], bad: [] },
   get_goals: { good: [{}], bad: [] },
   get_holdings: { good: [{}], bad: [] },
+  list_memory: { good: [{}, { ignored: true }], bad: [] },
   get_import_status: {
     good: [{}, { importId: ID }, { limit: 50 }],
     bad: [{ importId: 'x' }, { limit: 51 }],

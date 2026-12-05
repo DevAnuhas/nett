@@ -58,6 +58,7 @@ import {
   institutionViews,
   openQuestion,
   planScreen,
+  profileWithoutAi,
 } from './views.ts';
 // oxlint-disable-next-line import/max-dependencies -- the route table takes each endpoint module once
 import { WORKSPACE_ROUTES } from './workspace.ts';
@@ -105,7 +106,11 @@ const READS: Route[] = [
     parse: (call) => parseWith(homeQuery, queryObject(call.query, HOME_QUERY)),
     run: async (ctx, q) => homeView(ctx, q.queueLimit),
   }),
-  read({ pattern: '/v1/me', parse: noInput, run: async (ctx) => access.getProfile(ctx) }),
+  read({
+    pattern: '/v1/me',
+    parse: noInput,
+    run: async (ctx) => profileWithoutAi(await access.getProfile(ctx)),
+  }),
   read({
     pattern: '/v1/accounts',
     parse: noInput,
@@ -416,7 +421,7 @@ const ACCESS_WRITES: Route[] = [
     pattern: '/v1/me',
     name: 'update_profile',
     parse: (call) => parseWith(profilePatch, bodyObject(call)),
-    run: async (ctx, patch) => access.updateProfile(ctx, patch),
+    run: async (ctx, patch) => profileWithoutAi(await access.updateProfile(ctx, patch)),
   }),
   write({
     method: 'POST',

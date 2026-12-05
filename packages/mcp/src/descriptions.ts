@@ -19,6 +19,7 @@ Typical flows
 - A receipt photo: read it yourself, then attach_receipt with the extracted fields.
 - A statement file from the user: import_statement; if it is "held", explain heldReason.message.
 - An MMF price is stale (get_holdings priceStale): find today's unit price, send it with set_plan section holding_price.
+- What the user asked Nett to remember (a usual split with someone, what a merchant is): list_memory. Read it for context; changing or deleting a fact stays with the user, in Nett.
 
 Write tools need a read+write token. With a read-only token they fail with "permission denied": tell the user to create a read+write token in Nett (Settings, Agents) if they want you to make changes.`;
 
@@ -95,6 +96,14 @@ When priceStale is true, find the fund's latest unit price and send it with set_
 Returns, without importId: {trackFrom (YYYY-MM-DD: the first day Nett counts; statement rows and SMS before it are left out)|null, imports:[ImportResult] (newest first; limit 1-50, default 10), accounts:[{id, name, verifiedAsOf, estimatedSince, pendingCount}]}; with importId: {import: ImportResult}.
 ImportResult = {importId, status reconciled|held|failed|duplicate_file, account:{id,name}|null, bankCode, format, periodStart, periodEnd, opening, closing, ledgerClosing, difference (Money; zero when reconciled), heldReason:{kind, message, …}|null, summary:{rows, skippedDuplicates, beforeStart (rows dated before trackFrom, left out), matchedEstimates, created, feesSplit, feeLines, transfersPaired, refundsLinked, fxReplaced, flaggedNeverPosted, questionsRaised, openingAdjusted}|null, verifiedAsOf, createdAt}.
 "held" means the file did not add up and nothing was applied: explain heldReason.message (a missing statement in between is the classic cause).`,
+  },
+  list_memory: {
+    title: 'What Nett remembers',
+    description: `The facts the user asked Nett to remember after confirming how a payment was split, newest first: a usual split with someone, what a merchant is, who a payment was for.
+
+Returns {facts:[{id, fact (the fact in plain words), originalWords (what the user wrote, unedited), merchant:{key (the normalised merchant), label}|null, people:[{personId, name}], split:{category:{id, name}, myWeight, shares:[{personId, name, weight}]}|null, source:{transactionId|null, proposalId|null, date YYYY-MM-DD}, createdAt, updatedAt}]}.
+split is a weight split, not amounts: the next payment to that merchant is shared in proportion to myWeight and each weight (all whole numbers, at least one above zero). Nett offers it to the user as a pre-filled answer; it never files a payment by itself. A split shows as null when its category or a person is no longer the user's.
+Read only: an agent cannot change or delete what Nett remembers. The user does that in Nett.`,
   },
   add_transaction: {
     title: 'Add a transaction',

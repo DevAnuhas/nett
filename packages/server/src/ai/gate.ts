@@ -1,0 +1,124 @@
+/**
+ * The AI gate (docs/ai.md §8, §9, §11, D-117, D-121): the one check every AI call passes before it
+ * calls the model. Phase B2 (Explain, Answer) and B3 (the category jobs) call `requireAiGate` or
+ * `checkAiGate`; nothing calls OpenAI without it.
+ *
+ * AI runs for a person only when all of these hold, checked in this order (the person's own
+ * choices first, then Nett's):
+ *   1. their switch is on (`profiles.ai_enabled`);
+ *   2. their consent names the current disclosure (`profiles.ai_consent_version`, AI_POLICY);
+ *   3. the account is not the demo workspace (interim, AI_POLICY.aiInDemo);
+ *   4. a model is configured (the runtime passed `AiPorts`: it has an OPENAI_API_KEY);
+ *   5. Nett's global switch is on and today's spend is under the cap (`nett.ai_gate()`).
+ * The first that fails is the answer: `off` with its cause, or `cap` for the last. The cause is for
+ * tests, logs and the admin panel's counts; the person is told only the reason (`aiUnavailable`).
+ */
+import type { AiPorts } from '../contracts-ai-model.ts';
+import type { Ctx } from '../db.ts';
+import { one } from '../db.ts';
+import { aiUnavailable } from '../errors.ts';
+import type { NettError } from '../errors.ts';
+import { AI_POLICY } from './config.ts';
+import type { AiPolicy } from './config.ts';
+
+/** What `nett.ai_gate()` says about Nett as a whole: on, switched off by an admin, or capped. */
+export type AiGlobalState = 'on' | 'off' | 'cap';
+
+/** Everything the gate decides from, as read in one query. */
+export interface AiGateFacts {
+  aiEnabled: boolean;
+  consentVersion: string | null;
+  isDemo: boolean;
+  /** The runtime has a model to call (OPENAI_API_KEY is set, so it built `AiPorts`). */
+  modelConfigured: boolean;
+  global: AiGlobalState;
+}
+
+export type AiGatePolicy = Pick<AiPolicy, 'disclosureVersion' | 'existingPeopleNeedNotice' | 'aiInDemo'>;
+
+/** Why the gate answered `off`. */
+export type AiOffCause = 'switch' | 'consent' | 'demo' | 'no_model' | 'global';
+
+export type AiGateRefusal =
+  | { enabled: false; reason: 'off'; cause: AiOffCause }
+  | { enabled: false; reason: 'cap'; cause: 'cap' };
+
+export type AiGateAnswer = { enabled: true } | AiGateRefusal;
+
+function consented(version: string | null, policy: AiGatePolicy): boolean {
+  if (version === policy.disclosureVersion) return true;
+  // Someone who never saw a disclosure (signed up before AI) runs it only when no notice is needed.
+  return version === null && !policy.existingPeopleNeedNotice;
+}
+
+function off(cause: AiOffCause): AiGateRefusal {
+  return { enabled: false, reason: 'off', cause };
+}
+
+/** The gate's answer from its facts, in the order the module comment gives. Pure. */
+export function decideAiGate(facts: AiGateFacts, policy: AiGatePolicy): AiGateAnswer {
+  if (!facts.aiEnabled) return off('switch');
+  if (!consented(facts.consentVersion, policy)) return off('consent');
+  if (facts.isDemo && !policy.aiInDemo) return off('demo');
+  if (!facts.modelConfigured) return off('no_model');
+  if (facts.global === 'off') return off('global');
+  if (facts.global === 'cap') return { enabled: false, reason: 'cap', cause: 'cap' };
+  return { enabled: true };
+}
+
+/** The error a refusal raises: `ai_unavailable` with the reason only (never the cause). */
+export function aiGateError(refusal: AiGateRefusal): NettError {
+  return aiUnavailable(refusal.reason);
+}
+
+function globalState(value: string | null): AiGlobalState {
+  if (value === null) return 'on';
+  if (value === 'off' || value === 'cap') return value;
+  throw new TypeError(`nett.ai_gate() answered an unknown state: ${value}`);
+}
+
+interface GateRow {
+  ai_enabled: boolean;
+  ai_consent_version: string | null;
+  is_demo: boolean;
+  global: string | null;
+}
+
+/**
+ * The gate for the signed-in owner. `ports` is null when the runtime has no model (no
+ * OPENAI_API_KEY). One query: the profile through RLS and Nett's state through `nett.ai_gate()`,
+ * which only reads, so it works in a read-only transaction too.
+ */
+export async function checkAiGate(
+  ctx: Ctx,
+  ports: AiPorts | null,
+  policy: AiGatePolicy = AI_POLICY,
+): Promise<AiGateAnswer> {
+  const rows = await ctx.tx<GateRow[]>`
+    select p.ai_enabled, p.ai_consent_version, p.is_demo, nett.ai_gate() as global
+    from nett.profiles p where p.owner_id = ${ctx.userId}`;
+  const row = one(rows, 'profile');
+  return decideAiGate(
+    {
+      aiEnabled: row.ai_enabled,
+      consentVersion: row.ai_consent_version,
+      isDemo: row.is_demo,
+      modelConfigured: ports !== null,
+      global: globalState(row.global),
+    },
+    policy,
+  );
+}
+
+/** The ports to call the model with, or `ai_unavailable` with the gate's reason. */
+export async function requireAiGate(
+  ctx: Ctx,
+  ports: AiPorts | null,
+  policy: AiGatePolicy = AI_POLICY,
+): Promise<AiPorts> {
+  const answer = await checkAiGate(ctx, ports, policy);
+  if (!answer.enabled) throw aiGateError(answer);
+  // decideAiGate already answered no_model for null ports; this narrows the type.
+  if (ports === null) throw aiGateError(off('no_model'));
+  return ports;
+}

@@ -121,6 +121,7 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
   { path: 'packages/server/test/db/rls/probes.ts', text: '`nett.${', reason: SCHEMA },
   { path: 'packages/server/test/db/rls/probes.ts', text: "'nett.' || t", reason: SCHEMA },
   { path: 'packages/server/test/db/rls/probes.ts', text: "'nett', 'usage'", reason: SCHEMA },
+  { path: 'packages/server/test/db/ai/schema.test.ts', text: '`nett.${', reason: SCHEMA },
   { path: 'packages/server/test/db/workspace/reset.test.ts', text: "= 'nett'", reason: SCHEMA },
   { path: 'packages/server/test/db/workspace/reset.test.ts', text: 'from nett."${', reason: SCHEMA },
   { path: 'packages/server/test/db/account/account-kit.ts', text: "s.nspname = 'nett'", reason: SCHEMA },
