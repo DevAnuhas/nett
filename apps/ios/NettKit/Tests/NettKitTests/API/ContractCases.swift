@@ -151,12 +151,7 @@ enum ContractCases {
       wrapperKey: "entries"),
 
     // Start over
-    "get-workspace": ContractCase(
-      call: { api, _ in try await api.workspace() },
-      unread: [
-        "deletes[].rows":
-          "table-row sizes, not counts of things: the app reads lines by label, and per-item counts replace them on the web and here together"
-      ]),
+    "get-workspace": ContractCase { api, _ in try await api.workspace() },
     "post-workspace-reset": ContractCase { api, f in
       try await api.resetWorkspace(try f.body(ResetWorkspaceInput.self))
     },

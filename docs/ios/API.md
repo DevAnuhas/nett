@@ -318,11 +318,12 @@ The web's Settings → Start over (`apps/web/src/lib/actions/workspace.ts`,
 
 ```ts
 interface StartOverLine {
+  // workspace.startOverCountText: the web's own line and count, the same for both apps
   label: string; // the web's words (workspace.startOverList), e.g. 'Every transaction'
-  rows: number; // rows stored across the tables the line covers: a size, not a count of things
+  summary: string | null; // what it holds today, e.g. '1,204 transactions'; null when nothing
 }
 interface KeptLine {
-  label: string; // no rows: the kept tables are mostly counters and the activity log
+  label: string; // labels only, as the web lists them
 }
 interface WorkspaceView {
   deletes: StartOverLine[]; // workspace.startOverList('wiped'), in its order
@@ -346,8 +347,10 @@ interface ResetWorkspaceInput {
   `track_from` is set. Kept: the profile, phones (`devices`, `ingest_rate`), agent tokens, connected
   apps, push subscriptions and the app's APNs tokens, `app_rate`, the activity log. So this
   iPhone's device token keeps working (Save to Nett keeps sending), and so do its session and push
-  token. `GET /v1/workspace` is a read: `workspace.workspaceCounts` (row counts, no content) and the
-  profile.
+  token. `GET /v1/workspace` is a read: `workspace.countStartOverThings` (counts of things, no
+  content), worded by `workspace.startOverCountText` as the web words them, and the profile. The
+  system places and categories a reset brings back are not counted (they are not the person's to
+  lose).
 - **Typed phrase.** `confirmation` must match `phrase` by the rule the web, the server and the app
   share (`packages/core/src/typed-phrase.ts`: trimmed, runs of spaces one space, lower case; the
   words must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs

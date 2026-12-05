@@ -125,8 +125,8 @@ struct StartOverModelTests {
     #expect(model.selection?.description == "2026-10-02")
   }
 
-  @Test("lines decode by label only: a server's per-line rows are ignored, today and once they are gone")
-  func linesAreLabels() throws {
+  @Test("a deleted line carries what it holds in the server's words; an older server's rows are ignored")
+  func deleteLineSummaries() throws {
     func decode(_ deletes: String) throws -> WorkspaceView {
       let json = #"""
         {"deletes":[\#(deletes)],"keeps":[{"label":"The activity log"}],
@@ -134,10 +134,15 @@ struct StartOverModelTests {
         """#
       return try JSONDecoder().decode(WorkspaceView.self, from: Data(json.utf8))
     }
-    let withRows = try decode(#"{"label":"Every transaction","rows":3}"#)
-    let withoutRows = try decode(#"{"label":"Every transaction"}"#)
-    #expect(withRows == withoutRows)
-    #expect(withRows.deletes == [WorkspaceView.Line(label: "Every transaction")])
-    #expect(withRows.keeps == [WorkspaceView.Line(label: "The activity log")])
+    let counted = try decode(#"{"label":"Every transaction","summary":"1,204 transactions"}"#)
+    #expect(counted.deletes == [WorkspaceView.DeleteLine(label: "Every transaction", summary: "1,204 transactions")])
+    let empty = try decode(#"{"label":"Every transaction","summary":null}"#)
+    let older = try decode(#"{"label":"Every transaction","rows":3}"#)
+    #expect(empty == older, "no summary (null, or a server from before the counts): nothing to show")
+    #expect(older.deletes == [WorkspaceView.DeleteLine(label: "Every transaction", summary: nil)])
+    #expect(older.keeps == [WorkspaceView.Line(label: "The activity log")])
+    // Written back, a line keeps its null, as the server sent it.
+    let line = String(decoding: try JSONEncoder().encode(empty.deletes[0]), as: UTF8.self)
+    #expect(line.contains(#""summary":null"#))
   }
 }
