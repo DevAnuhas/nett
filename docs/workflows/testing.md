@@ -34,6 +34,8 @@ The container is named `nett-db-<port>`; remove yours with `docker rm -f nett-db
 
 The journeys run on two Playwright projects: `mobile` (iPhone 15 profile, WebKit, 390×844) and `desktop` (Chromium, 1440×900). No retries: a journey that needs one has a bug. Each journey creates and deletes its own users through the Auth Admin API.
 
+A journey that needs a second browser (another person, a copied cookie, another device) takes it from the `otherBrowser` fixture, never from `browser.newContext()`. The fixture closes every context it opened when the test ends, passed or failed. A context left open stays in the worker's browser and slows every later test in it (D-116). A unit test fails on any `newContext(` under `e2e/` outside `e2e/support/fixtures.ts`.
+
 Locally they need the full stack: the Supabase stack with its edge runtime serving the bundled functions, and the web app. Then:
 
 ```sh

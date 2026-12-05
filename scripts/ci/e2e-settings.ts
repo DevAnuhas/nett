@@ -31,11 +31,23 @@ export function settingsPassedIn(workflow: string): Set<string> {
   return new Set([...workflow.matchAll(/^\s+(?<name>E2E_[A-Z0-9_]+):/gmu)].map((m) => m.groups?.name ?? ''));
 }
 
+/** A repo file's path (from the repo root) and its text. */
+export interface RepoSource {
+  path: string;
+  text: string;
+}
+
+/** Every TypeScript file under e2e/: the journeys and their support code. */
+export async function e2eSources(): Promise<RepoSource[]> {
+  const entries = await readdir(new URL('e2e/', ROOT), { recursive: true });
+  const paths = entries.filter((f) => f.endsWith('.ts')).map((f) => `e2e/${f}`);
+  return Promise.all(paths.map(async (path) => ({ path, text: await repoText(path) })));
+}
+
 /** What the journeys read (every TypeScript file under e2e/, and the Playwright config). */
 export async function journeySettings(): Promise<string[]> {
-  const entries = await readdir(new URL('e2e/', ROOT), { recursive: true });
-  const files = [...entries.filter((f) => f.endsWith('.ts')).map((f) => `e2e/${f}`), 'playwright.config.ts'];
-  return settingsReadIn(await Promise.all(files.map(async (f) => repoText(f))));
+  const [sources, config] = await Promise.all([e2eSources(), repoText('playwright.config.ts')]);
+  return settingsReadIn([...sources.map((s) => s.text), config]);
 }
 
 /** Settings the journeys read that the workflow neither passes nor can derive. */
