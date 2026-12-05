@@ -259,7 +259,7 @@ entitlements only from variables; the passkey relying parties equal the `webcred
   exists, and handlers call the same `@nett/server` use-cases (reusing `TOOLS[...].run` where the
   semantics are identical). Differences are listed per endpoint (e.g. `source: 'manual'`).
 - **Versioning:** path `/v1/`. Additive changes only (new fields, new endpoints). A breaking change is
-  `/v2/`. The client sends `X-Nett-Client: ios/<CFBundleShortVersionString> (<CFBundleVersion>)`.
+  `/v2/`. Dropping a field no shipped build reads is not breaking (Start over's `rows`: D-114). The client sends `X-Nett-Client: ios/<CFBundleShortVersionString> (<CFBundleVersion>)`.
 - **JSON:** camelCase keys exactly as `contracts.ts`; dates `YYYY-MM-DD`; instants ISO 8601. Every
   Money is `{ minor, currency, formatted }` (`withFormattedMoney`); the app formats with its own
   `MoneyFormatter` (proven equal to `formatMoney`) and ignores `formatted` except in tests.

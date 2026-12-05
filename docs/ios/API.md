@@ -341,6 +341,8 @@ interface ResetWorkspaceInput {
 // ResetWorkspaceResult (contracts.ts): { trackFrom, deleted: Record<table, number>, deletedTotal }
 ```
 
+- **Older builds.** An app on an older NettKit reads each deleted line's `label` only and ignores
+  `summary`; an app on this NettKit against an older server (`rows`, no `summary`) shows no counts.
 - **The reset is the web's.** `workspace.resetWorkspace` in the audited transaction
   (`nett.reset_my_workspace` through RLS): every owner table is wiped except the kept ones, the
   system places and categories come back as for a new owner, the setup flags are cleared and

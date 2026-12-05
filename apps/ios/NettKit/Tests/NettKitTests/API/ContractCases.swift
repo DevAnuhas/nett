@@ -15,7 +15,7 @@ struct ContractCase: Sendable {
   /// Why the client sends a different request than the fixture records, when it does.
   var differentRequest: String?
   /// Fields of the response the client does not read on purpose, as paths with `[]` for any index
-  /// (`deletes[].rows`), each with why. The round trip (ContractModelTests) excuses only their
+  /// (`lines[].note`), each with why. The round trip (ContractModelTests) excuses only their
   /// absence from the model, and fails once one is no longer in the fixture, so none outlives its
   /// reason.
   var unread: [String: String] = [:]
