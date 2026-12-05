@@ -1,36 +1,15 @@
 name: iOS
 
-# The iPhone app (docs/ios/ARCHITECTURE.md §12). The repo is private, so macOS minutes count ten
-# times against the free quota: this workflow runs only when the app, its fixtures or the sources
-# they are generated from change, and keeps everything that needs a Mac in one job.
+# The iPhone app (docs/ios/ARCHITECTURE.md §12). Its two checks, `generated` and `ios-build`, are
+# required on main (D-120), so they report on every PR. The `changes` job decides whether a change
+# touches the app, its fixtures or the sources they are generated from (scripts/ci/ios-paths.ts,
+# the one list). Only then does the work run: `generated: checks` on Linux and `ios-build: macOS` on
+# a Mac. Otherwise the two required checks pass on Linux in seconds. A failed `changes` fails both:
+# never a silent skip.
 on:
   pull_request:
-    paths:
-      - 'apps/ios/**'
-      - 'packages/app-api/fixtures/**'
-      - 'packages/core/src/money.ts'
-      - 'packages/core/src/institutions.ts'
-      - 'packages/core/src/legal-links.ts'
-      - 'packages/core/src/parsers/**'
-      - 'packages/core/test/parsers/shortcut-corpus.ts'
-      - 'packages/core/test/fixtures/scenarios/**'
-      - 'shortcut/manifest.json'
-      - 'apps/web/public/institutions/**'
-      - '.github/workflows/ios.yml'
   push:
     branches: [main]
-    paths:
-      - 'apps/ios/**'
-      - 'packages/app-api/fixtures/**'
-      - 'packages/core/src/money.ts'
-      - 'packages/core/src/institutions.ts'
-      - 'packages/core/src/legal-links.ts'
-      - 'packages/core/src/parsers/**'
-      - 'packages/core/test/parsers/shortcut-corpus.ts'
-      - 'packages/core/test/fixtures/scenarios/**'
-      - 'shortcut/manifest.json'
-      - 'apps/web/public/institutions/**'
-      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 concurrency:
@@ -41,8 +20,29 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    outputs:
+      ios: ${{ steps.diff.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, filter: 'blob:none' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: package.json }
+      - id: diff
+        name: Does this change touch the iPhone app?
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bun scripts/ci/ios-paths.ts
+
   # Generated Swift sources and fixtures must match the TypeScript they come from. Cheap: Linux.
-  generated:
+  generated-checks:
+    name: 'generated: checks'
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 3
     steps:
@@ -63,10 +63,12 @@ jobs:
   # swift test (NettKit) + the unsigned device build of the app and its extensions. The `xcode-27`
   # image (GitHub's Xcode 27 macOS image) carries Xcode 27.2 (27B52), the toolchain the app is built
   # with locally; `macos-26` stops at Xcode 26.x.
-  # Named apart from CI's `build` (the web build): the ruleset requires a check called `build`, and
-  # two checks with one name would let either answer for the other.
+  # Named apart from CI's `build` (the web build): two checks with one name would let either answer
+  # for the other.
   build:
-    name: ios-build
+    name: 'ios-build: macOS'
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -103,3 +105,38 @@ jobs:
           if grep -E '(: warning: |^warning: )' apps/ios/build.log apps/ios/swift-test.log; then
             echo "::error::The build or tests printed warnings (see above)"; exit 1
           fi
+
+  # The two required checks (D-120). Each passes when the change check ran and its work either
+  # passed, or was skipped because the change doesn't touch the app. Anything else fails it,
+  # including a failed or cancelled change check.
+  generated:
+    needs: [changes, generated-checks]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 1
+    steps:
+      - name: The generated checks passed, or this change doesn't touch the app
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          IOS: ${{ needs.changes.outputs.ios }}
+          WORK: ${{ needs.generated-checks.result }}
+        run: |
+          echo "changes=$CHANGES ios=$IOS work=$WORK"
+          test "$CHANGES" = success
+          if [ "$IOS" = true ]; then test "$WORK" = success; else test "$IOS" = false && test "$WORK" = skipped; fi
+
+  ios-build:
+    needs: [changes, build]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 1
+    steps:
+      - name: The macOS tests and build passed, or this change doesn't touch the app
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          IOS: ${{ needs.changes.outputs.ios }}
+          WORK: ${{ needs.build.result }}
+        run: |
+          echo "changes=$CHANGES ios=$IOS work=$WORK"
+          test "$CHANGES" = success
+          if [ "$IOS" = true ]; then test "$WORK" = success; else test "$IOS" = false && test "$WORK" = skipped; fi

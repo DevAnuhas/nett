@@ -1179,3 +1179,13 @@ J8 opened two browser contexts with `browser.newContext()` and never closed them
 - **The fix.** With J8's contexts closed, the same run had J13 at 17 s instead of 55 s, J14's copied-cookie test at 1.4 s instead of 22 s, and J15 at 12 s. The desktop (Chromium) project never showed it.
 - **The rule.** A journey that needs another browser takes it from the `otherBrowser` fixture (`e2e/support/fixtures.ts`). The fixture opens a context on the project's settings and closes every one it opened when the test ends, passed or failed. J8, J14 and J26 use it. `packages/core/test/scripts/e2e-browser-contexts.test.ts` fails on any `newContext(` under `e2e/` outside the fixture, so a journey cannot open one that outlives it.
 - **Not changed:** a second tab of the test's own browser (`page.context().newPage()`) closes with that context, as before.
+
+## D-120 The iPhone app's two checks are required, and report on every PR
+
+Until now the iOS workflow ran only when a PR touched the app's paths, and its checks weren't required. A red iPhone build or a drifted fixture could merge if nobody waited for it. Requiring them as they were would have left every other PR waiting forever for a check that never starts. Until #81, the iOS build also shared the name `build` with the web build, so either could answer for the other.
+
+- **Every PR runs the workflow.** Its `changes` job decides whether the change touches the app, its fixtures or the sources they are generated from. `scripts/ci/ios-paths.ts` holds the one list. A PR compares from its merge base; a push to `main` compares with what it moved; anything else runs everything.
+- **The work runs only then:** `generated: checks` on Linux, and `ios-build: macOS` (`swift test` plus the unsigned build) on a Mac.
+- **The required checks are two small Linux jobs, `generated` and `ios-build`.** Each passes when `changes` succeeded and its work either passed, or was skipped because the change doesn't touch the app. Anything else fails it, including a failed or cancelled `changes`. A skipped job would count as passing, so a broken change check must never be able to skip the work silently. When the diff can't be read, the script fails the job; when there's no base, it says `true`.
+- **The ruleset** (`main: PR-only, squash, linear, checks`) requires both, alongside the eight it already required. The workflow change merged first, so the two checks existed before the ruleset named them.
+- `packages/core/test/scripts/ios-paths.test.ts` holds the matcher to its cases: a neighbour that only shares a prefix doesn't count, and an unreadable diff never answers `false`. It also pins the workflow's shape.
