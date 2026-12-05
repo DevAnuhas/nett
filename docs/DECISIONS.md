@@ -1335,7 +1335,7 @@ Until now the iOS workflow ran only when a PR touched the app's paths, and its c
   - The list is the script, its relative imports, and the root's `/package.json` (Bun's version).
   - It's an exact, non-cone sparse list on a blob-less clone. The leading slash anchors `package.json`; bare, it would match every one in the repo.
   - `changes` keeps the full history it diffs.
-- **A full checkout never filters blobs.** A blob-less clone followed by a full checkout downloads every file one at a time, and once stalled a required check past its limit. So every full checkout, in every workflow, is a plain shallow fetch. `packages/core/test/scripts/workflow-checkouts.test.ts` checks that for all of them.
+- **A full checkout never filters.** A blob-less clone followed by a full checkout makes a second fetch for every file's contents. That second fetch once stalled a required check past its limit. So every full checkout, in every workflow, is a plain shallow fetch. `packages/core/test/scripts/workflow-checkouts.test.ts` checks that for all of them.
 - **A base change doesn't re-run the checks.** GitHub sends only `edited` for a retarget.
   - Adding `edited` unfiltered would re-run everything, Mac included, on every title or body edit, and cancel a Mac run in flight: a cost, not a hole.
   - Filtering it with a job-level `if` on a base change would be a hole, because the jobs it skips count as passing.
