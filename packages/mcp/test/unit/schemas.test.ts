@@ -33,7 +33,7 @@ function isThin(name: ToolName): boolean {
 describe('tool input contracts', () => {
   it('covers every tool', () => {
     expect(Object.keys(CASES).toSorted()).toStrictEqual([...TOOL_NAMES].toSorted());
-    expect(TOOL_NAMES).toHaveLength(20);
+    expect(TOOL_NAMES).toHaveLength(25);
   });
 
   it.each(TOOL_NAMES)('%s accepts its good inputs', (name) => {
@@ -75,7 +75,7 @@ describe('tool input contracts', () => {
 describe('tools/list', () => {
   const tools = listedTools();
 
-  it('lists all 20 tools with object input schemas', () => {
+  it('lists all 25 tools with object input schemas', () => {
     expect(tools.map((t) => t.name)).toStrictEqual([...TOOL_NAMES]);
     expect(tools.filter((t) => t.inputSchema.type !== 'object').map((t) => t.name)).toStrictEqual([]);
   });

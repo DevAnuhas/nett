@@ -62,6 +62,22 @@ const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
   attach_receipt: ['originalId', 'transactionId', 'created', 'joined'],
   settle_person: ['transaction'],
   set_plan: ['plan'],
+  explain_question: ['proposalId', 'version', 'understood', 'followUp', 'preview', 'remember'],
+  answer_proposal: ['proposalId', 'version', 'understood', 'followUp', 'preview', 'remember'],
+  confirm_proposal: ['proposalId', 'created', 'changed', 'undo'],
+  undo_proposal: ['proposalId', 'undone', 'voided', 'restored', 'archivedPeople'],
+  remember_proposal: [
+    'id',
+    'fact',
+    'originalWords',
+    'merchant',
+    'people',
+    'split',
+    'source',
+    'createdAt',
+    'updatedAt',
+    'replaced',
+  ],
 };
 
 function structuredKeys(result: ToolResult): string[] {

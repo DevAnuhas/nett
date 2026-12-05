@@ -5,8 +5,8 @@
  *   for read tools. Results are JSON text plus structured content, every Money formatted.
  */
 import { z } from 'zod';
-import { NettError, audit, audited, isPermissionError } from '@nett/server';
-import type { Actor, Sql } from '@nett/server';
+import { NettError, aiUnavailableReason, audit, audited, isPermissionError } from '@nett/server';
+import type { Actor, AiPorts, Sql } from '@nett/server';
 import type { TokenScope } from '@nett/core/types.ts';
 import { withFormattedMoney } from './format.ts';
 import { TOOL_SCOPES } from './schemas.ts';
@@ -30,6 +30,11 @@ export interface CallDeps {
   now?: () => Date;
   /** Public web app URL; adds `link` fields pointing into the app. */
   appUrl?: string | null;
+  /**
+   * The model for explain_question and answer_proposal (each runtime builds it from its
+   * OPENAI_API_KEY). Absent or null: the AI gate answers `off`.
+   */
+  aiPorts?: AiPorts | null;
 }
 
 export interface ToolResult {
@@ -39,19 +44,43 @@ export interface ToolResult {
   isError?: boolean;
 }
 
-function errorResult(code: string, message: string): ToolResult {
-  return { content: [{ type: 'text', text: `Error (${code}): ${message}` }], isError: true };
+/** What a failed call tells the agent: the code, a plain message, and the AI error's reason or refusal. */
+export interface DescribedError {
+  code: string;
+  message: string;
+  /** `ai_unavailable`: why (off, cap, outage, timeout). */
+  reason?: string;
+  /** `conflict` on a proposal: which refusal (stale, moved_on, …; docs/ai.md §10.2). */
+  refusal?: string;
+}
+
+function errorResult(
+  code: string,
+  message: string,
+  extra: Omit<DescribedError, 'code' | 'message'> = {},
+): ToolResult {
+  const why = extra.reason ?? extra.refusal;
+  const text = `Error (${why === undefined ? code : `${code}: ${why}`}): ${message}`;
+  const result: ToolResult = { content: [{ type: 'text', text }], isError: true };
+  if (why === undefined) return result;
+  return { ...result, structuredContent: { error: { code, message, ...extra } } };
 }
 
 const READ_ONLY_MESSAGE =
   'This token is read-only. Ask the user to create a read+write token in Nett (Settings, Agents) to make changes.';
 
 /** A plain message for the agent. Never internal details: unknown failures get a generic text. */
-export function describeError(error: unknown): { code: string; message: string } {
+export function describeError(error: unknown): DescribedError {
   if (error instanceof NettError) {
     if (error.code === 'permission_denied') return { code: error.code, message: error.message };
     if (error.code === 'not_implemented') {
       return { code: error.code, message: 'This tool is not available yet.' };
+    }
+    const reason = aiUnavailableReason(error);
+    if (reason !== null) return { code: error.code, message: error.message, reason };
+    const refusal = error.detail?.refusal;
+    if (error.code === 'conflict' && typeof refusal === 'string') {
+      return { code: error.code, message: error.message, refusal };
     }
     return { code: error.code, message: error.message };
   }
@@ -122,22 +151,27 @@ export async function callTool(
     await audit(sql, actor, { action, outcome: 'error', detail: { error: 'invalid_input' } });
     return errorResult('invalid_input', inputErrorMessage(prepared.issues));
   }
+  const useCases = deps.useCases ?? defaultUseCases;
+  const { ready } = prepared;
   try {
-    const output = await audited(
-      sql,
-      actor,
-      {
-        action,
-        readOnly: tool.scope === 'read',
-        now: deps.now?.(),
-        target: tool.target,
-        resultDetail: tool.detail,
-      },
-      async (ctx) => prepared.run(ctx, deps.useCases ?? defaultUseCases),
-    );
+    // A tool that audits itself (explain_question, answer_proposal) runs with no transaction around it.
+    const output = ready.own
+      ? await ready.run({ sql, actor, ports: deps.aiPorts ?? null, now: deps.now?.() }, useCases)
+      : await audited(
+          sql,
+          actor,
+          {
+            action,
+            readOnly: tool.scope === 'read',
+            now: deps.now?.(),
+            target: tool.target,
+            resultDetail: tool.detail,
+          },
+          async (ctx) => ready.run(ctx, useCases),
+        );
     return successResult(withLinks(output, deps.appUrl));
   } catch (error) {
-    const { code, message } = describeError(error);
-    return errorResult(code, message);
+    const { code, message, ...extra } = describeError(error);
+    return errorResult(code, message, extra);
   }
 }

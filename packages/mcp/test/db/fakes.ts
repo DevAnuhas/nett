@@ -7,8 +7,11 @@ import { NettError } from '@nett/server';
 import type { Ctx } from '@nett/server';
 import type {
   AccountSummary,
+  ConfirmResult,
+  ExplainResult,
   ImportResult,
   MemoryFact,
+  UndoResult,
   QuestionCard,
   QuestionGroup,
   TransactionDetail,
@@ -59,7 +62,15 @@ export function fakeUseCases(over: Overrides = {}): UseCases {
       settlePerson: notImplemented,
       ...over.entries,
     },
-    ai: { listMemory: notImplemented, ...over.ai },
+    ai: {
+      listMemory: notImplemented,
+      explainQuestion: notImplemented,
+      answerProposal: notImplemented,
+      confirmProposal: notImplemented,
+      undoProposal: notImplemented,
+      rememberProposal: notImplemented,
+      ...over.ai,
+    },
   };
 }
 
@@ -148,6 +159,9 @@ export const SAMPLE_QUESTION: QuestionCard = {
   urgent: false,
   transaction: SAMPLE_ITEM,
   createdAt: '2026-11-17T09:10:00.000Z',
+  provenance: 'none',
+  preselectedOptionId: null,
+  proposal: null,
 };
 
 export const SAMPLE_GROUP: QuestionGroup = {
@@ -183,7 +197,6 @@ export const SAMPLE_IMPORT: ImportResult = {
   createdAt: '2026-12-01T10:00:00.000Z',
 };
 
-/** Contract-shaped answers for every tool (Ctx unused: no DB work beyond the audit). */
 /** A remembered split, as list_memory returns it. */
 export const SAMPLE_FACT: MemoryFact = {
   id: IDS.rule,
@@ -201,6 +214,53 @@ export const SAMPLE_FACT: MemoryFact = {
   updatedAt: '2026-11-20T08:00:00.000Z',
 };
 
+/** Explain's answer: a split with the person, ready to confirm. */
+export const SAMPLE_EXPLAIN: ExplainResult = {
+  proposalId: IDS.rule,
+  version: 1,
+  understood: true,
+  followUp: null,
+  preview: [
+    {
+      kind: 'payment',
+      transactionId: IDS.txn,
+      date: '2026-11-17',
+      description: 'SAMPLE CAFE',
+      total: LKR(85_000),
+      myShare: { categoryId: IDS.category, categoryName: 'Eating out', amount: LKR(42_500) },
+      shares: [
+        {
+          person: { kind: 'existing', personId: IDS.person, name: 'Sample Friend' },
+          amount: LKR(42_500),
+          relation: 'owes',
+        },
+      ],
+    },
+    {
+      kind: 'person_balance',
+      person: { kind: 'existing', personId: IDS.person, name: 'Sample Friend' },
+      change: LKR(42_500),
+    },
+  ],
+  remember: null,
+};
+
+export const SAMPLE_CONFIRM: ConfirmResult = {
+  proposalId: IDS.rule,
+  created: [],
+  changed: [{ kind: 'payment', transactionId: IDS.txn }],
+  undo: { proposalId: IDS.rule, version: 1 },
+};
+
+export const SAMPLE_UNDO: UndoResult = {
+  proposalId: IDS.rule,
+  undone: true,
+  voided: [],
+  restored: [IDS.txn],
+  archivedPeople: [],
+};
+
+/** Contract-shaped answers for every tool (Ctx unused: no DB work beyond the audit). */
 export function sampleUseCases(): UseCases {
   return fakeUseCases({
     accounts: {
@@ -322,6 +382,13 @@ export function sampleUseCases(): UseCases {
       }),
       settlePerson: async () => ({ ...SAMPLE_DETAIL, kind: 'settlement' }),
     },
-    ai: { listMemory: async () => [SAMPLE_FACT] },
+    ai: {
+      listMemory: async () => [SAMPLE_FACT],
+      explainQuestion: async () => SAMPLE_EXPLAIN,
+      answerProposal: async () => ({ ...SAMPLE_EXPLAIN, version: 2 }),
+      confirmProposal: async () => SAMPLE_CONFIRM,
+      undoProposal: async () => SAMPLE_UNDO,
+      rememberProposal: async () => ({ ...SAMPLE_FACT, replaced: null }),
+    },
   });
 }
