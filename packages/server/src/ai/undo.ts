@@ -5,8 +5,9 @@
  * - `version` is the version that was confirmed (`ConfirmResult.undo.version`); another is
  *   `moved_on`. Whether an entry was touched is decided by the state stored at Confirm
  *   (entry-states.ts), never by anything the client holds.
- * - Locks the proposal, then every entry (transaction rows in id order), then the cash place's
- *   count lock: the order undoEntry takes, so a cash count or another Undo waits its turn.
+ * - Locks every entry (transaction rows in id order), then the cash place's count lock (the order
+ *   undoEntry takes, so a cash count or another Undo waits its turn), then the proposal: every
+ *   writer's order, payments before what hangs off them.
  * - Refused (`conflict`, `detail.refusal` an UndoRefusal) when any entry was touched.
  * - Otherwise takes everything back (undo-apply.ts).
  * - Idempotent: a second Undo answers `undone: false` and changes nothing. A fact already remembered
@@ -24,6 +25,10 @@ import { expired, isExpired, proposalNotFound, proposalRow, refused, requireVers
 import type { ProposalRow } from './proposals.ts';
 import { applyUndo } from './undo-apply.ts';
 
+function alreadyUndone(proposalId: string): UndoResult {
+  return { proposalId, undone: false, voided: [], restored: [], archivedPeople: [] };
+}
+
 function confirmedParts(row: ProposalRow) {
   const { confirm_result: result, before_state: before, confirmed_fingerprint: stored } = row;
   if (result === null || before === null || stored === null) {
@@ -34,27 +39,28 @@ function confirmedParts(row: ProposalRow) {
 
 /** Undo: idempotent; refused once any entry was touched since Confirm. */
 export async function undoProposal(ctx: Ctx, input: UndoProposalInput): Promise<UndoResult> {
-  const row = await proposalRow(ctx, input.proposalId, { lock: true });
-  if (row === null) throw proposalNotFound();
-  if (isExpired(row, ctx.now)) throw expired();
-  if (row.status === 'open') throw refused('not_confirmed');
-  if (requireVersion(input.version) !== row.version) throw refused('moved_on');
-  if (row.status === 'undone') {
-    return { proposalId: row.id, undone: false, voided: [], restored: [], archivedPeople: [] };
-  }
-  const { result, before, stored } = confirmedParts(row);
+  const peek = await proposalRow(ctx, input.proposalId);
+  if (peek === null) throw proposalNotFound();
+  if (isExpired(peek, ctx.now)) throw expired();
+  if (peek.status === 'open') throw refused('not_confirmed');
+  if (requireVersion(input.version) !== peek.version) throw refused('moved_on');
+  if (peek.status === 'undone') return alreadyUndone(peek.id);
+  const { result, before, stored } = confirmedParts(peek);
   const entries = [
     ...result.changed.map((c) => c.transactionId),
     ...result.created.filter((c) => c.kind === 'cash').map((c) => c.id),
   ];
   await lockTransactions(ctx, entries);
   const cashPlaces = [
-    ...new Set(row.drafts.flatMap((d) => (d.kind === 'cash' ? [d.accountId] : []))),
+    ...new Set(peek.drafts.flatMap((d) => (d.kind === 'cash' ? [d.accountId] : []))),
   ].toSorted();
   for (const place of cashPlaces) {
     // oxlint-disable-next-line no-await-in-loop -- one lock at a time, in sorted order (undoEntry's order)
     await lockPlace(ctx, 'cash_count', place);
   }
+  // Another Undo may have won while this one waited for the locks.
+  const row = await proposalRow(ctx, peek.id, { lock: true });
+  if (row?.status !== 'confirmed') return alreadyUndone(peek.id);
   const refusal = await undoRefusal(ctx, stored);
   if (refusal !== null) throw new NettError('conflict', UNDO_REFUSALS[refusal], { refusal });
   const undone = await applyUndo(ctx, {

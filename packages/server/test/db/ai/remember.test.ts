@@ -293,14 +293,20 @@ describe('remember and memory proposals', () => {
       expect([beside.proposal === null, open.length]).toStrictEqual([false, 0]);
     });
 
-    it('confirm the remembered split exactly', async () => {
+    it('confirm the remembered split exactly, and a retry gets the same result', async () => {
       const o = await owner('ai-memory-confirm');
       const next = await asUser(o.user, async (ctx) => anotherBill(ctx), { now: NOW });
       await remember(o, await explainAndConfirm(o));
       const shown = await card(o, next.question);
-      await asUser(o.user, async (ctx) =>
-        ai.confirmProposal(ctx, { proposalId: shown.proposal!.proposalId, version: shown.proposal!.version }),
-      );
+      const confirmMemory = async () =>
+        asUser(o.user, async (ctx) =>
+          ai.confirmProposal(ctx, {
+            proposalId: shown.proposal!.proposalId,
+            version: shown.proposal!.version,
+          }),
+        );
+      const first = await confirmMemory();
+      await expect(confirmMemory()).resolves.toStrictEqual(first);
       const lines = await testSql()<{ account_id: string; amount: number }[]>`
         select account_id, amount_minor as amount from nett.ledger_lines
         where transaction_id = ${next.id} and account_id = any(${[o.world.ama, o.world.subscriptions]}::uuid[]) order by amount_minor, account_id`;
