@@ -119,6 +119,16 @@ struct AISettingsTests {
     #expect(!(await api.calls.contains("updateMe")))
   }
 
+  @Test("the demo's switch never shows on, even when the server holds an agreement to this version")
+  func demoNeverShowsOn() {
+    // The server's updateProfile takes a consent from the demo too (only the app refuses to send
+    // one), and the gate answers off for the demo whatever the switch and consent say.
+    let model = AISettingsModel(
+      api: MockNettAPI(), fields: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed), isDemo: true)
+    #expect(model.status == .demo)
+    #expect(!model.isRunning, "AI never runs in the demo, so the switch must not show on")
+  }
+
   @Test("a refused Agree keeps the disclosure open with the reason")
   func refusedAgree() async throws {
     let api = MockNettAPI()
