@@ -231,7 +231,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     shortCode: 'FRIMI',
     kind: 'wallet',
     aliases: ['nations trust'],
-    logo: null,
+    logo: 'frimi.png',
   },
   { code: 'paypal', name: 'PayPal', shortCode: 'PAYPAL', kind: 'wallet', aliases: [], logo: 'paypal.png' },
 ];
