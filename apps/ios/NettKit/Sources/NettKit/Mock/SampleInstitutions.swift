@@ -35,7 +35,7 @@ extension SampleData {
     institution("smib", "State Mortgage & Investment Bank", "SMIB", .bank, ["state mortgage and investment bank"], "smib.png", .manual),
     institution("unionb", "Union Bank", "UBC", .bank, ["union bank of colombo"], nil, .manual),
     institution("genie", "Dialog Genie", "GENIE", .wallet, ["dialog"], "genie.png", .manual),
-    institution("frimi", "FriMi", "FRIMI", .wallet, ["nations trust"], nil, .manual),
+    institution("frimi", "FriMi", "FRIMI", .wallet, ["nations trust"], "frimi.png", .manual),
     institution("paypal", "PayPal", "PAYPAL", .wallet, [], "paypal.png", .manual),
   ]
 
