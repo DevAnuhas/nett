@@ -16,13 +16,14 @@
  *
  * When the key set itself cannot be read (Auth down or slow, a non-200, junk, a malformed set),
  * or the database cannot say whether the session is live (an error, or no answer within
- * SESSION_CHECK_TIMEOUT_MS), the token can be checked neither way: that is `unavailable` (the
- * adapter answers 503 with Retry-After), never `invalid_token`, which would make an MCP client drop
- * or re-authorise a connection that is fine. A lost answer never reads as "still live" either.
+ * SESSION_CHECK_TIMEOUT_MS, shared with the app API in packages/server/src/system.ts), the token
+ * can be checked neither way: that is `unavailable` (the adapter answers 503 with Retry-After),
+ * never `invalid_token`, which would make an MCP client drop or re-authorise a connection that is
+ * fine. A lost answer never reads as "still live" either.
  */
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
-import { system } from '@nett/server';
+import { system, withinDeadline } from '@nett/server';
 import type { Sql } from '@nett/server';
 import { AgentPrincipal } from './call.ts';
 
@@ -44,18 +45,11 @@ export function supabaseOAuth(issuer: string, jwksUrl = `${issuer}/.well-known/j
   return { issuer, audience: 'authenticated', jwks: createRemoteJWKSet(new URL(jwksUrl)) };
 }
 
-/**
- * How long an OAuth token's session check may wait, for a pool connection and the query together,
- * before the answer is unknown (503). The Edge function's pool has two connections, as the app
- * API's, so this is the app API's bound (its SESSION_CHECK_TIMEOUT_MS, D-090).
- */
-export const SESSION_CHECK_TIMEOUT_MS = 8000;
-
 export interface AuthConfig {
   sql: Sql;
   /** Null disables OAuth (personal access tokens only). */
   oauth: OAuthConfig | null;
-  /** The session check's deadline; SESSION_CHECK_TIMEOUT_MS when left out. */
+  /** The session check's deadline; system.SESSION_CHECK_TIMEOUT_MS (shared with the app API) when left out. */
   sessionCheckTimeoutMs?: number;
 }
 
@@ -179,20 +173,22 @@ type SessionAnswer = { kind: 'live' } | { kind: 'ended' } | { kind: 'unknown'; c
 
 /**
  * Whether the token's session is this user's live grant session for this client. A token naming no
- * session is ended (GoTrue's always name one). An error, or no answer before the deadline (the
- * query is then withdrawn), is unknown: never read as live, never as ended.
+ * session is ended (GoTrue's always name one). An error, or no answer before the deadline, is
+ * unknown: never read as live, never as ended. The deadline races the query (withinDeadline), so it
+ * answers even when the database goes silent with the query on the wire, where postgres.js doesn't
+ * act on the abort signal; the signal still withdraws a query that is waiting for a connection.
  */
 async function clientSessionAnswer(
   config: AuthConfig,
   token: { userId: string; sessionId: unknown; clientId: string },
 ): Promise<SessionAnswer> {
   if (typeof token.sessionId !== 'string') return { kind: 'ended' };
-  const deadline = config.sessionCheckTimeoutMs ?? SESSION_CHECK_TIMEOUT_MS;
+  const deadline = config.sessionCheckTimeoutMs ?? system.SESSION_CHECK_TIMEOUT_MS;
+  const session = { userId: token.userId, sessionId: token.sessionId, clientId: token.clientId };
   try {
-    const live = await system.clientSessionIsActive(
-      config.sql,
-      { userId: token.userId, sessionId: token.sessionId, clientId: token.clientId },
-      { signal: AbortSignal.timeout(deadline) },
+    const live = await withinDeadline(
+      async (signal) => system.clientSessionIsActive(config.sql, session, { signal }),
+      deadline,
     );
     return live ? { kind: 'live' } : { kind: 'ended' };
   } catch (error) {

@@ -11,7 +11,7 @@ import { createDb } from '@nett/server/db.ts';
 import { ROUTES } from '../../src/endpoints.ts';
 import { UNAVAILABLE_MESSAGE } from '../../src/errors.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
-import { SESSION_CHECK_TIMEOUT_MS } from '../../src/session.ts';
+import { SESSION_CHECK_TIMEOUT_MS } from '@nett/server/system.ts';
 import { TEST_DATABASE_URL, createTestUser, deleteTestUsers } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { jwtKit } from '../unit/jwt-kit.ts';

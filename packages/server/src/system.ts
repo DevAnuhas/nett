@@ -144,10 +144,25 @@ export interface ClientSession {
   clientId: string;
 }
 
-/** Withdraws a session check: still waiting for a connection, it is never sent; running, it is cancelled. */
+/**
+ * Withdraws a session check: still waiting for a connection, it is never sent; running, it is
+ * cancelled. A signal alone doesn't bound the wait: for a query with parameters postgres.js first
+ * waits on a Parse/Describe round trip, and an abort during it only marks the query halted (no
+ * cancel, no reject). So callers race the check with withinDeadline (db.ts), which answers at the
+ * deadline whatever the database does, and passes its signal here.
+ */
 export interface SessionCheckOptions {
   signal?: AbortSignal;
 }
+
+/**
+ * How long the app API's and MCP's session checks may wait, for a pool connection and the query
+ * together, before the answer is unknown: a 503 with Retry-After, never a sign-out (D-090, D-118).
+ * Both Edge functions have a pool of two connections. When both are busy, or the database stops
+ * answering with the query on the wire, the caller gets a 503 to retry instead of a request held
+ * until the runtime kills it. The web bounds the same check with its own READ_ACQUIRE_TIMEOUT_MS.
+ */
+export const SESSION_CHECK_TIMEOUT_MS = 8000;
 
 /**
  * Whether a person's own sign-in session is still live (nett.sign_in_session_is_active, D-118): the

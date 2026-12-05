@@ -921,7 +921,7 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 - **Order.** Verify the token → its claims (never an OAuth client) → the session is live → the feature switch → rate limit → body. So an ended session is refused before anything is counted, audited or read.
 - **Fail closed, never destructively,** as the web's `sessionCheck`:
   - A token naming no session, a session id that isn't a UUID, or a session that has ended is **401 `unauthorized`** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`). The app refreshes, the refresh fails for an ended session, and the app signs out.
-  - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059).
+  - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059). (Hardened in D-118: the 8 s deadline races the query, so a database that goes silent mid-query also gets the 503 in time; a bare abort signal didn't.)
 - **The session id is its own field** (a follow-up to D-111). `authenticateApp` returns `sessionId` next to the actor (`appSignIn`, from `signInClaims`), and the liveness check reads only that. The audit actor's `id` still carries the same session id, but nothing reads the session from it, so changing the audit log can never sign everyone out.
 - **Not done (done in D-118):** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned). D-118 binds it: the app API now asks `nett.sign_in_session_is_active` with the token's `sub`.
 
@@ -1233,9 +1233,9 @@ Nett gains AI for questions (batch 1 of 3: categories, "Something else" in the p
 
 - **A dead session gets the same answer as an expired token:** 401 `invalid_token`, "The access token is invalid, revoked or expired." A token naming no session, or a session id that isn't a UUID, gets the same answer.
 - **When the database can't answer** (an error, or no answer within `SESSION_CHECK_TIMEOUT_MS`, 8 s), the answer is unknown, as in the app API: 503 `temporarily_unavailable` with `Retry-After: 5` and no challenge, never a 401. A lost answer never reads as "still live", and an outage never makes a client drop or re-authorise its connection.
-  - The deadline withdraws the query: one still waiting for a pool connection is never sent.
+  - **The deadline races the query** (`withinDeadline`, as on the web), not just a bare abort signal. For a query with parameters, postgres.js 4.2.0 first waits on a Parse/Describe round trip, and an abort during it only marks the query halted: no cancel, no reject. Against a database that went silent with the query on the wire, a bare `AbortSignal.timeout` of 1 s was still hanging at 90 s in review, with no 503 and no log line. The race answers at the deadline whatever the database does. Its signal still withdraws a query that is waiting for a pool connection, so that one is never sent.
   - The failure is logged through `onSessionCheckError` (the function's one line: error name and message). This deliberately isn't the MCP transport's `onError`, whose messages can quote the request.
-  - The deadline is the app API's, for the same two-connection Edge pool.
+  - **One deadline for both Edge functions:** `SESSION_CHECK_TIMEOUT_MS` in `packages/server/src/system.ts`, 8 s. The app API and MCP have the same two-connection pool. The app API's check (D-090) had the same flaw: it hung for more than 25 s against its 8 s. It now races the same deadline.
 - **Personal access tokens have no session** and are unchanged.
 
 **`oauth_client_id` on GoTrue v2.199.0** is `uuid`, nullable, with a foreign key to `auth.oauth_clients(id) on delete cascade` (GoTrue's migration `20250904133000`, read from the v2.199.0 image). The test fixture (`packages/server/test/db/fixtures/gotrue-sessions.sql`) now carries the column and the foreign key, and a GoTrue-shaped `auth.oauth_clients`, so a test's client and session rows insert the same way on the bare image and on a real stack (`packages/server/test/db/auth-sessions.ts`).
@@ -1253,7 +1253,8 @@ Nett gains AI for questions (batch 1 of 3: categories, "Something else" in the p
 
 - Each function on the database: a live session of each kind for its user; another user's id; the other kind; the wrong client; past `not_after`; a deleted row; a deleted client (its sessions cascade); null arguments; ids that aren't UUIDs (not asked); a withdrawn check is never sent; `anon` and `authenticated` refused, both by privilege and by an actual call.
 - MCP over real requests: Sign out everywhere refuses the OAuth token at once while the person's PAT still works; a deleted account; every way a session can fail to be the token user's live grant session for its client; the grant isn't marked used when the session has ended; a database error and a saturated pool each give a 503 within the deadline, reported once.
-- The app API: another person's live session, and an OAuth client's live session presented as a sign-in, are both 401.
+- The app API: another person's live session, and an OAuth client's live session presented as a sign-in, are both 401. The session check reads the user from its own field, `AppSignIn.userId` (the verified `sub`), never from the audit actor, as D-090 has it for the session id.
+- A silent database (a fake Postgres that completes startup, then answers nothing, not even a cancel; `packages/server/test/support/silent-postgres.ts`): MCP answers 503 with `Retry-After` and reports once, and the app API's check is unknown, each within its deadline. Both failed before the race.
 - The web: the check is asked about the token's own (lowercased) user and session.
 
 **Supersedes** D-090's and D-111's "Not done" bullets about binding, and D-108's sentence that MCP honours a client's access token until it expires.
@@ -1262,4 +1263,3 @@ Nett gains AI for questions (batch 1 of 3: categories, "Something else" in the p
 
 - **The privacy page** still says what a connected app holds "stops working within an hour" after Sign out. That's still true: on MCP it now stops at once. Saying "at once" is a copy change for the owner (D-108's drafts).
 - **Errors from the grant and PAT lookups** still reject the MCP request (a 500 from the runtime), as before. Only the session check got the 503 treatment.
-- **The two 8 s deadlines** (app API and MCP) are separate constants with the same value and the same reason. They could become one shared constant in `@nett/server`.

@@ -11,8 +11,9 @@
  * database cannot answer, the result is unknown: the handler answers 503 with Retry-After, never a
  * 401, so an outage never signs the app out (as a key-set outage, D-059).
  */
+import { withinDeadline } from '@nett/server/db.ts';
 import type { Sql } from '@nett/server/db.ts';
-import { signInSessionIsActive } from '@nett/server/system.ts';
+import { SESSION_CHECK_TIMEOUT_MS, signInSessionIsActive } from '@nett/server/system.ts';
 
 export type SessionLiveness =
   /** The session exists and has not reached its end. */
@@ -21,14 +22,6 @@ export type SessionLiveness =
   | { kind: 'signed-out' }
   /** The database could not answer: sign nobody in, and end nothing. */
   | { kind: 'unknown'; cause: unknown };
-
-/**
- * How long the session check may wait, for a pool connection and the query together, before the
- * answer is unknown (503). The Edge pool has two connections: when both are busy, the
- * app gets a 503 to retry instead of a request held until the runtime kills it. The web bounds the
- * same query (READ_ACQUIRE_TIMEOUT_MS).
- */
-export const SESSION_CHECK_TIMEOUT_MS = 8000;
 
 /**
  * `sessionId` is `authenticateApp`'s own field (the token's `session_id`, through signInClaims), not
@@ -48,18 +41,22 @@ export async function sessionLiveness(
 }
 
 /**
- * The session check the handler runs: `sessionLiveness` asking the database, within the deadline,
- * about the token's session bound to the token's user (`userId`, the verified `sub`).
+ * The session check the handler runs: `sessionLiveness` asking the database about the token's
+ * session bound to the token's user (`userId`, the verified `sub`), within the deadline
+ * (SESSION_CHECK_TIMEOUT_MS in packages/server/src/system.ts unless `timeoutMs` says otherwise).
+ * The deadline races the query (withinDeadline), so it answers even when the database goes silent
+ * with the query on the wire, where postgres.js doesn't act on the abort signal.
  */
 export async function checkSession(
   sql: Sql,
   token: { userId: string; sessionId: string | undefined },
+  opts: { timeoutMs?: number } = {},
 ): Promise<SessionLiveness> {
+  const deadline = opts.timeoutMs ?? SESSION_CHECK_TIMEOUT_MS;
   return sessionLiveness(token.sessionId, async (sessionId) =>
-    signInSessionIsActive(
-      sql,
-      { userId: token.userId, sessionId },
-      { signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) },
+    withinDeadline(
+      async (signal) => signInSessionIsActive(sql, { userId: token.userId, sessionId }, { signal }),
+      deadline,
     ),
   );
 }

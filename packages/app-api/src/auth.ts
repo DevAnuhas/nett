@@ -32,12 +32,15 @@ export { APP_ACTOR_LABEL } from '@nett/server/app-actor.ts';
 export const ALGORITHMS = ['ES256', 'RS256', 'EdDSA'] as const;
 
 /**
- * A verified token as the app API uses it: the actor every call runs and is audited as, and, as its
- * own field, the session the liveness check asks about (D-090). The actor's `id` carries the same
- * session id today, for the audit log, but nothing reads the session from there.
+ * A verified token as the app API uses it: the actor every call runs and is audited as, and, as
+ * their own fields, the user and the session the liveness check asks about (D-090, D-118). The
+ * actor carries the same values today, for the audit log, but the session check never reads them
+ * from there.
  */
 export interface AppSignIn {
   actor: Actor;
+  /** The token's verified `sub`, lowercased (signInClaims): whose session it must be. */
+  userId: string;
   /** The token's `session_id` when it looks like one (signInClaims); none is signed out. */
   sessionId: string | undefined;
 }
@@ -147,6 +150,7 @@ export function appSignIn(payload: JWTPayload): AppSignIn | string {
   if (!signIn.ok) return signIn.refusal === 'invalid' ? AUTH_MESSAGES.invalid : AUTH_MESSAGES.notApp;
   return {
     actor: { type: 'web', userId: signIn.userId, id: signIn.sessionId, label: APP_ACTOR_LABEL },
+    userId: signIn.userId,
     sessionId: signIn.sessionId,
   };
 }
