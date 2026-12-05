@@ -43,7 +43,11 @@ describe('storage sweep: the cleared row covers only the failure it retried', ()
     // Today's run: the grace cutoff is a day ago, so it retries the first failure only, then clears.
     const today = await failedAtFor(user, new Date(now - DAY));
     const db = createSweepDb(testSql(), { acquireTimeoutMs: 5000 });
-    await db.recordLeftoversRemoved(user.userId, 1, new AbortController().signal);
+    await db.recordLeftoversRemoved(
+      { ownerId: user.userId, failedAt: first },
+      1,
+      new AbortController().signal,
+    );
     // Tomorrow's run: its grace cutoff is about now, so the second failure is old enough.
     const tomorrow = await failedAtFor(user, new Date(now + 60_000));
     expect({ today, tomorrow }).toStrictEqual({
