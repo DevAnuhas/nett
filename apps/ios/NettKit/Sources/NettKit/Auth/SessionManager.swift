@@ -108,6 +108,12 @@ public actor SessionManager {
     }
   }
 
+  /// Forgets the session without telling GoTrue: after the account was deleted, every session
+  /// ended with it on the server, so there is nothing left to revoke (and no call to make).
+  public func signOutLocally() {
+    forget()
+  }
+
   /// Re-reads the store: another process may have refreshed, signed in or signed out.
   public func reload() {
     let stored: AuthSession?

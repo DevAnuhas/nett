@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Settings (web parity, apps/web/src/app/(app)/settings/**): profile, accounts, this iPhone
 /// (text capture, lock, notifications), sign-in and access (passkeys, agents, activity), setup,
-/// Start over, Sign out, About.
+/// Start over, Delete account, Sign out, About (the web's order).
 struct SettingsScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var form: ProfileFormModel?
@@ -25,6 +25,7 @@ struct SettingsScreen: View {
         }
       }
       startOverSection
+      deleteAccountSection
       signOutSection
       aboutSection
     }
@@ -139,7 +140,7 @@ struct SettingsScreen: View {
     }
   }
 
-  // MARK: Start over, sign out, about
+  // MARK: Start over, delete account, sign out, about
 
   private var startOverSection: some View {
     Section {
@@ -149,6 +150,17 @@ struct SettingsScreen: View {
       }
     } footer: {
       Text(gate.isDemo ? StartOverModel.demoNote : "Lists what is deleted and what is kept, then asks you to confirm.")
+    }
+  }
+
+  private var deleteAccountSection: some View {
+    Section {
+      NavigationLink(value: AppRoute.deleteAccount) {
+        Label("Delete account", systemImage: "person.crop.circle.badge.xmark")
+          .foregroundStyle(Color.palette.danger)
+      }
+    } footer: {
+      Text(gate.isDemo ? DeleteAccountModel.demoNote : "Lists everything that goes, then asks you to confirm.")
     }
   }
 

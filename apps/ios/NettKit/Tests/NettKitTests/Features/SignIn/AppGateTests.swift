@@ -672,6 +672,97 @@ struct AppGateTests {
     #expect(h.gate.signOutNotice == nil)
   }
 
+  @Test("after Delete account: the account lets go of this iPhone with no call to Auth or the API")
+  func accountDeleted() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.waitForDeviceSetup()
+    #expect(try h.deviceStore.load() != nil)
+    let other = "someone-else"
+    h.preferences.set("ab12", for: PreferenceKeys.registeredPushToken)
+    h.preferences.set("cd34", for: PreferenceKeys.pendingPushRemoval)
+    h.preferences.set(AppLockSettings(isEnabled: true), for: PreferenceKeys.appLock(userId: Shell.userId))
+    h.preferences.set(true, for: PreferenceKeys.appLockAsked(userId: Shell.userId))
+    h.preferences.set(OnboardingLocalState(), for: PreferenceKeys.onboarding(userId: Shell.userId))
+    h.preferences.set(true, for: PreferenceKeys.captureStopped(userId: Shell.userId))
+    h.preferences.set(true, for: PreferenceKeys.captureStopped(userId: other))
+    await h.pending.save(EmailSignInRequest(email: "person@example.com", pkce: PKCE(verifier: "v")))
+    let authCalls = h.transport.requests.count
+    let apiCalls = await h.api.calls
+
+    await h.gate.accountWasDeleted(userId: Shell.userId, filesLeft: true)
+
+    #expect(h.gate.phase == .signedOut)
+    #expect(h.gate.deletedAccount == DeletedAccount(filesLeft: true))
+    #expect(h.gate.signOutNotice == nil)
+    #expect(await h.sessions.state == .signedOut)
+    #expect(h.transport.requests.count == authCalls, "no call to Auth: every session ended with the account")
+    #expect(await h.api.calls == apiCalls, "no call to the API: the device and push token went with step 1")
+    #expect(try h.deviceStore.load() == nil)
+    #expect(h.preferences.value(PreferenceKeys.registeredPushToken) == nil)
+    #expect(h.preferences.value(PreferenceKeys.pendingPushRemoval) == "cd34", "another account's removal stays")
+    #expect(h.preferences.value(PreferenceKeys.appLock(userId: Shell.userId)) == nil)
+    #expect(h.preferences.value(PreferenceKeys.appLockAsked(userId: Shell.userId)) == nil)
+    #expect(h.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == nil)
+    #expect(h.preferences.value(PreferenceKeys.captureStopped(userId: Shell.userId)) == nil)
+    #expect(h.preferences.value(PreferenceKeys.captureStopped(userId: other)) == true, "only this account's choices")
+    await #expect(throws: AuthError.linkFromAnotherDevice, "an email link on its way is forgotten") {
+      try await h.pending.current()
+    }
+    #expect(h.widgetReloads.next() == 2, "the snapshot went (reloaded once)")
+
+    h.gate.dismissDeletedAccount()
+    #expect(h.gate.deletedAccount == nil && h.gate.phase == .signedOut)
+  }
+
+  @Test("deleted after the guard already signed out: says deleted, not 'session ended'")
+  func accountDeletedAfterGuard() async {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    h.gate.sessionEnded()
+    await h.sessions.signOutLocally()
+    await h.gate.apply(.signedOut)
+    await h.gate.accountWasDeleted(userId: Shell.userId, filesLeft: false)
+    #expect(h.gate.phase == .signedOut)
+    #expect(h.gate.deletedAccount == DeletedAccount(filesLeft: false))
+    #expect(h.gate.signOutNotice == nil)
+  }
+
+  @Test("Delete account refused for an ended session: signed out locally, saying it was probably deleted")
+  func accountMayBeDeleted() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.waitForDeviceSetup()
+    h.preferences.set("ab12", for: PreferenceKeys.registeredPushToken)
+    h.preferences.set(true, for: PreferenceKeys.captureStopped(userId: Shell.userId))
+    let authCalls = h.transport.requests.count
+    let apiCalls = await h.api.calls
+
+    await h.gate.accountMayBeDeleted()
+
+    #expect(h.gate.phase == .signedOut)
+    #expect(h.gate.signOutNotice == AppGateModel.mayBeDeletedMessage)
+    #expect(h.gate.signOutNotice?.hasPrefix("You’re signed out. Your account was deleted or is being deleted") == true)
+    #expect(h.gate.deletedAccount == nil, "not known to be deleted: sign-in, not the deleted screen")
+    #expect(await h.sessions.state == .signedOut)
+    #expect(h.transport.requests.count == authCalls, "no /logout")
+    #expect(await h.api.calls == apiCalls)
+    #expect(try h.deviceStore.load() == nil)
+    #expect(h.preferences.value(PreferenceKeys.registeredPushToken) == nil)
+    #expect(
+      h.preferences.value(PreferenceKeys.captureStopped(userId: Shell.userId)) == true,
+      "the account may still exist: its choices stay")
+  }
+
+  @Test("the next sign-in clears the deleted screen")
+  func deletedThenSignIn() async {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.accountWasDeleted(userId: Shell.userId, filesLeft: false)
+    await h.gate.apply(.signedIn(userId: "a-new-account", email: nil))
+    #expect(h.gate.deletedAccount == nil)
+  }
+
   @Test("run() follows the session manager's states")
   func run() async {
     let h = harness(signedIn: false)
@@ -710,6 +801,21 @@ struct SessionGuardTests {
     let ended = Counter()
     sessionGuard.onEnded = { _ = ended.next() }
     return (sessionGuard, sessions, reloads, ended)
+  }
+
+  @Test("a 401 on Delete account is left to its screen: the guard neither signs out nor says the session ended")
+  func deleteAccountUnguarded() async throws {
+    let (sessionGuard, sessions, _, ended) = setup()
+    let base = ScriptedAPI()
+    await base.fail("deleteAccount", with: APIError.unauthorized)
+    let api = GuardedNettAPI(base: base, sessions: sessions, guard: sessionGuard)
+    let before = await sessions.currentSession
+    await #expect(throws: APIError.unauthorized) {
+      try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account"))
+    }
+    #expect(before != nil)
+    #expect(await sessions.currentSession == before, "still signed in until the gate signs out locally")
+    #expect(ended.next() == 1, "never ended by the guard")
   }
 
   @Test("a 401 for the person still signed in signs out locally, drops the snapshot, keeps the device")
