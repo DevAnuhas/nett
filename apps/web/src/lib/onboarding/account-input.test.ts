@@ -104,7 +104,7 @@ describe('accountInput', () => {
     });
   });
 
-  it('needs the wallet provider, and a currency nett offers', () => {
+  it('needs the wallet provider, and a currency Nett offers', () => {
     expect(accountInput(form({ bankCode: '', name: 'PayPal' }), 'wallet')).toStrictEqual({
       ok: false,
       message: 'Choose the wallet.',

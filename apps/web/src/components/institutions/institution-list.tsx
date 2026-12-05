@@ -25,7 +25,7 @@ function renderRow(option: InstitutionOption, selected: boolean) {
 
 /**
  * A search field over a listbox of banks or wallets (contracts §C): [searchbox] "Search banks",
- * [option] rows named "<full name>, <short code>, <what nett reads>". The shared ChoiceList.
+ * [option] rows named "<full name>, <short code>, <what Nett reads>". The shared ChoiceList.
  */
 export function InstitutionList({ kind, options, selectedCode, onChoose }: InstitutionListProps) {
   const copy = PICKER_COPY[kind];

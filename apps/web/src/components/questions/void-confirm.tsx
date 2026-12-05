@@ -13,7 +13,7 @@ interface VoidConfirmProps {
 }
 
 /**
- * Voiding takes money out of every balance and nett cannot undo it, so it is never one tap: the
+ * Voiding takes money out of every balance and Nett cannot undo it, so it is never one tap: the
  * ConfirmSheet says so and the button is destructive (UI run 6). Used by the question card's void
  * options and by "Something else" → Void.
  */
@@ -33,7 +33,7 @@ export function VoidConfirm({ reason, onConfirm, onCancel, returnFocus }: VoidCo
       open={reason !== null}
       onOpenChange={handleOpenChange}
       title="Void this transaction?"
-      consequence={`${reason ?? ''}. It stays in your history but stops counting in your balances and spending. nett cannot undo this.`}
+      consequence={`${reason ?? ''}. It stays in your history but stops counting in your balances and spending. Nett cannot undo this.`}
       confirmLabel="Void this transaction"
       cancelLabel="Keep it"
       tone="destructive"

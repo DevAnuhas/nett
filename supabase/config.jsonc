@@ -272,7 +272,7 @@
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
       "max_frequency": "1s",
-      // Number of characters used in the email OTP: nett signs in with this code. Hosted:
+      // Number of characters used in the email OTP: Nett signs in with this code. Hosted:
       // scripts/auth/push-email-config.ts sets the same mailer_otp_length.
       "otp_length": 6,
       // Number of seconds before the email OTP expires: 15 minutes, as the templates say.
@@ -293,11 +293,11 @@
       // files and subjects through scripts/auth/push-email-config.ts (keep the subjects in sync).
       "template": {
         "magic_link": {
-          "subject": "{{ .Token }} is your nett sign-in code",
+          "subject": "{{ .Token }} is your Nett sign-in code",
           "content_path": "./supabase/templates/magic-link.html",
         },
         "confirmation": {
-          "subject": "{{ .Token }} is your nett code",
+          "subject": "{{ .Token }} is your Nett code",
           "content_path": "./supabase/templates/confirmation.html",
         },
       },

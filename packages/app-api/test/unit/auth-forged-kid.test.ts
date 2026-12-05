@@ -25,7 +25,7 @@ async function rotatingKeySet(): Promise<AppAuthConfig> {
   return { issuer: ISSUER, audience: 'authenticated', jwks: createLocalJWKSet({ keys }) };
 }
 
-/** A token signed with a key nett never published, and no `kid` in its header. */
+/** A token signed with a key Nett never published, and no `kid` in its header. */
 async function forgedWithoutKid(): Promise<string> {
   const attacker = await generateKeyPair('ES256');
   return new SignJWT({ role: 'authenticated' })

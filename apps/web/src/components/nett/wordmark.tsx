@@ -13,13 +13,13 @@ const SIZES = {
   lg: { mark: 40, text: 'text-[2.25rem]' },
 } as const;
 
-/** Lowercase "nett" with the mark. The visible word is the accessible name. */
+/** The word "Nett" with the mark. The visible word is the accessible name. */
 export function Wordmark({ className, size = 'md' }: WordmarkProps) {
   const s = SIZES[size];
   return (
     <span className={cn('inline-flex items-center gap-2 text-foreground', className)}>
       <StateGlyph kind="brand" size={s.mark} />
-      <span className={cn(s.text, 'leading-none font-bold tracking-[-0.04em]')}>nett</span>
+      <span className={cn(s.text, 'leading-none font-bold tracking-[-0.04em]')}>Nett</span>
     </span>
   );
 }

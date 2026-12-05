@@ -33,7 +33,7 @@ export async function applyPlan(
     originalId: string;
     parserCode: string;
     newWallets: { id: string; name: string; currency: string }[];
-    /** Rows before the first day nett counts, left out (statementFrom). */
+    /** Rows before the first day Nett counts, left out (statementFrom). */
     beforeStart: number;
   },
 ): Promise<{ importId: string; touched: string[]; questions: number }> {

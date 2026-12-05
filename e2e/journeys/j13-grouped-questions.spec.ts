@@ -21,7 +21,7 @@ test('J13 one answer per merchant files a four-month history', async ({ page, ma
 
   await gotoApp(page, '/questions');
   const progress = (taught: number) =>
-    page.getByRole('heading', { name: `Teach nett: ${taught} of ${groups.length} merchants` });
+    page.getByRole('heading', { name: `Teach Nett: ${taught} of ${groups.length} merchants` });
   await expect(progress(0)).toBeVisible();
   for (const group of groups) {
     const card = page

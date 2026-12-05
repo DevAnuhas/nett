@@ -102,7 +102,7 @@ export function StatementDropzone({
         // The sheet closes after Import statement too: the file stays, so the progress can name it.
         onOpenChange={setConfirming}
         title="Import this statement?"
-        consequence={`${file?.name ?? 'The file'}: nett adds every transaction in it that it does not have yet, and checks the balance to the cent. An import cannot be taken back.`}
+        consequence={`${file?.name ?? 'The file'}: Nett adds every transaction in it that it does not have yet, and checks the balance to the cent. An import cannot be taken back.`}
         confirmLabel="Import statement"
         onConfirm={handleConfirm}
       />

@@ -13,7 +13,7 @@ const COPY = {
   device: {
     title: 'Revoke this device?',
     description:
-      'Its Shortcut stops sending SMS to nett at once. You can add the phone again with a new token.',
+      'Its Shortcut stops sending SMS to Nett at once. You can add the phone again with a new token.',
     done: 'Device revoked',
   },
   agent: {
@@ -23,7 +23,7 @@ const COPY = {
   },
   grant: {
     title: 'Disconnect this app?',
-    description: 'It loses access to nett at once. It can ask again, and you choose again.',
+    description: 'It loses access to Nett at once. It can ask again, and you choose again.',
     done: 'App disconnected',
   },
 } as const;

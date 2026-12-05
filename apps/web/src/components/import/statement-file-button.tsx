@@ -12,7 +12,7 @@ interface StatementFileButtonProps {
 }
 
 /**
- * "Choose a file": a nett button over a hidden file input (no browser-drawn file widget, D-054).
+ * "Choose a file": a Nett button over a hidden file input (no browser-drawn file widget, D-054).
  * The input keeps its label "Statement file" for the import journeys.
  */
 export function StatementFileButton({ dragging, onFile }: StatementFileButtonProps) {

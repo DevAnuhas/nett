@@ -113,7 +113,7 @@ describe('startOverCountText', () => {
     expect(Object.fromEntries(text.map((line) => [line.label, line.summary]))).toStrictEqual({
       'Your accounts, categories and people': null,
       'Every transaction': '1 transaction',
-      'Statements and SMS sent to nett, with their files and photos': null,
+      'Statements and SMS sent to Nett, with their files and photos': null,
       'Questions and rules': '2 rules',
       'Your plan: savings, caps, shared bills, income, goals and projects': null,
       'Investments, their prices and cash counts': null,

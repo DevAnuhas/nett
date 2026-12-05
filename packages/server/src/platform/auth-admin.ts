@@ -1,5 +1,5 @@
 /**
- * The few Supabase Auth Admin API calls nett needs (secret key, server side only): the demo
+ * The few Supabase Auth Admin API calls Nett needs (secret key, server side only): the demo
  * workspace's sign-in and nightly reset, and deleting an account (account-deletion.ts). Plain fetch
  * against the GoTrue REST API, so it runs in Node, Deno and the web app alike; the fetch is
  * injectable for tests.
@@ -31,7 +31,7 @@ export interface AuthAdmin {
   resetUser: (userId: string, email: string | null) => Promise<void>;
   /**
    * Deletes the auth user for good (no soft delete). Postgres then cascades every row that
-   * references it: sessions, identities, passkeys, and every nett table (`on delete cascade`).
+   * references it: sessions, identities, passkeys, and every `nett` table (`on delete cascade`).
    * Resolves once Auth says the user is not there: deleted now, or already gone (`user_not_found`,
    * when another deletion of the same account won the race). Throws on anything else, a lost
    * answer included: the caller then checks whether the user still exists (account-deletion.ts).

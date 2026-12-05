@@ -1,5 +1,5 @@
 /**
- * Importing from the first day nett counts (profiles.track_from, docs/DECISIONS.md). Pure.
+ * Importing from the first day Nett counts (profiles.track_from, docs/DECISIONS.md). Pure.
  *
  * Rows dated before the start are left out, and the statement opens with the running balance at the
  * end of the day before: the printed balance of the last earlier row (or, where it prints none,

@@ -70,7 +70,7 @@ async function pastReset(user: TestUser, minutesAgo: number): Promise<void> {
 
 interface RemoverCall {
   userId: string;
-  /** The first day nett counts as the database had it when the remover ran. */
+  /** The first day Nett counts as the database had it when the remover ran. */
   trackFrom: string | null;
 }
 
@@ -266,7 +266,7 @@ describe('start over', () => {
       const kept = await keptRows(me);
       const app = await api({ removeOwnerFiles: recordingRemover().remove });
       await resetAs(app, me);
-      // The phone's token still resolves to the owner: Save to nett keeps sending.
+      // The phone's token still resolves to the owner: Save to Nett keeps sending.
       await expect(resolveDeviceToken(testSql(), phone.token)).resolves.toMatchObject({
         userId: me.userId,
         deviceId: phone.item.id,
@@ -335,7 +335,7 @@ describe('start over', () => {
       const unreal = await resetAs(app, me, { trackFrom: '2026-11-31', confirmation: 'start over' });
       expect([later.status, field(later, 'error', 'message'), unreal.status]).toStrictEqual([
         400,
-        'nett can start counting today or earlier, not later',
+        'Nett can start counting today or earlier, not later',
         400,
       ]);
       expect(files.calls).toStrictEqual([]);
@@ -504,7 +504,7 @@ describe('start over', () => {
         field(dayBeforeDemo, 'error', 'message'),
       ]).toStrictEqual([
         'Type start over to confirm.',
-        'nett can start counting today or earlier, not later',
+        'Nett can start counting today or earlier, not later',
       ]);
       expect(files.calls).toStrictEqual([]);
       await expect(wipedRows(me)).resolves.toStrictEqual(before);

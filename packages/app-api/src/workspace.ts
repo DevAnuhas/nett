@@ -42,7 +42,7 @@ export interface WorkspaceView {
   deletes: StartOverLine[];
   /** workspace.startOverList('kept'), in its order, labels only. */
   keeps: KeptLine[];
-  /** The first day nett counts now (null: everything counts). */
+  /** The first day Nett counts now (null: everything counts). */
   trackFrom: string | null;
   /** The first of this month in the owner's zone: the picker's starting day, as on the web. */
   defaultTrackFrom: string;

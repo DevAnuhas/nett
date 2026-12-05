@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { AutomationSketch } from './automation-sketch';
 import type { SketchStep } from './automation-sketch';
 import { Disclosure } from './disclosure';
+import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 
 interface Step {
   key: string;
@@ -19,7 +20,7 @@ const IOS_27: readonly Step[] = [
     sketch: 'library',
     text: (
       <>
-        Open <strong>Shortcuts</strong>, tap <strong>Library</strong>, then <strong>nett</strong>.
+        Open <strong>Shortcuts</strong>, tap <strong>Library</strong>, then <strong>{SHORTCUT_NAME}</strong>.
       </>
     ),
   },
@@ -59,7 +60,7 @@ const IOS_27: readonly Step[] = [
   },
 ];
 
-/** iOS 26 has no trigger inside a shortcut: a Message automation in the Automation tab runs nett. */
+/** iOS 26 has no trigger inside a shortcut: a Message automation in the Automation tab runs Nett. */
 const IOS_26: readonly Step[] = [
   {
     key: 'automation',
@@ -93,7 +94,7 @@ const IOS_26: readonly Step[] = [
     sketch: 'nett',
     text: (
       <>
-        Choose <strong>nett</strong>. That is the whole automation.
+        Choose <strong>{SHORTCUT_NAME}</strong>. That is the whole automation.
       </>
     ),
   },
@@ -119,7 +120,7 @@ export function MessageAutomation() {
     <>
       {stepList(IOS_27)}
       <p className="text-sm text-muted-foreground">
-        The shortcut stops on one-time codes and only sends texts that look like a bank alert. nett keeps only
+        The shortcut stops on one-time codes and only sends texts that look like a bank alert. Nett keeps only
         real alerts and never stores anything else.
       </p>
       <Disclosure label="On iOS 26?">{stepList(IOS_26)}</Disclosure>

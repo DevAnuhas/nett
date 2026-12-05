@@ -1,5 +1,5 @@
 /**
- * Resets one owner's workspace on a live database: their ledger is wiped, nett counts from
+ * Resets one owner's workspace on a live database: their ledger is wiped, Nett counts from
  * --track-from on, and (optionally) their SMS since --keep-sms-since are replayed after the wipe.
  * One transaction: a dry run (the default) rehearses all of it and rolls back; --apply commits,
  * unless the wipe left more than a new user has or a kept SMS would not come back, in which case it

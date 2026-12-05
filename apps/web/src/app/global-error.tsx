@@ -14,7 +14,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   return (
     <html lang="en" data-theme="light" suppressHydrationWarning>
       <head>
-        <title>Something went wrong – nett</title>
+        <title>Something went wrong – Nett</title>
         {/* oxlint-disable-next-line react/no-danger -- static pre-paint theme script built from constants (lib/theme), no user input */}
         <script dangerouslySetInnerHTML={THEME_SCRIPT_HTML} />
       </head>

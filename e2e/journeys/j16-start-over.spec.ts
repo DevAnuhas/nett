@@ -53,11 +53,11 @@ test('J16 start over empties the ledger and keeps the phone, the agent and the l
   expect(consequence).toMatch(/Then Nett counts from 1 Nov(?: 2026)? and you set it up again\.$/u);
   await page.waitForURL((url) => url.pathname === '/onboarding');
   // Setup begins again from the day picked.
-  await expect(page.getByText(/^nett starts counting from 1 Nov(?: 2026)?$/iu).first()).toBeVisible();
+  await expect(page.getByText(/^Nett starts counting from 1 Nov(?: 2026)?$/iu).first()).toBeVisible();
 
   // The ledger is empty.
   await expect(await searchTimeline(page, 'K PERERA')).toHaveCount(0);
-  // The agent token still reads nett, and the phone's token is still accepted.
+  // The agent token still reads Nett, and the phone's token is still accepted.
   const balances = await callTool(agent, 'get_balances');
   expect([
     balances.response.status,

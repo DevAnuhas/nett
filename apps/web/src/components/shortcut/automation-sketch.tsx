@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 
 /**
  * Small drawings of the Shortcuts screens step 2 happens on (drawn here, not Apple screenshots).
@@ -44,14 +45,14 @@ function bubble({ x, y, className }: { x: number; y: number; className: string }
 }
 
 const SHAPES: Record<SketchStep, ReactNode> = {
-  // Library: its title and the shortcuts as tiles, nett picked.
+  // Library: its title and the shortcuts as tiles, Nett picked.
   library: (
     <>
       <rect x="8" y="7" width="24" height="4.5" rx="2.25" className={LABEL} />
       <rect x="7" y="15" width="27" height="16" rx="4" className={BAR} />
       <rect x="38" y="15" width="27" height="16" rx="4" className={PICK} />
       <text x="51.5" y="26" textAnchor="middle" className="fill-mint-foreground text-[8px] font-semibold">
-        nett
+        {SHORTCUT_NAME}
       </text>
       <rect x="7" y="35" width="27" height="14" rx="4" className={BAR} />
       <rect x="38" y="35" width="27" height="14" rx="4" className={BAR} />
@@ -160,13 +161,13 @@ const SHAPES: Record<SketchStep, ReactNode> = {
       <rect x="22" y="39" width="28" height="4" rx="2" className={BAR} />
     </>
   ),
-  // iOS 26. The shortcut list with nett picked.
+  // iOS 26. The shortcut list with Nett picked.
   nett: (
     <>
       <rect x="7" y="9" width="27" height="38" rx="6" className={BAR} />
       <rect x="38" y="9" width="27" height="38" rx="6" className={PICK} />
       <text x="51.5" y="32" textAnchor="middle" className="fill-mint-foreground text-[9px] font-semibold">
-        nett
+        {SHORTCUT_NAME}
       </text>
     </>
   ),

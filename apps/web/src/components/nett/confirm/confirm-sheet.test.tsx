@@ -20,7 +20,7 @@ async function renderSheet(overrides: Overrides = {}): Promise<void> {
         open
         onOpenChange={overrides.onOpenChange ?? vi.fn<(open: boolean) => void>()}
         title="Revoke Synthetic Phone?"
-        consequence="Its Shortcut stops sending texts to nett at once."
+        consequence="Its Shortcut stops sending texts to Nett at once."
         confirmLabel="Revoke Synthetic Phone"
         tone={overrides.tone ?? 'destructive'}
         typedPhrase={overrides.typedPhrase}

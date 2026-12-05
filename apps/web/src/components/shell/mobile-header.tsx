@@ -6,7 +6,7 @@ import { AccountMenu } from './account-menu';
 export function MobileHeader() {
   return (
     <header className="flex h-14 items-center justify-between px-[var(--nett-gutter)] pt-[env(safe-area-inset-top)] lg:hidden">
-      <Link href="/" aria-label="nett, home" className="-ml-1 flex min-h-11 items-center rounded-md px-1">
+      <Link href="/" aria-label="Nett, home" className="-ml-1 flex min-h-11 items-center rounded-md px-1">
         <Wordmark size="sm" />
       </Link>
       <AccountMenu variant="header" />

@@ -115,7 +115,7 @@ export const importHeldUnknown = importResult({
   account: null,
   heldReason: {
     kind: 'unknown_account',
-    message: 'nett does not know this account yet.',
+    message: 'Nett does not know this account yet.',
     accountRef: '8000000009',
   },
 });

@@ -26,6 +26,7 @@ The pre-push hook (`.githooks/pre-push`, installed by `bun install`) runs format
 - **Runtime-agnostic packages**: `packages/*/src` must run in Node and Deno. No `node:*` imports, no `process.env` (adapters pass config in), relative imports end in `.ts`, use Web APIs (`crypto.subtle`, `crypto.randomUUID`, `TextEncoder`).
 - **Data access**: only through `withUser`/`audited` (`packages/server/src/db.ts`). Never use the raw pool outside `system.ts`. Never pass a user id from input into SQL without RLS doing the check.
 - **No real personal data** anywhere: fixtures, seeds, tests, screenshots. Synthetic only (`docs/bank-formats.md` style: invented merchants, names, numbers).
+- **Product name** (owner decision, 4 Dec 2026): "Nett", capital N, wherever a person reads it: UI copy, titles, notifications, emails, docs, comments, and tests that assert copy. Identifiers stay lowercase: `@nett/*`, the `nett` schema, `nett_app`, `nett://`, domains, env vars, paths. `bun scripts/ci/product-name.ts` checks it in the CI `lint` job; an identifier no shape covers goes in `scripts/ci/product-name-allow.ts` with a reason.
 - **OTPs** are dropped before storage, never logged, never in fixtures except as synthetic `000000` examples in parser tests.
 - **Errors**: throw `NettError(code, message)` from use-cases; adapters map codes to responses.
 - Explicit over clever. Small pure functions in core; IO at the edges.

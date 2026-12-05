@@ -4,7 +4,7 @@ import * as React from 'react';
 import { cn } from 'cn';
 import { Progress as ProgressPrimitive } from 'radix-ui';
 
-/* nett: value null/undefined = indeterminate (a calm sweeping bar, not a spinner). */
+/* Nett: value null/undefined = indeterminate (a calm sweeping bar, not a spinner). */
 function Progress({ className, value, ...props }: React.ComponentProps<typeof ProgressPrimitive.Root>) {
   const determinate = typeof value === 'number';
   const offset = determinate ? 100 - Math.min(100, Math.max(0, value)) : 0;

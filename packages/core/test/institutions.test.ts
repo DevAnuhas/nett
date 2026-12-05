@@ -49,7 +49,7 @@ function logoNamedAfterCode(i: Institution): boolean {
   return [null, `${i.code}.svg`, `${i.code}.png`].includes(i.logo);
 }
 
-/** The badge says nett reads something for this institution. */
+/** The badge says Nett reads something for this institution. */
 function claimsParser(i: Institution): boolean {
   return institutionSupport(i.code) !== 'manual';
 }
@@ -111,7 +111,7 @@ describe('institution support', () => {
     expect(supportFrom(null)).toBe('manual');
   });
 
-  it('says SMS and statements only for banks nett can read, and manual for every other', () => {
+  it('says SMS and statements only for banks Nett can read, and manual for every other', () => {
     const readable = new Set(PARSERS.map((p) => p.bankCode));
     const overclaims = INSTITUTIONS.filter((i) => claimsParser(i) !== readable.has(i.code));
     expect(overclaims.map((i) => i.code)).toStrictEqual([]);

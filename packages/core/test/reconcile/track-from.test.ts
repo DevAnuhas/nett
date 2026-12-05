@@ -1,5 +1,5 @@
 /**
- * Importing from the first day nett counts (profiles.track_from): rows before it are left out and
+ * Importing from the first day Nett counts (profiles.track_from): rows before it are left out and
  * the statement opens with the running balance at the end of the day before, so what is imported
  * still adds up to the cent with itself.
  */

@@ -26,9 +26,9 @@ interface GroupListProps {
 }
 
 /**
- * Merchants and payees to teach nett, largest first: one answer files each (contracts §A, §C).
+ * Merchants and payees to teach Nett, largest first: one answer files each (contracts §A, §C).
  * On the page it is always rendered, so it stays mounted through the refresh after the last group
- * and keeps "Teach nett: N of N" (D-053). It shows nothing only when there are no groups, no
+ * and keeps "Teach Nett: N of N" (D-053). It shows nothing only when there are no groups, no
  * progress and nothing was answered in this visit.
  */
 export function GroupList({ groups, progress, picker, today, variant, actions }: GroupListProps) {
@@ -67,7 +67,7 @@ export function GroupList({ groups, progress, picker, today, variant, actions }:
       {variant === 'page' ? (
         <div className="flex flex-col gap-2">
           <h2 id={GROUPS_HEADING_ID} className="nett-amount text-lg font-semibold">
-            {state.progress === null ? 'Teach nett' : progressText(state.progress)}
+            {state.progress === null ? 'Teach Nett' : progressText(state.progress)}
           </h2>
           {state.progress === null || state.progress.total === 0 ? null : (
             <SpendingBar

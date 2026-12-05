@@ -165,7 +165,7 @@ export async function accountDetail(ctx: Ctx, id: string): Promise<AccountDetail
   return { account, recent };
 }
 
-/** GET /v1/institutions: every bank and wallet with what nett can read for it. */
+/** GET /v1/institutions: every bank and wallet with what Nett can read for it. */
 export function institutionViews(): InstitutionView[] {
   return INSTITUTIONS.map((i) => ({
     code: i.code,

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * "Add the nett Shortcut" keeps keyboard and screen-reader users in place. The button they pressed
+ * "Add the Nett Shortcut" keeps keyboard and screen-reader users in place. The button they pressed
  * is disabled while the token is made and then removed, so without help focus falls to the page and
  * nothing says what happened. Focus goes to what comes next: the token to copy by hand, the link to
  * the shortcut, or back to the button after a refusal.
@@ -13,7 +13,7 @@ import type { ActionResult } from '@/lib/data/result';
 import { uiError } from '@/lib/ui-error';
 import { AddShortcut } from './add-shortcut';
 import type { GuideDevice } from '@/lib/shortcut/devices';
-import { SHORTCUT_FILE_PATH } from '@/lib/shortcut/file';
+import { SHORTCUT_FILE_PATH, SHORTCUT_NAME } from '@/lib/shortcut/file';
 
 type Created = ActionResult<CreatedSecret<DeviceView>>;
 
@@ -86,7 +86,7 @@ function renderAdd(result: Created, device: GuideDevice | null = null) {
     reissueToken,
     onCreated,
     text: flatText(container),
-    button: screen.getByRole('button', { name: 'Add the nett Shortcut' }),
+    button: screen.getByRole('button', { name: 'Add the Nett Shortcut' }),
   };
 }
 
@@ -114,6 +114,10 @@ describe('<AddShortcut>', () => {
     await screen.findByText('Token copied');
     expect(assign).toHaveBeenCalledWith(SHORTCUT_FILE_PATH);
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Open the shortcut' }));
+    // The prompt names the Shortcut as the phone does (its installed name), not the product.
+    expect(screen.getByText(/^Paste it when Shortcuts asks/u).textContent).toContain(
+      `Paste it when Shortcuts asks for your ${SHORTCUT_NAME} device token.`,
+    );
   });
 
   // One device per setup (D-056): the device Settings just made gets the shortcut's token.
@@ -121,7 +125,7 @@ describe('<AddShortcut>', () => {
     clipboard(false);
     vi.spyOn(globalThis.location, 'assign').mockImplementation(stayOnPage);
     const { createDevice, reissueToken, onCreated, text, button } = renderAdd(created(), TYPED);
-    expect(text).toContain('Adds the nett shortcut for iPhone 14 Pro and copies a new token for it');
+    expect(text).toContain('Adds the Nett shortcut for iPhone 14 Pro and copies a new token for it');
     await userEvent.click(button);
     await screen.findByText('Token copied');
     expect([
@@ -150,10 +154,10 @@ describe('<AddShortcut>', () => {
         reissueToken={reissueToken}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Add the nett Shortcut' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add the Nett Shortcut' }));
     await screen.findByRole('alert');
-    expect(flatText(container)).toContain('nett lists it under Devices as “iPhone”');
-    await userEvent.click(screen.getByRole('button', { name: 'Add the nett Shortcut' }));
+    expect(flatText(container)).toContain('Nett lists it under Devices as “iPhone”');
+    await userEvent.click(screen.getByRole('button', { name: 'Add the Nett Shortcut' }));
     await screen.findByText('Token copied');
     expect([reissueToken.mock.calls, createDevice.mock.calls]).toStrictEqual([[[TYPED.id]], [['iPhone']]]);
   });
@@ -166,7 +170,7 @@ describe('<AddShortcut>', () => {
     );
     await userEvent.click(button);
     await screen.findByRole('alert');
-    await userEvent.click(screen.getByRole('button', { name: 'Add the nett Shortcut' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add the Nett Shortcut' }));
     await vi.waitFor(() => {
       expect(reissueToken).toHaveBeenCalledTimes(2);
     });
@@ -175,7 +179,7 @@ describe('<AddShortcut>', () => {
 
   it('names the new device when there is none to set up', () => {
     const { text } = renderAdd(created());
-    expect(text).toContain('nett lists it under Devices as “iPhone”');
+    expect(text).toContain('Nett lists it under Devices as “iPhone”');
   });
 
   it('when the token cannot be made, says why and puts focus back on the button', async () => {
@@ -183,6 +187,6 @@ describe('<AddShortcut>', () => {
     const { button } = renderAdd({ ok: false, error: uiError('permission_denied') });
     await userEvent.click(button);
     await screen.findByRole('alert');
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add the nett Shortcut' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add the Nett Shortcut' }));
   });
 });

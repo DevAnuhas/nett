@@ -1,6 +1,6 @@
 -- Test databases only (scripts/test-db.sh, CI's test-db job), applied after the migrations.
 -- GoTrue creates auth.sessions when it starts; the bare Postgres image the DB tests run on has no
--- GoTrue, so this gives it the columns nett reads (nett.session_is_active), shaped as GoTrue's.
+-- GoTrue, so this gives it the columns Nett reads (nett.session_is_active), shaped as GoTrue's.
 -- On a real stack the table already exists and this does nothing.
 create table if not exists auth.sessions (
   id uuid primary key,

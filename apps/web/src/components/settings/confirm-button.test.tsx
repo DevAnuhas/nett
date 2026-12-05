@@ -23,7 +23,7 @@ function renderRevoke(onConfirm: () => Promise<ActionResult<unknown>>): void {
       label="Revoke Synthetic Phone"
       visibleLabel="Revoke"
       title="Revoke this device?"
-      description="Its Shortcut stops sending texts to nett at once."
+      description="Its Shortcut stops sending texts to Nett at once."
       done="Device revoked"
       onConfirm={onConfirm}
     />,

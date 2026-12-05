@@ -3,7 +3,7 @@
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
 
 /*
- * nett: toasts are an ink slab in light and a raised dark surface in dark (tokens.css --toast-*),
+ * Nett: toasts are an ink slab in light and a raised dark surface in dark (tokens.css --toast-*),
  * with a mint action and no status icons; bottom centre on phones (above the tab bar), bottom
  * right on desktop. Colours follow data-theme through CSS variables, so the theme prop stays
  * 'light' and never fights the app's own theme switch.

@@ -138,7 +138,7 @@ async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
 }
 
 /**
- * Checks the verified claims are a signed-in nett user's own session (signInClaims): the app's
+ * Checks the verified claims are a signed-in Nett user's own session (signInClaims): the app's
  * actor and the session to check, or the refusal in words. The session id, when it looks like one,
  * is also the audit actor id.
  */

@@ -6,12 +6,12 @@ import { ImportHeading } from './import-heading';
 export function FailedResult() {
   return (
     <div className="flex flex-col gap-8">
-      <ImportHeading glyph="mismatch" title="nett couldn’t read this file" attention>
+      <ImportHeading glyph="mismatch" title="Nett couldn’t read this file" attention>
         <p>It was kept, but no bank format matched it, so nothing in your ledger changed.</p>
       </ImportHeading>
       <section aria-labelledby="formats" className="flex flex-col gap-2">
         <h2 id="formats" className="text-lg font-semibold">
-          Files nett reads
+          Files Nett reads
         </h2>
         <ul className="flex flex-col gap-1.5 text-muted-foreground">
           <li>ComBank: the CSV statement from Internet Banking</li>

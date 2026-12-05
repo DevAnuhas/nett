@@ -1,17 +1,17 @@
 /*
- * nett design tokens: the single source for colour, type, radius, elevation and motion.
+ * Nett design tokens: the single source for colour, type, radius, elevation and motion.
  *
  * Layers (one direction only):
- *   1. nett palette per theme      --nett-*        (raw values, derived from the logo)
+ *   1. Nett palette per theme      --nett-*        (raw values, derived from the logo)
  *   2. shadcn semantic variables   --background, --primary, …  (point at layer 1)
  *   3. Tailwind @theme             --color-*, --text-*, …      (utilities: bg-card, text-subtle)
- * shadcn components read layer 2/3, so they render in nett's palette with no default look.
+ * shadcn components read layer 2/3, so they render in Nett's palette with no default look.
  *
  * Palette (logo: ink #0E1A14, mint #86E3A8):
  * - Neutrals carry a faint green undertone so ink and mint belong to one family.
  * - Colour has meaning and is rare: mint/green = verified or money in; ochre = look at this.
  *   Money out is ink with a true minus sign, never red. shadcn's "destructive" is the same
- *   careful ochre: nett has no alarm red.
+ *   careful ochre: Nett has no alarm red.
  * - Text pairs are >= 4.5:1 (WCAG AA) on background, card and muted; input borders >= 3:1.
  *
  * Themes: the inline script in app/layout.tsx resolves data-theme to 'light' or 'dark'
@@ -96,7 +96,7 @@
   --nett-logo-plate: #ffffff;
 }
 
-/* Layer 2: shadcn's semantic variables, pointing at the nett palette. */
+/* Layer 2: shadcn's semantic variables, pointing at the Nett palette. */
 :root {
   --background: var(--nett-canvas);
   --foreground: var(--nett-text);
@@ -118,7 +118,7 @@
   --ring: var(--nett-focus);
   --radius: 14px;
 
-  /* nett extensions */
+  /* Nett extensions */
   --subtle: var(--nett-text-3);
   --border-strong: var(--nett-line-strong);
   --overlay: var(--nett-scrim);
@@ -157,7 +157,7 @@
   }
 }
 
-/* Layer 3: Tailwind. Defaults are reset so only nett tokens exist as utilities. */
+/* Layer 3: Tailwind. Defaults are reset so only Nett tokens exist as utilities. */
 @theme inline {
   --color-*: initial;
   --color-background: var(--background);
@@ -202,7 +202,7 @@
 
   /*
    * Type scale (px): hero 52, 3xl 30, 2xl 26, xl 22, lg 17, base 15, sm 13, xs 12.
-   * Tailwind's names are kept so shadcn components land on nett's scale. Inter's optical-size
+   * Tailwind's names are kept so shadcn components land on Nett's scale. Inter's optical-size
    * axis is automatic, so the hero gets the tighter display cut and 12 px the text cut.
    */
   --text-*: initial;

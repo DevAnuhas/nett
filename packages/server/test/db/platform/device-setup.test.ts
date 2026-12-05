@@ -1,5 +1,5 @@
 /**
- * One device per setup: "Add the nett Shortcut" re-issues the token of the device the setup just
+ * One device per setup: "Add the Nett Shortcut" re-issues the token of the device the setup just
  * made instead of making a second one, but never the token of a device that has been heard from (a
  * phone may be using it). Renaming and revoking are the calls that tidy up a setup that already
  * made two. ARCHITECTURE.md §8, D-056.

@@ -2,13 +2,14 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 import { AutomationSteps } from './automation-steps';
 import { CheckStep } from './check-step';
 import { MessageAutomation } from './message-automation';
 
 /**
  * The Connect your iPhone copy says what is true: the shortcut stops on one-time codes and only
- * sends texts that look like a bank alert, and nett keeps only real alerts. A personal text can
+ * sends texts that look like a bank alert, and Nett keeps only real alerts. A personal text can
  * look like one, so nothing claims that personal messages "never leave" the phone.
  */
 function textOf(node: Parameters<typeof render>[0]): string {
@@ -40,7 +41,7 @@ describe('what the Shortcut guide promises', () => {
   it('says the shortcut only sends texts that look like a bank alert, and never that nothing else leaves', () => {
     const text = textOf(<MessageAutomation />);
     expect(text).toContain(
-      'The shortcut stops on one-time codes and only sends texts that look like a bank alert. nett keeps only real alerts and never stores anything else.',
+      'The shortcut stops on one-time codes and only sends texts that look like a bank alert. Nett keeps only real alerts and never stores anything else.',
     );
     expect(text).not.toMatch(/never leave/iu);
   });
@@ -48,7 +49,7 @@ describe('what the Shortcut guide promises', () => {
   // An imported trigger arrives with Automation off and Confirm Before Run on (seen on import).
   it('turns the trigger on for iOS 27: Automation on, Confirm Before Run off, running when locked', () => {
     const text = textOf(<MessageAutomation />);
-    expect(text).toContain('Open Shortcuts, tap Library, then nett.');
+    expect(text).toContain(`Open Shortcuts, tap Library, then ${SHORTCUT_NAME}.`);
     expect(text).toContain(
       'the small › at the end of the first line, “When I receive a message where” (not the ×)',
     );
@@ -67,6 +68,9 @@ describe('what the Shortcut guide promises', () => {
     expect(within(ios26Region()).getByText(/type one space in/u).textContent).toBe(
       'Choose Message, and type one space in Message Contains.',
     );
+    expect(within(ios26Region()).getByText(/That is the whole automation/u).textContent).toBe(
+      `Choose ${SHORTCUT_NAME}. That is the whole automation.`,
+    );
   });
 
   it('asks for one test by hand, so iOS’s one-time Allow question is answered before the first alert', () => {
@@ -76,12 +80,12 @@ describe('what the Shortcut guide promises', () => {
         device={DEVICE}
         onSelect={ignoreSelect}
         timeZone="Asia/Colombo"
-        noDevice="Add the nett Shortcut in step 1 first."
+        noDevice="Add the Nett Shortcut in step 1 first."
         ingestHost="project.example.test"
       />,
     );
     expect(text).toContain(
-      'The first time it sends, iOS asks whether nett may connect to project.example.test. Tap Send a test now and choose Always Allow, so your first bank alert does not wait on that question.',
+      `The first time it sends, iOS asks whether ${SHORTCUT_NAME} may connect to project.example.test. Tap Send a test now and choose Always Allow, so your first bank alert does not wait on that question.`,
     );
   });
 

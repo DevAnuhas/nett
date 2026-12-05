@@ -84,7 +84,7 @@ function toGroup(
 }
 
 /**
- * "Teach nett: <taught> of <total>" (backlog.ts): how many questions of each group were open over
+ * "Teach Nett: <taught> of <total>" (backlog.ts): how many questions of each group were open over
  * time, from when each was raised and resolved, keyed as the queue groups them. Null without an
  * open group.
  */

@@ -34,7 +34,7 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set(['auth_email_sends']);
 /** 'ok' = statement succeeded, 42501 = insufficient privilege / RLS violation. */
 const OK_OR_NO_PRIVILEGE = new Set(['ok', '42501']);
 
-/** The per-owner tables (or views) in nett: SYSTEM_TABLES are checked by rlsFlagViolations alone. */
+/** The per-owner tables (or views) in `nett`: SYSTEM_TABLES are checked by rlsFlagViolations alone. */
 export async function catalog(kind: 'BASE TABLE' | 'VIEW'): Promise<string[]> {
   const rows = await testSql()<{ name: string }[]>`
     select table_name as name from information_schema.tables
@@ -208,7 +208,7 @@ export async function anonPrivileges(tables: readonly string[]): Promise<string[
   ];
 }
 
-/** What an anon session gets when it touches the nett schema. */
+/** What an anon session gets when it touches the `nett` schema. */
 export async function anonQueryOutcome(): Promise<string> {
   try {
     await testSql().begin(async (tx) => {
@@ -226,7 +226,7 @@ export interface DefinerReport {
   violations: string[];
 }
 
-/** Security-definer functions in nett, and those executable by anon/public or wrongly by authenticated. */
+/** Security-definer functions in `nett`, and those executable by anon/public or wrongly by authenticated. */
 export async function definerFunctions(): Promise<DefinerReport> {
   const rows = await testSql()<{ name: string; anon: boolean; authed: boolean; pub: boolean }[]>`
     select p.proname as name,
@@ -244,7 +244,7 @@ export async function definerFunctions(): Promise<DefinerReport> {
   };
 }
 
-/** nett views that would run with the view owner's rights (bypassing the caller's RLS). */
+/** `nett` views that would run with the view owner's rights (bypassing the caller's RLS). */
 export async function nonInvokerViews(): Promise<string[]> {
   const rows = await testSql()<{ name: string; invoker: boolean }[]>`
     select c.relname as name, coalesce('security_invoker=true' = any(c.reloptions), false) as invoker

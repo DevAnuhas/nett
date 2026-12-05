@@ -20,7 +20,7 @@ const NO_BASIS = (
   <>
     {NO_FIGURE}
     <p className="max-w-[46ch] text-muted-foreground">
-      Add an account and your first statement, and nett works out what’s safe to spend.
+      Add an account and your first statement, and Nett works out what’s safe to spend.
     </p>
     {/* Outline: the setup card below carries the one filled call to action. */}
     <Button asChild variant="outline" className="mt-2 self-start">

@@ -134,7 +134,7 @@ export const questions: QuestionCard[] = [
     id: '0b3f1c2e-0005-4000-8000-000000000005',
     kind: 'cash_count',
     prompt: 'How much cash do you have right now?',
-    detail: 'nett expects Rs 3,250.00. The difference is saved as untracked cash spending.',
+    detail: 'Nett expects Rs 3,250.00. The difference is saved as untracked cash spending.',
     bestOptionId: 'a',
     options: [{ id: 'a', label: 'Save count', action: { type: 'cash_count' }, rulable: false }],
   }),

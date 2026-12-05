@@ -11,7 +11,7 @@ const REVIEW_TEXT: Record<string, string> = {
   cancel_ambiguous: 'A cancellation matched more than one purchase',
   amount_mismatch: 'The statement amount differs from the SMS',
   possible_duplicate: 'May be a duplicate',
-  unrouted: 'The SMS named an account nett does not know',
+  unrouted: 'The SMS named an account Nett does not know',
 };
 
 const SOURCE_TEXT: Record<TransactionDetail['source'], string> = {

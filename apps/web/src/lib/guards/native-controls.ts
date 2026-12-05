@@ -1,7 +1,7 @@
 /**
- * The native-control guard (UI run 6, D-054). nett draws its own controls (Select, DatePicker,
+ * The native-control guard (UI run 6, D-054). Nett draws its own controls (Select, DatePicker,
  * Switch, Segmented); the browser's own look differs per OS, ignores the theme, and on phones
- * opens system pickers nett cannot style or test. This finds them in TSX/JSX source. Pure.
+ * opens system pickers Nett cannot style or test. This finds them in TSX/JSX source. Pure.
  *
  * The patterns run over the whole file, not line by line, because the formatter wraps long
  * elements: `<select` then its attributes on the next lines. What a source scan cannot see is a

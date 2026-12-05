@@ -11,7 +11,7 @@ import { asUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
 
-/** SMS from mid-November on are kept; nett starts counting on 20 Nov. */
+/** SMS from mid-November on are kept; Nett starts counting on 20 Nov. */
 const OPTIONS = {
   keepSmsSince: '2026-11-15T00:00:00.000Z',
   trackFrom: '2026-11-20',

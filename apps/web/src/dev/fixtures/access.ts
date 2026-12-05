@@ -132,7 +132,7 @@ export const audit: AuditEntryView[] = [
     targetId: null,
     outcome: 'ok',
   },
-  // The row that once read "nett: Scheduler" over "cron.demo_reset".
+  // The row that once read "Nett: Scheduler" over "cron.demo_reset".
   {
     id: 9007,
     at: '2026-12-02T03:00:00+05:30',

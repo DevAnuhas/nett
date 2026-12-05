@@ -50,7 +50,7 @@ describe('<GroupList> (the Questions page)', () => {
     cleanup();
   });
 
-  it('keeps "Teach nett: N of N" after the last group, when the refreshed queue has no groups left', async () => {
+  it('keeps "Teach Nett: N of N" after the last group, when the refreshed queue has no groups left', async () => {
     const actions = fakeActions();
     const groups = [cafe()];
     const page = (
@@ -67,14 +67,14 @@ describe('<GroupList> (the Questions page)', () => {
       />
     );
     const { rerender } = render(page(groups, { taught: 4, total: 5 }));
-    expect(screen.getByRole('heading', { name: 'Teach nett: 4 of 5 merchants' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Teach Nett: 4 of 5 merchants' })).toBeDefined();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Eating out' }));
     });
-    expect(screen.getByRole('heading', { name: 'Teach nett: 5 of 5 merchants' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Teach Nett: 5 of 5 merchants' })).toBeDefined();
     // answerGroupAction refreshes the page: the server now has no groups and no progress.
     rerender(page(NO_GROUPS, null));
-    expect(screen.getByRole('heading', { name: 'Teach nett: 5 of 5 merchants' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Teach Nett: 5 of 5 merchants' })).toBeDefined();
     expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
 

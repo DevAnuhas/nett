@@ -28,7 +28,7 @@ export function RouteError({ error, retry }: RouteErrorProps) {
         <StateGlyph kind="mismatch" size={28} />
         <h1 className="text-3xl font-semibold tracking-tight">This screen didn’t load</h1>
         <p className="max-w-prose text-muted-foreground">
-          Something went wrong on nett’s side. Your ledger is untouched: nothing was saved or changed.
+          Something went wrong on Nett’s side. Your ledger is untouched: nothing was saved or changed.
         </p>
         {digest === null ? null : <p className="nett-amount text-sm text-subtle">Reference {digest}</p>}
       </div>

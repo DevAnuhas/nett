@@ -30,7 +30,7 @@ export function DeviceStep({ devices, selectedId, onSelect, hasToken, onCreated 
   return (
     <>
       <p className="text-muted-foreground">
-        Each iPhone gets its own token. It can only send SMS to nett, never read anything.
+        Each iPhone gets its own token. It can only send SMS to Nett, never read anything.
       </p>
       {devices.length === 0 ? null : (
         <NativeSelect
