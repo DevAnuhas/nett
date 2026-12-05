@@ -30,7 +30,7 @@ public enum ExplainAvailability: Equatable, Sendable {
   public static let demoMessage = "AI is off in the demo. Choose an answer below."
 
   /// Why the words box isn't offered, in words; nil when it is.
-  public var message: String? {
+  @MainActor public var message: String? {
     switch self {
     case .available: nil
     case .needsAgreement: Self.needsAgreementMessage
