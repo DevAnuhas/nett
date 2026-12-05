@@ -122,6 +122,7 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['account.delete', 'You started deleting your account: phones, agents and alerts disconnected'],
   ['account.delete_stopped', 'Deleting your account stopped before it finished'],
   ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],
+  ['system.start_over_files_removed', 'Stored files left after Start over removed'],
 ]);
 
 /** The plain-words label, or null for an action this table does not know (show the raw name). */

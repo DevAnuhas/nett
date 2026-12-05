@@ -51,6 +51,13 @@ const serverSchema = publicSchema.extend({
   NETT_APP_URL: z.url().optional(),
   /** D-046: "on" only once custom SMTP and the code templates are configured and verified. */
   NETT_EMAIL_CODES: z.string().optional(),
+  /**
+   * D-119: "delete" lets the daily clean-up of stored files nothing owns remove them. Anything else,
+   * or nothing, keeps every run a dry run (it counts, and removes nothing). Set it for Production
+   * only, never for Preview or Development: a deployment whose database and Storage are not one
+   * project's would see every owner as gone (isStorageSweepDeleting, routes.ts).
+   */
+  NETT_STORAGE_SWEEP: z.string().optional(),
 });
 
 export type PublicEnv = z.infer<typeof publicSchema>;

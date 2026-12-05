@@ -5,8 +5,9 @@
  * A failure is reported, never answered: the reset has happened, the caller says so, and starting
  * over again removes what is left. It is traceable on both sides: one log line names Start over and
  * the owner (never a path or a file's content), and one outcome row (outcome `error`, detail
- * `{ error }`) follows the reset's own rows in the activity log. Files that stay are left for the
- * planned orphan sweep too (docs/DECISIONS.md).
+ * `{ error }`) follows the reset's own rows in the activity log. That row is also what the daily
+ * clean-up reads: it tries the removal again for files stored before the row (storage-sweep.ts,
+ * docs/DECISIONS.md D-119), so its action names and detail are part of that contract.
  */
 
 /** Why the stored files stayed: the outcome row's `error`. */
