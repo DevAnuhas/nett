@@ -54,9 +54,9 @@ async function partFiledBill(ctx: Ctx, world: World): Promise<{ id: string; ques
   if (txn === undefined) throw new TypeError('no transaction');
   await ctx.tx`
     insert into nett.ledger_lines (transaction_id, account_id, amount_minor, currency)
-    select ${txn.id}, ${world.cash}, -400000, 'LKR'
-    union all select ${txn.id}, ${world.subscriptions}, 100000, 'LKR'
-    union all select ${txn.id}, id, 300000, 'LKR' from nett.accounts where system_role = 'uncategorised'`;
+    select ${txn.id}::uuid, ${world.cash}::uuid, -400000, 'LKR'
+    union all select ${txn.id}::uuid, ${world.subscriptions}::uuid, 100000, 'LKR'
+    union all select ${txn.id}::uuid, id, 300000, 'LKR' from nett.accounts where system_role = 'uncategorised'`;
   const [question] = await ctx.tx<{ id: string }[]>`
     insert into nett.questions (kind, prompt, options, transaction_id, dedupe_key)
     values ('categorize', 'Rs 4,000.00 at SAMPLE HOSTING on 28 Nov. What was it?', '[]', ${txn.id}, ${`txn:${txn.id}:categorize`})
