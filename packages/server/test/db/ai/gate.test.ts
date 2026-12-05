@@ -213,6 +213,16 @@ async function anonymousSpend(): Promise<string> {
   );
 }
 
+/** Whether the day's spend row and the settings row can be locked right now (no one holds them). */
+async function lockProbe(): Promise<string> {
+  return outcomeOf(
+    testSql().begin(async (tx) => {
+      await tx`select 1 from nett.ai_spend_daily where day = (now() at time zone 'Asia/Colombo')::date for update nowait`;
+      await tx`select 1 from nett.ai_settings where id for update nowait`;
+    }),
+  );
+}
+
 describe('the AI gate', () => {
   const users: TestUser[] = [];
   let snap: Snapshot;
@@ -415,16 +425,12 @@ describe('the spend cap', () => {
     const [first] = people;
     await recordSpend(testSql(), first, 0);
     const before = await today();
-    const probes: string[] = [];
     // While both calls are inside the model, nothing may hold the day's spend row or the settings row.
+    // One probe, shared by both calls (two probes would lock against each other), run once both are in.
+    let probe: Promise<string> | null = null;
     const inside = async (): Promise<void> => {
-      const outcome = await outcomeOf(
-        testSql().begin(async (tx) => {
-          await tx`select 1 from nett.ai_spend_daily where day = (now() at time zone 'Asia/Colombo')::date for update nowait`;
-          await tx`select 1 from nett.ai_settings where id for update nowait`;
-        }),
-      );
-      probes.push(outcome);
+      probe ??= lockProbe();
+      await probe;
     };
     const ports = rendezvousModel(2, { inside, script: halfWithAma, waitMs: 10_000 });
     const results = await Promise.all(
@@ -443,7 +449,7 @@ describe('the spend cap', () => {
       }),
     );
     expect(results.map((r) => r.understood)).toStrictEqual([true, true]);
-    expect(probes).toStrictEqual(['ok', 'ok']);
+    await expect(probe).resolves.toBe('ok');
     await expect(today()).resolves.toMatchObject({ calls: before.calls + 2 });
   });
 

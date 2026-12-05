@@ -95,18 +95,23 @@ async function confirm(o: Owner, proposalId: string, version?: number, now = NOW
   );
 }
 
+/** Rows as plain objects in a plain array (postgres.js answers with its own array class). */
+async function plain<T>(rows: Promise<readonly T[]>): Promise<T[]> {
+  return [...(await rows)];
+}
+
 async function auditRows(o: Owner, action: string) {
-  return testSql()<{ outcome: string; target_id: string | null; detail: Record<string, unknown> }[]>`
+  return plain(testSql()<{ outcome: string; target_id: string | null; detail: Record<string, unknown> }[]>`
     select outcome, target_id, detail from nett.audit_log where owner_id = ${o.user.userId} and action = ${action}
-    order by id`;
+    order by id`);
 }
 
 async function calls(o: Owner) {
-  return testSql()<
+  return plain(testSql()<
     { outcome: string; error_code: string | null; input_tokens: number; cost_micro_usd: number }[]
   >`
     select outcome, error_code, input_tokens, cost_micro_usd from nett.ai_calls where owner_id = ${o.user.userId}
-    order by started_at, id`;
+    order by started_at, id`);
 }
 
 async function undo(o: Owner & { proposalId: string; version: number }, version = o.version) {
@@ -244,8 +249,9 @@ describe('proposals', () => {
           now: NOW,
         }),
       );
+      // A minute later, so the two calls' rows sort by when they started.
       const foreign = await refusalOf(
-        explain(o, (request) => ({ ...acceptanceAnswer(request), category: 'c99' })),
+        explain(o, (request) => ({ ...acceptanceAnswer(request), category: 'c99' }), minutesLater(1)),
       );
       expect([timeout.code, foreign.code]).toStrictEqual(['ai_unavailable', 'invalid_input']);
       const logged = await calls(o);
@@ -315,9 +321,9 @@ describe('proposals', () => {
       const o = await owner('ai-confirm');
       const result = await explain(o);
       const done = await confirm(o, result.proposalId, result.version);
-      const lines = await testSql()<{ name: string; amount: number }[]>`
+      const lines = await plain(testSql()<{ name: string; amount: number }[]>`
         select a.name, l.amount_minor as amount from nett.ledger_lines l join nett.accounts a on a.id = l.account_id
-        where l.transaction_id = ${o.world.bill} and a.kind in ('expense', 'person') order by a.name`;
+        where l.transaction_id = ${o.world.bill} and a.kind in ('expense', 'person') order by a.name`);
       const links = await testSql()<{ from_id: string }[]>`
         select from_transaction_id as from_id from nett.transaction_links where to_transaction_id = ${o.world.bill} and kind = 'settles'
         order by from_transaction_id`;
@@ -338,8 +344,8 @@ describe('proposals', () => {
         now: NOW,
         actor: agentActor(o.user),
       });
-      const question = await testSql()<{ status: string; answered_via: string }[]>`
-        select status::text, answered_via::text from nett.questions where id = ${o.world.billQuestion}`;
+      const question = await plain(testSql()<{ status: string; answered_via: string }[]>`
+        select status::text, answered_via::text from nett.questions where id = ${o.world.billQuestion}`);
       const via = await testSql()<{ classified_via: string }[]>`
         select classified_via::text from nett.transactions where id = any(${[o.world.bill, o.world.amaIn]}::uuid[])`;
       const balances = await testSql()<{ balance: number }[]>`
@@ -409,9 +415,9 @@ describe('proposals', () => {
       const o = await confirmed('ai-undo');
       const first = await undo(o);
       const second = await undo(o);
-      const billLines = await testSql()<{ role: string | null }[]>`
+      const billLines = await plain(testSql()<{ role: string | null }[]>`
         select a.system_role as role from nett.ledger_lines l join nett.accounts a on a.id = l.account_id
-        where l.transaction_id = ${o.world.bill} and a.kind = 'expense'`;
+        where l.transaction_id = ${o.world.bill} and a.kind = 'expense'`);
       const questions = await testSql()<{ kind: string }[]>`
         select kind from nett.questions where transaction_id = any(${[o.world.bill, o.world.amaIn]}::uuid[]) and status = 'open'
         order by kind`;
@@ -432,9 +438,8 @@ describe('proposals', () => {
     it('voids the cash entry and removes the links, leaving no balance behind', async () => {
       const o = await confirmed('ai-undo-ledger');
       await undo(o);
-      const cash = await testSql()<
-        { state: string }[]
-      >`select state::text from nett.transactions where id = ${o.cashId}`;
+      const cash = await plain(testSql()<{ state: string }[]>`
+        select state::text from nett.transactions where id = ${o.cashId}`);
       const links =
         await testSql()`select 1 from nett.transaction_links where to_transaction_id = ${o.world.bill}`;
       const balance = await testSql()<{ balance: number }[]>`
@@ -449,7 +454,9 @@ describe('proposals', () => {
       const o2 = await owner('ai-undo-open');
       const open = await explain(o2);
       const early = await refusalOf(
-        asUser(o2.user, async (ctx) => undoProposal(ctx, { proposalId: open.proposalId, version: 1 })),
+        asUser(o2.user, async (ctx) => undoProposal(ctx, { proposalId: open.proposalId, version: 1 }), {
+          now: minutesLater(5),
+        }),
       );
       expect([wrong.refusal, early.refusal]).toStrictEqual(['moved_on', 'not_confirmed']);
     });
