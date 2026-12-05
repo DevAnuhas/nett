@@ -10,6 +10,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  merge_group: # as ci.yml: a merge queue, if one is turned on, must not wait for absent checks
   workflow_dispatch:
 
 concurrency:
@@ -106,37 +107,39 @@ jobs:
             echo "::error::The build or tests printed warnings (see above)"; exit 1
           fi
 
-  # The two required checks (D-120). Each passes when the change check ran and its work either
-  # passed, or was skipped because the change doesn't touch the app. Anything else fails it,
-  # including a failed or cancelled change check.
+  # The two required checks (D-120). Each runs `ios-paths.ts gate`, which passes only when the change
+  # check succeeded and its work either passed or was skipped because the change doesn't touch the app
+  # (packages/core/test/scripts/ios-paths.test.ts holds its truth table).
   generated:
     needs: [changes, generated-checks]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 1
+    timeout-minutes: 2
     steps:
+      - uses: actions/checkout@v4
+        with: { filter: 'blob:none' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: package.json }
       - name: The generated checks passed, or this change doesn't touch the app
         env:
           CHANGES: ${{ needs.changes.result }}
           IOS: ${{ needs.changes.outputs.ios }}
           WORK: ${{ needs.generated-checks.result }}
-        run: |
-          echo "changes=$CHANGES ios=$IOS work=$WORK"
-          test "$CHANGES" = success
-          if [ "$IOS" = true ]; then test "$WORK" = success; else test "$IOS" = false && test "$WORK" = skipped; fi
+        run: bun scripts/ci/ios-paths.ts gate
 
   ios-build:
     needs: [changes, build]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 1
+    timeout-minutes: 2
     steps:
+      - uses: actions/checkout@v4
+        with: { filter: 'blob:none' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: package.json }
       - name: The macOS tests and build passed, or this change doesn't touch the app
         env:
           CHANGES: ${{ needs.changes.result }}
           IOS: ${{ needs.changes.outputs.ios }}
           WORK: ${{ needs.build.result }}
-        run: |
-          echo "changes=$CHANGES ios=$IOS work=$WORK"
-          test "$CHANGES" = success
-          if [ "$IOS" = true ]; then test "$WORK" = success; else test "$IOS" = false && test "$WORK" = skipped; fi
+        run: bun scripts/ci/ios-paths.ts gate

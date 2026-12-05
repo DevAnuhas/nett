@@ -6,6 +6,7 @@
  *
  *   EVENT=pull_request BASE=<base sha> HEAD=<head sha> bun scripts/ci/ios-paths.ts
  *   EVENT=push BASE=<before> HEAD=<after> bun scripts/ci/ios-paths.ts
+ *   CHANGES=success IOS=false WORK=skipped bun scripts/ci/ios-paths.ts gate   (a required check's verdict)
  *
  * Writes `ios=true|false` to $GITHUB_OUTPUT (stdout when unset). Exits non-zero when it cannot
  * tell (a missing commit), so a broken check fails the required checks instead of skipping them.
@@ -28,6 +29,7 @@ export const IOS_PATHS: readonly string[] = [
   'apps/web/public/institutions/',
   '.github/workflows/ios.yml',
   'scripts/ci/ios-paths.ts',
+  'scripts/shortcut/run.ts', // the change check runs git through it
 ];
 
 /** The first changed file that is the app's, or null when none is. */
@@ -60,14 +62,29 @@ export async function decide(
   return hit === null ? { ios: false, why: 'no iPhone path changed' } : { ios: true, why: hit };
 }
 
+/**
+ * A required iOS check's verdict (`generated`, `ios-build`): it passes only when the change check
+ * succeeded and its work either passed (`ios=true`) or was skipped because the change doesn't touch
+ * the app (`ios=false`). Anything else fails it: a failed or cancelled change check, a failed,
+ * cancelled or missing work job, an empty or misspelled answer.
+ */
+export function gatePasses(changes: string, ios: string, work: string): boolean {
+  if (changes !== 'success') return false;
+  if (ios === 'true') return work === 'success';
+  if (ios === 'false') return work === 'skipped';
+  return false;
+}
+
 /** `git diff --name-only <range>`. Rejects on a missing commit, which fails the job: never a silent `false`. */
 async function gitChangedFiles(range: string): Promise<string[]> {
-  const out = await run('git', ['diff', '--name-only', range]);
-  return out.split('\n').filter((line) => line !== '');
+  // --no-renames: a file moved out of the app lists its old path too (rename detection would list
+  // only the new one). -z: names come unquoted, NUL-separated, so a name git would quote still matches.
+  const out = await run('git', ['diff', '--name-only', '--no-renames', '-z', range]);
+  return out.split('\0').filter((name) => name !== '');
 }
 
 /** Decides, then writes `ios=true|false` for the workflow and a line for the job log. */
-async function main(): Promise<void> {
+async function decideMain(): Promise<void> {
   const { ios, why } = await decide(
     process.env.EVENT ?? '',
     process.env.BASE ?? '',
@@ -78,13 +95,28 @@ async function main(): Promise<void> {
   const output = process.env.GITHUB_OUTPUT;
   if (output === undefined) process.stdout.write(line);
   else await appendFile(output, line);
-  process.stdout.write(`touches the iPhone app: ${String(ios)} (${why})\n`);
+  process.stdout.write(`touches the iPhone app: ${String(ios)} (${JSON.stringify(why)})\n`);
+}
+
+/** `gate` mode: a required check's verdict from CHANGES, IOS and WORK; exits 1 when it fails. */
+function gateMain(): void {
+  const changes = process.env.CHANGES ?? '';
+  const ios = process.env.IOS ?? '';
+  const work = process.env.WORK ?? '';
+  const seen = `changes=${JSON.stringify(changes)} ios=${JSON.stringify(ios)} work=${JSON.stringify(work)}`;
+  if (gatePasses(changes, ios, work)) {
+    process.stdout.write(`passes: ${seen}\n`);
+    return;
+  }
+  process.stdout.write(`::error title=iOS check::fails: ${seen}\n`);
+  process.exitCode = 1;
 }
 
 if (import.meta.main) {
   try {
+    if (process.argv[2] === 'gate') gateMain();
     // oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()
-    await main();
+    else await decideMain();
   } catch (error) {
     // Fail closed: a change check that cannot read the diff must fail both required checks.
     process.stdout.write(

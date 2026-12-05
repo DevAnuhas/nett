@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { IOS_PATHS, decide, diffRange, firstIosPath } from '../../../../scripts/ci/ios-paths.ts';
+import { IOS_PATHS, decide, diffRange, firstIosPath, gatePasses } from '../../../../scripts/ci/ios-paths.ts';
 import { repoText } from '../../../../scripts/ci/e2e-settings.ts';
 
 const SHA_A = 'a'.repeat(40);
@@ -103,19 +103,63 @@ describe('the answer', () => {
   });
 });
 
-describe('the workflow', () => {
-  it('runs on every PR, and its two required checks always report and depend on the change check', async () => {
-    const yml = await repoText('.github/workflows/ios.yml');
-    // Every PR: no path filter on the triggers (the change check decides instead).
-    expect(yml).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches: \[main\]\n/mu);
-    expect(yml).not.toMatch(/^ {4}paths:/mu);
-    const alwaysReports = ['generated', 'ios-build'].filter((check) =>
-      new RegExp(`^ {2}${check}:\\n {4}needs: \\[changes, [a-z-]+\\]\\n {4}if: always\\(\\)\\n`, 'mu').test(
-        yml,
+describe("a required check's verdict", () => {
+  const RESULTS = ['success', 'failure', 'cancelled', 'skipped', ''];
+  const ANSWERS = ['true', 'false', '', 'True', 'yes'];
+
+  it('passes only for a ran-and-passed app change, or a skipped change outside the app', () => {
+    const passing = RESULTS.flatMap((changes) =>
+      ANSWERS.flatMap((ios) =>
+        RESULTS.filter((work) => gatePasses(changes, ios, work)).map((work) => `${changes}/${ios}/${work}`),
       ),
     );
-    expect(alwaysReports).toStrictEqual(['generated', 'ios-build']);
-    expect(yml).toMatch(/run: bun scripts\/ci\/ios-paths\.ts/u);
+    expect(passing).toStrictEqual(['success/true/success', 'success/false/skipped']);
+  });
+
+  it('fails when the change check failed, whatever the work says', () => {
+    expect(['success', 'skipped'].map((work) => gatePasses('failure', 'false', work))).toStrictEqual([
+      false,
+      false,
+    ]);
+  });
+});
+
+/** A required check's job: always reports, depends on the change check and its own work job, runs the gate. */
+function gateJob(check: string, work: string): RegExp {
+  return new RegExp(
+    `^ {2}${check}:\\n {4}needs: \\[changes, ${work}\\]\\n {4}if: always\\(\\)\\n[\\s\\S]*?` +
+      `WORK: \\$\\{\\{ needs\\.${work}\\.result \\}\\}\\n {8}run: bun scripts/ci/ios-paths\\.ts gate\\n`,
+    'mu',
+  );
+}
+
+/** A work job: runs only when the change check says the app is touched. */
+function workJob(id: string): RegExp {
+  return new RegExp(
+    `^ {2}${id}:\\n(?: {4}name: [^\\n]+\\n)? {4}needs: changes\\n {4}if: needs\\.changes\\.outputs\\.ios == 'true'\\n`,
+    'mu',
+  );
+}
+
+describe('the workflow', () => {
+  it('runs on every PR, push to main, and merge queue entry, with no path filter', async () => {
+    const yml = await repoText('.github/workflows/ios.yml');
+    expect(yml).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches: \[main\]\n {2}merge_group:/mu);
+    expect(yml).not.toMatch(/^ {4}paths:/mu);
+  });
+
+  it('gives each required check its own work job, always reports it, and judges it with the gate', async () => {
+    const yml = await repoText('.github/workflows/ios.yml');
+    expect([
+      gateJob('generated', 'generated-checks').test(yml),
+      gateJob('ios-build', 'build').test(yml),
+    ]).toStrictEqual([true, true]);
+  });
+
+  it('runs the work only for an app change, and never lets a work job pass by ignoring its failure', async () => {
+    const yml = await repoText('.github/workflows/ios.yml');
+    expect([workJob('generated-checks').test(yml), workJob('build').test(yml)]).toStrictEqual([true, true]);
+    expect(yml).not.toMatch(/continue-on-error/u);
   });
 });
 
