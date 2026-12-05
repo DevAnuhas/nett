@@ -28,7 +28,7 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   refused with **401** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`), as is
   a token naming no session. If the database can't answer, it's **503 `unavailable` with
   `Retry-After: 5`**, never 401, so an outage signs nobody out.
-- **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'nett for iPhone' }`
+- **Who.** Every call acts as `{ type: 'web', userId: sub, id: <session_id>, label: 'Nett for iPhone' }`
   through `withUser` (RLS). Reads run in a read-only transaction and are not audited. Writes run in
   `audited('app.<name>')`; a write whose input is refused is audited too (outcome `error`). Audit
   details are counts or enums only (never names, text or amounts). A switched-off endpoint is

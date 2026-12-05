@@ -252,7 +252,7 @@ entitlements only from variables; the passkey relying parties equal the `webcred
   whose session has ended or that names none (`nett.session_is_active` on every request, D-090).
   Failure -> `401 {"error":{"code":"unauthorized",...}}`. When the key set or the session check
   can't answer: `503 unavailable` with `Retry-After`, never 401.
-- **Actor:** `{ type: 'web', userId: sub, id: <session_id claim>, label: 'nett for iPhone' }`. Every
+- **Actor:** `{ type: 'web', userId: sub, id: <session_id claim>, label: 'Nett for iPhone' }`. Every
   call runs through `withUser` (RLS, D-002/D-021). Mutations go through `audited` with action
   `app.<name>` (names below); reads are not audited (the web does not audit reads either).
 - **Same behaviour as MCP:** inputs are validated with `@nett/mcp`'s `effectiveSchemas` where a tool
@@ -260,7 +260,8 @@ entitlements only from variables; the passkey relying parties equal the `webcred
   semantics are identical). Differences are listed per endpoint (e.g. `source: 'manual'`).
 - **Versioning:** path `/v1/`. Additive changes only (new fields, new endpoints). A breaking change
   is `/v2/`. Dropping a field no shipped build reads is not breaking, proven by decoding the new
-  fixture with the oldest shipped NettKit (as D-114 did for Start over's `rows`). The client sends
+  fixture with every shipped NettKit that has the field (for Start over's `rows`, every NettKit
+  since #56: D-114); "shipped" means merged to main, as D-114 uses it. The client sends
   `X-Nett-Client: ios/<CFBundleShortVersionString> (<CFBundleVersion>)`.
 - **JSON:** camelCase keys exactly as `contracts.ts`; dates `YYYY-MM-DD`; instants ISO 8601. Every
   Money is `{ minor, currency, formatted }` (`withFormattedMoney`); the app formats with its own
@@ -718,7 +719,8 @@ update never unlocks anyone.
   its screen has the web's line "Nett starts counting from 1 Nov", a date picker of any day up to
   today in the owner's time zone and "Count from 1 Nov", `PATCH /v1/me` `trackFrom`; setup's first
   step shows the same card, and its Continue saves the first of this month when no day is set, as
-  the web's), Rules, **Start over** (native, D9: the server's Deletes and Keeps lists, with what each deleted line holds under it in the server's words, "1,204 transactions", the first
+  the web's), Rules, **Start over** (native, D9: the server's Deletes and Keeps lists, with what
+  each deleted line holds under it in the server's words, "1,204 transactions", the first
   day Nett counts afterwards, then a confirmation sheet "Start over?" that states
   the consequence, asks for the web's typed phrase "start over" and names the outcome, "Delete
   everything and start over"; never a one-tap action. Afterwards the shell clears the router, Undo
@@ -857,7 +859,7 @@ merging. SwiftUI screenshots.
 - **I-004 The app API reuses MCP's schemas and handlers.** Same validation, same use-cases, same
   numbers as the agent sees; reads are not audited (like the web), writes are (`app.*`).
 - **I-005 Actor type `web` for the app.** Adding an actor type would change `core/types.ts` and a DB
-  check (main thread). The audit label `nett for iPhone` and `app.*` actions tell the app apart.
+  check (main thread). The audit label `Nett for iPhone` and `app.*` actions tell the app apart.
 - **I-006 Deployment target iOS 26.0.** Liquid Glass and current SwiftUI APIs; the owner's iPhone 14
   Pro runs iOS 27. iOS 27-only APIs need `if #available`.
 - **I-007 Hand-made Xcode project with synchronized folders.** No XcodeGen/Tuist: the project is
