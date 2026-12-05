@@ -174,10 +174,9 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
   // The switch, and consent to the current disclosure only, stamped with the request's time.
   const ai = aiSettingsPatch(patch, AI_POLICY.disclosureVersion);
   const consenting = ai.consentVersion !== undefined;
-  // The demo is one workspace shared by every visitor, and AI is off there (D-117): one visitor's
-  // switch or agreement would show for all of them until the nightly reset.
+  // The demo is one workspace shared by every visitor, and AI is off there (D-117): an AI change
+  // never lands on it. The update's own `where` holds that; refused, nothing in the patch is written.
   const changesAi = ai.aiEnabled !== undefined || consenting;
-  if (changesAi) await assertNotDemo(ctx, 'AI settings');
 
   const updated = await ctx.tx`
     update nett.profiles set
@@ -192,9 +191,9 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
       ai_consent_version = case when ${consenting} then ${ai.consentVersion ?? null} else ai_consent_version end,
       ai_consent_at = case when ${consenting} then ${ctx.now}::timestamptz else ai_consent_at end
     where owner_id = ${ctx.userId}
-      -- The demo check above, held by the write itself: AI changes never land on the demo.
       and (not ${changesAi} or not is_demo)
     returning owner_id`;
+  if (updated.length === 0 && changesAi) await assertNotDemo(ctx, 'AI settings');
   one(updated, 'profile');
   return getProfile(ctx);
 }

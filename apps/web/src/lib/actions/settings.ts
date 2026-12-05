@@ -57,6 +57,10 @@ export async function updateProfileAction(input: unknown): Promise<ActionResult<
         onboarding: { ...f.profile.onboarding, ...settings.onboarding },
         aiConsent:
           aiConsent === undefined ? f.profile.aiConsent : { ...aiConsent, at: new Date().toISOString() },
+        aiConsented:
+          aiConsent === undefined
+            ? f.profile.aiConsented
+            : aiConsent.version === f.profile.aiDisclosureVersion,
       };
     },
   });

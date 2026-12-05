@@ -6,7 +6,8 @@
  * AI runs for a person only when all of these hold, checked in this order (the person's own
  * choices first, then Nett's):
  *   1. their switch is on (`profiles.ai_enabled`);
- *   2. their consent names the current disclosure (`profiles.ai_consent_version`, AI_POLICY);
+ *   2. their consent counts (`consentCounts`: it names the current disclosure, or there is none while
+ *      people who signed up before AI need no notice; the profile's `aiConsented` is the same rule);
  *   3. the account is not the demo workspace (interim, AI_POLICY.aiInDemo);
  *   4. a model is configured (the runtime passed `AiPorts`: it has an OPENAI_API_KEY);
  *   5. Nett's global switch is on and today's spend is under the cap (`nett.ai_gate()`).

@@ -34,11 +34,11 @@ export interface AiProfileRow {
  * reads as none.
  */
 export function aiProfileFields(row: AiProfileRow, policy: ConsentPolicy): AiProfileFields {
-  const { ai_consent_version: recorded, ai_consent_at: at } = row;
-  const version = at === null ? null : recorded;
+  const { ai_consent_version: version, ai_consent_at: at } = row;
   return {
     aiEnabled: row.ai_enabled,
     aiConsent: version === null || at === null ? null : { version, at: isoRequired(at) },
+    // From the version alone, exactly as the gate reads it.
     aiConsented: consentCounts(version, policy),
     aiDisclosureVersion: policy.disclosureVersion,
   };

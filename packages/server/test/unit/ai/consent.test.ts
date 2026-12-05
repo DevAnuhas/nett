@@ -89,13 +89,15 @@ describe('aiProfileFields', () => {
     });
   });
 
-  it('never reports half a consent (the database forbids it; the reader agrees)', () => {
+  // Half a consent can't be stored (profiles_ai_consent_pairs). Read anyway, it shows no consent
+  // record, and counts exactly as the gate counts it: from the version alone.
+  it('never reports half a consent, and counts it as the gate does', () => {
     expect(
       aiProfileFields(
         { ai_enabled: true, ai_consent_version: AI_DISCLOSURE_VERSION, ai_consent_at: null },
         POLICY,
       ),
-    ).toMatchObject({ aiConsent: null, aiConsented: false });
+    ).toMatchObject({ aiConsent: null, aiConsented: true });
   });
 
   it('names the version the server holds as current, whatever the consent names', () => {
