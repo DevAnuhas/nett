@@ -276,7 +276,7 @@
       "shortCode": "FRIMI",
       "kind": "wallet",
       "aliases": ["nations trust"],
-      "logo": null,
+      "logo": "frimi.png",
       "support": "manual"
     },
     {
