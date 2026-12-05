@@ -63,4 +63,18 @@ describe('checkouts in the workflows', () => {
       '      - uses: actions/checkout@v4\n        with:\n          sparse-checkout: scripts/ci',
     ]);
   });
+
+  // e2e-production.yml already writes steps this way (`- name:` first, `uses:` on a later line).
+  it('reads a checkout step whose name comes before its uses line', () => {
+    const yml = [
+      'jobs:',
+      '  a:',
+      '    steps:',
+      '      - name: Check out the deployed commit',
+      '        uses: actions/checkout@v4',
+      "        with: { filter: 'blob:none' }",
+      '      - run: echo next',
+    ].join('\n');
+    expect(checkoutSteps(yml).map((step) => step.includes('blob:none'))).toStrictEqual([true]);
+  });
 });
