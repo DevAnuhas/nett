@@ -27,9 +27,10 @@ const COPY_FILTER: Record<string, string> = {
 /**
  * Project-wide tables with no owner (no owner_id): RLS forced and no policies, so no user role can
  * reach them at all; only security-definer functions for the runtime role do, and each has its own
- * test (auth_email_sends: platform/auth-email-sends.test.ts). Every other table is per owner.
+ * test (auth_email_sends: platform/auth-email-sends.test.ts; storage_sweeps:
+ * platform/storage-sweep.test.ts). Every other table is per owner.
  */
-export const SYSTEM_TABLES: ReadonlySet<string> = new Set(['auth_email_sends']);
+export const SYSTEM_TABLES: ReadonlySet<string> = new Set(['auth_email_sends', 'storage_sweeps']);
 
 /** 'ok' = statement succeeded, 42501 = insufficient privilege / RLS violation. */
 const OK_OR_NO_PRIVILEGE = new Set(['ok', '42501']);

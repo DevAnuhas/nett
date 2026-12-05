@@ -137,6 +137,11 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
     reason: SCHEMA,
   },
   {
+    path: 'packages/server/test/db/platform/storage-sweep.test.ts',
+    text: "schemaname = 'nett'",
+    reason: SCHEMA,
+  },
+  {
     path: 'e2e/journeys/j08-isolation.spec.ts',
     text: "'accept-profile': 'nett'",
     reason: 'the Data API header that selects the Postgres schema `nett`',

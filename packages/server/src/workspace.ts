@@ -158,6 +158,7 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
  */
 export const WORKSPACE_UNOWNED_TABLES: Readonly<Record<string, string>> = {
   auth_email_sends: 'when sign-in emails were sent, project-wide: no address, no user (D-046)',
+  storage_sweeps: 'runs of the stored-file clean-up: counts, and only gone owners’ ids (D-119)',
 };
 
 /** What Start over deletes or keeps, in plain words, each once (the confirmation screen's lists). */
