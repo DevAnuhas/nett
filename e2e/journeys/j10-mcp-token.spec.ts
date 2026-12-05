@@ -1,6 +1,7 @@
 /** J10: an MCP client connects with a personal access token, reads balances, resolves a question,
  *  and the audit log shows it; revoking the token stops it. The review queue lists groups first
  *  (contracts-5 §A); this journey answers its first single question. */
+import { TOOL_SCOPES } from '../../packages/mcp/src/schemas.ts';
 import { scenarioPath } from '../../scripts/lib/scenarios/load.ts';
 import {
   addScenarioBanks,
@@ -25,7 +26,10 @@ test('J10 PAT reads, resolves, is audited, and stops on revoke', async ({ page, 
 
   expect((await initialize(token)).status).toBe(200);
   const tools = field((await mcpCall(token, 'tools/list')).result, 'tools');
-  expect(Array.isArray(tools) ? tools.length : 0).toBe(19);
+  // Exactly the pinned tool contract, by name: a new tool needs no count edited here, and a server
+  // still running an older build (a missed functions deploy) fails on the name it lacks.
+  const names = Array.isArray(tools) ? tools.map((tool) => String(field(tool, 'name'))) : [];
+  expect(names.toSorted()).toStrictEqual(Object.keys(TOOL_SCOPES).toSorted());
   expect((await callTool(token, 'get_balances')).isError).toBe(false);
 
   const queue = (await callTool(token, 'get_review_queue')).data;
