@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/demo/session",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "tokenHash": "sample-demo-token-hash",
+      "type": "magiclink"
+    }
+  }
+}

@@ -97,6 +97,7 @@ const IPHONE: Record<string, string> = {
   revoke_grant: 'You disconnected an app',
   reset_workspace: 'You started over',
   rate_limited: 'Too many requests in a minute',
+  demo_sign_in: 'Signed in to the demo',
 };
 
 /** After Start over committed, its stored files could not be removed (web or app alike). */

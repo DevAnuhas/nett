@@ -1,0 +1,111 @@
+/**
+ * The Edge Functions' environment, parsed from a reader: env.ts passes Deno.env at cold start;
+ * tests pass a record (packages/app-api/test/unit/function-env.test.ts). Pure, with no Deno or
+ * Node API, so it runs in both. Edge adapters import npm code only through @nett/* packages, so
+ * this validates by hand.
+ *
+ * A missing or invalid required variable, or an invalid URL, throws: the function fails loudly at
+ * cold start instead of on a request. An optional variable that only one feature uses never takes
+ * the others down: an invalid DEMO_USER_EMAIL reads as unset (the demo route answers its 409), with
+ * one warning that names the variable, never its value.
+ */
+
+export interface FunctionEnv {
+  /**
+   * Runtime role nett_app through the Supavisor pooler (D-021), set with `supabase secrets set`.
+   * Never the injected SUPABASE_DB_URL: that is the postgres role, which bypasses RLS.
+   */
+  NETT_DB_URL: string;
+  /** Injected by Supabase: the project URL as seen from inside the function runtime. */
+  SUPABASE_URL: string;
+  /** Secret API key for Storage (`supabase secrets set`), else the legacy service key. Null: no storage. */
+  storageKey: string | null;
+  /** Public URL of the web app (links in tool results). */
+  NETT_APP_URL: string | null;
+  /** Public URL of this MCP function; default `<public Supabase URL>/functions/v1/mcp`. */
+  NETT_MCP_URL: string | null;
+  /** Public Supabase URL (issuer of OAuth access tokens); default SUPABASE_URL. Locally the host URL. */
+  NETT_PUBLIC_SUPABASE_URL: string | null;
+  /**
+   * The demo workspace's account (`supabase secrets set`), as the web's DEMO_USER_EMAIL: the app's
+   * "Explore the demo". Null when unset or not an address: the app is told the demo isn't available.
+   */
+  DEMO_USER_EMAIL: string | null;
+}
+
+/** The environment and what is worth one log line at cold start (never a value). */
+export interface ParsedFunctionEnv {
+  env: FunctionEnv;
+  warnings: string[];
+}
+
+/** What env.ts logs when DEMO_USER_EMAIL is set but is not an address. */
+export const DEMO_EMAIL_INVALID_WARNING = 'DEMO_USER_EMAIL is not a valid address; the demo is off';
+
+function isUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/** A postgres URL that logs in as nett_app (pooler user names look like nett_app.<project-ref>). */
+function isRuntimeRoleUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const user = decodeURIComponent(url.username);
+    return (
+      (url.protocol === 'postgres:' || url.protocol === 'postgresql:') && /^nett_app(?:\.|$)/u.test(user)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** One address: something@domain, no spaces. The demo sign-in still checks it is the demo. */
+function isEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
+}
+
+export function parseFunctionEnv(get: (name: string) => string | undefined): ParsedFunctionEnv {
+  const warnings: string[] = [];
+
+  function read(name: string): string | null {
+    const value = get(name);
+    return value === undefined || value.trim() === '' ? null : value.trim();
+  }
+
+  function requireVar(name: string, valid: (v: string) => boolean): string {
+    const value = read(name);
+    if (value === null || !valid(value)) {
+      throw new Error(`environment variable ${name} is missing or invalid`);
+    }
+    return value;
+  }
+
+  function optionalUrl(name: string): string | null {
+    const value = read(name);
+    if (value !== null && !isUrl(value)) throw new Error(`environment variable ${name} must be a URL`);
+    return value;
+  }
+
+  function demoEmail(): string | null {
+    const value = read('DEMO_USER_EMAIL');
+    if (value === null || isEmail(value)) return value;
+    warnings.push(DEMO_EMAIL_INVALID_WARNING);
+    return null;
+  }
+
+  const env: FunctionEnv = {
+    NETT_DB_URL: requireVar('NETT_DB_URL', isRuntimeRoleUrl),
+    SUPABASE_URL: requireVar('SUPABASE_URL', isUrl),
+    storageKey: read('SUPABASE_SECRET_KEY') ?? read('SUPABASE_SERVICE_ROLE_KEY'),
+    NETT_APP_URL: optionalUrl('NETT_APP_URL'),
+    NETT_MCP_URL: optionalUrl('NETT_MCP_URL'),
+    NETT_PUBLIC_SUPABASE_URL: optionalUrl('NETT_PUBLIC_SUPABASE_URL'),
+    DEMO_USER_EMAIL: demoEmail(),
+  };
+  return { env, warnings };
+}

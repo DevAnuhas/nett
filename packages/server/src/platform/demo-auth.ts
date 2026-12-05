@@ -19,30 +19,38 @@ export interface DemoSignIn {
   type: 'magiclink';
 }
 
+/** Whom a demo sign-in is audited as, and under which action: the web's unless the caller says. */
+export interface DemoSignInAudit {
+  action: 'web.demo_sign_in' | 'app.demo_sign_in';
+  /** The actor for the account the sign-in was minted for. */
+  actor: (userId: string) => Actor;
+}
+
 function signInActor(userId: string): Actor {
   return { type: 'web', userId, id: 'demo-sign-in', label: 'Demo sign-in' };
 }
 
-/** A one-time sign-in for the demo workspace, or permission_denied when `email` is not the demo. */
+const WEB_DEMO_SIGN_IN: DemoSignInAudit = { action: 'web.demo_sign_in', actor: signInActor };
+
+/**
+ * A one-time sign-in for the demo workspace, or permission_denied when `email` is not the demo.
+ * Audited as the web's sign-in unless `audit` names another caller (the app API's).
+ */
 export async function demoSignIn(
   sql: Sql,
   admin: Pick<AuthAdmin, 'mintSignIn'>,
   email: string,
+  audit: DemoSignInAudit = WEB_DEMO_SIGN_IN,
 ): Promise<DemoSignIn> {
   const minted = await admin.mintSignIn(email);
   // 'signup' means GoTrue just created the account: it cannot be the seeded demo.
   if (minted.verificationType !== 'magiclink') {
     throw new NettError('permission_denied', 'the demo workspace is not set up');
   }
-  await audited(
-    sql,
-    signInActor(minted.userId),
-    { action: 'web.demo_sign_in', readOnly: true },
-    async ({ tx }) => {
-      const profile = maybeOne(await tx<{ is_demo: boolean }[]>`select is_demo from nett.profiles`);
-      if (profile?.is_demo !== true) throw new NettError('permission_denied', 'not the demo workspace');
-    },
-  );
+  await audited(sql, audit.actor(minted.userId), { action: audit.action, readOnly: true }, async ({ tx }) => {
+    const profile = maybeOne(await tx<{ is_demo: boolean }[]>`select is_demo from nett.profiles`);
+    if (profile?.is_demo !== true) throw new NettError('permission_denied', 'not the demo workspace');
+  });
   return { tokenHash: minted.tokenHash, type: 'magiclink' };
 }
 

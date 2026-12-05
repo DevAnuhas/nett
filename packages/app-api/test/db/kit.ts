@@ -124,7 +124,7 @@ export async function readReply(res: Response): Promise<Reply> {
 export async function appApi(
   opts: Pick<
     AppApiOptions,
-    'now' | 'features' | 'onError' | 'removeOwnerFiles' | 'accountDeletion' | 'countStartOverThings'
+    'now' | 'features' | 'onError' | 'removeOwnerFiles' | 'accountDeletion' | 'countStartOverThings' | 'demo'
   > & {
     auth?: AppAuthConfig;
   } = {},
@@ -145,6 +145,7 @@ export async function appApi(
     removeOwnerFiles: opts.removeOwnerFiles,
     accountDeletion: opts.accountDeletion,
     countStartOverThings: opts.countStartOverThings,
+    demo: opts.demo,
   });
   const signIn = async (user: TestUser, signInOpts: SignInOptions = {}): Promise<SignedIn> => {
     const sessionId = await startSession(user, { notAfter: signInOpts.notAfter });
@@ -170,6 +171,24 @@ export async function appApi(
       return readReply(await handler(buildRequest(token, method, path, callOpts)));
     },
   };
+}
+
+/**
+ * A demo Auth Admin for the handler (AppApiOptions.demo): mints `userId` a magic link with
+ * `tokenHash`, recording each email it is asked for.
+ */
+export function demoMinting(
+  userId: string,
+  tokenHash: string,
+): { asked: string[]; authAdmin: NonNullable<AppApiOptions['demo']>['authAdmin'] } {
+  const asked: string[] = [];
+  const authAdmin = {
+    mintSignIn: async (email: string) => {
+      asked.push(email);
+      return { userId, tokenHash, verificationType: 'magiclink' };
+    },
+  };
+  return { asked, authAdmin };
 }
 
 /** The handler with Delete account's Storage and Auth Admin: the server tests' fakes. */

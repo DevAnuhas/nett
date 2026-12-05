@@ -54,6 +54,7 @@ struct ContractTests {
     let attempts = fixture.response.status == 401 ? 2 : 1
     #expect(run.transport.requests.count == attempts)
     #expect(run.tokens.refreshes == attempts - 1)
+    if contract.signedOut { #expect(run.tokens.validCalls == 0, "a signed-out call asked for a token") }
 
     for (index, request) in run.transport.requests.enumerated() {
       if contract.differentRequest == nil {
@@ -65,8 +66,9 @@ struct ContractTests {
       #expect(request.url?.host() == apiTestBaseURL.host())
       #expect(APITest.formQueryObject(request) == fixture.request.query)
       #expect(try APITest.body(request) == fixture.request.body)
-      // Headers: the token of this attempt (a retry carries the refreshed one), the client, JSON.
-      #expect(request.header("Authorization") == "Bearer contract-\(index + 1)")
+      // Headers: the token of this attempt (a retry carries the refreshed one; a signed-out call
+      // none), the client, JSON.
+      #expect(request.header("Authorization") == (contract.signedOut ? nil : "Bearer contract-\(index + 1)"))
       #expect(request.header("X-Nett-Client") == apiTestClient)
       #expect(request.header("Accept") == "application/json")
       #expect(request.header("Content-Type") == (fixture.request.body == nil ? nil : "application/json"))

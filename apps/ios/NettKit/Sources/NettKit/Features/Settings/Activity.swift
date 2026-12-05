@@ -101,6 +101,7 @@ public enum ActivityLabels {
       "revoke_agent_token": "You revoked an agent token",
       "revoke_grant": "You disconnected an app",
       "reset_workspace": "You started over",
+      "demo_sign_in": "Signed in to the demo",
     ]
     for (prefix, table) in [("mcp", agent), ("cron", scheduled), ("web", you), ("app", app)] {
       for (name, label) in table { all["\(prefix).\(name)"] = label }

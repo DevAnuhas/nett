@@ -20,6 +20,7 @@ bun run bundle:functions          # writes supabase/functions/{ingest,mcp}/bundl
 | `SUPABASE_SECRET_KEY`                      | Storage uploads (statements, receipts via MCP). Falls back to the injected `SUPABASE_SERVICE_ROLE_KEY`.                                                                                                                                                                                  |
 | `NETT_APP_URL`                             | Web app URL for links in tool results.                                                                                                                                                                                                                                                   |
 | `NETT_PUBLIC_SUPABASE_URL`, `NETT_MCP_URL` | Only when the runtime's `SUPABASE_URL` is not the public one (local stack: `http://127.0.0.1:54321`).                                                                                                                                                                                    |
+| `DEMO_USER_EMAIL`                          | The demo workspace's account, as the web's: the app's "Explore the demo" (`POST /v1/demo/session`). Unset or not an address: the demo is off. Not an address: every function logs that at each cold start, never the value, and runs on.                                                 |
 
 Production: `supabase secrets set NETT_DB_URL=… SUPABASE_SECRET_KEY=… NETT_APP_URL=https://nett-ledger.vercel.app`.
 
@@ -58,7 +59,7 @@ New notifications ask `/api/push/dispatch` to run immediately; without pg_net or
 
 ## App API (`supabase/functions/app`)
 
-The JSON API of the iPhone app (`docs/ios/ARCHITECTURE.md` §4, reference `docs/ios/API.md`). A thin adapter like `mcp`: auth, routing, limits, audit and every endpoint live in `packages/app-api` (`createAppApiHandler`), tested in Node (`bun run test`, `bun run test:db`). Bearer = the user's Supabase access token, verified against the JWKS (the same `NETT_PUBLIC_SUPABASE_URL` / `SUPABASE_URL` as `mcp`); no new variables. It is bundled and deployed with the others (`bun run bundle:functions`, `bun run deploy:functions`).
+The JSON API of the iPhone app (`docs/ios/ARCHITECTURE.md` §4, reference `docs/ios/API.md`). A thin adapter like `mcp`: auth, routing, limits, audit and every endpoint live in `packages/app-api` (`createAppApiHandler`), tested in Node (`bun run test`, `bun run test:db`). Bearer = the user's Supabase access token, verified against the JWKS (the same `NETT_PUBLIC_SUPABASE_URL` / `SUPABASE_URL` as `mcp`). One route takes no token: `POST /v1/demo/session`, which needs `DEMO_USER_EMAIL` and `SUPABASE_SECRET_KEY`. It is bundled and deployed with the others (`bun run bundle:functions`, `bun run deploy:functions`).
 
 - Local: `GET http://127.0.0.1:54321/functions/v1/app/v1/me` with `Authorization: Bearer <access token>`. Requests reach the function as `/app/v1/...`.
 - Needs migration `20261204210000_app_api.sql` (`nett.app_rate`, `nett.apns_tokens`) before deploy.

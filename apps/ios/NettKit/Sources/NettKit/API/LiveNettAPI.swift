@@ -260,4 +260,12 @@ public struct LiveNettAPI: NettAPI {
       throw DeleteAccountUnconfirmed(cause: error)
     }
   }
+
+  // MARK: Explore the demo
+
+  /// The demo's one-time sign-in, asked for while nobody is signed in: the one call that goes out
+  /// with no token and is never refreshed (`performSignedOut`).
+  public func demoSession() async throws -> DemoSession {
+    try Self.decode(DemoSession.self, from: try await performSignedOut(.post("demo", "session")))
+  }
 }
