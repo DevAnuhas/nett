@@ -93,6 +93,7 @@ struct ShellRoot: View {
       // The tabs never show without the session's shared QuestionsModel (Home, Questions, badge).
       if shell.questions != nil {
         MainTabView()
+          .aiNotice()
       } else {
         LaunchView().onAppear { shell.syncQuestions() }
       }
