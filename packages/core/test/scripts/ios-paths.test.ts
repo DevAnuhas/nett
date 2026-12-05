@@ -17,6 +17,7 @@ import { repoText } from '../../../../scripts/ci/e2e-settings.ts';
 
 const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);
+const SCRIPT = decodeURIComponent(new URL('../../../../scripts/ci/ios-paths.ts', import.meta.url).pathname);
 
 /** A stand-in for `git diff --name-only` that answers with a fixed list. */
 const changed = (list: readonly string[]) => async (): Promise<readonly string[]> => list;
@@ -163,8 +164,33 @@ describe('the workflow', () => {
   });
 });
 
+/** `bun scripts/ci/ios-paths.ts <args>` with only these results in its environment; its exit code. */
+function runGate(args: string[], results: Record<string, string>): number | null {
+  // oxlint-disable-next-line node/no-sync -- one short child process per case; the exit code is the point
+  return spawnSync('bun', [SCRIPT, ...args], { env: { PATH: process.env.PATH ?? '', ...results } }).status;
+}
+
+describe("a required check's verdict, run as the workflow runs it", () => {
+  const FAILED_BUILD = { CHANGES: 'success', IOS: 'true', WORK: 'failure' };
+
+  it('exits 0 only when the gate passes, reading CHANGES, IOS and WORK', () => {
+    const cases: [Record<string, string>, number][] = [
+      [{ CHANGES: 'success', IOS: 'true', WORK: 'success' }, 0],
+      [{ CHANGES: 'success', IOS: 'false', WORK: 'skipped' }, 0],
+      [FAILED_BUILD, 1],
+      [{ CHANGES: 'success', IOS: 'true', WORK: 'cancelled' }, 1],
+      [{ CHANGES: 'failure', IOS: '', WORK: 'skipped' }, 1],
+      [{}, 1],
+    ];
+    expect(cases.map(([results]) => runGate(['gate'], results))).toStrictEqual(cases.map(([, code]) => code));
+  });
+
+  it('fails for a mode it does not know, so a renamed mode can never pass a required check', () => {
+    expect([runGate(['Gate'], FAILED_BUILD), runGate(['verdict'], FAILED_BUILD)]).toStrictEqual([1, 1]);
+  });
+});
+
 describe('the change check against a real repository', () => {
-  const SCRIPT = decodeURIComponent(new URL('../../../../scripts/ci/ios-paths.ts', import.meta.url).pathname);
   const isolated = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
   const shas = { base: '', movedOutOfApp: '', movedLogo: '', nonAsciiName: '', docsOnly: '' };
   let repo = '';
