@@ -55,6 +55,11 @@ struct QuestionActions {
     }
   }
 
+  /// "Use this" on a remembered split: Something else, opened on its preview to confirm.
+  func useRemembered(_ question: QuestionCard) {
+    flow.picker = .remembered(question)
+  }
+
   func somethingElse(_ question: QuestionCard) {
     flow.picker = .question(question)
   }
@@ -84,12 +89,13 @@ struct QuestionActions {
       Task { present(await model.answer(group, classification: classification, label: place.name)) }
     case (.group, _):
       return  // a group is only filed where a rule can follow (the sheet offers nothing else)
-    case (.question(let question), .explained(let confirmed)):
+    case (.question(let question), .explained(let confirmed, let source)):
       // Already written by Confirm in the sheet: the list catches up, and Undo takes it back.
-      Task { present(await model.filedFromWords(question, confirmed: confirmed)) }
-    case (.question, .unconfirmed):
-      // Confirm's answer was lost: whether it was filed is unknown, so the list is read again.
-      Task { await model.reloadAfterUnconfirmed() }
+      Task { present(await model.filedFromWords(question, confirmed: confirmed, source: source)) }
+    case (.question, .unconfirmed), (.question, .outOfDate):
+      // Confirm's answer was lost (whether it was filed is unknown), or the remembered split the card
+      // offered was refused: either way the list is read again.
+      Task { await model.reloadQueue() }
     case (.question(let question), .place(let tab, let place, let remember)):
       guard let classification = tab.classification(place.id) else { return }
       Task {

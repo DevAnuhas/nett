@@ -21,12 +21,19 @@ struct MockProposal: Sendable {
     case open, confirmed, undone
   }
 
+  /// Worked out from the person's words, or a remembered split matched to the question (docs/ai.md
+  /// §6, §7): a new Explain replaces only the question's open Explain proposal.
+  enum Kind: Sendable {
+    case explain, memory
+  }
+
   var question: MockQuestion
   var transactionId: String
   var status: Status
   var result: ExplainResult
   var confirmed: ConfirmResult?
   var factId: String?
+  var kind: Kind
 }
 
 extension MockState {
@@ -65,7 +72,10 @@ extension MockState {
       throw .invalidInput("Only a question about one payment can be explained.")
     }
     try requireAI()
-    proposals = proposals.filter { $0.value.question.card.id != id || $0.value.status != .open }
+    // Only the open Explain proposal is replaced; a remembered split stays while the question is open.
+    proposals = proposals.filter { _, stored in
+      !(stored.question.card.id == id && stored.status == .open && stored.kind == .explain)
+    }
     let proposalId = nextId("e")
     var result = proposal(for: payment, id: proposalId, version: 1, words: text)
     switch explainScript {
@@ -77,7 +87,8 @@ extension MockState {
       result.followUp = FollowUp(question: "Does \(name) owe you their share, or was it a gift?", kind: .owesOrGift)
     }
     proposals[proposalId] = MockProposal(
-      question: question, transactionId: payment.id, status: .open, result: result, confirmed: nil, factId: nil)
+      question: question, transactionId: payment.id, status: .open, result: result, confirmed: nil, factId: nil,
+      kind: .explain)
     return result
   }
 
@@ -148,6 +159,7 @@ extension MockState {
     // The question opens again as a fresh one, as the server's Undo raises it (docs/ai.md §5.7).
     var reopened = stored.question
     reopened.card.id = nextId("q")
+    reopened.card.proposal = nil
     questions.insert(reopened, at: 0)
     return UndoProposalResult(
       proposalId: id, undone: true, voided: [], restored: [stored.transactionId], archivedPeople: [])
@@ -204,6 +216,38 @@ extension MockState {
   /// `DELETE /v1/memory/:id`: idempotent, an unknown id included.
   mutating func deleteMemoryFact(id: String) {
     memoryFacts.removeAll { $0.id == id }
+  }
+
+  // MARK: What the server raises with a question (previews and tests)
+
+  /// The server's pre-selection on a question (docs/ai.md §3.6).
+  mutating func suggest(questionId: String, provenance: QuestionProvenance, optionId: String?) throws(APIError) {
+    guard let index = questions.firstIndex(where: { $0.card.id == questionId }) else {
+      throw .notFound("This question is no longer open.")
+    }
+    questions[index].card.provenance = provenance
+    questions[index].card.preselectedOptionId = optionId
+  }
+
+  /// A remembered split matched to a question, as the server makes one when the question is raised or
+  /// a fact is saved (docs/ai.md §7): a fact in memory and an open proposal on the card.
+  /// `version`: the proposal's revision (tests use one above 1, so Confirm must send what it shows).
+  mutating func rememberSplit(forQuestion id: String, version: Int = 1) throws(APIError) -> RememberedSplitProposal {
+    guard let index = questions.firstIndex(where: { $0.card.id == id }), let payment = questions[index].card.transaction
+    else { throw .notFound("This question is no longer open.") }
+    let proposalId = nextId("e")
+    var result = proposal(for: payment, id: proposalId, version: version, words: "")
+    guard let offer = result.remember else { throw .invalidInput("There’s no one to split this with.") }
+    let fact = memoryFact(from: offer, proposalId: proposalId, transactionId: payment.id)
+    memoryFacts.insert(fact, at: 0)
+    result.remember = nil
+    let remembered = RememberedSplitProposal(
+      proposalId: proposalId, version: result.version, preview: result.preview, factId: fact.id, fact: fact.fact)
+    questions[index].card.proposal = remembered
+    proposals[proposalId] = MockProposal(
+      question: questions[index], transactionId: payment.id, status: .open, result: result, confirmed: nil,
+      factId: fact.id, kind: .memory)
+    return remembered
   }
 
   // MARK: Building the mock's answers
