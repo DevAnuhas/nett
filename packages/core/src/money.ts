@@ -112,7 +112,7 @@ export type DecimalText =
  * '35,4554', '1,00,000', ',5', '1,' and '0,500' would otherwise read as 25, 354554, 100000, 5, 1 and 500.
  * `misplaced-comma` says the text is a number but for its commas, so a form can say how to write
  * it. No sign, no currency: callers strip those first. The one rule for every amount, price and
- * quantity nett reads.
+ * quantity Nett reads.
  */
 export function readDecimal(text: string): DecimalText {
   const s = text.trim();

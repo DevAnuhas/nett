@@ -1,6 +1,6 @@
 /**
  * The owner's situation in miniature: four months of ComBank history (history-aug-nov-2026) imported
- * with nett counting from 1 Nov 2026. Only November is recorded, the account opens with the
+ * with Nett counting from 1 Nov 2026. Only November is recorded, the account opens with the
  * statement's own balance at the end of 31 Oct, it reconciles to the cent, and nothing before
  * November is asked about.
  */

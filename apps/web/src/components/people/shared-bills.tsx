@@ -13,7 +13,7 @@ export function SharedBills({ bills }: { bills: PlanView['sharedBills'] }) {
       </SectionHeader>
       {bills.length === 0 ? (
         <p className="text-muted-foreground">
-          No shared bills yet. Add one in Plan and nett splits it every time it appears.
+          No shared bills yet. Add one in Plan and Nett splits it every time it appears.
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border bg-card">

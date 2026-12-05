@@ -1,4 +1,4 @@
-/** What a number field says when its text has a comma nett will not guess about. Pure. */
+/** What a number field says when its text has a comma Nett will not guess about. Pure. */
 import { readDecimal } from '@nett/core/money.ts';
 
 /** Shown under (or for) an amount, price or quantity with a decimal comma or odd grouping. */

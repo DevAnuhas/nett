@@ -4,7 +4,7 @@ import { SectionHeader } from '@/components/nett/section-header';
 import { AddAccount } from '@/components/onboarding/add-account';
 import { institutionOptions } from '@/lib/institutions/options';
 
-/** The bank accounts, cards and wallets nett follows, and adding one (the same form as onboarding). */
+/** The bank accounts, cards and wallets Nett follows, and adding one (the same form as onboarding). */
 export function AccountsSection({ places }: { places: readonly AccountSummary[] }) {
   return (
     <section id="accounts" aria-labelledby="accounts-title" className="flex scroll-mt-6 flex-col gap-3">

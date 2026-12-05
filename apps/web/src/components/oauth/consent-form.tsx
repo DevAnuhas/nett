@@ -14,7 +14,7 @@ export function ConsentForm({ request, fixture }: { request: ConsentRequest; fix
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">Connect {client.name} to nett?</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-balance">Connect {client.name} to Nett?</h1>
         <p className="text-muted-foreground">
           {client.host ?? 'This app'} wants to work with your ledger. You are signed in as{' '}
           <span className="font-medium text-foreground">{request.email}</span>.

@@ -6,7 +6,7 @@ import { CONTINUE_LEAD } from '@/lib/auth/messages';
 // same-origin, not no-referrer: under no-referrer a browser sends `Origin: null` even with a
 // same-site form, and the session handler refuses any post whose Origin is not this site. (A
 // fragment is never part of a Referer, and other sites get nothing.)
-export const metadata: Metadata = { title: 'Continue to nett', referrer: 'same-origin' };
+export const metadata: Metadata = { title: 'Continue to Nett', referrer: 'same-origin' };
 
 /**
  * Where the sign-in email's link lands (D-046 as amended): Supabase's /verify sends the session
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'Continue to nett', referrer: 'same-o
  */
 export default function ContinueToNettPage() {
   return (
-    <AuthPage title="Continue to nett" lead={CONTINUE_LEAD}>
+    <AuthPage title="Continue to Nett" lead={CONTINUE_LEAD}>
       <ContinueLink />
     </AuthPage>
   );

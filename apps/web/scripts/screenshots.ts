@@ -66,10 +66,10 @@ async function createDeviceToken(page: Page): Promise<void> {
   await page.getByRole('textbox', { name: 'Device token' }).waitFor();
 }
 
-/** "Add the nett Shortcut" with the clipboard allowed: the token is copied and the file opens. */
+/** "Add the Nett Shortcut" with the clipboard allowed: the token is copied and the file opens. */
 async function addShortcut(page: Page): Promise<void> {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.getByRole('button', { name: 'Add the nett Shortcut' }).click();
+  await page.getByRole('button', { name: 'Add the Nett Shortcut' }).click();
   await page.getByRole('status').filter({ hasText: 'Token copied' }).waitFor();
 }
 
@@ -80,7 +80,7 @@ async function addShortcutWithoutClipboard(page: Page): Promise<void> {
       throw new DOMException('Write permission denied', 'NotAllowedError');
     };
   });
-  await page.getByRole('button', { name: 'Add the nett Shortcut' }).click();
+  await page.getByRole('button', { name: 'Add the Nett Shortcut' }).click();
   await page.getByText('Copy this token, then add the shortcut').waitFor();
 }
 

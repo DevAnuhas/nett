@@ -1,5 +1,5 @@
 /**
- * J15: nett counts from a chosen day. A statement spanning it records only the rows from that day,
+ * J15: Nett counts from a chosen day. A statement spanning it records only the rows from that day,
  * opens with the file's own running balance at the end of the day before, reconciles to the cent,
  * and nothing before the start is asked about (scenario two-bank-nov-2026, start 15 Nov).
  */

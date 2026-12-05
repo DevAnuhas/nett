@@ -24,7 +24,7 @@ function changeOf(value: string): ChangeEvent<HTMLSelectElement> {
 }
 
 /**
- * Compatibility (UI run 6): the old native <select>'s props over nett's Select, so callers owned by
+ * Compatibility (UI run 6): the old native <select>'s props over Nett's Select, so callers owned by
  * other streams (the Shortcut guide's device steps) keep working unchanged. onChange gets an event
  * whose currentTarget and target carry the chosen value, which is all those callers read. New code
  * uses Select directly.

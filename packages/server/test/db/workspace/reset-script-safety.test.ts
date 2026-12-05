@@ -24,7 +24,7 @@ import {
   storedSms,
 } from './reset-kit.ts';
 
-/** SMS from 1 Nov are kept; nett counts from 15 Nov, so the first half is dropped on replay. */
+/** SMS from 1 Nov are kept; Nett counts from 15 Nov, so the first half is dropped on replay. */
 const OPTIONS = {
   keepSmsSince: '2026-11-01T00:00:00.000Z',
   trackFrom: '2026-11-15',

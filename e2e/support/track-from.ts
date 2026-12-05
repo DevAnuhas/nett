@@ -1,4 +1,4 @@
-/** Choosing the first day nett counts through Settings' DatePickers (no native date input), and Start over. */
+/** Choosing the first day Nett counts through Settings' DatePickers (no native date input), and Start over. */
 import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures.ts';
 import { expectToast, gotoApp } from './app.ts';
@@ -63,7 +63,7 @@ export async function chooseTrackFrom(page: Page, date: string): Promise<void> {
   await pickStartDay(page, profile, TRACK_FROM_PICKER, date);
   await profile.getByRole('button', { name: /^Count from /u }).click();
   // The chosen day, not the form's own line (which names the old date): only a finished save shows it.
-  await expectToast(page, new RegExp(`^nett starts counting from ${dayWords(date)}$`, 'u'));
+  await expectToast(page, new RegExp(`^Nett starts counting from ${dayWords(date)}$`, 'u'));
 }
 
 /**

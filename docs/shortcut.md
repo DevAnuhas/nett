@@ -1,6 +1,6 @@
 # The "nett" iPhone Shortcut
 
-nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The user adds it once from Settings or onboarding ("Add the nett Shortcut"), pastes a device token when Shortcuts asks, and turns on the Message trigger it carries (iOS 27, "Turn it on"). On iOS 26 they make one Message automation whose only action is **Run Shortcut → nett** instead.
+Nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The user adds it once from Settings or onboarding ("Add the Nett Shortcut"), pastes a device token when Shortcuts asks, and turns on the Message trigger it carries (iOS 27, "Turn it on"). On iOS 26 they make one Message automation whose only action is **Run Shortcut → nett** instead.
 
 ## What it does
 
@@ -11,7 +11,7 @@ nett reads bank SMS through a prebuilt, signed Shortcut called **nett**. The use
    - _visible_ = the text without zero-width characters and soft hyphens
    - _checked_ = _visible_ without the banks' do-not-share footers ("Get protected -Do not Share OTP")
 4. **Stop on a one-time code.** _visible_ mentions one (any OTP mention, one-time/verification/security/login code phrasings, "Enter 000000 to approve", TAN), unless it is a money-moved alert ("LKR 500.00 debited from AC …") with nothing code-like left in _checked_. This is the server's `isOtp`, step for step, from the same pattern sources (`packages/core/src/parsers/otp.ts`), so one-time codes stop on the phone (but for the NFKC gap below).
-5. **Stop** unless _visible_ matches the **bank alert pattern**. The shortcut only sends texts that look like a bank alert; nett keeps only real alerts and never stores anything else.
+5. **Stop** unless _visible_ matches the **bank alert pattern**. The shortcut only sends texts that look like a bank alert; Nett keeps only real alerts and never stores anything else.
 6. **Format Date**: the current date as ISO 8601 with time (`received_at`).
 7. **Text**: the device token (filled by the import question, below).
 8. **Get Contents of URL**: `POST` to the ingest URL, header `Authorization: Bearer <token>`, JSON body `{ text, sender, received_at }`. The text is sent as it arrived; the server cleans it itself.
@@ -31,7 +31,7 @@ The token's Text action is wired to an **Import Question**, "Paste your nett dev
 
 ## The trigger (iOS 27)
 
-iOS 27 has no Automation tab: an automation is a shortcut whose first line is its trigger. Since v4 the nett shortcut carries one.
+iOS 27 has no Automation tab: an automation is a shortcut whose first line is its trigger. Since v4 the Nett shortcut carries one.
 
 **Format** (structure only). The trigger is not an action: it is the root key `WFWorkflowTriggers`, beside `WFWorkflowActions`.
 

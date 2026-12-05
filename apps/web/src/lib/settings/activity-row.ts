@@ -1,7 +1,7 @@
 /**
  * One activity log row in plain words (D-045): what happened, who did it, and whether it
- * was allowed. Nothing nett generates is shown raw: no action ids ("cron.demo_reset"), no actor-type
- * codes, no names of nett's own parts ("Scheduler"), no client ids. People's own names for their
+ * was allowed. Nothing Nett generates is shown raw: no action ids ("cron.demo_reset"), no actor-type
+ * codes, no names of Nett's own parts ("Scheduler"), no client ids. People's own names for their
  * devices, agent tokens and apps are shown as they typed them. Pure.
  */
 import { APP_ACTOR_LABEL } from '@nett/server/app-actor.ts';
@@ -21,8 +21,8 @@ const FAMILY: Readonly<Record<string, string>> = {
   web: 'You made a change',
   app: 'You made a change',
   mcp: 'Your agent made a request',
-  cron: 'nett ran a scheduled task',
-  ingest: 'A device sent nett something',
+  cron: 'Nett ran a scheduled task',
+  ingest: 'A device sent Nett something',
 };
 
 const OUTCOME: Record<AuditEntryView['outcome'], string> = { ok: 'Done', denied: 'Refused', error: 'Failed' };
@@ -38,7 +38,7 @@ function ownName(label: string | null): string | null {
 
 /**
  * Who, by actor type. The web actor's labels ("Demo sign-in") and the system's ("Scheduler", "Push
- * dispatcher", "Demo seed") name nett's own parts, so they are never shown: to the owner it is them or nett.
+ * dispatcher", "Demo seed") name Nett's own parts, so they are never shown: to the owner it is them or Nett.
  */
 /**
  * Whether the iPhone app wrote the row. Its calls sign in as the person (actor `web`) labelled
@@ -54,7 +54,7 @@ const WHO: Record<AuditEntryView['actorType'], (name: string | null, entry: RowI
   device: (name) => (name === null ? 'A device' : `Device: ${name}`),
   agent_token: (name) => (name === null ? 'An agent token' : `Agent token: ${name}`),
   oauth: (name) => (name === null ? 'A connected app' : `Connected app: ${name}`),
-  system: () => 'nett',
+  system: () => 'Nett',
 };
 
 function what(action: string): string {

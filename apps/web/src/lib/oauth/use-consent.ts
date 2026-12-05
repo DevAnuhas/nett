@@ -14,12 +14,12 @@ const NOT_FINISHED = { description: 'Go back to the app and connect again.' } as
 /** Leave for the app's redirect, if it is a web address. */
 function leaveFor(url: string): void {
   const safe = safeRedirect(url);
-  if (safe === null) toast('The app gave an address nett will not open', NOT_FINISHED);
+  if (safe === null) toast('The app gave an address Nett will not open', NOT_FINISHED);
   else globalThis.location.assign(safe);
 }
 
 /**
- * Approve: record nett's scope for this client first (the MCP server refuses a client without a
+ * Approve: record Nett's scope for this client first (the MCP server refuses a client without a
  * grant), then approve at Supabase and return to the app. Deny records nothing. Fixture mode stops
  * before Supabase and shows the outcome instead.
  */

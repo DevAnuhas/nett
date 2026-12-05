@@ -32,7 +32,7 @@ export function heroSubline(
   if (c === null) {
     return {
       facts: `${formatMoneyWhole(atLeastZero(safe.spendableBalance))} to spend · no payday yet`,
-      detail: 'Shared over 30 days until nett sees a payday.',
+      detail: 'Shared over 30 days until Nett sees a payday.',
     };
   }
   return {

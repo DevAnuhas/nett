@@ -105,7 +105,7 @@ describe('keptLines', () => {
 });
 
 describe('resetBody', () => {
-  it('takes the first day nett counts and the typed phrase', () => {
+  it('takes the first day Nett counts and the typed phrase', () => {
     const body = { trackFrom: '2026-12-01', confirmation: 'Start over' };
     expect(resetBody.parse(body)).toStrictEqual(body);
   });

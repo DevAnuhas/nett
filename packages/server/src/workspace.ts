@@ -2,7 +2,7 @@
  * Start over (docs/DECISIONS.md, ARCHITECTURE.md §8.1): wipe the owner's ledger and begin counting
  * from a chosen day. One transaction, through RLS's owner (nett.reset_my_workspace).
  *
- * Kept: who the owner is and how they reach nett (profile settings, phones, agent tokens, connected
+ * Kept: who the owner is and how they reach Nett (profile settings, phones, agent tokens, connected
  * apps, alert subscriptions, the activity log). Everything else is wiped, and the system places
  * and categories come back as for a new user. Stored statement files and receipt photos are
  * removed by the caller after the commit (platform/demo-storage.ts removeOwnerObjects).
@@ -66,7 +66,7 @@ function thing(name: StartOverThing, one: string, many: string): Thing {
 
 const PLACES = 'Your accounts, categories and people';
 const LEDGER = 'Every transaction';
-const SOURCES = 'Statements and SMS sent to nett, with their files and photos';
+const SOURCES = 'Statements and SMS sent to Nett, with their files and photos';
 const QUESTIONS = 'Questions and rules';
 const PLAN = 'Your plan: savings, caps, shared bills, income, goals and projects';
 const INVESTMENTS = 'Investments, their prices and cash counts';
@@ -152,7 +152,7 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
 };
 
 /**
- * nett tables that belong to no owner: no workspace holds them, so a reset neither wipes nor keeps
+ * `nett` tables that belong to no owner: no workspace holds them, so a reset neither wipes nor keeps
  * them. A table added without an owner_id must be listed here, with why (a DB test fails until it
  * is): one keyed by something else would otherwise slip past every list.
  */
@@ -236,7 +236,7 @@ export async function countStartOverThings(ctx: Ctx): Promise<StartOverThingCoun
   return { ...row };
 }
 
-/** The default first day nett counts: the first of the month `today` (YYYY-MM-DD, owner's zone) is in. */
+/** The default first day Nett counts: the first of the month `today` (YYYY-MM-DD, owner's zone) is in. */
 export function trackFromDefault(today: string): string {
   return `${today.slice(0, 7)}-01`;
 }

@@ -10,7 +10,7 @@ import type { OnboardingStep } from '@/lib/onboarding/steps';
 
 interface OnboardingFooterProps {
   step: OnboardingStep;
-  /** Saved with Continue when no start date was chosen yet: the default first day nett counts. */
+  /** Saved with Continue when no start date was chosen yet: the default first day Nett counts. */
   trackFromDefault: string | null;
 }
 

@@ -4,7 +4,7 @@ import { loadBalances } from '@/lib/data/home';
 import { institutionOptions } from '@/lib/institutions/options';
 import { AddAccount } from './add-account';
 
-/** Step 1: the bank accounts, cards and wallets nett should follow. Cash exists from the start. */
+/** Step 1: the bank accounts, cards and wallets Nett should follow. Cash exists from the start. */
 export async function AccountsStep() {
   const balances = await loadBalances();
   if (!balances.ok) return <ErrorState error={balances.error} />;

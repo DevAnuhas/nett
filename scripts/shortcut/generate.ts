@@ -77,7 +77,7 @@ async function main(): Promise<void> {
       unsigned: path.join(dir, 'nett.unsigned.shortcut'),
       signed: path.join(dir, 'nett.shortcut'),
     });
-    process.stdout.write(`nett v${inputs.version} for ${inputs.ingestUrl} -> ${dir}/nett.shortcut\n`);
+    process.stdout.write(`Nett v${inputs.version} for ${inputs.ingestUrl} -> ${dir}/nett.shortcut\n`);
     return;
   }
   const refused = shippedUrlProblem(inputs.ingestUrl);
@@ -103,7 +103,7 @@ async function main(): Promise<void> {
     },
   };
   await writeFile(path.join(REPO_ROOT, MANIFEST_PATH), `${JSON.stringify(manifest, null, 2)}\n`);
-  process.stdout.write(`nett v${inputs.version} for ${inputs.ingestUrl} -> ${manifest.signed.path}\n`);
+  process.stdout.write(`Nett v${inputs.version} for ${inputs.ingestUrl} -> ${manifest.signed.path}\n`);
 }
 
 // oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()

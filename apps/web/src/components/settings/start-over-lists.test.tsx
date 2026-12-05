@@ -50,7 +50,7 @@ describe('what Start over deletes and keeps', () => {
     expect(items('Deletes')).toStrictEqual([
       'Your accounts, categories and people2 people',
       'Every transaction1,204 transactions',
-      'Statements and SMS sent to nett, with their files and photos',
+      'Statements and SMS sent to Nett, with their files and photos',
       'Questions and rules4 questions, 3 rules',
       'Your plan: savings, caps, shared bills, income, goals and projects',
       'Investments, their prices and cash counts',

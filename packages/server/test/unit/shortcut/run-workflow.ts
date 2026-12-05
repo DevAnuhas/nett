@@ -1,5 +1,5 @@
 /**
- * A small interpreter for the actions the nett Shortcut uses, so tests can run the generated
+ * A small interpreter for the actions the Nett Shortcut uses, so tests can run the generated
  * workflow on a text and see whether it sends it. Match Text and Replace Text use JavaScript
  * RegExps here (the patterns are written in the subset ICU reads alike; scripts/shortcut/check-icu.ts
  * runs the same decision in ICU).

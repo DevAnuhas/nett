@@ -1,6 +1,6 @@
 /**
  * One-time-password detection: on the server before anything is stored and, with these very
- * patterns, on the phone (the nett Shortcut, parsers/shortcut.ts). A false negative stores an
+ * patterns, on the phone (the Nett Shortcut, parsers/shortcut.ts). A false negative stores an
  * OTP, which is unacceptable; a rare false positive drops a message, which the statement later
  * makes up for.
  *
@@ -64,7 +64,7 @@ export function isMoneyAlertWithOtpWarningOnly(text: string): boolean {
 }
 
 /**
- * True for one-time-password messages. Checked on the phone (the nett Shortcut runs the same
+ * True for one-time-password messages. Checked on the phone (the Nett Shortcut runs the same
  * steps) AND on the server before anything is stored. Errs on the side of dropping.
  */
 export function isOtp(text: string): boolean {

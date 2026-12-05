@@ -92,9 +92,9 @@ export function queueIds(queue: {
   return [...queue.groups.map((g) => g.representativeQuestionId), ...queue.singles.map((q) => q.id)];
 }
 
-/** 'Teach nett: 12 of 38 merchants'. */
+/** 'Teach Nett: 12 of 38 merchants'. */
 export function progressText(progress: ReviewProgress): string {
-  return `Teach nett: ${progress.taught} of ${progress.total} ${progress.total === 1 ? 'merchant' : 'merchants'}`;
+  return `Teach Nett: ${progress.taught} of ${progress.total} ${progress.total === 1 ? 'merchant' : 'merchants'}`;
 }
 
 /**

@@ -117,7 +117,7 @@
     padding-bottom: 8px;
   }
 
-  /* Sonner toasts in nett's voice: ink slab, mint action, no icons. */
+  /* Sonner toasts in Nett's voice: ink slab, mint action, no icons. */
   .nett-toast {
     font-family: var(--font-sans) !important;
     font-size: var(--text-base) !important;

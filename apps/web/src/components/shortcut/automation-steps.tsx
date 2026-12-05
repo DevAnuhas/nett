@@ -97,10 +97,10 @@ export function AutomationSteps(props: AutomationStepsProps) {
         </ul>
         <p className="text-sm text-muted-foreground">
           The clean-up removes the banks’ “do not share your OTP” footers first, so real alerts still get
-          through. One-time codes stop here; nett drops any that get past it on arrival too.
+          through. One-time codes stop here; Nett drops any that get past it on arrival too.
         </p>
       </GuideStep>
-      <GuideStep n={5} id="manual-send" title="Send it to nett">
+      <GuideStep n={5} id="manual-send" title="Send it to Nett">
         <ul className={LIST}>
           <li>
             Add <strong>Format Date</strong>: <strong>Current Date</strong>, format <strong>ISO 8601</strong>,

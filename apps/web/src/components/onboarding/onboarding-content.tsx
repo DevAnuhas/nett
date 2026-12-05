@@ -13,20 +13,20 @@ type Params = Record<string, string | string[] | undefined>;
 
 const INTRO: Record<OnboardingStep, string> = {
   accounts:
-    'Add each bank account and credit card you want nett to follow. Cash is already here. The card ending matches SMS; the account number matches statements.',
+    'Add each bank account and credit card you want Nett to follow. Cash is already here. The card ending matches SMS; the account number matches statements.',
   shortcut:
-    'The nett shortcut sends each bank alert from your iPhone the moment it arrives, so spending shows up within seconds.',
+    'The Nett shortcut sends each bank alert from your iPhone the moment it arrives, so spending shows up within seconds.',
   import:
-    'Download a statement from internet banking and drop it here. nett checks every row and verifies the balance to the cent.',
+    'Download a statement from internet banking and drop it here. Nett checks every row and verifies the balance to the cent.',
   agent:
-    'nett has no AI of its own. Your agent reads your ledger and answers questions through nett’s MCP server.',
+    'Nett has no AI of its own. Your agent reads your ledger and answers questions through Nett’s MCP server.',
 };
 
 export async function OnboardingContent({ searchParams }: { searchParams: Promise<Params> }) {
   const [params, profile, viewer] = await Promise.all([searchParams, loadProfile(), getViewer()]);
   if (!profile.ok) return <ErrorState error={profile.error} />;
   const { onboarding, trackFrom } = profile.data;
-  // The first day nett counts, chosen on the first step: the first of this month unless changed.
+  // The first day Nett counts, chosen on the first step: the first of this month unless changed.
   const startDefault = workspace.trackFromDefault(viewer.today);
   const step = currentStep(params.step, onboarding);
   const index = ONBOARDING_STEPS.findIndex((s) => s.key === step);
@@ -36,7 +36,7 @@ export async function OnboardingContent({ searchParams }: { searchParams: Promis
       <OnboardingStepper step={step} flags={onboarding} />
       <header className="flex flex-col gap-2">
         <p className="text-sm font-medium text-subtle">
-          Set up nett · Step {index + 1} of {ONBOARDING_STEPS.length}
+          Set up Nett · Step {index + 1} of {ONBOARDING_STEPS.length}
         </p>
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
         <p className="max-w-prose text-muted-foreground">{INTRO[step]}</p>

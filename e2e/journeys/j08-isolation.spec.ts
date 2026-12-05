@@ -62,7 +62,7 @@ test('J8 a second user sees none of the first user’s data', async ({ makeUser,
   ).toBe(202);
   await expect(await searchTimeline(a, 'SAMPLE')).toHaveCount(before);
 
-  // REST: the nett schema is not exposed through the Data API at all.
+  // REST: the `nett` schema is not exposed through the Data API at all.
   const key = process.env.E2E_SUPABASE_PUBLISHABLE_KEY;
   if (key !== undefined) {
     const res = await fetch(`${e2eEnv.supabaseUrl}/rest/v1/accounts?select=*`, {

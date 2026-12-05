@@ -16,10 +16,10 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'], axes: ['opsz'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'nett', template: '%s – nett' },
+  title: { default: 'Nett', template: '%s – Nett' },
   description: 'Your bank SMS and statements, reconciled to the cent.',
-  applicationName: 'nett',
-  appleWebApp: { capable: true, title: 'nett', statusBarStyle: 'default' },
+  applicationName: 'Nett',
+  appleWebApp: { capable: true, title: 'Nett', statusBarStyle: 'default' },
   formatDetection: { telephone: false, email: false, address: false },
 };
 

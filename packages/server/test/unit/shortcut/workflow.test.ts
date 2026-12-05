@@ -164,7 +164,7 @@ function messageRun(sender: string): { differ: string[]; wrongBody: string[]; se
   };
 }
 
-describe('the nett Shortcut workflow', () => {
+describe('the Nett Shortcut workflow', () => {
   it('starts with a Message trigger: when I receive a message where Message contains a single space', () => {
     const { wf } = workflow();
     const trigger = obj(only(list(wf.WFWorkflowTriggers), 'trigger'));

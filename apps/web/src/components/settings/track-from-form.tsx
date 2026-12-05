@@ -8,7 +8,7 @@ import { formatShortDate } from '@/lib/format/dates';
 import { trackFromLine } from '@/lib/settings/track-from';
 
 interface TrackFromFormProps {
-  /** The first day nett counts; null: none chosen, everything counts. */
+  /** The first day Nett counts; null: none chosen, everything counts. */
   trackFrom: string | null;
   /** The day the picker starts on when none is chosen (the first of this month). */
   suggested: string;
@@ -21,7 +21,7 @@ interface TrackFromFormProps {
 }
 
 /**
- * "nett starts counting from 1 Nov" (the owner's words), and the shared DatePicker to change it:
+ * "Nett starts counting from 1 Nov" (the owner's words), and the shared DatePicker to change it:
  * any day up to today. The rest of the copy and where this sits are proposed: owner to confirm.
  */
 export function TrackFromForm({ trackFrom, suggested, today, countingFrom }: TrackFromFormProps) {
@@ -34,7 +34,7 @@ export function TrackFromForm({ trackFrom, suggested, today, countingFrom }: Tra
   const handleSave = useCallback(() => {
     startTransition(async () => {
       const result = await updateProfileAction({ trackFrom: date });
-      if (result.ok) showToast(`nett starts counting from ${formatShortDate(date, today)}`);
+      if (result.ok) showToast(`Nett starts counting from ${formatShortDate(date, today)}`);
       else problemToast(result.error);
     });
   }, [date, today]);

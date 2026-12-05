@@ -91,7 +91,7 @@ describe('rls isolation between two users', () => {
 });
 
 describe('schema reachability and privileged functions', () => {
-  it('keeps the nett schema unreachable for anon', async () => {
+  it('keeps the `nett` schema unreachable for anon', async () => {
     const tables = await catalog('BASE TABLE');
     await expect(anonPrivileges(tables)).resolves.toStrictEqual([]);
     await expect(anonQueryOutcome()).resolves.toBe('42501');
@@ -110,7 +110,7 @@ describe('schema reachability and privileged functions', () => {
     expect(report.violations).toStrictEqual([]);
   });
 
-  it('keeps every nett view security_invoker, so the caller RLS applies', async () => {
+  it('keeps every `nett` view security_invoker, so the caller RLS applies', async () => {
     await expect(nonInvokerViews()).resolves.toStrictEqual([]);
   });
 

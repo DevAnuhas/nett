@@ -34,7 +34,7 @@ import { resetWorkspace, workspaceCounts } from '../../../packages/server/src/wo
 export interface ResetOptions {
   owner: string;
   apply: boolean;
-  /** The first day nett counts after the reset (required to apply, and to rehearse). */
+  /** The first day Nett counts after the reset (required to apply, and to rehearse). */
   trackFrom?: string;
   /** Replay the owner's SMS that arrived at or after this instant. */
   keepSmsSince?: string;

@@ -9,7 +9,7 @@ import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
 import { asUser, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 
-/** Every nett table with an owner_id, from the catalog: a table added later is in it at once. */
+/** Every `nett` table with an owner_id, from the catalog: a table added later is in it at once. */
 export async function ownerTables(): Promise<string[]> {
   const rows = await testSql()<{ relname: string }[]>`
     select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
@@ -19,7 +19,7 @@ export async function ownerTables(): Promise<string[]> {
   return rows.map((r) => r.relname);
 }
 
-/** Every nett table without an owner_id. */
+/** Every `nett` table without an owner_id. */
 export async function unownedTables(): Promise<string[]> {
   const rows = await testSql()<{ relname: string }[]>`
     select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
@@ -67,7 +67,7 @@ export async function rowsPerTable(owner: string): Promise<Record<string, number
 }
 
 /**
- * Rows anywhere in schema nett that mention the id at all, in any column (an actor id, a JSON
+ * Rows anywhere in schema `nett` that mention the id at all, in any column (an actor id, a JSON
  * detail, a reference), per table. After a deletion nothing may still point at the person.
  */
 export async function mentionsAnywhere(id: string): Promise<Record<string, number>> {

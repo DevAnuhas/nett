@@ -33,7 +33,7 @@ const LINK_MESSAGES = new Map<string, string>([
   [
     // Auth (or the database behind a check) could not be reached: nothing was refused.
     'link-unavailable',
-    "nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
+    "Nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
   ],
 ]);
 
@@ -95,8 +95,8 @@ export function sendLimitMessage(
     case 'hourly': {
       const when = formatTime(retryAt);
       return limit.known
-        ? `nett can only send a few sign-in emails an hour right now. Try again after ${when}, or use a passkey.`
-        : `nett can only send a few sign-in emails an hour right now. Try again within the hour (by ${when}), or use a passkey.`;
+        ? `Nett can only send a few sign-in emails an hour right now. Try again after ${when}, or use a passkey.`
+        : `Nett can only send a few sign-in emails an hour right now. Try again within the hour (by ${when}), or use a passkey.`;
     }
     case 'requests': {
       const seconds = secondsUntil(retryAt, now);
@@ -130,7 +130,7 @@ export function codeRejectedMessage(sentAt: Date | null, now: Date): string {
     return 'That code did not work. It may be mistyped or more than 15 minutes old: check it, or send a new code.';
   }
   if (codeExpired(sentAt, now)) return 'That code has expired. Send a new code.';
-  return 'That code is not right. Check the latest email from nett and try again.';
+  return 'That code is not right. Check the latest email from Nett and try again.';
 }
 
 /** Too many code tries from here, counting down to the next one. */

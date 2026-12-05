@@ -1,5 +1,5 @@
 /**
- * iOS has no install prompt: people add web apps from the Share menu. nett offers a quiet card
+ * iOS has no install prompt: people add web apps from the Share menu. Nett offers a quiet card
  * on iPhone and iPad when it is not already running from the Home Screen. Pure.
  */
 export interface InstallContext {

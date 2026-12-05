@@ -30,7 +30,7 @@ const SIZE_CLASS: Record<AmountSize, string> = {
 const TONE_CLASS = { neutral: '', positive: 'text-positive', attention: 'text-attention' } as const;
 
 /**
- * Every amount in nett renders through this component: canonical formatMoney text, tabular
+ * Every amount in Nett renders through this component: canonical formatMoney text, tabular
  * numerals, a true minus sign, and pencil styling for estimates. The hero size de-emphasises
  * the currency and the cents so the whole rupees read first, without hiding exactness.
  */

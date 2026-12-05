@@ -62,7 +62,7 @@ The pre-push hook (`.githooks/pre-push`) checks the format of the files you chan
 
 | Job          | What                                                                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lint`       | oxfmt check, oxlint with warnings denied                                                                                                          |
+| `lint`       | oxfmt check, the product-name check (`scripts/ci/product-name.ts`), oxlint with warnings denied                                                   |
 | `typecheck`  | `bun run typecheck`, then `deno check` of the edge functions                                                                                      |
 | `test-unit`  | `bun run test`                                                                                                                                    |
 | `migrations` | applies every migration, in order, to a fresh Postgres                                                                                            |

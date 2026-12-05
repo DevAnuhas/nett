@@ -1,5 +1,5 @@
 /**
- * Change category that teaches nett (owner, 4 Dec: "Transaction detail, Change category … saves a
+ * Change category that teaches Nett (owner, 4 Dec: "Transaction detail, Change category … saves a
  * rule"). `refile` files one payment under a category and saves the rule an answer would save for
  * it (core `ruleFromAnswer`, what `editTransaction` runs with `saveAsRule`), but it returns the
  * rule, so the app can offer Undo. When a more specific rule would still beat that rule, the rule

@@ -34,6 +34,9 @@ jobs:
         run: bun run deno:types
       - name: Format (oxfmt)
         run: bunx oxfmt --check
+      # The owner's rule (4 Dec 2026): "Nett" wherever a person reads the name; identifiers stay lowercase.
+      - name: Product name (scripts/ci/product-name.ts)
+        run: bun scripts/ci/product-name.ts
       - name: Next route types (type-aware lint reads PageProps/LayoutProps)
         run: bun run typegen
       - name: Lint (oxlint, all categories, type-aware)
@@ -122,7 +125,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Migrate
         run: for f in supabase/migrations/*.sql; do PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -f "$f"; done
-      - name: GoTrue's tables nett reads (the bare image has no GoTrue)
+      - name: GoTrue's tables Nett reads (the bare image has no GoTrue)
         run: for f in packages/server/test/db/fixtures/*.sql; do PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -f "$f"; done
       - name: DB tests (RLS, use-cases, MCP contracts; random order), shard ${{ matrix.shard }}/2
         run: bun run test:db --shard=${{ matrix.shard }}/2

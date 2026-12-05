@@ -9,7 +9,7 @@ import { PROFILE_HOURS, PROFILE_WEEKDAYS } from '@/lib/settings/profile';
 import { useSaveProfile } from '@/lib/settings/use-save-profile';
 import { useFormSubmit } from '@/lib/use-form-submit';
 
-/** Your name, time zone and when nett speaks up. */
+/** Your name, time zone and when Nett speaks up. */
 export function ProfileForm({ profile }: { profile: ProfileView }) {
   const { status, save } = useSaveProfile();
   const zones = useMemo(() => {

@@ -116,7 +116,7 @@ export const safeToSpendEmpty: SafeToSpend = {
   cycle: null,
   provisional: true,
   spendableBalance: lkr('0.00'),
-  explanation: 'Add an account and nett works out what you can spend each day.',
+  explanation: 'Add an account and Nett works out what you can spend each day.',
 };
 
 export const spendingEmpty: SpendingReport = {

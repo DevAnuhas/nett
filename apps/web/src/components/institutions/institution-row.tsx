@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { InstitutionTile } from './institution-tile';
 
 /**
- * Mint for the banks nett reads by SMS and statement, a firm outline for statements, a hairline
+ * Mint for the banks Nett reads by SMS and statement, a firm outline for statements, a hairline
  * for manual. Outlines, not grey fills: the active row is grey.
  */
 const BADGE: Record<InstitutionSupport, 'verified' | 'unverified' | 'outline'> = {
@@ -21,7 +21,7 @@ export function institutionName(option: InstitutionOption): string {
   return `${option.name}, ${option.shortCode}, ${SUPPORT_LABEL[option.support]}`;
 }
 
-/** One row's content: tile, full name over its short code, what nett reads, and a check when chosen. */
+/** One row's content: tile, full name over its short code, what Nett reads, and a check when chosen. */
 export function InstitutionRow({ option, selected }: { option: InstitutionOption; selected: boolean }) {
   const support = SUPPORT_LABEL[option.support];
   return (

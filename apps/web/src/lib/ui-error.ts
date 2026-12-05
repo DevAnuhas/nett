@@ -27,7 +27,7 @@ export type UiErrorExplain = (error: NettError) => Copy | undefined;
 const DEFAULTS: Record<UiErrorCode, Copy & { retryable: boolean }> = {
   not_implemented: {
     title: 'Not ready yet',
-    message: 'This part of nett is still being built. Nothing is wrong with your data.',
+    message: 'This part of Nett is still being built. Nothing is wrong with your data.',
     retryable: false,
   },
   not_found: {
@@ -52,7 +52,7 @@ const DEFAULTS: Record<UiErrorCode, Copy & { retryable: boolean }> = {
   },
   unsupported: {
     title: 'Not supported',
-    message: 'nett cannot handle this yet.',
+    message: 'Nett cannot handle this yet.',
     retryable: false,
   },
   rate_limited: {
@@ -62,7 +62,7 @@ const DEFAULTS: Record<UiErrorCode, Copy & { retryable: boolean }> = {
   },
   unexpected: {
     title: 'Something went wrong',
-    message: 'nett could not finish this. Try again in a moment.',
+    message: 'Nett could not finish this. Try again in a moment.',
     retryable: true,
   },
 };

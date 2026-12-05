@@ -15,7 +15,7 @@ export async function RulesContent() {
   if (loaded.data.length === 0) {
     return (
       <EmptyState title="No rules yet">
-        When you answer a question, nett remembers the answer as a rule so the same question does not come
+        When you answer a question, Nett remembers the answer as a rule so the same question does not come
         back.
       </EmptyState>
     );

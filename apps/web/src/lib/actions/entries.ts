@@ -126,7 +126,7 @@ export interface AttachedReceipt extends AttachReceiptResult {
   version: string;
 }
 
-/** Stores the photo as a receipt on a transaction. nett never reads images; the user's agent can. */
+/** Stores the photo as a receipt on a transaction. Nett never reads images; the user's agent can. */
 export async function attachReceiptAction(formData: FormData): Promise<ActionResult<AttachedReceipt>> {
   const file = formData.get('photo');
   const transactionId = formData.get('transactionId');

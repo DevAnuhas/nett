@@ -45,7 +45,7 @@ export async function runImport(file: File): Promise<ActionResult<ImportResult>>
     overrides: {
       unsupported: {
         title: 'Format not recognised',
-        message: 'nett reads ComBank CSV and Sampath XLSX statement exports. This file looks different.',
+        message: 'Nett reads ComBank CSV and Sampath XLSX statement exports. This file looks different.',
       },
     },
   });
