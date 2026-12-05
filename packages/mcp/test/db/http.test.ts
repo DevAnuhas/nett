@@ -1,7 +1,11 @@
 /**
  * The MCP endpoint in-process over real Request/Response objects (no Deno needed): RFC 9728
- * metadata, 401 challenges, PAT and OAuth bearer authentication, both MCP protocol eras.
+ * metadata, 401 challenges, PAT and OAuth bearer authentication (an OAuth token's session too,
+ * D-118), both MCP protocol eras. Sessions and OAuth clients are GoTrue-shaped rows
+ * (packages/server/test/db/auth-sessions.ts).
  */
+// oxlint-disable-next-line import/no-nodejs-modules -- tests run in Node; a real wait, not a faked clock
+import { setTimeout as sleep } from 'node:timers/promises';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import type { JWTPayload } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,9 +16,23 @@ import {
   revokeOAuthGrant,
   upsertOAuthGrant,
 } from '@nett/server/access.ts';
+import { createDb } from '@nett/server/db.ts';
 import { createNettMcpHandler } from '../../src/server.ts';
 import type { NettMcpOptions } from '../../src/server.ts';
-import { asUser, createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
+import {
+  createTestOAuthClient,
+  deleteTestOAuthClients,
+  endAllSessions,
+  startClientSession,
+  startSignInSession,
+} from '../../../server/test/db/auth-sessions.ts';
+import {
+  TEST_DATABASE_URL,
+  asUser,
+  createTestUser,
+  deleteTestUsers,
+  testSql,
+} from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { sampleUseCases } from './fakes.ts';
 
@@ -22,6 +40,19 @@ const RESOURCE = 'https://project.supabase.test/functions/v1/mcp';
 const ISSUER = 'https://project.supabase.test/auth/v1';
 const LEGACY_VERSION = '2025-06-18';
 const MODERN_VERSION = '2026-07-28';
+const HOUR_MS = 3_600_000;
+/** The session check's deadline in the saturated-pool test, and how late its 503 may be. */
+const DEADLINE_MS = 300;
+const SLACK_MS = 2000;
+
+/** 'still waiting' after `ms`, or 'stopped' once `signal` aborts; never rejects. */
+async function stillWaitingAfter(ms: number, signal: AbortSignal): Promise<string> {
+  try {
+    return await sleep(ms, 'still waiting', { signal });
+  } catch {
+    return 'stopped';
+  }
+}
 
 interface Keys {
   privateKey: CryptoKey;
@@ -276,10 +307,40 @@ describe('mcp endpoint', () => {
   });
 });
 
+/** The answer to tools/list: status, the challenge's error code, and the JSON error body if any. */
+async function refusalOf(
+  handler: (r: Request) => Promise<Response>,
+  token: string,
+): Promise<{ status: number; challenge: string | null; retryAfter: string | null; body: unknown }> {
+  const res = await handler(rpcRequest(token, 'tools/list', {}, 'legacy'));
+  const text = await res.text();
+  return {
+    status: res.status,
+    challenge: res.headers.get('www-authenticate'),
+    retryAfter: res.headers.get('retry-after'),
+    body: res.status === 200 ? null : (JSON.parse(text) as unknown),
+  };
+}
+
+/** The 401 an expired token gets: also what a token whose session has ended gets (D-118). */
+const ENDED = {
+  status: 401,
+  error: 'invalid_token',
+  description: 'The access token is invalid, revoked or expired.',
+};
+
+function endedShape(refusal: { status: number; body: unknown }) {
+  const body = z.looseObject({ error: z.string(), error_description: z.string() }).safeParse(refusal.body);
+  return body.success
+    ? { status: refusal.status, error: body.data.error, description: body.data.error_description }
+    : { status: refusal.status, error: null, description: null };
+}
+
 describe('mcp endpoint with OAuth access tokens', () => {
   let keys: Keys;
   let user: TestUser;
   let other: TestUser;
+  const clients: string[] = [];
 
   beforeAll(async () => {
     keys = await setup();
@@ -288,16 +349,28 @@ describe('mcp endpoint with OAuth access tokens', () => {
   });
 
   afterAll(async () => {
+    await deleteTestOAuthClients(...clients);
     await deleteTestUsers(user, other);
   });
 
-  it('accepts a verified token whose client has an active grant, with the grant scope', async () => {
+  /** A registered client (GoTrue's id, the token's `client_id`) with a live grant session for `who`. */
+  async function connect(who: TestUser): Promise<{ clientId: string; sessionId: string }> {
+    const clientId = await createTestOAuthClient();
+    clients.push(clientId);
+    return { clientId, sessionId: await startClientSession(who, clientId) };
+  }
+
+  it('accepts a verified token whose session is live and whose client has an active grant, with the grant scope', async () => {
     const handler = createNettMcpHandler(keys.options);
-    const clientId = `client-${crypto.randomUUID()}`;
+    const { clientId, sessionId } = await connect(user);
     await asUser(user, async (ctx) =>
       upsertOAuthGrant(ctx, { clientId, clientName: 'Sample Agent', scope: 'read' }),
     );
-    const token = await jwt(keys.privateKey, { sub: user.userId, client_id: clientId });
+    const token = await jwt(keys.privateKey, {
+      sub: user.userId,
+      client_id: clientId,
+      session_id: sessionId,
+    });
     const read = await callResult(handler, token, { name: 'get_balances', args: {} });
     const write = await callResult(handler, token, {
       name: 'record_cash_count',
@@ -311,62 +384,258 @@ describe('mcp endpoint with OAuth access tokens', () => {
 
   it('refuses tokens that fail any check', async () => {
     const handler = createNettMcpHandler(keys.options);
-    const clientId = `client-${crypto.randomUUID()}`;
+    const { clientId, sessionId } = await connect(user);
+    const ungranted = await connect(user);
     await asUser(user, async (ctx) =>
       upsertOAuthGrant(ctx, { clientId, clientName: null, scope: 'read_write' }),
     );
+    const claims = { sub: user.userId, client_id: clientId, session_id: sessionId };
     const otherKey = await generateKeyPair('ES256');
-    const hs = await new SignJWT({ sub: user.userId, client_id: clientId, role: 'authenticated' })
+    const hs = await new SignJWT({ ...claims, role: 'authenticated' })
       .setProtectedHeader({ alg: 'HS256', kid: 'test-key' })
       .setIssuer(ISSUER)
       .setAudience('authenticated')
       .setExpirationTime('5m')
       .sign(new TextEncoder().encode('a-shared-secret-of-sufficient-length!!'));
     const tokens = [
-      await jwt(keys.privateKey, { sub: user.userId }), // a session token: no client_id
-      await jwt(keys.privateKey, { sub: user.userId, client_id: 'client-without-grant' }),
-      await jwt(
-        keys.privateKey,
-        { sub: user.userId, client_id: clientId },
-        { issuer: 'https://evil.test/auth/v1' },
-      ),
-      await jwt(keys.privateKey, { sub: user.userId, client_id: clientId }, { audience: 'anon' }),
-      await jwt(
-        keys.privateKey,
-        { sub: user.userId, client_id: clientId },
-        { expiresIn: Math.floor(Date.now() / 1000) - 60 },
-      ),
-      await jwt(otherKey.privateKey, { sub: user.userId, client_id: clientId }),
-      await jwt(keys.privateKey, { sub: 'not-a-uuid', client_id: clientId }),
-      await jwt(keys.privateKey, { sub: user.userId, client_id: clientId, role: 'service_role' }),
+      await jwt(keys.privateKey, { sub: user.userId, session_id: sessionId }), // a sign-in: no client_id
+      await jwt(keys.privateKey, {
+        sub: user.userId,
+        client_id: ungranted.clientId,
+        session_id: ungranted.sessionId,
+      }), // a live session, no grant
+      await jwt(keys.privateKey, claims, { issuer: 'https://evil.test/auth/v1' }),
+      await jwt(keys.privateKey, claims, { audience: 'anon' }),
+      await jwt(keys.privateKey, claims, { expiresIn: Math.floor(Date.now() / 1000) - 60 }),
+      await jwt(otherKey.privateKey, claims),
+      await jwt(keys.privateKey, { ...claims, sub: 'not-a-uuid' }),
+      await jwt(keys.privateKey, { ...claims, role: 'service_role' }),
       hs,
     ];
     const statuses = await Promise.all(tokens.map(async (t) => statusOf(handler, t)));
     expect(statuses).toStrictEqual(tokens.map(() => 401));
   });
 
-  it("never lets a client use another user's grant", async () => {
+  it("never lets a client use another user's grant, even with that user's own live session for the client", async () => {
     const handler = createNettMcpHandler(keys.options);
-    const clientId = `client-${crypto.randomUUID()}`;
+    const { clientId } = await connect(user);
+    const theirSession = await startClientSession(other, clientId);
     await asUser(user, async (ctx) =>
       upsertOAuthGrant(ctx, { clientId, clientName: null, scope: 'read_write' }),
     );
-    const token = await jwt(keys.privateKey, { sub: other.userId, client_id: clientId });
+    const token = await jwt(keys.privateKey, {
+      sub: other.userId,
+      client_id: clientId,
+      session_id: theirSession,
+    });
     const res = await handler(rpcRequest(token, 'tools/list', {}, 'legacy'));
-    expect(res.status).toBe(401);
+    // Refused by the grant (the session is live and theirs): the challenge names the grant.
+    expect([res.status, res.headers.get('www-authenticate')?.includes('No active Nett grant')]).toStrictEqual(
+      [401, true],
+    );
   });
 
   it('401s once the grant is revoked', async () => {
     const handler = createNettMcpHandler(keys.options);
-    const clientId = `client-${crypto.randomUUID()}`;
+    const { clientId, sessionId } = await connect(user);
     const grant = await asUser(user, async (ctx) =>
       upsertOAuthGrant(ctx, { clientId, clientName: null, scope: 'read' }),
     );
-    const token = await jwt(keys.privateKey, { sub: user.userId, client_id: clientId });
+    const token = await jwt(keys.privateKey, {
+      sub: user.userId,
+      client_id: clientId,
+      session_id: sessionId,
+    });
     const before = await handler(rpcRequest(token, 'tools/list', {}, 'legacy'));
     await asUser(user, async (ctx) => revokeOAuthGrant(ctx, grant.id));
     const after = await handler(rpcRequest(token, 'tools/list', {}, 'legacy'));
     expect([before.status, after.status]).toStrictEqual([200, 401]);
     expect(after.headers.get('www-authenticate')).toContain('No active Nett grant');
+  });
+});
+
+/**
+ * An OAuth client's token stops working once its session ends (D-118), as the app's does (D-090):
+ * after Sign out everywhere, account deletion or the session's end time, not up to an hour later
+ * when the token expires. Asked after the token and before the grant. PATs have no session.
+ */
+describe("mcp endpoint and an OAuth client's session (D-118)", () => {
+  let keys: Keys;
+  const users: TestUser[] = [];
+  const clients: string[] = [];
+
+  beforeAll(async () => {
+    keys = await setup();
+  });
+
+  afterAll(async () => {
+    await deleteTestOAuthClients(...clients);
+    await deleteTestUsers(...users);
+  });
+
+  async function person(label: string): Promise<TestUser> {
+    const created = await createTestUser(label);
+    users.push(created);
+    return created;
+  }
+
+  /** A client connected by `who` with `scope`: a live grant session and an active Nett grant. */
+  async function connected(
+    who: TestUser,
+    scope: 'read' | 'read_write' = 'read',
+  ): Promise<{ clientId: string; sessionId: string; token: string }> {
+    const clientId = await createTestOAuthClient();
+    clients.push(clientId);
+    const sessionId = await startClientSession(who, clientId);
+    await asUser(who, async (ctx) => upsertOAuthGrant(ctx, { clientId, clientName: 'Sample Agent', scope }));
+    const token = await jwt(keys.privateKey, { sub: who.userId, client_id: clientId, session_id: sessionId });
+    return { clientId, sessionId, token };
+  }
+
+  it('refuses an OAuth token at once when the person signs out everywhere, while their PAT still works', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-session-signout');
+    const app = await connected(owner);
+    const { token: pat } = await asUser(owner, async (ctx) =>
+      createAgentToken(ctx, { name: 'Still here', scope: 'read' }),
+    );
+    const before = await Promise.all([statusOf(handler, app.token), statusOf(handler, pat)]);
+    await endAllSessions(owner);
+    const oauthAfter = endedShape(await refusalOf(handler, app.token));
+    const patAfter = await statusOf(handler, pat);
+    expect({ before, oauthAfter, patAfter }).toStrictEqual({
+      before: [200, 200],
+      oauthAfter: ENDED,
+      patAfter: 200,
+    });
+  });
+
+  it('refuses every token of a deleted account (its sessions go with it)', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-session-deleted');
+    const app = await connected(owner);
+    const before = await statusOf(handler, app.token);
+    await deleteTestUsers(owner);
+    expect([before, endedShape(await refusalOf(handler, app.token))]).toStrictEqual([200, ENDED]);
+  });
+
+  it('refuses a token whose session is not its user’s live grant session for its client', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-session-owner');
+    const stranger = await person('mcp-session-stranger');
+    const app = await connected(owner);
+    const elsewhere = await connected(owner);
+    const signIn = await startSignInSession(owner);
+    const strangers = await startClientSession(stranger, app.clientId);
+    const timedOut = await startClientSession(owner, app.clientId, {
+      notAfter: new Date(Date.now() - HOUR_MS),
+    });
+    // A grant alone is no longer enough: this one's client id isn't GoTrue's (not a UUID), so no
+    // session can ever be its.
+    const legacyClient = `client-${crypto.randomUUID()}`;
+    await asUser(owner, async (ctx) =>
+      upsertOAuthGrant(ctx, { clientId: legacyClient, clientName: null, scope: 'read' }),
+    );
+    const base = { sub: owner.userId, client_id: app.clientId };
+    const cases: Record<string, JWTPayload> = {
+      'a sign-in session': { ...base, session_id: signIn },
+      'another client’s session': { ...base, session_id: elsewhere.sessionId },
+      'another person’s session for the same client': { ...base, session_id: strangers },
+      'a session past its end time': { ...base, session_id: timedOut },
+      'a session that never existed': { ...base, session_id: crypto.randomUUID() },
+      'no session': base,
+      'a session id that is not a UUID': { ...base, session_id: 'not-a-session' },
+      'a client id that is not GoTrue’s': { ...base, client_id: legacyClient, session_id: app.sessionId },
+    };
+    const answers = Object.fromEntries(
+      await Promise.all(
+        Object.entries(cases).map(
+          async ([name, claims]): Promise<[string, ReturnType<typeof endedShape>]> => [
+            name,
+            endedShape(await refusalOf(handler, await jwt(keys.privateKey, claims))),
+          ],
+        ),
+      ),
+    );
+    expect(answers).toStrictEqual(Object.fromEntries(Object.keys(cases).map((name) => [name, ENDED])));
+    // The control: the same client's own live session passes.
+    await expect(statusOf(handler, app.token)).resolves.toBe(200);
+  });
+
+  it('refuses an ended session before the grant: the grant is never marked as used', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-session-order');
+    const app = await connected(owner);
+    await endAllSessions(owner);
+    const refused = endedShape(await refusalOf(handler, app.token));
+    const grants = await testSql()<{ last_used_at: Date | null }[]>`
+      select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}`;
+    expect({ refused, grants: [...grants] }).toStrictEqual({
+      refused: ENDED,
+      grants: [{ last_used_at: null }],
+    });
+  });
+
+  it('answers 503 with Retry-After, never 401, when the database refuses the session check with an error of its own', async () => {
+    const missing = new URL(TEST_DATABASE_URL);
+    missing.pathname = `/mcp_session_missing_${crypto.randomUUID().replaceAll('-', '')}`;
+    const sql = createDb(missing.toString(), { max: 1 });
+    const reported: Error[] = [];
+    try {
+      const handler = createNettMcpHandler({
+        ...keys.options,
+        sql,
+        onSessionCheckError: (error) => {
+          reported.push(error);
+        },
+      });
+      const token = await jwt(keys.privateKey, {
+        sub: crypto.randomUUID(),
+        client_id: crypto.randomUUID(),
+        session_id: crypto.randomUUID(),
+      });
+      const refusal = await refusalOf(handler, token);
+      expect({ ...refusal, reported: reported.length }).toStrictEqual({
+        status: 503,
+        challenge: null,
+        retryAfter: '5',
+        body: {
+          error: 'temporarily_unavailable',
+          error_description: 'Nett could not check the access token just now. Try again in a few seconds.',
+        },
+        reported: 1,
+      });
+    } finally {
+      await sql.end({ timeout: 0 });
+    }
+  });
+
+  it(`answers 503 within its deadline when every pool connection is busy, instead of waiting for one`, async () => {
+    const owner = await person('mcp-session-saturated');
+    const app = await connected(owner);
+    // The Edge function's pool has two connections; here one, held by another request's work.
+    const sql = createDb(TEST_DATABASE_URL, { max: 1 });
+    const busy = await sql.reserve();
+    const reported: Error[] = [];
+    const handler = createNettMcpHandler({
+      ...keys.options,
+      sql,
+      sessionCheckTimeoutMs: DEADLINE_MS,
+      onSessionCheckError: (error) => {
+        reported.push(error);
+      },
+    });
+    const pending = refusalOf(handler, app.token);
+    const stopWaiting = new AbortController();
+    try {
+      const waited = stillWaitingAfter(DEADLINE_MS + SLACK_MS, stopWaiting.signal);
+      const first = await Promise.race([pending.then((r) => [r.status, r.retryAfter]), waited]);
+      expect({ first, reported: reported.length }).toStrictEqual({ first: [503, '5'], reported: 1 });
+    } finally {
+      stopWaiting.abort();
+      busy.release();
+      await pending;
+      await sql.end({ timeout: 0 });
+    }
   });
 });

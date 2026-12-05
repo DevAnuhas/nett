@@ -2,10 +2,17 @@
  * The app API refuses a token whose Supabase Auth session has ended (D-090): Sign out
  * everywhere, a session past its `not_after`, a deleted account. In every case the
  * token itself is still validly signed and unexpired, so only the session check can refuse it.
+ * The session must also be the token user's own sign-in (D-118): another person's live session,
+ * or an OAuth client's, is refused the same way.
  * auth.sessions comes from packages/server/test/db/fixtures/gotrue-sessions.sql. Its tests on
  * every route, a database error and a saturated pool are in session-every-route.test.ts.
  */
 import { afterAll, describe, expect, it } from 'vitest';
+import {
+  createTestOAuthClient,
+  deleteTestOAuthClients,
+  startClientSession,
+} from '../../../server/test/db/auth-sessions.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import {
@@ -40,6 +47,7 @@ async function fromDbNow(ms: number): Promise<Date> {
 
 describe('session liveness (D-090)', () => {
   const users: TestUser[] = [];
+  const clients: string[] = [];
 
   async function person(label: string): Promise<TestUser> {
     const user = await createTestUser(label);
@@ -48,6 +56,7 @@ describe('session liveness (D-090)', () => {
   }
 
   afterAll(async () => {
+    await deleteTestOAuthClients(...clients);
     await deleteTestUsers(...users);
   });
 
@@ -121,5 +130,30 @@ describe('session liveness (D-090)', () => {
     await deleteTestUsers(user);
     const after = await send(api, token);
     expect([before.status, refusal(after)]).toStrictEqual([200, ENDED]);
+  });
+
+  it('refuses a token naming another person’s live session with 401, and serves its owner (D-118)', async () => {
+    const api = await appApi();
+    const owner = await person('app-session-owner');
+    const intruder = await person('app-session-intruder');
+    const theirs = await api.signIn(owner);
+    const borrowed = await api.jwt.token(intruder.userId, {
+      email: intruder.email,
+      session_id: theirs.sessionId,
+    });
+    const [refused, served] = [await send(api, borrowed), await send(api, theirs.token)];
+    expect([refusal(refused), served.status]).toStrictEqual([ENDED, 200]);
+  });
+
+  it('refuses a token naming an OAuth client’s live session as a sign-in with 401 (D-111’s second layer)', async () => {
+    const api = await appApi();
+    const user = await person('app-session-client');
+    const clientId = await createTestOAuthClient('App session test client');
+    clients.push(clientId);
+    const grantSession = await startClientSession(user, clientId);
+    // Auth never refreshes a client's session into a token without client_id: this is the token a
+    // bug that dropped it would mint. signInClaims can't see it; the session check refuses it.
+    const token = await api.jwt.token(user.userId, { email: user.email, session_id: grantSession });
+    expect(refusal(await send(api, token))).toStrictEqual(ENDED);
   });
 });

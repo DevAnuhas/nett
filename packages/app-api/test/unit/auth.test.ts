@@ -36,11 +36,12 @@ describe('authenticateApp', () => {
         id: 'f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b',
         label: APP_ACTOR_LABEL,
       },
+      userId: USER,
       sessionId: 'f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b',
     });
   });
 
-  it('lower-cases the user id and tolerates a missing session id', async () => {
+  it('lower-cases the user id, for the actor and the session check alike, and tolerates a missing session id', async () => {
     const kit = await jwtKit();
     const result = await authenticateApp(
       bearer(await kit.token(USER.toUpperCase(), { session_id: undefined })),
@@ -49,6 +50,7 @@ describe('authenticateApp', () => {
     expect(result).toStrictEqual({
       ok: true,
       actor: { type: 'web', userId: USER, id: undefined, label: APP_ACTOR_LABEL },
+      userId: USER,
       sessionId: undefined,
     });
   });
@@ -241,6 +243,7 @@ describe('appSignIn', () => {
     const claims = { sub: USER, aud: 'authenticated', role: 'authenticated', session_id: 'x'.repeat(101) };
     expect(appSignIn(claims)).toStrictEqual({
       actor: { type: 'web', userId: USER, id: undefined, label: APP_ACTOR_LABEL },
+      userId: USER,
       sessionId: undefined,
     });
   });

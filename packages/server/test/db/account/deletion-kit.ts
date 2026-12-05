@@ -11,7 +11,7 @@ import type {
 } from '../../../src/account-deletion.ts';
 import type { DeleteAccountResult } from '../../../src/contracts.ts';
 import type { Actor, Sql } from '../../../src/db.ts';
-import { resolveAgentToken, resolveDeviceToken, sessionIsActive } from '../../../src/system.ts';
+import { resolveAgentToken, resolveDeviceToken, signInSessionIsActive } from '../../../src/system.ts';
 import { DELETE_ACCOUNT_PHRASE } from '@nett/core/typed-phrase.ts';
 import { STORAGE_CONFIG } from '../../support/fake-storage.ts';
 import type { FakeStorage } from '../../support/fake-storage.ts';
@@ -204,7 +204,7 @@ export async function stillWorks(
   const [phone, agent, session] = await Promise.all([
     resolveDeviceToken(testSql(), owner.device),
     resolveAgentToken(testSql(), owner.agent),
-    sessionIsActive(testSql(), owner.session),
+    signInSessionIsActive(testSql(), { userId: owner.user.userId, sessionId: owner.session }),
   ]);
   return { phone: phone !== null, agent: agent !== null, session };
 }

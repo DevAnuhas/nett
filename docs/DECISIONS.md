@@ -789,7 +789,7 @@ An alternative for the audit log: a trigger on `auth.users` delete that purges i
   - **IP address and user agent are processed:** Supabase Auth keeps them with each session and logs every sign-in event in Supabase's Auth logs; Supabase's and Vercel's request logs hold them; Nett keeps a push subscription's user agent. "What Nett keeps" says so.
   - **Retention, with numbers for the current plans:** Supabase logs a day (free tier), Vercel runtime logs an hour (Hobby), and no managed backups on Supabase's free tier.
   - **After deletion, what is left for a while is listed:** request logs (a day, an hour), the account id in a log when deleting the account or removing files after Start over fails, and a file still uploading during the deletion (until the scheduled clean-up, D-107's follow-up, exists). Nett's database keeps no long-term Auth audit log on production; if it ever does, deletion removes the person's entries (D-107).
-  - **Sign out is described as it is,** checked against Auth (GoTrue v2.199, `scripts/auth/check-oauth-token-shape.ts` asserts it): Supabase's global sign-out ends the person's sign-ins in every browser and on the iPhone app, and a connected app's session too. Auth then refuses the app's token (`session_not_found`) and its refresh (`refresh_token_not_found`). Nett's MCP checks the token's signature and Nett's own grant, not the session, so the access token the app holds works until it expires (an hour). Sign out doesn't revoke phones, agent tokens or the connection itself, which stays listed in Settings.
+  - **Sign out is described as it is,** checked against Auth (GoTrue v2.199, `scripts/auth/check-oauth-token-shape.ts` asserts it): Supabase's global sign-out ends the person's sign-ins in every browser and on the iPhone app, and a connected app's session too. Auth then refuses the app's token (`session_not_found`) and its refresh (`refresh_token_not_found`). Nett's MCP checks the token's signature and Nett's own grant, not the session, so the access token the app holds works until it expires (an hour). (Changed by D-118: MCP now checks the session too, so that token stops working at once.) Sign out doesn't revoke phones, agent tokens or the connection itself, which stays listed in Settings.
   - **Supabase's Auth logs are named for what they hold:** every sign-in, sign-out and session renewal with IP address, user agent, email address and account id, for a day, and the deletion event itself (account id and email) for up to a day after the purge.
   - **Tokens are not "only a hash":** a token row also keeps its first 12 characters for display (the type plus 3 random characters), its name, and its dates.
   - **OpenAI is not named** until AI questions ship; the page's source carries the TODO.
@@ -921,9 +921,9 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 - **Order.** Verify the token → its claims (never an OAuth client) → the session is live → the feature switch → rate limit → body. So an ended session is refused before anything is counted, audited or read.
 - **Fail closed, never destructively,** as the web's `sessionCheck`:
   - A token naming no session, a session id that isn't a UUID, or a session that has ended is **401 `unauthorized`** ("Your session has ended. Sign in again.", `WWW-Authenticate: Bearer`). The app refreshes, the refresh fails for an ended session, and the app signs out.
-  - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059).
+  - When the database can't answer, the result is unknown: **503 `unavailable`** with `Retry-After: 5`, logged, never a 401. An outage never signs the app out, the same rule as a key-set outage (D-059). (Hardened in D-118: the 8 s deadline races the query, so a database that goes silent mid-query also gets the 503 in time; a bare abort signal didn't.)
 - **The session id is its own field** (a follow-up to D-111). `authenticateApp` returns `sessionId` next to the actor (`appSignIn`, from `signInClaims`), and the liveness check reads only that. The audit actor's `id` still carries the same session id, but nothing reads the session from it, so changing the audit log can never sign everyone out.
-- **Not done:** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned).
+- **Not done (done in D-118):** `nett.session_is_active` checks that the session exists and is before `not_after`. It doesn't check that the session belongs to the token's `sub`, here or on the web. Only GoTrue can sign a token, and it signs `sub` and `session_id` together, so a mismatch needs a forged signature. Binding the two would mean a change to the shared function (web-owned). D-118 binds it: the app API now asks `nett.sign_in_session_is_active` with the token's `sub`.
 
 ## D-100 No ComBank ePassbook link: statement import stays the authoritative path
 
@@ -1057,7 +1057,7 @@ It mints real tokens for a synthetic user and client and deletes them, and fails
 
 **Not done:**
 
-- **Refusing OAuth sessions in `nett.session_is_active`** (`oauth_client_id is null`) as a second layer. Auth never gives a client's session a token without `client_id`. On its own it would catch only a GoTrue bug that drops `client_id` on refresh, which the probe already pins. And because the function is plpgsql naming a GoTrue column, a hosted rename would turn every web session "unknown" (the web goes down).
+- **Refusing OAuth sessions in `nett.session_is_active`** (`oauth_client_id is null`) as a second layer. **Done in D-118,** as recommended below: `nett.sign_in_session_is_active` binds the session to `sub` and requires `oauth_client_id is null`, the fixture carries the column, and the probe asserts it. Auth never gives a client's session a token without `client_id`. On its own it would catch only a GoTrue bug that drops `client_id` on refresh, which the probe already pins. And because the function is plpgsql naming a GoTrue column, a hosted rename would turn every web session "unknown" (the web goes down).
   - **Recommendation:** if the owner wants the depth, add it to the planned overload that binds the session to `sub`, as one migration and one query (session id, user id, and `oauth_client_id is null`).
   - That change would add the column to `packages/server/test/db/fixtures/gotrue-sessions.sql`, and have the probe assert the column exists, as the early warning. The column is present on v2.199.0.
 - **Logging a client's token seen as a web cookie.** It's a strong sign of a misbehaving client. It's optional, and the owner's call.
@@ -1211,6 +1211,58 @@ Nett gains AI for questions (batch 1 of 3: categories, "Something else" in the p
 - A draft kind a client does not know means no Confirm on that client, so later batches can add kinds without a breaking change.
 
 **What it costs:** a second source of truth to keep honest (the eval and the recorded fixtures); an external dependency on the explanation path, kept off the SMS and import paths by running category decisions as jobs after the commit; and model spend, bounded by a daily cap that switches AI off. The proposals still open for the owner are listed in docs/ai.md §15.
+
+## D-118 Every session check is bound to its person and its kind, and MCP asks whether a client's session is still live
+
+**Found 5 Dec 2026**, following D-090's and D-111's "Not done". Three gaps:
+
+- **The check wasn't bound to the person.** `nett.session_is_active(session_id)` answered whether a session row was live, not whose. Every caller had already verified the token's signature, so `sub` and `session_id` came from the same signed token: binding them is defence in depth, so that a forged or mismatched pair can never pass.
+- **The web and the app API never asked the database what kind of session it was.** D-111's claims check (`signInClaims`) refuses any token carrying `client_id`. Nothing checked that the session row itself was a sign-in rather than an OAuth client's grant session. That's D-111's recommended second layer.
+- **MCP never asked whether an OAuth client's session was still live.** It verified the JWT and the person's Nett grant for that client. After the person's sessions ended (Sign out everywhere, account deletion), the client's access token kept working until it expired, up to an hour. D-090 closed the same gap for the app.
+
+**The checks** (migration `20261205400000`, both `security definer`, search path pinned, plpgsql, for `nett_app` and `service_role` only, through `system.ts`):
+
+- **`nett.sign_in_session_is_active(session, user)`** (`signInSessionIsActive`), for the web and the app API: the row exists, `user_id` is the token's `sub`, `oauth_client_id is null`, and it's before `not_after`.
+- **`nett.client_session_is_active(session, user, client)`** (`clientSessionIsActive`), for MCP: the same, with `oauth_client_id` equal to the token's `client_id`.
+- **A null argument matches nothing** (`=` with null is never true), so a missing client can never pass for a sign-in, nor a sign-in for a client. An id that isn't a UUID is false without asking the database. GoTrue's client ids are UUIDs.
+- **The TypeScript takes named fields** (`{ userId, sessionId }`, plus `clientId`), never positional strings, so the user and the session can't be swapped.
+
+**Why both layers on the web and the app API.** The claims check refuses a client's token without a database query and covers every token shape. The row check covers what claims can't show: a token whose `client_id` was dropped (Auth never refreshes a client's session into a token without it, and the probe pins that), or a `sub` paired with someone else's session. Either layer alone holds today. Together, neither a GoTrue bug nor a forged pairing gets a client's session treated as a person's sign-in.
+
+**MCP.** For an OAuth access token the order is: verify the JWT, then its claims, then whether the session is live, then the grant. So an ended session is refused before the grant is read or marked as used.
+
+- **A dead session gets the same answer as an expired token:** 401 `invalid_token`, "The access token is invalid, revoked or expired." A token naming no session, or a session id that isn't a UUID, gets the same answer.
+- **When the database can't answer** (an error, or no answer within `SESSION_CHECK_TIMEOUT_MS`, 8 s), the answer is unknown, as in the app API: 503 `temporarily_unavailable` with `Retry-After: 5` and no challenge, never a 401. A lost answer never reads as "still live", and an outage never makes a client drop or re-authorise its connection.
+  - **The deadline races the query** (`withinDeadline`, as on the web), not just a bare abort signal. For a query with parameters, postgres.js 4.2.0 first waits on a Parse/Describe round trip, and an abort during it only marks the query halted: no cancel, no reject. Against a database that went silent with the query on the wire, a bare `AbortSignal.timeout` of 1 s was still hanging at 90 s in review, with no 503 and no log line. The race answers at the deadline whatever the database does. Its signal still withdraws a query that is waiting for a pool connection, so that one is never sent.
+  - The failure is logged through `onSessionCheckError` (the function's one line: error name and message). This deliberately isn't the MCP transport's `onError`, whose messages can quote the request.
+  - **One deadline for both Edge functions:** `SESSION_CHECK_TIMEOUT_MS` in `packages/server/src/system.ts`, 8 s. The app API and MCP have the same two-connection pool. The app API's check (D-090) had the same flaw: it hung for more than 25 s against its 8 s. It now races the same deadline.
+- **Personal access tokens have no session** and are unchanged.
+
+**`oauth_client_id` on GoTrue v2.199.0** is `uuid`, nullable, with a foreign key to `auth.oauth_clients(id) on delete cascade` (GoTrue's migration `20250904133000`, read from the v2.199.0 image). The test fixture (`packages/server/test/db/fixtures/gotrue-sessions.sql`) now carries the column and the foreign key, and a GoTrue-shaped `auth.oauth_clients`, so a test's client and session rows insert the same way on the bare image and on a real stack (`packages/server/test/db/auth-sessions.ts`).
+
+**The hosted-rename risk.** The checks are plpgsql naming GoTrue's columns. Hosted Auth upgrades on Supabase's schedule. If an upgrade renamed `oauth_client_id`, `user_id` or `not_after`, every check would error. Nothing would pass: the web would show its error state, and the app API and MCP would answer 503 (OAuth only; PATs keep working). Still, it's an outage across every surface.
+
+- **The early warning** is `scripts/auth/check-oauth-token-shape.ts`, run after every Supabase CLI upgrade. It now also reads the local database (`DB_URL`, loopback only). It asserts the four columns exist with GoTrue v2.199.0's types. It asserts that the client's session row names the client and the person's names none. It asks both checks about both sessions, before and after Sign out everywhere.
+- These new assertions haven't been run against a local stack yet. Run the probe once the migration is applied.
+
+**Deploy order:** apply the migration before deploying the web app and the `app` and `mcp` functions. Code ahead of the migration fails closed, not destructively: web pages show their error state, and the app API and OAuth clients on MCP get 503s until it's applied. Nobody is signed out.
+
+**`nett.session_is_active(uuid)` stays** in this release, so a rollback of the code still works. Nothing calls it once this release is deployed. A later release drops it in its own migration; a DB test pins that it's still there until then.
+
+**Tests:**
+
+- Each function on the database: a live session of each kind for its user; another user's id; the other kind; the wrong client; past `not_after`; a deleted row; a deleted client (its sessions cascade); null arguments; ids that aren't UUIDs (not asked); a withdrawn check is never sent; `anon` and `authenticated` refused, both by privilege and by an actual call.
+- MCP over real requests: Sign out everywhere refuses the OAuth token at once while the person's PAT still works; a deleted account; every way a session can fail to be the token user's live grant session for its client; the grant isn't marked used when the session has ended; a database error and a saturated pool each give a 503 within the deadline, reported once.
+- The app API: another person's live session, and an OAuth client's live session presented as a sign-in, are both 401. The session check reads the user from its own field, `AppSignIn.userId` (the verified `sub`), never from the audit actor, as D-090 has it for the session id.
+- A silent database (a fake Postgres that completes startup, then answers nothing, not even a cancel; `packages/server/test/support/silent-postgres.ts`): MCP answers 503 with `Retry-After` and reports once, and the app API's check is unknown, each within its deadline. Both failed before the race.
+- The web: the check is asked about the token's own (lowercased) user and session.
+
+**Supersedes** D-090's and D-111's "Not done" bullets about binding, and D-108's sentence that MCP honours a client's access token until it expires.
+
+**Not done:**
+
+- **The privacy page** still says what a connected app holds "stops working within an hour" after Sign out. That's still true: on MCP it now stops at once. Saying "at once" is a copy change for the owner (D-108's drafts).
+- **Errors from the grant and PAT lookups** still reject the MCP request (a 500 from the runtime), as before. Only the session check got the 503 treatment.
 
 ## D-120 The iPhone app's two checks are required, and report on every PR
 
