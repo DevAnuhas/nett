@@ -283,6 +283,13 @@ struct AISettingsTests {
     #expect(await on.setEnabled(false)?.aiEnabled == false, "Off always sends")
   }
 
+  @Test("agreed on the server, on an older build: AI runs, and no update is asked for")
+  func agreedOnOlderBuild() {
+    let fields = AIProfileFields.sample(on: true, consent: nil, consented: true, server: "2027-01-01")
+    let model = AISettingsModel(api: MockNettAPI(), fields: fields, isDemo: false)
+    #expect(model.isRunning && model.status == .on && !model.needsUpdate && !model.offersAgree)
+  }
+
   @Test("agreed is the server's verdict: no consent can count, and an agreement this build would call current may not")
   func serverVerdict() {
     let counted = AISettingsModel(api: MockNettAPI(), fields: .sample(on: true, consent: nil, consented: true), isDemo: false)

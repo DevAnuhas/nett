@@ -102,12 +102,10 @@ public final class AISettingsModel {
   /// Agreeing would need a disclosure this build doesn't have: the screen asks for an update.
   public var needsUpdate: Bool { !isDemo && needsAgreement && !showsCurrentDisclosure }
 
-  /// "You agreed: today": when the person agreed to the server's current disclosure; never in the
-  /// demo.
+  /// "You agreed: today": when the person agreed, by the server's verdict (a counted consent names
+  /// the current disclosure); never in the demo, never when none was recorded.
   public func agreedDay(dates: SettingsDates) -> String? {
-    guard !isDemo, fields.aiConsented, let consent, consent.version == fields.aiDisclosureVersion,
-      let at = Instant.parse(consent.at)
-    else { return nil }
+    guard !isDemo, fields.aiConsented, let consent, let at = Instant.parse(consent.at) else { return nil }
     return dates.day(at)
   }
 

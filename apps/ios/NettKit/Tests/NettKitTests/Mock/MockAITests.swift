@@ -142,6 +142,7 @@ struct MockAITests {
     await api.setDisclosure(existingPeopleNeedNotice: false)
     #expect(try await api.me().aiConsented == true, "people from before AI need no notice")
     await api.setDisclosure(version: "2027-01-01", existingPeopleNeedNotice: true)
+    #expect(try await api.me().aiConsented == false, "with the notice needed again, no consent doesn't count")
     await #expect(throws: APIError.invalidInput("This explanation of how Nett uses AI is out of date. Show the current one, then try again.")) {
       try await api.updateMe(ProfilePatch(aiEnabled: true, aiConsent: .init(version: AIDisclosure.current.version)))
     }
