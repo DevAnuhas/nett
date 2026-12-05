@@ -20,6 +20,7 @@ Typical flows
 - A statement file from the user: import_statement; if it is "held", explain heldReason.message.
 - An MMF price is stale (get_holdings priceStale): find today's unit price, send it with set_plan section holding_price.
 - What the user asked Nett to remember (a usual split with someone, what a merchant is): list_memory. Read it for context; changing or deleting a fact stays with the user, in Nett.
+- "Something else": when a payment question's options don't fit and the user tells you what happened ("Ama and Kamal sent 1,000 each, Nimal gave cash"), explain_question with their words. Nett's AI reads them into an exact preview; answer any follow-up with answer_proposal, show the user the preview, and confirm_proposal only when they agree. undo_proposal takes it back; remember_proposal keeps the split for next time, if the user wants. The words you send go to OpenAI, like the user's own (see explain_question).
 
 Write tools need a read+write token. With a read-only token they fail with "permission denied": tell the user to create a read+write token in Nett (Settings, Agents) if they want you to make changes.`;
 
@@ -190,5 +191,41 @@ Example: {"personId":"…","amount":{"minor":100000,"currency":"LKR"},"direction
 - savings_decision: cycleId, decision confirm|skip, amountMinor? (payday savings transfer).
 Unknown fields are rejected. Returns {plan:{savings, reserved, defaultCycleDays, incomeProfiles, caps, sharedBills, projects}}.
 Example: {"section":"cap","categoryId":"<Eating out id>","capMinor":2500000}`,
+  },
+  explain_question: {
+    title: 'Work out a payment from words',
+    description: `"Something else" for one payment question (kind categorize or transfer_or_spend, about money the user paid): Nett's AI reads what the user says happened into an exact preview of what Confirm would write. Nothing reaches the ledger until confirm_proposal.
+
+Privacy: the text you send goes to OpenAI exactly as written, names included, as the user's own words do when they type them in Nett, together with the payment's scrubbed descriptor, amount and date, nearby incoming payments, the user's people (names only), spending categories and remembered facts. Account and card numbers, balances, bank messages, references and phone numbers never leave Nett. Send only what the user told you.
+Inputs: questionId (from get_review_queue), text (the user's words, 1-1,000 characters).
+Returns {proposalId, version, understood, followUp:{question, kind new_person|owes_or_gift|amounts|unclear}|null, preview:[drafts], remember:{fact, merchant, people, split}|null}.
+Drafts: {kind:"payment", total, myShare:{categoryId, categoryName, amount}|null, shares:[{person, amount, relation owes|gift|already_paid}]} · {kind:"repayment", transactionId, person, amount} (an incoming payment filed as the person paying back) · {kind:"cash", person, amount, direction} · {kind:"new_person", key, name} · {kind:"person_balance", person, change} (what the drafts do to who owes what). A draft kind you don't know: don't confirm.
+A followUp blocks Confirm: ask the user and send their answer with answer_proposal. understood false: nothing usable came out; offer the question's options.
+Errors: ai_unavailable with a reason (off: AI is off for the user, or not consented, or unavailable; cap; outage; timeout): fall back to the question's options. rate_limited: at most 30 calls an hour. A new explain_question replaces the question's earlier proposal. A proposal expires 30 minutes after its last change.`,
+  },
+  answer_proposal: {
+    title: 'Answer a follow-up',
+    description: `Send the user's answer to a proposal's followUp (or more words about the payment). The text goes to OpenAI like explain_question's.
+Inputs: proposalId, text (1-1,000 characters).
+Returns the same shape as explain_question: the same proposalId with version one higher. Errors: conflict with refusal confirmed, undone or moved_on (another answer got there first: read it again), not_found when expired, ai_unavailable as for explain_question.`,
+  },
+  confirm_proposal: {
+    title: 'Confirm a proposal',
+    description: `Write exactly the drafts of a proposal's preview, after the user agreed to them. Works for explain_question's proposals and for a remembered split offered on a question (get_review_queue's proposal).
+Inputs: proposalId, version (the version whose preview the user saw: recommended; a newer version refuses moved_on).
+Returns {proposalId, created:[{kind cash|new_person, id}], changed:[{kind payment|repayment, transactionId}], undo:{proposalId, version} (pass to undo_proposal)}. Confirming again returns the same result.
+Refusals (conflict, with refusal): follow_up_pending (answer it first), moved_on, stale (the payment changed since: explain it again), undone. Saves no rule.`,
+  },
+  undo_proposal: {
+    title: 'Undo a confirmed proposal',
+    description: `Take back everything a confirm_proposal wrote: cash entries are voided (they stay in history), the payments go back as they were and their question is asked again, and a person Confirm added is archived if nothing else uses them.
+Inputs: proposalId, version (the confirm result's undo.version).
+Returns {proposalId, undone (false when it was already undone: nothing changed), voided, restored, archivedPeople}. Refused (conflict, refusal statement|bank_message|linked|counted_since|changed|already_void) once anything it wrote changed since. A remembered fact stays.`,
+  },
+  remember_proposal: {
+    title: 'Remember a proposal',
+    description: `Keep a confirmed proposal's offer (its remember field) as something Nett remembers: a plain fact, and for a split with a merchant, a pre-filled answer offered on that merchant's next payments. Only after confirm_proposal, and only once: a repeat returns the same fact.
+Inputs: proposalId.
+Returns the fact as list_memory shows it, plus replaced:{factId, fact}|null (the merchant's earlier split, replaced and deleted). Refusals (conflict): not_confirmed, undone, nothing_to_remember, already_remembered (it was remembered and the user deleted it since).`,
   },
 };
