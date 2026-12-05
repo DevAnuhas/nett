@@ -149,6 +149,8 @@ public final class MemoryEditModel {
     public static let button = "Stop filling in"
   }
   public static let tooLong = "Keep it to 280 characters."
+  /// The fact was forgotten elsewhere (the server answered not found): the editor closes with this.
+  public static let goneMessage = "That isn’t remembered any more."
   public static let maxCharacters = 280
 
   public var text: String
@@ -213,8 +215,13 @@ public final class MemoryEditModel {
       if !unsaved || patch.fact != nil { text = saved.fact }
       return saved
     } catch {
-      problem = APIError.userMessage(for: error)
-      if case .notFound = QuestionsModel.apiError(error) { isGone = true }
+      if case .notFound = QuestionsModel.apiError(error) {
+        // The app's own words: the server's are written for agents.
+        problem = Self.goneMessage
+        isGone = true
+      } else {
+        problem = APIError.userMessage(for: error)
+      }
       return nil
     }
   }

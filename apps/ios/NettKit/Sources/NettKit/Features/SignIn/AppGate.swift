@@ -95,6 +95,8 @@ public final class AppGateModel {
       lock.userDidChange(to: nil, restored: phase == .starting)
       userId = nil
       email = nil
+      // A profile read still on its way belongs to who was signed in: it must not come back.
+      profileSaves += 1
       profile = nil
       profileError = nil
       onboarding = nil
@@ -112,6 +114,7 @@ public final class AppGateModel {
       // Before anything of theirs shows: their lock (locked if Nett opened with them and it is on).
       lock.userDidChange(to: id, restored: phase == .starting)
       userId = id
+      profileSaves += 1  // a read for whoever was here before never lands
       profile = nil
       onboarding = nil
       isOfferingLock = false

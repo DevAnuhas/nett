@@ -26,9 +26,15 @@ struct AISettingsScreen: View {
     }
     .navigationTitle(AISettingsModel.sectionTitle)
     .background(Color.palette.page)
-    .task(id: gate.profile?.userId) { makeModel() }
+    .task(id: gate.profile?.userId) {
+      makeModel()
+      // The server's state may have moved on since sign-in (a new disclosure, another device).
+      await gate.reloadProfile()
+    }
     .onChange(of: gate.profile?.aiFields) { _, fresh in
-      if let fresh { model?.replace(with: fresh) }
+      guard let fresh else { return }
+      // The fields can first arrive while the screen is open.
+      if let model { model.replace(with: fresh) } else { makeModel() }
     }
   }
 

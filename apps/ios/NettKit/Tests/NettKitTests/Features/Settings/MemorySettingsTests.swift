@@ -270,6 +270,17 @@ struct MemorySettingsTests {
     #expect(await model.clearSplit() == nil)
   }
 
+  @Test("forgotten elsewhere says so in the app's words, whatever the server's message")
+  func goneInOwnWords() async throws {
+    let api = ScriptedAPI()
+    await api.base.seedMemory(SampleData.memoryFacts)
+    let model = MemoryEditModel(api: api, fact: try withSplit())
+    model.text = "New words"
+    await api.fail("updateMemoryFact", with: APIError.notFound("fact not found"))
+    #expect(await model.save() == nil)
+    #expect(model.isGone && model.problem == MemoryEditModel.goneMessage)
+  }
+
   @Test("any other failure leaves the editor open to try again")
   func notGoneOnOtherFailures() async throws {
     let api = await seeded()

@@ -200,8 +200,8 @@ struct AISettingsTests {
     _ = await model.setEnabled(true)
     let outOfDate = "This explanation of how Nett uses AI is out of date. Show the current one, then try again."
     await api.failNext(with: .invalidInput(outOfDate))
-    #expect(await model.agree() == nil)
-    #expect(model.phase == .disclosing && model.problem == outOfDate)
+    #expect(await model.agree() != nil, "a refused Agree reads the profile again, for the shell")
+    #expect(model.phase == .disclosing && model.problem == outOfDate, "still current here: Agree stays, with the reason")
     #expect(!model.isRunning && model.saves == 0)
     model.closeDisclosure()
     #expect(model.phase == .idle)
@@ -281,6 +281,25 @@ struct AISettingsTests {
     let on = AISettingsModel(api: api, fields: .sample(on: true, consent: Self.agreed, server: "2027-01-01"), isDemo: false)
     #expect(on.switchIsOn && !on.isRunning && on.status == .needsAgreement)
     #expect(await on.setEnabled(false)?.aiEnabled == false, "Off always sends")
+  }
+
+  @Test("not agreed, on a build with the current text: Agree is offered and no update is asked for")
+  func notAgreedCurrentBuild() {
+    let model = AISettingsModel(api: MockNettAPI(), fields: .sample(on: true, consent: nil), isDemo: false)
+    #expect(model.needsAgreement && model.showsCurrentDisclosure && !model.needsUpdate && model.offersAgree)
+  }
+
+  @Test("a lost Agree that never landed, from on-but-not-agreed: read again, the reason stays, the sheet stays")
+  func lostAgreeFromOnNotLanded() async throws {
+    let api = ScriptedAPI()
+    let fields = try #require(try await api.base.me().aiFields)
+    #expect(fields.aiEnabled && !fields.aiConsented, "on, not agreed")
+    let model = AISettingsModel(api: api, fields: fields, isDemo: false)
+    model.showDisclosure()
+    await api.fail("updateMe", with: APIError.offline)
+    #expect(await model.agree() != nil)
+    #expect(model.problem == APIError.offline.userMessage, "the switch matches, but the agreement didn't land")
+    #expect(model.phase == .disclosing && !model.isRunning)
   }
 
   @Test("agreed on the server, on an older build: AI runs, and no update is asked for")

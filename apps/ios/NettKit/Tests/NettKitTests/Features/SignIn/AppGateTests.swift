@@ -445,6 +445,19 @@ struct AppGateTests {
     #expect(h.gate.profile == saved && h.gate.profileError == nil)
   }
 
+  @Test("a profile read still on its way at sign-out never brings the profile back")
+  func readAfterSignOutDropped() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    h.source.holdNextRead()
+    let reading = Task { await h.gate.reloadProfile() }
+    await h.source.readArrived()
+    await h.gate.apply(.signedOut)
+    h.source.releaseRead()
+    await reading.value
+    #expect(h.gate.profile == nil && h.gate.phase == .signedOut)
+  }
+
   @Test("a read with no save meanwhile lands as before")
   func readLands() async throws {
     let h = harness()

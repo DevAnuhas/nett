@@ -150,6 +150,15 @@ struct MockAITests {
     #expect(agreed.aiConsented == true && agreed.aiDisclosureVersion == "2027-01-01")
   }
 
+  @Test("an outdated version is refused before the demo check, as the server orders them")
+  func outdatedBeforeDemo() async throws {
+    let api = MockNettAPI()
+    await api.setDemo(true)
+    await #expect(throws: APIError.invalidInput("This explanation of how Nett uses AI is out of date. Show the current one, then try again.")) {
+      try await api.updateMe(ProfilePatch(aiConsent: .init(version: "2026-01-01-draft")))
+    }
+  }
+
   @Test("the demo refuses any AI change, as the server does; other settings still change")
   func demoRefusesAI() async throws {
     let api = MockNettAPI()

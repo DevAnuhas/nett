@@ -506,7 +506,8 @@ shapes and nothing calls them:
   (on, the server's verdict `aiConsented`, not the demo) is said under it. "Agreed" is read from
   `aiConsented`, never from the build's own disclosure version (D-123); `aiDisclosureVersion` only
   says whether this build's text is current, and when it isn't the screen asks for an update and
-  never offers Agree. Turning it on without agreement
+  never offers Agree. The screen reads the profile again when it appears, and after a refused
+  Agree, so it never shows a state the server has moved on from. Turning it on without agreement
   opens the disclosure, and "Agree and turn on" sends `aiEnabled` with `aiConsent { version }` in
   one `PATCH /v1/me`. Off sends `aiEnabled: false` alone. The demo can't change it. Memory lists
   facts newest first. `MemoryEditModel` edits the words (1-280) or clears the split (`split: null`),

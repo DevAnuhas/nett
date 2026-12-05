@@ -18,15 +18,15 @@ extension MockState {
     if let hour = patch.digestHour, !(0...23).contains(hour) { throw .invalidInput("digestHour must be 0 to 23.") }
     if let day = patch.cashCheckWeekday, !(0...6).contains(day) { throw .invalidInput("cashCheckWeekday must be 0 to 6.") }
     let trackFrom = try patch.trackFrom.map { day throws(APIError) in try requireTrackFrom(day) }
+    // The server takes only the disclosure version it holds as current, and stamps the time itself
+    // (its words: packages/server/src/ai/consent.ts). It checks this before the demo.
+    if let consent = patch.aiConsent, consent.version != disclosureVersion {
+      throw .invalidInput("This explanation of how Nett uses AI is out of date. Show the current one, then try again.")
+    }
     // The demo is one workspace for every visitor: no switch or agreement lands there (the server's
     // words, packages/server/src/access.ts).
     if patch.aiEnabled != nil || patch.aiConsent != nil, profile.isDemo {
       throw .permissionDenied("AI settings are not available in the demo workspace")
-    }
-    // The server takes only the disclosure version it holds as current, and stamps the time itself
-    // (its words: packages/server/src/ai/consent.ts).
-    if let consent = patch.aiConsent, consent.version != disclosureVersion {
-      throw .invalidInput("This explanation of how Nett uses AI is out of date. Show the current one, then try again.")
     }
     switch patch.displayName {
     case nil: break

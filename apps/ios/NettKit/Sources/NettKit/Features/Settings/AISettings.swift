@@ -123,10 +123,11 @@ public final class AISettingsModel {
   /// disclosure, and it isn't the demo.
   public var offersAgree: Bool { needsAgreement && showsCurrentDisclosure && !isDemo }
 
-  /// Replaces what is shown with the profile the shell has now (a pull to refresh, another device).
-  /// Never mid-change.
+  /// Replaces what is shown with the profile the shell has now (a pull to refresh, another device,
+  /// the read when the screen appears). Never mid-save; while the disclosure is only open to read
+  /// (or to agree), it lands at once, so closing it shows the newest state.
   public func replace(with fields: AIProfileFields) {
-    guard phase == .idle else { return }
+    guard phase == .idle || phase == .disclosing else { return }
     self.fields = fields
   }
 
@@ -168,10 +169,11 @@ public final class AISettingsModel {
     phase = .idle
   }
 
-  /// Saves `patch` in phase `saving`. Saved: back to idle (the sheet closes). Refused: back to
-  /// `otherwise` (the sheet stays up after a failed Agree) with the reason. Lost (it may have been
-  /// saved): the profile is read again and shown as the server has it, and returned for the shell;
-  /// an Agree that did land closes the sheet.
+  /// Saves `patch` in phase `saving`. Saved: back to idle (the sheet closes). A refused switch: back
+  /// to `otherwise` with the reason. A refused Agree (the server may have moved on to a newer
+  /// disclosure) or a lost answer (it may have been saved): the profile is read again and shown as
+  /// the server has it, and returned for the shell; an Agree that did land closes the sheet, and one
+  /// that can no longer be offered closes it with the reason.
   private func save(_ patch: ProfilePatch, while saving: Phase, otherwise: Phase) async -> ProfileView? {
     problem = nil
     phase = saving
@@ -183,7 +185,8 @@ public final class AISettingsModel {
       return saved
     } catch {
       problem = APIError.userMessage(for: error)
-      guard QuestionsModel.apiError(error).mightHaveBeenApplied, let fresh = try? await api.me() else {
+      let readAgain = QuestionsModel.apiError(error).mightHaveBeenApplied || saving == .agreeing
+      guard readAgain, let fresh = try? await api.me() else {
         phase = otherwise
         return nil
       }
