@@ -1,5 +1,5 @@
 /**
- * balanceKnown (UX review B1): a money place states a balance only when something anchors it (a
+ * balanceKnown: a money place states a balance only when something anchors it (a
  * statement checkpoint, an opening line, or a typed starting balance). Without one, its "balance"
  * is the sum of SMS lines from zero, which Safe to spend must not count as cash.
  */

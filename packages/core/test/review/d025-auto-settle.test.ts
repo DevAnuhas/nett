@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): D-025 / ARCHITECTURE §5.1, §5.5 say an exact-amount match
+ * D-025 / ARCHITECTURE §5.1, §5.5 say an exact-amount match
  * on what a person owes is only the best guess of a question; only a payee alias settles a person
  * automatically. Both planners still settle silently.
  */
@@ -23,7 +23,7 @@ function reconciled(plan: ImportPlan): ReconciledPlan {
   return plan;
 }
 
-describe('review: D-025, no automatic settlement without a payee alias', () => {
+describe('no automatic settlement without a payee alias (D-025)', () => {
   it('an SMS credit of exactly what one person owes is not booked to that person', () => {
     const credit: ActionableSms = {
       type: 'account_credit',

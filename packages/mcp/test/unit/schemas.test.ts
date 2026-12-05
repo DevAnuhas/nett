@@ -46,7 +46,7 @@ describe('tool input contracts', () => {
     expect(accepted).toStrictEqual([]);
   });
 
-  it('lower-cases an upper-case UUID, so it finds the same row (review-20)', () => {
+  it('lower-cases an upper-case UUID, so it finds the same row', () => {
     const id = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
     expect(
       effectiveSchemas.add_transaction.parse({

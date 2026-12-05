@@ -149,7 +149,7 @@ export function matchEstimates(
 }
 
 /**
- * What lines on Unassigned payment a statement could match at all (D-070, review-24): the import
+ * What lines on Unassigned payment a statement could match at all (D-070): the import
  * loads and locks only these, not every Unassigned entry of any date, so a card's SMS never waits
  * for an import of another account over a receipt neither of them can take. A superset of what
  * `matchEstimates` matches: its own currency; an amount within the widest tolerance of some row's

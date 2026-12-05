@@ -1,5 +1,5 @@
 /**
- * One activity log row in plain words (design review 2): what happened, who did it, and whether it
+ * One activity log row in plain words (D-045): what happened, who did it, and whether it
  * was allowed. Nothing nett generates is shown raw: no action ids ("cron.demo_reset"), no actor-type
  * codes, no names of nett's own parts ("Scheduler"), no client ids. People's own names for their
  * devices, agent tokens and apps are shown as they typed them. Pure.

@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): the ingest rate limit (30/min/device) counts committed
+ * The ingest rate limit (30/min/device) counts committed
  * audit rows, then runs the call, then writes the audit row. Requests that arrive together all see
  * the same count, so a burst is never limited. Production runs many edge isolates, each with its
  * own connection; an 8-connection pool stands in for them here.
@@ -25,7 +25,7 @@ async function storingIngest(ctx: Ctx, input: IngestSmsInput): Promise<IngestSms
     : { status: 'accepted', detail: { originalId: rows[0].id, outcome: 'ignored' } };
 }
 
-describe('review: ingest rate limit under a burst', () => {
+describe('ingest rate limit under a burst', () => {
   const users: TestUser[] = [];
   const wide = createDb(TEST_DATABASE_URL, { max: 8 });
   afterAll(async () => {

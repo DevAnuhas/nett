@@ -1,5 +1,5 @@
 /**
- * What `audited` records as `denied` rather than `error` (review-32): a refusal the system chose,
+ * What `audited` records as `denied` rather than `error`: a refusal the system chose,
  * no permission or over a limit, never a failure.
  */
 import { describe, expect, it } from 'vitest';

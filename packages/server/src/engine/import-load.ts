@@ -118,7 +118,7 @@ function candidateWhere(ctx: Ctx, unassigned: string, opts: PendingOpts) {
  * Undo (D-070) voiding one meanwhile would otherwise leave the bank's record on a void entry. Under
  * read committed a row Undo voided is waited for, then dropped by the `state <> 'void'` re-check.
  * `no key update`, not `update`: it still excludes Undo's `for update` and every edit's UPDATE, but
- * not the key-share locks other inserts' foreign keys take (review-24).
+ * not the key-share locks other inserts' foreign keys take.
  *
  * The lines are read in a second statement, after the lock: one taken in the same statement would
  * carry its lines and `unclassified` from before the wait, missing what the writer it waited for
@@ -322,7 +322,7 @@ export async function loadImportInput(
       loadPendingLines(ctx, places, {
         placeIds: [place.id],
         // Unassigned entries only as far as this statement's rows could match them: a card's SMS
-        // must never wait for an import of another account (review-24).
+        // must never wait for an import of another account.
         unassignedReach: unassignedReach(statement.rows, currency),
       }),
       ctx.tx<{ id: string }[]>`

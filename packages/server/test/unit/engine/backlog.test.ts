@@ -1,5 +1,5 @@
 /**
- * Progress through the review backlog (D-049 as amended in design review 2): pure, no database.
+ * Progress through the review backlog (D-049 as amended): pure, no database.
  * "Teach nett: taught of total" never goes backwards: answering a group raises taught, answering a
  * single changes nothing, new groups raise total, and only Undo lowers taught.
  */

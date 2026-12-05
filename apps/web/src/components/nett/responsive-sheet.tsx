@@ -86,7 +86,7 @@ export function ResponsiveSheet({
         onCloseAutoFocus={handleCloseAutoFocus}
       >
         {/* Drag, scrim and Esc still close it; VoiceOver users cannot drag, so a visible, labelled
-            44 px button too (UX review S10), the same control as the desktop sheet. */}
+            44 px button too, the same control as the desktop sheet. */}
         <DrawerClose asChild>
           <Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10">
             <XIcon aria-hidden="true" />

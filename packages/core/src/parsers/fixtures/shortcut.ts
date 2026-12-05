@@ -76,7 +76,7 @@ export const ONE_TIME_CODE_TEXTS = [
   'O.T.P 000000 for login',
   'OTP000000 is valid for 5 minutes',
   'Verification code 000000',
-  // Found by the independent review: an alert-like OTP leaves the phone unless every OTP mention stops it.
+  // An alert-like OTP would leave the phone unless every OTP mention stops it.
   '000000 is the OTP for LKR 5,000.00 txn from your card ending 1234',
   'OTP for your purchase of LKR 5,000.00 at SAMPLE STORE with card ending 1234 : 000000',
   'Your O\u200BTP for LKR 5,000.00 from your card ending 1234 is 000000',
@@ -115,7 +115,7 @@ export const PERSONAL_TEXTS = [
   'Paid 2,500.00 for the tickets, transfer me your share',
   'Reminder: dentist appointment tomorrow at 10:30',
   'Call me when you are free',
-  // Found by the independent review: personal texts that carry a fragment of an alert template.
+  // Personal texts that carry a fragment of an alert template: whole-template signatures keep them.
   'I took 5000 from your card ending 1234 lol',
   'the card ending 1234 has been cancelled',
   'It has been authorised on your credit card ending 1234 apparently',

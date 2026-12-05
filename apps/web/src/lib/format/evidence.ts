@@ -1,6 +1,6 @@
 /**
- * When a piece of evidence arrived, worded so it cannot be mistaken for the transaction's date
- * (UX review P12): a statement row shows when it was imported, without a time. Pure.
+ * When a piece of evidence arrived, worded so it cannot be mistaken for the transaction's date:
+ * a statement row shows when it was imported, without a time. Pure.
  */
 import type { EvidenceView } from '@nett/server/contracts.ts';
 import { formatShortDate, formatTime, todayInZone } from './dates.ts';

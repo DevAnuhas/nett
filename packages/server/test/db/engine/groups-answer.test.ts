@@ -1,5 +1,5 @@
 /**
- * Answering a group by option (contracts-5 §A, design review 2): option ids are positions in one
+ * Answering a group by option (contracts-5 §A): option ids are positions in one
  * question's list, so an option is resolved against the question the client saw (its
  * representativeQuestionId), never against whichever member is newest when the answer lands.
  * Each test owns its user.

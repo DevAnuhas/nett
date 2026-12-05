@@ -156,7 +156,7 @@ describe('activity log labels', () => {
 });
 
 /**
- * What a user must never read in the activity log (design review 2): action ids, snake_case,
+ * What a user must never read in the activity log (D-045): action ids, snake_case,
  * cron./web./mcp./ingest. names, ids, actor-type codes. Kept here, apart from the code under test.
  */
 const INTERNAL: readonly RegExp[] = [

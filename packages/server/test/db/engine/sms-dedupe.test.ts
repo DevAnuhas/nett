@@ -1,5 +1,5 @@
 /**
- * SMS retries (security/money review): a Shortcut retry shifts received_at, so the fingerprint
+ * SMS retries: a Shortcut retry shifts received_at, so the fingerprint
  * differs. The same sender's exact text within ±15 minutes is the same message; a repeated
  * purchase prints a different time, so it is a new one.
  */
