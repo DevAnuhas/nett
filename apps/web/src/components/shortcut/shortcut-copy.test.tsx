@@ -2,6 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 import { AutomationSteps } from './automation-steps';
 import { CheckStep } from './check-step';
 import { MessageAutomation } from './message-automation';
@@ -48,7 +49,7 @@ describe('what the Shortcut guide promises', () => {
   // An imported trigger arrives with Automation off and Confirm Before Run on (seen on import).
   it('turns the trigger on for iOS 27: Automation on, Confirm Before Run off, running when locked', () => {
     const text = textOf(<MessageAutomation />);
-    expect(text).toContain('Open Shortcuts, tap Library, then nett.');
+    expect(text).toContain(`Open Shortcuts, tap Library, then ${SHORTCUT_NAME}.`);
     expect(text).toContain(
       'the small › at the end of the first line, “When I receive a message where” (not the ×)',
     );
@@ -81,7 +82,7 @@ describe('what the Shortcut guide promises', () => {
       />,
     );
     expect(text).toContain(
-      'The first time it sends, iOS asks whether Nett may connect to project.example.test. Tap Send a test now and choose Always Allow, so your first bank alert does not wait on that question.',
+      `The first time it sends, iOS asks whether ${SHORTCUT_NAME} may connect to project.example.test. Tap Send a test now and choose Always Allow, so your first bank alert does not wait on that question.`,
     );
   });
 

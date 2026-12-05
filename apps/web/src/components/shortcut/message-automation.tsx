@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { AutomationSketch } from './automation-sketch';
 import type { SketchStep } from './automation-sketch';
 import { Disclosure } from './disclosure';
+import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 
 interface Step {
   key: string;
@@ -19,7 +20,7 @@ const IOS_27: readonly Step[] = [
     sketch: 'library',
     text: (
       <>
-        Open <strong>Shortcuts</strong>, tap <strong>Library</strong>, then <strong>nett</strong>.
+        Open <strong>Shortcuts</strong>, tap <strong>Library</strong>, then <strong>{SHORTCUT_NAME}</strong>.
       </>
     ),
   },
@@ -93,7 +94,7 @@ const IOS_26: readonly Step[] = [
     sketch: 'nett',
     text: (
       <>
-        Choose <strong>nett</strong>. That is the whole automation.
+        Choose <strong>{SHORTCUT_NAME}</strong>. That is the whole automation.
       </>
     ),
   },

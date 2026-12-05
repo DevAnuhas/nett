@@ -6,7 +6,7 @@ import { CopyField } from '@/components/settings/copy-field';
 import { Button } from '@/components/ui/button';
 import { createDeviceAction, reissueDeviceTokenAction } from '@/lib/actions/settings';
 import { copyWhenReady, nextDeviceName, tokenOf } from '@/lib/shortcut/connect';
-import { SHORTCUT_FILE_PATH } from '@/lib/shortcut/file';
+import { SHORTCUT_FILE_PATH, SHORTCUT_NAME } from '@/lib/shortcut/file';
 import type { UiError } from '@/lib/ui-error';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -144,7 +144,7 @@ export function AddShortcut({
         </output>
         {phase.kind === 'copied' ? (
           <p className="text-sm text-muted-foreground">
-            Paste it when Shortcuts asks for your Nett device token. Nothing opened?{' '}
+            Paste it when Shortcuts asks for your {SHORTCUT_NAME} device token. Nothing opened?{' '}
             <a
               ref={openLink}
               href={SHORTCUT_FILE_PATH}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SHORTCUT_NAME } from './file';
 import { testCheckCopy } from './test-check-copy';
 
 const ZONE = 'Asia/Colombo';
@@ -28,8 +29,8 @@ describe('testCheckCopy', () => {
     const copy = testCheckCopy({ kind: 'quiet' }, 'iPhone 15', ZONE);
     expect(copy).toMatchObject({ glyph: null, title: 'Nothing from iPhone 15 yet', action: 'Listen again' });
     expect(copy.tips).toStrictEqual([
-      'Automation is on for Nett and Confirm Before Run is off (on iOS 26: the Message automation runs Nett and is set to Run Immediately).',
-      'You chose Always Allow when iOS asked whether Nett may connect.',
+      `Automation is on for ${SHORTCUT_NAME} and Confirm Before Run is off (on iOS 26: the Message automation runs ${SHORTCUT_NAME} and is set to Run Immediately).`,
+      `You chose Always Allow when iOS asked whether ${SHORTCUT_NAME} may connect.`,
       'You pasted the whole token when Shortcuts asked for it.',
       'The message was a bank alert: the shortcut sends nothing else, by design.',
     ]);

@@ -5,6 +5,7 @@ import { SHORTCUT_TEST_ALERT } from '@nett/core/parsers/shortcut.ts';
 import { NativeSelect } from '@/components/nett/native-select';
 import { CopyField } from '@/components/settings/copy-field';
 import type { GuideDevice } from '@/lib/shortcut/devices';
+import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 import { ShortcutTest } from './shortcut-test';
 
 interface CheckStepProps {
@@ -20,7 +21,7 @@ interface CheckStepProps {
 
 /**
  * Step 3: pick the iPhone (when there are several), watch for its first alert, send a test. The
- * first send asks once whether Nett may connect; a test run by hand answers it, so the first real
+ * first send asks once whether the Shortcut may connect; a test run by hand answers it, so the first real
  * alert does not wait on that question.
  */
 export function CheckStep({ devices, device, onSelect, timeZone, noDevice, ingestHost }: CheckStepProps) {
@@ -34,7 +35,7 @@ export function CheckStep({ devices, device, onSelect, timeZone, noDevice, inges
   const intro = useMemo(
     () => (
       <p>
-        The first time it sends, iOS asks whether Nett may connect to {ingestHost}. Tap{' '}
+        The first time it sends, iOS asks whether {SHORTCUT_NAME} may connect to {ingestHost}. Tap{' '}
         <strong>Send a test</strong> now and choose <strong>Always Allow</strong>, so your first bank alert
         does not wait on that question.
       </p>

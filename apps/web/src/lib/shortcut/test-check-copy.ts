@@ -1,6 +1,7 @@
 /** Words for each state of the Shortcut test check. Pure, so every state's copy is tested. */
 import type { GlyphKind } from '@/components/nett/state-glyph';
 import { formatTime } from '@/lib/format/dates';
+import { SHORTCUT_NAME } from './file';
 import type { TestCheck } from './test-check';
 
 export interface TestCheckCopy {
@@ -13,9 +14,10 @@ export interface TestCheckCopy {
   action: string | null;
 }
 
+// The Shortcut is named as the phone shows it (SHORTCUT_NAME), not as the product.
 const QUIET_TIPS = [
-  'Automation is on for Nett and Confirm Before Run is off (on iOS 26: the Message automation runs Nett and is set to Run Immediately).',
-  'You chose Always Allow when iOS asked whether Nett may connect.',
+  `Automation is on for ${SHORTCUT_NAME} and Confirm Before Run is off (on iOS 26: the Message automation runs ${SHORTCUT_NAME} and is set to Run Immediately).`,
+  `You chose Always Allow when iOS asked whether ${SHORTCUT_NAME} may connect.`,
   'You pasted the whole token when Shortcuts asked for it.',
   'The message was a bank alert: the shortcut sends nothing else, by design.',
 ] as const;
