@@ -220,7 +220,8 @@ describe('updateMemoryFact', () => {
       await refusal(o, { factId: second, split: evenSplit(o.s) }),
     ]).toStrictEqual([
       'invalid_input: A remembered split needs a merchant, and this fact is not about one.',
-      'invalid_input: Nett already remembers a split for Sample Cafe. Change that one, or delete it first.',
+      // The refusal names the fact that holds the merchant's split (D-122).
+      'invalid_input: Nett already remembers a split for Sample Cafe ("Sample Cafe lunches are split equally with Ama."). Change that one, or delete it first.',
     ]);
   });
 

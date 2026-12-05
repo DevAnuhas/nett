@@ -37,8 +37,10 @@ function textOf(result: ToolResult): string {
 }
 
 async function auditOf(user: TestUser, actorId: string) {
-  return testSql()<{ action: string; outcome: string; detail: Record<string, unknown> }[]>`
+  const rows = await testSql()<{ action: string; outcome: string; detail: Record<string, unknown> }[]>`
     select action, outcome, detail from nett.audit_log where owner_id = ${user.userId} and actor_id = ${actorId} order by id`;
+  // A plain array (postgres.js answers with its own array class).
+  return [...rows];
 }
 
 const PORTS: AiPorts = scriptedModel(halfWithAma).ports;
@@ -185,7 +187,8 @@ describe('confirm, undo and remember through MCP, for real', () => {
 
   it('confirms as the agent, stamps agent, then remembers and undoes, each audited with counts', async () => {
     const principal = agent(user);
-    const deps = { sql: testSql(), useCases: defaultUseCases };
+    // The proposal was made at NOW: the calls run on that clock, before it expires.
+    const deps = { sql: testSql(), useCases: defaultUseCases, now: () => NOW };
     const confirmed = await callTool(deps, principal, 'confirm_proposal', { proposalId, version: 1 });
     const remembered = await callTool(deps, principal, 'remember_proposal', { proposalId });
     const undone = await callTool(deps, principal, 'undo_proposal', { proposalId, version: 1 });

@@ -1,7 +1,7 @@
 /**
  * The audited tool-call path against Postgres (ARCHITECTURE.md §8.3): one audit row per call with
  * its outcome, scope enforcement before anything runs, read tools in read-only transactions,
- * input validation, error mapping, and output shapes (formatted money) for all 20 tools.
+ * input validation, error mapping, and output shapes (formatted money) for all 25 tools.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NettError } from '@nett/server';
