@@ -61,6 +61,8 @@ import {
 } from './views.ts';
 // oxlint-disable-next-line import/max-dependencies -- the route table takes each endpoint module once
 import { WORKSPACE_ROUTES } from './workspace.ts';
+// oxlint-disable-next-line import/max-dependencies -- the route table takes each endpoint module once
+import { ACCOUNT_ROUTES } from './account.ts';
 
 /** The `:id` (or `:token`) path parameter; the router guarantees it exists. */
 function param(call: Call, name: 'id' | 'token'): string {
@@ -499,4 +501,5 @@ export const ROUTES: readonly Route[] = [
   ...LEDGER_WRITES,
   ...ACCESS_WRITES,
   ...WORKSPACE_ROUTES,
+  ...ACCOUNT_ROUTES,
 ];

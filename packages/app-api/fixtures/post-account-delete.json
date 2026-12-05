@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/account/delete",
+    "query": {},
+    "body": {
+      "confirmation": "delete my account"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": "deleted",
+      "filesLeft": false
+    }
+  }
+}

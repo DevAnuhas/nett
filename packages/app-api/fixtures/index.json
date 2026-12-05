@@ -69,6 +69,9 @@
     "error-503-unavailable",
     "get-workspace",
     "patch-me-track-from",
-    "post-workspace-reset"
+    "post-workspace-reset",
+    "get-account-deletion",
+    "post-account-delete-stopped",
+    "post-account-delete"
   ]
 }

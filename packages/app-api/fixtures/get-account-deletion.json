@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/account/deletion",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "deletes": [
+        "Your accounts, categories and people",
+        "Every transaction",
+        "Statements and SMS sent to nett, with their files and photos",
+        "Questions and rules",
+        "Your plan: savings, caps, shared bills, income, goals and projects",
+        "Investments, their prices and cash counts",
+        "Alerts already sent",
+        "Your sign-in, passkeys and settings",
+        "Phones that forward SMS, with their tokens",
+        "Agent tokens and connected apps",
+        "Alerts on your devices",
+        "The activity log"
+      ],
+      "phrase": "delete my account",
+      "isDemo": false
+    }
+  }
+}

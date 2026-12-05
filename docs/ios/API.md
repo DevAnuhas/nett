@@ -61,7 +61,7 @@ curl -s "$NETT_APP_API/v1/me" -H "authorization: Bearer $TOKEN" -H 'x-nett-clien
   count too. `Retry-After` is the seconds left in the minute. Reads are still served while writes
   are refused. The first refusal of a minute is audited as `app.rate_limited`.
 - **Demo workspace.** Refused with 403, as on the web: devices, push tokens, agent tokens, Start
-  over.
+  over, Delete account.
 - **Client header.** `X-Nett-Client: ios/<version> (<build>)` is accepted and not stored.
 
 ## Endpoints
@@ -348,15 +348,15 @@ interface ResetWorkspaceInput {
   iPhone's device token keeps working (Save to Nett keeps sending), and so do its session and push
   token. `GET /v1/workspace` is a read: `workspace.workspaceCounts` (row counts, no content) and the
   profile.
-- **Typed phrase.** `confirmation` must match `phrase` by the web's rule
-  (`lib/feedback/typed-confirmation.ts`: trimmed, runs of spaces one space, lower case; the words
-  must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs
+- **Typed phrase.** `confirmation` must match `phrase` by the web's rule, which the server owns
+  (`packages/server/src/typed-confirmation.ts`: trimmed, runs of spaces one space, lower case; the
+  words must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs
   (and audited, outcome `error`). The app's screen enables its button only once the phrase matches;
   the server is not relying on that.
 - **First day.** `trackFrom` is required: `YYYY-MM-DD`, today or earlier in the owner's zone (400
-  in the server's words). Where it differs from the web: the web always resets to the first of
-  this month and asks for the day on the first setup step; the app's screen has the picker
-  (default `defaultTrackFrom`) and sends the day picked.
+  in the server's words). The app's screen has a picker that starts at `defaultTrackFrom` (the
+  first of this month) and sends the day picked; the server takes any day up to today from either
+  app.
 - **Demo.** 403 `Start over is not available in the demo workspace` (`resetWorkspace`'s own check;
   `nett.reset_my_workspace` refuses it too). `GET /v1/workspace` answers the demo with `isDemo:
   true`, as the web shows its lists with "Not available in the demo."
@@ -399,6 +399,105 @@ interface ResetWorkspaceInput {
 curl -s "$NETT_APP_API/v1/workspace" -H "authorization: Bearer $TOKEN"
 curl -s -X POST "$NETT_APP_API/v1/workspace/reset" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"trackFrom":"2026-12-01","confirmation":"start over"}'
+```
+
+### Delete account
+
+The web's Settings → Delete account (`apps/web/src/lib/actions/account.ts`,
+`lib/settings/delete-account.ts`) on the one shared deletion, `accountDeletion.deleteAccount`
+(`packages/server/src/account-deletion.ts`, D-107). Code: `packages/app-api/src/account.ts`. The app
+adds nothing of its own to the deletion: the typed phrase, the order of the steps, the audit rows
+and the outcomes are the use-case's.
+
+| Call                       | Request                            | →                     | Audit                                                                          |
+| -------------------------- | ---------------------------------- | --------------------- | ------------------------------------------------------------------------------ |
+| `GET /v1/account/deletion` | —                                  | `AccountDeletionView` | —                                                                              |
+| `POST /v1/account/delete`  | `{ confirmation }` (strict object) | `DeleteAccountAnswer` | the use-case's own: `account.delete`, and `account.delete_stopped` if it stops |
+
+```ts
+interface AccountDeletionView {
+  deletes: string[]; // accountDeletion.accountDeletionList(): the web's words, in its order
+  phrase: string; // 'delete my account'
+  isDemo: boolean; // the demo sees the list and cannot delete
+}
+interface DeleteAccountInput {
+  confirmation: string; // what was typed; at most 100 characters
+}
+type DeleteAccountAnswer =
+  | { status: 'deleted'; filesLeft: boolean } // gone (here, or by another deletion that won the race)
+  | { status: 'stopped'; stoppedAt: 'files' | 'account'; title: string; message: string } // still here: try again
+  | { status: 'unconfirmed'; title: string; message: string }; // Auth's answer was lost: try again
+```
+
+- **Errors mean nothing changed; answers mean something did.** The deletion's first step (one
+  transaction as the owner) either switches off every way in but the session or throws, changing
+  nothing. Those throws are errors: 400 `invalid_input` `Type delete my account to confirm.` (the
+  web's rule: trimmed, runs of spaces one space, lower case), 403 `permission_denied` for the demo,
+  500 `internal` for anything else (the database). A body the route refuses before the use-case (not
+  JSON, not an object, `confirmation` missing, not a string or over 100 characters, another key) is
+  400 too, and audited as the web audits a refused deletion: `account.delete`, outcome `error`,
+  detail `{ error }`. Once the first step has committed, every outcome is a 200 answer, never an
+  error, so the app can say exactly what happened:
+  - `deleted`: the account is gone. `filesLeft: true` when the sweep after it failed (the web's
+    "files left" page: a file that landed during the deletion may still be in storage; an operator
+    can remove it from the owner id in the log line).
+  - `stopped` at `files` (Storage failed: phones, agents and alerts are off, some files may be gone,
+    the account and ledger are here) or at `account` (Auth refused or did not answer and the account
+    is still there; the files are gone). Trying again finishes the job.
+  - `unconfirmed`: Auth was asked and its answer lost, and whether the user is gone could not be
+    checked in time. Never "still here": trying again finishes it, or finds the account gone.
+- **The words are the web's, sent with the answer.** `stopped` and `unconfirmed` carry the heading
+  and sentences the web shows for them (`packages/server/src/account-deletion-words.ts`, which the
+  web's `lib/settings/delete-account.ts` re-exports), and the app shows them as they come. The
+  refusals' messages are the use-case's own (`Type delete my account to confirm.`).
+- **After `deleted`.** Every Supabase Auth session ended with the account (the cascade deletes
+  them), so the app signs out locally only: it clears its Keychain session and widget snapshot and
+  does not call Auth (there is no session left to end). The same token is refused from then on with
+  401 (the live-session rule, D-090), so a second phone signed in to the account signs itself out on
+  its next call.
+- **Retries are safe.** Every step can run again: a retry after `stopped` or `unconfirmed` picks up
+  where it stopped.
+- **Couldn't confirm: anything but a 4xx or an answer.** On this call only, the app reads a 5xx
+  (with the API's envelope or without: a 500, a gateway's 502, 503 or 504, the platform's 546),
+  no answer at all (offline, a timeout, a dropped connection) and an answer it cannot read as "Nett
+  couldn't confirm what happened; try again". Never "your data is safe": the deletion may have gone
+  partway or all the way. Supabase's wall clock (150 s free, 400 s paid) is per **worker**, and a
+  worker serves several requests, so the platform can cut a deletion well inside its own budget;
+  the cut arrives as a 546 (wall clock) or 504 (idle) without the envelope. NettKit throws
+  `DeleteAccountUnconfirmed` for all of these, so no screen can show another call's words.
+- **A 401 here means "probably deleted".** If Auth deleted the user before an answer was lost, the
+  retry never reaches the deletion (or `already_deleted`): the session ended with the account, so the
+  session check refuses it with 401 (the refresh the app tries first is refused too). So a 401 on
+  `POST /v1/account/delete` is not the usual "session ended": the app signs out locally (no
+  `/logout`, past the session guard) and says "You're signed out. Your account was deleted or is
+  being deleted; signing in again will show whether it still exists." The server keeps its one
+  401 for an ended session on every route; it cannot tell a deleted account from a session ended
+  another way without looking up the user for a session it has refused.
+- **Time.** Before the deletion: the key set (jose's 5 s, only when not cached), the session check
+  (8 s), the rate count's connection (5 s: the handler bounds it for own routes). During it: each
+  database step waits for a connection at most 5 s and each call to Storage or Auth at most 15 s
+  (`DELETE_ACQUIRE_TIMEOUT_MS`, `DELETE_STEP_TIMEOUT_MS`), four such waits and three such calls.
+  About 85 s in the worst case with the queries themselves; the app waits up to 120 s. A cut by
+  the platform before then is "couldn't confirm" (above).
+- **Without a secret key** (`SUPABASE_SECRET_KEY`, else `SUPABASE_SERVICE_ROLE_KEY`) the function
+  has neither Storage nor Auth Admin, and `POST /v1/account/delete` is switched off: **409
+  `conflict`** before anything runs, "Deleting your account isn't available right now. Nothing was
+  deleted.", which the app shows as it comes. A deletion that switched everything off and then
+  could not finish would leave the person stranded. The function's log says why (`delete account:
+  refused, the function has no secret key`), as Start over's missing key does; no audit row, as
+  for any switched-off endpoint.
+- **Logs.** A failed step after the first goes to the function's log as `account.delete.<step>:
+  <cause>`, the web's scope; the steps that can concern an account already gone (`confirm`,
+  `auth_log`, `late_files`) add `owner=<id>`, the only way an operator can finish the clean-up.
+- **Not wrapped in `app.<name>`.** The deletion runs its own transactions (step 1 is `audited` as
+  `account.delete`; the owner's own rows, audit log included, go with the account), so the route
+  runs outside the handler's transaction (B-012). Its per-minute limits are a write's, and its
+  refused bodies are audited under `account.delete`.
+
+```sh
+curl -s "$NETT_APP_API/v1/account/deletion" -H "authorization: Bearer $TOKEN"
+curl -s -X POST "$NETT_APP_API/v1/account/delete" -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"confirmation":"delete my account"}'
 ```
 
 ## Where this differs from MCP
@@ -451,3 +550,12 @@ curl -s -X POST "$NETT_APP_API/v1/workspace/reset" -H "authorization: Bearer $TO
   services (`removeOwnerFiles`: the Edge function passes `removeOwnerObjects`, tests a recorder).
   Storage cannot join the database transaction, so it runs only once the reset has committed, and
   its failure cannot undo or hide a reset that happened.
+- **B-012 A route can run outside the handler's transaction (`own`).** Delete account spans the
+  database, Storage and Auth, and opens its own transactions (the first is audited as
+  `account.delete` by the use-case itself), so wrapping it in `audited('app.delete_account')` would
+  hold a connection across Storage and Auth calls and write a row the deletion then removes with the
+  account. An `own` route still passes every check before the use-case (route, auth, live session,
+  the per-minute write limit, the body; its count waits at most 5 s for a connection, so the whole
+  request's time is known), audits a refused body or input under its use-case's action as a write
+  does under `app.<name>`, and gets the injected services (`accountDeletion`: the Edge function's
+  Storage and Auth Admin, tests the server tests' fakes).

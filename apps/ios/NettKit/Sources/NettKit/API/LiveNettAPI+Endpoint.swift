@@ -19,6 +19,8 @@ extension LiveNettAPI {
     var query: Query
     /// The JSON body, already encoded with `JSONEncoder.nett`; nil for calls without one.
     var body: Data?
+    /// Seconds of silence before giving up on the answer; nil: the transport's (30 s).
+    var timeout: TimeInterval?
 
     static func get(_ segments: String..., query: Query = Query()) -> Endpoint {
       Endpoint(method: .get, segments: segments, query: query, body: nil)
@@ -39,6 +41,14 @@ extension LiveNettAPI {
 
     static func delete(_ segments: String...) -> Endpoint {
       Endpoint(method: .delete, segments: segments, query: Query(), body: nil)
+    }
+
+    /// The same call, waiting up to `seconds` of silence for its answer (URLSession honours a
+    /// request's own timeout over the session's).
+    func waiting(_ seconds: TimeInterval) -> Endpoint {
+      var endpoint = self
+      endpoint.timeout = seconds
+      return endpoint
     }
 
     /// `/v1/<segments>`, each segment percent-encoded on its own. An empty segment would make the
@@ -155,6 +165,7 @@ extension LiveNettAPI {
       baseURL, path: try endpoint.path(), query: endpoint.query.items.map { ($0.name, $0.value ?? "") })
     var request = URLRequest(url: url)
     request.httpMethod = endpoint.method.rawValue
+    if let timeout = endpoint.timeout { request.timeoutInterval = timeout }
     request.setValue(client, forHTTPHeaderField: "X-Nett-Client")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     if let body = endpoint.body {
