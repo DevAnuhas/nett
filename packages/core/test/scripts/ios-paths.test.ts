@@ -6,7 +6,7 @@
 // oxlint-disable-next-line import/no-nodejs-modules -- runs git and the script in child processes, as the workflow does
 import { spawnSync } from 'node:child_process';
 // oxlint-disable-next-line import/no-nodejs-modules -- a throwaway git repository for the script tests
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import { tmpdir } from 'node:os';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
@@ -50,6 +50,12 @@ describe('which changes touch the iPhone app', () => {
       [],
     ];
     expect(neighbours.map((files) => firstIosPath(files))).toStrictEqual(neighbours.map(() => null));
+  });
+
+  it('matches without case, as a Mac checks the repository out', () => {
+    expect(firstIosPath(['APPS/IOS/NettKit/Sources/X.swift', 'Packages/Core/src/Money.ts'])).toBe(
+      'APPS/IOS/NettKit/Sources/X.swift',
+    );
   });
 
   it('lists folders with a trailing slash and files with an extension, nothing in between', () => {
@@ -192,7 +198,15 @@ describe("a required check's verdict, run as the workflow runs it", () => {
 
 describe('the change check against a real repository', () => {
   const isolated = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-  const shas = { base: '', movedOutOfApp: '', movedLogo: '', nonAsciiName: '', docsOnly: '' };
+  const shas = {
+    base: '',
+    movedOutOfApp: '',
+    movedLogo: '',
+    nonAsciiName: '',
+    docsOnly: '',
+    deleted: '',
+    modeOnly: '',
+  };
   let repo = '';
 
   function git(...args: string[]): string {
@@ -262,6 +276,12 @@ describe('the change check against a real repository', () => {
     shas.docsOnly = await changeFromBase('docs-only', async () => {
       await put('docs/notes.md', 'Notes, revised.\n');
     });
+    shas.deleted = await changeFromBase('deleted', async () => {
+      git('rm', '-q', 'apps/ios/Nett/Feature.swift');
+    });
+    shas.modeOnly = await changeFromBase('mode-only', async () => {
+      await chmod(path.join(repo, 'apps/ios/Nett/Feature.swift'), 0o755);
+    });
   });
 
   afterAll(async () => {
@@ -280,6 +300,16 @@ describe('the change check against a real repository', () => {
   it('says true for an app file whose name git would quote', () => {
     const { status, lines } = runCheck({ EVENT: 'pull_request', BASE: shas.base, HEAD: shas.nonAsciiName });
     expect({ status, answer: lines.at(0) }).toStrictEqual({ status: 0, answer: 'ios=true' });
+  });
+
+  it('says true for a deleted app file and for an app file whose mode alone changed', () => {
+    const answers = [shas.deleted, shas.modeOnly].map((head) =>
+      runCheck({ EVENT: 'pull_request', BASE: shas.base, HEAD: head }),
+    );
+    expect(answers.map(({ status, lines }) => ({ status, answer: lines.at(0) }))).toStrictEqual([
+      { status: 0, answer: 'ios=true' },
+      { status: 0, answer: 'ios=true' },
+    ]);
   });
 
   it('says false for a change outside the app', () => {

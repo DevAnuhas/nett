@@ -34,8 +34,15 @@ export const IOS_PATHS: readonly string[] = [
 
 /** The first changed file that is the app's, or null when none is. */
 export function firstIosPath(files: readonly string[]): string | null {
+  // Lowercased on both sides: a Mac checks out case-insensitively, so `apps/IOS/…` builds as the app's.
+  // An extra `true` is always safe.
   return (
-    files.find((file) => IOS_PATHS.some((p) => (p.endsWith('/') ? file.startsWith(p) : file === p))) ?? null
+    files.find((file) => {
+      const name = file.toLowerCase();
+      return IOS_PATHS.some((p) =>
+        p.endsWith('/') ? name.startsWith(p.toLowerCase()) : name === p.toLowerCase(),
+      );
+    }) ?? null
   );
 }
 
@@ -114,11 +121,15 @@ function gateMain(): void {
 
 if (import.meta.main) {
   try {
-    if (process.argv[2] === 'gate') gateMain();
+    // Exactly two modes. Anything else throws (exit 1): a renamed or misspelled mode must never fall
+    // through to the change check, which would answer and exit 0, and so pass a required check.
+    const [mode] = process.argv.slice(2);
+    if (mode === 'gate') gateMain();
     // oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()
-    else await decideMain();
+    else if (mode === undefined) await decideMain();
+    else throw new Error(`unknown mode ${JSON.stringify(mode)}: run with no argument, or with \`gate\``);
   } catch (error) {
-    // Fail closed: a change check that cannot read the diff must fail both required checks.
+    // Fail closed: a check that cannot tell must fail both required checks.
     process.stdout.write(
       `::error title=iOS change check::could not tell: ${error instanceof Error ? error.message : String(error)}\n`,
     );
