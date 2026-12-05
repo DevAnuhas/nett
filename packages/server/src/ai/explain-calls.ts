@@ -56,8 +56,8 @@ export async function callModel(
     const answer = await ports.model.readExplanation(request, signal);
     return { ok: true, answer, startedAt, latencyMs: latency() };
   } catch (error) {
-    const { failure, error: nett } = failureOf(error);
-    return { ok: false, failure, error: nett, startedAt, latencyMs: latency() };
+    const { failure, error: heard } = failureOf(error);
+    return { ok: false, failure, error: heard, startedAt, latencyMs: latency() };
   }
 }
 
