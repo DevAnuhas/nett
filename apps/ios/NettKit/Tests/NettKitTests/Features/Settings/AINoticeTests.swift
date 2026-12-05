@@ -84,4 +84,33 @@ struct AINoticeTests {
     AINoticeModel(api: MockNettAPI(), preferences: preferences).closed(userId: "u")
     #expect(preferences.value(PreferenceKeys.aiNoticeDismissed(userId: "u")) == nil)
   }
+
+  @Test("a deleted account's Not now goes with its other choices on this iPhone; another account's stays")
+  func forgottenWithTheAccount() {
+    let preferences = Preferences.inMemory()
+    preferences.set(AIDisclosure.current.version, for: PreferenceKeys.aiNoticeDismissed(userId: "user-a"))
+    preferences.set(AIDisclosure.current.version, for: PreferenceKeys.aiNoticeDismissed(userId: "user-b"))
+    PreferenceKeys.removeAll(of: "user-a", from: preferences)
+    #expect(preferences.value(PreferenceKeys.aiNoticeDismissed(userId: "user-a")) == nil)
+    #expect(preferences.value(PreferenceKeys.aiNoticeDismissed(userId: "user-b")) == AIDisclosure.current.version)
+  }
+
+  @Test("an Agree lost while the server moved to a new disclosure never remembers the new version as dismissed")
+  func lostAgreeAcrossANewVersion() async throws {
+    let api = ScriptedAPI()
+    let preferences = Preferences.inMemory()
+    let notice = AINoticeModel(api: api, preferences: preferences)
+    let me = try await api.me()
+    notice.check(me, blocked: false)
+    let sheet = try #require(notice.sheet)
+    // The server moves on to a disclosure this build doesn't have, and Agree's answer is lost.
+    await api.base.setDisclosure(version: "2027-01-01-draft")
+    await api.fail("updateMe", with: APIError.offline)
+    #expect(await sheet.agree() != nil, "the profile was read again")
+    #expect(!notice.isPresented, "this build can't offer the new version, so the sheet closes")
+    notice.closed(userId: me.userId)
+    #expect(
+      preferences.value(PreferenceKeys.aiNoticeDismissed(userId: me.userId)) != "2027-01-01-draft",
+      "the notice never showed the new version, so it must still come once the app can show it")
+  }
 }
