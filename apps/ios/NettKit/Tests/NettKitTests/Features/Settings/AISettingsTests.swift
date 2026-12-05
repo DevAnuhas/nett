@@ -298,4 +298,32 @@ struct AISettingsTests {
       api: MockNettAPI(), fields: .sample(on: true, consent: Self.agreed, consented: false), isDemo: false)
     #expect(!notCounted.isRunning && notCounted.status == .needsAgreement && notCounted.offersAgree)
   }
+
+  // MARK: The server's state, learned while the screen is open
+
+  @Test("an Agree refused because the server moved on: the screen learns it, and Agree isn't offered again")
+  func agreeRefusedOutOfDate() async throws {
+    let api = MockNettAPI()
+    let model = AISettingsModel(api: api, fields: AIProfileFields.sample(on: false, consent: nil), isDemo: false)
+    // The profile was read before the server's disclosure changed.
+    await api.setDisclosure(version: "2027-01-01")
+    _ = await model.setEnabled(true)
+    #expect(model.isDisclosing && model.offersAgree, "the screen still holds the older profile")
+    _ = await model.agree()
+    #expect(
+      !model.offersAgree && model.needsUpdate,
+      "this build can't show the current text: it asks for an update instead of offering a refused Agree again")
+  }
+
+  @Test("a newer profile that lands while the disclosure is open to read is shown once it closes")
+  func replaceWhileReading() {
+    let model = AISettingsModel(api: MockNettAPI(), fields: AIProfileFields.sample(on: true, consent: nil), isDemo: false)
+    model.showDisclosure()
+    #expect(model.isDisclosing && model.offersAgree)
+    // Agreed on another device; a pull to refresh started before the sheet opened lands now.
+    let agreedElsewhere = AIProfileFields.sample(on: true, consent: Self.agreed)
+    model.replace(with: agreedElsewhere)
+    model.closeDisclosure()
+    #expect(model.fields == agreedElsewhere && model.isRunning, "AI runs, and the screen says so")
+  }
 }
