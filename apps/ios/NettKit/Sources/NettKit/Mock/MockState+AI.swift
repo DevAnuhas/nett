@@ -21,12 +21,19 @@ struct MockProposal: Sendable {
     case open, confirmed, undone
   }
 
+  /// Worked out from the person's words, or a remembered split matched to the question (docs/ai.md
+  /// §6, §7): a new Explain replaces only the question's open Explain proposal.
+  enum Kind: Sendable {
+    case explain, memory
+  }
+
   var question: MockQuestion
   var transactionId: String
   var status: Status
   var result: ExplainResult
   var confirmed: ConfirmResult?
   var factId: String?
+  var kind: Kind
 }
 
 extension MockState {
@@ -65,7 +72,10 @@ extension MockState {
       throw .invalidInput("Only a question about one payment can be explained.")
     }
     try requireAI()
-    proposals = proposals.filter { $0.value.question.card.id != id || $0.value.status != .open }
+    // Only the open Explain proposal is replaced; a remembered split stays while the question is open.
+    proposals = proposals.filter { _, stored in
+      !(stored.question.card.id == id && stored.status == .open && stored.kind == .explain)
+    }
     let proposalId = nextId("e")
     var result = proposal(for: payment, id: proposalId, version: 1, words: text)
     switch explainScript {
@@ -77,7 +87,8 @@ extension MockState {
       result.followUp = FollowUp(question: "Does \(name) owe you their share, or was it a gift?", kind: .owesOrGift)
     }
     proposals[proposalId] = MockProposal(
-      question: question, transactionId: payment.id, status: .open, result: result, confirmed: nil, factId: nil)
+      question: question, transactionId: payment.id, status: .open, result: result, confirmed: nil, factId: nil,
+      kind: .explain)
     return result
   }
 
@@ -235,7 +246,7 @@ extension MockState {
     questions[index].card.proposal = remembered
     proposals[proposalId] = MockProposal(
       question: questions[index], transactionId: payment.id, status: .open, result: result, confirmed: nil,
-      factId: fact.id)
+      factId: fact.id, kind: .memory)
     return remembered
   }
 

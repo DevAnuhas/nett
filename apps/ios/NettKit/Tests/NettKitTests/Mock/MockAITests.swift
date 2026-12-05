@@ -104,6 +104,20 @@ struct MockAITests {
     }
   }
 
+  @Test("a new Explain replaces only the open Explain proposal: a remembered split stays open to confirm")
+  func explainKeepsRemembered() async throws {
+    let (api, questionId, _) = try await paymentQuestion()
+    let remembered = try await api.rememberSplit(forQuestion: questionId)
+    let first = try await api.explainQuestion(id: questionId, ExplainInput(text: "Split it"))
+    let second = try await api.explainQuestion(id: questionId, ExplainInput(text: "Split it with my friend"))
+    #expect(second.proposalId != first.proposalId)
+    await #expect(throws: APIError.notFound(MockState.expiredMessage), "the first Explain was replaced") {
+      try await api.confirmProposal(id: first.proposalId, version: first.version)
+    }
+    let confirmed = try await api.confirmProposal(id: remembered.proposalId, version: remembered.version)
+    #expect(confirmed.proposalId == remembered.proposalId)
+  }
+
   @Test("with AI off, Explain says why and the question stays open")
   func aiOff() async throws {
     let (api, questionId, _) = try await paymentQuestion()

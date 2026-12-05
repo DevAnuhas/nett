@@ -40,10 +40,17 @@ public final class ExplainModel {
   /// The sheet's close when Confirm's answer was lost (it may have filed it).
   public static let closeLabel = "Close"
   public static let previewTitle = "Nett will file this"
-  /// Above a remembered split's preview: where it came from.
+  /// Above a remembered split's preview: where it came from (the card's panel and the sheet's
+  /// heading).
   public static let rememberedTitle = "From what Nett remembers"
   /// On a card with a remembered split: opens it, ready to confirm.
   public static let useRememberedLabel = "Use this"
+  /// The card's menu and VoiceOver action for a remembered split: a verb, like every action.
+  public static let useRememberedAction = "Use what Nett remembers"
+  /// After Confirm on a remembered split (the sheet and the snackbar).
+  public static let rememberedFiledMessage = "Filed from what Nett remembers"
+  /// A remembered split that changed before Confirm: there are no words to work out again.
+  public static let rememberedMovedOn = "This changed since Nett remembered it. Write what happened, or choose an answer below."
   public static let confirmLabel = "Confirm"
   public static let answerLabel = "Answer"
   public static let rewriteLabel = "Write it another way"
@@ -68,8 +75,6 @@ public final class ExplainModel {
   public private(set) var notice: String?
   /// The fact Remember saved.
   public private(set) var remembered: MemoryFact?
-  /// The remembered fact this preview came from, when it opened on one ("Use this" on a card).
-  public private(set) var rememberedFact: String?
 
   private let api: any NettAPI
   private let questionId: String
@@ -78,10 +83,17 @@ public final class ExplainModel {
   private var askedFrom: ExplainResult?
   /// What Confirm wrote has been handed back to the screen (once only).
   private var handedBack = false
+  /// The remembered split the sheet opened on ("Use this" on a card): its proposal and fact. The
+  /// fact is shown only while that proposal is the one on screen (`source`).
+  private let rememberedSplit: (proposalId: String, fact: String)?
+  /// The remembered split was refused (it moved on or went stale): the card that offered it is out
+  /// of date, so closing has the screen read the list again.
+  private var rememberedRefused = false
 
   public init(api: any NettAPI, questionId: String) {
     self.api = api
     self.questionId = questionId
+    rememberedSplit = nil
   }
 
   /// Opens on a remembered split's preview, ready to confirm like any proposal (docs/ai.md §7): it
@@ -89,7 +101,7 @@ public final class ExplainModel {
   public init(api: any NettAPI, questionId: String, remembered proposal: RememberedSplitProposal) {
     self.api = api
     self.questionId = questionId
-    rememberedFact = proposal.fact
+    rememberedSplit = (proposal.proposalId, proposal.fact)
     phase = .proposal(
       ExplainResult(
         proposalId: proposal.proposalId, version: proposal.version, preview: proposal.preview, understood: true,
@@ -142,6 +154,45 @@ public final class ExplainModel {
     }
   }
 
+  /// Where the proposal on screen came from: the person's words, or a remembered split.
+  public enum Source: Equatable, Sendable {
+    case words
+    case memory(fact: String)
+
+    /// What the sheet and the snackbar say once it is filed.
+    @MainActor public var filedMessage: String {
+      switch self {
+      case .words: ExplainModel.filedMessage
+      case .memory: ExplainModel.rememberedFiledMessage
+      }
+    }
+  }
+
+  /// The proposal on screen: previewed, confirming, perhaps filed, or filed. Nil while writing or
+  /// working.
+  private var shownProposalId: String? {
+    switch phase {
+    case .proposal(let result), .confirming(let result), .unconfirmed(let result): result.proposalId
+    case .confirmed(let result, _), .remembering(let result, _): result.proposalId
+    case .writing, .working: nil
+    }
+  }
+
+  /// Memory only while the remembered split's own proposal is on screen; a preview worked out from
+  /// words after it (a rewrite, a refusal) is the person's words.
+  public var source: Source {
+    guard let rememberedSplit, shownProposalId == rememberedSplit.proposalId else { return .words }
+    return .memory(fact: rememberedSplit.fact)
+  }
+
+  /// The remembered fact the preview on screen came from, if it did.
+  public var rememberedFact: String? {
+    if case .memory(let fact) = source { fact } else { nil }
+  }
+
+  /// The sheet's heading: where the preview came from, or the prompt to write.
+  public var heading: String { rememberedFact == nil ? Self.prompt : Self.rememberedTitle }
+
   /// Confirming, confirmed, or perhaps filed: the sheet must not close, and its lists must not file
   /// it again, without handing the outcome back.
   public var holdsSheet: Bool { isConfirming || isUnconfirmed || confirmed != nil }
@@ -159,6 +210,9 @@ public final class ExplainModel {
     case filed(ConfirmResult)
     /// Confirm's answer was lost: it may have been filed, so the screen reads the list again.
     case maybeFiled
+    /// Nothing was written, but the remembered split the card offered was refused: the screen reads
+    /// the list again, so the card doesn't keep offering it.
+    case outOfDate
     /// Nothing was written (or it was already handed back).
     case nothing
   }
@@ -166,7 +220,8 @@ public final class ExplainModel {
   /// The sheet is closing ("Done", "Close" or "Cancel").
   public func close() -> Closing {
     if let confirmed = handBack() { return .filed(confirmed) }
-    return isUnconfirmed ? .maybeFiled : .nothing
+    if isUnconfirmed { return .maybeFiled }
+    return rememberedRefused ? .outOfDate : .nothing
   }
 
   // MARK: Asking
@@ -257,6 +312,7 @@ public final class ExplainModel {
     default: return nil
     }
     notice = nil
+    let fromMemory = source != .words
     phase = .confirming(result)
     do {
       let confirmed = try await api.confirmProposal(id: result.proposalId, version: result.version)
@@ -271,10 +327,13 @@ public final class ExplainModel {
       }
       switch apiError {
       case .proposalRefused(.movedOn, _):
-        notice = Self.movedOn
+        // From memory there are no words to work it out again from.
+        notice = fromMemory ? Self.rememberedMovedOn : Self.movedOn
+        rememberedRefused = rememberedRefused || fromMemory
         phase = .writing
       case .proposalRefused(.stale, _), .proposalRefused(.undone, _), .notFound:
         notice = apiError.userMessage
+        rememberedRefused = rememberedRefused || fromMemory
         phase = .writing
       default:
         if afterLostAnswer {

@@ -16,7 +16,9 @@ struct OptionButton: View {
     Button(action: action) {
       VStack(alignment: .leading, spacing: 2) {
         if let provenance {
-          Text(provenance).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.accent)
+          // Primary text, not the accent: the accent on its own tinted fill is about 4:1 in light
+          // mode, under AA for 12 pt text.
+          Text(provenance).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.textPrimary)
         }
         Text(title).fontWeight(isBestGuess ? .semibold : .regular).speakingAmounts(of: title)
         if let hint {
@@ -28,7 +30,7 @@ struct OptionButton: View {
     }
     .buttonStyle(.bordered)
     .tint(isBestGuess ? Color.palette.accent : Color.palette.textPrimary)
-    .accessibilityHint(provenance ?? (isBestGuess ? "Best guess" : ""))
+    .accessibilityHint(QuestionChoices.optionHint(isBestGuess: isBestGuess, provenance: provenance))
   }
 }
 
@@ -43,7 +45,11 @@ struct RememberedSplitPanel: View {
       Text(ExplainModel.rememberedTitle).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.accent)
       Text(fact).font(.subheadline).foregroundStyle(Color.palette.textPrimary)
       Button(action: action) {
-        Text(ExplainModel.useRememberedLabel).frame(maxWidth: .infinity, minHeight: 32)
+        // Primary text on the accent's tinted fill (the accent itself is under 4.5:1 there in light
+        // mode).
+        Text(ExplainModel.useRememberedLabel)
+          .foregroundStyle(Color.palette.textPrimary)
+          .frame(maxWidth: .infinity, minHeight: 32)
       }
       .buttonStyle(.bordered)
       .tint(Color.palette.accent)
@@ -193,7 +199,7 @@ struct QuestionMenuItems: View {
       Button(other.label, systemImage: "ellipsis.circle") { actions.somethingElse(question) }
     }
     if QuestionChoices.usableRemembered(question) != nil {
-      Button(ExplainModel.rememberedTitle, systemImage: "brain") { actions.useRemembered(question) }
+      Button(ExplainModel.useRememberedAction, systemImage: "brain") { actions.useRemembered(question) }
     }
     if question.transaction != nil {
       Button("View transaction", systemImage: "doc.text.magnifyingglass") { actions.viewTransaction(question) }

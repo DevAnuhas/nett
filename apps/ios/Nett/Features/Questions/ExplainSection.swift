@@ -23,13 +23,14 @@ struct ExplainSection: View {
       case .confirmed(_, let offer?), .remembering(_, let offer):
         rememberOffer(offer)
       case .confirmed(_, nil):
-        Text(ExplainModel.filedMessage).foregroundStyle(Color.palette.textPrimary)
+        Text(model.source.filedMessage).foregroundStyle(Color.palette.textPrimary)
       }
       if let notice = model.notice {
         Label(notice, systemImage: "info.circle").font(.callout).foregroundStyle(Color.palette.textMuted)
       }
     } header: {
-      Text(ExplainModel.prompt).textCase(nil)
+      // "From what Nett remembers" over a remembered split's preview, else the prompt to write.
+      Text(model.heading).textCase(nil)
     }
   }
 
@@ -67,10 +68,8 @@ struct ExplainSection: View {
   private func proposal(_ result: ExplainResult) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       if let fact = model.rememberedFact {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(ExplainModel.rememberedTitle).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.accent)
-          Text(fact).font(.callout).foregroundStyle(Color.palette.textPrimary)
-        }
+        // Only over the remembered split's own preview (the heading says where it came from).
+        Text(fact).font(.callout).foregroundStyle(Color.palette.textPrimary)
       }
       Text(ExplainModel.previewTitle).font(.headline).foregroundStyle(Color.palette.textPrimary)
       ForEach(ProposalLines.lines(result.preview, today: today)) { line in
@@ -118,7 +117,7 @@ struct ExplainSection: View {
 
   private func rememberOffer(_ offer: RememberOffer) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(ExplainModel.filedMessage).font(.headline).foregroundStyle(Color.palette.textPrimary)
+      Text(model.source.filedMessage).font(.headline).foregroundStyle(Color.palette.textPrimary)
       Text(ExplainModel.rememberQuestion).foregroundStyle(Color.palette.textPrimary)
       Text(offer.fact).font(.callout).foregroundStyle(Color.palette.textMuted)
       HStack(spacing: 12) {

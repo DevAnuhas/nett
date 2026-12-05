@@ -97,6 +97,61 @@ struct QuestionCardAITests {
     #expect(QuestionChoices.usableRemembered(otherKind) == nil, "Something else can't open on its words")
   }
 
+  @Test("a full swipe files the best guess, whatever the pre-selection puts first (owner rule: full swipe = best guess)")
+  func swipeKeepsBestGuess() async throws {
+    let (api, card) = try await paymentCard()
+    let best = try #require(QuestionChoices.swipeAnswer(card), "the card's best guess is one tap")
+    #expect(best.id == card.bestOptionId)
+    let other = try #require(QuestionChoices.singleChoices(card).choices.last { $0.id != card.bestOptionId })
+    try await api.suggest(questionId: card.id, provenance: .suggested, optionId: other.id)
+    let suggested = try await reread(api, card.id)
+    #expect(QuestionChoices.singleChoices(suggested).choices.first?.id == other.id, "the pre-selection leads on the card")
+    #expect(QuestionChoices.swipeAnswer(suggested)?.id == card.bestOptionId, "the swipe still files the best guess")
+    #expect(QuestionChoices.allowsFullSwipe(suggested) == QuestionChoices.allowsFullSwipe(card))
+  }
+
+  @Test("a pre-selection naming Something else is ignored: the best guess leads, with no words over it")
+  func preselectedSomethingElse() async throws {
+    let (api, card) = try await paymentCard()
+    let somethingElse = try #require(QuestionChoices.split(card.options).other, "a payment question offers it")
+    try await api.suggest(questionId: card.id, provenance: .suggested, optionId: somethingElse.id)
+    let read = try await reread(api, card.id)
+    #expect(read.preselectedOption == somethingElse, "the card carries it as the server sent it")
+    #expect(QuestionChoices.preselected(read) == nil)
+    #expect(QuestionChoices.firstOptionId(read) == card.bestOptionId)
+    #expect(QuestionChoices.singleChoices(read).choices.first?.id == card.bestOptionId)
+    #expect(QuestionChoices.provenanceLabel(read) == nil)
+  }
+
+  @Test("a remembered split with nothing to write can't be used")
+  func emptyRemembered() async throws {
+    let (api, card) = try await paymentCard()
+    let remembered = try await api.rememberSplit(forQuestion: card.id)
+    var empty = try await reread(api, card.id)
+    empty.proposal = RememberedSplitProposal(
+      proposalId: remembered.proposalId, version: remembered.version, preview: [], factId: remembered.factId,
+      fact: remembered.fact)
+    #expect(QuestionChoices.usableRemembered(empty) == nil)
+  }
+
+  @Test("the server's JSON: the fields null decode as nothing pre-selected and nothing remembered; set, as sent")
+  func decodesServerJSON() async throws {
+    let (api, card) = try await paymentCard()
+    var nulls = try ModelFixture.encodedObject(card)
+    for key in ["provenance", "preselectedOptionId", "proposal"] { nulls[key] = NSNull() }
+    let plain = try JSONDecoder.nett.decode(QuestionCard.self, from: JSONSerialization.data(withJSONObject: nulls))
+    #expect(plain == card)
+    #expect(plain.aiFields == nil && QuestionChoices.preselected(plain) == nil && QuestionChoices.usableRemembered(plain) == nil)
+
+    let other = try #require(QuestionChoices.singleChoices(card).choices.last { $0.id != card.bestOptionId })
+    try await api.suggest(questionId: card.id, provenance: .confirmed, optionId: other.id)
+    let remembered = try await api.rememberSplit(forQuestion: card.id)
+    let sent = try ModelFixture.encodedObject(try await reread(api, card.id))
+    #expect(sent["provenance"] as? String == "confirmed" && sent["preselectedOptionId"] as? String == other.id)
+    let read = try JSONDecoder.nett.decode(QuestionCard.self, from: JSONSerialization.data(withJSONObject: sent))
+    #expect(QuestionChoices.preselected(read) == other && read.proposal == remembered)
+  }
+
   @Test("Write it another way leaves the remembered preview for the words")
   func rewrite() async throws {
     let (api, card) = try await paymentCard()
