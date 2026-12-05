@@ -1,5 +1,5 @@
 /**
- * The rule a refile files by (src/refile-rule.ts, review-21): the rule `ruleFromAnswer` would
+ * The rule a refile files by (src/refile-rule.ts): the rule `ruleFromAnswer` would
  * derive, unless the rule that files this payment today is more specific (core compareRules), then
  * that rule's match with the new category. The identical rule that files it is reused. Every case
  * also checks the point of it all: with the chosen rule in place, the core's classify files the
@@ -31,7 +31,7 @@ function categorize(categoryId: string): RuleAction {
   return { type: 'categorize', categoryId };
 }
 
-/** A Rs 900.00 Cash spend without a merchant (the review-21 repros' payment). */
+/** A Rs 900.00 Cash spend without a merchant (the payment the ranking cases share). */
 function cashSpend(description: string): ClassifySubject {
   return { accountId: CASH, direction: 'debit', amountMinor: 90_000, merchant: null, description };
 }
@@ -165,7 +165,7 @@ describe('chooseRefileRule: the draft unless a more specific rule would still be
     });
   });
 
-  it('saves the draft over a newer, equally specific rule: it wins on recency (review-20)', () => {
+  it('saves the draft over a newer, equally specific rule: it wins on recency', () => {
     const rules = [
       rule('identical', { action: categorize(GROCERIES), createdAt: SEPTEMBER }),
       rule('newer', { createdAt: NOVEMBER }),
@@ -198,7 +198,7 @@ describe('chooseRefileRule: the draft unless a more specific rule would still be
     });
   });
 
-  it('takes the match of a more specific rule (starts_with over contains): review-21 repro 1', () => {
+  it('takes the match of a more specific rule (starts_with over contains)', () => {
     const rules = [rule('starts-with', { matchOp: 'starts_with', createdAt: OCTOBER })];
     expect(outcome(cashSpend('Sample bakery'), rules)).toStrictEqual({
       choice: { kind: 'save', rule: { ...bakeryDraft(), matchOp: 'starts_with' } },

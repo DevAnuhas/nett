@@ -87,7 +87,7 @@ function describeCause(cause: unknown): string {
 /** Thrown by the guarded key set when it cannot be read, so it is never taken for a bad token. */
 export class KeySetUnavailableError extends Error {
   constructor(cause: unknown) {
-    // The message carries the cause, so the function's one log line says why (review-20).
+    // The message carries the cause, so the function's one log line says why.
     super(`the key set could not be read (${describeCause(cause)})`, { cause });
     this.name = 'KeySetUnavailableError';
   }
@@ -132,7 +132,7 @@ async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
     if (error instanceof KeySetUnavailableError) return { ok: false, outage: error };
     if (error instanceof joseErrors.JOSEError) return { ok: false, outage: null };
     // Anything else is a bug or a library failure, not the token's fault: a 500, never a sign-out
-    // (as MCP, review-20).
+    // (as MCP).
     throw error;
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Review-20: no token shape reaches the outage answer. The key set is jose's real remote one,
+ * No token shape reaches the outage answer. The key set is jose's real remote one,
  * serving Supabase's rotating pair (current + standby, both ES256 on P-256) through `customFetch`,
  * so every token goes through the same getter, reload-on-unknown-kid included, as production.
  */
@@ -44,7 +44,7 @@ async function rotatingRemote(): Promise<{ auth: AppAuthConfig; sign: (header: o
 
 const BAD = { ok: false, kind: 'unauthorized', message: AUTH_MESSAGES.invalid };
 
-describe('review-20: token shapes never read as an outage', () => {
+describe('token shapes never read as an outage', () => {
   it.each([
     ['no kid', {}],
     ['an unknown kid', { kid: 'nobody' }],

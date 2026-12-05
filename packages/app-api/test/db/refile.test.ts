@@ -148,7 +148,7 @@ describe('change category with a rule through the app API', () => {
     return { seeded, api: await appApi({ now: tickingClock(API_START), features: { refile: true } }) };
   }
 
-  it('is switched off by default: both routes answer 409 and nothing runs (review-21)', async () => {
+  it('is switched off by default: both routes answer 409 and nothing runs', async () => {
     const seeded = await seedRichUser('app-refile-off');
     users.push(seeded.user);
     const s: Setup = { seeded, api: await appApi({ now: tickingClock(API_START) }) };
@@ -181,7 +181,7 @@ describe('change category with a rule through the app API', () => {
     await expect(questionStatus(m.waitingQuestion)).resolves.toBe('open');
   });
 
-  it('reuses the identical active rule on a retried refile instead of stacking a twin (review-19)', async () => {
+  it('reuses the identical active rule on a retried refile instead of stacking a twin', async () => {
     const s = await setup('app-refile-twin');
     const m = await market(s);
     const groceries = ref(s, 'category:groceries');

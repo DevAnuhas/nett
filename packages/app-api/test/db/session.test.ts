@@ -1,9 +1,9 @@
 /**
- * The app API refuses a token whose Supabase Auth session has ended (D-090; independent review 27,
- * L3): Sign out everywhere, a session past its `not_after`, a deleted account. In every case the
+ * The app API refuses a token whose Supabase Auth session has ended (D-090): Sign out
+ * everywhere, a session past its `not_after`, a deleted account. In every case the
  * token itself is still validly signed and unexpired, so only the session check can refuse it.
- * auth.sessions comes from packages/server/test/db/fixtures/gotrue-sessions.sql. Review-29's own
- * tests (every route, a database error, a saturated pool) are in liveness-review.test.ts.
+ * auth.sessions comes from packages/server/test/db/fixtures/gotrue-sessions.sql. Its tests on
+ * every route, a database error and a saturated pool are in session-every-route.test.ts.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';

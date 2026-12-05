@@ -35,7 +35,7 @@ describe('wipedLines and keptLines', () => {
     });
   });
 
-  it('lists what Start over keeps by label only: its rows are counters and the log (review-32)', () => {
+  it('lists what Start over keeps by label only: its rows are counters and the log', () => {
     expect(keptLines()).toStrictEqual(workspace.startOverList('kept').map((label) => ({ label })));
   });
 

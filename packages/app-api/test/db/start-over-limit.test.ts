@@ -1,9 +1,9 @@
 /**
- * Start over's reset limit at its edges. The hour can hold more resets than
- * APP_LIMITS.resetsPerHour (the web's from before the limit was shared, or the operator script's);
- * Retry-After must still be the wait until a reset can succeed. Also: several resets at once with the hour empty, and the guard order
- * at the ends the PR's order test leaves open (the phrase before the limit, the limit before the
- * demo). Each test makes its own users; no shared state.
+ * Start over's reset limit at its edges (APP_LIMITS.resetsPerHour). The hour can hold more resets
+ * than the limit (the web's from before the limit was shared, or the operator script's); Retry-After
+ * is still the wait until a reset can succeed. Also: several resets at once with the hour empty, and
+ * the guard order at the ends workspace.test.ts's order test leaves open (the phrase before the
+ * limit, the limit before the demo). Each test makes its own users; no shared state.
  *
  * Clock: requests tick a minute from 1 Dec 2026, 10:00 in Colombo. The limit reads the activity log
  * in database time, so past resets are written relative to the database's now().
@@ -39,7 +39,7 @@ function retryMinutes(reply: Reply): number {
   return Math.ceil(Number(reply.headers.get('retry-after')) / 60);
 }
 
-describe('review-32: start over’s reset limit', () => {
+describe('start over’s reset limit', () => {
   const users: TestUser[] = [];
 
   afterAll(async () => {

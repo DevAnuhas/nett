@@ -186,7 +186,7 @@ describe('start over', () => {
         'Alerts already sent': 0,
       });
       expect(deleteRows(reply)['Your accounts, categories and people']).toBeGreaterThan(4);
-      // Kept lines are labels only (review-32): their rows are counters and the activity log.
+      // Kept lines are labels only: their rows are counters and the activity log.
       expect(items(reply, 'keeps')).toStrictEqual(
         workspace.startOverList('kept').map((label) => ({ label })),
       );
@@ -354,7 +354,7 @@ describe('start over', () => {
       ]);
     });
 
-    it('says when a reset is allowed again with more than the limit in the hour: when enough have left it (review-32)', async () => {
+    it('says when a reset is allowed again with more than the limit in the hour: when enough have left it', async () => {
       const me = await owner('app-ws-reset-retry-after');
       // Four in the hour (more than the limit lets through now): 50, 40, 30 and 10 minutes ago.
       await Promise.all([50, 40, 30, 10].map(async (minutes) => pastReset(me, minutes)));
@@ -402,7 +402,7 @@ describe('start over', () => {
       });
       const reply = await resetAs(app, me);
       expect(reply.status).toBe(200);
-      // Traceable (review-32): the log says Start over and whose files, never a path; the activity
+      // Traceable: the log says Start over and whose files, never a path; the activity
       // log records the outcome after the reset's own rows.
       expect(errors.messages()).toStrictEqual([
         `start over: the stored files of ${me.userId} stayed (storage delete failed: 503)`,
