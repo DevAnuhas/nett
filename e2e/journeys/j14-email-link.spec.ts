@@ -178,8 +178,8 @@ test('J14 /auth/confirm is retired: a GET answers every token hash alike, signs 
 
 test("J14 the link's access token, copied into a cookie after the tap, opens nothing", async ({
   page,
-  browser,
   makeUser,
+  otherBrowser,
 }) => {
   // The tap ended the link's session, but its access token stays a valid JWT for up to an hour,
   // and a signature check alone (getClaims) would accept it. The server must ask whether the
@@ -189,34 +189,32 @@ test("J14 the link's access token, copied into a cookie after the tap, opens not
   const tokens = linkTokensIn((await landing?.request().redirectedFrom()?.response())?.headers().location);
   await page.getByRole('button', continueAs(user.email)).click();
   await page.waitForURL((url) => url.pathname === '/');
-  const copied = await browser.newContext();
+  const copied = await otherBrowser();
   await useSessionTokens(copied, tokens);
   const other = await copied.newPage();
   await other.goto('/settings');
   await other.waitForURL((url) => url.pathname === '/sign-in');
   // And it stays there: the dead session's cookies were cleared, so the proxy no longer bounces it.
   await expect(other.getByRole('button', { name: 'Sign in with a passkey' })).toBeVisible();
-  await copied.close();
 });
 
 test('J14 a session cookie copied before Sign out opens nothing after it', async ({
   page,
-  browser,
   makeUser,
+  otherBrowser,
 }) => {
   const user = await makeUser('j14-signed-out');
   await signIn(page, user, '/settings');
   const before = await sessionTokensIn(page.context());
   await page.getByRole('region', { name: 'Sign out' }).getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL((url) => url.pathname === '/sign-in');
-  const copied = await browser.newContext();
+  const copied = await otherBrowser();
   await useSessionTokens(copied, before);
   const other = await copied.newPage();
   await other.goto('/settings');
   await other.waitForURL((url) => url.pathname === '/sign-in');
   // And it stays there: the dead session's cookies were cleared, so the proxy no longer bounces it.
   await expect(other.getByRole('button', { name: 'Sign in with a passkey' })).toBeVisible();
-  await copied.close();
 });
 
 test('J14 the signed-out redirect leaves a live session alone', async ({ page, makeUser }) => {

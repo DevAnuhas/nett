@@ -1170,3 +1170,12 @@ D-113 left the confirmations whose opener leaves after a confirm without a targe
 - **Headings** that can take focus have `tabIndex={-1}` (never in the tab order): Settings' Devices, Agents and Passkeys, Plan's Payday and savings, Home's questions, and on the Questions page its stack heading and the page's own heading (a linked question's queue has no section).
 
 **Tests:** component tests per screen, for both orders (the item leaves before or after the sheet closes) on desktop and phone, and for Cancel and a failed action. Mutants that drop the target fail them. J10 checks that revoking its only token focuses "Agents".
+
+## D-116 A journey's second browser comes from a fixture that closes it
+
+J8 opened two browser contexts with `browser.newContext()` and never closed them. J14 and J26 closed theirs only when the test got that far. A context left open stays in the worker's browser for every later test in it, and Playwright starts tracing it again at the start of each test.
+
+- **What it cost.** In a one-worker run, the mobile (WebKit) project slowed after J8, test by test. By J15, every click took about five seconds, and J15 ran out of its two minutes. That was the same failure three release gates in a row. J8 straight before J15 passed: the cost builds up over the tests between them.
+- **The fix.** With J8's contexts closed, the same run had J13 at 17 s instead of 55 s, J14's copied-cookie test at 1.4 s instead of 22 s, and J15 at 12 s. The desktop (Chromium) project never showed it.
+- **The rule.** A journey that needs another browser takes it from the `otherBrowser` fixture (`e2e/support/fixtures.ts`). The fixture opens a context on the project's settings and closes every one it opened when the test ends, passed or failed. J8, J14 and J26 use it. `packages/core/test/scripts/e2e-browser-contexts.test.ts` fails on any `newContext(` under `e2e/` outside the fixture, so a journey cannot open one that outlives it.
+- **Not changed:** a second tab of the test's own browser (`page.context().newPage()`) closes with that context, as before.
