@@ -1,19 +1,23 @@
 /**
  * What runs after transactions are posted or change, in the same DB transaction: the question group
- * keys (§6, they follow the transactions' rule subjects) and planning (ARCHITECTURE.md §5.1 step 6,
- * §5.8). Errors propagate: a failing hook rolls back the whole use-case transaction, so the ledger
- * never records a posting planning did not see.
+ * keys (§6, they follow the transactions' rule subjects), planning (ARCHITECTURE.md §5.1 step 6,
+ * §5.8), and the payments' open memory proposals, rebuilt against the payments as they are now
+ * (docs/ai.md §7: a pre-fill made on a write, never offered once stale). Errors propagate: a failing
+ * hook rolls back the whole use-case transaction, so the ledger never records a posting planning did
+ * not see.
  */
+import { refreshMemoryProposals } from '../ai/memory-proposals.ts';
 import type { Ctx } from '../db.ts';
 import { applySavingsDecision, onTransactionsPosted } from '../planning.ts';
 import { refreshGroupKeys } from './group-keys.ts';
 
-/** Group keys, then planning.onTransactionsPosted, once per distinct transaction. */
+/** Group keys, then planning.onTransactionsPosted, then memory proposals, once per distinct transaction. */
 export async function afterPosted(ctx: Ctx, transactionIds: readonly string[]): Promise<void> {
   const ids = [...new Set(transactionIds)];
   if (ids.length === 0) return;
   await refreshGroupKeys(ctx, ids);
   await onTransactionsPosted(ctx, ids);
+  await refreshMemoryProposals(ctx, ids);
 }
 
 /** planning.applySavingsDecision for confirm_savings / skip_savings answers. */
