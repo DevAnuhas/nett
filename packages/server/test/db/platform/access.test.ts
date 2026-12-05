@@ -4,6 +4,7 @@
  * credentials. ARCHITECTURE.md §8.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import {
   MAX_ACTIVE_DEVICES,
   MAX_PUSH_SUBSCRIPTIONS,
@@ -403,6 +404,8 @@ describe('profile', () => {
         trackFrom: null,
         aiEnabled: true,
         aiConsent: null,
+        aiConsented: false,
+        aiDisclosureVersion: AI_DISCLOSURE_VERSION,
       });
     } finally {
       await deleteTestUsers(fresh);

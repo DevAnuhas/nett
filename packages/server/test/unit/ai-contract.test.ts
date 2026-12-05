@@ -70,8 +70,13 @@ describe('the agreed shapes', () => {
     expectTypeOf<UndoProposalInput['version']>().toEqualTypeOf<ConfirmResult['undo']['version']>();
   });
 
-  it('the profile carries aiEnabled and aiConsent { version, at }', () => {
-    expectTypeOf<keyof AiProfileFields>().toEqualTypeOf<'aiEnabled' | 'aiConsent'>();
+  it('the profile carries aiEnabled, aiConsent { version, at }, aiConsented and aiDisclosureVersion', () => {
+    // A new key here must also be stripped by the app API's profileWithoutAi until its wrapper.
+    expectTypeOf<keyof AiProfileFields>().toEqualTypeOf<
+      'aiEnabled' | 'aiConsent' | 'aiConsented' | 'aiDisclosureVersion'
+    >();
+    expectTypeOf<AiProfileFields['aiConsented']>().toEqualTypeOf<boolean>();
+    expectTypeOf<AiProfileFields['aiDisclosureVersion']>().toEqualTypeOf<string>();
     expectTypeOf<AiProfileFields['aiConsent']>().toEqualTypeOf<AiConsent | null>();
     expectTypeOf<keyof AiConsent>().toEqualTypeOf<'version' | 'at'>();
   });
