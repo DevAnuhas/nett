@@ -14,6 +14,9 @@ struct ContractCase: Sendable {
   var wrapperKey: String?
   /// Why the client sends a different request than the fixture records, when it does.
   var differentRequest: String?
+  /// The call goes out with no token (the one route nobody signs in for): no Authorization header,
+  /// and the token is never asked for.
+  var signedOut = false
   /// Fields of the response the client does not read on purpose, as paths with `[]` for any index
   /// (`lines[].note`), each with why. The round trip (ContractModelTests) excuses only their
   /// absence from the model, and fails once one is no longer in the fixture, so none outlives its
@@ -161,6 +164,8 @@ enum ContractCases {
     "post-account-delete-stopped": ContractCase { api, f in
       try await api.deleteAccount(try f.body(DeleteAccountInput.self))
     },
+    // Explore the demo, from the sign-in screen: nobody is signed in yet.
+    "post-demo-session": ContractCase(call: { api, _ in try await api.demoSession() }, signedOut: true),
     "post-account-delete": ContractCase { api, f in
       try await api.deleteAccount(try f.body(DeleteAccountInput.self))
     },

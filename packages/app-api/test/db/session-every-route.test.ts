@@ -1,6 +1,6 @@
 /**
  * The app API's session check (D-090) beyond session.test.ts: an ended session is refused on every
- * route before anything is counted or audited; a database error of the server's own, or a pool with
+ * route a token reaches (all but the public demo session) before anything is counted or audited; a database error of the server's own, or a pool with
  * every connection busy, is a 503 with Retry-After within the deadline, never a 401. A token naming
  * another person's live session, or an OAuth client's, is in session.test.ts (D-118).
  */
@@ -30,6 +30,13 @@ import {
 const SATURATED_POOL_DEADLINE_MS = SESSION_CHECK_TIMEOUT_MS + 2000;
 
 type Route = (typeof ROUTES)[number];
+
+function keyOf(route: Route): string {
+  return `${route.method} ${route.pattern}`;
+}
+
+/** Every route a token reaches. The public one (POST /v1/demo/session, API.md B-013) checks none. */
+const SIGNED_IN_ROUTES = ROUTES.filter((route) => route.kind !== 'public');
 
 /** A concrete path for a route pattern: every `:id` a fresh UUID, a push `:token` hex. */
 function concretePath(route: Route): string {
@@ -74,17 +81,24 @@ describe('session liveness on every route', () => {
     const { token } = await api.signIn(user);
     await endSessions(user);
     const answers: Record<string, unknown> = {};
-    for (const route of ROUTES) {
+    for (const route of SIGNED_IN_ROUTES) {
       const request = buildRequest(token, route.method, concretePath(route), { body: bodyFor(route) });
       // oxlint-disable-next-line no-await-in-loop -- one request at a time, as one app would send them
       const reply = await readReply(await api.handler(request));
-      answers[`${route.method} ${route.pattern}`] = sessionRefusal(reply);
+      answers[keyOf(route)] = sessionRefusal(reply);
     }
-    const expected = Object.fromEntries(
-      ROUTES.map((route) => [`${route.method} ${route.pattern}`, ENDED_SESSION]),
-    );
-    expect({ answers, traces: await accountTraces(user) }).toStrictEqual({
+    const expected = Object.fromEntries(SIGNED_IN_ROUTES.map((route) => [keyOf(route), ENDED_SESSION]));
+    // The public route never reads the token: the ended one gets its answer (no demo here: 409).
+    const open = await readReply(await api.handler(buildRequest(token, 'POST', '/v1/demo/session')));
+    expect({
+      answers,
+      publicRoutes: ROUTES.filter((route) => route.kind === 'public').map((route) => keyOf(route)),
+      publicStatus: open.status,
+      traces: await accountTraces(user),
+    }).toStrictEqual({
       answers: expected,
+      publicRoutes: ['POST /v1/demo/session'],
+      publicStatus: 409,
       traces: { digestHour: 20, audited: 0, counted: 0 },
     });
   });

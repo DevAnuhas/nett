@@ -43,6 +43,20 @@ export async function readJsonBody(req: Request, route: Route): Promise<unknown>
   return lowerCaseIds(value);
 }
 
+/** What a route that takes no body says to one. It never repeats what was sent. */
+export const NO_BODY_MESSAGE = 'Send no body.';
+
+/**
+ * Refuses any body, declared or streamed without a length, with 400: what a `public` route does
+ * before it runs (a body there is a client error whatever its size, so never a 413).
+ */
+export async function refuseAnyBody(req: Request): Promise<void> {
+  await readBodyLimited(req, 0).catch((error: unknown) => {
+    if (error instanceof BodyTooLargeError) throw new AppApiError('invalid_input', NO_BODY_MESSAGE);
+    throw new AppApiError('invalid_input', 'The body could not be read.');
+  });
+}
+
 /** What a too-large body is told. */
 export function tooLarge(route: Route): string {
   return route.body === 'file' ? 'The file is too large (at most 5 MB).' : 'The request body is too large.';
