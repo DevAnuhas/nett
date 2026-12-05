@@ -2,8 +2,9 @@ import NettKit
 import SwiftUI
 
 /// Settings (web parity, apps/web/src/app/(app)/settings/**): profile, accounts, this iPhone
-/// (text capture, lock, notifications), sign-in and access (passkeys, agents, activity), setup,
-/// Start over, Delete account, Sign out, About with help and the legal pages (the web's order).
+/// (text capture, lock, notifications), sign-in and access (passkeys, agents, activity), AI (once
+/// the app API sends the switch), setup, Start over, Delete account, Sign out, About with help and
+/// the legal pages (the web's order).
 struct SettingsScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var form: ProfileFormModel?
@@ -17,6 +18,9 @@ struct SettingsScreen: View {
       moneySection
       phoneSection
       accessSection
+      if let ai = gate.profile?.aiFields {
+        aiSection(ai)
+      }
       if gate.canReopenOnboarding {
         Section {
           Button("Finish setting up Nett") { Task { await gate.reopenOnboarding() } }
@@ -137,6 +141,29 @@ struct SettingsScreen: View {
       NavigationLink(value: AppRoute.activityLog) {
         Label("Activity log", systemImage: "clock.arrow.circlepath")
       }
+    }
+  }
+
+  // MARK: AI
+
+  /// The switch and what Nett remembers (docs/ai.md §7, §8). Shown only once the app API sends the
+  /// switch (`ProfileView.aiFields`); memory is reachable with AI off (remembered splits still fill in).
+  private func aiSection(_ fields: AIProfileFields) -> some View {
+    Section {
+      NavigationLink(value: AppRoute.aiSettings) {
+        LabeledContent {
+          Text(AISettingsModel.status(fields, isDemo: gate.isDemo).rawValue)
+        } label: {
+          Label(AISettingsModel.rowLabel, systemImage: "sparkles")
+        }
+      }
+      NavigationLink(value: AppRoute.memory) {
+        Label(MemorySettingsModel.title, systemImage: "brain")
+      }
+    } header: {
+      Text(AISettingsModel.sectionTitle)
+    } footer: {
+      Text(AISettingsModel.sectionNote)
     }
   }
 

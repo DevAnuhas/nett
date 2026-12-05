@@ -138,23 +138,31 @@ public struct AIConsent: Codable, Hashable, Sendable {
   }
 }
 
-/// What phase B adds to the profile. Separate until the server sends it (the contract's phase A),
-/// then folded into `ProfileView`.
+/// The profile's AI fields (docs/ai.md §8, D-123), as `ProfileView` carries them once the app API
+/// sends them.
 public struct AIProfileFields: Codable, Hashable, Sendable {
   /// The person's switch. On by default; off means rules and questions only.
   public var aiEnabled: Bool
-  /// Nil until the person has seen a disclosure.
+  /// The version they agreed to and when; nil until they have agreed to one.
   public var aiConsent: AIConsent?
+  /// Whether their consent counts, by the server's own rule (the gate's): it names the current
+  /// disclosure, or there is none and people from before AI need no notice. "Agreed" is read from
+  /// this, never from a version built into the app, so an older build never gets it wrong.
+  public var aiConsented: Bool
+  /// The disclosure version the server holds as current.
+  public var aiDisclosureVersion: String
 
-  public init(aiEnabled: Bool, aiConsent: AIConsent?) {
+  public init(aiEnabled: Bool, aiConsent: AIConsent?, aiConsented: Bool, aiDisclosureVersion: String) {
     self.aiEnabled = aiEnabled
     self.aiConsent = aiConsent
+    self.aiConsented = aiConsented
+    self.aiDisclosureVersion = aiDisclosureVersion
   }
 
-  /// Whether the disclosure must be shown (again) before AI runs: no consent yet, or consent to an
-  /// older version (docs/ai.md §8).
-  public func needsDisclosure(current version: String) -> Bool {
-    aiConsent?.version != version
+  /// This build's disclosure is the one the server holds as current, so it can be shown to agree
+  /// to. Another version can't be: the app asks for an update instead of offering Agree.
+  public func showsCurrentDisclosure(builtIn: String = AIDisclosure.current.version) -> Bool {
+    aiDisclosureVersion == builtIn
   }
 }
 

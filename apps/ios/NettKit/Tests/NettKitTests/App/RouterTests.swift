@@ -69,6 +69,18 @@ struct RouterTests {
     #expect(router.paths[.home] == nil)
   }
 
+  @Test("AI and What Nett remembers push inside Settings, never a sheet or a tab")
+  func aiRoutes() {
+    #expect(AppRoute.aiSettings.kind == .push && AppRoute.memory.kind == .push)
+    let router = Router()
+    router.select(.more)
+    router.open(.settings)
+    router.open(.aiSettings)
+    router.open(.memory)
+    #expect(router.paths[.more] == [.settings, .aiSettings, .memory])
+    #expect(router.sheet == nil && router.tab == .more)
+  }
+
   @Test("leaving Questions forgets its focus; opening it on a question keeps it")
   func questionsFocus() {
     let router = Router()
