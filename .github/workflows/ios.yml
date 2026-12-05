@@ -63,7 +63,10 @@ jobs:
   # swift test (NettKit) + the unsigned device build of the app and its extensions. The `xcode-27`
   # image (GitHub's Xcode 27 macOS image) carries Xcode 27.2 (27B52), the toolchain the app is built
   # with locally; `macos-26` stops at Xcode 26.x.
+  # Named apart from CI's `build` (the web build): the ruleset requires a check called `build`, and
+  # two checks with one name would let either answer for the other.
   build:
+    name: ios-build
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
