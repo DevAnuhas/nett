@@ -71,11 +71,15 @@ extension LiveNettAPI {
 
   // MARK: Failures
 
-  /// The server's error envelope: `{ "error": { "code", "message" } }`.
+  /// The server's error envelope: `{ "error": { "code", "message" } }`, plus the AI errors' own
+  /// field when it is one of them (docs/ai.md §10.2): `reason` (`ai_unavailable`) or `refusal`
+  /// (a proposal's `conflict`).
   struct ErrorEnvelope: Decodable, Sendable {
     struct Body: Decodable, Sendable {
       let code: String
       let message: String?
+      let reason: String?
+      let refusal: String?
     }
 
     let error: Body
@@ -86,7 +90,10 @@ extension LiveNettAPI {
   /// with a rate limit.
   static func error(status: Int, body: Data, retryAfter: Int?) -> APIError {
     if let envelope = try? JSONDecoder().decode(ErrorEnvelope.self, from: body) {
-      return APIError(serverCode: envelope.error.code, message: envelope.error.message ?? "", retryAfter: retryAfter)
+      let body = envelope.error
+      return APIError(
+        serverCode: body.code, message: body.message ?? "", retryAfter: retryAfter, reason: body.reason,
+        refusal: body.refusal)
     }
     return error(status: status, retryAfter: retryAfter)
   }

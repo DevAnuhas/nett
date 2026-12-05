@@ -11,6 +11,13 @@ public enum APIError: Error, Equatable, Sendable {
   case permissionDenied(String)
   /// 409: changed elsewhere, or already done.
   case conflict(String)
+  /// 409 `ai_unavailable` (docs/ai.md §9, §10.2): the AI could not answer, and `reason` says why. The
+  /// app keeps what the person wrote and offers the question's normal options. Never a sign-out.
+  case aiUnavailable(reason: AIUnavailableReason, message: String)
+  /// 409 `conflict` with a `refusal` (docs/ai.md §6, §10.2): a proposal call refused, saying which
+  /// way (moved on, stale, a follow-up pending, …, or an Undo refusal). A conflict without a refusal
+  /// stays `.conflict`.
+  case proposalRefused(ProposalConflict, message: String)
   /// 422: e.g. a statement no bank plug-in can read.
   case unsupported(String)
   /// 413.
@@ -32,14 +39,18 @@ public enum APIError: Error, Equatable, Sendable {
 
   /// Maps the server's error `code` (§4.1). Unknown codes, `internal`, `unavailable` (an Auth outage,
   /// 503 with Retry-After: retryable, never a sign-out) and `method_not_allowed` (a
-  /// client bug) become `.server`.
-  public init(serverCode code: String, message: String, retryAfter: Int? = nil) {
+  /// client bug) become `.server`. `reason` and `refusal` are the AI errors' fields (docs/ai.md §10.2).
+  public init(
+    serverCode code: String, message: String, retryAfter: Int? = nil, reason: String? = nil, refusal: String? = nil
+  ) {
     switch code {
     case "unauthorized": self = .unauthorized
     case "not_found": self = .notFound(message)
     case "invalid_input": self = .invalidInput(message)
     case "permission_denied": self = .permissionDenied(message)
-    case "conflict": self = .conflict(message)
+    case "conflict":
+      self = refusal.map { .proposalRefused(ProposalConflict(rawValue: $0), message: message) } ?? .conflict(message)
+    case "ai_unavailable": self = .aiUnavailable(reason: AIUnavailableReason(rawValue: reason ?? ""), message: message)
     case "unsupported": self = .unsupported(message)
     case "payload_too_large": self = .payloadTooLarge(message)
     case "rate_limited": self = .rateLimited(retryAfter: retryAfter, message: message)
@@ -60,8 +71,10 @@ public enum APIError: Error, Equatable, Sendable {
       return Self.prefer(message, or: "Something in that isn't right. Check it and try again.")
     case .permissionDenied(let message):
       return Self.prefer(message, or: "You can't do that here.")
-    case .conflict(let message):
+    case .conflict(let message), .proposalRefused(_, let message):
       return Self.prefer(message, or: "That changed in the meantime. Refresh and try again.")
+    case .aiUnavailable(_, let message):
+      return Self.prefer(message, or: "Nett can't work this out from your words right now. Choose an answer instead.")
     case .unsupported(let message):
       return Self.prefer(message, or: "Nett can't read that yet.")
     case .payloadTooLarge(let message):

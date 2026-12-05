@@ -261,6 +261,50 @@ public struct LiveNettAPI: NettAPI {
     }
   }
 
+  // MARK: AI questions and memory
+
+  /// How long Explain and Answer wait for their answer: the model's call (about 15 s) inside the
+  /// endpoint's own bound (about 20 s), after the sign-in checks and the write count before it
+  /// (up to 18 s; docs/ai.md §5.1, docs/ios/ARCHITECTURE.md §4.5). The standard 30 s would cut a
+  /// slow answer the server still finishes.
+  static let explainTimeout: TimeInterval = 45
+
+  public func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await send(try Endpoint.post("questions", id, "explain", json: input).waiting(Self.explainTimeout))
+  }
+
+  public func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await send(try Endpoint.post("proposals", id, "answer", json: input).waiting(Self.explainTimeout))
+  }
+
+  /// Always sends the version the preview showed (required on the app API): a proposal that moved on
+  /// since is refused, never confirmed unseen.
+  public func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
+    try await send(try .post("proposals", id, "confirm", json: ProposalVersionInput(version: version)))
+  }
+
+  /// `version`: the version that was confirmed (`ConfirmResult.undo.version`).
+  public func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
+    try await send(try .post("proposals", id, "undo", json: ProposalVersionInput(version: version)))
+  }
+
+  public func rememberProposal(id: String) async throws -> MemoryFact {
+    try await send(.post("proposals", id, "remember"))
+  }
+
+  public func memory() async throws -> [MemoryFact] {
+    try await send(.get("memory"), as: MemoryFacts.self).facts
+  }
+
+  public func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact {
+    try await send(try .patch("memory", id, json: patch))
+  }
+
+  /// 204, also for a fact already deleted (idempotent).
+  public func deleteMemoryFact(id: String) async throws {
+    try await sendExpectingNoContent(.delete("memory", id))
+  }
+
   // MARK: Explore the demo
 
   /// The demo's one-time sign-in, asked for while nobody is signed in: the one call that goes out
