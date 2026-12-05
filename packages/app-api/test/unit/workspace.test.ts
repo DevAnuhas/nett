@@ -1,78 +1,12 @@
 /**
- * Start over's pure parts (src/workspace.ts): the typed phrase and its rule, held to the web's own
- * (apps/web: lib/settings/start-over.ts, lib/feedback/typed-confirmation.ts); the lines of what it
- * deletes and keeps, with their row counts; and the reset body.
+ * Start over's pure parts (src/workspace.ts): the lines of what it deletes and keeps, with their row
+ * counts, and the reset body. The typed phrase and its rule are @nett/core's (typed-phrase.ts),
+ * shared with the web.
  */
-// oxlint-disable-next-line import/no-nodejs-modules -- the web's phrase is in a file in the repo
-import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { workspace } from '@nett/server';
-import { matchesTypedPhrase as webMatchesTypedPhrase } from '../../../../apps/web/src/lib/feedback/typed-confirmation.ts';
 import { resetBody } from '../../src/schemas.ts';
-import {
-  START_OVER_PHRASE,
-  isStartOverConfirmation,
-  keptLines,
-  matchesTypedPhrase,
-  wipedLines,
-} from '../../src/workspace.ts';
-
-/** What people type on a phone, and what they should not get away with. */
-const TYPED = [
-  'start over',
-  'Start over',
-  '  Start  Over ',
-  'START OVER',
-  'start over\n',
-  'start\tover',
-  'start over',
-  'start over',
-  'start',
-  'start over now',
-  'startover',
-  'start over.',
-  'stärt over',
-  '',
-  '   ',
-];
-
-describe('the typed confirmation', () => {
-  it('is the phrase the web asks for', async () => {
-    const source = await readFile(
-      new URL('../../../../apps/web/src/lib/settings/start-over.ts', import.meta.url),
-      'utf8',
-    );
-    expect(START_OVER_PHRASE).toBe('start over');
-    expect(source).toContain(`export const START_OVER_PHRASE = '${START_OVER_PHRASE}';`);
-  });
-
-  it('matches exactly when the web’s ConfirmSheet would (case and spacing forgiven)', () => {
-    const ours = TYPED.map((typed) => ({ typed, ok: matchesTypedPhrase(typed, START_OVER_PHRASE) }));
-    const web = TYPED.map((typed) => ({ typed, ok: webMatchesTypedPhrase(typed, START_OVER_PHRASE) }));
-    expect(ours).toStrictEqual(web);
-    expect(ours.filter((t) => t.ok).map((t) => t.typed)).toStrictEqual([
-      'start over',
-      'Start over',
-      '  Start  Over ',
-      'START OVER',
-      'start over\n',
-      'start\tover',
-      'start over',
-      'start over',
-    ]);
-  });
-
-  it('never matches an empty phrase', () => {
-    expect(matchesTypedPhrase('', '')).toBe(false);
-    expect(matchesTypedPhrase('   ', ' ')).toBe(false);
-  });
-
-  it('confirms only a string that matches, as the web’s isStartOverConfirmation', () => {
-    expect(isStartOverConfirmation('Start over ')).toBe(true);
-    const others: unknown[] = [null, undefined, 1, true, ['start over'], { typed: 'start over' }];
-    expect(others.filter((typed) => isStartOverConfirmation(typed))).toStrictEqual([]);
-  });
-});
+import { keptLines, wipedLines } from '../../src/workspace.ts';
 
 describe('wipedLines and keptLines', () => {
   const counts = {

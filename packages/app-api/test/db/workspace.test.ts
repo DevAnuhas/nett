@@ -356,7 +356,7 @@ describe('start over', () => {
 
     it('says when a reset is allowed again with more than the limit in the hour: when enough have left it (review-32)', async () => {
       const me = await owner('app-ws-reset-retry-after');
-      // Four in the hour (the web has no limit of its own yet): 50, 40, 30 and 10 minutes ago.
+      // Four in the hour (more than the limit lets through now): 50, 40, 30 and 10 minutes ago.
       await Promise.all([50, 40, 30, 10].map(async (minutes) => pastReset(me, minutes)));
       const app = await api({ removeOwnerFiles: recordingRemover().remove });
       const refused = await resetAs(app, me);
@@ -424,7 +424,7 @@ describe('start over', () => {
       const reply = await resetAs(app, me);
       expect(reply.status).toBe(200);
       expect(errors.messages()).toStrictEqual([
-        `start over: the stored files of ${me.userId} stayed (the function has no Storage key)`,
+        `start over: the stored files of ${me.userId} stayed (no Storage key)`,
       ]);
       await expect(auditOutcomes(me)).resolves.toStrictEqual([
         ['workspace.reset', 'ok', '-'],

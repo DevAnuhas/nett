@@ -36,6 +36,7 @@
  * is known to exist, and handed to `onStepError` for the adapter's log; it is never thrown, so the
  * adapter can say exactly what happened.
  */
+import { DELETE_ACCOUNT_PHRASE, isDeleteAccountConfirmation } from '@nett/core/typed-phrase.ts';
 import type { Actor, Ctx, Sql } from './db.ts';
 import { audit, audited, maybeOne, withinDeadline } from './db.ts';
 import { withinTime } from './deadline.ts';
@@ -45,7 +46,6 @@ import type { AuthAdmin } from './platform/auth-admin.ts';
 import { removeOwnerObjects } from './platform/demo-storage.ts';
 import type { StorageConfig } from './platform/demo-storage.ts';
 import { authUserExists, purgeAuthAuditLog } from './system.ts';
-import { DELETE_ACCOUNT_PHRASE, isDeleteAccountConfirmation } from './typed-confirmation.ts';
 import { WORKSPACE_TABLES } from './workspace.ts';
 
 /**

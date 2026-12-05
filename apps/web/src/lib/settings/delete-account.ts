@@ -12,7 +12,7 @@ import { toUiError } from '@/lib/ui-error';
 import type { UiError } from '@/lib/ui-error';
 
 /** What the person types to confirm, and the rule that checks it: the server's own. */
-export { DELETE_ACCOUNT_PHRASE, isDeleteAccountConfirmation } from '@nett/server/typed-confirmation.ts';
+export { DELETE_ACCOUNT_PHRASE, isDeleteAccountConfirmation } from '@nett/core/typed-phrase.ts';
 
 /** Where a browser lands once its account is deleted: public, signed out. */
 export const ACCOUNT_DELETED_PATH = '/account-deleted';

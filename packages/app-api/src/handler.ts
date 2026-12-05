@@ -24,6 +24,7 @@ import { withFormattedMoney } from '@nett/mcp/format.ts';
 import { audit, audited, withUser } from '@nett/server/db.ts';
 import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
 import { NO_STORE } from '@nett/server/platform/http.ts';
+import { removeStartOverFiles } from '@nett/server/platform/start-over-files.ts';
 // One wait for both sign-in checks (the key set and the session); auth.ts keeps its own name for it.
 import {
   AUTH_MESSAGES,
@@ -37,6 +38,7 @@ import { UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
 import type { Call, Feature, Outcome, OwnEnv, OwnServices, Route } from './routes.ts';
+// oxlint-disable-next-line import/max-dependencies -- the handler wires every stage of a request, Start over's file clean-up (shared with the web) included
 import { checkSession } from './session.ts';
 
 export interface AppApiOptions {
@@ -102,36 +104,21 @@ interface Deps {
   services: OwnServices;
 }
 
-/** Why the stored files stayed after a reset: the audit row's `error`. */
-type FilesStayed = 'no_storage_key' | 'storage_failed';
-
 /**
  * After a reset committed: the owner's stored statement files and receipt photos (AfterCommit
- * `remove_owner_files`). A failure is reported, never answered: the reset has happened and the
- * response says so, as the web's Start over logs a failed clean-up and carries on (starting over
- * again removes what is left). It can be traced (review-32): the log line names Start over and the
- * owner (never a path or a file's content), and an `app.reset_workspace_files` row (outcome
- * `error`, detail `{ error }`) follows the reset's own rows in the activity log.
+ * `remove_owner_files`), through the clean-up the web's Start over shares
+ * (platform/start-over-files.ts). A failure is reported, never answered: the reset has happened and
+ * the response says so. It can be traced: the log line names Start over and the owner,
+ * and an `app.reset_workspace_files` row (outcome `error`, detail `{ error }`) follows the reset's
+ * own rows in the activity log.
  */
 async function removeOwnerFiles(deps: Deps, actor: Actor): Promise<void> {
-  let stayed: { error: FilesStayed; reason: string } | null = null;
-  if (deps.removeOwnerFiles === null) {
-    stayed = { error: 'no_storage_key', reason: 'the function has no Storage key' };
-  } else {
-    try {
-      await deps.removeOwnerFiles(actor.userId);
-    } catch (error) {
-      stayed = { error: 'storage_failed', reason: error instanceof Error ? error.message : 'unknown cause' };
-    }
-  }
-  if (stayed === null) return;
-  deps.onError?.(new Error(`start over: the stored files of ${actor.userId} stayed (${stayed.reason})`));
-  await audit(deps.sql, actor, {
-    action: 'app.reset_workspace_files',
-    outcome: 'error',
-    detail: { error: stayed.error },
-  }).catch((error: unknown) => {
-    deps.onError?.(error);
+  await removeStartOverFiles({
+    ownerId: actor.userId,
+    remove: deps.removeOwnerFiles,
+    record: async (detail) =>
+      audit(deps.sql, actor, { action: 'app.reset_workspace_files', outcome: 'error', detail }),
+    onError: (error) => deps.onError?.(error),
   });
 }
 

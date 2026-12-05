@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { accountDeletion } from '@nett/server';
 import { stoppedWords } from '@nett/server/account-deletion-words.ts';
-import { DELETE_ACCOUNT_PHRASE } from '@nett/server/typed-confirmation.ts';
+import { DELETE_ACCOUNT_PHRASE } from '@nett/core/typed-phrase.ts';
 import { authUserLeft, filesOf, under } from '../../../server/test/db/account/deletion-kit.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';

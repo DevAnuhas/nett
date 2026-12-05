@@ -5,6 +5,12 @@
 
 const DAY_MS = 86_400_000;
 const ISO_DATE = /^(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})$/u;
+
+/**
+ * The shape of a day sent as input, 'YYYY-MM-DD', and nothing else: what the web's actions and the
+ * app API's schemas accept before a use-case checks the day is real (isIsoDate) and allowed.
+ */
+export const ISO_DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/u;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 function toUtcMs(date: string): number {

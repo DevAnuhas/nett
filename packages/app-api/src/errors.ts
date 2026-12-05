@@ -76,8 +76,18 @@ const NETT_CODES: Record<NettError['code'], ApiErrorCode> = {
 };
 
 /**
+ * The wait a use-case's refusal gives (`detail.retryAfter`, whole seconds; Start over's limit in
+ * workspace.resetWorkspace), for the response's Retry-After. Anything else gives none.
+ */
+function nettRetryAfter(error: NettError): { retryAfter?: number } {
+  const wait = error.detail?.retryAfter;
+  return typeof wait === 'number' && Number.isSafeInteger(wait) && wait > 0 ? { retryAfter: wait } : {};
+}
+
+/**
  * What the client is told about a failure. NettError messages are written for people and pass
- * through (except not_implemented); database refusals get plain wording; anything else is internal.
+ * through (except not_implemented), with the wait a refusal gives; database refusals get plain
+ * wording; anything else is internal.
  */
 export function toApiError(error: unknown): ApiError {
   if (error instanceof AppApiError) {
@@ -86,7 +96,8 @@ export function toApiError(error: unknown): ApiError {
   }
   if (error instanceof NettError) {
     const code = NETT_CODES[error.code];
-    return { code, message: code === 'internal' ? INTERNAL_MESSAGE : error.message };
+    if (code === 'internal') return { code, message: INTERNAL_MESSAGE };
+    return { code, message: error.message, ...nettRetryAfter(error) };
   }
   const state = sqlState(error);
   if (state === '42501' || state === '25006') {

@@ -4,7 +4,7 @@
  *
  * One table. The MCP tools and scheduled jobs are typed against their registries, so a new tool or
  * job does not compile without a label; activity-labels.test.ts scans the source for every other
- * `action:` and fails when one has no label here.
+ * `action:` (and every write of the app API's route table) and fails when one has no label here.
  */
 import type { ToolName } from '@nett/mcp/schemas.ts';
 import type { JobName } from '@nett/server/platform/cron.ts';
@@ -65,6 +65,43 @@ const YOU: Record<string, string> = {
   demo_sign_in: 'Signed in to the demo',
 };
 
+/**
+ * The iPhone app's API (packages/app-api: its writes audit as app.<route name>), in the words the
+ * app's own activity screen uses (NettKit ActivityLabels), so both read the same.
+ */
+const IPHONE: Record<string, string> = {
+  update_profile: 'You updated your profile',
+  create_account: 'You added an account',
+  update_account: 'You changed an account',
+  archive_account: 'You archived an account',
+  add_alias: 'You added a name for an account',
+  add_transaction: 'You added a payment',
+  edit_transaction: 'You changed a transaction',
+  void_transaction: 'You removed a transaction',
+  refile_transaction: 'You changed a payment’s category',
+  resolve_question: 'You answered a question',
+  resolve_group: 'You answered a merchant’s questions at once',
+  dismiss_question: 'You dismissed a question',
+  undo_rule: 'You undid a rule',
+  import_statement: 'You imported a statement',
+  attach_receipt: 'You attached a receipt',
+  record_cash_count: 'You counted your cash',
+  settle_person: 'You recorded a settlement',
+  set_plan: 'You changed your plan',
+  create_device: 'You added a device',
+  revoke_device: 'You revoked a device',
+  register_push: 'You turned on alerts on a device',
+  unregister_push: 'You turned off alerts on a device',
+  create_agent_token: 'You created an agent token',
+  revoke_agent_token: 'You revoked an agent token',
+  revoke_grant: 'You disconnected an app',
+  reset_workspace: 'You started over',
+  rate_limited: 'Too many requests in a minute',
+};
+
+/** After Start over committed, its stored files could not be removed (web or app alike). */
+const START_OVER_FILES_STAYED = 'Stored files stayed after Start over';
+
 function prefixed(prefix: string, labels: Record<string, string>): [string, string][] {
   return Object.entries(labels).map(([name, label]) => [`${prefix}.${name}`, label]);
 }
@@ -77,6 +114,9 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['mcp.unknown_tool', 'Agent asked for something nett does not have'],
   ...prefixed('cron', SCHEDULED),
   ...prefixed('web', YOU),
+  ['web.start_over_files', START_OVER_FILES_STAYED],
+  ...prefixed('app', IPHONE),
+  ['app.reset_workspace_files', START_OVER_FILES_STAYED],
   ['workspace.reset', 'Ledger wiped: nett starts counting again'],
   ['account.delete', 'You started deleting your account: phones, agents and alerts disconnected'],
   ['account.delete_stopped', 'Deleting your account stopped before it finished'],

@@ -80,6 +80,38 @@ describe('toApiError', () => {
     });
   });
 
+  it('sends the wait a use-case gives with its refusal (Start over’s limit, workspace.resetWorkspace)', async () => {
+    const refusal = new NettError('rate_limited', 'Try again in 20 minutes.', {
+      retryAfter: 1200,
+      resets: 4,
+    });
+    expect(toApiError(refusal)).toStrictEqual({
+      code: 'rate_limited',
+      message: 'Try again in 20 minutes.',
+      retryAfter: 1200,
+    });
+    const res = errorResponse(toApiError(refusal));
+    expect([res.status, res.headers.get('retry-after')]).toStrictEqual([429, '1200']);
+    // The body carries the words only, never the detail.
+    await expect(res.json()).resolves.toStrictEqual({
+      error: { code: 'rate_limited', message: 'Try again in 20 minutes.' },
+    });
+  });
+
+  it.each([
+    ['no detail', undefined],
+    ['no wait', { resets: 4 }],
+    ['a wait that is not a number', { retryAfter: '1200' }],
+    ['a wait of zero', { retryAfter: 0 }],
+    ['a negative wait', { retryAfter: -5 }],
+    ['a fractional wait', { retryAfter: 1.5 }],
+  ])('sends no Retry-After for a refusal with %s', (_, detail) => {
+    expect(toApiError(new NettError('rate_limited', 'Later.', detail))).toStrictEqual({
+      code: 'rate_limited',
+      message: 'Later.',
+    });
+  });
+
   it('never tells the client a use-case is not implemented', () => {
     expect(toApiError(new NettError('not_implemented', 'getThing is not implemented yet'))).toStrictEqual({
       code: 'internal',

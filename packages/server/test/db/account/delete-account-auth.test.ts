@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { deleteAccount } from '../../../src/account-deletion.ts';
 import type { AccountDeletionPorts } from '../../../src/account-deletion.ts';
 import type { Actor, Sql } from '../../../src/db.ts';
-import { DELETE_ACCOUNT_PHRASE } from '../../../src/typed-confirmation.ts';
+import { DELETE_ACCOUNT_PHRASE } from '@nett/core/typed-phrase.ts';
 import { fakeStorage, STORAGE_CONFIG } from '../../support/fake-storage.ts';
 import type { FakeStorage } from '../../support/fake-storage.ts';
 import { deleteAsAuth, deleteTestUsers, supabaseAdminSql, testSql } from '../helpers.ts';

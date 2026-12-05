@@ -26,6 +26,14 @@ const SOURCES: Record<string, string> = Object.fromEntries([
       eager: true,
     }),
   ),
+  // The iPhone app's API: its writes audit as app.<route name>, plus a few of its own rows.
+  ...texts(
+    import.meta.glob(['/packages/app-api/src/**/*.ts', '!**/*.test.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ),
   ...texts(
     import.meta.glob('/supabase/functions/**/*.ts', { query: '?raw', import: 'default', eager: true }),
   ),
@@ -65,7 +73,21 @@ function emittedActions(): Set<string> {
   );
   const mcp = [...Object.keys(TOOL_SCOPES), 'unknown_tool'].map((tool) => `mcp.${tool}`);
   const cron = JOB_NAMES.map((job) => `cron.${job}`);
-  return new Set([...dotted, ...web, ...mcp, ...cron]);
+  return new Set([...dotted, ...web, ...appWrites(), ...mcp, ...cron]);
+}
+
+/**
+ * The app API's writes: each route table entry `write({ … name: 'x', … })` audits as app.x (routes.ts
+ * write()). The name is the first one after each write({.
+ */
+function appWrites(): string[] {
+  return Object.entries(SOURCES)
+    .filter(([path]) => path.includes('/packages/app-api/src/'))
+    .flatMap(([, text]) =>
+      [...text.matchAll(/\bwrite\(\{[\s\S]*?\bname: '(?<name>[a-z_]+)'/gu)].map(
+        (m) => `app.${m.groups?.name ?? ''}`,
+      ),
+    );
 }
 
 describe('activity log labels', () => {
@@ -74,6 +96,39 @@ describe('activity log labels', () => {
     expect(paths.some((path) => path.endsWith('packages/server/src/db.ts'))).toBe(true);
     expect(paths.some((path) => path.endsWith('packages/mcp/src/call.ts'))).toBe(true);
     expect(paths.some((path) => path.endsWith('apps/web/src/lib/data/mutate.ts'))).toBe(true);
+    expect(paths.some((path) => path.endsWith('packages/app-api/src/handler.ts'))).toBe(true);
+  });
+
+  it('finds the iPhone app’s actions: its writes and its own rows', () => {
+    const app = new Set([...emittedActions()].filter((a) => a.startsWith('app.')));
+    expect(
+      [
+        'app.reset_workspace',
+        'app.reset_workspace_files',
+        'app.rate_limited',
+        'app.add_transaction',
+        'app.update_profile',
+        'app.refile_transaction',
+      ].filter((a) => !app.has(a)),
+    ).toStrictEqual([]);
+    // Every write route, no more: the route table has 26 writes.
+    expect(appWrites()).toHaveLength(26);
+  });
+
+  it('says the app’s actions in the web’s words, and Start over’s files staying, on both sides', () => {
+    expect([
+      activityLabel('app.reset_workspace'),
+      activityLabel('app.add_transaction'),
+      activityLabel('app.revoke_grant'),
+      activityLabel('app.reset_workspace_files'),
+      activityLabel('web.start_over_files'),
+    ]).toStrictEqual([
+      'You started over',
+      'You added a payment',
+      'You disconnected an app',
+      'Stored files stayed after Start over',
+      'Stored files stayed after Start over',
+    ]);
   });
 
   it('finds actions of every kind: SMS, web, agent and scheduled', () => {
@@ -105,7 +160,7 @@ describe('activity log labels', () => {
  * cron./web./mcp./ingest. names, ids, actor-type codes. Kept here, apart from the code under test.
  */
 const INTERNAL: readonly RegExp[] = [
-  /\b(?:web|mcp|cron|ingest)\.\w+/u,
+  /\b(?:web|app|mcp|cron|ingest)\.\w+/u,
   /\b[a-z0-9]+(?:_[a-z0-9]+)+\b/u,
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/iu,
   /\b(?:oauth|system|agent_token)\b/u,
@@ -195,6 +250,19 @@ describe('activity log rows', () => {
     expect(
       activityRow({ action: 'cron.demo_reset', outcome: 'ok', actorType: 'system', actorLabel: 'Scheduler' }),
     ).toStrictEqual({ what: 'Demo data reset automatically', who: 'nett', outcome: 'Done' });
+  });
+
+  it('says the iPhone app’s actions are yours, on the iPhone (the app’s own words)', () => {
+    const app = { actorType: 'web', actorLabel: 'Nett for iPhone' } as const;
+    expect([
+      activityRow({ action: 'app.reset_workspace', outcome: 'ok', ...app }),
+      activityRow({ action: 'app.something_new', outcome: 'ok', ...app }),
+      activityRow({ action: 'web.start_over', outcome: 'ok', actorType: 'web', actorLabel: null }),
+    ]).toStrictEqual([
+      { what: 'You started over', who: 'You, on the iPhone', outcome: 'Done' },
+      { what: 'You made a change', who: 'You, on the iPhone', outcome: 'Done' },
+      { what: 'You started over', who: 'You, on the web', outcome: 'Done' },
+    ]);
   });
 
   it("names people's own devices, tokens and apps, and nothing nett generated", () => {
