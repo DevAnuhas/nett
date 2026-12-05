@@ -1,5 +1,6 @@
 /** Profile, devices, agent tokens, OAuth grants and the audit log. Synthetic only. */
 import type { OAuthAuthorizationDetails } from '@supabase/supabase-js';
+import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import type {
   AgentTokenView,
   AuditEntryView,
@@ -31,6 +32,7 @@ export const profile: ProfileView = {
   trackFrom: '2026-12-01',
   aiEnabled: true,
   aiConsent: null,
+  aiDisclosureVersion: AI_DISCLOSURE_VERSION,
 };
 
 /** The shared demo workspace (the 'demo' scenario): it never offers setup (D-034). */

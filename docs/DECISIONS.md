@@ -1373,3 +1373,20 @@ Phase B of AI questions and memory (D-117, [docs/ai.md](ai.md)) ships as three P
 **Tests that change Nett's global AI state live in one file** (`packages/server/test/db/ai/gate.test.ts`). It snapshots and restores the settings row and the spend table around each test, because files run in parallel against one database. No other file may assert an enabled gate.
 
 **What it costs:** columns and tables with no behaviour for a phase or two, which B2 and B3 must honour as written, or change by a migration and a decision; and a second place (`ai_settings`) for one of the owner's open proposals.
+
+## D-123 The profile names the current disclosure, and the demo's AI settings are fixed
+
+An installed iPhone build judged "agreed to the current disclosure" by the version built into it. The version changes at least once, when the owner approves the draft words. After that, an older build gets the switch wrong both ways:
+
+- it shows AI on when the person's consent is to the old version, so AI is off on the server;
+- it shows "Off until you agree" when they agreed again on the web, so AI is running. It then can't send Off, and its Agree sends the old version, which is refused.
+
+The web is deployed with the server, so it never lags. Native builds do.
+
+- **`AiProfileFields.aiDisclosureVersion`** is the version the server holds as current (`AI_POLICY.disclosureVersion`), on every profile.
+  - A consent counts only when its version equals it, and clients read "agreed" from that comparison.
+  - A client whose own disclosure is another version can't show the current text, so it asks for an update instead of offering to agree. Off can always be sent.
+- **The demo refuses AI changes.** A patch that changes `aiEnabled` or records a consent in the demo is `permission_denied` ("AI settings are not available in the demo workspace"). The demo is one workspace every visitor shares, and AI is off there (D-117). The server accepted these before, so one visitor's agreement showed for everyone until the nightly reset. Other profile fields still change there, and the nightly reset still restores the AI defaults.
+- **The app API** strips `aiDisclosureVersion` with the other AI fields (`profileWithoutAi`) until the iPhone's wrapper turns them on. A unit test checks that every AI field is dropped and nothing else.
+
+**What it costs:** one more field on every profile, and a demo that can't show what agreeing looks like.

@@ -61,27 +61,49 @@ describe('aiSettingsPatch', () => {
 describe('aiProfileFields', () => {
   it('reads no consent as null', () => {
     expect(
-      aiProfileFields({ ai_enabled: true, ai_consent_version: null, ai_consent_at: null }),
+      aiProfileFields(
+        { ai_enabled: true, ai_consent_version: null, ai_consent_at: null },
+        AI_DISCLOSURE_VERSION,
+      ),
     ).toStrictEqual({
       aiEnabled: true,
       aiConsent: null,
+      aiDisclosureVersion: AI_DISCLOSURE_VERSION,
     });
   });
 
   it('reads a consent as its version and when, in ISO 8601', () => {
     const at = new Date('2026-12-05T04:30:00.000Z');
     expect(
-      aiProfileFields({ ai_enabled: false, ai_consent_version: AI_DISCLOSURE_VERSION, ai_consent_at: at }),
+      aiProfileFields(
+        { ai_enabled: false, ai_consent_version: AI_DISCLOSURE_VERSION, ai_consent_at: at },
+        AI_DISCLOSURE_VERSION,
+      ),
     ).toStrictEqual({
       aiEnabled: false,
       aiConsent: { version: AI_DISCLOSURE_VERSION, at: '2026-12-05T04:30:00.000Z' },
+      aiDisclosureVersion: AI_DISCLOSURE_VERSION,
     });
   });
 
   it('never reports half a consent (the database forbids it; the reader agrees)', () => {
     expect(
-      aiProfileFields({ ai_enabled: true, ai_consent_version: AI_DISCLOSURE_VERSION, ai_consent_at: null })
-        .aiConsent,
+      aiProfileFields(
+        { ai_enabled: true, ai_consent_version: AI_DISCLOSURE_VERSION, ai_consent_at: null },
+        AI_DISCLOSURE_VERSION,
+      ).aiConsent,
     ).toBeNull();
+  });
+
+  it('names the version the server holds as current, whatever the consent names', () => {
+    const at = new Date('2026-12-05T04:30:00.000Z');
+    const fields = aiProfileFields(
+      { ai_enabled: true, ai_consent_version: '2026-11-01-draft', ai_consent_at: at },
+      AI_DISCLOSURE_VERSION,
+    );
+    expect([fields.aiConsent?.version, fields.aiDisclosureVersion]).toStrictEqual([
+      '2026-11-01-draft',
+      AI_DISCLOSURE_VERSION,
+    ]);
   });
 });

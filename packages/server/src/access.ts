@@ -97,7 +97,7 @@ function toProfile(row: ProfileRow & SetupFacts): ProfileView {
     },
     isDemo: row.is_demo,
     trackFrom: row.track_from,
-    ...aiProfileFields(row),
+    ...aiProfileFields(row, AI_POLICY.disclosureVersion),
   };
 }
 
@@ -174,6 +174,9 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
   // The switch, and consent to the current disclosure only, stamped with the request's time.
   const ai = aiSettingsPatch(patch, AI_POLICY.disclosureVersion);
   const consenting = ai.consentVersion !== undefined;
+  // The demo is one workspace shared by every visitor, and AI is off there (D-117): one visitor's
+  // switch or agreement would show for all of them until the nightly reset.
+  if (ai.aiEnabled !== undefined || consenting) await assertNotDemo(ctx, 'AI settings');
 
   const updated = await ctx.tx`
     update nett.profiles set

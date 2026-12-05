@@ -15,12 +15,16 @@ export interface AiProfileRow {
   ai_consent_at: Date | string | null;
 }
 
-/** The fields `ProfileView` carries. Half a consent (the database forbids it) reads as none. */
-export function aiProfileFields(row: AiProfileRow): AiProfileFields {
+/**
+ * The fields `ProfileView` carries, with the disclosure version the server holds as current. Half a
+ * consent (the database forbids it) reads as none.
+ */
+export function aiProfileFields(row: AiProfileRow, currentVersion: string): AiProfileFields {
   const { ai_consent_version: version, ai_consent_at: at } = row;
   return {
     aiEnabled: row.ai_enabled,
     aiConsent: version === null || at === null ? null : { version, at: isoRequired(at) },
+    aiDisclosureVersion: currentVersion,
   };
 }
 

@@ -71,7 +71,9 @@ describe('the agreed shapes', () => {
   });
 
   it('the profile carries aiEnabled and aiConsent { version, at }', () => {
-    expectTypeOf<keyof AiProfileFields>().toEqualTypeOf<'aiEnabled' | 'aiConsent'>();
+    // A new key here must also be stripped by the app API's profileWithoutAi until its wrapper.
+    expectTypeOf<keyof AiProfileFields>().toEqualTypeOf<'aiEnabled' | 'aiConsent' | 'aiDisclosureVersion'>();
+    expectTypeOf<AiProfileFields['aiDisclosureVersion']>().toEqualTypeOf<string>();
     expectTypeOf<AiProfileFields['aiConsent']>().toEqualTypeOf<AiConsent | null>();
     expectTypeOf<keyof AiConsent>().toEqualTypeOf<'version' | 'at'>();
   });

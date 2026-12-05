@@ -354,6 +354,13 @@ export interface AiProfileFields {
   aiEnabled: boolean;
   /** Null until the person has seen a disclosure. */
   aiConsent: AiConsent | null;
+  /**
+   * The disclosure version this server holds as current. A consent counts only when its version
+   * equals it. A client reads "agreed" from this, never from the version built into it: when its
+   * own disclosure is a different version, it can't show the current text, so it asks for an
+   * update instead of offering to agree.
+   */
+  aiDisclosureVersion: string;
 }
 
 /**

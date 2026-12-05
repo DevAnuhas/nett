@@ -132,13 +132,48 @@ describe('the AI switch and consent on the profile', () => {
 
   it('puts the demo back to AI on and no consent at the nightly reset', async () => {
     const demo = await user('ai-profile-demo');
-    await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+    // Changed while it was an ordinary workspace: the demo itself refuses AI changes (below).
     await patch(demo, { aiEnabled: false, aiConsent: { version: AI_DISCLOSURE_VERSION } });
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
     await wipeDemoOwner(testSql(), demo.userId);
     await expect(aiColumns(demo)).resolves.toStrictEqual({
       ai_enabled: true,
       ai_consent_version: null,
       ai_consent_at: null,
     });
+  });
+
+  it('refuses AI changes in the demo, shared by every visitor, and writes nothing', async () => {
+    const demo = await user('ai-profile-demo-fixed');
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+    const outcomes = await Promise.all([
+      outcomeOf(patch(demo, { aiEnabled: false })),
+      outcomeOf(patch(demo, { aiConsent: { version: AI_DISCLOSURE_VERSION } })),
+      outcomeOf(patch(demo, { aiEnabled: true, displayName: 'Demo' })),
+    ]);
+    expect(outcomes).toStrictEqual(['permission_denied', 'permission_denied', 'permission_denied']);
+    await expect(aiColumns(demo)).resolves.toStrictEqual({
+      ai_enabled: true,
+      ai_consent_version: null,
+      ai_consent_at: null,
+    });
+  });
+
+  it('still lets the demo change what is not AI', async () => {
+    const demo = await user('ai-profile-demo-name');
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+    const profile = await patch(demo, { digestHour: 7 });
+    expect([profile.digestHour, profile.aiEnabled, profile.aiConsent]).toStrictEqual([7, true, null]);
+  });
+
+  it('names the current disclosure on every profile, agreed or not', async () => {
+    const u = await user('ai-profile-version');
+    const before = await asUser(u, async (ctx) => getProfile(ctx));
+    const after = await patch(u, { aiConsent: { version: AI_DISCLOSURE_VERSION } });
+    expect([before.aiDisclosureVersion, after.aiDisclosureVersion, after.aiConsent?.version]).toStrictEqual([
+      AI_DISCLOSURE_VERSION,
+      AI_DISCLOSURE_VERSION,
+      AI_DISCLOSURE_VERSION,
+    ]);
   });
 });
