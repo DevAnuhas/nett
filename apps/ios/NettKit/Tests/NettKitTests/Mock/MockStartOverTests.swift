@@ -21,6 +21,16 @@ struct MockStartOverTests {
     #expect(try await api.transactions(TransactionFilter()).items.isEmpty == false)
   }
 
+  @Test("says what each line holds until the ledger is reset, then nothing")
+  func summaries() async throws {
+    let api = MockNettAPI()
+    let before = try await api.workspace()
+    #expect(before.deletes.first { $0.label == "Every transaction" }?.summary == "38 transactions")
+    #expect(before.deletes.contains { $0.summary == nil }, "a line with nothing to count says nothing")
+    _ = try await api.resetWorkspace(ResetWorkspaceInput(trackFrom: "2026-12-01", confirmation: "start over"))
+    #expect(try await api.workspace().deletes.allSatisfy { $0.summary == nil })
+  }
+
   @Test("keeps phones, tokens and the log; setup starts again with the phone's step done")
   func keeps() async throws {
     let api = MockNettAPI()

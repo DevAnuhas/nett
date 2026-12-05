@@ -24,10 +24,22 @@ extension MockState {
   ]
   static let startOverPhrase = "start over"
 
+  /// Sample words for what each deleted line holds, as the server writes them
+  /// (workspace.startOverCountText), for previews: the mock does not count.
+  static let startOverSummaries: [String: String] = [
+    "Your accounts, categories and people": "4 accounts, 2 people",
+    "Every transaction": "38 transactions",
+    "Statements and SMS sent to Nett, with their files and photos": "2 statements, 24 texts, 1 photo",
+    "Questions and rules": "6 questions, 3 rules",
+  ]
+
   /// `GET /v1/workspace`: the web's two lists, by label.
   func workspace() -> WorkspaceView {
     WorkspaceView(
-      deletes: Self.startOverDeletes.map { WorkspaceView.DeleteLine(label: $0, summary: nil) },
+      // After a reset the ledger is empty: nothing to count.
+      deletes: Self.startOverDeletes.map { label in
+        WorkspaceView.DeleteLine(label: label, summary: transactions.isEmpty ? nil : Self.startOverSummaries[label])
+      },
       keeps: Self.startOverKeeps.map { WorkspaceView.Line(label: $0) },
       trackFrom: profile.trackFrom, defaultTrackFrom: today.firstOfMonth.description, today: today.description,
       phrase: Self.startOverPhrase, isDemo: profile.isDemo)

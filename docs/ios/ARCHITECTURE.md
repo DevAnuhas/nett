@@ -716,7 +716,7 @@ update never unlocks anyone.
   its screen has the web's line "Nett starts counting from 1 Nov", a date picker of any day up to
   today in the owner's time zone and "Count from 1 Nov", `PATCH /v1/me` `trackFrom`; setup's first
   step shows the same card, and its Continue saves the first of this month when no day is set, as
-  the web's), Rules, **Start over** (native, D9: the server's Deletes and Keeps lists, the first
+  the web's), Rules, **Start over** (native, D9: the server's Deletes and Keeps lists, with what each deleted line holds under it in the server's words, "1,204 transactions", the first
   day Nett counts afterwards, then a confirmation sheet "Start over?" that states
   the consequence, asks for the web's typed phrase "start over" and names the outcome, "Delete
   everything and start over"; never a one-tap action. Afterwards the shell clears the router, Undo
