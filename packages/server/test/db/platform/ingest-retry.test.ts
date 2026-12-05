@@ -1,5 +1,5 @@
 /**
- * Ingest runs once more when Postgres aborts it as a deadlock or serialization failure (review-24):
+ * Ingest runs once more when Postgres aborts it as a deadlock or serialization failure:
  * the Shortcut never retries, so without it the bank alert is lost. The first attempt here does
  * the whole real ingest and is then aborted by the server with SQLSTATE 40P01, exactly as a
  * deadlock victim is (its writes roll back). The SMS must land exactly once; the retry is one, and
@@ -65,7 +65,7 @@ async function audits(user: TestUser): Promise<{ outcome: string; detail: Record
   ];
 }
 
-describe('ingest retries once after a deadlock (review-24)', () => {
+describe('ingest retries once after a deadlock', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
     await deleteTestUsers(...users);

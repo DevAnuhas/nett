@@ -20,7 +20,7 @@ describe('<OptionButton> accessible name (e2e contract: the option label, exactl
     expect(screen.getByRole('button', { name: 'Shopping' }).hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('shows the best guess with a visible label without marking it chosen (design review 2)', () => {
+  it('shows the best guess with a visible label without marking it chosen', () => {
     render(<OptionButton label="Rent" bestGuess />);
     const button = screen.getByRole('button', { name: 'Rent' });
     expect(button.getAttribute('aria-label')).toBe('Rent');

@@ -1,8 +1,7 @@
 /**
- * Review of the candidate lock in loadPendingLines (review-24): lock order against answering, and
- * across places.
+ * The candidate lock in loadPendingLines: its lock order against answering, and across places.
  *
- * Since 650512e an SMS join and a statement import lock every candidate's transaction row
+ * Since the candidate lock (D-070), an SMS join and a statement import lock every candidate's transaction row
  * (`for update of t`, in id order) when they read them, and keep the locks to commit. Answering a
  * question locks the question first and then writes its transaction; an SMS join and an import
  * write the transaction first and then its questions (group keys, auto-resolve).
@@ -163,7 +162,7 @@ function novemberStatement(rows: { date: string; desc: string; amount: number }[
   });
 }
 
-describe('the candidate lock against answering (review-24)', () => {
+describe('the candidate lock against answering', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {
@@ -299,7 +298,7 @@ describe('the candidate lock against answering (review-24)', () => {
   });
 });
 
-describe('the candidate lock across places (review-24)', () => {
+describe('the candidate lock across places', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {
@@ -367,7 +366,7 @@ describe('the candidate lock across places (review-24)', () => {
   });
 });
 
-describe('undo of a settlement Add made (review-24)', () => {
+describe('undo of a settlement Add made', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
     await deleteTestUsers(...users);

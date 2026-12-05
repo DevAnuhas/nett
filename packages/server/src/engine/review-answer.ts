@@ -74,7 +74,7 @@ export async function answerQuestionImpl(
   ctx: Ctx,
   input: AnswerQuestionInput,
 ): Promise<AnswerQuestionResult> {
-  // Transaction first, then the question: the order every other writer of both uses (review-24).
+  // Transaction first, then the question: the order every other writer of both uses.
   const row = await lockQuestionForAnswer(ctx, input.questionId);
   if (!row) throw new NettError('not_found', 'question not found');
   if (row.status !== 'open') {

@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): the dispatcher POSTs to every subscription endpoint of an
+ * The dispatcher POSTs to every subscription endpoint of an
  * owner (server-side, inside an open DB transaction, 10 s timeout each). savePushSubscription
  * accepts any https URL and any number of them, including for the shared demo workspace, so a
  * signed-in visitor can point the server at arbitrary hosts and multiply each notification.
@@ -12,7 +12,7 @@ import type { TestUser } from '../helpers.ts';
 const KEY = 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM';
 const AUTH = 'tBHItJI5svbpez7KI4CCXg';
 
-describe('review: push subscription endpoints', () => {
+describe('push subscription endpoints', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
     await deleteTestUsers(...users);

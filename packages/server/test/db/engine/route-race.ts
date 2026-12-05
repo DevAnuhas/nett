@@ -1,5 +1,5 @@
 /**
- * The fixture of route-answer-lock-order.test.ts (review-26): a card SMS and a route answer whose
+ * The fixture of route-answer-lock-order.test.ts a card SMS and a route answer whose
  * candidate windows overlap on receipts waiting on Unassigned payment.
  */
 import type { IngestSmsInput } from '../../../src/contracts.ts';

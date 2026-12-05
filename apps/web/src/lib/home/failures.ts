@@ -1,7 +1,7 @@
 /**
  * Home's sections load and fail on their own. One failing section says so in place; when two or
  * more fail (the database is down, say) a stack of identical error boxes is loud, not calm, so
- * they collapse into one notice at the top (UX review S9). Pure.
+ * they collapse into one notice at the top. Pure.
  */
 import type { Loaded } from '@/lib/data/load';
 import type { UiError } from '@/lib/ui-error';

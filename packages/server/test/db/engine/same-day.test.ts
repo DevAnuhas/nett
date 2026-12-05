@@ -1,5 +1,5 @@
 /**
- * Same-day continuation (security/money review): an export taken mid-day, then again in the
+ * Same-day continuation: an export taken mid-day, then again in the
  * evening with more rows on the same day, reconciles and leaves two checkpoints for that date; the
  * newer is the verified balance.
  */

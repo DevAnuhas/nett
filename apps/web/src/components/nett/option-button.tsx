@@ -29,7 +29,7 @@ function stateClasses(variant: 'choice' | 'other', selected: boolean, bestGuess:
   if (selected) {
     return 'border-transparent bg-mint text-mint-foreground hover:bg-mint/90 hover:border-transparent';
   }
-  // The best guess leads, but must not look already chosen (design review 2): a clear outline
+  // The best guess leads, but must not look already chosen: a clear outline
   // and a light mint tint, filled only on press or selection.
   if (bestGuess) return cn('border-positive bg-mint-tint hover:bg-mint-tint/70', PRESS);
   return PRESS;

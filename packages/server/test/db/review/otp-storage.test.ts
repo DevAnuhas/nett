@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): an SMS whose one-time code the detector missed was stored
+ * An SMS whose one-time code the detector missed was stored
  * verbatim in nett.originals.body, even when the sender is not a bank the user has a place at
  * (the allow-list runs after the insert). Synthetic text, synthetic 000000 code.
  */
@@ -9,7 +9,7 @@ import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { NOW } from '../engine/helpers.ts';
 
-describe('review: ingest stores what the OTP detector misses', () => {
+describe('ingest stores what the OTP detector misses', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
     await deleteTestUsers(...users);

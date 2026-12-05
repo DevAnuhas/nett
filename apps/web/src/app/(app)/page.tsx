@@ -20,7 +20,7 @@ const SPENDING_FALLBACK = <SectionSkeleton label="Loading this cycle" rows={4} /
  *
  * Phones: one column in reading order (hero, questions, setup, accounts, this cycle). Desktop: the
  * hero and accounts on the left; questions with this cycle under them on the right, so neither
- * column leaves the other empty (design review 2). The questions are rendered once (right after
+ * column leaves the other empty. The questions are rendered once (right after
  * the hero in the DOM, spanning both desktop rows); only the static This cycle section is rendered
  * in two slots, one shown per layout. Rows are `auto 1fr` so the right column's height never opens
  * a gap under the hero.

@@ -1,5 +1,5 @@
 /**
- * Freshness on place summaries (design review 2, item 3): lastCountedOn for cash, valueAsOf for
+ * Freshness on place summaries (D-040): lastCountedOn for cash, valueAsOf for
  * investments. Synthetic only; every test makes its own owners.
  */
 import { afterAll, describe, expect, it } from 'vitest';

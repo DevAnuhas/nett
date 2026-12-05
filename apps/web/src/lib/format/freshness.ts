@@ -1,5 +1,5 @@
 /**
- * How fresh the figure on each place is, as chips (design review 2): statements for bank
+ * How fresh the figure on each place is, as chips (D-040): statements for bank
  * accounts and cards, the last count for cash, the price or valuation date for holdings. Any
  * date more than 7 days back turns the chip amber. Pure.
  */
@@ -38,7 +38,7 @@ function valued(
 
 /**
  * A fixed deposit has no price: its value is accrued from its own terms (principal, rate, start)
- * up to today, so that is its basis, with the date it matures (design review 3). Never "as of" a
+ * up to today, so that is its basis, with the date it matures (D-052). Never "as of" a
  * quote. When the maturity date is missing, it says so rather than guess.
  */
 function accrued(maturesOn: string | null, today: string): FreshnessChip[] {

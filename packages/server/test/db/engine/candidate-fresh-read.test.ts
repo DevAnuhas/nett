@@ -1,5 +1,5 @@
 /**
- * The candidate lock reads the lines after it waits (review-24). An import that waited on the
+ * The candidate lock reads the lines after it waits. An import that waited on the
  * user's edit of an entry it matches must see the edit: the user filed it, so the import's rule must
  * not file it again over the user's choice. Read in the locking statement, the lines and the
  * "still unclassified" flag came from before the wait.
@@ -54,7 +54,7 @@ async function flagged<T>(flag: { done: boolean }, fn: () => Promise<T>): Promis
   }
 }
 
-describe('the candidate lock reads after the wait (review-24)', () => {
+describe('the candidate lock reads after the wait', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {

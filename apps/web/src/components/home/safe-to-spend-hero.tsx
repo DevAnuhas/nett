@@ -37,7 +37,7 @@ function body(
 ): ReactNode {
   if (!result.ok) return hidden ? NO_FIGURE : <ErrorState error={result.error} compact className="mt-2" />;
   // Without a cycle or one known balance, "Rs 0.00 safe to spend" would only say "nothing set up yet"
-  // in the loudest way possible (UX review S8). When balances failed to load, show the number.
+  // in the loudest way possible. When balances failed to load, show the number.
   if (balances.ok && !hasSafeToSpendBasis({ hasCycle: result.data.cycle !== null }, balances.data)) {
     return NO_BASIS;
   }

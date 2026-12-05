@@ -1,5 +1,5 @@
 /**
- * "Teach nett: taught of total" against Postgres (D-049 as amended in design review 2): every
+ * "Teach nett: taught of total" against Postgres (D-049 as amended): every
  * question records when it left 'open', and progress never goes backwards across imports, single
  * answers and Undo. Each test owns its user.
  */

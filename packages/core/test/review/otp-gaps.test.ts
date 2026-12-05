@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): isOtp must "err on the side of dropping" (otp.ts), and an
+ * IsOtp must "err on the side of dropping" (otp.ts), and an
  * OTP must never be stored. The server stores the body of EVERY non-OTP SMS a device sends (the
  * sender allow-list is applied after the insert, ingest.ts), so a one-time code the detector misses
  * lands in nett.originals.body. All texts below are synthetic; the codes are 000000-style.
@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { isOtp } from '../../src/parsers/otp.ts';
 
-describe('review: one-time codes the detector misses', () => {
+describe('one-time codes the detector misses', () => {
   const missed = [
     'Your authentication code is 000000. It expires in 5 minutes.',
     '000000 is your security code for the online purchase of USD 3.50 at EXAMPLEHOST.COM.',

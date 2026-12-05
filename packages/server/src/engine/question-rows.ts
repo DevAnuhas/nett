@@ -43,7 +43,7 @@ export async function loadQuestionRow(
 /**
  * Locks transactions in id order (`for no key update`: what a plain UPDATE of them takes anyway).
  * Every writer that touches a transaction and then its questions (SMS join, statement import,
- * Undo, edits) takes the transaction first, so whoever locks a question must too (review-24).
+ * Undo, edits) takes the transaction first, so whoever locks a question must too.
  */
 export async function lockTransactions(ctx: Ctx, ids: readonly (string | null)[]): Promise<Set<string>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))].toSorted();

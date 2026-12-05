@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): import_statement (MCP) and importStatement accept an
+ * Import_statement (MCP) and importStatement accept an
  * explicit accountId. Routing used to ignore the account number printed in the file and the bank
  * that produced it, so an agent that picked the wrong place reconciled one account's statement
  * into another, "verified to the cent".
@@ -12,7 +12,7 @@ import type { TestUser } from '../helpers.ts';
 import { createBank, NOW } from '../engine/helpers.ts';
 import { statementFile, testBank } from '../engine/testbank.ts';
 
-describe('review: explicit accountId on import', () => {
+describe('explicit accountId on import', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {
