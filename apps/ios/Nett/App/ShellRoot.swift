@@ -85,7 +85,9 @@ struct ShellRoot: View {
       if shell.gate.isOfferingLock {
         AppLockOfferScreen()
       } else if let model = shell.gate.onboarding {
+        // Setup shows the AI disclosure once too, after the lock question (proposed placement).
         OnboardingScreen(model: model)
+          .aiNotice()
       } else {
         LaunchView()
       }
@@ -93,6 +95,7 @@ struct ShellRoot: View {
       // The tabs never show without the session's shared QuestionsModel (Home, Questions, badge).
       if shell.questions != nil {
         MainTabView()
+          .aiNotice()
       } else {
         LaunchView().onAppear { shell.syncQuestions() }
       }

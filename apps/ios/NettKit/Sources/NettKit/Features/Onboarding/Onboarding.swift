@@ -41,7 +41,8 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable, Identifiabl
     case .importStatement:
       "Download a statement from internet banking and import it here. Nett checks every row and verifies the balance to the cent."
     case .agent:
-      "Nett has no AI of its own. Your agent reads your ledger and answers questions through Nett’s MCP server."
+      // Draft for the owner (docs/ai.md §8: phase C replaces "no AI of its own"; the web uses the same words).
+      "Your own AI agent can read your ledger and answer questions through Nett’s MCP server. Nett’s built-in AI is separate, and only suggests."
     }
   }
 

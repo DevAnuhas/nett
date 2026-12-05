@@ -88,7 +88,10 @@ public final class AgentsModel {
     mcpURL = supabaseURL.appending(path: "functions/v1/mcp")
   }
 
-  public static let intro = "Nett has no AI of its own. Your agent does the judgement through this MCP server."
+  /// Draft for the owner (docs/ai.md §8: phase C replaces "no AI of its own"; the web uses the same
+  /// words).
+  public static let intro =
+    "Your agent does its work through this MCP server, with the token you give it. Nett’s built-in AI is separate, and only suggests."
   public static let maxName = 60
   public static let shownOnce = "Shown once: Nett keeps only a fingerprint of it."
   public static let copyWarning = "Copy it now. Anyone with this token can use your ledger as your agent."

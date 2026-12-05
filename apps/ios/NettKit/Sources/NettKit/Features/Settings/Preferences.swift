@@ -123,6 +123,12 @@ public enum PreferenceKeys {
     .perUser("nett.capture.stopped", userId)
   }
 
+  /// The AI notice's "Not now": the disclosure version it was said to, on this iPhone. A new version
+  /// shows the notice again (`AINoticeModel`).
+  public static func aiNoticeDismissed(userId: String) -> PreferenceKey<String> {
+    .perUser("nett.ai.noticeDismissed", userId)
+  }
+
   /// Removes every per-user key above for `userId`: once its account is deleted, its choices on
   /// this iPhone go too (a new account is a new user id, so none would ever be read again). A new
   /// per-user key belongs here as well.

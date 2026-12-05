@@ -8,6 +8,12 @@ import SwiftUI
 /// there. Words and layout are proposed for the owner (DECISIONS-FOR-OWNER, "Proposed in the build").
 struct ExplainSection: View {
   @Bindable var model: ExplainModel
+  @Environment(ShellContext.self) private var shell
+  /// "Read and agree": the disclosure, over this sheet.
+  @State private var agreement: AISettingsModel?
+
+  /// Whether the words box is offered (the person's AI state; the server decides the rest).
+  private var availability: ExplainAvailability { ExplainAvailability.of(shell.gate.profile) }
 
   private var today: LocalDate { LocalDate(containing: .now, in: .current) }
 
@@ -15,7 +21,11 @@ struct ExplainSection: View {
     Section {
       switch model.phase {
       case .writing:
-        writing
+        if let message = availability.message {
+          unavailable(message)
+        } else {
+          writing
+        }
       case .working:
         working
       case .proposal(let result), .confirming(let result), .unconfirmed(let result):
@@ -35,6 +45,36 @@ struct ExplainSection: View {
   }
 
   // MARK: Steps
+
+  /// AI won't run for this person: why, and "Read and agree" when the reason is consent. The
+  /// question's own answers below still work.
+  private func unavailable(_ message: String) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(message).foregroundStyle(Color.palette.textPrimary)
+      if availability.offersAgreement {
+        Button(AISettingsModel.readAndAgreeLabel) { startAgreement() }
+          .buttonStyle(.bordered)
+      }
+    }
+    .nettSheet(
+      isPresented: Binding(
+        get: { agreement?.isDisclosing == true },
+        set: { shown in if !shown { agreement?.closeDisclosure() } }),
+      onDismiss: { agreement = nil }
+    ) {
+      if let agreement {
+        AIDisclosureSheet(model: agreement) { saved in shell.gate.update(profile: saved) }
+          .privacyCover(shell.lock)
+      }
+    }
+  }
+
+  private func startAgreement() {
+    guard let profile = shell.gate.profile, let fields = profile.aiFields else { return }
+    let model = AISettingsModel(api: shell.services.api, fields: fields, isDemo: profile.isDemo)
+    model.showDisclosure()
+    agreement = model
+  }
 
   private var writing: some View {
     VStack(alignment: .leading, spacing: 12) {
