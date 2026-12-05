@@ -5,7 +5,7 @@
  * fake `fetch` here: the order of calls and the exact paths are what is checked.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteUser, deleteUsers } from '../../../../e2e/support/admin.ts';
+import { deleteUser, deleteUsers, userTracker } from '../../../../e2e/support/admin.ts';
 
 const BASE = 'http://stack.test';
 const LIST = `${BASE}/storage/v1/object/list/originals`;
@@ -156,6 +156,27 @@ function errorNames(error: unknown): string[] {
   const names: string[] = [];
   for (let e: unknown = error; e instanceof Error; e = e.cause) names.push(e.name);
   return names;
+}
+
+/**
+ * Stubs `fetch` for `userTracker`: a user creation answers asynchronously (a fresh id, or a 500 for a
+ * label starting "refused"), so one not awaited is still running; every folder is empty, and every
+ * Auth DELETE is recorded.
+ */
+function creationStack(): { deletes: string[] } {
+  const deletes: string[] = [];
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const url = input instanceof URL ? input.href : input;
+    if (init?.method === 'POST' && url === `${BASE}/auth/v1/admin/users`) {
+      const email = prop(parsed(init), 'email');
+      const refused = typeof email === 'string' && email.startsWith('e2e-refused-');
+      return refused ? new Response('refused', { status: 500 }) : Response.json({ id: crypto.randomUUID() });
+    }
+    if (url === LIST) return Response.json([]);
+    deletes.push(url);
+    return new Response('{}');
+  });
+  return { deletes };
 }
 
 describe('deleteUser (the journeys teardown)', () => {
@@ -342,5 +363,24 @@ describe('deleteUser (the journeys teardown)', () => {
     const user = aUser();
     fakeStack({ folders: {}, authStatus: 500, authBody: 'boom' });
     await expect(deleteUser(user)).rejects.toThrow(`admin /users/${user.id}: 500`);
+  });
+
+  it('waits for a user still being created when the test ends, then deletes it', async () => {
+    const stack = creationStack();
+    const users = userTracker();
+    // The test ends while its user is still being created: the teardown starts before the answer.
+    const making = users.make('in-flight');
+    await users.deleteAll();
+    const user = await making;
+    expect(stack.deletes).toStrictEqual([`${BASE}/auth/v1/admin/users/${user.id}`]);
+  });
+
+  it('skips a creation Auth refused and still deletes the users it made', async () => {
+    const stack = creationStack();
+    const users = userTracker();
+    const kept = await users.make('kept');
+    await expect(users.make('refused')).rejects.toThrow('admin /users: 500');
+    await users.deleteAll();
+    expect(stack.deletes).toStrictEqual([`${BASE}/auth/v1/admin/users/${kept.id}`]);
   });
 });

@@ -7,6 +7,13 @@ export interface E2eUser {
   email: string;
 }
 
+/**
+ * How long each teardown step may take: removing a user's files, then deleting the user. Playwright
+ * gives a test's teardown the test timeout (120 s), and Node's fetch can wait 300 s for an answer, so
+ * without a deadline a silent Storage would end the teardown before the user is deleted.
+ */
+const TEARDOWN_STEP_MS = 30_000;
+
 async function admin(path: string, init: RequestInit): Promise<unknown> {
   const headers = new Headers(init.headers);
   headers.set('apikey', e2eEnv.secretKey);
@@ -26,6 +33,8 @@ export async function createUser(label: string): Promise<E2eUser> {
   const body = await admin('/users', {
     method: 'POST',
     body: JSON.stringify({ email, email_confirm: true }),
+    // Bounded, so the teardown's wait for a creation in flight is bounded (userTracker).
+    signal: AbortSignal.timeout(TEARDOWN_STEP_MS),
   });
   const id = field(body, 'id');
   if (typeof id !== 'string') throw new TypeError('admin createUser returned no id');
@@ -67,13 +76,6 @@ export async function authAuditNaming(user: E2eUser): Promise<number> {
   return new Set([...own, ...naming].map((entry) => JSON.stringify(field(entry, 'id')))).size;
 }
 
-/**
- * How long each teardown step may take: removing a user's files, then deleting the user. Playwright
- * gives a test's teardown the test timeout (120 s), and Node's fetch can wait 300 s for an answer, so
- * without a deadline a silent Storage would end the teardown before the user is deleted.
- */
-const TEARDOWN_STEP_MS = 30_000;
-
 /** The message of each failure, for one line that names them all. */
 function messages(failures: readonly unknown[]): string {
   return failures.map((f) => (f instanceof Error ? f.message : 'an unknown failure')).join('; ');
@@ -89,20 +91,44 @@ function messages(failures: readonly unknown[]): string {
  * it, and Auth answers 404 `user_not_found`.
  */
 export async function deleteUser(user: E2eUser): Promise<void> {
-  let filesFailure: Error | null = null;
+  const failures: Error[] = [];
   try {
     await removeUserFiles(user);
   } catch (error) {
-    filesFailure = new Error(`removing ${user.id}'s stored files failed`, { cause: error });
+    failures.push(new Error(`removing ${user.id}'s stored files failed`, { cause: error }));
   }
   try {
     await deleteAuthUser(user);
   } catch (error) {
-    if (filesFailure === null) throw error;
-    const both = [filesFailure, error];
-    throw new AggregateError(both, `deleting ${user.id} failed twice: ${messages(both)}`, { cause: error });
+    failures.push(error instanceof Error ? error : new Error(`deleting ${user.id} failed`, { cause: error }));
   }
-  if (filesFailure !== null) throw filesFailure;
+  const [only, ...more] = failures;
+  if (only === undefined) return;
+  if (more.length === 0) throw only;
+  throw new AggregateError(failures, `deleting ${user.id} failed twice: ${messages(failures)}`);
+}
+
+/**
+ * The users one test makes, deleted when it ends. A user still being created when the test ends (it
+ * ran out of time mid-way) is awaited first, then deleted with the rest: a creation in flight is
+ * never missed. Each creation has the teardown's deadline, so the wait is bounded.
+ */
+export function userTracker(): {
+  make: (label: string) => Promise<E2eUser>;
+  deleteAll: () => Promise<void>;
+} {
+  const creations: Promise<E2eUser>[] = [];
+  return {
+    make: async (label) => {
+      const creating = createUser(label);
+      creations.push(creating);
+      return creating;
+    },
+    deleteAll: async () => {
+      const settled = await Promise.allSettled(creations);
+      await deleteUsers(settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])));
+    },
+  };
 }
 
 /**
@@ -144,11 +170,17 @@ async function deleteAuthUser(user: E2eUser): Promise<void> {
     authorization: `Bearer ${e2eEnv.secretKey}`,
     'content-type': 'application/json',
   };
-  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/admin/users/${user.id}`, {
-    method: 'DELETE',
-    headers,
-    signal: AbortSignal.timeout(TEARDOWN_STEP_MS),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/admin/users/${user.id}`, {
+      method: 'DELETE',
+      headers,
+      signal: AbortSignal.timeout(TEARDOWN_STEP_MS),
+    });
+  } catch (error) {
+    // Out of time or no connection: say which user may still be there.
+    throw new Error(`admin /users/${user.id}: no answer`, { cause: error });
+  }
   if (res.ok) return;
   const body = await res.text();
   if (res.status === 404 && body.includes('user_not_found')) return;

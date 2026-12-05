@@ -1,7 +1,7 @@
 /** Per-test users and browsers: each journey gets fresh ones and is rid of them afterwards (never shared state). */
 import { test as base } from '@playwright/test';
 import type { BrowserContext } from '@playwright/test';
-import { createUser, deleteUsers } from './admin.ts';
+import { userTracker } from './admin.ts';
 import type { E2eUser } from './admin.ts';
 
 interface JourneyFixtures {
@@ -16,13 +16,9 @@ interface JourneyFixtures {
 
 export const test = base.extend<JourneyFixtures>({
   makeUser: async ({}, use) => {
-    const created: E2eUser[] = [];
-    await use(async (label) => {
-      const user = await createUser(label);
-      created.push(user);
-      return user;
-    });
-    await deleteUsers(created);
+    const users = userTracker();
+    await use(users.make);
+    await users.deleteAll();
   },
   otherBrowser: async ({ browser }, use) => {
     const opened: BrowserContext[] = [];
