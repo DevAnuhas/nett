@@ -15,6 +15,8 @@ interface Call {
   method: string;
   url: string;
   body: unknown;
+  /** The request's cancellation, or null when it was sent without one. */
+  signal: AbortSignal | null;
 }
 
 interface FakeOptions {
@@ -58,7 +60,7 @@ function fakeStack(options: FakeOptions): Call[] {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
     const url = input instanceof URL ? input.href : input;
-    const call = { method: init?.method ?? 'GET', url, body: parsed(init) };
+    const call = { method: init?.method ?? 'GET', url, body: parsed(init), signal: init?.signal ?? null };
     calls.push(call);
     return answer(options, call);
   });
@@ -116,6 +118,20 @@ describe('deleteUser (the journeys teardown)', () => {
     expect(kinds(calls)).toStrictEqual(['list', 'DELETE auth user']);
     expect(failure).toBeInstanceOf(Error);
     expect(String(prop(failure, 'message'))).toContain(user.id);
+  });
+
+  // Playwright gives a test's teardown the test timeout (120 s), and Node's fetch waits up to 300 s
+  // for an answer's headers. A Storage that takes the request and never answers would end the
+  // teardown before the Auth delete, leaving the whole test user, rows and all, in production.
+  it('gives every Storage request a deadline, so a silent Storage cannot keep the user from being deleted', async () => {
+    const user = aUser();
+    const calls = fakeStack({
+      folders: { [`${user.id}/`]: [{ name: 'statement.csv', id: crypto.randomUUID() }] },
+    });
+    await deleteUser(user);
+    const storage = calls.filter((c) => c.url.startsWith(`${BASE}/storage/`));
+    expect(kinds(storage)).toStrictEqual(['list', 'remove files']);
+    expect(storage.map((c) => c.signal instanceof AbortSignal)).toStrictEqual([true, true]);
   });
 
   it('counts a user the journey already deleted through the app as done', async () => {
