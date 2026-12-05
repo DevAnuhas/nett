@@ -22,6 +22,7 @@ export const IOS_PATHS: readonly string[] = [
   'packages/core/src/money.ts',
   'packages/core/src/institutions.ts',
   'packages/core/src/legal-links.ts',
+  'packages/core/src/ai-disclosure.ts',
   'packages/core/src/parsers/',
   'packages/core/test/parsers/shortcut-corpus.ts',
   'packages/core/test/fixtures/scenarios/',

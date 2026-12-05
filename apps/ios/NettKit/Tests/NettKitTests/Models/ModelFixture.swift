@@ -50,6 +50,16 @@ enum ModelFixture {
     (lhs as AnyObject).isEqual(rhs)
   }
 
+  /// The JSON without its `null` members: a null the model leaves out is the same as null (as the
+  /// contract round trip reads it, ContractModelTests).
+  static func withoutNulls(_ json: Any) -> Any {
+    if let object = json as? [String: Any] {
+      return object.filter { !($0.value is NSNull) }.mapValues(withoutNulls)
+    }
+    if let array = json as? [Any] { return array.map(withoutNulls) }
+    return json
+  }
+
   /// The JSON without Money's display-only `formatted` keys (the app never sends them back).
   static func withoutFormatted(_ json: Any) -> Any {
     if let object = json as? [String: Any] {
