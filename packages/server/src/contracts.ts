@@ -24,7 +24,7 @@ import type {
   TxnState,
   ClearState,
 } from '@nett/core/types.ts';
-import type { AiProfileFields } from './contracts-ai.ts';
+import type { AiProfileFields, QuestionAiFields } from './contracts-ai.ts';
 import type { HeldReason } from './contracts-held.ts';
 
 // ------------------------------------------------------------------------------------------
@@ -315,7 +315,8 @@ export interface ImportResult {
 // Questions and rules
 // ------------------------------------------------------------------------------------------
 
-export interface QuestionCard {
+/** A question as every client shows it, without the AI fields phase B adds (QuestionCard has them). */
+export interface QuestionCardBase {
   id: string;
   kind: QuestionKind;
   prompt: string;
@@ -327,6 +328,12 @@ export interface QuestionCard {
   transaction: TransactionListItem | null;
   createdAt: string;
 }
+
+/**
+ * A question card, with its AI fields (docs/ai.md §10.1, contracts-ai.ts QuestionAiFields): where the
+ * pre-selected option came from, and the question's remembered split ready to confirm (or null).
+ */
+export type QuestionCard = QuestionCardBase & QuestionAiFields;
 
 export interface AnswerQuestionInput {
   questionId: string;
