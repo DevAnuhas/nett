@@ -15,3 +15,4 @@ export * as system from './system.ts';
 export * as workspace from './workspace.ts';
 export * from './storage.ts';
 export * as accountDeletion from './account-deletion.ts';
+export * as ai from './ai.ts';
