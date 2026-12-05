@@ -281,6 +281,11 @@ public actor MockNettAPI: NettAPI {
     state.aiUnavailable = reason
   }
 
+  /// How the next Explains answer: a follow-up first, or nothing understood (nil: a split at once).
+  public func scriptExplain(_ script: MockExplainScript?) {
+    state.explainScript = script
+  }
+
   public func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
     try await call("explainQuestion") { try $0.explainQuestion(id: id, input) }
   }

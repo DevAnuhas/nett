@@ -120,11 +120,6 @@ public struct DeleteAccountUnconfirmed: Error, Equatable, Sendable {
 
   /// The failures that may have come after the deletion began: everything but a 4xx refusal.
   public static func covers(_ error: APIError) -> Bool {
-    switch error {
-    case .server, .serviceUnavailable, .offline, .decoding: true
-    case .unauthorized, .notFound, .invalidInput, .permissionDenied, .conflict, .unsupported, .payloadTooLarge,
-      .rateLimited, .aiUnavailable, .proposalRefused:
-      false
-    }
+    error.mightHaveBeenApplied
   }
 }

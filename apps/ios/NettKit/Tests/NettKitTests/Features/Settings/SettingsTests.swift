@@ -401,6 +401,9 @@ struct ActivityTests {
   func labels() {
     #expect(ActivityLabels.row(entry("web.answer_group")).what == "You answered a merchant’s questions at once")
     #expect(ActivityLabels.row(entry("mcp.get_balances", actor: .agentToken, label: "Laptop agent")).what == "Agent read your balances")
+    #expect(
+      ActivityLabels.row(entry("mcp.list_memory", actor: .agentToken, label: "Laptop agent")).what
+        == "Agent read what Nett remembers", "the web's words for the MCP memory read")
     #expect(ActivityLabels.row(entry("cron.digest", actor: .system)).what == "Evening digest sent")
     #expect(ActivityLabels.row(entry("ingest.test", actor: .device)).what == "Phone sent a test alert")
     #expect(ActivityLabels.row(entry("app.create_device", label: "Nett for iPhone")).what == "You added a device")

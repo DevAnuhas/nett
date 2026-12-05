@@ -150,6 +150,17 @@ public struct PickerTarget: Hashable, Sendable, Identifiable {
   /// A group answer always saves its rule: no "remember" choice, no voiding, no asset sale.
   public var alwaysRule: Bool
 
+  /// The question "Something else" can work out from the person's own words (docs/ai.md §5.1):
+  /// one question about one payment, asking for its category or whether it was a transfer. Nil for
+  /// a group and for every other kind.
+  public var explainable: QuestionCard? {
+    guard case .question(let question) = subject, question.transaction != nil else { return nil }
+    switch question.kind {
+    case .categorize, .transferOrSpend: return question
+    default: return nil
+    }
+  }
+
   /// One sheet per question or group.
   public var id: String {
     switch subject {

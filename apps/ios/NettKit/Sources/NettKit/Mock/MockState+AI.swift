@@ -7,6 +7,14 @@ import Foundation
 // No model: the mock's proposal is a deterministic 50/50 split of the payment with the first
 // person, enough for previews and the screens' tests.
 
+/// How the mock's Explain answers, for previews and the screens' tests.
+public enum MockExplainScript: Sendable {
+  /// A follow-up first ("owes or gift"); its Answer gives the confirmable split, one version on.
+  case followUpFirst
+  /// Nothing usable came out of the words: not understood, no follow-up, no preview.
+  case notUnderstood
+}
+
 /// One proposal the mock keeps, as the server keeps `nett.ai_proposals`.
 struct MockProposal: Sendable {
   enum Status: Sendable {
@@ -59,7 +67,15 @@ extension MockState {
     try requireAI()
     proposals = proposals.filter { $0.value.question.card.id != id || $0.value.status != .open }
     let proposalId = nextId("e")
-    let result = proposal(for: payment, id: proposalId, version: 1, words: text)
+    var result = proposal(for: payment, id: proposalId, version: 1, words: text)
+    switch explainScript {
+    case nil: break
+    case .notUnderstood:
+      result = ExplainResult(proposalId: proposalId, version: 1, preview: [], understood: false, followUp: nil, remember: nil)
+    case .followUpFirst:
+      let name = people.first?.name ?? "they"
+      result.followUp = FollowUp(question: "Does \(name) owe you their share, or was it a gift?", kind: .owesOrGift)
+    }
     proposals[proposalId] = MockProposal(
       question: question, transactionId: payment.id, status: .open, result: result, confirmed: nil, factId: nil)
     return result
@@ -129,7 +145,10 @@ extension MockState {
     }
     stored.status = .undone
     proposals[id] = stored
-    questions.insert(stored.question, at: 0)
+    // The question opens again as a fresh one, as the server's Undo raises it (docs/ai.md §5.7).
+    var reopened = stored.question
+    reopened.card.id = nextId("q")
+    questions.insert(reopened, at: 0)
     return UndoProposalResult(
       proposalId: id, undone: true, voided: [], restored: [stored.transactionId], archivedPeople: [])
   }

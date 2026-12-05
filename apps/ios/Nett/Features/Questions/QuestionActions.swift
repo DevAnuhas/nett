@@ -84,6 +84,12 @@ struct QuestionActions {
       Task { present(await model.answer(group, classification: classification, label: place.name)) }
     case (.group, _):
       return  // a group is only filed where a rule can follow (the sheet offers nothing else)
+    case (.question(let question), .explained(let confirmed)):
+      // Already written by Confirm in the sheet: the list catches up, and Undo takes it back.
+      Task { present(await model.filedFromWords(question, confirmed: confirmed)) }
+    case (.question, .unconfirmed):
+      // Confirm's answer was lost: whether it was filed is unknown, so the list is read again.
+      Task { await model.reloadAfterUnconfirmed() }
     case (.question(let question), .place(let tab, let place, let remember)):
       guard let classification = tab.classification(place.id) else { return }
       Task {
@@ -121,6 +127,12 @@ struct QuestionActions {
     case .voidCount(let transactionId):
       undo.show(feedback.message) { [model] in
         if let said = await model.undoCount(transactionId: transactionId) {
+          AccessibilityNotification.Announcement(said).post()
+        }
+      }
+    case .undoProposal(let id, let version):
+      undo.show(feedback.message) { [model] in
+        if let said = await model.undoProposal(id: id, version: version) {
           AccessibilityNotification.Announcement(said).post()
         }
       }

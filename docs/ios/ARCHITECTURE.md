@@ -268,7 +268,8 @@ Delete account), and Sign out ends it as usual.
   (`packages/mcp/src/auth.ts`): JWKS, issuer `<SUPABASE>/auth/v1`, audience `authenticated`, ES256 /
   RS256 / EdDSA only, `exp` + `sub` required. **Refused:** tokens with a `client_id` claim (an MCP
   OAuth client is not the app), `is_anonymous: true`, a role other than `authenticated`, and a token
-  whose session has ended or that names none (`nett.session_is_active` on every request, D-090).
+  whose session has ended, names none, is someone else's or an OAuth client's
+  (`nett.sign_in_session_is_active(session, user)` on every request, D-090, D-118).
   Failure -> `401 {"error":{"code":"unauthorized",...}}`. When the key set or the session check
   can't answer: `503 unavailable` with `Retry-After`, never 401. The one exception is `POST
   /v1/demo/session`, which takes no token (a `public` route, API.md B-013).
@@ -473,6 +474,17 @@ shapes and nothing calls them:
 - **Errors** (docs/ai.md §10.2): `409 ai_unavailable { reason }` is `APIError.aiUnavailable` (the app
   keeps the words and offers the question's options; never a sign-out), and `409 conflict { refusal }`
   is `APIError.proposalRefused`; a conflict without a refusal stays `.conflict`.
+- **Something else, in the person's words** (`ExplainModel`, `ExplainSection`): for a question about
+  one payment (`categorize`, `transfer_or_spend`), the top of the Something else sheet. Work it out,
+  "Working it out…" with Cancel, the preview in words (`ProposalLines`), Confirm with the preview's
+  version (or a follow-up first), then the offer to remember. The words stay whenever the AI can't
+  help, and the sheet's lists file it instead. While Confirm runs and once it may have written, the
+  sheet can't be swiped away and its lists and Void are off (no second filing racing it); closing
+  hands the result back once, and the questions screen reloads and offers Undo
+  (`AnswerFeedback.Action.undoProposal`). A Confirm whose answer was lost (no connection, too slow,
+  a server error: `APIError.mightHaveBeenApplied`, as Delete account) is "couldn't confirm": the
+  sheet stays and Confirm again files it once; closing reads the list again. Preview amounts are
+  `MoneyText`, spoken as money. Against `MockNettAPI` until the routes ship.
 - **The disclosure** (`Features/AI/AIDisclosure.swift`): core's `AI_DISCLOSURE`, ported, held to it
   through the fixture `apps/ios/scripts/export-ai-disclosure.ts` writes (CI checks it against core).
   Draft words until the owner approves them. The consent sent is its `version`.
