@@ -105,6 +105,7 @@ struct SheetPolicyTests {
     "Nett/Features/Import/ImportFileSheet.swift", "Nett/Features/Plan/PlanSheets.swift",
     "Nett/Features/People/PersonScreen.swift", "Nett/Features/People/PeopleScreen.swift",
     "Nett/Features/Spending/SpendingScreen.swift", "Nett/Features/Timeline/TimelineScreen.swift",
+    "Nett/Features/Settings/AISettingsScreen.swift", "Nett/Features/Settings/MemoryScreen.swift",
   ]
 
   @Test("a fixed footer reserves its space: always a bottom safe-area inset on the scrolling content", arguments: footerSheets)

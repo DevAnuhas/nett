@@ -48,6 +48,24 @@ struct MockState: Sendable {
   var explainScript: MockExplainScript?
   /// What Nett remembers, newest first.
   var memoryFacts: [MemoryFact] = []
+  /// The disclosure version the server holds as current (tests move it on to see an older build).
+  var disclosureVersion = AIDisclosure.current.version
+  /// The server's `existingPeopleNeedNotice` (on, as `AI_POLICY` has it): with it off, no consent
+  /// at all counts as agreed.
+  var existingPeopleNeedNotice = true
+
+  /// Whether a consent counts, by the server's rule (packages/server/src/ai/consent.ts,
+  /// `consentCounts`).
+  func consentCounts(_ consent: AIConsent?) -> Bool {
+    if consent?.version == disclosureVersion { return true }
+    return consent == nil && !existingPeopleNeedNotice
+  }
+
+  /// The profile's AI verdict and version, read again after a change to the consent or the policy.
+  mutating func refreshAIVerdict() {
+    profile.aiConsented = consentCounts(profile.aiConsent)
+    profile.aiDisclosureVersion = disclosureVersion
+  }
 
   struct UndoRecord: Sendable {
     var questions: [MockQuestion]

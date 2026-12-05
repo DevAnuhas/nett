@@ -95,6 +95,8 @@ public final class AppGateModel {
       lock.userDidChange(to: nil, restored: phase == .starting)
       userId = nil
       email = nil
+      // A profile read still on its way belongs to who was signed in: it must not come back.
+      profileSaves += 1
       profile = nil
       profileError = nil
       onboarding = nil
@@ -112,6 +114,7 @@ public final class AppGateModel {
       // Before anything of theirs shows: their lock (locked if Nett opened with them and it is on).
       lock.userDidChange(to: id, restored: phase == .starting)
       userId = id
+      profileSaves += 1  // a read for whoever was here before never lands
       profile = nil
       onboarding = nil
       isOfferingLock = false
@@ -162,11 +165,19 @@ public final class AppGateModel {
 
   // MARK: Profile
 
+  /// Bumped by every saved profile (`update(profile:)`): a read that started before a save finished
+  /// is older than what is shown, so it is dropped (a pull to refresh racing the AI switch, say).
+  private var profileSaves = 0
+
   private func loadProfile() async {
+    let seen = profileSaves
     do {
-      profile = try await fetchProfile()
+      let read = try await fetchProfile()
+      guard seen == profileSaves else { return }
+      profile = read
       profileError = nil
     } catch {
+      guard seen == profileSaves else { return }
       profile = nil
       profileError = APIError.userMessage(for: error)
     }
@@ -184,7 +195,9 @@ public final class AppGateModel {
   /// Settings saved the profile: keep one copy.
   public func update(profile fresh: ProfileView) {
     guard fresh.userId == userId else { return }
+    profileSaves += 1
     profile = fresh
+    profileError = nil
     onboarding?.update(profile: fresh)
   }
 

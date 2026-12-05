@@ -54,6 +54,14 @@ public actor MockNettAPI: NettAPI {
     state.profile.isDemo = isDemo
   }
 
+  /// The server's disclosure policy: its current version (move it on to see an older build) and
+  /// whether people from before AI need the notice (with it off, no consent counts as agreed).
+  public func setDisclosure(version: String? = nil, existingPeopleNeedNotice: Bool? = nil) {
+    if let version { state.disclosureVersion = version }
+    if let existingPeopleNeedNotice { state.existingPeopleNeedNotice = existingPeopleNeedNotice }
+    state.refreshAIVerdict()
+  }
+
   /// The next deletions past the phrase and the demo answer these, in order (then the account
   /// goes): to see a deletion stop partway, or end unconfirmed.
   public func scriptDeletion(_ answers: [DeleteAccountAnswer]) {
@@ -315,6 +323,11 @@ public actor MockNettAPI: NettAPI {
 
   public func rememberProposal(id: String) async throws -> MemoryFact {
     try await call("rememberProposal") { try $0.rememberProposal(id: id) }
+  }
+
+  /// Puts facts in memory, newest first (tests and previews), as if Remember had saved them.
+  public func seedMemory(_ facts: [MemoryFact]) {
+    state.memoryFacts = facts
   }
 
   public func memory() async throws -> [MemoryFact] {
