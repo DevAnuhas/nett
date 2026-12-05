@@ -433,6 +433,18 @@ struct AppGateTests {
     #expect(h.gate.profile == saved && h.gate.profileError == nil)
   }
 
+  @Test("a save clears an earlier read's error")
+  func saveClearsError() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    let saved = try #require(h.gate.profile)
+    h.source.failReads(with: .offline)
+    await h.gate.reloadProfile()
+    #expect(h.gate.profileError != nil)
+    h.gate.update(profile: saved)
+    #expect(h.gate.profile == saved && h.gate.profileError == nil)
+  }
+
   @Test("a read with no save meanwhile lands as before")
   func readLands() async throws {
     let h = harness()

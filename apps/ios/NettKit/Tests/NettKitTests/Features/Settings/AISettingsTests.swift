@@ -207,14 +207,14 @@ struct AISettingsTests {
     #expect(model.phase == .idle)
   }
 
-  @Test("a failed switch says why and stays as it was")
+  @Test("a switch whose answer was lost and that never landed says why, and shows the server's state")
   func failedSwitch() async throws {
     let (api, fields) = try await agreedMock(on: true)
     let model = AISettingsModel(api: api, fields: fields, isDemo: false)
     await api.failNext(with: .offline)
-    #expect(await model.setEnabled(false) == nil)
-    #expect(model.isRunning && model.phase == .idle && model.problem == APIError.offline.userMessage)
-    #expect(try await api.me().aiEnabled == true)
+    let reread = try #require(await model.setEnabled(false), "the profile read again, for the shell")
+    #expect(reread.aiEnabled == true && model.isRunning && model.phase == .idle)
+    #expect(model.problem == APIError.offline.userMessage && model.saves == 0)
   }
 
   @Test("while a change saves: no second change, the disclosure can't close, and the shell's profile waits")
@@ -247,7 +247,8 @@ struct AISettingsTests {
   func demoAgreedDay() {
     let dates = SettingsDates(now: SampleData.now, timeZone: TimeZone(identifier: "Asia/Colombo")!)
     let fields = AIProfileFields(aiEnabled: true, aiConsent: Self.agreed)
-    #expect(AISettingsModel(api: MockNettAPI(), fields: fields, isDemo: true).agreedDay(dates: dates) == nil)
+    let demo = AISettingsModel(api: MockNettAPI(), fields: fields, isDemo: true)
+    #expect(demo.agreedDay(dates: dates) == nil && !demo.switchIsOn, "no agreement and the switch off")
     #expect(AISettingsModel(api: MockNettAPI(), fields: fields, isDemo: false).agreedDay(dates: dates) != nil)
   }
 
