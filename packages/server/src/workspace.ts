@@ -191,6 +191,14 @@ export function startOverCountText(counts: StartOverThingCounts): StartOverLineT
 }
 
 /**
+ * The same lines when their counts cannot be read: every line of startOverList('wiped'), in its
+ * order, with `summary: null` (D-114: the lists still show, on the web and in the app). Pure.
+ */
+export function startOverUncountedText(): StartOverLineText[] {
+  return startOverList('wiped').map((label) => ({ label, summary: null }));
+}
+
+/**
  * The spending categories every owner starts with (bootstrap_owner), which a reset brings back: not
  * the person's to lose, so not counted. A DB test holds it to a new owner's.
  */

@@ -9,6 +9,7 @@ import {
   WORKSPACE_TABLES,
   startOverCountText,
   startOverList,
+  startOverUncountedText,
 } from '../../src/workspace.ts';
 import type { StartOverThing, StartOverThingCounts } from '../../src/workspace.ts';
 
@@ -123,5 +124,17 @@ describe('startOverCountText', () => {
 
   it('says nothing at all for a new owner’s workspace', () => {
     expect(startOverCountText(counts({})).filter((line) => line.summary !== null)).toStrictEqual([]);
+  });
+});
+
+describe('startOverUncountedText', () => {
+  it('gives every Deletes line in the list’s order, each without a count', () => {
+    const lines = startOverUncountedText();
+    expect(lines.map((line) => line.label)).toStrictEqual(startOverList('wiped'));
+    expect(lines.every((line) => line.summary === null)).toBe(true);
+  });
+
+  it('is what startOverCountText says for a workspace with nothing in it: one shape, never two', () => {
+    expect(startOverUncountedText()).toStrictEqual(startOverCountText(NONE));
   });
 });

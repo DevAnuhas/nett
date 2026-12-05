@@ -73,7 +73,7 @@ describe('countedLines', () => {
     const lines = await countedLines(savepoint, failing, (error) => {
       reports.push(error);
     });
-    expect(lines).toStrictEqual(workspace.startOverList('wiped').map((label) => ({ label, summary: null })));
+    expect(lines).toStrictEqual(workspace.startOverUncountedText());
     expect(reports).toStrictEqual([new Error('start over counts: sample counting failure')]);
   });
 
