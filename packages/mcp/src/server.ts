@@ -32,6 +32,12 @@ export interface NettMcpOptions extends CallDeps, Omit<AuthConfig, 'sql'> {
   /** OAuth authorization server for clients to discover, e.g. https://<ref>.supabase.co/auth/v1. Null: PAT only. */
   authorizationServer: string | null;
   onError?: (error: Error) => void;
+  /**
+   * Why an OAuth token's session could not be checked (the database's error, or the deadline): the
+   * request got a 503. Only this, never the transport's errors, whose messages can quote the request.
+   * For the log only, never sent to the client.
+   */
+  onSessionCheckError?: (error: Error) => void;
 }
 
 const CORS = {
@@ -93,8 +99,9 @@ export function unauthorized(result: AuthRefused, resourceUrl: string): Response
 }
 
 /**
- * The key set could not be read, so the token was checked neither way: 503 with Retry-After and no
- * challenge, so an MCP client retries instead of dropping or re-authorising its connection.
+ * The key set could not be read, or the database could not say whether the token's session is live,
+ * so the token was checked neither way: 503 with Retry-After and no challenge, so an MCP client
+ * retries instead of dropping or re-authorising its connection.
  */
 export function unavailable(result: AuthUnavailable): Response {
   return Response.json(
@@ -157,6 +164,11 @@ function principalOf(ctx: McpRequestContext): AgentPrincipal {
   return candidate;
 }
 
+/** What `onSessionCheckError` is given: the error itself, or one standing for a thrown non-error. */
+function asError(cause: unknown): Error {
+  return cause instanceof Error ? cause : new Error('a non-error was thrown', { cause });
+}
+
 function isMetadataPath(pathname: string): boolean {
   return /\/\.well-known\/oauth-protected-resource(?:\/.*)?$/u.test(pathname);
 }
@@ -182,11 +194,15 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     }
     const header = req.headers.get('authorization');
     const token = /^Bearer[ ]+(?<token>\S+)[ ]*$/iu.exec(header ?? '')?.groups?.token ?? null;
-    const auth = await authenticate(token, { sql: opts.sql, oauth: opts.oauth });
+    const auth = await authenticate(token, {
+      sql: opts.sql,
+      oauth: opts.oauth,
+      sessionCheckTimeoutMs: opts.sessionCheckTimeoutMs,
+    });
     if (!auth.ok) {
-      return withCors(
-        auth.error === 'unavailable' ? unavailable(auth) : unauthorized(auth, opts.resourceUrl),
-      );
+      if (auth.error !== 'unavailable') return withCors(unauthorized(auth, opts.resourceUrl));
+      if (auth.cause !== undefined) opts.onSessionCheckError?.(asError(auth.cause));
+      return withCors(unavailable(auth));
     }
     const response = await mcp.fetch(req, {
       authInfo: {

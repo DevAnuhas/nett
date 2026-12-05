@@ -9,9 +9,17 @@
  * It creates a synthetic user and a public OAuth client, signs the user in with a password, runs the
  * authorization code flow with PKCE for the client, then deletes both, and fails if either delete
  * does. Auth keeps a deleted client's row, marked deleted: each run leaves one such row on the local
- * stack. That is accepted: the script talks only to Auth's API and has no database access, and
+ * stack. That is accepted: the script changes Auth's data only through Auth's API, and
  * `bun run db:reset` clears the rows. It prints claims, never a token. Exits 1 when any expectation
- * fails. Any Auth URL that is not loopback is refused.
+ * fails. Any Auth or database URL that is not loopback is refused.
+ *
+ * D-118: it also reads the local database (DB_URL, read-only queries). The session checks the web,
+ * the app API and MCP ask (nett.sign_in_session_is_active, nett.client_session_is_active) are plpgsql
+ * naming GoTrue's auth.sessions columns, so a rename in an Auth upgrade would turn every check into
+ * an error. This is the early warning: it asserts the columns exist with their types, that the
+ * client's session row names the client and the person's names none, and asks both checks about
+ * both sessions, before and after Sign out everywhere. The migrations must be applied
+ * (`bun run db:reset` after pulling one).
  *
  * It also confirms that Auth's own account endpoints refuse the client's token. signInClaims holds
  * only while the client cannot turn its token into a person's sign-in: setting a password or
@@ -21,10 +29,13 @@
  * Last, it signs the person out everywhere (what Settings › Sign out does) and confirms that ends the
  * client's session too: the privacy page's sentence about Sign out and connected apps rests on it.
  *
- *   env $(bunx supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY)=' | tr -d '"') \
+ *   env $(bunx supabase status -o env | grep -E '^(API_URL|DB_URL|PUBLISHABLE_KEY|SECRET_KEY)=' | tr -d '"') \
  *     bun scripts/auth/check-oauth-token-shape.ts
  */
+import { createDb } from '../../packages/server/src/db.ts';
+import type { Sql } from '../../packages/server/src/db.ts';
 import { signInClaims } from '../../packages/server/src/platform/sign-in-claims.ts';
+import { clientSessionIsActive, signInSessionIsActive } from '../../packages/server/src/system.ts';
 
 type Claims = Record<string, unknown>;
 
@@ -35,6 +46,17 @@ interface AuthAnswer {
 }
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * The auth.sessions columns the session checks name (D-118), with GoTrue v2.199.0's types and
+ * nullability. A rename or a change of type fails here before it fails every check in production.
+ */
+const SESSION_COLUMNS: Readonly<Record<string, { type: string; nullable: 'YES' | 'NO' }>> = {
+  id: { type: 'uuid', nullable: 'NO' },
+  user_id: { type: 'uuid', nullable: 'NO' },
+  oauth_client_id: { type: 'uuid', nullable: 'YES' },
+  not_after: { type: 'timestamp with time zone', nullable: 'YES' },
+};
 const REDIRECT_URI = 'http://127.0.0.1:9/callback';
 /** Claims that differ between any two tokens (times, the session itself): left out of the diff. */
 const PER_TOKEN = new Set(['exp', 'iat', 'session_id']);
@@ -143,6 +165,59 @@ function auth(apiUrl: string, publishableKey: string, secretKey: string) {
   };
 }
 
+/** The two sessions the run made: the person's password sign-in and the client's grant session. */
+interface RunSessions {
+  userId: string;
+  clientId: string;
+  person: string;
+  client: string;
+}
+
+/** Asks both session checks about both sessions: [sign-in check on person, on client; client check on person, on client]. */
+async function askBothChecks(sql: Sql, run: RunSessions): Promise<boolean[]> {
+  return Promise.all([
+    signInSessionIsActive(sql, { userId: run.userId, sessionId: run.person }),
+    signInSessionIsActive(sql, { userId: run.userId, sessionId: run.client }),
+    clientSessionIsActive(sql, { userId: run.userId, sessionId: run.person, clientId: run.clientId }),
+    clientSessionIsActive(sql, { userId: run.userId, sessionId: run.client, clientId: run.clientId }),
+  ]);
+}
+
+/**
+ * D-118's early warning: the columns the session checks name, the two rows as GoTrue wrote them,
+ * and what each check answers about each session.
+ */
+async function checkSessionRows(sql: Sql, run: RunSessions): Promise<void> {
+  const columns = await sql<{ column_name: string; data_type: string; is_nullable: string }[]>`
+    select column_name, data_type, is_nullable from information_schema.columns
+    where table_schema = 'auth' and table_name = 'sessions' and column_name = any(${Object.keys(SESSION_COLUMNS)})`;
+  for (const [name, expected] of Object.entries(SESSION_COLUMNS)) {
+    const found = columns.find((column) => column.column_name === name);
+    expectThat(
+      found?.data_type === expected.type && found.is_nullable === expected.nullable,
+      `auth.sessions.${name} is ${expected.type}, nullable ${expected.nullable} (${found === undefined ? 'missing' : `${found.data_type}, nullable ${found.is_nullable}`})`,
+    );
+  }
+  const rows = await sql<{ id: string; user_id: string; oauth_client_id: string | null }[]>`
+    select id::text, user_id::text, oauth_client_id::text from auth.sessions
+    where id = any(${[run.person, run.client]}::uuid[])`;
+  const person = rows.find((row) => row.id === run.person);
+  const client = rows.find((row) => row.id === run.client);
+  expectThat(
+    person?.user_id === run.userId && person.oauth_client_id === null,
+    'the person’s sign-in session row is theirs and names no OAuth client',
+  );
+  expectThat(
+    client?.user_id === run.userId && client.oauth_client_id === run.clientId,
+    'the client’s grant session row is the person’s and names the client',
+  );
+  const answers = await askBothChecks(sql, run);
+  expectThat(
+    JSON.stringify(answers) === JSON.stringify([true, false, false, true]),
+    `each check takes only its own kind of session: sign-in ${answers[0]}/${answers[1]}, client ${answers[2]}/${answers[3]} (expected true/false, false/true)`,
+  );
+}
+
 function printDiff(person: Claims, client: Claims): void {
   say('\nclaims that differ (person’s sign-in → OAuth client’s token):');
   const keys = new Set([...Object.keys(person), ...Object.keys(client)]);
@@ -157,15 +232,17 @@ function printDiff(person: Claims, client: Claims): void {
 
 /**
  * Sign out (Settings) is Auth's global sign-out. The privacy page says what it does to a connected
- * app: Auth ends the app's session too, so the app can't renew its access (Nett's MCP honours the
- * access token it holds until it expires, and the connection stays in Settings).
+ * app: Auth ends the app's session too, so the app can't renew its access, and Nett's MCP refuses
+ * the access token it holds at once, because its session is gone (D-118). The connection stays in
+ * Settings.
  */
 async function checkSignOutEndsClientSession(
   call: ReturnType<typeof auth>,
   personToken: string,
-  clientId: string,
   clientTokens: Record<string, unknown>,
+  sessions: { sql: Sql; run: RunSessions },
 ): Promise<void> {
+  const { clientId } = sessions.run;
   const signedOut = await call('POST', '/logout?scope=global', { bearer: personToken });
   expectThat(signedOut.status === 204, `the person signs out everywhere (${signedOut.status})`);
   const clientUser = await call('GET', '/user', { bearer: text(clientTokens, 'access_token') });
@@ -184,11 +261,22 @@ async function checkSignOutEndsClientSession(
     clientRefreshAfter.status === 400 && clientRefreshAfter.body.error_code === 'refresh_token_not_found',
     `and the client can't renew it: its refresh is refused (${clientRefreshAfter.status})`,
   );
+  // What MCP and the web then answer (D-118): both checks refuse both sessions at once.
+  const after = await askBothChecks(sessions.sql, sessions.run);
+  expectThat(
+    after.every((live) => !live),
+    `after Sign out everywhere no check takes either session (${JSON.stringify(after)})`,
+  );
 }
 
 async function main(): Promise<void> {
   const apiUrl = env('API_URL');
   if (!LOOPBACK.has(new URL(apiUrl).hostname)) throw new Error(`refusing ${apiUrl}: local stack only`);
+  const dbUrl = env('DB_URL');
+  if (!LOOPBACK.has(new URL(dbUrl).hostname)) {
+    throw new Error('refusing a database that is not the local stack’s');
+  }
+  const sql = createDb(dbUrl, { max: 2 });
   const call = auth(apiUrl, env('PUBLISHABLE_KEY'), env('SECRET_KEY'));
   const email = `oauth-shape-${crypto.randomUUID()}@example.com`;
   const password = `${crypto.randomUUID()}-Aa1!`;
@@ -297,6 +385,14 @@ async function main(): Promise<void> {
       );
     }
 
+    const run: RunSessions = {
+      userId,
+      clientId,
+      person: text(person, 'session_id'),
+      client: text(client, 'session_id'),
+    };
+    await checkSessionRows(sql, run);
+
     const refreshToken = text(issued.body, 'refresh_token');
     const webRefresh = await call('POST', '/token?grant_type=refresh_token', {
       json: { refresh_token: refreshToken },
@@ -311,7 +407,7 @@ async function main(): Promise<void> {
     const refreshed = claimsOf(text(clientRefresh.body, 'access_token'));
     expectThat(refreshed.client_id === clientId, 'the client’s own refresh keeps client_id');
 
-    await checkSignOutEndsClientSession(call, personToken, clientId, clientRefresh.body);
+    await checkSignOutEndsClientSession(call, personToken, clientRefresh.body, { sql, run });
   } finally {
     // A cleanup that fails leaves a synthetic user or client behind: that fails the run too.
     if (clientId !== null) {
@@ -322,10 +418,11 @@ async function main(): Promise<void> {
       const removed = await call('DELETE', `/admin/users/${userId}`, { admin: true });
       expectThat(isSuccess(removed.status), `cleanup: the synthetic user is deleted (${removed.status})`);
     }
+    await sql.end({ timeout: 5 });
   }
   if (failures.length > 0) {
     process.stderr.write(
-      `\n${failures.length} expectation(s) failed: update D-111 and signInClaims before relying on them.\n`,
+      `\n${failures.length} expectation(s) failed: update D-111 and D-118, signInClaims and the session checks before relying on them.\n`,
     );
     process.exitCode = 1;
   }

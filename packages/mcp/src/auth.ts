@@ -5,17 +5,25 @@
  *    revoked and expired tokens all fail the same way.
  * 2. OAuth 2.1 access tokens issued by Supabase Auth's OAuth server: a JWT verified against the
  *    project JWKS (signature, issuer, audience `authenticated`, expiry, a `client_id` claim), then
- *    the user's active Nett grant for that client decides the scope. A plain Supabase session JWT
- *    (no client_id) is not an MCP credential.
+ *    its session must still be live and be this user's grant session for this client
+ *    (system.clientSessionIsActive, D-118), then the user's active Nett grant for that client
+ *    decides the scope. A plain Supabase session JWT (no client_id) is not an MCP credential.
+ *
+ * The session check closes what D-090 closed for the app: an access token outlives its session by
+ * up to an hour, so after Sign out everywhere or account deletion a client's token kept working
+ * until it expired. An ended session gets the same answer as an expired token. Personal access
+ * tokens have no session and are not asked.
  *
  * When the key set itself cannot be read (Auth down or slow, a non-200, junk, a malformed set),
- * the token can be checked neither way: that is `unavailable` (the adapter answers 503 with
- * Retry-After), never `invalid_token`, which would make an MCP client drop or re-authorise a
- * connection that is fine.
+ * or the database cannot say whether the session is live (an error, or no answer within
+ * SESSION_CHECK_TIMEOUT_MS, shared with the app API in packages/server/src/system.ts), the token
+ * can be checked neither way: that is `unavailable` (the adapter answers 503 with Retry-After),
+ * never `invalid_token`, which would make an MCP client drop or re-authorise a connection that is
+ * fine. A lost answer never reads as "still live" either.
  */
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
-import { system } from '@nett/server';
+import { system, withinDeadline } from '@nett/server';
 import type { Sql } from '@nett/server';
 import { AgentPrincipal } from './call.ts';
 
@@ -41,6 +49,8 @@ export interface AuthConfig {
   sql: Sql;
   /** Null disables OAuth (personal access tokens only). */
   oauth: OAuthConfig | null;
+  /** The session check's deadline; system.SESSION_CHECK_TIMEOUT_MS (shared with the app API) when left out. */
+  sessionCheckTimeoutMs?: number;
 }
 
 /** error null = no credential presented (RFC 6750: challenge without an error code). */
@@ -50,17 +60,22 @@ export interface AuthRefused {
   description: string;
 }
 
-/** The credential could not be checked just now (the key set is unreadable): retry, it may be fine. */
+/**
+ * The credential could not be checked just now (the key set is unreadable, or the database could not
+ * say whether the session is live): retry, it may be fine.
+ */
 export interface AuthUnavailable {
   ok: false;
   error: 'unavailable';
   description: string;
   retryAfterSeconds: number;
+  /** What failed, for the log: set when the session check could not be made, never sent to the client. */
+  cause?: unknown;
 }
 
 export type AuthResult = { ok: true; principal: AgentPrincipal } | AuthRefused | AuthUnavailable;
 
-/** Seconds a client should wait before retrying after a key-set outage. */
+/** Seconds a client should wait before retrying after a key-set outage or a session check that failed. */
 export const KEY_SET_RETRY_AFTER_SECONDS = 5;
 
 const UNAVAILABLE: AuthUnavailable = {
@@ -154,7 +169,34 @@ async function verifiedClaims(oauth: OAuthConfig, token: string): Promise<Verifi
   }
 }
 
-async function oauthPrincipal(sql: Sql, oauth: OAuthConfig, token: string): Promise<AuthResult> {
+type SessionAnswer = { kind: 'live' } | { kind: 'ended' } | { kind: 'unknown'; cause: unknown };
+
+/**
+ * Whether the token's session is this user's live grant session for this client. A token naming no
+ * session is ended (GoTrue's always name one). An error, or no answer before the deadline, is
+ * unknown: never read as live, never as ended. The deadline races the query (withinDeadline), so it
+ * answers even when the database goes silent with the query on the wire, where postgres.js doesn't
+ * act on the abort signal; the signal still withdraws a query that is waiting for a connection.
+ */
+async function clientSessionAnswer(
+  config: AuthConfig,
+  token: { userId: string; sessionId: unknown; clientId: string },
+): Promise<SessionAnswer> {
+  if (typeof token.sessionId !== 'string') return { kind: 'ended' };
+  const deadline = config.sessionCheckTimeoutMs ?? system.SESSION_CHECK_TIMEOUT_MS;
+  const session = { userId: token.userId, sessionId: token.sessionId, clientId: token.clientId };
+  try {
+    const live = await withinDeadline(
+      async (signal) => system.clientSessionIsActive(config.sql, session, { signal }),
+      deadline,
+    );
+    return live ? { kind: 'live' } : { kind: 'ended' };
+  } catch (error) {
+    return { kind: 'unknown', cause: error };
+  }
+}
+
+async function oauthPrincipal(config: AuthConfig, oauth: OAuthConfig, token: string): Promise<AuthResult> {
   const verified = await verifiedClaims(oauth, token);
   if (verified.kind === 'unavailable') return UNAVAILABLE;
   if (verified.kind === 'invalid') return fail('invalid_token', INVALID);
@@ -166,7 +208,12 @@ async function oauthPrincipal(sql: Sql, oauth: OAuthConfig, token: string): Prom
     return fail('invalid_token', 'This is not an OAuth access token for an MCP client.');
   }
   if (payload.role !== undefined && payload.role !== 'authenticated') return fail('invalid_token', INVALID);
-  const grant = await system.resolveOAuthGrant(sql, sub.toLowerCase(), clientId);
+  const userId = sub.toLowerCase();
+  // Before the grant: an ended session is refused before anything is read or marked as used.
+  const session = await clientSessionAnswer(config, { userId, sessionId: payload.session_id, clientId });
+  if (session.kind === 'unknown') return { ...UNAVAILABLE, cause: session.cause };
+  if (session.kind === 'ended') return fail('invalid_token', INVALID);
+  const grant = await system.resolveOAuthGrant(config.sql, userId, clientId);
   if (grant === null) {
     return fail(
       'invalid_token',
@@ -176,7 +223,7 @@ async function oauthPrincipal(sql: Sql, oauth: OAuthConfig, token: string): Prom
   return {
     ok: true,
     principal: new AgentPrincipal(
-      { type: 'oauth', userId: sub.toLowerCase(), id: clientId, label: grant.clientName ?? clientId },
+      { type: 'oauth', userId, id: clientId, label: grant.clientName ?? clientId },
       grant.scope,
     ),
   };
@@ -186,6 +233,6 @@ async function oauthPrincipal(sql: Sql, oauth: OAuthConfig, token: string): Prom
 export async function authenticate(token: string | null, config: AuthConfig): Promise<AuthResult> {
   if (token === null) return fail(null, 'Authentication required.');
   if (token.startsWith('nett_pat_')) return patPrincipal(config.sql, token);
-  if (config.oauth !== null && JWT_SHAPE.test(token)) return oauthPrincipal(config.sql, config.oauth, token);
+  if (config.oauth !== null && JWT_SHAPE.test(token)) return oauthPrincipal(config, config.oauth, token);
   return fail('invalid_token', INVALID);
 }

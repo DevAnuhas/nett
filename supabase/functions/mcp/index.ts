@@ -23,5 +23,11 @@ Deno.serve(
     authorizationServer: issuer,
     oauth: supabaseOAuth(issuer, `${env.SUPABASE_URL.replace(/\/+$/u, '')}/auth/v1/.well-known/jwks.json`),
     appUrl: env.NETT_APP_URL,
+    onSessionCheckError: (error) => {
+      // Never the request: only why the database could not say whether an OAuth token's session is
+      // live (the client got a 503). The platform collects stderr, as for the app function.
+      // oxlint-disable-next-line no-console -- the one log sink of this function
+      console.error('mcp session check failed', `${error.name}: ${error.message}`);
+    },
   }),
 );
