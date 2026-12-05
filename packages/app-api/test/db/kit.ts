@@ -15,7 +15,11 @@ import { AUTH_MESSAGES } from '../../src/auth.ts';
 import type { AppAuthConfig } from '../../src/auth.ts';
 import { createAppApiHandler } from '../../src/handler.ts';
 import type { AppApiOptions } from '../../src/handler.ts';
-import { testSql } from '../../../server/test/db/helpers.ts';
+import { vi } from 'vitest';
+import { filesOf, ports } from '../../../server/test/db/account/deletion-kit.ts';
+import { supabaseAdminSql, testSql } from '../../../server/test/db/helpers.ts';
+import { fakeStorage } from '../../../server/test/support/fake-storage.ts';
+import type { StorageFaults } from '../../../server/test/support/fake-storage.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import type { JWTPayload } from 'jose';
 import { ISSUER, jwtKit } from '../unit/jwt-kit.ts';
@@ -118,7 +122,7 @@ export async function readReply(res: Response): Promise<Reply> {
  * the handler verifies with (tokens are still signed by the local kit).
  */
 export async function appApi(
-  opts: Pick<AppApiOptions, 'now' | 'features' | 'onError' | 'removeOwnerFiles'> & {
+  opts: Pick<AppApiOptions, 'now' | 'features' | 'onError' | 'removeOwnerFiles' | 'accountDeletion'> & {
     auth?: AppAuthConfig;
   } = {},
 ): Promise<Api> {
@@ -136,6 +140,7 @@ export async function appApi(
     features: opts.features,
     onError: opts.onError,
     removeOwnerFiles: opts.removeOwnerFiles,
+    accountDeletion: opts.accountDeletion,
   });
   const signIn = async (user: TestUser, signInOpts: SignInOptions = {}): Promise<SignedIn> => {
     const sessionId = await startSession(user, { notAfter: signInOpts.notAfter });
@@ -160,6 +165,44 @@ export async function appApi(
       const token = user === null ? null : await tokenFor(user);
       return readReply(await handler(buildRequest(token, method, path, callOpts)));
     },
+  };
+}
+
+/** The handler with Delete account's Storage and Auth Admin: the server tests' fakes. */
+export interface DeletionApi {
+  api: Api;
+  /**
+   * Runs `fn` with a fake bucket holding `user`'s stored files as the global fetch (failing as
+   * `faults` say), then removes it.
+   */
+  withFiles: <T>(user: TestUser, fn: () => Promise<T>, faults?: StorageFaults) => Promise<T>;
+  /** Closes the pool the Auth fake deletes users with. */
+  end: () => Promise<void>;
+}
+
+/**
+ * Delete account as the Edge function wires it, over the server tests' fakes: Storage (an in-memory
+ * bucket installed as the global fetch, only while `withFiles` runs) and Auth (deletes the user as
+ * Auth does, through supabase_admin).
+ */
+export async function appApiForDeletion(opts: { now?: () => Date } = {}): Promise<DeletionApi> {
+  const admin = supabaseAdminSql();
+  const { ports: deletion } = ports(admin);
+  const api = await appApi({
+    now: opts.now,
+    accountDeletion: { storage: deletion.storage, authAdmin: deletion.authAdmin },
+  });
+  return {
+    api,
+    withFiles: async (user, fn, faults) => {
+      fakeStorage(filesOf(user.userId), faults);
+      try {
+        return await fn();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+    end: async () => admin.end({ timeout: 0 }),
   };
 }
 

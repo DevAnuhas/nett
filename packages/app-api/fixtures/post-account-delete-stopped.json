@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/account/delete",
+    "query": {},
+    "body": {
+      "confirmation": "delete my account"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": "stopped",
+      "stoppedAt": "files",
+      "title": "Your account isn’t deleted yet",
+      "message": "Your phones, agents and alerts are disconnected, and some of your files may already be gone. Your account and your ledger are still here. Try again to finish."
+    }
+  }
+}

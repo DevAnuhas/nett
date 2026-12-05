@@ -3,7 +3,8 @@
  * work (`parse`), then runs inside the caller's transaction (`run`): reads in a read-only
  * `withUser`, writes in `audited('app.<name>')` with an audit target and count-only detail.
  */
-import type { Ctx } from '@nett/server/db.ts';
+import type { AccountDeletionPorts } from '@nett/server/account-deletion.ts';
+import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
 import { isUuid } from '@nett/server/platform/validate.ts';
 
 export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -43,13 +44,37 @@ export type Feature = 'refile';
  */
 export type AfterCommit = 'remove_owner_files';
 
+/** The services an `own` route can use beyond the database (AppApiOptions); null when absent. */
+export interface OwnServices {
+  /** Storage and Auth Admin for deleting an account; null without the function's secret key. */
+  accountDeletion: Omit<AccountDeletionPorts, 'onStepError'> | null;
+}
+
+/**
+ * What an `own` route runs with: the pool and the actor, not a transaction of the handler's. Its
+ * use-case spans several transactions, Storage and Auth, and audits itself (deleting an account,
+ * as the web runs it outside `mutate()`).
+ */
+export interface OwnEnv {
+  sql: Sql;
+  actor: Actor;
+  now: Date;
+  services: OwnServices;
+  /** The function's log, for what the route reports but never answers with. */
+  onError: (error: unknown) => void;
+}
+
 export interface Route {
   method: Method;
   pattern: string;
   segments: readonly string[];
-  kind: 'read' | 'write';
+  /** `own`: runs outside the handler's transaction (`own` below), counted as a write. */
+  kind: 'read' | 'write' | 'own';
   body: BodyKind;
-  /** Audit action of a write ('app.<name>'); null for reads. */
+  /**
+   * The action a refused body or input is audited under, and a write's use-case: 'app.<name>' for
+   * a write, the use-case's own action for an own route (it audits the rest itself); null for reads.
+   */
   action: string | null;
   /** 204 routes answer with no body. */
   status: 200 | 204;
@@ -59,6 +84,8 @@ export interface Route {
   afterCommit: AfterCommit | null;
   /** Validates the call (throws invalid_input) and returns what runs in the transaction. */
   prepare: (call: Call) => (ctx: Ctx) => Promise<Outcome>;
+  /** An `own` route's run (validated first, like `prepare`); null for reads and writes. */
+  own: ((call: Call) => (env: OwnEnv) => Promise<unknown>) | null;
 }
 
 export interface ReadDef<I> {
@@ -95,6 +122,16 @@ export interface WriteDef<I, O> {
   afterCommit?: AfterCommit;
 }
 
+export interface OwnDef<I> {
+  method: Exclude<Method, 'GET'>;
+  pattern: string;
+  /** The use-case's own audit action, which a refused body or input is audited under too. */
+  action: string;
+  /** Validates the body; the run gets what it returns. */
+  parse: (call: Call) => I;
+  run: (env: OwnEnv, input: I) => Promise<unknown>;
+}
+
 function segmentsOf(pattern: string): string[] {
   return pattern.split('/').filter((s) => s !== '');
 }
@@ -110,6 +147,7 @@ export function read<I>(def: ReadDef<I>): Route {
     status: 200,
     feature: def.feature ?? null,
     afterCommit: null,
+    own: null,
     prepare: (call) => {
       const input = def.parse(call);
       return async (ctx) => ({ body: await def.run(ctx, input) });
@@ -128,6 +166,7 @@ export function write<I, O>(def: WriteDef<I, O>): Route {
     status: def.noContent === true ? 204 : 200,
     feature: def.feature ?? null,
     afterCommit: def.afterCommit ?? null,
+    own: null,
     prepare: (call) => {
       const input = def.parse(call);
       return async (ctx) => {
@@ -199,4 +238,29 @@ export function apiPath(pathname: string): string | null {
   const prefix = PREFIXES.find((p) => pathname === p || pathname.startsWith(`${p}/`));
   const rest = (prefix === undefined ? pathname : pathname.slice(prefix.length)).replace(/\/+$/u, '');
   return rest === '/v1' || rest.startsWith('/v1/') ? rest : null;
+}
+
+/**
+ * A route whose use-case runs outside the handler's transaction and audits itself (OwnEnv). Its
+ * `prepare` is never called: the handler runs `own`; a call to it is a bug, said as one.
+ */
+export function own<I>(def: OwnDef<I>): Route {
+  return {
+    method: def.method,
+    pattern: def.pattern,
+    segments: segmentsOf(def.pattern),
+    kind: 'own',
+    body: 'json',
+    action: def.action,
+    status: 200,
+    feature: null,
+    afterCommit: null,
+    own: (call) => {
+      const input = def.parse(call);
+      return async (env) => def.run(env, input);
+    },
+    prepare: () => async () => {
+      throw new Error(`${def.pattern} is an own route: it never runs in the handler's transaction`);
+    },
+  };
 }

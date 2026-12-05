@@ -49,21 +49,37 @@ export function isFirstRefusal(counts: RateCounts, isWrite: boolean): boolean {
   return false;
 }
 
+export interface CountOptions {
+  isWrite: boolean;
+  /** Give up when no connection is free within this many ms (PoolBusyError); default: wait. */
+  acquireTimeoutMs?: number;
+}
+
 /** Counts this request against the user's current minute and returns the minute's totals. */
-export async function countRequest(sql: Sql, actor: Actor, now: Date, isWrite: boolean): Promise<RateCounts> {
+export async function countRequest(
+  sql: Sql,
+  actor: Actor,
+  now: Date,
+  opts: CountOptions,
+): Promise<RateCounts> {
   const minute = rateMinute(now);
-  const write = isWrite ? 1 : 0;
-  return withUser(sql, actor, async ({ tx, userId }) => {
-    await tx`
+  const write = opts.isWrite ? 1 : 0;
+  return withUser(
+    sql,
+    actor,
+    async ({ tx, userId }) => {
+      await tx`
       delete from nett.app_rate
       where owner_id = ${userId} and minute < ${new Date(minute.getTime() - ROWS_KEPT_MS)}`;
-    return one(
-      await tx<RateCounts[]>`
+      return one(
+        await tx<RateCounts[]>`
         insert into nett.app_rate (owner_id, minute, requests, writes)
         values (${userId}, ${minute}, 1, ${write})
         on conflict (owner_id, minute) do update
           set requests = nett.app_rate.requests + 1, writes = nett.app_rate.writes + excluded.writes
         returning requests, writes`,
-    );
-  });
+      );
+    },
+    { acquireTimeoutMs: opts.acquireTimeoutMs },
+  );
 }

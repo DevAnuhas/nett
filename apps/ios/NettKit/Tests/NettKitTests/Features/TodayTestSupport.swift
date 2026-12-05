@@ -116,6 +116,10 @@ actor GatedAPI: NettAPI {
   func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult {
     try await mock.resetWorkspace(input)
   }
+  func accountDeletion() async throws -> AccountDeletionView { try await mock.accountDeletion() }
+  func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
+    try await mock.deleteAccount(input)
+  }
   func importStatement(_ input: StatementUpload) async throws -> ImportResult { try await mock.importStatement(input) }
   func importResult(id: String) async throws -> ImportResult { try await mock.importResult(id: id) }
   func attachReceipt(_ input: ReceiptUpload) async throws -> AttachReceiptResult { try await mock.attachReceipt(input) }

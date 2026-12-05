@@ -13,8 +13,10 @@
  *   5. a switched-off endpoint           -> 409
  *   6. rate limit: 120 requests / 20 writes a minute, counted before the call -> 429 + Retry-After
  *   7. body: JSON object, real size      -> 400 / 413
- *   8. input validation (zod)            -> 400; writes audit the refusal
- *   9. the use-case: reads in a read-only withUser, writes in audited('app.<name>')
+ *   8. input validation (zod)            -> 400; writes and own routes audit the refusal (under
+ *      the route's action: `app.<name>`, or an own route's use-case action, e.g. account.delete)
+ *   9. the use-case: reads in a read-only withUser, writes in audited('app.<name>'), own routes
+ *      outside the handler's transaction (their use-case runs its own and audits itself)
  *  10. after the commit, a route's AfterCommit (Start over: the owner's stored files)
  * Every Money in a response carries `formatted` (withFormattedMoney).
  */
@@ -34,7 +36,7 @@ import { bodyLimit, declaredLength, readJsonBody, tooLarge } from './body.ts';
 import { UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
-import type { Call, Feature, Outcome, Route } from './routes.ts';
+import type { Call, Feature, Outcome, OwnEnv, OwnServices, Route } from './routes.ts';
 import { checkSession } from './session.ts';
 
 export interface AppApiOptions {
@@ -58,6 +60,11 @@ export interface AppApiOptions {
    * function has no Storage key: a reset then reports that its files stayed (onError).
    */
   removeOwnerFiles?: (userId: string) => Promise<number>;
+  /**
+   * Storage and Auth Admin for deleting an account (the function's secret key). Absent: deleting is
+   * refused before anything changes (503).
+   */
+  accountDeletion?: OwnServices['accountDeletion'];
 }
 
 /** What a switched-off endpoint answers: 409, which the app shows in place and never signs out on. */
@@ -92,6 +99,7 @@ interface Deps {
   onError?: ((error: unknown) => void) | undefined;
   features: Readonly<Partial<Record<Feature, boolean>>>;
   removeOwnerFiles: ((userId: string) => Promise<number>) | null;
+  services: OwnServices;
 }
 
 /** Why the stored files stayed after a reset: the audit row's `error`. */
@@ -142,20 +150,34 @@ async function prepareRun(deps: Deps, m: Matched): Promise<(ctx: Ctx) => Promise
   try {
     return m.route.prepare({ ...m.call, body: await readJsonBody(m.req, m.route) });
   } catch (error) {
-    if (m.route.action !== null) {
-      const { code } = toApiError(error);
-      await audit(deps.sql, m.actor, { action: m.route.action, outcome: 'error', detail: { error: code } });
-    }
+    await auditRefusal(deps, m, error);
     throw error;
   }
 }
+
+/** A write's or own route's refused body or input: audited under the route's action, the code only. */
+async function auditRefusal(deps: Deps, m: Matched, error: unknown): Promise<void> {
+  if (m.route.action === null) return;
+  const { code } = toApiError(error);
+  await audit(deps.sql, m.actor, { action: m.route.action, outcome: 'error', detail: { error: code } });
+}
+
+/**
+ * How long an own route's rate count waits for a connection. Its use-case bounds its own steps;
+ * bounding the count before it keeps the whole request's time known (a busy pool is a 500 before
+ * anything ran, never a hang the platform cuts).
+ */
+const OWN_COUNT_ACQUIRE_TIMEOUT_MS = 5000;
 
 /** Runs a matched, authenticated route: rate limit, body, validation, the use-case. */
 async function runRoute(deps: Deps, m: Matched): Promise<Response> {
   const { actor, route } = m;
   const now = deps.now();
-  const isWrite = route.kind === 'write';
-  const counts = await countRequest(deps.sql, actor, now, isWrite);
+  const isWrite = route.kind !== 'read';
+  const counts = await countRequest(deps.sql, actor, now, {
+    isWrite,
+    acquireTimeoutMs: route.kind === 'own' ? OWN_COUNT_ACQUIRE_TIMEOUT_MS : undefined,
+  });
   if (overLimit(counts, isWrite) !== null) {
     if (isFirstRefusal(counts, isWrite)) {
       await audit(deps.sql, actor, {
@@ -171,6 +193,7 @@ async function runRoute(deps: Deps, m: Matched): Promise<Response> {
     );
   }
 
+  if (route.own !== null) return runOwn(deps, m, route.own, now);
   const run = await prepareRun(deps, m);
   if (route.action === null) {
     return success(route, await withUser(deps.sql, actor, run, { readOnly: true, now }));
@@ -188,6 +211,37 @@ async function runRoute(deps: Deps, m: Matched): Promise<Response> {
   );
   if (route.afterCommit === 'remove_owner_files') await removeOwnerFiles(deps, actor);
   return success(route, outcome);
+}
+
+/**
+ * Runs an `own` route: its body read and validated (a refusal audited as a write's is), then its
+ * use-case with the pool, the actor and the services, outside any transaction of the handler's
+ * (it audits itself).
+ */
+async function runOwn(deps: Deps, m: Matched, run: NonNullable<Route['own']>, now: Date): Promise<Response> {
+  const start = await startOwn(deps, m, run);
+  const output = await start({
+    sql: deps.sql,
+    actor: m.actor,
+    now,
+    services: deps.services,
+    onError: (error) => deps.onError?.(error),
+  });
+  return success(m.route, { body: output });
+}
+
+/** An own route's body read and validated, as `prepareRun` does a write's (a refusal audited). */
+async function startOwn(
+  deps: Deps,
+  m: Matched,
+  run: NonNullable<Route['own']>,
+): Promise<(env: OwnEnv) => Promise<unknown>> {
+  try {
+    return run({ ...m.call, body: await readJsonBody(m.req, m.route) });
+  } catch (error) {
+    await auditRefusal(deps, m, error);
+    throw error;
+  }
 }
 
 async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Response> {
@@ -243,6 +297,7 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
     onError: opts.onError,
     features: opts.features ?? {},
     removeOwnerFiles: opts.removeOwnerFiles ?? null,
+    services: { accountDeletion: opts.accountDeletion ?? null },
   };
   return async (req) => {
     try {
