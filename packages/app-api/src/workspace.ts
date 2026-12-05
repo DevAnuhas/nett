@@ -14,11 +14,11 @@
 import { dateInZone } from '@nett/core/ledger/dates.ts';
 import { START_OVER_PHRASE, isStartOverConfirmation } from '@nett/core/typed-phrase.ts';
 import { access, workspace } from '@nett/server';
-import type { Ctx } from '@nett/server/db.ts';
-import type { StartOverLineText } from '@nett/server/workspace.ts';
+import type { Ctx, TxSql } from '@nett/server/db.ts';
+import type { StartOverLineText, StartOverThingCounts } from '@nett/server/workspace.ts';
 import { AppApiError, parseWith } from './errors.ts';
 import { noInput, read, write } from './routes.ts';
-import type { Call, Route } from './routes.ts';
+import type { Call, ReadEnv, Report, Route } from './routes.ts';
 import { resetBody } from './schemas.ts';
 
 /**
@@ -59,10 +59,48 @@ export function keptLines(): KeptLine[] {
   return workspace.startOverList('kept').map((label) => ({ label }));
 }
 
-export async function workspaceView(ctx: Ctx): Promise<WorkspaceView> {
+/**
+ * Start over's Deletes lines with what each holds (the web's words), counted inside `savepoint`. If
+ * the count fails, the lines still come, each with `summary: null`, and the failure is reported once
+ * (D-114: the lists still show, on the web and in the app). Only the count's own failure falls back.
+ * A failed rollback fails the request; a lost connection fails it too (the read's transaction has
+ * gone with it), and the log may then also carry the count's line.
+ */
+export async function countedLines<Tx>(
+  savepoint: (fn: (tx: Tx) => Promise<StartOverThingCounts>) => Promise<StartOverThingCounts>,
+  count: (tx: Tx) => Promise<StartOverThingCounts>,
+  report: Report,
+): Promise<StartOverLine[]> {
+  // The count's own failure, boxed inside the savepoint: what the catch below may fall back from.
+  const seen: { failure?: { error: unknown } } = {};
+  try {
+    const counts = await savepoint(async (tx) => {
+      try {
+        return await count(tx);
+      } catch (error) {
+        seen.failure = { error };
+        throw error;
+      }
+    });
+    return workspace.startOverCountText(counts);
+  } catch (error) {
+    if (seen.failure === undefined || error !== seen.failure.error) throw error;
+    const cause = error instanceof Error ? error.message : 'unknown cause';
+    report(new Error(`start over counts: ${cause}`));
+    return workspace.startOverList('wiped').map((label) => ({ label, summary: null }));
+  }
+}
+
+export async function workspaceView(ctx: Ctx, env: ReadEnv): Promise<WorkspaceView> {
+  // The web's own lines and counts (apps/web/src/lib/data/settings.ts), in a savepoint of their own,
+  // so a failed count leaves the read usable: the profile is read after it.
+  const countThings = env.services.countStartOverThings ?? workspace.countStartOverThings;
+  const deletes = await countedLines<TxSql>(
+    async (fn) => ctx.tx.savepoint(fn),
+    async (tx) => countThings({ ...ctx, tx }),
+    env.report,
+  );
   const profile = await access.getProfile(ctx);
-  // The web's own lines and counts (apps/web/src/lib/data/settings.ts): one source for both apps.
-  const deletes = workspace.startOverCountText(await workspace.countStartOverThings(ctx));
   return {
     deletes,
     keeps: keptLines(),
@@ -92,7 +130,7 @@ export const WORKSPACE_ROUTES: Route[] = [
     pattern: '/v1/workspace',
     parse: noInput,
     // What Start over deletes (with what each line holds) and keeps, and the picker's days.
-    run: async (ctx) => workspaceView(ctx),
+    run: async (ctx, _input, env) => workspaceView(ctx, env),
   }),
   write({
     method: 'POST',

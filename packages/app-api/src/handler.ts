@@ -37,7 +37,7 @@ import { bodyLimit, declaredLength, readJsonBody, tooLarge } from './body.ts';
 import { UNAVAILABLE_MESSAGE, errorResponse, toApiError } from './errors.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 import { apiPath, matchRoute } from './routes.ts';
-import type { Call, Feature, Outcome, OwnEnv, OwnServices, Route } from './routes.ts';
+import type { Call, Feature, Outcome, OwnEnv, OwnServices, ReadEnv, ReadServices, Route } from './routes.ts';
 // oxlint-disable-next-line import/max-dependencies -- the handler wires every stage of a request, Start over's file clean-up (shared with the web) included
 import { checkSession } from './session.ts';
 
@@ -67,6 +67,11 @@ export interface AppApiOptions {
    * refused before anything changes (503).
    */
   accountDeletion?: OwnServices['accountDeletion'];
+  /**
+   * A test seam, never set from a request: the DB tests make Start over's counting fail on purpose.
+   * Production leaves it unset (workspace.countStartOverThings).
+   */
+  countStartOverThings?: ReadServices['countStartOverThings'];
 }
 
 /** What a switched-off endpoint answers: 409, which the app shows in place and never signs out on. */
@@ -102,6 +107,8 @@ interface Deps {
   features: Readonly<Partial<Record<Feature, boolean>>>;
   removeOwnerFiles: ((userId: string) => Promise<number>) | null;
   services: OwnServices;
+  /** What reads get besides their transaction: the log for a failure they recover from, services. */
+  readEnv: ReadEnv;
 }
 
 /**
@@ -135,7 +142,7 @@ interface Matched {
  */
 async function prepareRun(deps: Deps, m: Matched): Promise<(ctx: Ctx) => Promise<Outcome>> {
   try {
-    return m.route.prepare({ ...m.call, body: await readJsonBody(m.req, m.route) });
+    return m.route.prepare({ ...m.call, body: await readJsonBody(m.req, m.route) }, deps.readEnv);
   } catch (error) {
     await auditRefusal(deps, m, error);
     throw error;
@@ -285,6 +292,10 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
     features: opts.features ?? {},
     removeOwnerFiles: opts.removeOwnerFiles ?? null,
     services: { accountDeletion: opts.accountDeletion ?? null },
+    readEnv: {
+      report: (error) => opts.onError?.(error),
+      services: { countStartOverThings: opts.countStartOverThings ?? null },
+    },
   };
   return async (req) => {
     try {

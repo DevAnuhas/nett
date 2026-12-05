@@ -122,7 +122,10 @@ export async function readReply(res: Response): Promise<Reply> {
  * the handler verifies with (tokens are still signed by the local kit).
  */
 export async function appApi(
-  opts: Pick<AppApiOptions, 'now' | 'features' | 'onError' | 'removeOwnerFiles' | 'accountDeletion'> & {
+  opts: Pick<
+    AppApiOptions,
+    'now' | 'features' | 'onError' | 'removeOwnerFiles' | 'accountDeletion' | 'countStartOverThings'
+  > & {
     auth?: AppAuthConfig;
   } = {},
 ): Promise<Api> {
@@ -141,6 +144,7 @@ export async function appApi(
     onError: opts.onError,
     removeOwnerFiles: opts.removeOwnerFiles,
     accountDeletion: opts.accountDeletion,
+    countStartOverThings: opts.countStartOverThings,
   });
   const signIn = async (user: TestUser, signInOpts: SignInOptions = {}): Promise<SignedIn> => {
     const sessionId = await startSession(user, { notAfter: signInOpts.notAfter });
