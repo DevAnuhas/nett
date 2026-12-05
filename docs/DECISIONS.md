@@ -1211,3 +1211,23 @@ Nett gains AI for questions (batch 1 of 3: categories, "Something else" in the p
 - A draft kind a client does not know means no Confirm on that client, so later batches can add kinds without a breaking change.
 
 **What it costs:** a second source of truth to keep honest (the eval and the recorded fixtures); an external dependency on the explanation path, kept off the SMS and import paths by running category decisions as jobs after the commit; and model spend, bounded by a daily cap that switches AI off. The proposals still open for the owner are listed in docs/ai.md §15.
+
+## D-120 The iPhone app's two checks are required, and report on every PR
+
+Until now the iOS workflow ran only when a PR touched the app's paths, and its checks weren't required. A red iPhone build or a drifted fixture could merge if nobody waited for it. Requiring them as they were would have left every other PR waiting forever for a check that never starts. Until #81, the iOS build also shared the name `build` with the web build, so either could answer for the other.
+
+- **Every PR runs the workflow.** Its `changes` job decides whether the change touches the app, its fixtures or the sources they are generated from. `scripts/ci/ios-paths.ts` holds the one list. A PR compares from its merge base; a push to `main` compares with what it moved; anything else runs everything.
+- **The work runs only then:** `generated: checks` on Linux, and `ios-build: macOS` (`swift test` plus the unsigned build) on a Mac.
+- **The required checks are two small Linux jobs, `generated` and `ios-build`.** Each runs `ios-paths.ts gate`. It passes when `changes` succeeded and its work either passed, or was skipped because the change doesn't touch the app. Anything else fails it, including a failed or cancelled `changes` and an empty or misspelled answer. The verdict is a tested function, not inline shell. A skipped job would count as passing, so a broken change check must never be able to skip the work silently.
+- **The diff counts both ends of a move, reads names unquoted, and matches without case** (`git diff --name-only --no-renames -z`, lowercased: a Mac checks out case-insensitively). With rename detection on, moving a file out of the app would list only its new path and read as no app change. A name git would quote wouldn't match the list either. When the diff can't be read, the script fails the job; when there's no base, it says `true`.
+- **A base change doesn't re-run the checks.** GitHub sends only `edited` for a retarget.
+  - Adding `edited` unfiltered would re-run everything, Mac included, on every title or body edit, and cancel a Mac run in flight: a cost, not a hole.
+  - Filtering it with a job-level `if` on a base change would be a hole, because the jobs it skips count as passing.
+  - So the rule is a process one: after a PR's base changes (a stacked PR retargeted once the one below merges), push a commit or close and reopen it before merging. Re-running the old run doesn't count: it replays the old event, with the old base. This staleness affects every required check, not only the iOS ones.
+- **The script has exactly two modes:** no argument (the change check) and `gate`. Any other argument fails, so a renamed mode can never fall through to an answer that exits 0.
+- **The ruleset** (`main: PR-only, squash, linear, checks`) requires both, alongside the eight it already required. The workflow change merged first, so the two checks existed before the ruleset named them.
+- `packages/core/test/scripts/ios-paths.test.ts` holds it all:
+  - the matcher: a neighbour that only shares a prefix doesn't count;
+  - the real script against a throwaway repository: a move out of the app, a quoted name, and an unreadable diff that never answers `false`;
+  - the gate's truth table;
+  - the workflow's shape: no path filter, each gate on its own work job, work only for an app change, and no `continue-on-error`.
