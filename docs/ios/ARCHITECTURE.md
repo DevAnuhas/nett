@@ -392,13 +392,13 @@ interface WorkspaceView {
   trackFrom: string | null;
   defaultTrackFrom: string; // the first of this month in the owner's zone
   today: string; // the owner's today
-  phrase: string; // 'start over', matched with the web's typed-confirmation rule
+  phrase: string; // 'start over', matched by the shared rule (packages/core/src/typed-phrase.ts)
   isDemo: boolean;
 }
 interface AccountDeletionView {
   // GET /v1/account/deletion (docs/ios/API.md "Delete account")
   deletes: string[]; // accountDeletion.accountDeletionList(): everything, in the web's words
-  phrase: string; // 'delete my account', matched with the web's typed-confirmation rule
+  phrase: string; // 'delete my account', matched by the shared rule (packages/core/src/typed-phrase.ts)
   isDemo: boolean;
 }
 type DeleteAccountAnswer = // POST /v1/account/delete, past the deletion's first step

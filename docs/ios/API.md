@@ -348,8 +348,8 @@ interface ResetWorkspaceInput {
   iPhone's device token keeps working (Save to Nett keeps sending), and so do its session and push
   token. `GET /v1/workspace` is a read: `workspace.workspaceCounts` (row counts, no content) and the
   profile.
-- **Typed phrase.** `confirmation` must match `phrase` by the web's rule, which the server owns
-  (`packages/server/src/typed-confirmation.ts`: trimmed, runs of spaces one space, lower case; the
+- **Typed phrase.** `confirmation` must match `phrase` by the rule the web, the server and the app
+  share (`packages/core/src/typed-phrase.ts`: trimmed, runs of spaces one space, lower case; the
   words must match). Anything else is 400 `Type start over to confirm.`, checked before anything runs
   (and audited, outcome `error`). The app's screen enables its button only once the phrase matches;
   the server is not relying on that.

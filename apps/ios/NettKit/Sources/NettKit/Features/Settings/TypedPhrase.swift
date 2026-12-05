@@ -1,9 +1,9 @@
 import Foundation
 
-/// A typed confirmation, by the web's rule (`apps/web/src/lib/feedback/typed-confirmation.ts`):
-/// case and spacing are forgiven, since phone keyboards capitalise the first letter and add a space
-/// after autocomplete; the words themselves must match. The server checks it again the same way.
-/// Pure.
+/// A typed confirmation, by the rule the web and the server share
+/// (`packages/core/src/typed-phrase.ts`): case and spacing are forgiven, since phone keyboards
+/// capitalise the first letter and add a space after autocomplete; the words themselves must
+/// match. The server checks it again the same way. Pure.
 public enum TypedPhrase {
   public static func matches(_ typed: String, _ phrase: String) -> Bool {
     let wanted = normalise(phrase)
