@@ -36,7 +36,9 @@
         }
       },
       "isDemo": false,
-      "trackFrom": null
+      "trackFrom": null,
+      "aiEnabled": true,
+      "aiConsent": null
     }
   }
 }

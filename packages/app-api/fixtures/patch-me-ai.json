@@ -1,0 +1,46 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/me",
+    "query": {},
+    "body": {
+      "aiEnabled": true,
+      "aiConsent": {
+        "version": "2026-12-05-draft"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "userId": "<user>",
+      "email": "sample@nett.test",
+      "displayName": null,
+      "baseCurrency": "LKR",
+      "timeZone": "Asia/Colombo",
+      "pushThresholdMajor": 5000,
+      "digestHour": 21,
+      "cashCheckWeekday": 0,
+      "onboarding": {
+        "accountsDone": true,
+        "shortcutDone": true,
+        "firstImportDone": true,
+        "agentDone": true,
+        "dismissed": false,
+        "continued": {
+          "accountsDone": true,
+          "shortcutDone": true,
+          "firstImportDone": false,
+          "agentDone": false
+        }
+      },
+      "isDemo": false,
+      "trackFrom": null,
+      "aiEnabled": true,
+      "aiConsent": {
+        "version": "2026-12-05-draft",
+        "at": "2026-12-01T04:30:00.000Z"
+      }
+    }
+  }
+}
