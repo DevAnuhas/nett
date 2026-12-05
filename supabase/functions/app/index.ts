@@ -36,10 +36,17 @@ Deno.serve(
     // it the app is told deleting isn't available, before anything changes.
     accountDeletion: storage === null ? undefined : { storage, authAdmin: createAuthAdmin(storage) },
     // Explore the demo: Auth Admin mints the demo account's one-time sign-in (the same secret key).
-    // Without the key or DEMO_USER_EMAIL the app is told the demo isn't available.
+    // Without the key or DEMO_USER_EMAIL the app is told the demo isn't available. Nobody signs in
+    // for it, so it gets its own pool of one connection: a flood of anonymous calls can only starve
+    // the demo, never the two connections signed-in iPhone users share. A global cap on demo mints
+    // (the web's and the app's) is queued as a follow-up.
     demo:
       storage === null || env.DEMO_USER_EMAIL === null
         ? undefined
-        : { authAdmin: createAuthAdmin(storage), email: env.DEMO_USER_EMAIL },
+        : {
+            authAdmin: createAuthAdmin(storage),
+            email: env.DEMO_USER_EMAIL,
+            sql: createDb(env.NETT_DB_URL, { max: 1 }),
+          },
   }),
 );

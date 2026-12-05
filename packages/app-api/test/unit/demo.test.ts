@@ -31,6 +31,8 @@ async function setup(minted: MintedSignIn | Error | null): Promise<Setup> {
       ? undefined
       : {
           email: DEMO_EMAIL,
+          // Its own pool, also closed: these answers come before any query.
+          sql: createDb('postgresql://nobody:nothing@127.0.0.1:1/none', { max: 1 }),
           authAdmin: {
             mintSignIn: async (email) => {
               asked.push(email);
@@ -134,6 +136,7 @@ describe('the demo session route (POST /v1/demo/session) before the database', (
     const { handler, asked, errors } = await setup(failure);
     const res = await handler(post());
     expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('5');
     await expect(errorOf(res)).resolves.toStrictEqual({
       code: 'unavailable',
       message: DEMO_UNAVAILABLE_MESSAGE,

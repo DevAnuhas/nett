@@ -172,6 +172,7 @@ describe('contract fixtures', () => {
       demo: {
         email: 'demo@example.test',
         authAdmin: demoMinting(demo.userId, 'sample-demo-token-hash').authAdmin,
+        sql: testSql(),
       },
     });
     // Signed in once, then signed out everywhere: `call` keeps sending the token it minted.

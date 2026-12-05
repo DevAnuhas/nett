@@ -19,7 +19,10 @@ export const API_ERROR_STATUS = {
   unsupported: 422,
   rate_limited: 429,
   internal: 500,
-  /** Auth's key set could not be read: the token was checked neither way (sent with Retry-After). */
+  /**
+   * Always sent with Retry-After: Auth's key set or the session check could not answer (the token
+   * was checked neither way), or Auth could not mint the demo's sign-in.
+   */
   unavailable: 503,
 } as const;
 

@@ -88,8 +88,9 @@ export interface AppApiOptions {
    */
   countStartOverThings?: ReadServices['countStartOverThings'];
   /**
-   * "Explore the demo" (POST /v1/demo/session): the Auth Admin (the function's secret key) and the
-   * demo account's email (DEMO_USER_EMAIL). Absent: the route says the demo isn't available (409).
+   * "Explore the demo" (POST /v1/demo/session): the Auth Admin (the function's secret key), the
+   * demo account's email (DEMO_USER_EMAIL) and the demo's own pool. Absent: the route says the demo
+   * isn't available (409).
    */
   demo?: DemoConfig;
 }
@@ -344,7 +345,7 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
       demoSignIn:
         opts.demo === undefined
           ? null
-          : boundDemoSignIn({ sql: opts.sql, demo: opts.demo, report: (error) => opts.onError?.(error) }),
+          : boundDemoSignIn({ demo: opts.demo, report: (error) => opts.onError?.(error) }),
     },
   };
   return async (req) => {

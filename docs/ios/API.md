@@ -540,10 +540,13 @@ interface DemoSession {
   `signInDemoAction` tries twice.
 - **Refused:** `409 conflict` with the web's words, "The demo is not available right now. Sign in
   with your email instead.", when the function has no `DEMO_USER_EMAIL` (unset, or not an address:
-  `_shared/env-parse.ts` logs that once and leaves every other function alone) or no secret key, or
-  the account is not the demo (a misconfigured email, or one Auth just created). `503
-  unavailable`, same words, when Auth could not mint (logged as the function's one line). Any body:
-  `400 invalid_input` ("Send no body."), whatever its size.
+  `_shared/env-parse.ts` logs that at each cold start and every other function runs on) or no
+  secret key, or the account is not the demo (a misconfigured email, or one Auth just created).
+  `503 unavailable`, same words, with `Retry-After: 5`, when Auth could not mint (logged as the
+  function's one line). Any body: `400 invalid_input` ("Send no body."), whatever its size.
+- **Its own pool:** the route runs on a pool of one connection of its own (`DemoConfig.sql`), never
+  the two connections signed-in calls share, so a flood of anonymous calls can only starve the
+  demo.
 - **Not counted, not switched:** nobody is signed in, so there is no one to count a rate limit
   against and no session to check. The web's demo sign-in has no limit either; a global cap on demo
   mints for both is a follow-up.
@@ -614,7 +617,8 @@ curl -s -X POST "$NETT_APP_API/v1/demo/session"
 - **B-013 One route nobody signs in for (`public`).** "Explore the demo" is asked for on the
   sign-in screen, before there is a token. A `public` route skips the token, the session check,
   the feature switch and the rate count; refuses any body with 400; and runs with no actor, no
-  transaction and no pool: only the use-cases its services bind (`demoSignIn`, with the pool and
-  Auth Admin bound in by the handler), so it can reach nobody's data. It keeps the envelope,
+  transaction and no pool: only the use-cases its services bind (`demoSignIn`, with its own pool of
+  one connection and Auth Admin bound in by the handler), so it can reach nobody's data and can't
+  take a connection a signed-in call needs. It keeps the envelope,
   `Cache-Control: no-store` and the function's log. Only `POST /v1/demo/session` is public;
   `routes.test.ts` pins that set.
