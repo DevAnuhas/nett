@@ -196,6 +196,42 @@ describe("a required check's verdict, run as the workflow runs it", () => {
   });
 });
 
+/** The paths a job's sparse checkout lists, or null when the job checks out everything. */
+function sparsePaths(job: string): string[] | null {
+  const list = /sparse-checkout: \|\n(?<list>(?: {12}\S+\n)+)/u.exec(job)?.groups?.list;
+  return list === undefined ? null : list.trim().split(/\s+/u);
+}
+
+/** The repo paths a script's relative imports point at, resolved from the script's folder. */
+function relativeImports(script: string, folder: string): string[] {
+  return [...script.matchAll(/from '(?<spec>\.\.?\/[^']+)'/gu)].map((m) =>
+    path.posix.normalize(path.posix.join(folder, m.groups?.spec ?? '')),
+  );
+}
+
+/** Each job of the workflow by id, with its text. */
+function jobs(yml: string): Map<string, string> {
+  const body = yml.slice(yml.indexOf('\njobs:\n'));
+  const parts = body.split(/\n(?= {2}[a-z-]+:\n)/u).slice(1);
+  return new Map(parts.map((part) => [part.slice(2, part.indexOf(':')), part]));
+}
+
+describe('the sparse checkouts', () => {
+  it("give every job that runs the change script the script, everything it imports, and Bun's version", async () => {
+    const [yml, script] = await Promise.all([
+      repoText('.github/workflows/ios.yml'),
+      repoText('scripts/ci/ios-paths.ts'),
+    ]);
+    const imports = relativeImports(script, 'scripts/ci');
+    const needed = ['scripts/ci/ios-paths.ts', ...imports, 'package.json'].toSorted();
+    const runners = [...jobs(yml)].filter(([, text]) => text.includes('run: bun scripts/ci/ios-paths.ts'));
+    expect(runners.map(([id]) => id).toSorted()).toStrictEqual(['changes', 'generated', 'ios-build']);
+    expect(runners.map(([id, text]) => [id, sparsePaths(text)?.toSorted()])).toStrictEqual(
+      runners.map(([id]) => [id, needed]),
+    );
+  });
+});
+
 describe('the change check against a real repository', () => {
   const isolated = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
   const shas = {
