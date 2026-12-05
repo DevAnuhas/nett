@@ -33,7 +33,7 @@ export interface StartOverLine {
 
 /**
  * One line of what Start over keeps, in the web's words. No row count: the kept tables are mostly
- * request counters and the activity log, whose rows mean nothing to a person (review-32).
+ * request counters and the activity log, whose rows mean nothing to a person.
  */
 export interface KeptLine {
   label: string;

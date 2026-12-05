@@ -1,6 +1,6 @@
 /**
- * Whether a verified token's Supabase Auth session is still live (D-090; independent review 27,
- * L3). An access token outlives its session by up to an hour: after Sign out everywhere, a session
+ * Whether a verified token's Supabase Auth session is still live (D-090). An
+ * access token outlives its session by up to an hour: after Sign out everywhere, a session
  * reaching its `not_after`, or the account being deleted, its signature still verifies. So the
  * handler asks `nett.session_is_active` (packages/server/src/system.ts) on every request, uncached,
  * as the web's sessionCheck does (docs/ARCHITECTURE.md §8.1).
@@ -23,7 +23,7 @@ export type SessionLiveness =
 
 /**
  * How long the session check may wait, for a pool connection and the query together, before the
- * answer is unknown (503, review-29 M1). The Edge pool has two connections: when both are busy, the
+ * answer is unknown (503). The Edge pool has two connections: when both are busy, the
  * app gets a 503 to retry instead of a request held until the runtime kills it. The web bounds the
  * same query (READ_ACQUIRE_TIMEOUT_MS).
  */
@@ -31,8 +31,8 @@ export const SESSION_CHECK_TIMEOUT_MS = 8000;
 
 /**
  * `sessionId` is `authenticateApp`'s own field (the token's `session_id`, through signInClaims), not
- * the audit actor's id, so the audit log can change without touching who is signed in (review-29
- * L2). `isActive` asks the database about it (`sessionIsActive` in production).
+ * the audit actor's id, so the audit log can change without touching who is signed in.
+ * `isActive` asks the database about it (`sessionIsActive` in production).
  */
 export async function sessionLiveness(
   sessionId: string | undefined,

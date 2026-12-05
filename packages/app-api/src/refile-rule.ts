@@ -6,7 +6,7 @@
  * (compareRules: place-scoped before any place, equals before starts_with before contains, the
  * longer pattern, then the newest). The rule `ruleFromAnswer` would derive (the draft) does that
  * unless the rule that files the payment today is more specific: saved anyway, it would lose to
- * that rule (review-21). So (`chooseRefileRule`):
+ * that rule. So (`chooseRefileRule`):
  *
  * 1. The rule that files the payment today (`filingRule`): the first classifying rule `classify`
  *    picks for its subject.
@@ -146,7 +146,7 @@ export function refileRuleKey(userId: string, rule: RefileRuleShape): string {
 /**
  * The choice, made while holding the transaction-scoped advisory lock on the rule it files by, so
  * refiles that would save the same rule wait for each other: two at once would otherwise both see
- * no such rule and save twins (review-20). The key follows the rule actually chosen, so the rules
+ * no such rule and save twins. The key follows the rule actually chosen, so the rules
  * are read again once it is held; when another refile changed them in between and the choice
  * moved, its new key is locked too. A choice that keeps moving is refused, to be tried again.
  */

@@ -1,11 +1,10 @@
 /**
- * Review-19: what the app API counts as a key-set outage. Only a key set that cannot be read is an
- * outage (D-059); a token's own problems stay a 401, as MCP keeps them `invalid_token`.
+ * What the app API counts as a key-set outage. Only a key set that cannot be read is an outage
+ * (D-059); a token's own problems stay a 401, as MCP keeps them `invalid_token`.
  *
- * Supabase publishes its standby key next to the current one, both ES256 on P-256. A forged token
- * that leaves out `kid` then matches both, jose throws JWKSMultipleMatchingKeys, and auth.ts calls
- * that an outage: a crafted token earns a 500 instead of a 401. It never signs anyone in (it fails
- * closed), but anyone can make the API answer 500 at will, and the 500s look like Auth outages.
+ * Supabase publishes its standby key next to the current one, both ES256 on P-256, so a forged
+ * token that leaves out `kid` matches both and jose throws JWKSMultipleMatchingKeys. That is the
+ * token's problem: a 401, never a 500 that would look like an Auth outage.
  */
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +38,7 @@ async function forgedWithoutKid(): Promise<string> {
     .sign(attacker.privateKey);
 }
 
-describe('review-19: key-set outage classification', () => {
+describe('key-set outage classification', () => {
   it('answers a forged token without kid as a bad token, not as an outage', async () => {
     const auth = await rotatingKeySet();
     const result = await authenticateApp(`Bearer ${await forgedWithoutKid()}`, auth);

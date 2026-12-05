@@ -153,7 +153,7 @@ describe('refile (Change category that saves a rule)', () => {
     expect(refileBody.safeParse({ categoryId: ID, transactionId: ID }).success).toBe(false);
   });
 
-  it('lower-cases ids, so an upper-case UUID (Swift uuidString) finds the same row (review-19)', () => {
+  it('lower-cases ids, so an upper-case UUID (Swift uuidString) finds the same row', () => {
     expect({
       body: refileBody.parse({ categoryId: ID.toUpperCase() }),
       query: refilePreviewQuery.parse({ categoryId: ID.toUpperCase() }),

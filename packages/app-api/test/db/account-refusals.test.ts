@@ -1,6 +1,6 @@
 /**
- * Review of Delete account through the app API (docs/ios/API.md "Delete account"), beyond the
- * route's own tests:
+ * Delete account's refusals through the app API (docs/ios/API.md "Delete account"), beyond
+ * account.test.ts:
  *
  * - every refused attempt leaves an `account.delete` row. The web hands whatever was typed to the
  *   shared deletion, which audits the refusal; the app's body check runs first and must not lose
@@ -43,7 +43,7 @@ function logLine(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-describe('delete account (app), review', () => {
+describe('delete account (app): refusals', () => {
   const users: TestUser[] = [];
   const apis: DeletionApi[] = [];
 

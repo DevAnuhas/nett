@@ -1,5 +1,5 @@
 /**
- * Refile's rule ranking, the review-21 fix (src/refile-rule.ts): when the rule that files a payment
+ * Refile's rule ranking (src/refile-rule.ts): when the rule that files a payment
  * is more specific than the rule `ruleFromAnswer` would derive, the rule saved takes its match
  * (place, field, op, pattern, direction, amount bounds) with the new category, so it files the next
  * payment like this one there. For each shape: the preview names the same rule and the same waiting
@@ -190,7 +190,7 @@ async function previewThenRefile(
   return { told, done, same };
 }
 
-describe("refile's rule wins over a more specific rule (review-21 fix)", () => {
+describe("refile's rule wins over a more specific rule", () => {
   const users: TestUser[] = [];
 
   afterAll(async () => {

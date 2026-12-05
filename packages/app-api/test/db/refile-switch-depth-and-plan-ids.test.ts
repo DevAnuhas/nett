@@ -1,11 +1,10 @@
 /**
- * Review-23: PR #28's release delta (311190e..4574031). Refile is switched off by a route flag, a
- * body nested past MAX_BODY_DEPTH is refused as input, and MCP set_plan lower-cases its ids.
+ * Refile's switch, the body depth cap, and MCP set_plan's ids.
  *
- * - Switch: every path that reaches a refile route (trailing slash, encoded or empty segments, an
- *   upper-case id, the `/functions/v1/app` prefix, a broken body, a missing query) answers the
- *   409 before any body is read, writes nothing and leaves no audit row; other methods are 405,
- *   another spelling is 404, no token is 401 (auth runs first).
+ * - Switch: while refile is off, every path that reaches a refile route (trailing slash, encoded or
+ *   empty segments, an upper-case id, the `/functions/v1/app` prefix, a broken body, a missing
+ *   query) answers 409 before any body is read, writes nothing and leaves no audit row; other
+ *   methods are 405, another spelling is 404, no token is 401 (auth runs first).
  * - Depth: deep objects, mixed arrays and objects, the 5 MB file route and a wide body are 4xx,
  *   never a 500; a body exactly at the cap is still served.
  * - set_plan through MCP: upper-case person and category ids resolve and are stored lower-case.
@@ -76,7 +75,7 @@ function spendWith(extraJson: string): string {
   return `{"amount":{"minor":1200,"currency":"LKR"},"direction":"out","description":"Sample deep","extra":${extraJson}}`;
 }
 
-describe('review-23: the release switch, the depth cap and set_plan ids', () => {
+describe('the refile switch, the depth cap and set_plan ids', () => {
   const users: TestUser[] = [];
 
   afterAll(async () => {
