@@ -119,7 +119,8 @@ public struct GuardedNettAPI: NettAPI {
   }
   /// Not guarded. A 401 here is not the usual "session ended": a retry after an answer lost on its
   /// way back finds every session ended with the account. The caller signs out locally with words
-  /// for that, never through the guard's `/logout` (docs/ios/API.md "Delete account").
+  /// for that (`AppGateModel.accountMayBeDeleted`), never through the guard's `/logout`
+  /// (docs/ios/API.md "Delete account").
   public func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
     try await base.deleteAccount(input)
   }

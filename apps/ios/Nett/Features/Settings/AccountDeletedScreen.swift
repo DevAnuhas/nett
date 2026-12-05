@@ -1,0 +1,56 @@
+import NettKit
+import SwiftUI
+
+/// Where Delete account lands, signed out (the web's /account-deleted pages): the account is gone,
+/// what went (never "every file" when one may be left), the Shortcut to remove, what the hosting
+/// providers' logs keep, then "Back to sign in". It names no account: by now this iPhone holds
+/// nothing of it.
+struct AccountDeletedScreen: View {
+  @Environment(ShellContext.self) private var shell
+  let deleted: DeletedAccount
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: 12) {
+          Text(DeletedAccount.title)
+            .font(.title.weight(.semibold))
+            .foregroundStyle(Color.palette.textPrimary)
+            .accessibilityAddTraits(.isHeader)
+          Text(DeletedAccount.lead)
+            .foregroundStyle(Color.palette.textPrimary)
+        }
+        VStack(alignment: .leading, spacing: 12) {
+          Text(deleted.whatWent)
+          Text(DeletedAccount.shortcut)
+          Text(DeletedAccount.traces)
+          Link(destination: DeleteAccountModel.privacyURL(webURL: shell.services.config.webURL)) {
+            Label(DeletedAccount.tracesLink, systemImage: "arrow.up.right.square")
+          }
+        }
+        .foregroundStyle(Color.palette.textMuted)
+        PrimaryButton(DeletedAccount.backToSignIn, systemImage: "arrow.right") {
+          shell.gate.dismissDeletedAccount()
+        }
+        .controlSize(.large)
+      }
+      .padding(.horizontal, 20)
+      .padding(.vertical, 32)
+      .frame(maxWidth: 480, alignment: .leading)
+      .frame(maxWidth: .infinity)
+    }
+    .background(Color.palette.page)
+  }
+}
+
+#Preview("Account deleted") {
+  AccountDeletedScreen(deleted: DeletedAccount(filesLeft: false)).shellEnvironment(.preview())
+}
+#Preview("Account deleted, files left, dark") {
+  AccountDeletedScreen(deleted: DeletedAccount(filesLeft: true)).shellEnvironment(.preview())
+    .preferredColorScheme(.dark)
+}
+#Preview("Account deleted, large text") {
+  AccountDeletedScreen(deleted: DeletedAccount(filesLeft: false)).shellEnvironment(.preview())
+    .dynamicTypeSize(.accessibility3)
+}

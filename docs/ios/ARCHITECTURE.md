@@ -227,6 +227,16 @@ entitlements only from variables; the passkey relying parties equal the `webcred
   next launch or registration when the server cannot be reached; the app also unregisters from APNs,
   so the old token stops working), calls `/logout?scope=local`, deletes the Keychain items (session,
   device, a pending email link) and the App Group snapshot, reloads widgets.
+- **After Delete account** (`deleted`): nothing is sent anywhere. The deletion's first step already
+  revoked the device and removed the push token, and every session ended with the account, so the
+  app forgets the Keychain session without `/logout`, deletes the device item, forgets the
+  registered push token, removes the account's own choices (lock, setup, text capture), a pending
+  email link and the App Group snapshot, then shows "Your account is deleted" (the web's
+  /account-deleted words; the "files left" wording when the sweep failed) until "Back to sign in".
+- **Delete account refused with 401** (a retry after an answer lost on its way back finds every
+  session ended with the account): the same local sign-out, past the session guard (no `/logout`),
+  keeping the account's choices in case it still exists; sign-in says "You're signed out. Your
+  account was deleted or is being deleted; signing in again will show whether it still exists."
 - **App lock** (Settings, off by default): Face ID / Touch ID / passcode through
   `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` when the app returns after 60 s or more in the
   background, and at launch. A privacy cover hides content in the app switcher whenever lock is on.
@@ -709,7 +719,13 @@ update never unlocks anyone.
   everything and start over"; never a one-tap action. Afterwards the shell clears the router, Undo
   offers, the Questions model and the widget snapshot, forgets this iPhone's setup progress, reads
   the profile again and opens setup, as the web goes to /onboarding; the session, the device token,
-  the lock and push stay), Sign out (destructive confirmation), About (version, build).
+  the lock and push stay), **Delete account** (native, D-107: the server's list of everything that
+  goes, the web's note on what else happens and Start over as the gentler choice, the privacy page's
+  deletion section, then a confirmation sheet "Delete your Nett account?" that asks for the web's
+  typed phrase "delete my account" and names the outcome, "Delete my account for good". A deletion
+  that stopped, could not be confirmed or got no answer says so in the web's words and the button
+  reads "Try again"; the request may take up to 120 s and asks iOS for background time), Sign out
+  (destructive confirmation), About (version, build).
 
 ### 10.3 Design rules
 
