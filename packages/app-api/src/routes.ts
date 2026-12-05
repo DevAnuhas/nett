@@ -6,6 +6,7 @@
 import type { AccountDeletionPorts } from '@nett/server/account-deletion.ts';
 import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
 import { isUuid } from '@nett/server/platform/validate.ts';
+import type { StartOverThingCounts } from '@nett/server/workspace.ts';
 
 export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 /** none: no body is read; json: <= 64 KB; file: base64 files, <= 7.5 MB. */
@@ -83,9 +84,24 @@ export interface Route {
   /** What runs once the write committed; null for nothing (and for every read). */
   afterCommit: AfterCommit | null;
   /** Validates the call (throws invalid_input) and returns what runs in the transaction. */
-  prepare: (call: Call) => (ctx: Ctx) => Promise<Outcome>;
+  prepare: (call: Call, env: ReadEnv) => (ctx: Ctx) => Promise<Outcome>;
   /** An `own` route's run (validated first, like `prepare`); null for reads and writes. */
   own: ((call: Call) => (env: OwnEnv) => Promise<unknown>) | null;
+}
+
+/** Where a read reports a failure it recovered from (the function's log, never the answer). */
+export type Report = (error: unknown) => void;
+
+/** What a read may use beyond its transaction (AppApiOptions); null: the real one. */
+export interface ReadServices {
+  /** Start over's counts. A test seam: production leaves it null (workspace.countStartOverThings). */
+  countStartOverThings: ((ctx: Ctx) => Promise<StartOverThingCounts>) | null;
+}
+
+/** What a read's run gets besides its transaction and input. Most reads use none of it. */
+export interface ReadEnv {
+  report: Report;
+  services: ReadServices;
 }
 
 export interface ReadDef<I> {
@@ -94,7 +110,7 @@ export interface ReadDef<I> {
   feature?: Feature;
   /** Validates path and query; `noInput` for routes that take none. */
   parse: (call: Call) => I;
-  run: (ctx: Ctx, input: I) => Promise<unknown>;
+  run: (ctx: Ctx, input: I, env: ReadEnv) => Promise<unknown>;
 }
 
 /** The parse of a route that takes no input. */
@@ -148,9 +164,9 @@ export function read<I>(def: ReadDef<I>): Route {
     feature: def.feature ?? null,
     afterCommit: null,
     own: null,
-    prepare: (call) => {
+    prepare: (call, env) => {
       const input = def.parse(call);
-      return async (ctx) => ({ body: await def.run(ctx, input) });
+      return async (ctx) => ({ body: await def.run(ctx, input, env) });
     },
   };
 }

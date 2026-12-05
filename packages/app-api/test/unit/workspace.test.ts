@@ -5,8 +5,83 @@
  */
 import { describe, expect, it } from 'vitest';
 import { workspace } from '@nett/server';
+import type { StartOverThingCounts } from '@nett/server/workspace.ts';
 import { resetBody } from '../../src/schemas.ts';
-import { keptLines } from '../../src/workspace.ts';
+import { countedLines, keptLines } from '../../src/workspace.ts';
+
+/** Some of everything a light workspace holds. */
+const COUNTS: StartOverThingCounts = {
+  account: 2,
+  category: 0,
+  person: 2,
+  transaction: 43,
+  statement: 0,
+  text: 0,
+  photo: 0,
+  question: 0,
+  rule: 0,
+  cap: 0,
+  shared_bill: 0,
+  income_source: 0,
+  goal: 0,
+  project: 0,
+  investment: 0,
+  cash_count: 0,
+  alert: 0,
+};
+
+/** A savepoint as postgres.js runs one: the callback's own error comes back after the rollback. */
+async function savepoint(fn: (tx: null) => Promise<StartOverThingCounts>): Promise<StartOverThingCounts> {
+  return fn(null);
+}
+
+/** A savepoint whose rollback fails (the connection gone): its own error, not the callback's. */
+async function brokenSavepoint(
+  fn: (tx: null) => Promise<StartOverThingCounts>,
+): Promise<StartOverThingCounts> {
+  try {
+    return await fn(null);
+  } catch {
+    throw new Error('connection gone');
+  }
+}
+
+async function counted(): Promise<StartOverThingCounts> {
+  return COUNTS;
+}
+
+async function failing(): Promise<StartOverThingCounts> {
+  throw new Error('sample counting failure');
+}
+
+describe('countedLines', () => {
+  it('words the counts as the web does, and reports nothing', async () => {
+    const reports: unknown[] = [];
+    const lines = await countedLines(savepoint, counted, (error) => {
+      reports.push(error);
+    });
+    expect([lines, reports]).toStrictEqual([workspace.startOverCountText(COUNTS), []]);
+  });
+
+  it('still gives every deleted line, with no summary, when the count fails, and reports it once', async () => {
+    const reports: unknown[] = [];
+    const lines = await countedLines(savepoint, failing, (error) => {
+      reports.push(error);
+    });
+    expect(lines).toStrictEqual(workspace.startOverList('wiped').map((label) => ({ label, summary: null })));
+    expect(reports).toStrictEqual([new Error('start over counts: sample counting failure')]);
+  });
+
+  it('fails the request when the savepoint itself fails, and reports nothing', async () => {
+    const reports: unknown[] = [];
+    await expect(
+      countedLines(brokenSavepoint, failing, (error) => {
+        reports.push(error);
+      }),
+    ).rejects.toStrictEqual(new Error('connection gone'));
+    expect(reports).toStrictEqual([]);
+  });
+});
 
 describe('keptLines', () => {
   it('lists what Start over keeps by label only, as the web does', () => {

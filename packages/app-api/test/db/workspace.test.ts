@@ -177,6 +177,34 @@ describe('start over', () => {
       await expect(appAudit(me)).resolves.toStrictEqual([]);
     });
 
+    it('still lists what Start over deletes, without counts, when they cannot be read, and logs it once', async () => {
+      const me = await owner('app-ws-view-uncounted');
+      const logged: unknown[] = [];
+      const app = await api({
+        // Fails as a database statement does, aborting its savepoint (the profile is read after it).
+        countStartOverThings: async (ctx) => {
+          await ctx.tx`select 1 / 0`;
+          return workspace.countStartOverThings(ctx);
+        },
+        onError: (error) => {
+          logged.push(error);
+        },
+      });
+      const reply = await app.call(me, 'GET', '/v1/workspace');
+      expect(reply.status).toBe(200);
+      expect(items(reply, 'deletes')).toStrictEqual(
+        workspace.startOverList('wiped').map((label) => ({ label, summary: null })),
+      );
+      // Read after the failed count: the transaction is still usable.
+      expect(reply.body).toMatchObject({
+        trackFrom: null,
+        defaultTrackFrom: TODAY,
+        today: TODAY,
+        isDemo: false,
+      });
+      expect(logged.map(String)).toStrictEqual(['Error: start over counts: division by zero']);
+    });
+
     it('says what each deleted line holds in the web’s words, and gives the picker’s days and the phrase', async () => {
       const me = await owner('app-ws-view-counts');
       const app = await api();
