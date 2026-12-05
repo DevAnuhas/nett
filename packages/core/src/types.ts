@@ -305,6 +305,7 @@ export interface TxnDraft {
 export type RuleAction =
   | { type: 'categorize'; categoryId: string }
   | { type: 'person'; personId: string } // whole amount to/from a person
+  // Split weights (myWeight and each share's): non-negative integers, at least one above zero (`allocate`).
   | { type: 'split'; categoryId: string; shares: { personId: string; weight: number }[]; myWeight: number }
   | { type: 'transfer'; toAccountId: string } // own-account transfer
   | { type: 'income'; incomeAccountId: string }
