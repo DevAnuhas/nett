@@ -55,6 +55,11 @@ struct QuestionActions {
     }
   }
 
+  /// "Use this" on a remembered split: Something else, opened on its preview to confirm.
+  func useRemembered(_ question: QuestionCard) {
+    flow.picker = .remembered(question)
+  }
+
   func somethingElse(_ question: QuestionCard) {
     flow.picker = .question(question)
   }

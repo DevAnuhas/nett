@@ -66,6 +66,12 @@ struct ExplainSection: View {
 
   private func proposal(_ result: ExplainResult) -> some View {
     VStack(alignment: .leading, spacing: 12) {
+      if let fact = model.rememberedFact {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(ExplainModel.rememberedTitle).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.accent)
+          Text(fact).font(.callout).foregroundStyle(Color.palette.textPrimary)
+        }
+      }
       Text(ExplainModel.previewTitle).font(.headline).foregroundStyle(Color.palette.textPrimary)
       ForEach(ProposalLines.lines(result.preview, today: today)) { line in
         HStack(alignment: .firstTextBaseline) {

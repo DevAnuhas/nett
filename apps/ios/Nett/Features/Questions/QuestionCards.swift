@@ -8,11 +8,16 @@ struct OptionButton: View {
   let title: String
   var hint: String? = nil
   var isBestGuess = false
+  /// Where the pre-selected option came from, in words ("Suggested", "Your rule"); never a percentage.
+  var provenance: String? = nil
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
       VStack(alignment: .leading, spacing: 2) {
+        if let provenance {
+          Text(provenance).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.accent)
+        }
         Text(title).fontWeight(isBestGuess ? .semibold : .regular).speakingAmounts(of: title)
         if let hint {
           Text(hint).font(.footnote).foregroundStyle(Color.palette.textMuted)
@@ -23,7 +28,29 @@ struct OptionButton: View {
     }
     .buttonStyle(.bordered)
     .tint(isBestGuess ? Color.palette.accent : Color.palette.textPrimary)
-    .accessibilityHint(isBestGuess ? "Best guess" : "")
+    .accessibilityHint(provenance ?? (isBestGuess ? "Best guess" : ""))
+  }
+}
+
+/// A remembered split on a card (docs/ai.md §7): the fact in plain words and "Use this", which opens
+/// Something else on its preview to confirm. It never files by itself.
+struct RememberedSplitPanel: View {
+  let fact: String
+  let action: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(ExplainModel.rememberedTitle).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.accent)
+      Text(fact).font(.subheadline).foregroundStyle(Color.palette.textPrimary)
+      Button(action: action) {
+        Text(ExplainModel.useRememberedLabel).frame(maxWidth: .infinity, minHeight: 32)
+      }
+      .buttonStyle(.bordered)
+      .tint(Color.palette.accent)
+    }
+    .padding(12)
+    .background(Color.palette.raised, in: .rect(cornerRadius: 12))
+    .accessibilityElement(children: .contain)
   }
 }
 
@@ -124,9 +151,17 @@ struct SingleQuestionView: View {
           Text(detail).font(.subheadline).foregroundStyle(Color.palette.textMuted).speakingAmounts(of: detail)
         }
       }
+      if let remembered = QuestionChoices.usableRemembered(question) {
+        RememberedSplitPanel(fact: remembered.fact) { actions.useRemembered(question) }
+          .disabled(isPending)
+      }
       VStack(spacing: 8) {
+        let first = QuestionChoices.firstOptionId(question)
         ForEach(choices) { option in
-          OptionButton(title: option.label, hint: option.hint, isBestGuess: option.id == question.bestOptionId) {
+          OptionButton(
+            title: option.label, hint: option.hint, isBestGuess: option.id == first,
+            provenance: option.id == first ? QuestionChoices.provenanceLabel(question) : nil
+          ) {
             actions.choose(question, option)
           }
         }
@@ -156,6 +191,9 @@ struct QuestionMenuItems: View {
     }
     if let other {
       Button(other.label, systemImage: "ellipsis.circle") { actions.somethingElse(question) }
+    }
+    if QuestionChoices.usableRemembered(question) != nil {
+      Button(ExplainModel.rememberedTitle, systemImage: "brain") { actions.useRemembered(question) }
     }
     if question.transaction != nil {
       Button("View transaction", systemImage: "doc.text.magnifyingglass") { actions.viewTransaction(question) }

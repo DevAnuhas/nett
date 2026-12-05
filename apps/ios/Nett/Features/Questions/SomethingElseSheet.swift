@@ -92,7 +92,12 @@ struct SomethingElseSheet: View {
       }
       .task {
         if explain == nil, let question = target.explainable {
-          explain = ExplainModel(api: services.api, questionId: question.id)
+          explain =
+            if let remembered = target.prefill {
+              ExplainModel(api: services.api, questionId: question.id, remembered: remembered)
+            } else {
+              ExplainModel(api: services.api, questionId: question.id)
+            }
         }
         await loadLists()
       }

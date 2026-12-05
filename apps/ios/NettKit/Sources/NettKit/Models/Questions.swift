@@ -37,10 +37,17 @@ public struct QuestionCard: Codable, Hashable, Sendable, Identifiable {
   public var urgent: Bool
   public var transaction: TransactionListItem?
   public var createdAt: Date
+  /// Where the pre-selected option came from (docs/ai.md §3.6). Nil until the server sends it.
+  public var provenance: QuestionProvenance?
+  /// The option to show first and selected, paired with `provenance`. Nil until the server sends it.
+  public var preselectedOptionId: String?
+  /// A remembered split ready to confirm (docs/ai.md §7): a pre-fill, never applied by itself.
+  public var proposal: RememberedSplitProposal?
 
   public init(
     id: String, kind: QuestionKind, prompt: String, detail: String? = nil, options: [QuestionOption],
-    bestOptionId: String, amount: Money?, urgent: Bool = false, transaction: TransactionListItem?, createdAt: Date
+    bestOptionId: String, amount: Money?, urgent: Bool = false, transaction: TransactionListItem?, createdAt: Date,
+    provenance: QuestionProvenance? = nil, preselectedOptionId: String? = nil, proposal: RememberedSplitProposal? = nil
   ) {
     self.id = id
     self.kind = kind
@@ -52,10 +59,25 @@ public struct QuestionCard: Codable, Hashable, Sendable, Identifiable {
     self.urgent = urgent
     self.transaction = transaction
     self.createdAt = createdAt
+    self.provenance = provenance
+    self.preselectedOptionId = preselectedOptionId
+    self.proposal = proposal
   }
 
   /// The best-guess option.
   public var bestOption: QuestionOption? { options.first { $0.id == bestOptionId } }
+
+  /// The AI fields as one value, when the server sent a provenance.
+  public var aiFields: QuestionAIFields? {
+    provenance.map { QuestionAIFields(provenance: $0, preselectedOptionId: preselectedOptionId, proposal: proposal) }
+  }
+
+  /// The option to put first, pre-selected: the server's, when its provenance has words and it is one
+  /// of the options (docs/ai.md §3.6); nil otherwise (the best guess leads, as before).
+  public var preselectedOption: QuestionOption? {
+    guard let id = aiFields?.preselected else { return nil }
+    return options.first { $0.id == id }
+  }
 }
 
 /// Open classify questions that one answer and one rule file together (`QuestionGroup`).

@@ -40,6 +40,10 @@ public final class ExplainModel {
   /// The sheet's close when Confirm's answer was lost (it may have filed it).
   public static let closeLabel = "Close"
   public static let previewTitle = "Nett will file this"
+  /// Above a remembered split's preview: where it came from.
+  public static let rememberedTitle = "From what Nett remembers"
+  /// On a card with a remembered split: opens it, ready to confirm.
+  public static let useRememberedLabel = "Use this"
   public static let confirmLabel = "Confirm"
   public static let answerLabel = "Answer"
   public static let rewriteLabel = "Write it another way"
@@ -64,6 +68,8 @@ public final class ExplainModel {
   public private(set) var notice: String?
   /// The fact Remember saved.
   public private(set) var remembered: MemoryFact?
+  /// The remembered fact this preview came from, when it opened on one ("Use this" on a card).
+  public private(set) var rememberedFact: String?
 
   private let api: any NettAPI
   private let questionId: String
@@ -76,6 +82,18 @@ public final class ExplainModel {
   public init(api: any NettAPI, questionId: String) {
     self.api = api
     self.questionId = questionId
+  }
+
+  /// Opens on a remembered split's preview, ready to confirm like any proposal (docs/ai.md §7): it
+  /// pre-fills, never files by itself. "Write it another way" goes to the words.
+  public init(api: any NettAPI, questionId: String, remembered proposal: RememberedSplitProposal) {
+    self.api = api
+    self.questionId = questionId
+    rememberedFact = proposal.fact
+    phase = .proposal(
+      ExplainResult(
+        proposalId: proposal.proposalId, version: proposal.version, preview: proposal.preview, understood: true,
+        followUp: nil, remember: nil))
   }
 
   /// The words as sent: trimmed, 1-1,000 characters.
