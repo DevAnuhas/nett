@@ -10,16 +10,15 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
-import { updateProfile } from '../../../src/access.ts';
 import { AI_POLICY } from '../../../src/ai/config.ts';
 import { checkAiGate, requireAiGate } from '../../../src/ai/gate.ts';
 import type { AiPorts } from '../../../src/contracts-ai-model.ts';
-import { createDb, withUser } from '../../../src/db.ts';
-import type { Sql } from '../../../src/db.ts';
-import { aiUnavailableReason } from '../../../src/errors.ts';
+import { access, ai, aiUnavailableReason, createDb, withUser } from '../../../src/index.ts';
+import type { Sql } from '../../../src/index.ts';
 import { asUser, createTestUser, deleteTestUsers, TEST_DATABASE_URL, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { codeOf } from '../platform/outcomes.ts';
+import { halfWithAma, NOW, rendezvousModel, seedWorld } from './proposal-kit.ts';
 
 /** A model that must never be called: the gate decides before any call. */
 const PORTS: AiPorts = {
@@ -117,6 +116,36 @@ async function capAt(micro: number): Promise<void> {
   await testSql()`update nett.ai_settings set daily_cap_micro_usd = ${micro} where id`;
 }
 
+/**
+ * Noon, Asia/Colombo, `daysAgo` days before today there, from the database's clock: a cap time that
+ * falls on the day it means whatever the time of day the test runs.
+ */
+async function colomboNoon(daysAgo: number): Promise<string> {
+  const [row] = await testSql()<{ at: Date }[]>`
+    select ((now() at time zone 'Asia/Colombo')::date - ${daysAgo}::int + time '12:00')
+             at time zone 'Asia/Colombo' as at`;
+  if (row === undefined) throw new Error('no clock');
+  return row.at.toISOString();
+}
+
+/** How close to Colombo midnight a test may start (well inside the 30 s hook timeout). */
+const MIDNIGHT_MARGIN_S = 20;
+
+/**
+ * Waits out the last seconds before Asia/Colombo midnight, so a test's spend reads before and after
+ * its calls fall on one spend day (the day turns in the database's clock, which nothing can pin).
+ */
+async function clearOfColomboMidnight(): Promise<void> {
+  const [row] = await testSql()<{ left: number }[]>`
+    select extract(epoch from ((now() at time zone 'Asia/Colombo')::date + 1 - (now() at time zone 'Asia/Colombo')))::float8 as left`;
+  const left = row?.left ?? 86_400;
+  if (left > MIDNIGHT_MARGIN_S) return;
+  // oxlint-disable-next-line promise/avoid-new -- a plain delay until the day has turned
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, Math.ceil(left * 1000) + 500);
+  });
+}
+
 async function switchedOff(reason: 'manual' | 'cap', at: string): Promise<void> {
   await testSql()`
     update nett.ai_settings set global_enabled = false, disabled_reason = ${reason}, disabled_at = ${at}::timestamptz
@@ -127,7 +156,9 @@ async function switchedOff(reason: 'manual' | 'cap', at: string): Promise<void> 
 async function consentingUser(label: string, users: TestUser[]): Promise<TestUser> {
   const user = await createTestUser(label);
   users.push(user);
-  await asUser(user, async (ctx) => updateProfile(ctx, { aiConsent: { version: AI_DISCLOSURE_VERSION } }));
+  await asUser(user, async (ctx) =>
+    access.updateProfile(ctx, { aiConsent: { version: AI_DISCLOSURE_VERSION } }),
+  );
   return user;
 }
 
@@ -187,6 +218,7 @@ describe('the AI gate', () => {
   let snap: Snapshot;
 
   beforeEach(async () => {
+    await clearOfColomboMidnight();
     snap = await snapshot();
     await nettOn();
   });
@@ -207,7 +239,7 @@ describe('the AI gate', () => {
 
   it("is off when the person's switch is off", async () => {
     const user = await consentingUser('gate-switch', users);
-    await asUser(user, async (ctx) => updateProfile(ctx, { aiEnabled: false }));
+    await asUser(user, async (ctx) => access.updateProfile(ctx, { aiEnabled: false }));
     await expect(gate(user)).resolves.toStrictEqual({ enabled: false, reason: 'off', cause: 'switch' });
   });
 
@@ -256,9 +288,9 @@ describe('the AI gate', () => {
 
   it('keeps a cap switched on today, and lifts one from an earlier day only when configured', async () => {
     const user = await consentingUser('gate-lift', users);
-    await switchedOff('cap', new Date().toISOString());
+    await switchedOff('cap', await colomboNoon(0));
     const capToday = await gate(user);
-    await switchedOff('cap', new Date(Date.now() - 2 * 86_400_000).toISOString());
+    await switchedOff('cap', await colomboNoon(2));
     const capEarlier = await gate(user);
     await testSql()`update nett.ai_settings set cap_reenables_next_day = false where id`;
     const capEarlierNoLift = await gate(user);
@@ -271,7 +303,7 @@ describe('the AI gate', () => {
 
   it("answers the person's reasons first, even while Nett is capped", async () => {
     const user = await consentingUser('gate-order', users);
-    await asUser(user, async (ctx) => updateProfile(ctx, { aiEnabled: false }));
+    await asUser(user, async (ctx) => access.updateProfile(ctx, { aiEnabled: false }));
     await capAt(0);
     await expect(gate(user)).resolves.toMatchObject({ reason: 'off', cause: 'switch' });
   });
@@ -295,6 +327,7 @@ describe('the spend cap', () => {
   });
 
   beforeEach(async () => {
+    await clearOfColomboMidnight();
     snap = await snapshot();
     await nettOn();
   });
@@ -360,7 +393,7 @@ describe('the spend cap', () => {
 
   it('writes the lift of an earlier day’s cap, then counts today against the cap', async () => {
     const user = await consentingUser('spend-lift', users);
-    await switchedOff('cap', new Date(Date.now() - 2 * 86_400_000).toISOString());
+    await switchedOff('cap', await colomboNoon(2));
     const lifted = await recordSpend(testSql(), user, 10);
     const afterLift = await globalSettings();
     await testSql()`update nett.ai_settings set global_enabled = false, disabled_reason = 'cap',
@@ -372,6 +405,46 @@ describe('the spend cap', () => {
       false,
       { global_enabled: false, disabled_reason: 'cap' },
     ]);
+  });
+
+  it('calls the model for two explains at once, with no lock held on the spend or the settings', async () => {
+    const people = await Promise.all([
+      consentingUser('spend-explain-a', users),
+      consentingUser('spend-explain-b', users),
+    ]);
+    const [first] = people;
+    await recordSpend(testSql(), first, 0);
+    const before = await today();
+    const probes: string[] = [];
+    // While both calls are inside the model, nothing may hold the day's spend row or the settings row.
+    const inside = async (): Promise<void> => {
+      const outcome = await outcomeOf(
+        testSql().begin(async (tx) => {
+          await tx`select 1 from nett.ai_spend_daily where day = (now() at time zone 'Asia/Colombo')::date for update nowait`;
+          await tx`select 1 from nett.ai_settings where id for update nowait`;
+        }),
+      );
+      probes.push(outcome);
+    };
+    const ports = rendezvousModel(2, { inside, script: halfWithAma, waitMs: 10_000 });
+    const results = await Promise.all(
+      people.map(async (user) => {
+        const world = await asUser(user, async (ctx) => seedWorld(ctx), { now: NOW });
+        return ai.explainQuestion(
+          wide,
+          { actor: { type: 'web', userId: user.userId }, audit: { action: 'web.explain_question' } },
+          ports,
+          {
+            questionId: world.billQuestion,
+            text: 'Ama owes me half',
+            now: NOW,
+          },
+        );
+      }),
+    );
+    expect(results.map((r) => r.understood)).toStrictEqual([true, true]);
+    expect(probes).toStrictEqual(['ok', 'ok']);
+    await expect(today()).resolves.toMatchObject({ calls: before.calls + 2 });
   });
 
   it('refuses a negative or absurd cost and a caller who is not signed in, writing nothing', async () => {
