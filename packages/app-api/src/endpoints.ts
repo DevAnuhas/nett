@@ -58,7 +58,6 @@ import {
   institutionViews,
   openQuestion,
   planScreen,
-  profileWithoutAi,
 } from './views.ts';
 // oxlint-disable-next-line import/max-dependencies -- the route table takes each endpoint module once
 import { WORKSPACE_ROUTES } from './workspace.ts';
@@ -109,7 +108,8 @@ const READS: Route[] = [
   read({
     pattern: '/v1/me',
     parse: noInput,
-    run: async (ctx) => profileWithoutAi(await access.getProfile(ctx)),
+    // The profile with the AI switch and consent (docs/ai.md §8, §10.1), as the web reads it.
+    run: async (ctx) => access.getProfile(ctx),
   }),
   read({
     pattern: '/v1/accounts',
@@ -421,7 +421,7 @@ const ACCESS_WRITES: Route[] = [
     pattern: '/v1/me',
     name: 'update_profile',
     parse: (call) => parseWith(profilePatch, bodyObject(call)),
-    run: async (ctx, patch) => profileWithoutAi(await access.updateProfile(ctx, patch)),
+    run: async (ctx, patch) => access.updateProfile(ctx, patch),
   }),
   write({
     method: 'POST',

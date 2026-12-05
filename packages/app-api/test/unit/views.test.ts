@@ -4,8 +4,8 @@
  * yet" ones from pickers as the web does. Synthetic places only.
  */
 import { describe, expect, it } from 'vitest';
-import type { AccountSummary, ProfileView } from '@nett/server';
-import { namedPlaces, profileWithoutAi } from '../../src/views.ts';
+import type { AccountSummary } from '@nett/server';
+import { namedPlaces } from '../../src/views.ts';
 
 function place(
   partial: Pick<AccountSummary, 'id' | 'kind' | 'name'> & Partial<AccountSummary>,
@@ -76,48 +76,5 @@ describe('namedPlaces', () => {
 
   it('lists nothing when there are no places', () => {
     expect(namedPlaces([])).toStrictEqual({ categories: [], incomeSources: [], people: [] });
-  });
-});
-
-/** A synthetic profile with every AI field set, so a field the strip misses would show. */
-function profileWithAi(): ProfileView {
-  return {
-    userId: '0b3f1c2e-0000-4000-8000-000000000001',
-    email: 'someone@example.com',
-    displayName: 'Sample Person',
-    baseCurrency: 'LKR',
-    timeZone: 'Asia/Colombo',
-    pushThresholdMajor: 10_000,
-    digestHour: 20,
-    cashCheckWeekday: 0,
-    onboarding: {
-      accountsDone: true,
-      shortcutDone: false,
-      firstImportDone: false,
-      agentDone: false,
-      dismissed: false,
-      continued: { accountsDone: true, shortcutDone: false, firstImportDone: false, agentDone: false },
-    },
-    isDemo: false,
-    trackFrom: null,
-    aiEnabled: true,
-    aiConsent: { version: '2026-12-05-draft', at: '2026-12-05T04:30:00.000Z' },
-    aiConsented: true,
-    aiDisclosureVersion: '2026-12-05-draft',
-  };
-}
-
-// Until the iPhone's wrapper turns them on, the app API's /v1/me carries none of the AI fields (D-121).
-describe('profileWithoutAi', () => {
-  it('drops every AI field and keeps everything else', () => {
-    const profile = profileWithAi();
-    const stripped = profileWithoutAi(profile);
-    const aiKeys = new Set(['aiEnabled', 'aiConsent', 'aiConsented', 'aiDisclosureVersion']);
-    expect(Object.keys(stripped).filter((key) => aiKeys.has(key))).toStrictEqual([]);
-    expect(Object.keys(stripped).toSorted()).toStrictEqual(
-      Object.keys(profile)
-        .filter((key) => !aiKeys.has(key))
-        .toSorted(),
-    );
   });
 });
