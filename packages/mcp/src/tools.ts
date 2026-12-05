@@ -6,7 +6,7 @@
  */
 import type { z } from 'zod';
 import { accounts, ai, entries, goals, imports, planning, review, transactions } from '@nett/server';
-import type { Ctx } from '@nett/server';
+import type { Actor, AiPorts, Ctx, Sql } from '@nett/server';
 import type { AccountKind, QuestionAnswer } from '@nett/core/types.ts';
 import { decodeBase64 } from './base64.ts';
 import { setPlanInput } from './plan-input.ts';
@@ -21,7 +21,15 @@ export interface UseCases {
   goals: Pick<typeof goals, 'getGoals' | 'getHoldings'>;
   imports: Pick<typeof imports, 'getImportStatus' | 'getImport' | 'importStatement'>;
   entries: Pick<typeof entries, 'addTransaction' | 'recordCashCount' | 'attachReceipt' | 'settlePerson'>;
-  ai: Pick<typeof ai, 'listMemory'>;
+  ai: Pick<
+    typeof ai,
+    | 'listMemory'
+    | 'explainQuestion'
+    | 'answerProposal'
+    | 'confirmProposal'
+    | 'undoProposal'
+    | 'rememberProposal'
+  >;
 }
 
 export const defaultUseCases: UseCases = {
@@ -47,17 +55,41 @@ export const effectiveSchemas = { ...inputSchemas, set_plan: setPlanInput } sati
 export type ToolInput<N extends ToolName> = z.output<(typeof effectiveSchemas)[N]>;
 export type ToolOutput = Record<string, unknown>;
 
-export interface ToolDef<N extends ToolName> {
+/**
+ * What a tool that audits itself is given instead of a transaction: Explain and Answer call OpenAI
+ * for up to about 15 s, so no transaction may stay open around them, and `audited` would retry the
+ * call (docs/ai.md §10.4). They write their own one audit row under `mcp.<tool>`.
+ */
+export interface OwnCall {
+  sql: Sql;
+  actor: Actor;
+  /** The model, or null when the function has no OPENAI_API_KEY (the gate then answers off). */
+  ports: AiPorts | null;
+  now?: Date;
+}
+
+interface ToolBase<N extends ToolName> {
   name: N;
   scope: (typeof TOOL_SCOPES)[N];
   /** effectiveSchemas[name]: what the call is validated against before it runs. */
   input: z.ZodType<ToolInput<N>>;
-  run: (ctx: Ctx, input: ToolInput<N>, uc: UseCases) => Promise<ToolOutput>;
   /** Audit target derived from the output. */
   target?: (output: ToolOutput) => { type: string; id: string } | undefined;
   /** Audit detail derived from the output (counts only: never names, amounts or text). */
   detail?: (output: ToolOutput) => Record<string, unknown>;
 }
+
+/** A tool run inside `audited(...)`: one transaction as the agent, one audit row. */
+export interface CtxToolDef<N extends ToolName> extends ToolBase<N> {
+  run: (ctx: Ctx, input: ToolInput<N>, uc: UseCases) => Promise<ToolOutput>;
+}
+
+/** A tool that runs its own transactions and audits itself (OwnCall). */
+export interface OwnToolDef<N extends ToolName> extends ToolBase<N> {
+  runOwn: (call: OwnCall, input: ToolInput<N>, uc: UseCases) => Promise<ToolOutput>;
+}
+
+export type ToolDef<N extends ToolName> = CtxToolDef<N> | OwnToolDef<N>;
 
 /** Max decoded size of files sent through MCP (base64 is limited to 7,000,000 chars by the schema). */
 const MAX_FILE_BYTES = 5_250_000;
@@ -93,7 +125,10 @@ function countOf(output: ToolOutput, key: string): number {
 
 const NAMED_KINDS: readonly AccountKind[] = ['expense', 'income', 'person'];
 
-type Registry = { [N in ToolName]: ToolDef<N> };
+/** The tools that audit themselves (OwnCall); every other tool runs inside `audited`. */
+type OwnTools = 'explain_question' | 'answer_proposal';
+
+type Registry = { [N in ToolName]: N extends OwnTools ? OwnToolDef<N> : CtxToolDef<N> };
 
 export const TOOLS: Registry = {
   get_balances: {
@@ -280,11 +315,71 @@ export const TOOLS: Registry = {
     input: effectiveSchemas.set_plan,
     run: async (ctx, input, uc) => ({ plan: await uc.planning.setPlan(ctx, input) }),
   },
+  explain_question: {
+    name: 'explain_question',
+    scope: TOOL_SCOPES.explain_question,
+    input: effectiveSchemas.explain_question,
+    runOwn: async (call, input, uc) => ({
+      ...(await uc.ai.explainQuestion(
+        call.sql,
+        { actor: call.actor, audit: { action: 'mcp.explain_question' } },
+        call.ports,
+        { questionId: input.questionId, text: input.text, now: call.now },
+      )),
+    }),
+  },
+  answer_proposal: {
+    name: 'answer_proposal',
+    scope: TOOL_SCOPES.answer_proposal,
+    input: effectiveSchemas.answer_proposal,
+    runOwn: async (call, input, uc) => ({
+      ...(await uc.ai.answerProposal(
+        call.sql,
+        { actor: call.actor, audit: { action: 'mcp.answer_proposal' } },
+        call.ports,
+        { proposalId: input.proposalId, text: input.text, now: call.now },
+      )),
+    }),
+  },
+  confirm_proposal: {
+    name: 'confirm_proposal',
+    scope: TOOL_SCOPES.confirm_proposal,
+    input: effectiveSchemas.confirm_proposal,
+    run: async (ctx, input, uc) => ({
+      ...(await uc.ai.confirmProposal(ctx, {
+        proposalId: input.proposalId,
+        ...(input.version === undefined ? {} : { version: input.version }),
+      })),
+    }),
+    target: (output) => idOf(output, 'proposalId', 'ai_proposal'),
+    detail: (output) => ({ created: countOf(output, 'created'), changed: countOf(output, 'changed') }),
+  },
+  undo_proposal: {
+    name: 'undo_proposal',
+    scope: TOOL_SCOPES.undo_proposal,
+    input: effectiveSchemas.undo_proposal,
+    run: async (ctx, input, uc) => ({ ...(await uc.ai.undoProposal(ctx, input)) }),
+    target: (output) => idOf(output, 'proposalId', 'ai_proposal'),
+    detail: (output) => ({ undone: output.undone === true }),
+  },
+  remember_proposal: {
+    name: 'remember_proposal',
+    scope: TOOL_SCOPES.remember_proposal,
+    input: effectiveSchemas.remember_proposal,
+    run: async (ctx, input, uc) => ({ ...(await uc.ai.rememberProposal(ctx, input)) }),
+    target: (output) => idOf(output, 'id', 'memory_fact'),
+    detail: (output) => ({ replaced: output.replaced !== null && output.replaced !== undefined }),
+  },
 };
 
 export function isToolName(name: string): name is ToolName {
   return Object.hasOwn(TOOLS, name);
 }
+
+/** A validated call, ready to run: inside `audited` (ctx), or on its own (own: it audits itself). */
+export type ReadyRun =
+  | { own: false; run: (ctx: Ctx, uc: UseCases) => Promise<ToolOutput> }
+  | { own: true; run: (call: OwnCall, uc: UseCases) => Promise<ToolOutput> };
 
 /** A tool with its input type erased: validate first (so failures can be audited), then run. */
 export interface PreparedTool {
@@ -292,11 +387,7 @@ export interface PreparedTool {
   scope: 'read' | 'read_write';
   target?: (output: ToolOutput) => { type: string; id: string } | undefined;
   detail?: (output: ToolOutput) => Record<string, unknown>;
-  prepare: (
-    raw: unknown,
-  ) =>
-    | { ok: true; run: (ctx: Ctx, uc: UseCases) => Promise<ToolOutput> }
-    | { ok: false; issues: z.core.$ZodIssue[] };
+  prepare: (raw: unknown) => { ok: true; ready: ReadyRun } | { ok: false; issues: z.core.$ZodIssue[] };
 }
 
 function erase<N extends ToolName>(def: ToolDef<N>): PreparedTool {
@@ -309,7 +400,10 @@ function erase<N extends ToolName>(def: ToolDef<N>): PreparedTool {
       const parsed = def.input.safeParse(raw ?? {});
       if (!parsed.success) return { ok: false, issues: parsed.error.issues };
       const input = parsed.data;
-      return { ok: true, run: async (ctx, uc) => def.run(ctx, input, uc) };
+      if ('runOwn' in def) {
+        return { ok: true, ready: { own: true, run: async (call, uc) => def.runOwn(call, input, uc) } };
+      }
+      return { ok: true, ready: { own: false, run: async (ctx, uc) => def.run(ctx, input, uc) } };
     },
   };
 }
@@ -335,6 +429,11 @@ const PREPARED: Record<ToolName, PreparedTool> = {
   attach_receipt: erase(TOOLS.attach_receipt),
   settle_person: erase(TOOLS.settle_person),
   set_plan: erase(TOOLS.set_plan),
+  explain_question: erase(TOOLS.explain_question),
+  answer_proposal: erase(TOOLS.answer_proposal),
+  confirm_proposal: erase(TOOLS.confirm_proposal),
+  undo_proposal: erase(TOOLS.undo_proposal),
+  remember_proposal: erase(TOOLS.remember_proposal),
 };
 
 export function preparedTool(name: ToolName): PreparedTool {
