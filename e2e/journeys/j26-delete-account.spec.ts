@@ -11,7 +11,6 @@
 import { SHORTCUT_TEST_ALERT } from '../../packages/core/src/parsers/shortcut.ts';
 import { authAuditNaming, authUserState } from '../support/admin.ts';
 import { createAgentToken, createDeviceToken, gotoApp } from '../support/app.ts';
-import { e2eEnv } from '../support/env.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { nowInColombo, postSms } from '../support/ingest.ts';
 import { mcpCall } from '../support/mcp.ts';
@@ -19,8 +18,8 @@ import { signIn } from '../support/session.ts';
 
 test('J26 delete account removes everything, and every other tab and browser ends signed out cleanly', async ({
   page,
-  browser,
   makeUser,
+  otherBrowser,
 }) => {
   const user = await makeUser('j26');
   await signIn(page, user);
@@ -31,7 +30,7 @@ test('J26 delete account removes everything, and every other tab and browser end
   const otherTab = await page.context().newPage();
   await gotoApp(otherTab, '/settings');
   // Another browser, with a session of its own.
-  const elsewhere = await browser.newContext({ baseURL: e2eEnv.baseUrl });
+  const elsewhere = await otherBrowser();
   const elsewherePage = await elsewhere.newPage();
   await signIn(elsewherePage, user);
 
@@ -90,5 +89,4 @@ test('J26 delete account removes everything, and every other tab and browser end
   await expect(elsewherePage.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await elsewherePage.reload();
   await expect(elsewherePage).toHaveURL(/\/sign-in/u);
-  await elsewhere.close();
 });

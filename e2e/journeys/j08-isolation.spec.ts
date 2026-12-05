@@ -15,11 +15,11 @@ import { forwardSms } from '../support/ingest.ts';
 import { callTool } from '../support/mcp.ts';
 import { signIn } from '../support/session.ts';
 
-test('J8 a second user sees none of the first user’s data', async ({ browser, makeUser }) => {
+test('J8 a second user sees none of the first user’s data', async ({ makeUser, otherBrowser }) => {
   const alice = await makeUser('j8a');
   const bob = await makeUser('j8b');
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  const a = await (await otherBrowser()).newPage();
+  const b = await (await otherBrowser()).newPage();
 
   await signIn(a, alice);
   await addScenarioBanks(a);
