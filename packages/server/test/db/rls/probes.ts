@@ -16,6 +16,11 @@ const AUTHENTICATED_DEFINERS = new Set([
   // authenticated, so the wipe needs the definer), and refuses the demo workspace.
   'my_workspace_counts',
   'reset_my_workspace',
+  // AI (docs/ai.md §13.9): Nett's gate and spend, and whether the caller is an admin. Each reads
+  // only Nett's own rows or auth.uid()'s admin row, and refuses a caller with no owner.
+  'ai_gate',
+  'ai_record_spend',
+  'is_admin',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */
@@ -26,11 +31,19 @@ const COPY_FILTER: Record<string, string> = {
 
 /**
  * Project-wide tables with no owner (no owner_id): RLS forced and no policies, so no user role can
- * reach them at all; only security-definer functions for the runtime role do, and each has its own
- * test (auth_email_sends: platform/auth-email-sends.test.ts; storage_sweeps:
- * platform/storage-sweep.test.ts). Every other table is per owner.
+ * reach them at all; only security-definer functions do, and each has its own test
+ * (auth_email_sends: platform/auth-email-sends.test.ts; storage_sweeps:
+ * platform/storage-sweep.test.ts; the AI tables: ai/schema.test.ts and ai/gate.test.ts). Every
+ * other table is per owner.
  */
-export const SYSTEM_TABLES: ReadonlySet<string> = new Set(['auth_email_sends', 'storage_sweeps']);
+export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
+  'auth_email_sends',
+  'storage_sweeps',
+  'admins',
+  'ai_settings',
+  'ai_spend_daily',
+  'ai_daily_stats',
+]);
 
 /** 'ok' = statement succeeded, 42501 = insufficient privilege / RLS violation. */
 const OK_OR_NO_PRIVILEGE = new Set(['ok', '42501']);

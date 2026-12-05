@@ -15,7 +15,9 @@
       "deleted": {
         "goals": 1,
         "rules": 5,
+        "ai_jobs": 0,
         "accounts": 38,
+        "ai_calls": 0,
         "evidence": 60,
         "fx_rates": 1,
         "holdings": 1,
@@ -26,8 +28,11 @@
         "sms_events": 2,
         "cash_counts": 2,
         "checkpoints": 2,
+        "ai_decisions": 0,
+        "ai_proposals": 0,
         "fee_patterns": 0,
         "ledger_lines": 87,
+        "memory_facts": 0,
         "transactions": 43,
         "category_caps": 2,
         "notifications": 1,
@@ -38,6 +43,7 @@
         "income_profiles": 1,
         "statement_imports": 4,
         "transaction_links": 3,
+        "memory_fact_people": 0,
         "shared_bill_templates": 0
       },
       "deletedTotal": 356
