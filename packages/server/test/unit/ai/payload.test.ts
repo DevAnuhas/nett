@@ -4,7 +4,18 @@
  * a property test over random transactions: no field outside the request type, no run of five
  * digits in any descriptor, name or fact, and no account number from a transaction anywhere.
  */
-import { array, assert, integer, oneof, property, record, string, stringMatching } from 'fast-check';
+import {
+  array,
+  assert,
+  constantFrom,
+  integer,
+  oneof,
+  property,
+  record,
+  string,
+  stringMatching,
+  tuple,
+} from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { fromModelAmount, toModelAmount } from '../../../src/ai/amounts.ts';
 import { EXPLAIN_SETTINGS } from '../../../src/ai/config.ts';
@@ -94,8 +105,31 @@ function sampleInput(): PayloadInput {
     ],
     categories: [{ id: 'id-c-subs', name: 'Subscriptions' }],
     facts: ['Server bills are split equally with Ama and Kamal.'],
+    ownerName: null,
   };
 }
+
+describe('the owner’s own name', () => {
+  it('is taken out of every descriptor, whole words of 3 letters or more, whatever the case', () => {
+    const { request } = buildExplanationRequest({
+      ...sampleInput(),
+      ownerName: 'Sample Owner Perera',
+      payment: payment('id-bill', 'TRANSFER FROM SAMPLE O PERERA', -400_000),
+      candidates: [
+        payment('id-a', 'CEFT perera to AMA', 100_000, '2026-11-27'),
+        payment('id-b', 'PEREIRA OWNERSHIP', 100_000, '2026-11-26'),
+      ],
+    });
+    expect(request.payment.descriptor).toBe('TRANSFER FROM # O #');
+    expect(request.candidates.map((c) => c.descriptor)).toStrictEqual(['CEFT # to AMA', 'PEREIRA OWNERSHIP']);
+    expect(JSON.stringify(request)).not.toMatch(/perera/iu);
+  });
+
+  it('changes nothing when the owner has no name', () => {
+    const { request } = buildExplanationRequest(sampleInput());
+    expect(request.payment.descriptor).toBe('SAMPLE HOSTING');
+  });
+});
 
 describe('the request and its refs', () => {
   it('names the payment and the window by refs, scrubbed, with signed major-unit amounts', () => {
@@ -158,13 +192,40 @@ const REQUEST_KEYS = [
   'currency',
 ].toSorted();
 
+/** The code point of zero in the scripts a bank or merchant may print digits in (each runs 0-9). */
+/** ASCII, Sinhala lith, Tamil and full-width zeros (U+0030, U+0DE6, U+0BE6, U+FF10). */
+const DIGIT_ZEROS = [48, 3558, 3046, 65_296] as const;
+
+/** The text with its ASCII digits written in the script whose zero is `zero` (one of DIGIT_ZEROS). */
+function inScript(text: string, zero: number): string {
+  return text.replaceAll(/[0-9]/gu, (d) => String.fromCodePoint(zero + Number(d)));
+}
+
+const separatorArb = constantFrom(' ', '-', '.', '/', '_');
+const group4 = stringMatching(/^\d{4}$/u);
+
 /** An account number, card number or phone number a bank could print in a descriptor. */
-const secretArb = oneof(
+const asciiSecretArb = oneof(
   stringMatching(/^\d{8,16}$/u),
   stringMatching(/^\*{4}\d{4}$/u),
   stringMatching(/^\+94 7\d \d{3} \d{4}$/u),
   stringMatching(/^07\d-\d{7}$/u),
+  // A card number in groups, any separator.
+  tuple(array(group4, { minLength: 2, maxLength: 4 }), separatorArb).map(([groups, sep]) => groups.join(sep)),
+  // A masked card number in groups, any separator.
+  tuple(group4, separatorArb, group4).map(([a, sep, b]) => `${a}${sep}XXXX${sep}XXXX${sep}${b}`),
 );
+
+/** The same, in any digit script. */
+const secretArb = tuple(asciiSecretArb, constantFrom(...DIGIT_ZEROS)).map(([text, digits]) =>
+  inScript(text, digits),
+);
+
+/** The secret's groups of 4 digits or more (any script): none may reach the model. */
+function digitGroups(secret: string): string[] {
+  return secret.match(/\p{Nd}{4,}/gu) ?? [];
+}
+
 const wordArb = stringMatching(/^[A-Z]{2,10}$/u);
 
 const txnArb = record({
@@ -175,7 +236,7 @@ const txnArb = record({
 });
 
 describe('the payload, for any transaction (property)', () => {
-  it('sends only the request’s fields, no run of five digits in text, and no account number', () => {
+  it('sends only the request’s fields, and no group of 4 digits from any account or card number', () => {
     assert(
       property(
         txnArb,
@@ -202,11 +263,13 @@ describe('the payload, for any transaction (property)', () => {
             ...request.categories.map((c) => c.name),
             ...request.facts,
           ];
-          for (const text of texts) expect(text).not.toMatch(/\d{5}/u);
-          const sent = JSON.stringify(request);
-          for (const secret of [pay.secret, ...cands.map((c) => c.secret), ...nameSecrets]) {
-            expect(sent).not.toContain(secret);
-          }
+          for (const text of texts) expect(text).not.toMatch(/\p{Nd}{5}/u);
+          // Amounts and dates are left out: they carry digits of their own.
+          const groups = [pay.secret, ...cands.map((c) => c.secret), ...nameSecrets].flatMap((secret) =>
+            digitGroups(secret),
+          );
+          const leaked = groups.filter((group) => texts.some((text) => text.includes(group)));
+          expect(leaked).toStrictEqual([]);
         },
       ),
       { numRuns: 200 },

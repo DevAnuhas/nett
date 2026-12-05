@@ -146,10 +146,10 @@ describe('the implementation is held to the contract', () => {
     expectTypeOf(ai.deleteMemoryFact).toEqualTypeOf<AiUseCases['deleteMemoryFact']>();
     expectTypeOf(ai.confirmProposal).toEqualTypeOf<AiUseCases['confirmProposal']>();
     expectTypeOf(ai.undoProposal).toEqualTypeOf<AiUseCases['undoProposal']>();
+    expectTypeOf(ai.rememberProposal).toEqualTypeOf<AiUseCases['rememberProposal']>();
   });
 
   it('explain and answer also take no ports (a runtime with no key: the gate then answers off)', () => {
-    expectTypeOf(ai.rememberProposal).toEqualTypeOf<AiUseCases['rememberProposal']>();
     expectTypeOf(ai.explainQuestion).toExtend<AiUseCases['explainQuestion']>();
     expectTypeOf(ai.answerProposal).toExtend<AiUseCases['answerProposal']>();
     expectTypeOf<Parameters<typeof ai.explainQuestion>[2]>().toEqualTypeOf<AiPorts | null>();
