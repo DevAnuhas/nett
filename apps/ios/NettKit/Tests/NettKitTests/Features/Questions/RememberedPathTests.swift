@@ -71,6 +71,7 @@ struct RememberedPathTests {
     #expect(await model.confirm() == nil)
     #expect(model.phase == .writing && model.notice == ExplainModel.rememberedMovedOn)
     #expect(model.source == .words && model.heading == ExplainModel.prompt, "now it's the person's words")
+    #expect(model.isOutOfDate && model.closesByButtonOnly && !model.holdsSheet, "a swipe can't skip the reload")
     #expect(model.close() == .outOfDate)
   }
 
@@ -87,6 +88,7 @@ struct RememberedPathTests {
     await api.fail("confirmProposal", with: failure)
     #expect(await model.confirm() == nil)
     #expect(model.phase == .writing && model.notice == failure.userMessage)
+    #expect(model.isOutOfDate && model.closesByButtonOnly && !model.holdsSheet, "the lists still work")
     #expect(model.close() == .outOfDate)
   }
 
@@ -97,6 +99,7 @@ struct RememberedPathTests {
     await api.fail("confirmProposal", with: APIError.rateLimited(retryAfter: 30))
     #expect(await model.confirm() == nil)
     #expect(model.rememberedFact != nil, "still the remembered split's preview")
+    #expect(!model.isOutOfDate && !model.closesByButtonOnly, "a swipe may close it")
     #expect(model.close() == .nothing)
   }
 
@@ -108,7 +111,44 @@ struct RememberedPathTests {
     let result = try #require(await workedOut(model, "Split it with Ama"))
     _ = try await api.answerProposal(id: result.proposalId, ExplainInput(text: "Answered on another device"))
     #expect(await model.confirm() == nil)
-    #expect(model.notice == ExplainModel.movedOn && model.close() == .nothing)
+    #expect(model.notice == ExplainModel.movedOn && !model.closesByButtonOnly && model.close() == .nothing)
+  }
+
+  @Test("opened from memory, rewritten, then the words' preview moved on: the words' notice, nothing to read again")
+  func rewriteThenWordsMovedOn() async throws {
+    let api = MockNettAPI()
+    let (_, _, model) = try await opened(api)
+    model.rewrite()
+    let result = try #require(await workedOut(model, "Split it with Ama"))
+    _ = try await api.answerProposal(id: result.proposalId, ExplainInput(text: "Answered on another device"))
+    #expect(await model.confirm() == nil)
+    #expect(model.notice == ExplainModel.movedOn, "the preview came from words, so its words apply")
+    #expect(!model.isOutOfDate && !model.closesByButtonOnly)
+    #expect(model.close() == .nothing)
+  }
+
+  @Test("a lost answer on a remembered split keeps its heading; refused on Confirm again, closing reads the list")
+  func lostThenRefused() async throws {
+    let api = ScriptedAPI()
+    let (remembered, model) = try await opened(api)
+    await api.fail("confirmProposal", with: APIError.offline)
+    #expect(await model.confirm() == nil)
+    #expect(model.isUnconfirmed && model.holdsSheet)
+    #expect(model.heading == ExplainModel.rememberedTitle && model.source == .memory(fact: remembered.fact))
+    let stale = APIError.proposalRefused(.stale, message: "The payment changed. Explain it again.")
+    await api.fail("confirmProposal", with: stale)
+    #expect(await model.confirm() == nil)
+    #expect(model.phase == .writing && model.notice == stale.userMessage)
+    #expect(model.isOutOfDate && model.closesByButtonOnly)
+    #expect(model.close() == .outOfDate)
+  }
+
+  @Test("the sheet can't be swiped away while it holds an outcome or is out of date (a swipe skips close())")
+  func sheetWiring() throws {
+    let source = try #require(
+      try SwiftSource.files(in: ["Nett"]).first { $0.path == "Nett/Features/Questions/SomethingElseSheet.swift" })
+    #expect(source.matches(#"\.interactiveDismissDisabled\(explain\?\.closesByButtonOnly == true\)"#).count == 1)
+    #expect(source.matches(#"\.interactiveDismissDisabled\(explain\?\.holdsSheet"#).isEmpty)
   }
 
   @Test("after a refused remembered split, filing from the words still hands the filing back")

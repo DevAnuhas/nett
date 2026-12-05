@@ -197,6 +197,14 @@ public final class ExplainModel {
   /// it again, without handing the outcome back.
   public var holdsSheet: Bool { isConfirming || isUnconfirmed || confirmed != nil }
 
+  /// The remembered split the card offered was refused: closing must read the list again, so the
+  /// card stops offering it. The lists still work (`holdsSheet` stays false).
+  public var isOutOfDate: Bool { rememberedRefused }
+
+  /// A swipe down would skip `close()`: while the sheet holds an outcome or is out of date, its
+  /// button is the only way out (it hands the outcome back, or has the list read again).
+  public var closesByButtonOnly: Bool { holdsSheet || isOutOfDate }
+
   /// What Confirm wrote, for the screen's Undo: once only, however the sheet closes.
   public func handBack() -> ConfirmResult? {
     guard !handedBack, let confirmed else { return nil }

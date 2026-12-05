@@ -88,7 +88,9 @@ struct SomethingElseSheet: View {
             .disabled(explain?.isConfirming == true)
         }
       }
-      .interactiveDismissDisabled(explain?.holdsSheet == true)
+      // A swipe skips `close()`: while there is an outcome to hand back, or the card's remembered
+      // split was refused (the list must be read again), the top-left button is the way out.
+      .interactiveDismissDisabled(explain?.closesByButtonOnly == true)
       // Written and the remember offer answered: hand the result back once. Here, not on the
       // section's row, so it fires however far the list is scrolled.
       .onChange(of: explain?.phase, initial: true) { _, phase in
