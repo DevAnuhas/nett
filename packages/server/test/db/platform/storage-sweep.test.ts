@@ -13,7 +13,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { Sql, TxSql } from '../../../src/db.ts';
 import { createSweepDb, createSweepStorage, runStorageSweep } from '../../../src/platform/storage-sweep.ts';
-import type { SweepRecord } from '../../../src/platform/storage-sweep.ts';
+import type { StartOverLeftover, SweepRecord } from '../../../src/platform/storage-sweep.ts';
 import {
   absentAuthUsers,
   beginStorageSweep,
@@ -105,6 +105,16 @@ function recordListings(): string[] {
     return storage(input, init);
   });
   return listed;
+}
+
+/** The one leftover listed for `user` before `before`, failing the test when there is none. */
+async function onlyLeftoverOf(user: TestUser, before: Date): Promise<StartOverLeftover> {
+  const rows = await listStartOverLeftovers(testSql(), { before, limit: 1000 });
+  const mine = rows.filter((r) => r.ownerId === user.userId);
+  if (mine.length !== 1 || mine[0] === undefined) {
+    throw new Error(`expected one leftover, got ${mine.length}`);
+  }
+  return mine[0];
 }
 
 /** The SQLSTATE a signed-in user gets for `query` ('ok' when it ran). */
@@ -231,7 +241,7 @@ describe('storage sweep: Start over’s failed removals', () => {
     const { signal } = new AbortController();
     const named = await db.referencedPaths(owner.userId, signal);
     const listedBefore = await leftoversOf([owner], new Date());
-    await db.recordLeftoversRemoved(owner.userId, 3, signal);
+    await db.recordLeftoversRemoved({ ownerId: owner.userId, failedAt: january(1993, 2) }, 3, signal);
     const cleared = await testSql()<
       { actor_type: string; actor_label: string; outcome: string; detail: unknown }[]
     >`
@@ -246,8 +256,52 @@ describe('storage sweep: Start over’s failed removals', () => {
       named: [`${owner.userId}/statements/1993/kept.csv`],
       listedBefore: 1,
       listedAfter: [],
-      cleared: [{ actor_type: 'system', actor_label: 'Scheduler', outcome: 'ok', detail: { removed: 3 } }],
+      cleared: [
+        {
+          actor_type: 'system',
+          actor_label: 'Scheduler',
+          outcome: 'ok',
+          detail: { removed: 3, through: january(1993, 2).toISOString() },
+        },
+      ],
     });
+  });
+
+  it('a cleared row without a well-formed time hides nothing', async () => {
+    const [missing, garbled, numeric] = [await user(), await user(), await user()];
+    for (const owner of [missing, garbled, numeric]) {
+      // oxlint-disable-next-line no-await-in-loop -- one owner's rows after another
+      await auditRow(owner, { action: 'web.start_over_files', outcome: 'error', at: january(1994, 2) });
+    }
+    const cleared = {
+      action: 'system.start_over_files_removed',
+      outcome: 'ok',
+      at: january(1994, 3),
+    } as const;
+    await auditRow(missing, { ...cleared, detail: { removed: 1 } });
+    await auditRow(garbled, { ...cleared, detail: { removed: 1, through: 'not a time' } });
+    await auditRow(numeric, { ...cleared, detail: { removed: 1, through: 1 } });
+    await expect(leftoversOf([missing, garbled, numeric], january(1994, 10))).resolves.toStrictEqual([
+      [0, january(1994, 2).toISOString()],
+      [1, january(1994, 2).toISOString()],
+      [2, january(1994, 2).toISOString()],
+    ]);
+  });
+
+  it('answers to the millisecond, and a row cleared through that answer covers the failure', async () => {
+    const owner = await user();
+    // Postgres keeps microseconds; JavaScript holds milliseconds.
+    await testSql()`
+      insert into nett.audit_log (owner_id, actor_type, action, outcome, detail, at)
+      values (${owner.userId}, 'web', 'web.start_over_files', 'error', '{}'::jsonb,
+              '1995-01-02 03:04:05.678912+00')`;
+    const listed = await onlyLeftoverOf(owner, january(1995, 10));
+    const db = createSweepDb(testSql(), { acquireTimeoutMs: 5000 });
+    await db.recordLeftoversRemoved(listed, 0, new AbortController().signal);
+    expect({
+      failedAt: listed.failedAt.toISOString(),
+      after: await leftoversOf([owner], january(1995, 10)),
+    }).toStrictEqual({ failedAt: '1995-01-02T03:04:05.678Z', after: [] });
   });
 });
 
@@ -418,8 +472,14 @@ describe('storage sweep: one run, end to end', () => {
     const listed = recordListings();
     // The record stays in memory: the real one is project-wide (its own tests above).
     const records: SweepRecord[] = [];
+    const real = createSweepDb(testSql(), { acquireTimeoutMs: 5000 });
     const db = {
-      ...createSweepDb(testSql(), { acquireTimeoutMs: 5000 }),
+      ...real,
+      // Part 2 sees only this test's owners: other files' Start over rows are theirs.
+      startOverLeftovers: async (before: Date, limit: number, signal: AbortSignal) => {
+        const all = await real.startOverLeftovers(before, 1000, signal);
+        return all.filter((l) => l.ownerId === restarted.userId).slice(0, limit);
+      },
       beginRun: async () => 'run-e2e',
       finishRun: async (_id: string, record: SweepRecord) => {
         records.push(record);

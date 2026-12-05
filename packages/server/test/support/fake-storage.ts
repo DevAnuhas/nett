@@ -42,6 +42,8 @@ export interface StorageFaults {
   beforeDelete?: () => Promise<void>;
   /** A file's `created_at` and `updated_at` as Storage would send them (default FAKE_STORED_AT). */
   storedAt?: ReadonlyMap<string, string | null>;
+  /** A file's `updated_at` when it differs from its `created_at` (`storedAt`). */
+  updatedAt?: ReadonlyMap<string, string | null>;
 }
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
@@ -60,7 +62,7 @@ interface ListedEntry {
 function entriesUnder(
   objects: ReadonlySet<string>,
   prefix: string,
-  storedAt: ReadonlyMap<string, string | null>,
+  times: { storedAt: ReadonlyMap<string, string | null>; updatedAt: ReadonlyMap<string, string | null> },
 ): ListedEntry[] {
   /** Name → the file's full path, or null for a folder. */
   const names = new Map<string, string | null>();
@@ -76,8 +78,9 @@ function entriesUnder(
     .toSorted(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, path]) => {
       if (path === null) return { name, id: null, created_at: null, updated_at: null };
-      const at = storedAt.has(path) ? (storedAt.get(path) ?? null) : FAKE_STORED_AT;
-      return { name, id: `id-${name}`, created_at: at, updated_at: at };
+      const created = times.storedAt.has(path) ? (times.storedAt.get(path) ?? null) : FAKE_STORED_AT;
+      const updated = times.updatedAt.has(path) ? (times.updatedAt.get(path) ?? null) : created;
+      return { name, id: `id-${name}`, created_at: created, updated_at: updated };
     });
 }
 
@@ -85,7 +88,10 @@ function entriesUnder(
 function listing(store: FakeStorage, body: unknown, faults: StorageFaults | undefined): Response {
   const limit = Number(field(body, 'limit') ?? 100);
   const offset = Number(field(body, 'offset') ?? 0);
-  const entries = entriesUnder(store.objects, String(field(body, 'prefix')), faults?.storedAt ?? new Map());
+  const entries = entriesUnder(store.objects, String(field(body, 'prefix')), {
+    storedAt: faults?.storedAt ?? new Map(),
+    updatedAt: faults?.updatedAt ?? new Map(),
+  });
   return json(faults?.endless === true ? entries.slice(0, limit) : entries.slice(offset, offset + limit));
 }
 

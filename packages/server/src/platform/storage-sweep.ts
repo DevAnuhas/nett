@@ -10,8 +10,11 @@
  *    could not remove the stored files (`web.start_over_files`, `app.reset_workspace_files`, outcome
  *    `error`; D-114), the removal is tried again, scoped as Start over scoped it (the owner's folder
  *    in `originals`), but only for files stored before that row, and never a file a row still names.
- *    Then a row in the owner's activity log (`system.start_over_files_removed`) says so, and later
- *    runs pass the owner by.
+ *    Then a row in the owner's activity log (`system.start_over_files_removed`) says so and names
+ *    the failure it covers (`through`): later runs pass that failure by, never a later one.
+ *
+ * Part 1 refuses to delete anything when too many owners look gone at once (every folder, or more
+ * than half of at least ten): the database and Storage may not be the same project's.
  *
  * Conservative throughout: no file younger than the grace period is touched (an upload in flight),
  * a run visits at most `maxOwners` owners per part and removes at most `maxObjects` files, every call
@@ -54,13 +57,18 @@ export interface StorageSweepLimits {
   maxObjects: number;
   /** How long each call to Storage or the database may take before it is abandoned. */
   callTimeoutMs: number;
-  /** No owner starts once the run has taken this long. */
+  /** Nothing new starts once the run has taken this long (counted from before its record begins). */
   budgetMs: number;
+  /** From this many owner folders on, more than `maxGoneShare` of them looking gone is refused. */
+  goneShareMinFolders: number;
+  /** The share of owner folders that may look gone before part 1 refuses to delete (above it: refused). */
+  maxGoneShare: number;
 }
 
 /**
- * The defaults. The platform allows the route 300 s; the worst case is the budget, plus one owner
- * already started (four calls), plus the record: 120 + 4 × 20 + 20 = 220 s.
+ * The defaults. The platform allows the route 300 s. The budget counts from before the record
+ * begins; after it nothing new starts, and the longest step already started is one owner of part 2
+ * (four calls); then the record is finished: 120 + 4 × 20 + 20 = 220 s at worst.
  */
 export const STORAGE_SWEEP_LIMITS: Readonly<StorageSweepLimits> = {
   graceMs: 24 * 60 * 60 * 1000,
@@ -68,6 +76,8 @@ export const STORAGE_SWEEP_LIMITS: Readonly<StorageSweepLimits> = {
   maxObjects: 5000,
   callTimeoutMs: 20_000,
   budgetMs: 120_000,
+  goneShareMinFolders: 10,
+  maxGoneShare: 0.5,
 };
 
 /** Ids per question to the database about who is gone (nett.auth_users_absent's limit). */
@@ -111,12 +121,21 @@ export interface SweepDb {
   startOverLeftovers: (before: Date, limit: number, signal: AbortSignal) => Promise<StartOverLeftover[]>;
   /** The storage paths the owner's rows still name. */
   referencedPaths: (ownerId: string, signal: AbortSignal) => Promise<string[]>;
-  /** Says, in the owner's activity log, that Start over's leftovers went. */
-  recordLeftoversRemoved: (ownerId: string, removed: number, signal: AbortSignal) => Promise<void>;
+  /**
+   * Says, in the owner's activity log, that the leftovers of this failed removal went: the row names
+   * the failure it covers (`through: failedAt`), so a later failure is still listed.
+   */
+  recordLeftoversRemoved: (
+    leftover: StartOverLeftover,
+    removed: number,
+    signal: AbortSignal,
+  ) => Promise<void>;
 }
 
 export interface GoneOwnersCounts {
-  /** Folders whose owner is no longer in auth.users. */
+  /** Folders named as a user id, at the buckets' roots. */
+  folders: number;
+  /** Of those, the ones whose owner is no longer in auth.users. */
   found: number;
   /** Owners whose old files were removed (in a dry run: would be). */
   owners: number;
@@ -126,6 +145,11 @@ export interface GoneOwnersCounts {
   young: number;
   /** Listings, checks or removals that failed: tried again on the next run. */
   failed: number;
+  /**
+   * Too many owners looked gone at once (every folder, or more than `maxGoneShare` of at least
+   * `goneShareMinFolders`), so part 1 deleted nothing: the database and Storage may not be one project.
+   */
+  refused: boolean;
 }
 
 export interface StartOverCounts {
@@ -245,11 +269,31 @@ async function attempt<T>(
   }
 }
 
-/** Whether another owner may start: files left under the cap, and time left in the budget. */
-function mayStart(run: Run): boolean {
-  const ok = run.objectsLeft > 0 && run.clock() - run.startedAtMs < run.limits.budgetMs;
+/** Whether the time budget has room for another step; when it has not, the run is capped. */
+function timeLeft(run: Run): boolean {
+  const ok = run.clock() - run.startedAtMs < run.limits.budgetMs;
   if (!ok) run.capped = true;
   return ok;
+}
+
+/** Whether another owner may start: files left under the cap, and time left in the budget. */
+function mayStart(run: Run): boolean {
+  if (run.objectsLeft <= 0) {
+    run.capped = true;
+    return false;
+  }
+  return timeLeft(run);
+}
+
+/**
+ * Whether so many of the owner folders asked about look gone that the database may not be the one
+ * Storage belongs to (a mis-set environment, a preview sharing the production switch): every one of
+ * them, or more than `maxGoneShare` of at least `goneShareMinFolders`. Then part 1 deletes nothing.
+ */
+export function tooManyLookGone(asked: number, gone: number, limits: StorageSweepLimits): boolean {
+  if (gone === 0) return false;
+  if (gone >= asked) return true;
+  return asked >= limits.goneShareMinFolders && gone / asked > limits.maxGoneShare;
 }
 
 /** The age before which a file may be touched at all. */
@@ -266,23 +310,26 @@ function goneOwnerStayed(run: Run, ownerId: string, error: unknown): void {
 }
 
 /**
- * The owners of a bucket's folders who are no longer in auth.users, in the root's order. Only folders
- * named as a user id are asked about, and the answer can only narrow them down, never add an owner.
- * Null when the root or the question failed (counted, logged).
+ * How many of a bucket's owner folders were asked about, and which of those owners are no longer in
+ * auth.users, in the root's order. Only folders named as a user id are asked about, and the answer
+ * can only narrow them down, never add an owner. No question starts once the budget is spent. Null
+ * when the root or a question failed (counted, logged).
  */
-async function goneOwnersIn(run: Run, bucket: string): Promise<string[] | null> {
+async function goneOwnersIn(run: Run, bucket: string): Promise<{ asked: number; gone: string[] } | null> {
   const { storage, db, onError } = run.ports;
   try {
     const folders = await withinCall(run, 'root', async (signal) => storage.listRootFolders(bucket, signal));
     const candidates = folders.filter((name) => isOwnerFolderName(name));
     const gone = new Set<string>();
-    for (let start = 0; start < candidates.length; start += ABSENT_BATCH) {
-      const batch = candidates.slice(start, start + ABSENT_BATCH);
+    let asked = 0;
+    while (asked < candidates.length && timeLeft(run)) {
+      const batch = candidates.slice(asked, asked + ABSENT_BATCH);
       // oxlint-disable-next-line no-await-in-loop -- one question at a time keeps the load on the database flat
       const absent = await withinCall(run, 'absent', async (signal) => db.absentOwners(batch, signal));
       for (const id of absent) gone.add(id);
+      asked += batch.length;
     }
-    return candidates.filter((id) => gone.has(id));
+    return { asked, gone: candidates.slice(0, asked).filter((id) => gone.has(id)) };
   } catch (error) {
     run.goneOwners.failed += 1;
     onError(new Error(`storage sweep: the gone owners of ${bucket} could not be listed (${reason(error)})`));
@@ -340,10 +387,21 @@ async function sweepGoneOwners(run: Run): Promise<void> {
   for (const bucket of SWEPT_BUCKETS) {
     if (!mayStart(run)) return;
     // oxlint-disable-next-line no-await-in-loop -- one bucket after another, within one budget
-    const owners = await goneOwnersIn(run, bucket);
-    if (owners === null) continue;
-    run.goneOwners.found += owners.length;
-    for (const ownerId of owners) {
+    const found = await goneOwnersIn(run, bucket);
+    if (found === null) continue;
+    const { asked, gone } = found;
+    run.goneOwners.folders += asked;
+    run.goneOwners.found += gone.length;
+    if (tooManyLookGone(asked, gone.length, run.limits)) {
+      run.goneOwners.refused = true;
+      run.ports.onError(
+        new Error(
+          `storage sweep: ${gone.length} of ${asked} owner folders in ${bucket} look gone, so none is removed: check that the database and Storage are the same project’s`,
+        ),
+      );
+      continue;
+    }
+    for (const ownerId of gone) {
       if (run.goneVisited >= run.limits.maxOwners) {
         run.capped = true;
         return;
@@ -421,12 +479,13 @@ async function retryStartOver(run: Run, leftover: StartOverLeftover): Promise<vo
         );
   if (removed === null) return;
   run.startOver.objects += removed;
-  if (!complete) return;
+  // Fewer removed than asked (a file gone meanwhile): not marked done; the next run lists again.
+  if (!complete || removed !== doomed.length) return;
   const recorded = await attempt(
     run,
     'record',
     async (signal) => {
-      await db.recordLeftoversRemoved(ownerId, removed, signal);
+      await db.recordLeftoversRemoved(leftover, removed, signal);
       return true;
     },
     (error) => {
@@ -439,6 +498,7 @@ async function retryStartOver(run: Run, leftover: StartOverLeftover): Promise<vo
 /** Part 2: owners whose Start over removal failed, oldest failure first, at most maxOwners per run. */
 async function sweepStartOverLeftovers(run: Run): Promise<void> {
   const { maxOwners } = run.limits;
+  if (!timeLeft(run)) return;
   // One more than the cap tells whether owners are left for the next run.
   const leftovers = await attempt(
     run,
@@ -467,7 +527,8 @@ function summary(record: SweepRecord): string {
   const s = record.startOver;
   return [
     `storage sweep: done (${record.dryRun ? 'dry run' : 'deleting'}):`,
-    `gone owners ${g.owners} of ${g.found} (${g.objects} objects, ${g.young} young, ${g.failed} failed);`,
+    `gone owners ${g.owners} of ${g.found} in ${g.folders} folders${g.refused ? ' REFUSED: too many look gone' : ''}`,
+    `(${g.objects} objects, ${g.young} young, ${g.failed} failed);`,
     `Start over ${s.owners} of ${s.found} (${s.objects} objects, ${s.referenced} still named, ${s.failed} failed);`,
     `capped ${record.capped ? 'yes' : 'no'}`,
   ].join(' ');
@@ -483,6 +544,8 @@ export async function runStorageSweep(
 ): Promise<StorageSweepResult> {
   const limits: StorageSweepLimits = { ...STORAGE_SWEEP_LIMITS, ...opts.limits };
   const clock = opts.clock ?? Date.now;
+  // The budget counts from here, before the record begins (STORAGE_SWEEP_LIMITS).
+  const startedAtMs = clock();
   const runId = await withinTime(
     async (signal) => ports.db.beginRun(opts.now, opts.dryRun, signal),
     limits.callTimeoutMs,
@@ -495,11 +558,11 @@ export async function runStorageSweep(
     now: opts.now,
     limits,
     clock,
-    startedAtMs: clock(),
+    startedAtMs,
     goneVisited: 0,
     objectsLeft: limits.maxObjects,
     capped: false,
-    goneOwners: { found: 0, owners: 0, objects: 0, young: 0, failed: 0 },
+    goneOwners: { folders: 0, found: 0, owners: 0, objects: 0, young: 0, failed: 0, refused: false },
     goneOwnerIds: [],
     startOver: { found: 0, owners: 0, objects: 0, referenced: 0, failed: 0 },
   };
@@ -586,11 +649,15 @@ export function createSweepDb(sql: Sql, opts: { acquireTimeoutMs: number }): Swe
         },
         { readOnly: true, acquireTimeoutMs: opts.acquireTimeoutMs },
       ),
-    recordLeftoversRemoved: async (ownerId, removed) =>
+    recordLeftoversRemoved: async ({ ownerId, failedAt }, removed) =>
       audit(
         sql,
         sweepActor(ownerId),
-        { action: 'system.start_over_files_removed', outcome: 'ok', detail: { removed } },
+        {
+          action: 'system.start_over_files_removed',
+          outcome: 'ok',
+          detail: { removed, through: failedAt.toISOString() },
+        },
         { acquireTimeoutMs: opts.acquireTimeoutMs },
       ),
   };

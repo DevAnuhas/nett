@@ -2,7 +2,8 @@
  * Fakes behind the scheduled clean-up's two ports (storage-sweep.ts): an in-memory Storage with
  * buckets of dated objects, and a database that answers as the migration's functions do (who is
  * still an auth user, Start over's uncleared error rows, the rows that still name a file, the run
- * record). Built inside each test: no state is shared between tests.
+ * record). A cleared row covers the failures up to the one it names (`through`), as
+ * nett.start_over_leftovers reads it. Built inside each test: no state is shared between tests.
  */
 import type {
   StartOverLeftover,
@@ -32,6 +33,8 @@ export interface StorageFaults {
   hang?: ReadonlySet<string>;
   /** Removals that delete this many paths and then throw, keyed by owner id. */
   failAfter?: ReadonlyMap<string, number>;
+  /** Paths still listed but gone by the time a removal asks for them (another removal got there first). */
+  vanish?: ReadonlySet<string>;
   /** Runs at every call (a test's clock moves here). */
   onCall?: (call: StorageCall) => void;
 }
@@ -100,6 +103,7 @@ export function fakeSweepStorage(
       await enter('remove', ownerId, signal);
       if (paths.some((path) => !path.startsWith(`${ownerId}/`))) throw new RangeError('outside the owner');
       const objects = objectsOf(bucket);
+      for (const path of faults.vanish ?? []) objects.delete(path);
       const limit = faults.failAfter?.get(ownerId);
       let removed = 0;
       for (const path of paths) {
@@ -139,6 +143,8 @@ export interface DbState {
   hang?: ReadonlySet<string>;
   /** Another run holds the record. */
   running?: boolean;
+  /** Runs at every call, with the method's name (a test's clock moves here). */
+  onCall?: (method: string) => void;
 }
 
 export interface FakeSweepDb extends SweepDb {
@@ -146,8 +152,8 @@ export interface FakeSweepDb extends SweepDb {
   records: SweepRecord[];
   /** Runs started: [startedAt, dryRun]. */
   begun: [Date, boolean][];
-  /** Rows written after Start over's leftovers went: owner and how many objects went. */
-  cleared: { ownerId: string; removed: number; at: Date }[];
+  /** Rows written after Start over's leftovers went: owner, how many objects went, the failure covered. */
+  cleared: { ownerId: string; removed: number; through: Date }[];
   /** The ids each absent-owners call was asked about. */
   askedAbsent: string[][];
   /** Leftover queries: [before, limit]. */
@@ -187,25 +193,33 @@ export function fakeSweepDb(state: DbState): FakeSweepDb {
     async startOverLeftovers(before, limit, signal) {
       await enter('startOverLeftovers', signal);
       db.askedLeftovers.push([before, limit]);
-      return (state.failures ?? [])
-        .filter((f) => f.failedAt < before && state.users.has(f.ownerId))
-        .filter((f) => !db.cleared.some((c) => c.ownerId === f.ownerId && c.at >= f.failedAt))
-        .toSorted((a, b) => a.failedAt.getTime() - b.failedAt.getTime())
+      // Each owner's latest error row older than `before` that no cleared row covers.
+      const latest = new Map<string, Date>();
+      for (const f of state.failures ?? []) {
+        if (f.failedAt >= before || !state.users.has(f.ownerId)) continue;
+        if (db.cleared.some((c) => c.ownerId === f.ownerId && c.through >= f.failedAt)) continue;
+        const seen = latest.get(f.ownerId);
+        if (seen === undefined || f.failedAt > seen) latest.set(f.ownerId, f.failedAt);
+      }
+      return [...latest]
+        .map(([ownerId, failedAt]) => ({ ownerId, failedAt }))
+        .toSorted((a, b) => a.failedAt.getTime() - b.failedAt.getTime() || (a.ownerId < b.ownerId ? -1 : 1))
         .slice(0, limit);
     },
     async referencedPaths(ownerId, signal) {
       await enter(`referencedPaths:${ownerId}`, signal);
       return state.references?.get(ownerId) ?? [];
     },
-    async recordLeftoversRemoved(ownerId, removed, signal) {
+    async recordLeftoversRemoved({ ownerId, failedAt }, removed, signal) {
       await enter(`recordLeftoversRemoved:${ownerId}`, signal);
-      db.cleared.push({ ownerId, removed, at: NOW });
+      db.cleared.push({ ownerId, removed, through: failedAt });
     },
   };
 
   async function enter(key: string, signal: AbortSignal): Promise<void> {
     db.signals.push(signal);
     const method = key.split(':')[0] ?? key;
+    state.onCall?.(method);
     if (state.hang?.has(key) === true || state.hang?.has(method) === true) await hangUntilAborted(signal);
     if (state.fail?.has(key) === true || state.fail?.has(method) === true) {
       throw new Error(`database ${method} failed`);

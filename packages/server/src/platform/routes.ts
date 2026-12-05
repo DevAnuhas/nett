@@ -50,6 +50,15 @@ export function createCronTickHandler(
   };
 }
 
+/**
+ * Whether the web's NETT_STORAGE_SWEEP lets the clean-up remove files: exactly `delete`, nothing
+ * looser (no other case, no spaces, no `true` or `1`). Anything else keeps every run a dry run. Set
+ * for Production only, never for a preview (D-119).
+ */
+export function isStorageSweepDeleting(value: string | undefined): boolean {
+  return value === 'delete';
+}
+
 /** The clean-up's body: nothing, `{}`, or `{"dryRun": true|false}`. */
 const MAX_SWEEP_BODY = 1024;
 

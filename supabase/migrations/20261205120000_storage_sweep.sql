@@ -8,8 +8,11 @@
 --
 -- nett.start_over_leftovers: owners who still exist whose last failed Start over removal of stored
 -- files (outcome rows web.start_over_files / app.reset_workspace_files, outcome error; D-114) is not
--- yet followed by the clean-up's own row, system.start_over_files_removed. A partial index keeps it
--- from reading the rest of the activity log.
+-- yet covered by the clean-up's own row, system.start_over_files_removed. That row names the failure
+-- it covers (detail.through, the failed_at this function answered, to the millisecond), never the
+-- time it was written: a failure after the one a run retried stays listed. Times are compared to the
+-- millisecond, as JavaScript holds them. A partial index keeps it from reading the rest of the
+-- activity log.
 --
 -- nett.storage_sweeps: one row per run, on the system side: when, whether it was a dry run, its
 -- counts per part, whether a cap stopped it short, and the owner ids of part 1 (random UUIDs of gone
@@ -72,7 +75,7 @@ begin
     raise exception 'a time and a limit of 1 to 1000' using errcode = '22023';
   end if;
   return query
-    select f.owner_id, max(f.at) as failed_at
+    select f.owner_id, date_trunc('milliseconds', max(f.at)) as failed_at
     from nett.audit_log f
     where f.action in ('web.start_over_files', 'app.reset_workspace_files')
       and f.outcome = 'error'
@@ -83,7 +86,12 @@ begin
         where c.owner_id = f.owner_id
           and c.action = 'system.start_over_files_removed'
           and c.outcome = 'ok'
-          and c.at >= f.at)
+          -- Only a well-formed time covers anything: a row without one hides nothing. CASE, not AND,
+          -- so the cast never runs on anything else.
+          and case
+                when c.detail->>'through' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+                then (c.detail->>'through')::timestamptz
+              end >= date_trunc('milliseconds', f.at))
     group by f.owner_id
     order by 2, 1
     limit p_limit;

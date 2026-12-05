@@ -3,7 +3,7 @@
  * switched on, and a body can only ask for a dry run, never for removing; counts only in the answer.
  */
 import { describe, expect, it } from 'vitest';
-import { createStorageSweepHandler } from '../../../src/platform/routes.ts';
+import { createStorageSweepHandler, isStorageSweepDeleting } from '../../../src/platform/routes.ts';
 import type { StorageSweepResult } from '../../../src/platform/storage-sweep.ts';
 
 const SECRET = 'cron-secret-for-tests-0123456789';
@@ -12,7 +12,7 @@ const NOW = new Date('2026-12-05T21:37:00.000Z');
 const DONE: StorageSweepResult = {
   status: 'done',
   dryRun: true,
-  goneOwners: { found: 2, owners: 1, objects: 3, young: 1, failed: 1 },
+  goneOwners: { folders: 5, found: 2, owners: 1, objects: 3, young: 1, failed: 1, refused: false },
   startOver: { found: 1, owners: 1, objects: 2, referenced: 0, failed: 0 },
   capped: false,
   recorded: true,
@@ -124,7 +124,7 @@ describe('the clean-up’s route', () => {
       200,
       {
         dryRun: true,
-        goneOwners: { found: 2, owners: 1, objects: 3, young: 1, failed: 1 },
+        goneOwners: { folders: 5, found: 2, owners: 1, objects: 3, young: 1, failed: 1, refused: false },
         startOver: { found: 1, owners: 1, objects: 2, referenced: 0, failed: 0 },
         capped: false,
         recorded: true,
@@ -148,5 +148,22 @@ describe('the clean-up’s route', () => {
       [503, { error: 'unavailable' }],
       1,
     ]);
+  });
+});
+
+describe('the delete switch (NETT_STORAGE_SWEEP)', () => {
+  it.each([
+    ['delete', true],
+    ['Delete', false],
+    ['DELETE', false],
+    [' delete', false],
+    ['delete ', false],
+    ['true', false],
+    ['1', false],
+    ['on', false],
+    ['', false],
+    [undefined, false],
+  ])('reads %j as removing: %s', (value, removing) => {
+    expect(isStorageSweepDeleting(value)).toBe(removing);
   });
 });

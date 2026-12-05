@@ -1,9 +1,9 @@
 /**
  * The daily clean-up of stored files nothing owns (D-119), called by pg_cron through pg_net with
  * `Authorization: Bearer <CRON_SECRET>`. Logic: packages/server/src/platform/storage-sweep.ts and
- * routes.ts. Every run is a dry run until NETT_STORAGE_SWEEP is `delete`.
+ * routes.ts. Every run is a dry run until NETT_STORAGE_SWEEP is `delete` (Production only).
  */
-import { createStorageSweepHandler } from '@nett/server/platform/routes.ts';
+import { createStorageSweepHandler, isStorageSweepDeleting } from '@nett/server/platform/routes.ts';
 import { createStorageSweep } from '@nett/server/platform/storage-sweep.ts';
 import { serverEnv } from '@/env';
 import { getSql, keepAlive } from '@/lib/server/db';
@@ -19,7 +19,7 @@ export async function POST(request: Request): Promise<Response> {
   const env = serverEnv();
   const handle = createStorageSweepHandler({
     cronSecret: env.CRON_SECRET,
-    deleting: env.NETT_STORAGE_SWEEP === 'delete',
+    deleting: isStorageSweepDeleting(env.NETT_STORAGE_SWEEP),
     onError,
     sweep: createStorageSweep({
       sql: getSql(),

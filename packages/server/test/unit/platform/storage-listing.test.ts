@@ -81,6 +81,29 @@ describe('an owner’s objects with their age', () => {
     ]);
   });
 
+  it('takes an update later than the creation as when the object was stored', async () => {
+    const updated = `${OWNER}/receipts/updated.jpg`;
+    const earlier = `${OWNER}/receipts/earlier.jpg`;
+    const garbled = `${OWNER}/receipts/garbled.jpg`;
+    fakeStorage([updated, earlier, garbled], {
+      storedAt: new Map([
+        [updated, '2026-11-01T00:00:00.000Z'],
+        [earlier, '2026-11-01T00:00:00.000Z'],
+        [garbled, '2026-11-01T00:00:00.000Z'],
+      ]),
+      updatedAt: new Map([
+        [updated, '2026-12-04T10:00:00.000Z'],
+        [earlier, '2026-10-01T00:00:00.000Z'],
+        [garbled, 'not a time'],
+      ]),
+    });
+    await expect(listOwnerObjects(CONFIG, OWNER)).resolves.toStrictEqual([
+      { path: earlier, storedAt: new Date('2026-11-01T00:00:00.000Z') },
+      { path: garbled, storedAt: new Date('2026-11-01T00:00:00.000Z') },
+      { path: updated, storedAt: new Date('2026-12-04T10:00:00.000Z') },
+    ]);
+  });
+
   it('reads the owner’s folder in lower case and refuses an id that is not a uuid', async () => {
     fakeStorage([`${OWNER}/receipts/a.jpg`]);
     const listed = await listOwnerObjects(CONFIG, OWNER.toUpperCase());

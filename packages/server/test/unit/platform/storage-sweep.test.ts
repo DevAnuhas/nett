@@ -5,7 +5,11 @@
  * failed removal, or a file a row still names; delete anything in a dry run; or run past its caps.
  */
 import { describe, expect, it } from 'vitest';
-import { runStorageSweep, STORAGE_SWEEP_LIMITS } from '../../../src/platform/storage-sweep.ts';
+import {
+  runStorageSweep,
+  STORAGE_SWEEP_LIMITS,
+  tooManyLookGone,
+} from '../../../src/platform/storage-sweep.ts';
 import type {
   StorageSweepLimits,
   StorageSweepResult,
@@ -26,16 +30,57 @@ import {
 const OLD = ago(3 * DAY);
 const NIL = '00000000-0000-0000-0000-000000000000';
 
+/**
+ * A live owner whose folder sits beside a test's gone owners, as live owners' folders always do in
+ * production: a bucket where every owner folder looks gone is refused (tooManyLookGone).
+ */
+const BYSTANDER = owner(900);
+const BYSTANDER_FILE = `${BYSTANDER}/receipts/kept.jpg`;
+
+/** These files, with the bystander's beside them. */
+function beside(objects: Record<string, Date | null>): Record<string, Date | null> {
+  return { ...objects, [BYSTANDER_FILE]: OLD };
+}
+
+/** The auth users: the bystander and these owners. */
+function alive(...ids: string[]): Set<string> {
+  return new Set([BYSTANDER, ...ids]);
+}
+
+/** These paths and the bystander's, sorted as `left` lists them. */
+function withBystander(paths: readonly string[]): string[] {
+  return [...paths, BYSTANDER_FILE].toSorted();
+}
+
+/** How a test runs the sweep: at NOW unless it says otherwise. */
+interface SweepOpts {
+  now?: Date;
+  dryRun?: boolean;
+  limits?: Partial<StorageSweepLimits>;
+  clock?: () => number;
+}
+
+/** A run clock that moves `ms` each time the database is asked `method`. */
+function clockOnDb(method: string, ms: number): { clock: () => number; onCall: (called: string) => void } {
+  let at = 0;
+  return {
+    clock: () => at,
+    onCall: (called) => {
+      if (called === method) at += ms;
+    },
+  };
+}
+
 /** One run, with the limits given over the defaults; the log comes back with the result. */
 async function sweep(
   storage: SweepStorage,
   db: SweepDb,
-  opts: { dryRun?: boolean; limits?: Partial<StorageSweepLimits>; clock?: () => number } = {},
+  opts: SweepOpts = {},
 ): Promise<{ result: StorageSweepResult; lines: string[]; errors: unknown[] }> {
   const log = recordingLog();
   const result = await runStorageSweep(
     { storage, db, log: log.log, onError: log.onError },
-    { now: NOW, dryRun: opts.dryRun ?? false, limits: opts.limits, clock: opts.clock },
+    { now: opts.now ?? NOW, dryRun: opts.dryRun ?? false, limits: opts.limits, clock: opts.clock },
   );
   return { result, lines: log.lines, errors: log.errors };
 }
@@ -50,7 +95,7 @@ function done(result: StorageSweepResult): Extract<StorageSweepResult, { status:
 async function finished(
   storage: SweepStorage,
   db: SweepDb,
-  opts: { dryRun?: boolean; limits?: Partial<StorageSweepLimits>; clock?: () => number } = {},
+  opts: SweepOpts = {},
 ): Promise<Extract<StorageSweepResult, { status: 'done' }>> {
   const { result } = await sweep(storage, db, opts);
   return done(result);
@@ -84,9 +129,10 @@ function left(storage: { buckets: Map<string, Map<string, Date | null>> }, bucke
 describe('the limits', () => {
   it('wait a day before touching a file, and fit the platform’s 300 s with room to spare', () => {
     const { graceMs, budgetMs, callTimeoutMs } = STORAGE_SWEEP_LIMITS;
-    // Worst case: the budget, then one owner already started (four calls), then the record.
+    // Worst case: the budget (counted from before the record begins), then one owner of part 2
+    // already started (four calls), then the record's finish.
     const worstCaseMs = budgetMs + 4 * callTimeoutMs + callTimeoutMs;
-    expect({ graceMs, fits: worstCaseMs <= 240_000 }).toStrictEqual({ graceMs: DAY, fits: true });
+    expect({ graceMs, worstCaseMs }).toStrictEqual({ graceMs: DAY, worstCaseMs: 220_000 });
   });
 });
 
@@ -110,7 +156,7 @@ describe('part 1: folders of owners no longer in auth.users', () => {
       ids: db.records[0]?.goneOwnerIds,
     }).toStrictEqual({
       left: [`${live}/statements/2026/c.csv`],
-      goneOwners: { found: 1, owners: 1, objects: 2, young: 0, failed: 0 },
+      goneOwners: { folders: 2, found: 1, owners: 1, objects: 2, young: 0, failed: 0, refused: false },
       // The live owner's folder is never even listed.
       listed: [`list:${gone}`],
       ids: [gone],
@@ -120,17 +166,21 @@ describe('part 1: folders of owners no longer in auth.users', () => {
   it('keeps a gone owner’s files younger than a day, exactly a day old, or with no time', async () => {
     const gone = owner(1);
     const storage = fakeSweepStorage({
-      originals: {
+      originals: beside({
         [`${gone}/receipts/old.jpg`]: ago(DAY + 1),
         [`${gone}/receipts/a-day.jpg`]: ago(DAY),
         [`${gone}/receipts/young.jpg`]: ago(23 * HOUR),
         [`${gone}/receipts/undated.jpg`]: null,
-      },
+      }),
     });
-    const { result } = await sweep(storage, fakeSweepDb({ users: new Set() }));
+    const { result } = await sweep(storage, fakeSweepDb({ users: alive() }));
     expect({ left: left(storage), counts: done(result).goneOwners }).toStrictEqual({
-      left: [`${gone}/receipts/a-day.jpg`, `${gone}/receipts/undated.jpg`, `${gone}/receipts/young.jpg`],
-      counts: { found: 1, owners: 1, objects: 1, young: 3, failed: 0 },
+      left: withBystander([
+        `${gone}/receipts/a-day.jpg`,
+        `${gone}/receipts/undated.jpg`,
+        `${gone}/receipts/young.jpg`,
+      ]),
+      counts: { folders: 2, found: 1, owners: 1, objects: 1, young: 3, failed: 0, refused: false },
     });
   });
 
@@ -156,8 +206,8 @@ describe('part 1: folders of owners no longer in auth.users', () => {
 
   it('asks again just before deleting: an owner found after all keeps every file', async () => {
     const raced = owner(1);
-    const storage = fakeSweepStorage({ originals: { [`${raced}/receipts/a.jpg`]: OLD } });
-    const db = fakeSweepDb({ users: new Set(), presentOnRecheck: new Set([raced]) });
+    const storage = fakeSweepStorage({ originals: beside({ [`${raced}/receipts/a.jpg`]: OLD }) });
+    const db = fakeSweepDb({ users: alive(), presentOnRecheck: new Set([raced]) });
     const { result, errors } = await sweep(storage, db);
     expect({
       left: left(storage),
@@ -165,20 +215,20 @@ describe('part 1: folders of owners no longer in auth.users', () => {
       counts: done(result).goneOwners,
       logged: errors.length,
     }).toStrictEqual({
-      left: [`${raced}/receipts/a.jpg`],
+      left: withBystander([`${raced}/receipts/a.jpg`]),
       removeCalls: 0,
-      counts: { found: 1, owners: 0, objects: 0, young: 0, failed: 1 },
+      counts: { folders: 2, found: 1, owners: 0, objects: 0, young: 0, failed: 1, refused: false },
       logged: 1,
     });
   });
 
   it('keeps the files when the check just before deleting cannot answer', async () => {
     const gone = owner(1);
-    const storage = fakeSweepStorage({ originals: { [`${gone}/receipts/a.jpg`]: OLD } });
-    const db = fakeSweepDb({ users: new Set(), fail: new Set([`ownerExists:${gone}`]) });
+    const storage = fakeSweepStorage({ originals: beside({ [`${gone}/receipts/a.jpg`]: OLD }) });
+    const db = fakeSweepDb({ users: alive(), fail: new Set([`ownerExists:${gone}`]) });
     const { result } = await sweep(storage, db);
     expect([left(storage), storage.removeCalls, done(result).goneOwners.failed]).toStrictEqual([
-      [`${gone}/receipts/a.jpg`],
+      withBystander([`${gone}/receipts/a.jpg`]),
       0,
       1,
     ]);
@@ -186,8 +236,8 @@ describe('part 1: folders of owners no longer in auth.users', () => {
 
   it('sends no check and no delete for a gone owner with only young files', async () => {
     const gone = owner(1);
-    const storage = fakeSweepStorage({ originals: { [`${gone}/receipts/a.jpg`]: ago(HOUR) } });
-    const db = fakeSweepDb({ users: new Set() });
+    const storage = fakeSweepStorage({ originals: beside({ [`${gone}/receipts/a.jpg`]: ago(HOUR) }) });
+    const db = fakeSweepDb({ users: alive() });
     const { result } = await sweep(storage, db);
     expect({
       removeCalls: storage.removeCalls,
@@ -198,7 +248,7 @@ describe('part 1: folders of owners no longer in auth.users', () => {
       removeCalls: 0,
       // beginRun, absentOwners, startOverLeftovers, finishRun: no ownerExists.
       checks: 4,
-      counts: { found: 1, owners: 0, objects: 0, young: 1, failed: 0 },
+      counts: { folders: 2, found: 1, owners: 0, objects: 0, young: 1, failed: 0, refused: false },
       ids: [],
     });
   });
@@ -276,11 +326,12 @@ describe('part 2: Start over’s leftovers, for owners who still exist', () => {
     await sweep(storage, db);
     const second = await sweep(storage, db);
     expect({
-      cleared: db.cleared.map(({ ownerId, removed }) => ({ ownerId, removed })),
+      cleared: db.cleared,
       second: done(second.result).startOver,
       listedTwice: storage.calls.filter((c) => c === `list:${s}`).length,
     }).toStrictEqual({
-      cleared: [{ ownerId: s, removed: 2 }],
+      // The row names the failure it covers, never the time it was written.
+      cleared: [{ ownerId: s, removed: 2, through: ago(3 * DAY) }],
       second: { found: 0, owners: 0, objects: 0, referenced: 0, failed: 0 },
       listedTwice: 1,
     });
@@ -386,8 +437,8 @@ describe('caps and the time budget', () => {
     const contents = Object.fromEntries(
       Array.from({ length: 5 }, (_, i) => [`${owner(i + 1)}/receipts/a.jpg`, OLD]),
     );
-    const storage = fakeSweepStorage({ originals: contents });
-    const db = fakeSweepDb({ users: new Set() });
+    const storage = fakeSweepStorage({ originals: beside(contents) });
+    const db = fakeSweepDb({ users: alive() });
     const runs: [number, boolean][] = [];
     for (let i = 0; i < 4; i += 1) {
       // oxlint-disable-next-line no-await-in-loop -- one daily run after another
@@ -428,8 +479,8 @@ describe('caps and the time budget', () => {
 
   it('removes at most maxObjects of one gone owner’s files; the next run removes the rest', async () => {
     const gone = owner(1);
-    const storage = fakeSweepStorage({ originals: fiveFiles(gone, OLD) });
-    const db = fakeSweepDb({ users: new Set() });
+    const storage = fakeSweepStorage({ originals: beside(fiveFiles(gone, OLD)) });
+    const db = fakeSweepDb({ users: alive() });
     const first = await finished(storage, db, { limits: { maxObjects: 3 } });
     const leftAfterFirst = left(storage).length;
     const second = await finished(storage, db, { limits: { maxObjects: 3 } });
@@ -438,7 +489,7 @@ describe('caps and the time budget', () => {
       leftAfterFirst,
       second: [second.goneOwners.objects, second.capped],
       left: left(storage),
-    }).toStrictEqual({ first: [3, true], leftAfterFirst: 2, second: [2, false], left: [] });
+    }).toStrictEqual({ first: [3, true], leftAfterFirst: 3, second: [2, false], left: withBystander([]) });
   });
 
   it('visits at most maxOwners Start over owners per run', async () => {
@@ -466,17 +517,17 @@ describe('caps and the time budget', () => {
     );
     // Every Storage call takes 25 s of the run's clock; the budget is 120 s.
     const storage = fakeSweepStorage(
-      { originals: contents },
+      { originals: beside(contents) },
       {
         onCall: () => {
           clock += 25_000;
         },
       },
     );
-    const db = fakeSweepDb({ users: new Set() });
+    const db = fakeSweepDb({ users: alive() });
     const run = await finished(storage, db, { limits: { budgetMs: 120_000 }, clock: () => clock });
     // root (25 s), then per owner list + remove (50 s): owners start at 25 s and 75 s, not at 125 s.
-    expect([run.goneOwners.owners, run.capped, left(storage).length]).toStrictEqual([2, true, 4]);
+    expect([run.goneOwners.owners, run.capped, left(storage).length]).toStrictEqual([2, true, 5]);
   });
 });
 
@@ -485,10 +536,10 @@ describe('timeouts and failures', () => {
     const stuck = owner(1);
     const next = owner(2);
     const storage = fakeSweepStorage(
-      { originals: { [`${stuck}/receipts/a.jpg`]: OLD, [`${next}/receipts/b.jpg`]: OLD } },
+      { originals: beside({ [`${stuck}/receipts/a.jpg`]: OLD, [`${next}/receipts/b.jpg`]: OLD }) },
       { hang: new Set([`list:${stuck}`]) },
     );
-    const { result, errors } = await sweep(storage, fakeSweepDb({ users: new Set() }), {
+    const { result, errors } = await sweep(storage, fakeSweepDb({ users: alive() }), {
       limits: { callTimeoutMs: 20 },
     });
     const listSignal = storage.signals[storage.calls.indexOf(`list:${stuck}`)];
@@ -499,8 +550,8 @@ describe('timeouts and failures', () => {
       distinct: new Set(storage.signals).size === storage.signals.length,
       logged: messages(errors),
     }).toStrictEqual({
-      left: [`${stuck}/receipts/a.jpg`],
-      counts: { found: 2, owners: 1, objects: 1, young: 0, failed: 1 },
+      left: withBystander([`${stuck}/receipts/a.jpg`]),
+      counts: { folders: 3, found: 2, owners: 1, objects: 1, young: 0, failed: 1, refused: false },
       aborted: true,
       distinct: true,
       logged: [
@@ -535,18 +586,18 @@ describe('timeouts and failures', () => {
     const [a, b, c] = [owner(1), owner(2), owner(3)];
     const storage = fakeSweepStorage(
       {
-        originals: {
+        originals: beside({
           [`${a}/receipts/a.jpg`]: OLD,
           [`${b}/receipts/b.jpg`]: OLD,
           [`${c}/receipts/c.jpg`]: OLD,
-        },
+        }),
       },
       { fail: new Set([`list:${a}`, `remove:${b}`]) },
     );
-    const { result, errors } = await sweep(storage, fakeSweepDb({ users: new Set() }));
+    const { result, errors } = await sweep(storage, fakeSweepDb({ users: alive() }));
     expect({ left: left(storage), counts: done(result).goneOwners, logged: errors.length }).toStrictEqual({
-      left: [`${a}/receipts/a.jpg`, `${b}/receipts/b.jpg`],
-      counts: { found: 3, owners: 1, objects: 1, young: 0, failed: 2 },
+      left: withBystander([`${a}/receipts/a.jpg`, `${b}/receipts/b.jpg`]),
+      counts: { folders: 4, found: 3, owners: 1, objects: 1, young: 0, failed: 2, refused: false },
       logged: 2,
     });
   });
@@ -568,17 +619,21 @@ describe('timeouts and failures', () => {
     const db = fakeSweepDb({ users: new Set(), fail: new Set(['absentOwners']) });
     const run = await finished(storage, db);
     expect([run.goneOwners, left(storage).length]).toStrictEqual([
-      { found: 0, owners: 0, objects: 0, young: 0, failed: 1 },
+      { folders: 0, found: 0, owners: 0, objects: 0, young: 0, failed: 1, refused: false },
       1,
     ]);
   });
 
   it('a list of Start over’s rows that fails ends part 2 only', async () => {
     const gone = owner(1);
-    const storage = fakeSweepStorage({ originals: { [`${gone}/receipts/a.jpg`]: OLD } });
-    const db = fakeSweepDb({ users: new Set(), fail: new Set(['startOverLeftovers']) });
+    const storage = fakeSweepStorage({ originals: beside({ [`${gone}/receipts/a.jpg`]: OLD }) });
+    const db = fakeSweepDb({ users: alive(), fail: new Set(['startOverLeftovers']) });
     const run = await finished(storage, db);
-    expect([run.goneOwners.objects, run.startOver.failed, left(storage)]).toStrictEqual([1, 1, []]);
+    expect([run.goneOwners.objects, run.startOver.failed, left(storage)]).toStrictEqual([
+      1,
+      1,
+      withBystander([]),
+    ]);
   });
 
   it('a removal that stopped halfway is finished by the next run', async () => {
@@ -586,8 +641,8 @@ describe('timeouts and failures', () => {
     const contents = Object.fromEntries(
       Array.from({ length: 4 }, (_, i) => [`${gone}/receipts/${String(i)}.jpg`, OLD]),
     );
-    const failing = fakeSweepStorage({ originals: contents }, { failAfter: new Map([[gone, 2]]) });
-    const db = fakeSweepDb({ users: new Set() });
+    const failing = fakeSweepStorage({ originals: beside(contents) }, { failAfter: new Map([[gone, 2]]) });
+    const db = fakeSweepDb({ users: alive() });
     const first = await finished(failing, db);
     const healthy = fakeSweepStorage({
       originals: contentsOf(failing),
@@ -598,7 +653,7 @@ describe('timeouts and failures', () => {
       left(failing).length,
       second.goneOwners.objects,
       left(healthy),
-    ]).toStrictEqual([1, 2, 2, []]);
+    ]).toStrictEqual([1, 3, 2, withBystander([])]);
   });
 });
 
@@ -671,8 +726,8 @@ describe('the run record', () => {
 
   it('a record that cannot be finished is logged, and the counts still come back', async () => {
     const gone = owner(1);
-    const storage = fakeSweepStorage({ originals: { [`${gone}/receipts/a.jpg`]: OLD } });
-    const db = fakeSweepDb({ users: new Set(), fail: new Set(['finishRun']) });
+    const storage = fakeSweepStorage({ originals: beside({ [`${gone}/receipts/a.jpg`]: OLD }) });
+    const db = fakeSweepDb({ users: alive(), fail: new Set(['finishRun']) });
     const { result, errors } = await sweep(storage, db);
     expect([done(result).recorded, done(result).goneOwners.objects, errors.length]).toStrictEqual([
       false,
@@ -695,7 +750,7 @@ describe('the run record', () => {
     }).toStrictEqual({
       lines: [
         `storage sweep: gone owner ${gone}: 1 removed, 0 kept for now`,
-        'storage sweep: done (deleting): gone owners 1 of 1 (1 objects, 0 young, 0 failed); Start over 1 of 1 (1 objects, 0 still named, 0 failed); capped no',
+        'storage sweep: done (deleting): gone owners 1 of 1 in 2 folders (1 objects, 0 young, 0 failed); Start over 1 of 1 (1 objects, 0 still named, 0 failed); capped no',
       ],
       leaks: false,
     });
@@ -703,11 +758,178 @@ describe('the run record', () => {
 
   it('says what a dry run would remove, in its log too', async () => {
     const gone = owner(1);
-    const storage = fakeSweepStorage({ originals: { [`${gone}/receipts/a.jpg`]: OLD } });
-    const { lines } = await sweep(storage, fakeSweepDb({ users: new Set() }), { dryRun: true });
+    const storage = fakeSweepStorage({ originals: beside({ [`${gone}/receipts/a.jpg`]: OLD }) });
+    const { lines } = await sweep(storage, fakeSweepDb({ users: alive() }), { dryRun: true });
     expect(lines).toStrictEqual([
       `storage sweep: gone owner ${gone}: 1 would be removed, 0 kept for now`,
       expect.stringMatching(/^storage sweep: done \(dry run\):/u),
     ]);
+  });
+});
+
+/** `count` owners with one old file each, numbered from `from`. */
+function ownersWithFiles(from: number, count: number): Record<string, Date> {
+  return Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [`${owner(from + i)}/receipts/a.jpg`, OLD]),
+  );
+}
+
+/** `count` owner ids numbered from `from`. */
+function ownerIds(from: number, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => owner(from + i));
+}
+
+describe('part 1 refuses when too many owners look gone at once', () => {
+  it.each([
+    ['nobody asked about', 0, 0, false],
+    ['the only folder', 1, 1, true],
+    ['every one of three', 3, 3, true],
+    ['three of four, under ten folders', 4, 3, false],
+    ['half of ten', 10, 5, false],
+    ['six of ten', 10, 6, true],
+    ['none of ten', 10, 0, false],
+    ['fifty of a hundred', 100, 50, false],
+    ['fifty-one of a hundred', 100, 51, true],
+  ])('%s', (_what, asked, gone, refused) => {
+    expect(tooManyLookGone(asked, gone, STORAGE_SWEEP_LIMITS)).toBe(refused);
+  });
+
+  it('deletes nothing and names no owner when every folder looks gone, and says why', async () => {
+    const s = owner(50);
+    const storage = fakeSweepStorage({ originals: ownersWithFiles(1, 2) });
+    const db = fakeSweepDb({ users: new Set([s]), failures: [{ ownerId: s, failedAt: ago(3 * DAY) }] });
+    const { result, errors } = await sweep(storage, db);
+    const run = done(result);
+    expect({
+      left: left(storage).length,
+      removeCalls: storage.removeCalls,
+      listed: storage.calls.filter((c) => c.startsWith('list:')),
+      goneOwners: run.goneOwners,
+      record: [db.records[0]?.goneOwners.refused, db.records[0]?.goneOwnerIds],
+      logged: messages(errors),
+    }).toStrictEqual({
+      left: 2,
+      removeCalls: 0,
+      // Part 2 still runs: its owner comes from the database, not from Storage.
+      listed: [`list:${s}`],
+      goneOwners: { folders: 2, found: 2, owners: 0, objects: 0, young: 0, failed: 0, refused: true },
+      record: [true, []],
+      logged: [
+        'storage sweep: 2 of 2 owner folders in originals look gone, so none is removed: check that the database and Storage are the same project’s',
+      ],
+    });
+  });
+
+  it('refuses more than half of ten or more, and goes ahead at exactly half', async () => {
+    const refusedStorage = fakeSweepStorage({ originals: ownersWithFiles(1, 10) });
+    const refused = await finished(refusedStorage, fakeSweepDb({ users: new Set(ownerIds(7, 4)) }));
+    const halfStorage = fakeSweepStorage({ originals: ownersWithFiles(1, 10) });
+    const half = await finished(halfStorage, fakeSweepDb({ users: new Set(ownerIds(6, 5)) }));
+    expect({
+      refused: [refused.goneOwners.found, refused.goneOwners.refused, left(refusedStorage).length],
+      half: [
+        half.goneOwners.found,
+        half.goneOwners.refused,
+        half.goneOwners.objects,
+        left(halfStorage).length,
+      ],
+    }).toStrictEqual({ refused: [6, true, 10], half: [5, false, 5, 5] });
+  });
+
+  it('refuses in a dry run too, so the dry run shows what switching deleting on would do', async () => {
+    const storage = fakeSweepStorage({ originals: ownersWithFiles(1, 3) });
+    const run = await finished(storage, fakeSweepDb({ users: new Set() }), { dryRun: true });
+    expect([run.goneOwners.refused, run.goneOwners.objects, run.dryRun]).toStrictEqual([true, 0, true]);
+  });
+
+  it('says so in its summary line', async () => {
+    const storage = fakeSweepStorage({ originals: ownersWithFiles(1, 2) });
+    const { lines } = await sweep(storage, fakeSweepDb({ users: new Set() }));
+    expect(lines).toStrictEqual([
+      'storage sweep: done (deleting): gone owners 0 of 2 in 2 folders REFUSED: too many look gone (0 objects, 0 young, 0 failed); Start over 0 of 0 (0 objects, 0 still named, 0 failed); capped no',
+    ]);
+  });
+});
+
+describe('the time budget counts every step', () => {
+  it('asks no more who-is-gone questions, and leaves Start over for the next run, once it is spent', async () => {
+    const ids = ownerIds(1, 2300);
+    const storage = fakeSweepStorage({ originals: ownersWithFiles(1, 2300) });
+    // Every question about who is gone takes 70 s of the run's clock; the budget is 120 s.
+    const time = clockOnDb('absentOwners', 70_000);
+    const db = fakeSweepDb({ users: new Set(ids), onCall: time.onCall });
+    const run = await finished(storage, db, { limits: { budgetMs: 120_000 }, clock: time.clock });
+    expect({
+      asked: db.askedAbsent.map((batch) => batch.length),
+      leftovers: db.askedLeftovers,
+      folders: run.goneOwners.folders,
+      capped: run.capped,
+    }).toStrictEqual({ asked: [1000, 1000], leftovers: [], folders: 2000, capped: true });
+  });
+
+  it('counts the record’s begin: a begin that takes the whole budget starts nothing else', async () => {
+    const storage = fakeSweepStorage({ originals: beside({ [`${owner(1)}/receipts/a.jpg`]: OLD }) });
+    const time = clockOnDb('beginRun', 130_000);
+    const db = fakeSweepDb({ users: alive(), onCall: time.onCall });
+    const run = await finished(storage, db, { limits: { budgetMs: 120_000 }, clock: time.clock });
+    expect([storage.calls, db.askedLeftovers, run.capped, db.records.length]).toStrictEqual([
+      [],
+      [],
+      true,
+      1,
+    ]);
+  });
+});
+
+describe('part 2 marks leftovers done only when every file asked for went', () => {
+  it('writes no cleared row when Storage removed fewer than asked; the next run writes it', async () => {
+    const s = owner(1);
+    const kept = `${s}/receipts/a.jpg`;
+    const vanished = `${s}/receipts/b.jpg`;
+    const storage = fakeSweepStorage(
+      { originals: { [kept]: ago(4 * DAY), [vanished]: ago(4 * DAY) } },
+      { vanish: new Set([vanished]) },
+    );
+    const db = fakeSweepDb({ users: new Set([s]), failures: [{ ownerId: s, failedAt: ago(3 * DAY) }] });
+    const first = await finished(storage, db);
+    const clearedAfterFirst = db.cleared.length;
+    const second = await finished(storage, db);
+    expect({
+      first: [first.startOver.objects, first.startOver.owners, first.startOver.failed],
+      clearedAfterFirst,
+      second: [second.startOver.objects, second.startOver.owners],
+      cleared: db.cleared.map((c) => c.removed),
+    }).toStrictEqual({ first: [1, 0, 0], clearedAfterFirst: 0, second: [0, 1], cleared: [0] });
+  });
+
+  it('a later failure of Start over is retried after an earlier one is cleared', async () => {
+    const s = owner(1);
+    const between = `${s}/statements/2026/between.csv`;
+    const storage = fakeSweepStorage({
+      originals: { [`${s}/statements/2026/before.csv`]: ago(5 * DAY), [between]: ago(3 * DAY) },
+    });
+    const db = fakeSweepDb({
+      users: new Set([s]),
+      failures: [
+        { ownerId: s, failedAt: ago(4 * DAY) },
+        { ownerId: s, failedAt: ago(2 * HOUR) },
+      ],
+    });
+    const today = await finished(storage, db);
+    const leftToday = left(storage);
+    const tomorrow = await finished(storage, db, { now: new Date(NOW.getTime() + DAY) });
+    expect({
+      today: today.startOver.objects,
+      leftToday,
+      tomorrow: tomorrow.startOver.objects,
+      left: left(storage),
+      through: db.cleared.map((c) => c.through),
+    }).toStrictEqual({
+      today: 1,
+      leftToday: [between],
+      tomorrow: 1,
+      left: [],
+      through: [ago(4 * DAY), ago(2 * HOUR)],
+    });
   });
 });
