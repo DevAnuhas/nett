@@ -16,7 +16,7 @@ export interface GuideDevicesState {
   select: (id: string) => void;
   /** The selected device. */
   device: GuideDevice | null;
-  /** The device "Add the nett Shortcut" re-issues; null makes a new one. */
+  /** The device "Add the Nett Shortcut" re-issues; null makes a new one. */
   setupDevice: GuideDevice | null;
   /** The selected device's token, when it was made on this page (shown once). */
   token: string | null;

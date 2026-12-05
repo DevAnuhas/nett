@@ -1,5 +1,5 @@
 /**
- * The first day nett counts (profiles.track_from) against Postgres: statement rows and SMS before
+ * The first day Nett counts (profiles.track_from) against Postgres: statement rows and SMS before
  * it are left out, the statement opens with the running balance at the end of the day before and
  * still reconciles to the cent, and nothing before it is ever asked about. Each test owns its user.
  */
@@ -142,7 +142,7 @@ describe('track from', () => {
       reason: {
         kind: 'before_track_from',
         message:
-          'This statement ends on 2026-10-31, before nett starts counting (2026-11-01). Nothing was imported.',
+          'This statement ends on 2026-10-31, before Nett starts counting (2026-11-01). Nothing was imported.',
         trackFrom: START,
         lastRowDate: '2026-10-31',
       },

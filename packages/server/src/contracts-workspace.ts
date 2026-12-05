@@ -1,5 +1,5 @@
 /**
- * Start over and the first day nett counts (docs/DECISIONS.md). Split out of contracts.ts only to
+ * Start over and the first day Nett counts (docs/DECISIONS.md). Split out of contracts.ts only to
  * keep that file under the line limit; contracts.ts exports every name.
  */
 

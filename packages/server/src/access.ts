@@ -123,7 +123,7 @@ export type ProfilePatch = Partial<
 > & {
   onboarding?: Partial<OnboardingFlags>;
   /**
-   * The first day nett counts (YYYY-MM-DD, today or earlier). A change applies to statements and
+   * The first day Nett counts (YYYY-MM-DD, today or earlier). A change applies to statements and
    * SMS that arrive afterwards; nothing already in the ledger moves (docs/DECISIONS.md).
    */
   trackFrom?: string;
@@ -182,7 +182,7 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
   return getProfile(ctx);
 }
 
-/** A new first day nett counts: a real date, today or earlier in the owner's (new) time zone. */
+/** A new first day Nett counts: a real date, today or earlier in the owner's (new) time zone. */
 async function trackFromPatch(ctx: Ctx, value: string, newTimeZone: string | undefined): Promise<string> {
   const [row] = await ctx.tx<
     { timezone: string }[]
@@ -252,7 +252,7 @@ export async function createDevice(ctx: Ctx, name: string): Promise<CreatedSecre
 }
 
 /**
- * A new token for a device that has never sent anything (D-056): "Add the nett Shortcut" sets up
+ * A new token for a device that has never sent anything (D-056): "Add the Nett Shortcut" sets up
  * the device the guide's link names (Settings → Set up the Shortcut), instead of making a second
  * one. The old token stops working.
  * Once a device has been heard from its token stays (`conflict`): a phone may be using it. Revoked,

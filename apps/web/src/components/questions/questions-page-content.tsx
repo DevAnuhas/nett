@@ -27,7 +27,7 @@ export async function QuestionsPageContent({ searchParams }: QuestionsPageConten
   const grouped = groups.length > 0 || progress !== null;
   return (
     <div className="flex flex-col gap-(--nett-section-gap)">
-      {/* Always rendered: it keeps "Teach nett: N of N" through the refresh after the last group. */}
+      {/* Always rendered: it keeps "Teach Nett: N of N" through the refresh after the last group. */}
       <GroupList
         groups={groups}
         progress={progress}

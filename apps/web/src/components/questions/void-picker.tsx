@@ -7,12 +7,12 @@ import { cn } from '@/lib/utils';
 import { VoidConfirm } from './void-confirm';
 
 const REASONS = [
-  { reason: 'duplicate', label: 'It is a duplicate', hint: 'The same money is already in nett' },
+  { reason: 'duplicate', label: 'It is a duplicate', hint: 'The same money is already in Nett' },
   { reason: 'never_happened', label: 'It never happened', hint: 'A cancelled or test charge' },
 ] as const;
 
 /**
- * Void needs a reason, then the ConfirmSheet: it takes the money out of your balances and nett
+ * Void needs a reason, then the ConfirmSheet: it takes the money out of your balances and Nett
  * cannot undo it.
  */
 export function VoidPicker({

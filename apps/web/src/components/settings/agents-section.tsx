@@ -19,7 +19,7 @@ interface AgentsSectionProps {
   demo: boolean;
 }
 
-/** Your own AI agent reads and answers through nett's MCP server, with a token or an OAuth app. */
+/** Your own AI agent reads and answers through Nett's MCP server, with a token or an OAuth app. */
 export function AgentsSection({ tokens, grants, now, today, timeZone, demo }: AgentsSectionProps) {
   const mcpUrl = mcpServerUrl();
   const activeTokens = tokens.filter((t) => t.revokedAt === null);
@@ -29,7 +29,7 @@ export function AgentsSection({ tokens, grants, now, today, timeZone, demo }: Ag
     <section id="agents" aria-labelledby="agents-title" className="flex scroll-mt-6 flex-col gap-3">
       <SectionHeader id="agents-title" title="Agents" focusable />
       <p className="-mt-2 text-sm text-muted-foreground">
-        nett has no AI of its own. Your agent does the judgement through this MCP server.
+        Nett has no AI of its own. Your agent does the judgement through this MCP server.
       </p>
       <CopyField id="mcp-url" label="MCP server URL" value={mcpUrl} copyLabel="Copy URL" />
       {activeTokens.length === 0 ? null : (

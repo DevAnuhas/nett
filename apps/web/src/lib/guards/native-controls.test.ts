@@ -91,7 +91,7 @@ describe('findNativeControls', () => {
     expect(controlsIn(source)).toStrictEqual([2, 4]);
   });
 
-  it("allows nett's own components and the inputs nett styles (text, number, search, file, hidden)", () => {
+  it("allows Nett's own components and the inputs Nett styles (text, number, search, file, hidden)", () => {
     const source = [
       '<Select label="Time zone" options={zones} />',
       '<DatePicker label="From" today={today} />',

@@ -1,6 +1,6 @@
 /**
  * Start over (workspace.resetWorkspace): wipes the owner's ledger in one transaction, keeps who
- * they are and how they reach nett, and works the same the second time. Each test owns its users.
+ * they are and how they reach Nett, and works the same the second time. Each test owns its users.
  */
 import { PostgresError } from 'postgres';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -25,7 +25,7 @@ async function counts(user: TestUser): Promise<Record<string, number>> {
   return Object.fromEntries([...result.wiped, ...result.kept].map((t) => [t.table, t.rows]));
 }
 
-/** Every nett table with an owner_id, from the catalog. */
+/** Every `nett` table with an owner_id, from the catalog. */
 async function ownerTables(): Promise<string[]> {
   const rows = await testSql()<{ relname: string }[]>`
     select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
@@ -35,7 +35,7 @@ async function ownerTables(): Promise<string[]> {
   return rows.map((r) => r.relname);
 }
 
-/** Every nett table, owned or not. */
+/** Every `nett` table, owned or not. */
 async function allTables(): Promise<string[]> {
   const rows = await testSql()<{ relname: string }[]>`
     select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
@@ -87,7 +87,7 @@ async function ownerOfAgent(token: string): Promise<string | undefined> {
   return found?.userId;
 }
 
-/** One digest of the owner's rows in a nett table, every column (read past RLS, as the owner sees nothing else). */
+/** One digest of the owner's rows in a `nett` table, every column (read past RLS, as the owner sees nothing else). */
 async function tableDigest(table: string, owner: string, drop: readonly string[] = []): Promise<string> {
   const row = `(to_jsonb(x) - ${drop.length === 0 ? `'{}'::text[]` : `array[${drop.map((c) => `'${c}'`).join(', ')}]`})::text`;
   const [found] = await testSql().unsafe<{ d: string }[]>(
@@ -129,7 +129,7 @@ async function keptDigests(owner: string): Promise<Record<string, string>> {
   };
 }
 
-/** How the owner reaches nett, beyond a phone and a token: a connected app, alerts, a rate counter. */
+/** How the owner reaches Nett, beyond a phone and a token: a connected app, alerts, a rate counter. */
 async function withReachRows(user: TestUser, device: string): Promise<void> {
   const found = await resolveDeviceToken(testSql(), device);
   await testSql()`
@@ -191,7 +191,7 @@ describe('workspace reset', () => {
     }).toStrictEqual({ tables: await ownerTables(), kept: await keptInDatabase() });
   });
 
-  it('accounts for every nett table: wiped, kept, or listed as belonging to no owner', async () => {
+  it('accounts for every `nett` table: wiped, kept, or listed as belonging to no owner', async () => {
     const owned = Object.keys(WORKSPACE_TABLES);
     const unowned = Object.keys(WORKSPACE_UNOWNED_TABLES);
     const listed = [...owned, ...unowned];

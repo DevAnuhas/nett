@@ -34,7 +34,7 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
   return (
     <div className="flex flex-col gap-10">
       <ol className="flex flex-col gap-10">
-        <GuideStep n={1} id="connect-add" title="Add the nett Shortcut">
+        <GuideStep n={1} id="connect-add" title="Add the Nett Shortcut">
           {demo ? (
             <p className="text-muted-foreground">{DEMO_LINE}</p>
           ) : (
@@ -50,7 +50,7 @@ export function ShortcutGuide(props: ShortcutGuideProps) {
             device={device}
             onSelect={select}
             timeZone={timeZone}
-            noDevice={demo ? DEMO_LINE : 'Add the nett Shortcut in step 1 first.'}
+            noDevice={demo ? DEMO_LINE : 'Add the Nett Shortcut in step 1 first.'}
             ingestHost={ingestHost}
           />
         </GuideStep>

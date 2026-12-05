@@ -115,7 +115,7 @@ describe('rowTitle', () => {
     ).toBe('100000000001');
   });
 
-  it('keeps the raw text when nett knows nothing that names the row', () => {
+  it('keeps the raw text when Nett knows nothing that names the row', () => {
     expect(
       rowTitle(row('100000000001', { kind: 'transfer', counterpartLabel: 'Unidentified' }), PLACES),
     ).toBe('100000000001');

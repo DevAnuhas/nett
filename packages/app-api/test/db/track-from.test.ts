@@ -1,5 +1,5 @@
 /**
- * The first day nett counts through PATCH /v1/me `trackFrom`, with the web's rules
+ * The first day Nett counts through PATCH /v1/me `trackFrom`, with the web's rules
  * (updateProfileAction's shape, then access.updateProfile's requireTrackFrom: a real day, today or
  * earlier in the owner's zone). Each test makes its own user (the light seed).
  *
@@ -28,7 +28,7 @@ describe('patch /v1/me trackFrom', () => {
     return { me: seeded.user, app: await appApi({ now: tickingClock(API_START) }) };
   }
 
-  it('sets the first day nett counts, as the web’s settings do (audited as app.update_profile)', async () => {
+  it('sets the first day Nett counts, as the web’s settings do (audited as app.update_profile)', async () => {
     const { me, app } = await setup('app-track');
     const reply = await app.call(me, 'PATCH', '/v1/me', { body: { trackFrom: '2026-11-01' } });
     expect([reply.status, field(reply, 'trackFrom')]).toStrictEqual([200, '2026-11-01']);
@@ -52,7 +52,7 @@ describe('patch /v1/me trackFrom', () => {
     expect([later.status, errorCode(later), field(later, 'error', 'message')]).toStrictEqual([
       400,
       'invalid_input',
-      'nett can start counting today or earlier, not later',
+      'Nett can start counting today or earlier, not later',
     ]);
     const unreal = await app.call(me, 'PATCH', '/v1/me', { body: { trackFrom: '2026-02-30' } });
     const cleared = await app.call(me, 'PATCH', '/v1/me', { body: { trackFrom: null } });

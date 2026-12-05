@@ -51,8 +51,8 @@ describe('emailConfigPatch', () => {
       patch: {
         mailer_otp_length: 6,
         mailer_otp_exp: 900,
-        mailer_subjects_magic_link: '{{ .Token }} is your nett sign-in code',
-        mailer_subjects_confirmation: '{{ .Token }} is your nett code',
+        mailer_subjects_magic_link: '{{ .Token }} is your Nett sign-in code',
+        mailer_subjects_confirmation: '{{ .Token }} is your Nett code',
         mailer_templates_magic_link_content: magicLink,
         mailer_templates_confirmation_content: confirmation,
       },
@@ -82,7 +82,7 @@ describe('smtpConfigPatch', () => {
     provider: 'resend' as const,
     secret: 're_test_key',
     senderEmail: 'nett@mail.example.com',
-    senderName: 'nett',
+    senderName: 'Nett',
     emailsPerHour: 30,
   };
 
@@ -96,7 +96,7 @@ describe('smtpConfigPatch', () => {
         smtp_user: 'resend',
         smtp_pass: 're_test_key',
         smtp_admin_email: 'nett@mail.example.com',
-        smtp_sender_name: 'nett',
+        smtp_sender_name: 'Nett',
         rate_limit_email_sent: 30,
       },
     });
@@ -163,7 +163,7 @@ describe('emailKeysToPush (D-046: templates need custom SMTP)', () => {
 });
 
 describe('smtpConfigPatch presets (Zoho Mail, Gmail)', () => {
-  const base = { senderEmail: 'nett@example.com', senderName: 'nett', emailsPerHour: 30 };
+  const base = { senderEmail: 'nett@example.com', senderName: 'Nett', emailsPerHour: 30 };
 
   it('zoho uses its data-centre host, the mailbox as user and the app password', () => {
     expect(

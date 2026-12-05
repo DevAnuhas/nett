@@ -34,10 +34,10 @@ describe('emailStepCopy', () => {
   });
 
   it('with codes off shows a first-time Home Screen app user how to get a passkey there', () => {
-    // A first-time user has no passkey yet: the link signs them in in the browser, where nett
+    // A first-time user has no passkey yet: the link signs them in in the browser, where Nett
     // offers one, and that passkey then works in the Home Screen app.
     expect(emailStepCopy(false).sent?.body).toContain(
-      'No passkey yet? Open the link, sign in in your browser, add the passkey nett offers, then sign in here with it.',
+      'No passkey yet? Open the link, sign in in your browser, add the passkey Nett offers, then sign in here with it.',
     );
   });
 

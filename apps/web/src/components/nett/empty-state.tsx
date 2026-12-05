@@ -22,7 +22,7 @@ interface EmptyStateProps {
   className?: string;
 }
 
-/** Empty screens say what will appear here and what to do next. Left-aligned, like the rest of nett. */
+/** Empty screens say what will appear here and what to do next. Left-aligned, like the rest of Nett. */
 export function EmptyState({
   title,
   children,

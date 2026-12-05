@@ -1,5 +1,5 @@
 /**
- * "Connect your iPhone" (docs/shortcut.md): the pure parts of Add the nett Shortcut and Send a
+ * "Connect your iPhone" (docs/shortcut.md): the pure parts of Add the Nett Shortcut and Send a
  * test. Kept free of React and the DOM so every rule is unit tested.
  */
 import { SHORTCUT_TEST_ALERT } from '@nett/core/parsers/shortcut.ts';

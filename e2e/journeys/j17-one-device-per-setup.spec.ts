@@ -1,5 +1,5 @@
 /** J17: one device per setup (D-056).
- *  - Linked: Settings → Add device ("iPhone 14 Pro") → Set up the Shortcut → Add the nett Shortcut
+ *  - Linked: Settings → Add device ("iPhone 14 Pro") → Set up the Shortcut → Add the Nett Shortcut
  *    makes no second device: it gives that same device the shortcut's token (the one Settings
  *    showed stops working), and Settings then shows it as the device the shortcut uses.
  *  - Unlinked: opened without a link, the guide makes a new device and leaves an unused one alone,
@@ -23,9 +23,9 @@ test('J17 the linked setup makes exactly one device, the one the shortcut uses',
   const settingsToken = await createDeviceToken(page, 'iPhone 14 Pro');
 
   await page.getByRole('link', { name: 'Set up the Shortcut' }).click();
-  await expect(page.getByText('Adds the nett shortcut for iPhone 14 Pro')).toBeVisible();
+  await expect(page.getByText('Adds the Nett shortcut for iPhone 14 Pro')).toBeVisible();
   await refuseClipboardWrites(page);
-  await page.getByRole('button', { name: 'Add the nett Shortcut' }).click();
+  await page.getByRole('button', { name: 'Add the Nett Shortcut' }).click();
   const shortcutToken = await page.getByRole('textbox', { name: 'Your token' }).inputValue();
   expect(shortcutToken).toMatch(/^nett_dev_/u);
   expect(shortcutToken).not.toBe(settingsToken);
@@ -49,9 +49,9 @@ test('J17 without a link, the guide makes a new device and an unused one keeps i
   const otherPhoneToken = await createDeviceToken(page, 'iPad');
 
   await gotoApp(page, '/settings/shortcut');
-  await expect(page.getByText('nett lists it under Devices as “iPhone”')).toBeVisible();
+  await expect(page.getByText('Nett lists it under Devices as “iPhone”')).toBeVisible();
   await refuseClipboardWrites(page);
-  await page.getByRole('button', { name: 'Add the nett Shortcut' }).click();
+  await page.getByRole('button', { name: 'Add the Nett Shortcut' }).click();
   const shortcutToken = await page.getByRole('textbox', { name: 'Your token' }).inputValue();
   expect(shortcutToken).not.toBe(otherPhoneToken);
 

@@ -37,7 +37,7 @@ describe('cashCountSummary', () => {
     expect(cashCountSummary(result(325_000, 325_000))).toStrictEqual({
       tone: 'match',
       title: 'Matches to the cent',
-      detail: 'Your wallet and nett agree.',
+      detail: 'Your wallet and Nett agree.',
       gap: { minor: 0, currency: 'LKR' },
     });
   });

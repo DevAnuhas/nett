@@ -1,5 +1,5 @@
 /**
- * Web Share Target (manifest share_target): "Share > nett" on a statement file lands here as a
+ * Web Share Target (manifest share_target): "Share > Nett" on a statement file lands here as a
  * multipart POST. Imports it and shows the result, exactly like an upload. A multipart form is a
  * "simple" request any site can send, so cross-site posts are refused before the body is read
  * (like push/subscribe), on top of SameSite session cookies.

@@ -1,5 +1,5 @@
 /**
- * nett's own log of the sign-in emails it asked Supabase to send (when only: no address, no user),
+ * Nett's own log of the sign-in emails it asked Supabase to send (when only: no address, no user),
  * the facts behind an honest "try again after 4:30 PM". A convenience: a failing log never blocks
  * signing in. Server only.
  */

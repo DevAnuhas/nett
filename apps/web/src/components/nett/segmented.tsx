@@ -18,7 +18,7 @@ interface SegmentedProps {
 }
 
 /**
- * nett's one segmented control: a sunken track with the chosen segment raised as a card.
+ * Nett's one segmented control: a sunken track with the chosen segment raised as a card.
  * Segments share the width equally when the labels fit and never shrink below their label
  * (min-w-fit), so long labels cannot overflow into their neighbours. 44 px tall.
  *

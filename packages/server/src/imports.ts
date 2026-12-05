@@ -106,7 +106,7 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       summary: null,
       heldReason: {
         kind: 'before_track_from',
-        message: `This statement ends on ${file.periodEnd}, before nett starts counting (${trackFrom}). Nothing was imported.`,
+        message: `This statement ends on ${file.periodEnd}, before Nett starts counting (${trackFrom}). Nothing was imported.`,
         trackFrom,
         lastRowDate: file.periodEnd,
       },

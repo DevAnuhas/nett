@@ -23,7 +23,7 @@ export async function PeopleContent() {
       {!people.ok && <ErrorState error={people.error} />}
       {people.ok && people.data.length === 0 && (
         <EmptyState title="No one yet">
-          Add the people you split bills with or lend to. nett keeps track of who owes whom, to the cent.
+          Add the people you split bills with or lend to. Nett keeps track of who owes whom, to the cent.
         </EmptyState>
       )}
       {people.ok && people.data.length > 0 && (

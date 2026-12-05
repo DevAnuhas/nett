@@ -102,12 +102,12 @@ export function AddShortcut({
       <p className="text-muted-foreground">
         {setupDevice === null ? (
           <>
-            Adds the nett shortcut to this iPhone and copies a token for it. nett lists it under Devices as “
+            Adds the Nett shortcut to this iPhone and copies a token for it. Nett lists it under Devices as “
             {newName}”.
           </>
         ) : (
           <>
-            Adds the nett shortcut for <strong className="text-foreground">{setupDevice.name}</strong> and
+            Adds the Nett shortcut for <strong className="text-foreground">{setupDevice.name}</strong> and
             copies a new token for it, replacing the one shown when you added it.
           </>
         )}{' '}
@@ -123,7 +123,7 @@ export function AddShortcut({
           className="self-start"
         >
           <Plus aria-hidden="true" />
-          Add the nett Shortcut
+          Add the Nett Shortcut
         </Button>
       )}
       {/* Mounted from the start, so screen readers announce the change. */}
@@ -144,7 +144,7 @@ export function AddShortcut({
         </output>
         {phase.kind === 'copied' ? (
           <p className="text-sm text-muted-foreground">
-            Paste it when Shortcuts asks for your nett device token. Nothing opened?{' '}
+            Paste it when Shortcuts asks for your Nett device token. Nothing opened?{' '}
             <a
               ref={openLink}
               href={SHORTCUT_FILE_PATH}
@@ -167,7 +167,7 @@ export function AddShortcut({
             value={phase.token}
             copyLabel="Copy token"
             secret
-            hint="Shown once. It can only send bank alerts to nett, never read anything."
+            hint="Shown once. It can only send bank alerts to Nett, never read anything."
           />
           <Button asChild variant="outline" className="self-start">
             <a href={SHORTCUT_FILE_PATH}>Open the shortcut</a>

@@ -36,7 +36,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** A quiet card, not a modal: how to add nett to the Home Screen on iPhone (needed for alerts). */
+/** A quiet card, not a modal: how to add Nett to the Home Screen on iPhone (needed for alerts). */
 export function InstallCard() {
   const show = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const handleDismiss = useCallback(() => {
@@ -55,7 +55,7 @@ export function InstallCard() {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h2 id="install-title" className="font-semibold">
-          Add nett to your Home Screen
+          Add Nett to your Home Screen
         </h2>
         <p className="text-sm text-muted-foreground">
           Tap <Share aria-label="Share" className="inline size-4 align-[-3px]" /> in Safari, then Add to Home

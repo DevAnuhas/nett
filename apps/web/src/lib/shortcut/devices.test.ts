@@ -51,9 +51,9 @@ describe('guideDevices', () => {
   });
 });
 
-// One device per setup (D-056): "Add the nett Shortcut" sets up the device the link names, when no
+// One device per setup (D-056): "Add the Nett Shortcut" sets up the device the link names, when no
 // shortcut has used it yet, instead of making a second one. Without a link it makes a new device.
-describe('the device "Add the nett Shortcut" sets up', () => {
+describe('the device "Add the Nett Shortcut" sets up', () => {
   it('is the linked device, when no shortcut has used it yet (Settings → Set up the Shortcut)', () => {
     const views = [device(A, 'iPhone 14 Pro'), device(B, 'iPad', { createdAt: '2026-12-01T09:00:00+05:30' })];
     expect(guideDevices(views, A).setupDeviceId).toBe(A);

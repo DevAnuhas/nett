@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import { Slot } from 'radix-ui';
 
 /*
- * nett: every size keeps a >= 44 px touch target. `sm` and `icon-sm` are drawn smaller but
+ * Nett: every size keeps a >= 44 px touch target. `sm` and `icon-sm` are drawn smaller but
  * extend their hit area with an invisible ::before. Focus uses the shared solid ring.
  */
 const HIT_AREA = "before:absolute before:-inset-1 before:content-['']";

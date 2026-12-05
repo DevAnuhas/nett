@@ -92,7 +92,7 @@ When priceStale is true, find the fund's latest unit price and send it with set_
     title: 'Statement imports',
     description: `Bank statement imports and how far each account is verified.
 
-Returns, without importId: {trackFrom (YYYY-MM-DD: the first day nett counts; statement rows and SMS before it are left out)|null, imports:[ImportResult] (newest first; limit 1-50, default 10), accounts:[{id, name, verifiedAsOf, estimatedSince, pendingCount}]}; with importId: {import: ImportResult}.
+Returns, without importId: {trackFrom (YYYY-MM-DD: the first day Nett counts; statement rows and SMS before it are left out)|null, imports:[ImportResult] (newest first; limit 1-50, default 10), accounts:[{id, name, verifiedAsOf, estimatedSince, pendingCount}]}; with importId: {import: ImportResult}.
 ImportResult = {importId, status reconciled|held|failed|duplicate_file, account:{id,name}|null, bankCode, format, periodStart, periodEnd, opening, closing, ledgerClosing, difference (Money; zero when reconciled), heldReason:{kind, message, …}|null, summary:{rows, skippedDuplicates, beforeStart (rows dated before trackFrom, left out), matchedEstimates, created, feesSplit, feeLines, transfersPaired, refundsLinked, fxReplaced, flaggedNeverPosted, questionsRaised, openingAdjusted}|null, verifiedAsOf, createdAt}.
 "held" means the file did not add up and nothing was applied: explain heldReason.message (a missing statement in between is the classic cause).`,
   },
@@ -144,7 +144,7 @@ Returns {ruleId, revertedTransactionIds}.`,
     description: `Import a statement export the user gave you (ComBank CSV, Sampath XLSX, ...). Nett checks the file adds up with itself, skips rows already imported, matches estimates, creates what is missing (fees, interest, missed SMS) and verifies the closing balance to the cent. If anything does not add up the import is "held" and nothing is applied.
 
 Inputs: fileName (with its extension), contentBase64 (the file bytes, base64; at most about 5 MB), mimeType (optional; guessed from the extension), accountId (only when the file does not name the account).
-Rows dated before the first day nett counts (trackFrom in get_import_status) are left out, and the statement opens with its own running balance at the end of the day before; a statement that ends before that day is held (heldReason.kind before_track_from) with nothing imported.
+Rows dated before the first day Nett counts (trackFrom in get_import_status) are left out, and the statement opens with its own running balance at the end of the day before; a statement that ends before that day is held (heldReason.kind before_track_from) with nothing imported.
 Returns {import: ImportResult} (see get_import_status). The same file twice gives status duplicate_file.`,
   },
   record_cash_count: {

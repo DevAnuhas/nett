@@ -46,7 +46,7 @@ export function FeedbackSection() {
         </Specimen>
         <Specimen label="Empty, first run" className="[&>div]:w-full">
           <EmptyState title="No accounts yet" actions={IMPORT_ACTION}>
-            Import a bank statement and nett sets up the account and verifies it to the cent.
+            Import a bank statement and Nett sets up the account and verifies it to the cent.
           </EmptyState>
         </Specimen>
         <Specimen label="Not built yet (calm)" className="[&>div]:w-full">

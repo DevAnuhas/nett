@@ -25,7 +25,7 @@ export function SharedBillsSection({ bills, categories, people }: SharedBillsSec
       </SectionHeader>
       {bills.length === 0 ? (
         <p className="text-muted-foreground">
-          No shared bills. Add one and nett splits it every time, with who owes what.
+          No shared bills. Add one and Nett splits it every time, with who owes what.
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border bg-card">

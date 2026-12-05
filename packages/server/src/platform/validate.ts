@@ -57,13 +57,13 @@ export function isoRequired(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-/** A first day nett counts: a real date, today or earlier in the owner's zone. */
+/** A first day Nett counts: a real date, today or earlier in the owner's zone. */
 export function requireTrackFrom(value: string, today: string): string {
   if (!isIsoDate(value)) {
-    throw new NettError('invalid_input', 'pick a date (YYYY-MM-DD) for nett to start counting');
+    throw new NettError('invalid_input', 'pick a date (YYYY-MM-DD) for Nett to start counting');
   }
   if (value > today) {
-    throw new NettError('invalid_input', 'nett can start counting today or earlier, not later');
+    throw new NettError('invalid_input', 'Nett can start counting today or earlier, not later');
   }
   return value;
 }

@@ -12,7 +12,7 @@ interface ShareTarget {
 /** Next types share_target files as DOM File objects; this narrows it to the spec's shape. */
 type NettManifest = Omit<MetadataRoute.Manifest, 'share_target'> & { share_target: ShareTarget };
 
-/** Installable PWA. share_target lets "Share > nett" send a statement file straight to Import. */
+/** Installable PWA. share_target lets "Share > Nett" send a statement file straight to Import. */
 export default function manifest(): NettManifest {
   const shareTarget: ShareTarget = {
     action: '/import/share',
@@ -36,8 +36,8 @@ export default function manifest(): NettManifest {
   };
   return {
     id: '/',
-    name: 'nett',
-    short_name: 'nett',
+    name: 'Nett',
+    short_name: 'Nett',
     description: 'Your bank SMS and statements, reconciled to the cent.',
     start_url: '/',
     scope: '/',

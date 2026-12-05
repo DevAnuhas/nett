@@ -11,7 +11,7 @@
  *      (docs/bank-formats.md). One word outside the codes ("SAMPLE", "PAYPAL", "Fee") and it is
  *      not a reference: it says who or what, and stays.
  *
- * The new title comes only from what nett already knows about the transaction, never from the
+ * The new title comes only from what Nett already knows about the transaction, never from the
  * text: its kind, its category, and the owner's own places. Nothing known, the raw text stays.
  */
 import type { TransactionListItem } from '@nett/server/contracts.ts';
@@ -53,7 +53,7 @@ function transferTitle(item: TitleFacts, ownPlaces: readonly string[] | null): s
   return `Transfer ${g.direction === 'To' ? 'to' : 'from'} ${g.place}`;
 }
 
-/** Plain words from what nett knows about the transaction, or null when it knows nothing that names it. */
+/** Plain words from what Nett knows about the transaction, or null when it knows nothing that names it. */
 function knownTitle(item: TitleFacts, ownPlaces: readonly string[] | null): string | null {
   if (item.kind === 'fee' || item.counterpartLabel === 'Bank fees') return 'Bank fee';
   if (item.kind === 'interest' || item.counterpartLabel === 'Interest') return 'Interest';
@@ -62,7 +62,7 @@ function knownTitle(item: TitleFacts, ownPlaces: readonly string[] | null): stri
 
 /**
  * The title a timeline row and its sheet show: the merchant or description, or plain words when
- * that is only a bank reference and nett knows what the transaction is. `ownPlaces` are the names
+ * that is only a bank reference and Nett knows what the transaction is. `ownPlaces` are the names
  * of the owner's money places (null when they could not be loaded: transfers then keep their text).
  */
 export function rowTitle(

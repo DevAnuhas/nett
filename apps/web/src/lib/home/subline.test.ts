@@ -66,7 +66,7 @@ describe('heroSubline', () => {
   it('before the first payday, says what there is to spend', () => {
     expect(heroSubline(safe(null), '2026-12-03')).toStrictEqual({
       facts: 'Rs 145,281 to spend · no payday yet',
-      detail: 'Shared over 30 days until nett sees a payday.',
+      detail: 'Shared over 30 days until Nett sees a payday.',
     });
   });
 });

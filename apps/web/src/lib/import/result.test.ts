@@ -120,12 +120,12 @@ describe('heldExplanation', () => {
       TODAY,
     );
     expect(e.title).toBe('Held: Rs 6,450.00 doesn’t add up');
-    expect(e.facts[1]?.label).toBe('Verified by nett on 30 Sep');
+    expect(e.facts[1]?.label).toBe('Verified by Nett on 30 Sep');
     expect(e.nextStep).toMatch(/after 30 Sep first/u);
     expect(e.action).toBe('Import the missing statement');
   });
 
-  it('owns a closing mismatch as nett’s own fault', () => {
+  it('owns a closing mismatch as Nett’s own fault', () => {
     const e = heldExplanation(
       held({
         heldReason: {
@@ -139,7 +139,7 @@ describe('heldExplanation', () => {
       }),
       TODAY,
     );
-    expect(e.why).toMatch(/nett’s fault/u);
+    expect(e.why).toMatch(/Nett’s fault/u);
     expect(e.facts.map((f) => f.value)).toContain('row 3');
     expect(e.facts.map((f) => f.value)).toContain('row 9');
   });

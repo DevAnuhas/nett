@@ -26,7 +26,7 @@ async function detect(): Promise<PushState> {
   });
 }
 
-/** Web push for this device: subscribe through the service worker and tell nett where to send. */
+/** Web push for this device: subscribe through the service worker and tell Nett where to send. */
 export function usePush() {
   const [state, setState] = useState<PushState | 'checking'>('checking');
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export function usePush() {
       const key = publicVapidKey();
       const registration = await navigator.serviceWorker.getRegistration();
       if (key === null || registration === undefined) {
-        setError('Alerts need the installed app. Open nett from your Home Screen and try again.');
+        setError('Alerts need the installed app. Open Nett from your Home Screen and try again.');
         return;
       }
       if ((await Notification.requestPermission()) !== 'granted') {
@@ -61,7 +61,7 @@ export function usePush() {
         body: JSON.stringify(subscription.toJSON()),
       });
       if (res.ok) setState('on');
-      else setError('nett could not save this device for alerts. Try again in a moment.');
+      else setError('Nett could not save this device for alerts. Try again in a moment.');
     });
   }, []);
 

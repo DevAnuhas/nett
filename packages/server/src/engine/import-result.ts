@@ -145,7 +145,7 @@ export function heldReasonOf(
   }
 }
 
-/** The import's counts, and how many rows before the first day nett counts were left out. */
+/** The import's counts, and how many rows before the first day Nett counts were left out. */
 export function summaryOf(counts: ImportCounts, beforeStart = 0): ImportSummary {
   return { ...counts, beforeStart };
 }

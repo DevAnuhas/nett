@@ -84,7 +84,7 @@ describe('retry times', () => {
     });
   });
 
-  it('hourly: within the hour (now + 1 hour) when nett sent nothing in the last hour', () => {
+  it('hourly: within the hour (now + 1 hour) when Nett sent nothing in the last hour', () => {
     expect(hourlyRetryAt(null, NOW)).toStrictEqual({ retryAt: at('2026-12-03T11:00:00.000Z'), known: false });
   });
 

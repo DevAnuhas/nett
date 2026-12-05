@@ -40,7 +40,7 @@ export function CreateAgentToken({ mcpUrl }: { mcpUrl: string }) {
           value={created.token}
           copyLabel="Copy token"
           secret
-          hint={`${created.item.scope === 'read' ? 'Read only' : 'Read and write'}. Shown once: nett keeps only a fingerprint of it.`}
+          hint={`${created.item.scope === 'read' ? 'Read only' : 'Read and write'}. Shown once: Nett keeps only a fingerprint of it.`}
         />
         <CopyField
           id="agent-command"

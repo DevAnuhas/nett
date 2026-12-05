@@ -1,5 +1,5 @@
 /**
- * Progress through the review backlog, "Teach nett: <taught> of <total>" (D-049 as amended). Pure.
+ * Progress through the review backlog, "Teach Nett: <taught> of <total>" (D-049 as amended). Pure.
  *
  * Input: how the number of open questions of each group changed over time (+n when questions were
  * raised, -n when they were resolved; `questions.created_at` and `resolved_at`), keyed exactly as

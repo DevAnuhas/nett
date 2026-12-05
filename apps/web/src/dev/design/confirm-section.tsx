@@ -15,7 +15,7 @@ export function ConfirmSection() {
           <ConfirmDemo
             label="Import statement"
             title="Import this statement?"
-            consequence="sample-combank-nov.csv: nett adds every transaction in it that it does not have yet, and checks the balance to the cent. An import cannot be taken back."
+            consequence="sample-combank-nov.csv: Nett adds every transaction in it that it does not have yet, and checks the balance to the cent. An import cannot be taken back."
             tone="default"
           />
         </Specimen>
@@ -23,7 +23,7 @@ export function ConfirmSection() {
           <ConfirmDemo
             label="Revoke Synthetic Phone"
             title="Revoke this device?"
-            consequence="Its Shortcut stops sending SMS to nett at once. You can add the phone again with a new token."
+            consequence="Its Shortcut stops sending SMS to Nett at once. You can add the phone again with a new token."
             tone="destructive"
           />
         </Specimen>
@@ -31,7 +31,7 @@ export function ConfirmSection() {
           <ConfirmDemo
             label="Start over"
             title="Start over?"
-            consequence="Every account, transaction, rule and plan in nett is deleted. Your sign-in stays. This cannot be undone."
+            consequence="Every account, transaction, rule and plan in Nett is deleted. Your sign-in stays. This cannot be undone."
             tone="destructive"
             typedPhrase="start over"
           />

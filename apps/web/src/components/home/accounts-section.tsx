@@ -27,7 +27,7 @@ export async function AccountsSection() {
       {!result.ok && <ErrorState error={result.error} compact />}
       {result.ok && result.data.length === 0 && (
         <EmptyState title="No accounts yet" actions={IMPORT_ACTION}>
-          Import a bank statement. nett sets up the account and verifies every balance to the cent.
+          Import a bank statement. Nett sets up the account and verifies every balance to the cent.
         </EmptyState>
       )}
       {result.ok && result.data.length > 0 && (

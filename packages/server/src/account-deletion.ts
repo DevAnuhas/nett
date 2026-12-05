@@ -15,7 +15,7 @@
  *    API with the secret key. Before the account goes, so a failure leaves the account signed-in-able
  *    and a retry removes the rest: never files nobody can reach or ask about.
  * 3. **Delete the auth user** through the Auth Admin API (the system path). Postgres cascades every
- *    row that references it in one transaction: sessions, identities, passkeys, and every nett table
+ *    row that references it in one transaction: sessions, identities, passkeys, and every `nett` table
  *    (all `on delete cascade`), the owner's own activity log included. Every session ends here, so
  *    every browser is signed out (the session check, ARCHITECTURE.md §8.1); the adapter clears its
  *    own cookies or keychain. Auth's answer is not the last word: whether the auth user still

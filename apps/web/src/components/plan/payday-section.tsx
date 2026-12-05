@@ -43,7 +43,7 @@ export function PaydaySection({ plan, accounts }: PaydaySectionProps) {
           <PlanSheet
             trigger="Change"
             title="Savings on payday"
-            description="nett proposes this transfer each payday; you confirm it."
+            description="Nett proposes this transfer each payday; you confirm it."
           >
             <SavingsForm savings={plan.savings} accounts={accounts} />
           </PlanSheet>

@@ -1,5 +1,5 @@
 /**
- * nett.wipe_demo_owner: wipes every nett row of a demo owner (statement-backed rows included),
+ * nett.wipe_demo_owner: wipes every `nett` row of a demo owner (statement-backed rows included),
  * re-bootstraps the workspace, keeps the id and is_demo, refuses anyone else and touches nobody else.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

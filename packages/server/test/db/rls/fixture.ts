@@ -163,7 +163,7 @@ async function seedPlanning(ctx: Ctx, places: Awaited<ReturnType<typeof seedPlac
   await tx`insert into nett.goals (name, currency, target_mode, target_minor) values ('Fixture goal', 'LKR', 'fixed', 10000000)`;
 }
 
-/** One or more rows in every nett table for ctx.userId. */
+/** One or more rows in every `nett` table for ctx.userId. */
 export async function seedEverything(ctx: Ctx): Promise<void> {
   const places = await seedPlaces(ctx);
   const { device } = await seedAccess(ctx);

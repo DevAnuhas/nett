@@ -21,7 +21,7 @@ export function Sidebar() {
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nett-sidebar-width)] flex-col border-r px-4 py-6 lg:flex">
       <Link
         href="/"
-        aria-label="nett, home"
+        aria-label="Nett, home"
         className="mb-6 flex min-h-10 items-center self-start rounded-md px-3"
       >
         <Wordmark size="sm" />

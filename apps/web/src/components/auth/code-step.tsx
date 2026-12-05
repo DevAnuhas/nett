@@ -79,7 +79,7 @@ export function CodeStep(props: CodeStepProps) {
             in 15 minutes.
           </p>
         ) : (
-          <p className="text-muted-foreground">Type your email and the 6-digit code from the nett email.</p>
+          <p className="text-muted-foreground">Type your email and the 6-digit code from the Nett email.</p>
         )}
       </div>
       <form ref={form} action={verifyAction} className="flex flex-col gap-4">

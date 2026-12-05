@@ -6,7 +6,7 @@
  * D-050). Wallets: the e-money wallets and PayPal people pay with. Codes are stable ids stored in
  * accounts.bank_code: 'combank' and 'sampath' are also the parser plug-in ids and never change.
  *
- * What nett can read for an institution (`institutionSupport`) is derived from the parser
+ * What Nett can read for an institution (`institutionSupport`) is derived from the parser
  * registry, never written here, so a bank's badge changes on its own when its parser lands.
  * Logos live in apps/web/public/institutions/ (sources: docs/brand-sources.md); null shows a
  * monogram tile.

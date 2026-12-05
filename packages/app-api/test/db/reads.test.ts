@@ -172,7 +172,7 @@ describe('app API reads', () => {
     ]);
   });
 
-  it('get /v1/institutions lists banks and wallets with what nett reads for each', async () => {
+  it('get /v1/institutions lists banks and wallets with what Nett reads for each', async () => {
     const reply = await get('/v1/institutions');
     const combank = items(reply, 'institutions').find((i) => field(i, 'code') === 'combank');
     expect(combank).toMatchObject({

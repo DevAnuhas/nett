@@ -72,7 +72,7 @@ describe('monogram', () => {
 });
 
 describe('support labels', () => {
-  it('says what nett reads, in the words the picker shows', () => {
+  it('says what Nett reads, in the words the picker shows', () => {
     expect(SUPPORT_LABEL).toStrictEqual({
       sms_and_statements: 'SMS + statements',
       statements: 'Statements',

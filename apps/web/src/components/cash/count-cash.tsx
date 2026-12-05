@@ -47,7 +47,7 @@ export function CountCash({ accountId }: { accountId: string }) {
         open={open}
         onOpenChange={handleOpenChange}
         title="Count cash"
-        description="Count the notes and coins you have. nett compares them with what it expects."
+        description="Count the notes and coins you have. Nett compares them with what it expects."
       >
         {result === null ? (
           <CashCountForm disabled={pending} onCount={count} />

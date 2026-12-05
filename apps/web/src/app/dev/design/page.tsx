@@ -8,7 +8,7 @@ import { isProduction } from '@/env';
 
 export const metadata: Metadata = { title: 'Design system', robots: { index: false } };
 
-/** Every nett component in every state, on synthetic data. Development only: 404 in production. */
+/** Every Nett component in every state, on synthetic data. Development only: 404 in production. */
 export default function DesignPage({ searchParams }: PageProps<'/dev/design'>) {
   if (isProduction()) notFound();
   return (

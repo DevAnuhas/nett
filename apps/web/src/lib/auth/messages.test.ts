@@ -33,7 +33,7 @@ describe('signInErrorMessage', () => {
 
   it('says plainly when sign-in could not be reached, so the link did not sign anyone in', () => {
     expect(signInErrorMessage('link-unavailable')).toBe(
-      "nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
+      "Nett couldn't reach sign-in just now, so this link didn't sign you in. Wait a minute, then sign in with a passkey, or ask for one new link.",
     );
   });
 
@@ -87,8 +87,8 @@ describe('sendLimitMessage', () => {
         false,
       ),
     ]).toStrictEqual([
-      'nett can only send a few sign-in emails an hour right now. Try again after 10:30 UTC, or use a passkey.',
-      'nett can only send a few sign-in emails an hour right now. Try again within the hour (by 11:00 UTC), or use a passkey.',
+      'Nett can only send a few sign-in emails an hour right now. Try again after 10:30 UTC, or use a passkey.',
+      'Nett can only send a few sign-in emails an hour right now. Try again within the hour (by 11:00 UTC), or use a passkey.',
     ]);
   });
 
@@ -116,7 +116,7 @@ describe('codeRejectedMessage', () => {
       codeRejectedMessage(new Date('2026-12-03T09:40:00.000Z'), NOW),
       codeRejectedMessage(null, NOW),
     ]).toStrictEqual([
-      'That code is not right. Check the latest email from nett and try again.',
+      'That code is not right. Check the latest email from Nett and try again.',
       'That code has expired. Send a new code.',
       'That code did not work. It may be mistyped or more than 15 minutes old: check it, or send a new code.',
     ]);

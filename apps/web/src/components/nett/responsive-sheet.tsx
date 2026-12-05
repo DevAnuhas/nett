@@ -30,7 +30,7 @@ interface ResponsiveSheetProps {
 }
 
 /**
- * nett's one sheet. Phones get the vaul bottom drawer (drag to dismiss, momentum, safe area);
+ * Nett's one sheet. Phones get the vaul bottom drawer (drag to dismiss, momentum, safe area);
  * from 768 px it is a Radix side panel. Both trap focus, close on Esc and restore focus.
  */
 export function ResponsiveSheet({

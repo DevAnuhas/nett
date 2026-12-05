@@ -74,7 +74,7 @@ describe('delete account', () => {
     return made;
   }
 
-  it('every owner table goes with the auth user, and every other nett table is listed as ownerless', async () => {
+  it('every owner table goes with the auth user, and every other `nett` table is listed as ownerless', async () => {
     expect({
       ownerTables: await ownerTables(),
       withoutCascade: await ownerTablesWithoutCascade(),
@@ -87,7 +87,7 @@ describe('delete account', () => {
     });
   });
 
-  it('removes every row of the owner in every nett table, their files, sessions and Auth’s audit trail; another owner stays exactly as they were', async () => {
+  it('removes every row of the owner in every `nett` table, their files, sessions and Auth’s audit trail; another owner stays exactly as they were', async () => {
     const a = await owner('delete-a');
     const b = await owner('delete-b');
     const store = fakeStorage([...filesOf(a.user.userId), ...filesOf(b.user.userId)]);

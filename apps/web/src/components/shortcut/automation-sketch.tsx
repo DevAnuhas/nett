@@ -44,7 +44,7 @@ function bubble({ x, y, className }: { x: number; y: number; className: string }
 }
 
 const SHAPES: Record<SketchStep, ReactNode> = {
-  // Library: its title and the shortcuts as tiles, nett picked.
+  // Library: its title and the shortcuts as tiles, Nett picked.
   library: (
     <>
       <rect x="8" y="7" width="24" height="4.5" rx="2.25" className={LABEL} />
@@ -160,7 +160,7 @@ const SHAPES: Record<SketchStep, ReactNode> = {
       <rect x="22" y="39" width="28" height="4" rx="2" className={BAR} />
     </>
   ),
-  // iOS 26. The shortcut list with nett picked.
+  // iOS 26. The shortcut list with Nett picked.
   nett: (
     <>
       <rect x="7" y="9" width="27" height="38" rx="6" className={BAR} />

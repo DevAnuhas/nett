@@ -4,7 +4,7 @@
  */
 import type { Institution, InstitutionSupport } from '@nett/core/institutions.ts';
 
-/** One picker row: the registry entry plus what nett can read for it. */
+/** One picker row: the registry entry plus what Nett can read for it. */
 export interface InstitutionOption extends Institution {
   support: InstitutionSupport;
 }
