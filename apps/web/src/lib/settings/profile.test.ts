@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { profilePatch, PROFILE_HOURS } from './profile.ts';
+import { NettError } from '@nett/server/errors.ts';
+import { profilePatch, profileRefusal, PROFILE_HOURS } from './profile.ts';
 
 function form(values: Record<string, string>): FormData {
   const data = new FormData();
@@ -50,5 +51,18 @@ describe('profile hour labels', () => {
   it('labels hours on a 12-hour clock', () => {
     expect(PROFILE_HOURS[0]?.label).toBe('12:00 AM');
     expect(PROFILE_HOURS[20]?.label).toBe('8:00 PM');
+  });
+});
+
+describe('profileRefusal', () => {
+  it('says why in the server’s words when the demo refuses an AI change, and leaves other refusals to the defaults', () => {
+    const demo = new NettError('permission_denied', 'AI settings are not available in the demo workspace');
+    expect([
+      profileRefusal(demo),
+      profileRefusal(new NettError('invalid_input', 'digestHour must be 0 to 23')),
+    ]).toStrictEqual([
+      { title: 'Not saved', message: 'AI settings are not available in the demo workspace' },
+      undefined,
+    ]);
   });
 });

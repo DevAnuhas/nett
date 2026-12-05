@@ -33,7 +33,13 @@ import { QUERY_LIMITS } from './limits.ts';
  * it. The profile use-cases already carry them, for the web.
  */
 export function profileWithoutAi(profile: ProfileView): Omit<ProfileView, keyof AiProfileFields> {
-  const { aiEnabled: _aiEnabled, aiConsent: _aiConsent, ...rest } = profile;
+  const {
+    aiEnabled: _aiEnabled,
+    aiConsent: _aiConsent,
+    aiConsented: _aiConsented,
+    aiDisclosureVersion: _aiDisclosureVersion,
+    ...rest
+  } = profile;
   return rest;
 }
 
