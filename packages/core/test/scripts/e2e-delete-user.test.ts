@@ -292,6 +292,20 @@ describe('deleteUser (the journeys teardown)', () => {
     expect(errorNames(await pending)).toContain('TimeoutError');
   });
 
+  // The teardown throws so a leaked user shows up and can be cleared by hand. A bare "aborted due to
+  // timeout" from a run with dozens of users says nothing about which one is still there.
+  it('names the user when the Auth delete runs out of time', async () => {
+    const user = aUser();
+    const deadlines = controlledDeadlines();
+    const calls = silentStack('auth');
+    const pending = failureOf(deleteUsers([user]));
+    await vi.waitFor(() => {
+      expect(kinds(calls)).toStrictEqual(['list', 'DELETE auth user']);
+    });
+    expire(deadlines.at(-1));
+    expect(String(prop(await pending, 'message'))).toContain(user.id);
+  });
+
   // Playwright gives every test-scoped fixture's teardown, the browsers' closing included, one slot
   // of the test timeout (120 s). The two steps run one after the other, so their deadlines add up.
   it('keeps both deadlines together within half of Playwright’s teardown slot', async () => {
