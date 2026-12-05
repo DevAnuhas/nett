@@ -49,7 +49,7 @@ struct AISettingsScreen: View {
         HStack {
           Toggle(
             isOn: Binding(
-              get: { model.isRunning },
+              get: { model.switchIsOn },
               set: { on in Task { if let saved = await model.setEnabled(on) { gate.update(profile: saved) } } })
           ) {
             Label(AISettingsModel.switchLabel, systemImage: "sparkles")
@@ -89,7 +89,7 @@ struct AISettingsScreen: View {
           }
         }
         .disabled(model.phase != .idle)
-        if let day = AISettingsModel.agreedDay(model.consent, dates: dates) {
+        if let day = model.agreedDay(dates: dates) {
           LabeledContent(AISettingsModel.agreedLabel, value: day)
         }
       }

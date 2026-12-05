@@ -162,11 +162,19 @@ public final class AppGateModel {
 
   // MARK: Profile
 
+  /// Bumped by every saved profile (`update(profile:)`): a read that started before a save finished
+  /// is older than what is shown, so it is dropped (a pull to refresh racing the AI switch, say).
+  private var profileSaves = 0
+
   private func loadProfile() async {
+    let seen = profileSaves
     do {
-      profile = try await fetchProfile()
+      let read = try await fetchProfile()
+      guard seen == profileSaves else { return }
+      profile = read
       profileError = nil
     } catch {
+      guard seen == profileSaves else { return }
       profile = nil
       profileError = APIError.userMessage(for: error)
     }
@@ -184,7 +192,9 @@ public final class AppGateModel {
   /// Settings saved the profile: keep one copy.
   public func update(profile fresh: ProfileView) {
     guard fresh.userId == userId else { return }
+    profileSaves += 1
     profile = fresh
+    profileError = nil
     onboarding?.update(profile: fresh)
   }
 

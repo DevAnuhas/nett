@@ -12,6 +12,8 @@ public final class MemorySettingsModel {
   // MARK: Words (proposed, for the owner)
 
   public static let title = "What Nett remembers"
+  /// The list's section heading (VoiceOver focus lands here after the last fact goes).
+  public static let heading = "Remembered"
   public static let intro =
     "Things you asked Nett to remember. A remembered split fills in the next payment to that merchant, for you to confirm."
   public static let empty = "Nothing yet. After you file a payment from what you wrote, Nett can remember it."
@@ -35,6 +37,9 @@ public final class MemorySettingsModel {
   public private(set) var writes = 0
 
   private let api: any NettAPI
+  /// Bumped by every change made here (Forget, an edit, a fact found gone): a list read that
+  /// started before one is older than what is shown, and is dropped.
+  private var changes = 0
 
   public init(api: any NettAPI) {
     self.api = api
@@ -44,11 +49,15 @@ public final class MemorySettingsModel {
     guard !isLoading else { return }
     isLoading = true
     defer { isLoading = false }
+    let seen = changes
     do {
-      facts = try await api.memory()
+      let read = try await api.memory()
+      guard seen == changes else { return }
+      facts = read
       loadError = nil
       hasLoaded = true
     } catch {
+      guard seen == changes else { return }
       loadError = APIError.userMessage(for: error)
     }
   }
@@ -58,6 +67,18 @@ public final class MemorySettingsModel {
   public func replace(_ fact: MemoryFact) {
     guard let index = facts.firstIndex(where: { $0.id == fact.id }) else { return }
     facts[index] = fact
+    changes += 1
+    writes += 1
+  }
+
+  /// The editor found the fact forgotten elsewhere: it leaves the list with the server's words in
+  /// the footer (the editor closed with them), and focus moves on as after Forget.
+  public func removeGone(id: String, message: String?) {
+    actionError = message
+    guard facts.contains(where: { $0.id == id }) else { return }
+    focusAfterDelete = FocusRequest(.after(removing: id, from: facts.map(\.id)), serial: writes + 1)
+    facts.removeAll { $0.id == id }
+    changes += 1
     writes += 1
   }
 
@@ -79,6 +100,7 @@ public final class MemorySettingsModel {
     }
     focusAfterDelete = FocusRequest(.after(removing: fact.id, from: facts.map(\.id)), serial: writes + 1)
     facts.removeAll { $0.id == fact.id }
+    changes += 1
     writes += 1
     return true
   }
@@ -135,6 +157,9 @@ public final class MemoryEditModel {
   public private(set) var isClearingSplit = false
   /// Why the last change didn't save, in words.
   public private(set) var problem: String?
+  /// The fact was forgotten elsewhere (the server answered not found): nothing more can be sent,
+  /// and the screen drops it and closes the editor.
+  public private(set) var isGone = false
 
   private let api: any NettAPI
 
@@ -156,11 +181,11 @@ public final class MemoryEditModel {
 
   /// The words changed and can be sent.
   public var canSave: Bool {
-    guard !isBusy, let words = Self.words(text) else { return false }
+    guard !isBusy, !isGone, let words = Self.words(text) else { return false }
     return words != fact.fact
   }
 
-  public var canClearSplit: Bool { !isBusy && fact.split != nil }
+  public var canClearSplit: Bool { !isBusy && !isGone && fact.split != nil }
 
   /// "Save": the new words. Returns the saved fact.
   public func save() async -> MemoryFact? {
@@ -189,6 +214,7 @@ public final class MemoryEditModel {
       return saved
     } catch {
       problem = APIError.userMessage(for: error)
+      if case .notFound = QuestionsModel.apiError(error) { isGone = true }
       return nil
     }
   }

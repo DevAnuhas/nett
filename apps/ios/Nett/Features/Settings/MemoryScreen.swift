@@ -47,7 +47,7 @@ struct MemoryScreen: View {
           .accessibilityFocused($focus, equals: .item(fact.id))
         }
       } header: {
-        Text("Remembered").accessibilityFocused($focus, equals: .heading)
+        Text(MemorySettingsModel.heading).accessibilityFocused($focus, equals: .heading)
       } footer: {
         if let error = model.loadError ?? model.actionError {
           Text(error).foregroundStyle(Color.palette.danger)
@@ -77,6 +77,8 @@ struct MemoryScreen: View {
     .nettSheet(item: $editing) { fact in
       MemoryEditSheet(model: MemoryEditModel(api: shell.services.api, fact: fact)) { saved in
         model.replace(saved)
+      } gone: { id, message in
+        model.removeGone(id: id, message: message)
       }
       .privacyCover(shell.lock)
     }
@@ -108,14 +110,15 @@ private struct MemoryFactRow: View {
         Button("Edit", systemImage: "pencil", action: edit)
           .buttonStyle(.bordered)
           .frame(minHeight: 44)
-        if busy {
-          ProgressView()
-        } else {
-          Button("Forget", systemImage: "trash", role: .destructive, action: forget)
-            .actionTone(.destructive)
-            .buttonStyle(.bordered)
-            .frame(minHeight: 44)
+        // The spinner takes the icon's place: the button keeps its size (owner rule).
+        Button(role: .destructive, action: forget) {
+          WorkingLabel("Forget", systemImage: "trash")
         }
+        .actionTone(.destructive)
+        .buttonStyle(.bordered)
+        .buttonWork(.working(when: busy))
+        .disabled(busy)
+        .frame(minHeight: 44)
       }
     }
     .padding(.vertical, 4)
@@ -137,6 +140,8 @@ private struct MemoryFactRow: View {
 private struct MemoryEditSheet: View {
   @State var model: MemoryEditModel
   let saved: (MemoryFact) -> Void
+  /// Forgotten elsewhere: the list drops it, and the sheet closes.
+  let gone: (String, String?) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var confirmingClear = false
 
@@ -212,6 +217,11 @@ private struct MemoryEditSheet: View {
       }
     }
     .interactiveDismissDisabled(model.isBusy)
+    .onChange(of: model.isGone) { _, isGone in
+      guard isGone else { return }
+      gone(model.fact.id, model.problem)
+      dismiss()
+    }
   }
 }
 

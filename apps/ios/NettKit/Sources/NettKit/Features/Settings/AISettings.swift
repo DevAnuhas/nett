@@ -31,7 +31,7 @@ public final class AISettingsModel {
   public static let sectionNote = "What Nett sends to OpenAI, and what it remembers for you."
   public static let switchLabel = "Let Nett use AI"
   public static let switchNote =
-    "Nett uses AI to work out what you write and to suggest answers. Off: rules and your answers only."
+    "Nett uses AI to file payments it’s sure of, to suggest answers, and to work out what you write. Off: your rules and answers only, and remembered splits still fill in."
   public static let disclosureLabel = AIDisclosure.current.title
   public static let readAndAgreeLabel = "Read and agree"
   public static let agreeLabel = "Agree and turn on"
@@ -91,9 +91,18 @@ public final class AISettingsModel {
   /// The person hasn't agreed to the current disclosure: AI doesn't run for them yet.
   public var needsDisclosure: Bool { fields.needsDisclosure(current: AIDisclosure.current.version) }
 
-  /// What the switch shows: AI runs for this person (on, and agreed to the current disclosure). On
-  /// but not agreed shows off, with `needsAgreement` saying why.
-  public var isRunning: Bool { aiEnabled && !needsDisclosure }
+  /// AI runs for this person: not the demo, on, and agreed to the current disclosure.
+  public var isRunning: Bool { !isDemo && aiEnabled && !needsDisclosure }
+
+  /// What the switch shows: the person's own setting (never on in the demo). On but not agreed
+  /// shows on, with `needsAgreement` saying AI stays off until they agree, so Off can always be
+  /// sent, whatever this build makes of the consent.
+  public var switchIsOn: Bool { !isDemo && aiEnabled }
+
+  /// "You agreed: today": when the person agreed to this disclosure; never in the demo.
+  public func agreedDay(dates: SettingsDates) -> String? {
+    isDemo ? nil : Self.agreedDay(consent, dates: dates)
+  }
 
   public var isSaving: Bool { phase == .saving || phase == .agreeing }
 
@@ -120,7 +129,7 @@ public final class AISettingsModel {
   /// disclosure (nothing is saved until Agree); turning it off, or on once agreed, saves at once.
   /// Returns the saved profile.
   public func setEnabled(_ on: Bool) async -> ProfileView? {
-    guard canChange, on != isRunning else { return nil }
+    guard canChange, on != switchIsOn else { return nil }
     if on, needsDisclosure {
       showDisclosure()
       return nil
@@ -150,25 +159,40 @@ public final class AISettingsModel {
     phase = .idle
   }
 
-  /// Saves `patch` in phase `saving`. Saved: back to idle (the sheet closes). Refused or lost: back
-  /// to `otherwise` (the sheet stays up after a failed Agree) with the reason.
+  /// Saves `patch` in phase `saving`. Saved: back to idle (the sheet closes). Refused: back to
+  /// `otherwise` (the sheet stays up after a failed Agree) with the reason. Lost (it may have been
+  /// saved): the profile is read again and shown as the server has it, and returned for the shell;
+  /// an Agree that did land closes the sheet.
   private func save(_ patch: ProfilePatch, while saving: Phase, otherwise: Phase) async -> ProfileView? {
     problem = nil
     phase = saving
     do {
       let saved = try await api.updateMe(patch)
       phase = .idle
-      // The server's word on both; a profile without them confirms nothing, so nothing moves.
-      if let fresh = saved.aiFields {
-        aiEnabled = fresh.aiEnabled
-        consent = fresh.aiConsent
-      }
+      show(saved)
       saves += 1
       return saved
     } catch {
-      phase = otherwise
       problem = APIError.userMessage(for: error)
-      return nil
+      guard QuestionsModel.apiError(error).mightHaveBeenApplied, let fresh = try? await api.me() else {
+        phase = otherwise
+        return nil
+      }
+      show(fresh)
+      // It landed after all: nothing to say. Otherwise the reason stays, with the server's state.
+      let landed =
+        (patch.aiEnabled.map { $0 == aiEnabled } ?? true) && (patch.aiConsent.map { $0.version == consent?.version } ?? true)
+      if landed { problem = nil }
+      phase = otherwise == .disclosing && offersAgree ? .disclosing : .idle
+      return fresh
     }
+  }
+
+  /// The server's word on the switch and consent. A profile without them confirms nothing, so
+  /// nothing moves.
+  private func show(_ profile: ProfileView) {
+    guard let fresh = profile.aiFields else { return }
+    aiEnabled = fresh.aiEnabled
+    consent = fresh.aiConsent
   }
 }

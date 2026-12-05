@@ -139,6 +139,63 @@ struct MemorySettingsTests {
     #expect(!model.facts.contains { $0.id == edited.id } && model.writes == 2)
   }
 
+  @Test("a list read overtaken by Forget never brings the fact back")
+  func staleReadAfterForget() async throws {
+    let api = GatedAPI()
+    await api.mock.seedMemory(SampleData.memoryFacts)
+    let model = MemorySettingsModel(api: api)
+    await model.load()
+    let fact = try #require(model.facts.first)
+    await api.hold(.memory)
+    let refreshing = Task { await model.load() }
+    await api.arrived(.memory)
+    #expect(await model.delete(fact))
+    await api.release(.memory)
+    await refreshing.value
+    #expect(!model.facts.contains { $0.id == fact.id }, "the read started before Forget finished")
+  }
+
+  @Test("a list read overtaken by an edit never puts the old words back")
+  func staleReadAfterEdit() async throws {
+    let api = GatedAPI()
+    await api.mock.seedMemory(SampleData.memoryFacts)
+    let model = MemorySettingsModel(api: api)
+    await model.load()
+    var edited = try #require(model.facts.first)
+    edited.fact = "New words"
+    await api.hold(.memory)
+    let refreshing = Task { await model.load() }
+    await api.arrived(.memory)
+    model.replace(edited)
+    await api.release(.memory)
+    await refreshing.value
+    #expect(model.facts.first?.fact == "New words")
+  }
+
+  @Test("a read with nothing changed meanwhile lands")
+  func readLands() async throws {
+    let api = GatedAPI()
+    await api.mock.seedMemory(SampleData.memoryFacts)
+    let model = MemorySettingsModel(api: api)
+    await model.load()
+    await api.mock.seedMemory([try contextOnly()])
+    await model.load()
+    #expect(model.facts.map(\.id) == [try contextOnly().id])
+  }
+
+  @Test("the editor found it forgotten elsewhere: it leaves the list with the server's words, focus moves on")
+  func removeGone() async throws {
+    let model = MemorySettingsModel(api: await seeded())
+    await model.load()
+    let ids = model.facts.map(\.id)
+    let first = try #require(model.facts.first)
+    model.removeGone(id: first.id, message: "That isn’t remembered any more.")
+    #expect(!model.facts.contains { $0.id == first.id } && model.actionError == "That isn’t remembered any more.")
+    #expect(model.focusAfterDelete == FocusRequest(.after(removing: first.id, from: ids), serial: 1))
+    model.removeGone(id: "not-here", message: nil)
+    #expect(model.facts.count == 1 && model.actionError == nil)
+  }
+
   // MARK: Edit
 
   @Test("Save sends the new words, trimmed; unchanged, empty or over 280 characters can't be saved")
@@ -198,6 +255,29 @@ struct MemorySettingsTests {
     try await api.deleteMemoryFact(id: original.id)
     #expect(await model.clearSplit() == nil)
     #expect(model.problem == "That isn’t remembered any more.")
+  }
+
+  @Test("forgotten elsewhere: the editor is gone, nothing more can be sent")
+  func goneElsewhere() async throws {
+    let api = await seeded()
+    let original = try withSplit()
+    let model = MemoryEditModel(api: api, fact: original)
+    model.text = "New words"
+    try await api.deleteMemoryFact(id: original.id)
+    #expect(await model.save() == nil)
+    #expect(model.isGone && model.problem == "That isn’t remembered any more.")
+    #expect(!model.canSave && !model.canClearSplit)
+    #expect(await model.clearSplit() == nil)
+  }
+
+  @Test("any other failure leaves the editor open to try again")
+  func notGoneOnOtherFailures() async throws {
+    let api = await seeded()
+    let model = MemoryEditModel(api: api, fact: try withSplit())
+    model.text = "New words"
+    await api.failNext(with: .offline)
+    #expect(await model.save() == nil)
+    #expect(!model.isGone && model.canSave)
   }
 
   @Test("while a change saves, nothing else can be sent")

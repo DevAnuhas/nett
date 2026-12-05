@@ -14,7 +14,7 @@ import Testing
 actor GatedAPI: NettAPI {
   enum Method: Hashable, Sendable {
     case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question, explain, confirm
-    case updateMe, updateMemoryFact, deleteMemoryFact
+    case updateMe, updateMemoryFact, deleteMemoryFact, memory
   }
 
   let mock: MockNettAPI
@@ -152,7 +152,12 @@ actor GatedAPI: NettAPI {
     try await mock.undoProposal(id: id, version: version)
   }
   func rememberProposal(id: String) async throws -> MemoryFact { try await mock.rememberProposal(id: id) }
-  func memory() async throws -> [MemoryFact] { try await mock.memory() }
+  /// The list as it is when the call starts: a held read answers with it after the gate opens.
+  func memory() async throws -> [MemoryFact] {
+    let read = try await mock.memory()
+    try await enter(.memory)
+    return read
+  }
   func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact {
     try await enter(.updateMemoryFact)
     return try await mock.updateMemoryFact(id: id, patch)

@@ -17,9 +17,28 @@ final class ProfileSource: Sendable {
   }
 
   private let state: Mutex<State>
+  /// A held read: taken as the profile was when it started, answered on `releaseRead()`.
+  private struct Hold {
+    var armed = false
+    var waiting: CheckedContinuation<Void, Never>?
+  }
+  private let hold = Mutex(Hold())
 
   init(_ profile: ProfileView?, error: APIError? = nil) {
     state = Mutex(State(profile: profile, error: error))
+  }
+
+  /// The next read takes the profile (or the failure) as it is now, then waits for `releaseRead()`.
+  func holdNextRead() { hold.withLock { $0.armed = true } }
+  /// Returns once the held read is waiting.
+  func readArrived() async {
+    while hold.withLock({ $0.waiting == nil }) { await Task.yield() }
+  }
+  func releaseRead() {
+    hold.withLock {
+      $0.waiting?.resume()
+      $0.waiting = nil
+    }
   }
 
   func set(_ profile: ProfileView) { state.withLock { $0.profile = profile; $0.error = nil } }
@@ -67,6 +86,13 @@ final class ProfileSource: Sendable {
     let (profile, error) = state.withLock { state in
       state.calls += 1
       return (state.profile, state.error)
+    }
+    let held = hold.withLock { hold in
+      defer { hold.armed = false }
+      return hold.armed
+    }
+    if held {
+      await withCheckedContinuation { continuation in hold.withLock { $0.waiting = continuation } }
     }
     if let error { throw error }
     guard let profile else { throw APIError.offline }
@@ -373,6 +399,53 @@ struct AppGateTests {
     await h.gate.waitForDeviceSetup()
     #expect(try h.deviceStore.load() == nil)
     #expect(!(await h.api.calls.contains("createDevice")))
+  }
+
+  @Test("a profile read overtaken by a save never puts the older profile back")
+  func staleReadDropped() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    var saved = try #require(h.gate.profile)
+    saved.aiEnabled = false
+    saved.digestHour = 6
+    h.source.holdNextRead()
+    let reading = Task { await h.gate.reloadProfile() }
+    await h.source.readArrived()
+    h.gate.update(profile: saved)
+    h.source.releaseRead()
+    await reading.value
+    #expect(h.gate.profile == saved, "the save landed after the read started: it stays")
+  }
+
+  @Test("a failed read overtaken by a save keeps the saved profile, with no error")
+  func staleFailureDropped() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    var saved = try #require(h.gate.profile)
+    saved.digestHour = 6
+    h.source.failReads(with: .offline)
+    h.source.holdNextRead()
+    let reading = Task { await h.gate.reloadProfile() }
+    await h.source.readArrived()
+    h.gate.update(profile: saved)
+    h.source.releaseRead()
+    await reading.value
+    #expect(h.gate.profile == saved && h.gate.profileError == nil)
+  }
+
+  @Test("a read with no save meanwhile lands as before")
+  func readLands() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    var newer = try #require(h.gate.profile)
+    newer.digestHour = 9
+    h.source.set(newer)
+    h.source.holdNextRead()
+    let reading = Task { await h.gate.reloadProfile() }
+    await h.source.readArrived()
+    h.source.releaseRead()
+    await reading.value
+    #expect(h.gate.profile == newer)
   }
 
   @Test("after sign-in this iPhone gets its device, once, named by its model")
