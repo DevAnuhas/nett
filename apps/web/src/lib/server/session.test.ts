@@ -1,6 +1,9 @@
 /**
  * The signed-in user comes from a verified access token whose session still exists (D-046,
  * hardened): a token outlives its session by up to an hour, so its signature alone is not enough.
+ * The database is asked about the token's session and the token's own user (D-118): the binding
+ * itself (another user's session, an OAuth client's) is decided by nett.sign_in_session_is_active,
+ * tested on the database (packages/server/test/db/platform/session-checks.test.ts).
  *
  * Fail closed, but never destructively: when the check cannot be made (the database or Auth did not
  * answer) nobody is signed in, and nothing may end the session either, because /auth/session-ended
@@ -18,6 +21,7 @@ import {
   signedInUser,
 } from './session.ts';
 import type { SessionCheck } from './session.ts';
+import type { SignInSession } from '@nett/server/system.ts';
 import {
   oauthClientClaims,
   personClaims,
@@ -29,13 +33,15 @@ import {
 /** A person's sign-in as Auth mints it (what the token must be is pinned in session-oauth.test.ts). */
 const CLAIMS = personClaims();
 const USER = { userId: SIGN_IN_USER_ID, email: SIGN_IN_EMAIL, sessionId: SIGN_IN_SESSION_ID };
+/** What the database is asked about a person's own sign-in: its session, bound to its user. */
+const OWN_SESSION: SignInSession = { userId: SIGN_IN_USER_ID, sessionId: SIGN_IN_SESSION_ID };
 
 function checker(answer: boolean | Error) {
-  const asked: string[] = [];
+  const asked: SignInSession[] = [];
   return {
     asked,
-    isActive: async (sessionId: string): Promise<boolean> => {
-      asked.push(sessionId);
+    isActive: async (session: SignInSession): Promise<boolean> => {
+      asked.push(session);
       if (answer instanceof Error) throw answer;
       return answer;
     },
@@ -46,13 +52,28 @@ const verified = (claims: Record<string, unknown>) => ({ data: { claims }, error
 const refused = (error: unknown) => ({ data: null, error });
 
 describe('sessionCheck', () => {
-  it('gives the user while their session exists, asking about that session', async () => {
+  it('gives the user while their session exists, asking about that session bound to its user', async () => {
     const live = checker(true);
     await expect(sessionCheck(verified(CLAIMS), live.isActive)).resolves.toStrictEqual({
       kind: 'active',
       user: USER,
     });
-    expect(live.asked).toStrictEqual([SIGN_IN_SESSION_ID]);
+    expect(live.asked).toStrictEqual([OWN_SESSION]);
+  });
+
+  it('binds the session to the token’s user as signInClaims reads it (lowercased)', async () => {
+    const live = checker(true);
+    await sessionCheck(verified(personClaims({ sub: SIGN_IN_USER_ID.toUpperCase() })), live.isActive);
+    expect(live.asked).toStrictEqual([OWN_SESSION]);
+  });
+
+  it('is signed out when the database says the session is not this user’s sign-in (D-118)', async () => {
+    // Another person's session, or an OAuth client's: the database answers false for both.
+    const notTheirs = checker(false);
+    await expect(sessionCheck(verified(CLAIMS), notTheirs.isActive)).resolves.toStrictEqual({
+      kind: 'signed-out',
+    });
+    expect(notTheirs.asked).toStrictEqual([OWN_SESSION]);
   });
 
   it('is signed out for a token whose session was ended (a link tapped, Sign out)', async () => {
@@ -62,7 +83,7 @@ describe('sessionCheck', () => {
   });
 
   it('is unknown, not signed out, when the database cannot say', async () => {
-    const broken = checker(new Error('function nett.session_is_active(uuid) does not exist'));
+    const broken = checker(new Error('function nett.sign_in_session_is_active(uuid, uuid) does not exist'));
     await expect(sessionCheck(verified(CLAIMS), broken.isActive)).resolves.toStrictEqual({ kind: 'unknown' });
   });
 
@@ -169,8 +190,8 @@ function steps(requestTime: () => Promise<void>) {
       ran.push('claims');
       return verified(CLAIMS);
     },
-    isActive: async (sessionId: string) => {
-      ran.push(`isActive:${sessionId}`);
+    isActive: async (session: SignInSession) => {
+      ran.push(`isActive:${session.userId}/${session.sessionId}`);
       return true;
     },
   };
@@ -188,7 +209,7 @@ describe('checkSessionAtRequest', () => {
   it('at request time, verifies the token, then asks whether its session is live', async () => {
     const s = steps(now);
     await expect(checkSessionAtRequest(s)).resolves.toStrictEqual({ kind: 'active', user: USER });
-    expect(s.ran).toStrictEqual(['claims', `isActive:${SIGN_IN_SESSION_ID}`]);
+    expect(s.ran).toStrictEqual(['claims', `isActive:${SIGN_IN_USER_ID}/${SIGN_IN_SESSION_ID}`]);
   });
 
   it("waits for Next's connection() itself: never in a prefetch, never inside a cache (D-060)", () => {

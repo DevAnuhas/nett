@@ -129,21 +129,66 @@ export async function oldestAuthEmailSendSince(sql: Sql | TxSql, since: Date): P
 }
 
 /**
- * Whether a Supabase Auth session still exists and has not reached its end time
- * (nett.session_is_active). The web app asks on every request on top of the access token's
- * signature, so a token whose session was ended (a link tapped, Sign out) stops working at once.
- * Throws when the database cannot answer. Callers treat that as unknown, never as signed out: the
- * web signs nobody in and ends nothing, the app API answers 503 (D-090). `signal` withdraws the
- * query: still waiting for a connection, it is never sent; already running, it is cancelled.
+ * A person's own sign-in, as a verified access token names it: its `sub` and its `session_id`.
+ * Named fields, never two positional strings, so the user and the session can't be swapped.
  */
-export async function sessionIsActive(
+export interface SignInSession {
+  userId: string;
+  sessionId: string;
+}
+
+/** An OAuth client's grant session, as its verified access token names it: `sub`, `session_id`, `client_id`. */
+export interface ClientSession {
+  userId: string;
+  sessionId: string;
+  clientId: string;
+}
+
+/** Withdraws a session check: still waiting for a connection, it is never sent; running, it is cancelled. */
+export interface SessionCheckOptions {
+  signal?: AbortSignal;
+}
+
+/**
+ * Whether a person's own sign-in session is still live (nett.sign_in_session_is_active, D-118): the
+ * session exists, belongs to `userId`, is not an OAuth client's (D-111's second layer) and has not
+ * reached its end time. The web and the app API ask on every request on top of the access token's
+ * signature, so a token whose session was ended (a link tapped, Sign out) stops working at once.
+ * An id that is not a UUID is false without asking. Throws when the database cannot answer.
+ * Callers treat that as unknown, never as signed out: the web signs nobody in and ends nothing, the
+ * app API answers 503 (D-090).
+ */
+export async function signInSessionIsActive(
   sql: Sql | TxSql,
-  sessionId: string,
-  opts: { signal?: AbortSignal } = {},
+  session: SignInSession,
+  opts: SessionCheckOptions = {},
 ): Promise<boolean> {
-  if (!isUuid(sessionId)) return false;
+  if (!isUuid(session.sessionId) || !isUuid(session.userId)) return false;
   const rows = await sql<{ active: boolean }[]>`
-    select nett.session_is_active(${sessionId}) as active`.signal(opts.signal);
+    select nett.sign_in_session_is_active(${session.sessionId}, ${session.userId}) as active`.signal(
+    opts.signal,
+  );
+  return rows[0]?.active === true;
+}
+
+/**
+ * Whether an OAuth client's grant session is still live (nett.client_session_is_active, D-118): the
+ * session exists, belongs to `userId` and to `clientId`, and has not reached its end time. MCP asks
+ * for every OAuth access token, so a client's token stops working once the person's sessions end
+ * (Sign out everywhere, account deletion), not up to an hour later when it expires. An id that is
+ * not a UUID (GoTrue's client ids are) is false without asking. Throws when the database cannot
+ * answer: MCP answers 503, never 401.
+ */
+export async function clientSessionIsActive(
+  sql: Sql | TxSql,
+  session: ClientSession,
+  opts: SessionCheckOptions = {},
+): Promise<boolean> {
+  if (!isUuid(session.sessionId) || !isUuid(session.userId) || !isUuid(session.clientId)) return false;
+  const rows = await sql<{ active: boolean }[]>`
+    select nett.client_session_is_active(${session.sessionId}, ${session.userId}, ${session.clientId}) as active`.signal(
+    opts.signal,
+  );
   return rows[0]?.active === true;
 }
 
@@ -151,7 +196,7 @@ export async function sessionIsActive(
  * Whether the auth user still exists (nett.auth_user_exists). Deleting an account asks this after
  * Auth's delete instead of trusting Auth's answer, which can be lost on the way back (D-107). Throws
  * when the database cannot answer: the caller reads that as unknown, never as gone or still here.
- * `signal` withdraws the query, as for sessionIsActive.
+ * `signal` withdraws the query, as for the session checks.
  */
 export async function authUserExists(
   sql: Sql | TxSql,

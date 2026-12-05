@@ -23,6 +23,7 @@ import {
   SIGN_IN_SESSION_ID,
   SIGN_IN_USER_ID,
 } from '../../../../../packages/server/test/support/sign-in-tokens.ts';
+import type { SignInSession } from '@nett/server/system.ts';
 import { getSessionUser, requestSessionSteps, requireUser } from '@/lib/server/session';
 import { supabaseServerWith } from '@/lib/supabase/server';
 import { sessionCookieKit } from '@/lib/testing/session-cookies';
@@ -40,8 +41,9 @@ async function requestArrived(): Promise<void> {
 }
 
 /**
- * Signs this test's requests in with a cookie holding a token with `claims`. Returns the session
- * ids the database was asked about and the URLs fetched besides the key set.
+ * Signs this test's requests in with a cookie holding a token with `claims`. Returns the sessions
+ * the database was asked about (each with the user it must belong to) and the URLs fetched besides
+ * the key set.
  */
 async function signInWith(claims: Record<string, unknown>, opts: { forged?: boolean } = {}) {
   const kit = await sessionCookieKit();
@@ -54,9 +56,9 @@ async function signInWith(claims: Record<string, unknown>, opts: { forged?: bool
   vi.spyOn(requestSessionSteps, 'claims').mockImplementation(async () =>
     supabaseServerWith({ getAll: () => jar, set: ignoreCookieWrite }).auth.getClaims(),
   );
-  const asked: string[] = [];
-  vi.spyOn(requestSessionSteps, 'isActive').mockImplementation(async (sessionId) => {
-    asked.push(sessionId);
+  const asked: SignInSession[] = [];
+  vi.spyOn(requestSessionSteps, 'isActive').mockImplementation(async (session) => {
+    asked.push(session);
     return true;
   });
   return { asked, unexpected: kit.unexpected };
@@ -120,7 +122,8 @@ describe('the web session behind Server Actions and route handlers (D-111)', () 
       const person = { userId: SIGN_IN_USER_ID, email: SIGN_IN_EMAIL, sessionId: SIGN_IN_SESSION_ID };
       await expect(requireUser()).resolves.toStrictEqual(person);
       await expect(getSessionUser()).resolves.toStrictEqual(person);
-      expect(run.asked).toStrictEqual([SIGN_IN_SESSION_ID, SIGN_IN_SESSION_ID]);
+      const own = { userId: SIGN_IN_USER_ID, sessionId: SIGN_IN_SESSION_ID };
+      expect(run.asked).toStrictEqual([own, own]);
       expect(run.unexpected).toStrictEqual([]);
     });
 

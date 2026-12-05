@@ -2,8 +2,7 @@
  * The app API's session check (D-090) beyond session.test.ts: an ended session is refused on every
  * route before anything is counted or audited; a database error of the server's own, or a pool with
  * every connection busy, is a 503 with Retry-After within the deadline, never a 401. A token naming
- * another person's live session is not covered here: that waits for nett.session_is_active to bind
- * the session to `sub` (D-090 "Not done").
+ * another person's live session, or an OAuth client's, is in session.test.ts (D-118).
  */
 // oxlint-disable-next-line import/no-nodejs-modules -- tests run in Node; a real wait, not a faked clock
 import { setTimeout as sleep } from 'node:timers/promises';

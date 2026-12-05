@@ -2,8 +2,9 @@
  * Whether a verified token's Supabase Auth session is still live (D-090). An
  * access token outlives its session by up to an hour: after Sign out everywhere, a session
  * reaching its `not_after`, or the account being deleted, its signature still verifies. So the
- * handler asks `nett.session_is_active` (packages/server/src/system.ts) on every request, uncached,
- * as the web's sessionCheck does (docs/ARCHITECTURE.md §8.1).
+ * handler asks `nett.sign_in_session_is_active` (packages/server/src/system.ts) on every request,
+ * uncached, as the web's sessionCheck does (docs/ARCHITECTURE.md §8.1): about the token's session
+ * and its own user, so a session that isn't theirs, or is an OAuth client's, is signed out (D-118).
  *
  * Fail closed, never destructively, as the web: a token naming no session, or a session that has
  * ended, is signed out (401, and the app's refresh then fails and signs out cleanly). When the
@@ -11,12 +12,12 @@
  * 401, so an outage never signs the app out (as a key-set outage, D-059).
  */
 import type { Sql } from '@nett/server/db.ts';
-import { sessionIsActive } from '@nett/server/system.ts';
+import { signInSessionIsActive } from '@nett/server/system.ts';
 
 export type SessionLiveness =
   /** The session exists and has not reached its end. */
   | { kind: 'active' }
-  /** The token names no session, or its session has ended. */
+  /** The token names no session, or its session has ended or is not the token's user's sign-in. */
   | { kind: 'signed-out' }
   /** The database could not answer: sign nobody in, and end nothing. */
   | { kind: 'unknown'; cause: unknown };
@@ -32,7 +33,7 @@ export const SESSION_CHECK_TIMEOUT_MS = 8000;
 /**
  * `sessionId` is `authenticateApp`'s own field (the token's `session_id`, through signInClaims), not
  * the audit actor's id, so the audit log can change without touching who is signed in.
- * `isActive` asks the database about it (`sessionIsActive` in production).
+ * `isActive` asks the database about it (`signInSessionIsActive` in production).
  */
 export async function sessionLiveness(
   sessionId: string | undefined,
@@ -46,9 +47,19 @@ export async function sessionLiveness(
   }
 }
 
-/** The session check the handler runs: `sessionLiveness` asking the database, within the deadline. */
-export async function checkSession(sql: Sql, sessionId: string | undefined): Promise<SessionLiveness> {
-  return sessionLiveness(sessionId, async (id) =>
-    sessionIsActive(sql, id, { signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) }),
+/**
+ * The session check the handler runs: `sessionLiveness` asking the database, within the deadline,
+ * about the token's session bound to the token's user (`userId`, the verified `sub`).
+ */
+export async function checkSession(
+  sql: Sql,
+  token: { userId: string; sessionId: string | undefined },
+): Promise<SessionLiveness> {
+  return sessionLiveness(token.sessionId, async (sessionId) =>
+    signInSessionIsActive(
+      sql,
+      { userId: token.userId, sessionId },
+      { signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) },
+    ),
   );
 }
