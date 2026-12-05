@@ -87,7 +87,7 @@ export async function countedLines<Tx>(
     if (seen.failure === undefined || error !== seen.failure.error) throw error;
     const cause = error instanceof Error ? error.message : 'unknown cause';
     report(new Error(`start over counts: ${cause}`));
-    return workspace.startOverList('wiped').map((label) => ({ label, summary: null }));
+    return workspace.startOverUncountedText();
   }
 }
 

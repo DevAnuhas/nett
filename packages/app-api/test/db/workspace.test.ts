@@ -192,9 +192,7 @@ describe('start over', () => {
       });
       const reply = await app.call(me, 'GET', '/v1/workspace');
       expect(reply.status).toBe(200);
-      expect(items(reply, 'deletes')).toStrictEqual(
-        workspace.startOverList('wiped').map((label) => ({ label, summary: null })),
-      );
+      expect(items(reply, 'deletes')).toStrictEqual(workspace.startOverUncountedText());
       // Read after the failed count: the transaction is still usable.
       expect(reply.body).toMatchObject({
         trackFrom: null,
