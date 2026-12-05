@@ -9,6 +9,7 @@
  *
  * fixtures/README.md documents the scheme for the Swift side.
  */
+import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
 import { APP_LIMITS } from '../../src/limits.ts';
 import { field } from './kit.ts';
 import type { StorageFaults } from '../../../server/test/support/fake-storage.ts';
@@ -103,6 +104,15 @@ export function steps(heldStatementBase64: string): Step[] {
       method: 'PATCH',
       path: '/v1/me',
       body: { onboarding: { accountsDone: true, shortcutDone: true, dismissed: false } },
+      status: 200,
+    },
+    {
+      // The AI switch and consent to the disclosure the app showed (docs/ai.md §8). A new version
+      // refuses this request until the fixtures are exported again.
+      name: 'patch-me-ai',
+      method: 'PATCH',
+      path: '/v1/me',
+      body: { aiEnabled: true, aiConsent: { version: AI_DISCLOSURE.version } },
       status: 200,
     },
     { name: 'get-accounts', method: 'GET', path: '/v1/accounts', status: 200 },

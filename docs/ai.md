@@ -307,7 +307,7 @@ Routes as agreed with the iPhone side. The iPhone side mirrors them in `docs/ios
 | `GET /v1/me`                      | —                                                                               | `ProfileView` + `aiEnabled`, `aiConsent`, `aiConsented`, `aiDisclosureVersion` | `access.getProfile`    | —                   | —                                                  |
 | `PATCH /v1/me`                    | + `aiEnabled`, `aiConsent: { version }`                                         | `ProfileView` + the same                                                       | `access.updateProfile` | —                   | `app.update_profile`                               |
 
-The profile use-cases carry `aiEnabled` and `aiConsent` from phase B1, and `aiConsented` and `aiDisclosureVersion` since D-123. The app API's `/v1/me` adds all four, and `profilePatch` accepts the switch and consent, in the iPhone side's wrapper PR with its models and fixtures; until then the route drops them (`profileWithoutAi`, D-121).
+The profile use-cases carry `aiEnabled` and `aiConsent` from phase B1, and `aiConsented` and `aiDisclosureVersion` since D-123. The app API's `/v1/me` serves all four, and `profilePatch` accepts the switch and consent, from the iPhone side's wrapper PR on (D-121), with NettKit's models and the contract fixtures (`patch-me-ai`).
 
 `QuestionCard`, wherever it appears (`GET /v1/questions`, `GET /v1/questions/:id`, Home's queue, a group's representative), gains `provenance`, `preselectedOptionId` and `proposal`.
 

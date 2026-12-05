@@ -74,11 +74,11 @@ audit action.
 
 ### Home, profile
 
-| Call           | Request                                                                                                                                                                                               | →             | Audit                |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
-| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                                         | `HomeView`    | —                    |
-| `GET /v1/me`   | —                                                                                                                                                                                                     | `ProfileView` | —                    |
-| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `trackFrom` (below), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
+| Call           | Request                                                                                                                                                                                                                 | →             | Audit                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | -------------------- |
+| `GET /v1/home` | `?queueLimit` 1-20, default 6                                                                                                                                                                                           | `HomeView`    | —                    |
+| `GET /v1/me`   | —                                                                                                                                                                                                                       | `ProfileView` | —                    |
+| `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `trackFrom`, `onboarding`, `aiEnabled`, `aiConsent` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
 
 `HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getHoldings` (the same
 `holdings` as `GET /v1/plan`, so Home shows an investment place at its value, not its cost: D-038),
@@ -102,6 +102,15 @@ app finishes it on the web. `continued` (the server derives it) and any other ke
 an `onboarding` with no flag when nothing else is sent. The answer is the `ProfileView`, whose
 `onboarding` is derived as the web shows it: a step is done when it was continued or the thing it
 sets up exists; `continued` holds only the steps left with Continue (where `/onboarding` resumes).
+
+**The AI switch and consent** (docs/ai.md §8). `ProfileView.aiEnabled` is the person's switch (on
+by default; off means rules and questions only). `ProfileView.aiConsent` is `{ version, at }`: the
+disclosure version they agreed to and when, or `null` before they have agreed to one. AI runs only
+when the switch is on and `version` is the current `AI_DISCLOSURE` version. `PATCH /v1/me`
+`aiEnabled` is `true` or `false`. `aiConsent` is `{ version }`: the version the app showed, 1-64
+characters and nothing else (the server stamps the time). Any version but the current one is 400 in
+the server's words, and nothing is written. Consent is never withdrawn by PATCH: turning the switch
+off keeps it. The app sends both together when the person agrees ("Agree and turn on").
 
 ```sh
 curl -s "$NETT_APP_API/v1/home?queueLimit=3" -H "authorization: Bearer $TOKEN"

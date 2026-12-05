@@ -37,6 +37,10 @@ replays every request through the handler and fails when a response's shape drif
   `get-transaction-refile-preview` and `post-transaction-refile` re-file, which files the group's
   representative with it).
 
+- `patch-me-ai` sends the current AI disclosure version (`AI_DISCLOSURE.version`, docs/ai.md §8).
+  The server accepts no other, so a new disclosure version means exporting the fixtures again: until
+  then the contract test fails on that step, which is the reminder.
+
 ## Placeholders
 
 | Placeholder                                                                                                                                                                                                                                                                                                                     | Meaning                                                                               |

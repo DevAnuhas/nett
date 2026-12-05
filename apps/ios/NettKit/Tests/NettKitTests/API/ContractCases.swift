@@ -34,6 +34,7 @@ enum ContractCases {
     "get-me": ContractCase { api, _ in try await api.me() },
     "patch-me": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
     "patch-me-onboarding": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
+    "patch-me-ai": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
     "patch-me-track-from": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
 
     // Places

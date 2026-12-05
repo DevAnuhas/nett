@@ -121,7 +121,9 @@ const trackFrom = z.string().regex(ISO_DATE_FORMAT);
 
 /**
  * PATCH /v1/me: the settings and setup flags the app edits, with the web's limits
- * (updateProfileAction); access.updateProfile validates them again.
+ * (updateProfileAction); access.updateProfile validates them again. With them, the AI switch and
+ * the disclosure version the app showed (docs/ai.md §8): the use-case accepts only the current
+ * version, in words, and stamps the time itself.
  */
 export const profilePatch = z
   .strictObject({
@@ -131,6 +133,8 @@ export const profilePatch = z
     cashCheckWeekday: z.number().int().min(0).max(6).optional(),
     trackFrom: trackFrom.optional(),
     onboarding: onboardingPatch.optional(),
+    aiEnabled: z.boolean().optional(),
+    aiConsent: z.strictObject({ version: z.string().min(1).max(64) }).optional(),
   })
   .refine((v) => changesSomething(v), 'nothing to change');
 
