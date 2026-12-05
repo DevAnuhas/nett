@@ -200,14 +200,6 @@ struct DeleteAccountModelTests {
     #expect(DeleteAccountModel.problem(for: APIError.unauthorized) == nil)
     #expect(DeleteAccountModel.problem(for: CancellationError()) == nil)
   }
-
-  @Test("the privacy page's deletion section, with or without a trailing slash on the web URL")
-  func privacyURL() throws {
-    for base in ["https://nett.example", "https://nett.example/"] {
-      let url = DeleteAccountModel.privacyURL(webURL: try #require(URL(string: base)))
-      #expect(url.absoluteString == "https://nett.example/privacy#deletion")
-    }
-  }
 }
 
 @Suite("Settings: the deleted screen's words")

@@ -79,14 +79,6 @@ public final class DeleteAccountModel {
       "Your account may not be deleted, or only partly. Try again to finish: trying again is safe, and if your account is already gone, you’ll be signed out.",
     retryable: true)
 
-  /// The privacy page's deletion section on the web (`/privacy#deletion`): what deleting means,
-  /// and what is left and for how long.
-  public nonisolated static func privacyURL(webURL: URL) -> URL {
-    var components = URLComponents(url: webURL.appending(path: "privacy"), resolvingAgainstBaseURL: false)
-    components?.fragment = "deletion"
-    return components?.url ?? webURL.appending(path: "privacy")
-  }
-
   // MARK: State
 
   public private(set) var view: AccountDeletionView?

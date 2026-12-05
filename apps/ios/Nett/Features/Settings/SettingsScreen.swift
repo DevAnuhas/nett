@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Settings (web parity, apps/web/src/app/(app)/settings/**): profile, accounts, this iPhone
 /// (text capture, lock, notifications), sign-in and access (passkeys, agents, activity), setup,
-/// Start over, Delete account, Sign out, About (the web's order).
+/// Start over, Delete account, Sign out, About with help and the legal pages (the web's order).
 struct SettingsScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var form: ProfileFormModel?
@@ -189,10 +189,24 @@ struct SettingsScreen: View {
     }
   }
 
+  /// The version, then help and the legal pages (the web's LegalLinks at the end of its Settings),
+  /// each opening in Safari.
   private var aboutSection: some View {
     Section("About") {
       LabeledContent("Version", value: AppVersion.version)
       LabeledContent("Build", value: AppVersion.build)
+      ForEach(LegalLinks.all(webURL: shell.services.config.webURL)) { link in
+        Link(destination: link.url) {
+          HStack {
+            Text(link.label).foregroundStyle(Color.palette.textPrimary)
+            Spacer()
+            Image(systemName: "arrow.up.right")
+              .foregroundStyle(Color.palette.textMuted)
+              .accessibilityHidden(true)
+          }
+        }
+        .accessibilityHint("Opens in Safari")
+      }
     }
   }
 }
