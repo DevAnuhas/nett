@@ -179,8 +179,9 @@ public final class DeleteAccountModel {
         title: nothingDeletedTitle, message: apiError.userMessage, retryable: apiError.isRetryable)
     case .permissionDenied:
       return DeleteAccountProblem(title: demoTitle, message: apiError.userMessage, retryable: false)
-    case .conflict:
+    case .conflict, .aiUnavailable, .proposalRefused:
       // Switched off (no secret key on the server): its words say so and that nothing was deleted.
+      // The AI conflicts never come from this call; were one to, it is a 409 before anything changed.
       return DeleteAccountProblem(title: nothingDeletedTitle, message: apiError.userMessage, retryable: false)
     case .notFound, .unsupported, .payloadTooLarge:
       return couldNotStart

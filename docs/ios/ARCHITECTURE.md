@@ -465,6 +465,14 @@ shapes and nothing calls them:
   may grow and what the app does with an unknown value. A draft kind, or a value inside a draft,
   this build does not know means no Confirm (`isConfirmable`): the app cannot show what it would
   write. `myShare` is optional (null when nothing goes to a category); weights are whole numbers.
+- **Calls** (`NettAPI`): `explainQuestion`, `answerProposal` (both wait up to 45 s: the model's call
+  inside the endpoint's bound, after the sign-in checks), `confirmProposal` and `undoProposal` (each
+  sends `{ version }`: Confirm the version the preview showed, Undo the confirmed one),
+  `rememberProposal`, `memory`, `updateMemoryFact`, `deleteMemoryFact`. `MockNettAPI` runs the whole
+  flow for previews (a 50/50 split with the first person; `setAIUnavailable` for the fallback).
+- **Errors** (docs/ai.md §10.2): `409 ai_unavailable { reason }` is `APIError.aiUnavailable` (the app
+  keeps the words and offers the question's options; never a sign-out), and `409 conflict { refusal }`
+  is `APIError.proposalRefused`; a conflict without a refusal stays `.conflict`.
 - **The disclosure** (`Features/AI/AIDisclosure.swift`): core's `AI_DISCLOSURE`, ported, held to it
   through the fixture `apps/ios/scripts/export-ai-disclosure.ts` writes (CI checks it against core).
   Draft words until the owner approves them. The consent sent is its `version`.

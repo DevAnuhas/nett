@@ -120,6 +120,24 @@ actor GatedAPI: NettAPI {
   func deleteAccount(_ input: DeleteAccountInput) async throws -> DeleteAccountAnswer {
     try await mock.deleteAccount(input)
   }
+  func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await mock.explainQuestion(id: id, input)
+  }
+  func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+    try await mock.answerProposal(id: id, input)
+  }
+  func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
+    try await mock.confirmProposal(id: id, version: version)
+  }
+  func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
+    try await mock.undoProposal(id: id, version: version)
+  }
+  func rememberProposal(id: String) async throws -> MemoryFact { try await mock.rememberProposal(id: id) }
+  func memory() async throws -> [MemoryFact] { try await mock.memory() }
+  func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact {
+    try await mock.updateMemoryFact(id: id, patch)
+  }
+  func deleteMemoryFact(id: String) async throws { try await mock.deleteMemoryFact(id: id) }
   func importStatement(_ input: StatementUpload) async throws -> ImportResult { try await mock.importStatement(input) }
   func importResult(id: String) async throws -> ImportResult { try await mock.importResult(id: id) }
   func attachReceipt(_ input: ReceiptUpload) async throws -> AttachReceiptResult { try await mock.attachReceipt(input) }
