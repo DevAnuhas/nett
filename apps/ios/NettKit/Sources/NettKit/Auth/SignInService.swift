@@ -12,6 +12,8 @@ public actor SignInService {
   private let client: GoTrueClient
   private let sessions: SessionManager
   private let pending: PendingPKCEStore
+  /// The demo's one-time tokens (the app API); nil in a build that has none to ask.
+  private let demo: (any DemoSessionMinting)?
   /// Links that signed someone in, and whom (the user id). The same link opened again is quietly
   /// done only while that person is still signed in; once nobody is, it was used and says so, never
   /// a quiet success with nobody signed in.
@@ -23,10 +25,13 @@ public actor SignInService {
   /// How many callers wait on an attempt right now (tests set up the race with it).
   private(set) var linkWaiters = 0
 
-  public init(client: GoTrueClient, sessions: SessionManager, pending: PendingPKCEStore) {
+  public init(
+    client: GoTrueClient, sessions: SessionManager, pending: PendingPKCEStore, demo: (any DemoSessionMinting)? = nil
+  ) {
     self.client = client
     self.sessions = sessions
     self.pending = pending
+    self.demo = demo
   }
 
   // MARK: The email
@@ -183,6 +188,47 @@ public actor SignInService {
     }
     try await store(session)
     return session.userId
+  }
+
+  // MARK: The demo
+
+  /// "Explore the demo" (D8): the shared demo workspace, as the web's. The app API mints the demo's
+  /// one-time token (only ever for the demo account) and Auth verifies it here, as a sign-in link's
+  /// token, so no password and no session pass through the API. Nobody may be signed in. Auth
+  /// keeps one magic-link token per account and every mint replaces it, so a token Auth refuses as
+  /// used was replaced by another visitor's mint: it is asked for once more, as the web's
+  /// signInDemoAction tries twice. Any refusal of the app API's is `demoUnavailable`.
+  public func signInDemo() async throws(AuthError) {
+    guard let demo else { throw .demoUnavailable }
+    guard await sessions.currentSession == nil else { throw .alreadySignedIn }
+    do {
+      try await keepDemo(try await Self.demoToken(from: demo))
+    } catch .linkExpired {
+      do {
+        try await keepDemo(try await Self.demoToken(from: demo))
+      } catch .linkExpired {
+        throw .demoUnavailable
+      }
+    }
+  }
+
+  /// Verifies the demo's token with Auth (a magic link to the demo account) and keeps the session
+  /// like any sign-in's. A token Auth refuses is `linkExpired`, as a used sign-in link is.
+  private func keepDemo(_ token: DemoSession) async throws(AuthError) {
+    try await store(try await client.verifyTokenHash(token.tokenHash, type: .magiclink))
+  }
+
+  /// The demo's token from the app API; its failures as sign-in says them.
+  private static func demoToken(from demo: any DemoSessionMinting) async throws(AuthError) -> DemoSession {
+    do {
+      return try await demo.demoSession()
+    } catch APIError.offline {
+      throw .offline
+    } catch is CancellationError {
+      throw .cancelled
+    } catch {
+      throw .demoUnavailable
+    }
   }
 
   // MARK: Passkeys

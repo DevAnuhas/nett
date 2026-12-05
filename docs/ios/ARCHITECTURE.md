@@ -110,6 +110,7 @@ sends it; it makes error bodies carry a string `code`); there is no supabase-swi
 | Exchange today's link        | `POST /token?grant_type=pkce` `{ auth_code, code_verifier }` -> session (`nett://auth/callback?code=…`)                                                                                                                     |
 | Verify the branded link      | `POST /verify` `{ type: "email", token_hash }` -> session (`https://<host>/auth/confirm?token_hash=…&type=email&via=app`; the hash as the link carries it, `pkce_…`)                                                        |
 | Verify a typed code          | `POST /verify` `{ type: "email", email, token }` -> session (the 6-digit code in the branded email)                                                                                                                         |
+| Explore the demo             | `POST /verify` `{ type: "magiclink", token_hash }` -> session, with the hash the app API's `POST /v1/demo/session` minted (§3.4)                                                                                            |
 | Refresh                      | `POST /token?grant_type=refresh_token` `{ refresh_token }`                                                                                                                                                                  |
 | Sign out                     | `POST /logout?scope=local` (Bearer)                                                                                                                                                                                         |
 
@@ -240,6 +241,22 @@ entitlements only from variables; the passkey relying parties equal the `webcred
 - **App lock** (Settings, off by default): Face ID / Touch ID / passcode through
   `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` when the app returns after 60 s or more in the
   background, and at launch. A privacy cover hides content in the app switcher whenever lock is on.
+
+### 3.4 Explore the demo (D8)
+
+The web's "Explore the demo", under every step of the sign-in screen with the web's line under it
+("A sample workspace with invented banks, merchants and people. It resets every night.").
+`SignInService.signInDemo()`, signed out only: the app API's `POST /v1/demo/session` (no token,
+API.md "Explore the demo") mints the demo account's one-time token, then GoTrue `POST /verify`
+`{ type: "magiclink", token_hash }` gives the session, kept like any sign-in's. No password and no
+session pass through the app API. Auth keeps one magic-link token per account and every mint
+replaces it, so a token GoTrue refuses as used was replaced by another visitor's mint: the app asks
+once more, as the web's `signInDemoAction` tries twice. Any refusal (the demo not set up, the server,
+or a second stale token) says the web's words, "The demo is not available right now. Sign in with
+your email instead." (`AuthError.demoUnavailable`, held equal to `@nett/core` `demo-words.ts`).
+It is not an email sign-in, so no passkey is offered after it; inside, the demo profile turns off
+what the web turns off (setup, the Face ID offer, devices, passkeys, agent tokens, Start over,
+Delete account), and Sign out ends it as usual.
 
 ## 4. App API (`/functions/v1/app/v1/...`)
 
@@ -822,8 +839,8 @@ update never unlocks anyone.
 - `xcodebuild -project apps/ios/Nett.xcodeproj -scheme Nett -destination 'generic/platform=iOS'
   -derivedDataPath apps/ios/build/DerivedData CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
   build` with zero warnings.
-- CI: `.github/workflows/ios.yml` on `macos-26`: `swift test` + the unsigned build (+ fixture export
-  `--check`).
+- CI: `.github/workflows/ios.yml` on `xcode-27` (Xcode 27.2): `swift test` + the unsigned build
+  (+ fixture export `--check`).
 
 ## 13. Disk discipline (this Mac has ~20 GB free)
 
