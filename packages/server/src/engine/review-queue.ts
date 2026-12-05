@@ -149,7 +149,7 @@ function groupProblem(problem: 'none' | 'too_few' | 'split'): NettError {
  * representative, whose options the queue showed) first. not_found when none is open;
  * invalid_input for a malformed key, a lone member, or a plain key that has split since.
  * Their transactions are locked first, in id order, then the questions: the order every writer of
- * a transaction and its questions uses (review-24). A member whose transaction was not among those
+ * a transaction and its questions uses. A member whose transaction was not among those
  * (it joined the group meanwhile) makes the group "changed": the queue is read again.
  */
 export async function lockGroupMembers(ctx: Ctx, groupKey: string): Promise<QuestionDbRow[]> {

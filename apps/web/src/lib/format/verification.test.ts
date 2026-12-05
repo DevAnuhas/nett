@@ -110,7 +110,7 @@ describe('verificationChips for an account known only from SMS', () => {
   });
 });
 
-describe('verificationChips when the statement is old (design review 2)', () => {
+describe('verificationChips when the statement is old', () => {
   const v = {
     verifiedAsOf: '2026-11-24',
     verifiedBalance: null,

@@ -1,5 +1,5 @@
 /**
- * Review of D-070 (review-22): Undo racing other writes to the entry it voids.
+ * D-070's Undo racing other writes to the entry it voids.
  *
  * The first block fails today. Undo locks the transaction row and checks the entry's version, but
  * SMS ingest and statement import pick their candidate entries with a plain read and write later.
@@ -161,7 +161,7 @@ async function importNovember(user: TestUser) {
   );
 }
 
-describe('undo racing the bank (review-22)', () => {
+describe('undo racing the bank', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {
@@ -326,7 +326,7 @@ describe('undo racing the bank (review-22)', () => {
   });
 });
 
-describe('undo racing a count or itself (review-22)', () => {
+describe('undo racing a count or itself', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
     await deleteTestUsers(...users);

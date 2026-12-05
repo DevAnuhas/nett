@@ -1,5 +1,5 @@
 /**
- * Home's accounts in two explicit groups by kind (design review 2): Everyday money and Savings &
+ * Home's accounts in two explicit groups by kind: Everyday money and Savings &
  * investments, each with a quiet total. Pure.
  */
 import type { AccountKind, Money } from '@nett/core/types.ts';

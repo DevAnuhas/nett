@@ -1,7 +1,7 @@
 /**
  * An in-memory `originals` bucket behind the Storage REST API, installed as the global fetch, for
  * tests of removing an owner's stored files. It answers the way storage-api does (checked against
- * storage-api v1.103.0 in review 13):
+ * storage-api v1.103.0):
  *
  * - a listing matches the prefix's folder in any letter case, and returns the names directly under
  *   it (files with an id, folders with a null id), sorted, `limit` of them from `offset`;

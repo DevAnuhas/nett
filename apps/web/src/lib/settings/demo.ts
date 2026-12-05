@@ -1,5 +1,5 @@
 /**
- * Settings in the shared demo workspace (design review 2): adding a device, an agent token or a
+ * Settings in the shared demo workspace (D-042): adding a device, an agent token or a
  * passkey is refused by the server there (assertNotDemo), so the controls are not offered at all.
  * A section left with nothing in it says so in one quiet line instead of looking broken. Pure.
  */

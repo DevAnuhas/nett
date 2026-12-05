@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): a later export that only adds rows on the day the place
+ * A later export that only adds rows on the day the place
  * is already verified to (an export taken mid-day, then again in the evening) is held as
  * "older_than_verified", although it continues the verified balance exactly. Sampath derives the
  * period end (and so the checkpoint date) from the last row, so this is the normal mid-day case.
@@ -13,7 +13,7 @@ function outcome(plan: ImportPlan): string {
   return plan.status === 'held' ? plan.hold.kind : plan.status;
 }
 
-describe('review: same-day continuation after a checkpoint', () => {
+describe('same-day continuation after a checkpoint', () => {
   it('reconciles new rows dated on the checkpoint day that continue the verified balance', () => {
     // Morning export ended at 9,900,000 on 30 Nov (checkpoint 30 Nov). Evening export: the morning
     // row again (a duplicate prefix), then one new row the same day.

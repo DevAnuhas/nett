@@ -1,5 +1,5 @@
 /**
- * Row titles in plain words for descriptions that are only a bank reference (design review 2):
+ * Row titles in plain words for descriptions that are only a bank reference (D-044):
  * "100000000001", "IB CEFT CHGS 100000000001", "100000000001:Int.Pd:03-11-2026 to 02-12-2026".
  * Display only: the stored description never changes, search still matches it, and the detail
  * sheet shows it. Pure.

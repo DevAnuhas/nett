@@ -5,7 +5,7 @@ import { offerOnboarding, onboardingProgress } from '@/lib/onboarding/steps';
 
 /**
  * Offered on Home until every setup step is done or the owner chose "Finish setup later". On
- * desktop it is one row, so the accounts under it stay in the first screen (design review 3).
+ * desktop it is one row, so the accounts under it stay in the first screen.
  */
 export async function OnboardingCard() {
   const profile = await loadProfile();

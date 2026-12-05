@@ -1,4 +1,4 @@
-/** One staleness rule for every freshness chip (design review 2): more than 7 days before today. */
+/** One staleness rule for every freshness chip (D-040): more than 7 days before today. */
 import { daysBetween } from './dates.ts';
 
 export const STALE_AFTER_DAYS = 7;

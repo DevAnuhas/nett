@@ -1,5 +1,5 @@
 /**
- * Review-26 of the D-070 lock order (d1a1b99): a route answer against a card SMS.
+ * The D-070 lock order for a route answer against a card SMS.
  *
  * Answering "Which account is this?" (route_account) is an answer path that re-runs ingest for
  * every SMS waiting on that card (linkRoute -> processSms, one by one, in arrival order). Each run
@@ -71,7 +71,7 @@ async function routeWhileParked(
   return { sms: s, answer: a };
 }
 
-describe('a route answer against a card SMS (review-26)', () => {
+describe('a route answer against a card SMS', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {

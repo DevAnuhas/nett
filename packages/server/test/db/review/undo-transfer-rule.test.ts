@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): a rule whose action moves money to one of the user's own
+ * A rule whose action moves money to one of the user's own
  * money places (a `transfer` to an investment or another bank) files transactions whose lines are
  * all money lines. Undoing that rule must send them back to Unidentified (§6.3 Undo). Before the
  * fix, undo threw "this transaction has nothing to classify" and rolled back: the rule could never
@@ -15,7 +15,7 @@ import type { TestUser } from '../helpers.ts';
 import { createBank, linesOf, NOW, transactionsOf } from '../engine/helpers.ts';
 import { sms, statementFile, testBank } from '../engine/testbank.ts';
 
-describe('review: undoing a transfer rule', () => {
+describe('undoing a transfer rule', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {

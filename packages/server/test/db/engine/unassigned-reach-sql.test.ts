@@ -1,5 +1,5 @@
 /**
- * Review-26: the SQL filter of `unassignedReach` in loadPendingLines is a hand-written copy of core
+ * The SQL filter of `unassignedReach` in loadPendingLines is a hand-written copy of core
  * `withinReach`, and only the core predicate is held to `matchEstimates` (a unit property test). This
  * holds the SQL to the predicate on the edges: the 10 % bound taken on the line's own amount (so it
  * is not symmetric), tiny amounts, both ends of the date window, and another currency.
@@ -73,7 +73,7 @@ function labels(ids: readonly string[], made: ReadonlyMap<string, string>): stri
   return ids.map((id) => made.get(id) ?? id).toSorted();
 }
 
-describe('the Unassigned reach in SQL (review-26)', () => {
+describe('the Unassigned reach in SQL', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
     await deleteTestUsers(...users);

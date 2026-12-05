@@ -1,5 +1,5 @@
 /**
- * Deterministic lock races (review-26): each side runs in its own transaction, is synced on
+ * Deterministic lock races: each side runs in its own transaction, is synced on
  * pg_locks, and can be left parked past deadlock_timeout so Postgres picks the other side as the
  * deadlock victim. Every helper is generic: no rows, no users of its own.
  */

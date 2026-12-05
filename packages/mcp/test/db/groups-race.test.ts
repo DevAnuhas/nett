@@ -1,5 +1,5 @@
 /**
- * resolve_group by option through MCP with the real use-cases (design review 2): option ids are
+ * resolve_group by option through MCP with the real use-cases: option ids are
  * positions in one question's list, so the agent sends the representativeQuestionId it read the
  * option from, and a newer payment that ranks its options differently changes nothing.
  */

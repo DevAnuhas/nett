@@ -146,7 +146,7 @@ test('J14 /auth/confirm is retired: a GET answers every token hash alike, signs 
   makeUser,
 }) => {
   // It used to name the account for a live hash: with the hash sha224(email + 6 digits), that
-  // was an oracle for guessing a live link (review-6). Now it verifies nothing and says nothing.
+  // was an oracle for guessing a live link. Now it verifies nothing and says nothing.
   const user = await makeUser('j14-confirm');
   const live = await magicLinkTokenHash(user);
   const answers = await Promise.all(

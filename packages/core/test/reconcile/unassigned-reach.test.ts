@@ -1,5 +1,5 @@
 /**
- * The import locks only the Unassigned lines a statement could match (review-24). That set must
+ * The import locks only the Unassigned lines a statement could match. That set must
  * never leave out a line the matcher would pair: for any rows and lines, every line
  * `matchEstimates` matches is `withinReach`.
  */

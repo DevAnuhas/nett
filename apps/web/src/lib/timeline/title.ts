@@ -1,4 +1,4 @@
-/** The timeline's page heading: the account's name when scoped to one (design review 2). Pure. */
+/** The timeline's page heading: the account's name when scoped to one. Pure. */
 export function timelineTitle(
   accountId: string | null,
   places: readonly { id: string; name: string }[] | null,

@@ -7,7 +7,7 @@
  * The virtual authenticator approves every passkey request the moment it is made. The sign-in page
  * also starts a background autofill request (conditional mediation) on load, which a real browser
  * resolves only when the person picks the passkey from the email field's suggestions; here nobody
- * has to pick, so it signs in by itself, racing any click (review-8, review-10). Turning the
+ * has to pick, so it signs in by itself, racing any click. Turning the
  * authenticator's presence off does not help: a pending autofill request completes as soon as
  * presence returns, and one started without presence never does. So each phase decides which path
  * runs: for the button, this browser reports no passkey autofill; for autofill, nobody clicks.

@@ -1,6 +1,6 @@
 /**
  * A row's subtitle from its parts (category or counterpart, place, …), saying nothing twice
- * (design review 2): "Cash, untracked" over the Cash wallet read "Cash, untracked, Cash". Pure.
+ * (D-043): "Cash, untracked" over the Cash wallet read "Cash, untracked, Cash". Pure.
  *
  * The rule: a part is dropped when every word in it has already been said, by the title or by an
  * earlier part. A part that adds a word is kept whole, because parts are names ("ComBank Everyday",

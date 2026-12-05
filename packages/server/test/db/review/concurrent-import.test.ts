@@ -1,5 +1,5 @@
 /**
- * Review probe (security/money review): two imports of the same never-reconciled place that
+ * Two imports of the same never-reconciled place that
  * overlap in time must not both plan as the "first import". Before the per-place lock, both wrote
  * an opening-balance plug, each passed its own SQL closing check (it could not see the other's
  * uncommitted lines), both committed, and the verified balance was double-counted.
@@ -89,7 +89,7 @@ async function openingPlugs(user: TestUser, bank: string): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-describe('review: concurrent first imports of one place', () => {
+describe('concurrent first imports of one place', () => {
   const users: TestUser[] = [];
   let restore: () => void;
   beforeAll(() => {

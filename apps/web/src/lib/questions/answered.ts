@@ -1,6 +1,6 @@
 'use client';
 /**
- * Questions answered on this page before the server has caught up (UX review S14). The question
+ * Questions answered on this page before the server has caught up. The question
  * stack hides them as it answers (and restores one when its answer fails); the nav badge counts
  * the server's open ids minus these. Ids, not a count: once the refreshed server list drops an
  * answered question, nothing is subtracted twice.
