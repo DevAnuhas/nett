@@ -125,6 +125,8 @@ describe('identifier shapes', () => {
         'cd ~/Projects/nett',
         'nett/README.md',
         'see [the guide](nett/README.md)',
+        'mv dist/ nett/',
+        'ls nett/ docs/',
       ],
       nearMisses: [
         '"Share > nett" on a statement file',
@@ -133,6 +135,8 @@ describe('identifier shapes', () => {
         'screen.getByText(/nett starts counting/u)',
         'expect(e.why).toMatch(/sent to nett/u);',
         "screen.getByRole('heading', { name: /^Teach nett/ })",
+        'oneLinkOnly: /sent to nett/iu.test(words),',
+        'if (/sent to nett/.test(text)) return;',
       ],
     },
     dotted: {
