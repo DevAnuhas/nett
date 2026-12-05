@@ -3,7 +3,15 @@
  * change touches the app, and pass in seconds otherwise. A wrong `false` would let an app change
  * merge untested; a check that can't tell must say `true` or fail, never `false`.
  */
-import { describe, expect, it } from 'vitest';
+// oxlint-disable-next-line import/no-nodejs-modules -- runs git and the script in child processes, as the workflow does
+import { spawnSync } from 'node:child_process';
+// oxlint-disable-next-line import/no-nodejs-modules -- a throwaway git repository for the script tests
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+// oxlint-disable-next-line import/no-nodejs-modules -- see above
+import { tmpdir } from 'node:os';
+// oxlint-disable-next-line import/no-nodejs-modules -- see above
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IOS_PATHS, decide, diffRange, firstIosPath } from '../../../../scripts/ci/ios-paths.ts';
 import { repoText } from '../../../../scripts/ci/e2e-settings.ts';
 
@@ -108,5 +116,111 @@ describe('the workflow', () => {
     );
     expect(alwaysReports).toStrictEqual(['generated', 'ios-build']);
     expect(yml).toMatch(/run: bun scripts\/ci\/ios-paths\.ts/u);
+  });
+});
+
+describe('the change check against a real repository', () => {
+  const SCRIPT = decodeURIComponent(new URL('../../../../scripts/ci/ios-paths.ts', import.meta.url).pathname);
+  const isolated = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const shas = { base: '', movedOutOfApp: '', movedLogo: '', nonAsciiName: '', docsOnly: '' };
+  let repo = '';
+
+  function git(...args: string[]): string {
+    // oxlint-disable-next-line node/no-sync -- a few short git calls to build the fixture
+    const result = spawnSync(
+      'git',
+      [
+        '-c',
+        'user.name=Jane Doe',
+        '-c',
+        'user.email=jane@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd: repo, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', ...isolated } },
+    );
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  }
+
+  async function put(file: string, text: string): Promise<void> {
+    await mkdir(path.dirname(path.join(repo, file)), { recursive: true });
+    await writeFile(path.join(repo, file), text);
+  }
+
+  /** One commit on top of the base commit, made by `edit`; returns its SHA. */
+  async function changeFromBase(name: string, edit: () => Promise<void>): Promise<string> {
+    git('checkout', '-q', '-b', name, shas.base);
+    await edit();
+    git('add', '-A');
+    git('commit', '-q', '-m', name);
+    return git('rev-parse', 'HEAD');
+  }
+
+  /** Runs the script as the workflow's `changes` job does: bun, inside the checkout, input in env only. */
+  function runCheck(env: Record<string, string>): { status: number | null; lines: string[] } {
+    // oxlint-disable-next-line node/no-sync -- one short child process per test; the exit code is the point
+    const result = spawnSync('bun', [SCRIPT], {
+      cwd: repo,
+      env: { PATH: process.env.PATH ?? '', ...isolated, ...env },
+      encoding: 'utf8',
+    });
+    return { status: result.status, lines: result.stdout.split('\n').filter((line) => line !== '') };
+  }
+
+  beforeAll(async () => {
+    repo = await mkdtemp(path.join(tmpdir(), 'nett-ios-paths-'));
+    git('init', '-q', '-b', 'main');
+    await put('apps/ios/Nett/Feature.swift', 'struct Feature {}\n');
+    await put('apps/web/public/institutions/example-bank.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
+    await put('docs/notes.md', 'Notes.\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'start');
+    shas.base = git('rev-parse', 'HEAD');
+    shas.movedOutOfApp = await changeFromBase('moved-out-of-app', async () => {
+      await mkdir(path.join(repo, 'docs/attic'), { recursive: true });
+      git('mv', 'apps/ios/Nett/Feature.swift', 'docs/attic/Feature.swift');
+    });
+    shas.movedLogo = await changeFromBase('moved-logo', async () => {
+      await mkdir(path.join(repo, 'apps/web/public/logos'), { recursive: true });
+      git('mv', 'apps/web/public/institutions/example-bank.svg', 'apps/web/public/logos/example-bank.svg');
+    });
+    shas.nonAsciiName = await changeFromBase('non-ascii-name', async () => {
+      await put('apps/ios/Nett/Café.swift', 'struct Cafe {}\n');
+    });
+    shas.docsOnly = await changeFromBase('docs-only', async () => {
+      await put('docs/notes.md', 'Notes, revised.\n');
+    });
+  });
+
+  afterAll(async () => {
+    await rm(repo, { recursive: true, force: true });
+  });
+
+  it('says true when a file moves out of the app: the old path is an app change too', () => {
+    const answers = [shas.movedOutOfApp, shas.movedLogo].flatMap((head) =>
+      ['pull_request', 'push'].map((event) => runCheck({ EVENT: event, BASE: shas.base, HEAD: head })),
+    );
+    expect(answers.map(({ status, lines }) => ({ status, answer: lines.at(0) }))).toStrictEqual(
+      answers.map(() => ({ status: 0, answer: 'ios=true' })),
+    );
+  });
+
+  it('says true for an app file whose name git would quote', () => {
+    const { status, lines } = runCheck({ EVENT: 'pull_request', BASE: shas.base, HEAD: shas.nonAsciiName });
+    expect({ status, answer: lines.at(0) }).toStrictEqual({ status: 0, answer: 'ios=true' });
+  });
+
+  it('says false for a change outside the app', () => {
+    const { status, lines } = runCheck({ EVENT: 'pull_request', BASE: shas.base, HEAD: shas.docsOnly });
+    expect({ status, answer: lines.at(0) }).toStrictEqual({ status: 0, answer: 'ios=false' });
+  });
+
+  it('fails without an answer when a commit is missing', () => {
+    const { status, lines } = runCheck({ EVENT: 'pull_request', BASE: 'c'.repeat(40), HEAD: shas.docsOnly });
+    expect(status).toBe(1);
+    expect(lines.filter((line) => line.startsWith('ios='))).toStrictEqual([]);
+    expect(lines.at(-1)).toMatch(/^::error title=iOS change check::could not tell: /u);
   });
 });
