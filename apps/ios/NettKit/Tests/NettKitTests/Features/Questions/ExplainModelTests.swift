@@ -239,6 +239,26 @@ struct ExplainModelTests {
     #expect(model.phase == .proposal(result) && model.notice == limit.userMessage && !model.holdsSheet)
   }
 
+  @Test("Confirm again refused before it ran, after a lost answer: still 'couldn't confirm', the sheet held")
+  func refusedRetryAfterLostAnswer() async throws {
+    let mock = MockNettAPI()
+    let api = ScriptedAPI(base: mock)
+    let model = ExplainModel(api: api, questionId: try await paymentQuestion(api))
+    let result = try #require(await explained(model))
+    // The first Confirm reached the server and wrote it; only its answer was lost on the way back.
+    _ = try await mock.confirmProposal(id: result.proposalId, version: result.version)
+    await api.fail("confirmProposal", with: APIError.offline)
+    #expect(await model.confirm() == nil)
+    #expect(model.phase == .unconfirmed(result))
+    // Confirm again meets the per-minute write limit, which refuses before the use-case runs.
+    let limit = APIError.rateLimited(retryAfter: 20, message: "Too many requests. Try again in 20 seconds.")
+    await api.fail("confirmProposal", with: limit)
+    #expect(await model.confirm() == nil)
+    #expect(
+      model.phase == .unconfirmed(result) && model.holdsSheet,
+      "it may still have been filed: the lists and Void stay off, and closing reads the list again")
+  }
+
   @Test("with AI off the words stay, and the notice says why")
   func aiOff() async throws {
     let (model, api, _) = try await model()
