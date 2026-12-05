@@ -20,7 +20,7 @@ import type { RuleDbRow } from '@nett/server/engine/context.ts';
 import { loadBytes } from '../../../../scripts/lib/scenarios/load.ts';
 import { deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { appApi, errorCode, field, text, tickingClock } from './kit.ts';
+import { apnsToken, appApi, errorCode, field, text, tickingClock } from './kit.ts';
 import type { Api, Reply } from './kit.ts';
 import { API_START, seedLightUser } from './seed.ts';
 import type { Seeded } from './seed.ts';
@@ -282,7 +282,7 @@ describe('refile: more specific rules and deep bodies', () => {
         body: { section: 'cap', categoryId: up('category:groceries'), capMinor: 100_000 },
       }),
       pushToken: await s.api.call(s.seeded.user, 'POST', '/v1/push-tokens', {
-        body: { token: 'ab'.repeat(32), environment: 'development', deviceId: up('device:seed') },
+        body: { token: apnsToken(), environment: 'development', deviceId: up('device:seed') },
       }),
     };
     expect(
