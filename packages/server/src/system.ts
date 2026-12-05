@@ -1,7 +1,8 @@
 /**
  * Owner: platform builder. The ONLY module that uses the raw connection (postgres role).
- * Token resolution (before the owner is known), job enumeration, and what deleting an account asks
- * of Supabase Auth's own tables. Nothing here reads user data beyond ids.
+ * Token resolution (before the owner is known), job enumeration, what deleting an account asks
+ * of Supabase Auth's own tables, and what the scheduled clean-up of stored files asks across owners
+ * (D-119). Nothing here reads user data beyond ids.
  */
 import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
@@ -250,4 +251,89 @@ export async function purgeAuthAuditLog(
   const rows = await sql<{ removed: number }[]>`
     select nett.purge_auth_audit(${userId}) as removed`.signal(opts.signal);
   return rows[0]?.removed ?? 0;
+}
+
+/** Ids per call to nett.auth_users_absent: the function refuses more. */
+const ABSENT_IDS_PER_CALL = 1000;
+
+/**
+ * Of these ids, the ones no auth user has (nett.auth_users_absent), in the order given: the owners of
+ * Storage folders whose account is gone (D-119). At most 1000 per call; every id must be a uuid.
+ * `signal` withdraws the query.
+ */
+export async function absentAuthUsers(
+  sql: Sql | TxSql,
+  ids: readonly string[],
+  opts: { signal?: AbortSignal } = {},
+): Promise<string[]> {
+  if (ids.length > ABSENT_IDS_PER_CALL) {
+    throw new RangeError(`absentAuthUsers: at most ${ABSENT_IDS_PER_CALL} ids per call`);
+  }
+  if (!ids.every((id) => isUuid(id))) throw new RangeError('absentAuthUsers: invalid user id');
+  if (ids.length === 0) return [];
+  const rows = await sql<{ id: string }[]>`
+    select id from nett.auth_users_absent(${ids}::uuid[]) as id`.signal(opts.signal);
+  const absent = new Set(rows.map((r) => r.id.toLowerCase()));
+  return ids.filter((id) => absent.has(id.toLowerCase()));
+}
+
+/**
+ * Owners who still exist whose last failed Start over removal of stored files (an outcome row
+ * `web.start_over_files` or `app.reset_workspace_files`, outcome `error`) is older than `before` and
+ * not yet followed by the clean-up's `system.start_over_files_removed` row, oldest first, at most
+ * `limit` (nett.start_over_leftovers, D-119). `signal` withdraws the query.
+ */
+export async function listStartOverLeftovers(
+  sql: Sql | TxSql,
+  query: { before: Date; limit: number },
+  opts: { signal?: AbortSignal } = {},
+): Promise<{ ownerId: string; failedAt: Date }[]> {
+  if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 1000) {
+    throw new RangeError('listStartOverLeftovers: limit must be 1 to 1000');
+  }
+  const rows = await sql<{ owner_id: string; failed_at: Date }[]>`
+    select owner_id, failed_at from nett.start_over_leftovers(${query.before}, ${query.limit})`.signal(
+    opts.signal,
+  );
+  return rows.map((r) => ({ ownerId: r.owner_id, failedAt: r.failed_at }));
+}
+
+/**
+ * Starts a run of the clean-up's record (nett.begin_storage_sweep): its id, or null while another
+ * run started in the last 15 minutes has not finished. Records older than 30 days are pruned in the
+ * same call. `signal` withdraws the query.
+ */
+export async function beginStorageSweep(
+  sql: Sql | TxSql,
+  run: { startedAt: Date; dryRun: boolean },
+  opts: { signal?: AbortSignal } = {},
+): Promise<string | null> {
+  const rows = await sql<{ id: string | null }[]>`
+    select nett.begin_storage_sweep(${run.startedAt}, ${run.dryRun}) as id`.signal(opts.signal);
+  return rows[0]?.id ?? null;
+}
+
+/**
+ * Finishes a run's record (nett.finish_storage_sweep): its counts (never a path or a file name),
+ * whether a cap stopped it short, and part 1's owner ids (gone accounts only). Throws when the run
+ * is unknown or already finished. `signal` withdraws the query.
+ */
+export async function finishStorageSweep(
+  sql: Sql | TxSql,
+  runId: string,
+  record: {
+    finishedAt: Date;
+    counts: Record<string, unknown>;
+    capped: boolean;
+    goneOwnerIds: readonly string[];
+  },
+  opts: { signal?: AbortSignal } = {},
+): Promise<void> {
+  if (!isUuid(runId)) throw new RangeError('finishStorageSweep: invalid run id');
+  if (!record.goneOwnerIds.every((id) => isUuid(id))) {
+    throw new RangeError('finishStorageSweep: invalid owner id');
+  }
+  await sql`
+    select nett.finish_storage_sweep(${runId}, ${record.finishedAt}, ${sql.json(record.counts)},
+                                     ${record.goneOwnerIds}::uuid[], ${record.capped})`.signal(opts.signal);
 }

@@ -3,6 +3,7 @@
  * env and the pool). Runtime-agnostic and tested with real Requests.
  *
  * - POST /api/cron/tick        Bearer CRON_SECRET -> runTick
+ * - POST /api/cron/storage-sweep  Bearer CRON_SECRET -> runStorageSweep (D-119)
  * - POST /api/push/dispatch    Bearer CRON_SECRET -> dispatchNotifications
  * - POST/DELETE /api/push/subscribe  signed-in user (cookie session) -> save/delete subscription
  *
@@ -17,6 +18,7 @@ import { runTick } from './cron.ts';
 import type { TickDeps } from './cron.ts';
 import { dispatchNotifications } from './dispatch.ts';
 import type { PushSender } from './dispatch.ts';
+import type { StorageSweepResult } from './storage-sweep.ts';
 import {
   BodyTooLargeError,
   isCrossSiteRequest,
@@ -45,6 +47,67 @@ export function createCronTickHandler(
     if (denied !== null) return denied;
     const summary = await runTick(deps, deps.now?.() ?? new Date());
     return json(summary, 200);
+  };
+}
+
+/**
+ * Whether the web's NETT_STORAGE_SWEEP lets the clean-up remove files: exactly `delete`, nothing
+ * looser (no other case, no spaces, no `true` or `1`). Anything else keeps every run a dry run. Set
+ * for Production only, never for a preview (D-119).
+ */
+export function isStorageSweepDeleting(value: string | undefined): boolean {
+  return value === 'delete';
+}
+
+/** The clean-up's body: nothing, `{}`, or `{"dryRun": true|false}`. */
+const MAX_SWEEP_BODY = 1024;
+
+/** Whether the body asks for a dry run: true, false, or null for a body this route does not take. */
+function askedForDryRun(bytes: Uint8Array): boolean | null {
+  if (bytes.byteLength === 0) return false;
+  const body = parseJsonBytes(bytes);
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const keys = Object.keys(body);
+  if (keys.some((key) => key !== 'dryRun')) return null;
+  const dryRun: unknown = Reflect.get(body, 'dryRun');
+  if (dryRun === undefined) return false;
+  return typeof dryRun === 'boolean' ? dryRun : null;
+}
+
+/**
+ * The daily clean-up of stored files nothing owns (storage-sweep.ts, D-119). Every run is a dry run
+ * until removing is switched on (`deleting`, the web's NETT_STORAGE_SWEEP=delete); a body can then
+ * still ask for a dry run (an operator's check), never the other way round. Answers counts only:
+ * pg_net keeps the answer in the database for a while.
+ */
+export function createStorageSweepHandler(deps: {
+  cronSecret: string | undefined;
+  deleting: boolean;
+  sweep: (opts: { now: Date; dryRun: boolean }) => Promise<StorageSweepResult>;
+  /** A run that could not start (the adapter's server log). */
+  onError: (error: unknown) => void;
+  now?: () => Date;
+}): (req: Request) => Promise<Response> {
+  return async (req) => {
+    if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { allow: 'POST' });
+    const denied = await checkCronSecret(req, deps.cronSecret);
+    if (denied !== null) return denied;
+    const bytes = await readBodyLimited(req, MAX_SWEEP_BODY).catch((error: unknown) => error);
+    if (bytes instanceof BodyTooLargeError) return json({ error: 'payload_too_large' }, 413);
+    const asked = bytes instanceof Uint8Array ? askedForDryRun(bytes) : null;
+    if (asked === null) {
+      return json({ error: 'invalid_request', message: 'expected no body, {} or {"dryRun": true}' }, 400);
+    }
+    const result = await deps
+      .sweep({ now: deps.now?.() ?? new Date(), dryRun: !deps.deleting || asked })
+      .catch((error: unknown) => {
+        deps.onError(error);
+        return null;
+      });
+    if (result === null) return json({ error: 'unavailable' }, 503);
+    if (result.status === 'already_running') return json({ error: 'already_running' }, 409);
+    const { dryRun, goneOwners, startOver, capped, recorded } = result;
+    return json({ dryRun, goneOwners, startOver, capped, recorded }, 200);
   };
 }
 
