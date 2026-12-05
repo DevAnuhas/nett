@@ -72,6 +72,35 @@ struct DemoSignInTests {
     try await h.service.signInDemo()
     #expect(await h.mint.calls == 2)
     #expect(await h.sessions.currentSession != nil)
+    #expect(try h.transport.requests.map(Self.verifiedHash) == ["first", "second"], "the retry verifies the fresh token")
+  }
+
+  /// The token hash a `/verify` request carried.
+  static func verifiedHash(_ request: URLRequest) throws -> String? {
+    let body = try #require(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: String] })
+    return body["token_hash"]
+  }
+
+  @Test(
+    "Auth refusing for another reason is said as sign-in says it, and nothing is asked for again",
+    arguments: [
+      (
+        RecordingTransport.Reply.json(500, #"{"code":"unexpected_failure","message":"Sample failure"}"#),
+        AuthError.server(status: 500, code: "unexpected_failure")
+      ),
+      (
+        RecordingTransport.Reply.json(
+          429, #"{"code":"over_request_rate_limit","msg":"Request rate limit reached"}"#, headers: ["Retry-After": "9"]),
+        AuthError.tooManyRequests(retryAfter: 9)
+      ),
+    ])
+  func noRetryOnOtherRefusals(_ reply: RecordingTransport.Reply, _ expected: AuthError) async throws {
+    let h = harness(
+      mint: [ScriptedDemoMint.token("first"), ScriptedDemoMint.token("second")], auth: [reply, Self.session])
+    await #expect(throws: expected) { try await h.service.signInDemo() }
+    #expect(await h.mint.calls == 1)
+    #expect(h.transport.requests.count == 1)
+    #expect(await h.sessions.currentSession == nil)
   }
 
   @Test("stale twice: the demo isn't available, and nothing is kept")
@@ -85,15 +114,16 @@ struct DemoSignInTests {
   }
 
   @Test(
-    "the app API's refusals say the demo isn't available; no connection says so; Auth is never asked",
+    "the app API's refusals say the demo isn't available; no connection says so; a cancel is quiet; Auth is never asked",
     arguments: [
-      (APIError.conflict("The demo is not available right now. Sign in with your email instead."), AuthError.demoUnavailable),
-      (APIError.serviceUnavailable, AuthError.demoUnavailable),
-      (APIError.server("HTTP 500"), AuthError.demoUnavailable),
-      (APIError.decoding("type"), AuthError.demoUnavailable),
-      (APIError.offline, AuthError.offline),
+      (APIError.conflict("The demo is not available right now. Sign in with your email instead.") as any Error, AuthError.demoUnavailable),
+      (APIError.serviceUnavailable as any Error, AuthError.demoUnavailable),
+      (APIError.server("HTTP 500") as any Error, AuthError.demoUnavailable),
+      (APIError.decoding("type") as any Error, AuthError.demoUnavailable),
+      (APIError.offline as any Error, AuthError.offline),
+      (CancellationError() as any Error, AuthError.cancelled),
     ])
-  func refused(_ failure: APIError, _ expected: AuthError) async throws {
+  func refused(_ failure: any Error, _ expected: AuthError) async throws {
     let h = harness(mint: [.failure(failure)], auth: [Self.session])
     await #expect(throws: expected) { try await h.service.signInDemo() }
     #expect(h.transport.requests.isEmpty)
@@ -139,10 +169,13 @@ struct DemoSignInModelTests {
     return (SignInModel(service: service, now: clock.now), sessions)
   }
 
-  @Test("the web's words: the button and the line under it")
-  func copy() {
+  @Test("the web's words: the button and the line under it, as the web's DemoEntry says them")
+  func copy() throws {
     #expect(SignInModel.demoLabel == "Explore the demo")
     #expect(SignInModel.demoNote == "A sample workspace with invented banks, merchants and people. It resets every night.")
+    let web = try String(contentsOf: KitRepo.url("apps/web/src/components/auth/demo-entry.tsx"), encoding: .utf8)
+    #expect(web.contains(SignInModel.demoLabel), "the web's button says something else")
+    #expect(web.contains(SignInModel.demoNote), "the web's line says something else")
   }
 
   @Test("Explore the demo signs in with no passkey offer: it is not an email sign-in")
@@ -166,6 +199,14 @@ struct DemoSignInModelTests {
     #expect(model.stage == .sent(email: "person@example.com"))
     await model.exploreDemo()
     #expect(model.stage == .enterEmail)
+  }
+
+  @Test("a cancelled demo sign-in says nothing")
+  func cancelled() async {
+    let (model, sessions) = model(mint: [.failure(CancellationError())], auth: [])
+    await model.exploreDemo()
+    #expect(model.demoError == nil && !model.isEnteringDemo)
+    #expect(await sessions.currentSession == nil)
   }
 
   @Test("a refusal is said under the button, and Sign out clears it")

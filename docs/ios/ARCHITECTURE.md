@@ -251,9 +251,11 @@ API.md "Explore the demo") mints the demo account's one-time token, then GoTrue 
 `{ type: "magiclink", token_hash }` gives the session, kept like any sign-in's. No password and no
 session pass through the app API. Auth keeps one magic-link token per account and every mint
 replaces it, so a token GoTrue refuses as used was replaced by another visitor's mint: the app asks
-once more, as the web's `signInDemoAction` tries twice. Any refusal (the demo not set up, the server,
-or a second stale token) says the web's words, "The demo is not available right now. Sign in with
-your email instead." (`AuthError.demoUnavailable`, held equal to `@nett/core` `demo-words.ts`).
+once more, as the web's `signInDemoAction` tries twice. Any refusal by the app API (the demo not
+set up, the server), or a second stale token, says the web's words, "The demo is not available right
+now. Sign in with your email instead." (`AuthError.demoUnavailable`, held equal to `@nett/core`
+`demo-words.ts`). Auth's own refusals of the token (a 5xx, a rate limit) and no connection keep
+sign-in's own words and are not retried; a cancel says nothing.
 It is not an email sign-in, so no passkey is offered after it; inside, the demo profile turns off
 what the web turns off (setup, the Face ID offer, devices, passkeys, agent tokens, Start over,
 Delete account), and Sign out ends it as usual.

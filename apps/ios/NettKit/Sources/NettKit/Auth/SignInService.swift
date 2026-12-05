@@ -1,8 +1,9 @@
 import Foundation
 
 /// Sign-in as the screens use it: send the email, check a typed code, finish a link that comes
-/// back, finish a passkey ceremony. Composes `GoTrueClient`, `PendingPKCEStore` and
-/// `SessionManager`; the passkey sheet itself (ASAuthorizationController) lives in the app.
+/// back, finish a passkey ceremony, explore the demo. Composes `GoTrueClient`, `PendingPKCEStore`,
+/// `SessionManager` and the demo's token minting (`DemoSessionMinting`, the app API); the passkey
+/// sheet itself (ASAuthorizationController) lives in the app.
 ///
 /// There is no mode (docs/ios/ARCHITECTURE.md §3.2): every build sends the one PKCE request and
 /// accepts what either email brings back, so it works before and after the Resend cutover with
