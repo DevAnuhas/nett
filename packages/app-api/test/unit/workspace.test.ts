@@ -1,47 +1,16 @@
 /**
- * Start over's pure parts (src/workspace.ts): the lines of what it deletes and keeps, with their row
- * counts, and the reset body. The typed phrase and its rule are @nett/core's (typed-phrase.ts),
- * shared with the web.
+ * Start over's pure parts (src/workspace.ts): the lines of what it keeps, and the reset body. What
+ * each deleted line holds is the server's (workspace.startOverCountText, tested there and in the DB
+ * tests). The typed phrase and its rule are @nett/core's (typed-phrase.ts), shared with the web.
  */
 import { describe, expect, it } from 'vitest';
 import { workspace } from '@nett/server';
 import { resetBody } from '../../src/schemas.ts';
-import { keptLines, wipedLines } from '../../src/workspace.ts';
+import { keptLines } from '../../src/workspace.ts';
 
-describe('wipedLines and keptLines', () => {
-  const counts = {
-    wiped: [
-      { table: 'transactions', rows: 10 },
-      { table: 'ledger_lines', rows: 21 },
-      { table: 'accounts', rows: 3 },
-      { table: 'account_aliases', rows: 2 },
-      { table: 'some_new_table', rows: 7 },
-    ],
-    kept: [
-      { table: 'devices', rows: 1 },
-      { table: 'ingest_rate', rows: 2 },
-      { table: 'audit_log', rows: 40 },
-      { table: 'profiles', rows: 1 },
-    ],
-  };
-
-  it('lists every line the web shows, in its order: deletes with the rows of their tables', () => {
-    const wiped = wipedLines(counts);
-    expect(wiped.map((l) => l.label)).toStrictEqual(workspace.startOverList('wiped'));
-    expect(Object.fromEntries(wiped.map((l) => [l.label, l.rows]))).toMatchObject({
-      'Your accounts, categories and people': 5,
-      'Every transaction': 31,
-      'Questions and rules': 0,
-    });
-  });
-
-  it('lists what Start over keeps by label only: its rows are counters and the log', () => {
+describe('keptLines', () => {
+  it('lists what Start over keeps by label only, as the web does', () => {
     expect(keptLines()).toStrictEqual(workspace.startOverList('kept').map((label) => ({ label })));
-  });
-
-  it('gives a table no line names to no line (a DB test keeps the list and the schema equal)', () => {
-    const total = wipedLines(counts).reduce((sum, l) => sum + l.rows, 0);
-    expect(total).toBe(36);
   });
 });
 

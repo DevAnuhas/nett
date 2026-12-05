@@ -27,7 +27,7 @@ extension MockState {
   /// `GET /v1/workspace`: the web's two lists, by label.
   func workspace() -> WorkspaceView {
     WorkspaceView(
-      deletes: Self.startOverDeletes.map { WorkspaceView.Line(label: $0) },
+      deletes: Self.startOverDeletes.map { WorkspaceView.DeleteLine(label: $0, summary: nil) },
       keeps: Self.startOverKeeps.map { WorkspaceView.Line(label: $0) },
       trackFrom: profile.trackFrom, defaultTrackFrom: today.firstOfMonth.description, today: today.description,
       phrase: Self.startOverPhrase, isDemo: profile.isDemo)

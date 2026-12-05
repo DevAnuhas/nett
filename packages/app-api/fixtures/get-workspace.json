@@ -11,31 +11,31 @@
       "deletes": [
         {
           "label": "Your accounts, categories and people",
-          "rows": 47
+          "summary": "6 accounts, 3 people"
         },
         {
           "label": "Every transaction",
-          "rows": 194
+          "summary": "43 transactions"
         },
         {
           "label": "Statements and SMS sent to nett, with their files and photos",
-          "rows": 69
+          "summary": "4 statements, 23 texts, 1 photo"
         },
         {
           "label": "Questions and rules",
-          "rows": 35
+          "summary": "30 questions, 5 rules"
         },
         {
           "label": "Your plan: savings, caps, shared bills, income, goals and projects",
-          "rows": 7
+          "summary": "2 caps, 1 income source, 1 goal, 1 project"
         },
         {
           "label": "Investments, their prices and cash counts",
-          "rows": 3
+          "summary": "1 investment, 2 cash counts"
         },
         {
           "label": "Alerts already sent",
-          "rows": 1
+          "summary": "1 alert"
         }
       ],
       "keeps": [

@@ -6,10 +6,7 @@ import Foundation
 /// `GET /v1/workspace`: what Start over deletes and keeps, in the web's words, and the days its
 /// picker needs.
 public struct WorkspaceView: Codable, Hashable, Sendable {
-  /// One line of the web's Start over lists: its words. The app reads nothing else from a line:
-  /// the per-item counts ("120 transactions, 3 rules", owner decision of 4 Dec) arrive as their own
-  /// field on deleted lines, on the web and here together, so an installed build never depends on
-  /// the server's table-row sizes.
+  /// One line of what Start over keeps: the web's words, labels only.
   public struct Line: Codable, Hashable, Sendable, Identifiable {
     public var label: String
 
@@ -20,8 +17,23 @@ public struct WorkspaceView: Codable, Hashable, Sendable {
     public var id: String { label }
   }
 
+  /// One line of what Start over deletes: the web's words, and what it holds today in the web's
+  /// words too ("1,204 transactions, 3 rules"; nil when it holds nothing). The server words it
+  /// (workspace.startOverCountText), so the app shows `summary` as it comes.
+  public struct DeleteLine: Hashable, Sendable, Identifiable {
+    public var label: String
+    public var summary: String?
+
+    public init(label: String, summary: String?) {
+      self.label = label
+      self.summary = summary
+    }
+
+    public var id: String { label }
+  }
+
   /// What Start over deletes, in the web's order.
-  public var deletes: [Line]
+  public var deletes: [DeleteLine]
   /// What it keeps, in the web's order.
   public var keeps: [Line]
   /// The first day Nett counts now (YYYY-MM-DD; nil: everything counts).
@@ -36,7 +48,7 @@ public struct WorkspaceView: Codable, Hashable, Sendable {
   public var isDemo: Bool
 
   public init(
-    deletes: [Line], keeps: [Line], trackFrom: String?, defaultTrackFrom: String, today: String, phrase: String,
+    deletes: [DeleteLine], keeps: [Line], trackFrom: String?, defaultTrackFrom: String, today: String, phrase: String,
     isDemo: Bool
   ) {
     self.deletes = deletes
@@ -46,6 +58,26 @@ public struct WorkspaceView: Codable, Hashable, Sendable {
     self.today = today
     self.phrase = phrase
     self.isDemo = isDemo
+  }
+}
+
+extension WorkspaceView.DeleteLine: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case label, summary
+  }
+
+  /// `summary` may be absent (a server from before the counts): nothing to show then.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    label = try container.decode(String.self, forKey: .label)
+    summary = try container.decodeIfPresent(String.self, forKey: .summary)
+  }
+
+  /// Writes `summary` even when nil (as the server's `null`), so the line round-trips.
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(label, forKey: .label)
+    try container.encode(summary, forKey: .summary)
   }
 }
 

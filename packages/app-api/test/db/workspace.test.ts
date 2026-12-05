@@ -35,10 +35,10 @@ async function api(opts: Parameters<typeof appApi>[0] = {}): Promise<Api> {
   return appApi({ now: tickingClock(API_START), ...opts });
 }
 
-/** label -> rows of the Deletes list in GET /v1/workspace (kept lines carry no rows). */
-function deleteRows(reply: Reply): Record<string, number> {
+/** label -> what that line of the Deletes list holds, in the web's words (null: nothing yet). */
+function deleteSummaries(reply: Reply): Record<string, unknown> {
   return Object.fromEntries(
-    items(reply, 'deletes').map((l) => [String(field(l, 'label')), Number(field(l, 'rows'))]),
+    items(reply, 'deletes').map((l) => [String(field(l, 'label')), field(l, 'summary')]),
   );
 }
 
@@ -177,16 +177,22 @@ describe('start over', () => {
       await expect(appAudit(me)).resolves.toStrictEqual([]);
     });
 
-    it('counts the rows behind each line, and gives the picker’s days and the phrase', async () => {
-      const me = await owner('app-ws-view-rows');
+    it('says what each deleted line holds in the web’s words, and gives the picker’s days and the phrase', async () => {
+      const me = await owner('app-ws-view-counts');
       const app = await api();
       const reply = await app.call(me, 'GET', '/v1/workspace');
-      expect(deleteRows(reply)).toMatchObject({
-        'Questions and rules': 0,
-        'Alerts already sent': 0,
+      // The web's own lines and counts for the same owner: counts of things, no table rows.
+      const web = await asUser(me, async (ctx) =>
+        workspace.startOverCountText(await workspace.countStartOverThings(ctx)),
+      );
+      expect(items(reply, 'deletes')).toStrictEqual(web);
+      // Never an empty comparison: the light seed has a bank account and two people (null fails too).
+      expect(deleteSummaries(reply)['Your accounts, categories and people']).toMatch(/account.*people/u);
+      expect(deleteSummaries(reply)).toMatchObject({
+        'Questions and rules': null,
+        'Alerts already sent': null,
       });
-      expect(deleteRows(reply)['Your accounts, categories and people']).toBeGreaterThan(4);
-      // Kept lines are labels only: their rows are counters and the activity log.
+      // Kept lines are labels only: their tables are counters and the activity log.
       expect(items(reply, 'keeps')).toStrictEqual(
         workspace.startOverList('kept').map((label) => ({ label })),
       );
