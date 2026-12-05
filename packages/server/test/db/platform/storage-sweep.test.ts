@@ -185,13 +185,20 @@ describe('storage sweep: Start over’s failed removals', () => {
     await auditRow(app, { action: 'app.reset_workspace_files', outcome: 'error', at: january(1991, 3) });
     await auditRow(app, { action: 'app.reset_workspace_files', outcome: 'error', at: january(1991, 5) });
     await auditRow(cleared, { action: 'web.start_over_files', outcome: 'error', at: january(1991, 2) });
+    // A cleared row covers the failure it names (`through`), not the ones after it.
     await auditRow(cleared, {
       action: 'system.start_over_files_removed',
       outcome: 'ok',
       at: january(1991, 4),
+      detail: { removed: 1, through: january(1991, 2).toISOString() },
     });
     await auditRow(again, { action: 'web.start_over_files', outcome: 'error', at: january(1991, 2) });
-    await auditRow(again, { action: 'system.start_over_files_removed', outcome: 'ok', at: january(1991, 4) });
+    await auditRow(again, {
+      action: 'system.start_over_files_removed',
+      outcome: 'ok',
+      at: january(1991, 4),
+      detail: { removed: 1, through: january(1991, 2).toISOString() },
+    });
     await auditRow(again, { action: 'web.start_over_files', outcome: 'error', at: january(1991, 6) });
     await auditRow(ok, { action: 'web.start_over_files', outcome: 'ok', at: january(1991, 2) });
     await auditRow(other, { action: 'web.start_over', outcome: 'error', at: january(1991, 2) });
@@ -281,7 +288,9 @@ describe('storage sweep: Start over’s failed removals', () => {
     await auditRow(missing, { ...cleared, detail: { removed: 1 } });
     await auditRow(garbled, { ...cleared, detail: { removed: 1, through: 'not a time' } });
     await auditRow(numeric, { ...cleared, detail: { removed: 1, through: 1 } });
-    await expect(leftoversOf([missing, garbled, numeric], january(1994, 10))).resolves.toStrictEqual([
+    // All three fail at one instant, so the function orders them by owner id: compare without order.
+    const listed = await leftoversOf([missing, garbled, numeric], january(1994, 10));
+    expect(listed.toSorted(([a], [b]) => a - b)).toStrictEqual([
       [0, january(1994, 2).toISOString()],
       [1, january(1994, 2).toISOString()],
       [2, january(1994, 2).toISOString()],
