@@ -8,7 +8,7 @@ extension MockState {
 
   mutating func updateMe(_ patch: ProfilePatch) throws(APIError) -> ProfileView {
     let sendsProfile = patch.displayName != nil || patch.pushThresholdMajor != nil || patch.digestHour != nil
-      || patch.cashCheckWeekday != nil || patch.trackFrom != nil
+      || patch.cashCheckWeekday != nil || patch.trackFrom != nil || patch.aiEnabled != nil || patch.aiConsent != nil
     if !sendsProfile, patch.onboarding?.isEmpty ?? true {
       throw .invalidInput("Send at least one setting to change.")
     }
@@ -18,6 +18,10 @@ extension MockState {
     if let hour = patch.digestHour, !(0...23).contains(hour) { throw .invalidInput("digestHour must be 0 to 23.") }
     if let day = patch.cashCheckWeekday, !(0...6).contains(day) { throw .invalidInput("cashCheckWeekday must be 0 to 6.") }
     let trackFrom = try patch.trackFrom.map { day throws(APIError) in try requireTrackFrom(day) }
+    // The server takes only the disclosure version it shows now, and stamps the time itself.
+    if let consent = patch.aiConsent, consent.version != AIDisclosure.current.version {
+      throw .invalidInput("That isn’t the current disclosure. Read it again, then agree.")
+    }
     switch patch.displayName {
     case nil: break
     case .null?: profile.displayName = nil
@@ -30,6 +34,8 @@ extension MockState {
     profile.digestHour = patch.digestHour ?? profile.digestHour
     profile.cashCheckWeekday = patch.cashCheckWeekday ?? profile.cashCheckWeekday
     profile.trackFrom = trackFrom ?? profile.trackFrom
+    profile.aiEnabled = patch.aiEnabled ?? profile.aiEnabled
+    if let consent = patch.aiConsent { profile.aiConsent = AIConsent(version: consent.version, at: now.ISO8601Format()) }
     if let onboarding = patch.onboarding { applyOnboarding(onboarding) }
     record("update_profile", target: "profile", id: profile.userId)
     return profile

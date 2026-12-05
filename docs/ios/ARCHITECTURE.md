@@ -499,6 +499,14 @@ shapes and nothing calls them:
 - **The disclosure** (`Features/AI/AIDisclosure.swift`): core's `AI_DISCLOSURE`, ported, held to it
   through the fixture `apps/ios/scripts/export-ai-disclosure.ts` writes (CI checks it against core).
   Draft words until the owner approves them. The consent sent is its `version`.
+- **Settings: AI and What Nett remembers** (`Features/Settings/AISettings.swift`,
+  `MemorySettings.swift`; routes `.aiSettings`, `.memory`): shown once `/v1/me` sends the switch
+  (`ProfileView.aiFields`; nil until the app API's wrapper adds them). `AISettingsModel`'s switch
+  shows whether AI runs (on and agreed to the current disclosure). Turning it on without agreement
+  opens the disclosure, and "Agree and turn on" sends `aiEnabled` with `aiConsent { version }` in
+  one `PATCH /v1/me`. Off sends `aiEnabled: false` alone. The demo can't change it. Memory lists
+  facts newest first. `MemoryEditModel` edits the words (1-280) or clears the split (`split: null`),
+  and Forget is idempotent. Against `MockNettAPI` until the wrapper ships.
 
 ## 5. Ingest from the phone (SMS capture)
 

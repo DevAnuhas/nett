@@ -1,0 +1,181 @@
+import Foundation
+import Testing
+
+@testable import NettKit
+
+/// Settings › AI (docs/ai.md §8): the switch shows whether AI runs, turning it on needs agreement to
+/// the current disclosure first, Agree records the version shown, and the demo never changes it.
+@Suite("Settings: the AI switch and the disclosure")
+@MainActor
+struct AISettingsTests {
+  nonisolated static let agreed = AIConsent(version: AIDisclosure.current.version, at: "2026-12-01T10:00:00.000Z")
+  nonisolated static let older = AIConsent(version: "2026-11-01-draft", at: "2026-11-01T10:00:00.000Z")
+
+  /// The mock with the person agreed to the current disclosure, and their switch as `on`.
+  func agreedMock(on: Bool) async throws -> (MockNettAPI, AIProfileFields) {
+    let api = MockNettAPI()
+    let profile = try await api.updateMe(
+      ProfilePatch(aiEnabled: on, aiConsent: .init(version: AIDisclosure.current.version)))
+    return (api, try #require(profile.aiFields))
+  }
+
+  @Test(
+    "the row's value: on only when on and agreed to this version; the demo is always off",
+    arguments: [
+      (true, agreed, false, AISettingsModel.Status.on),
+      (true, nil, false, .needsAgreement),
+      (true, older, false, .needsAgreement),
+      (false, agreed, false, .off),
+      (false, nil, false, .off),
+      (true, agreed, true, .demo),
+      (false, nil, true, .demo),
+    ] as [(Bool, AIConsent?, Bool, AISettingsModel.Status)])
+  func status(_ on: Bool, _ consent: AIConsent?, _ isDemo: Bool, _ expected: AISettingsModel.Status) {
+    #expect(AISettingsModel.status(AIProfileFields(aiEnabled: on, aiConsent: consent), isDemo: isDemo) == expected)
+  }
+
+  @Test("turning it on without agreement shows the disclosure and saves nothing until Agree")
+  func onShowsDisclosure() async throws {
+    let api = MockNettAPI()
+    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    #expect(!model.isRunning && model.canChange)
+    #expect(await model.setEnabled(true) == nil)
+    #expect(model.isDisclosing && model.offersAgree && !model.isSaving)
+    #expect(!(await api.calls.contains("updateMe")), "nothing is saved before Agree")
+    let saved = try #require(await model.agree())
+    #expect(saved.aiEnabled == true && saved.aiConsent?.version == AIDisclosure.current.version)
+    #expect(saved.aiConsent?.at == SampleData.now.ISO8601Format(), "the server stamps the time")
+    #expect(model.isRunning && model.status == .on && !model.isDisclosing && model.saves == 1)
+    #expect(try await api.me().aiFields == model.fields)
+  }
+
+  @Test("Not now, or the sheet swiped away: nothing changes and nothing is sent")
+  func notNow() async throws {
+    let api = MockNettAPI()
+    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    _ = await model.setEnabled(true)
+    model.closeDisclosure()
+    #expect(model.phase == .idle && !model.isRunning && model.consent == nil)
+    #expect(!(await api.calls.contains("updateMe")))
+    #expect(await model.agree() == nil, "Agree only from the open disclosure")
+  }
+
+  @Test("on but not agreed (people from before the disclosure): the switch shows off; Read and agree turns it on")
+  func onButNotAgreed() async throws {
+    let api = MockNettAPI()
+    let fields = try #require(try await api.me().aiFields)
+    #expect(fields.aiEnabled && fields.aiConsent == nil, "the sample starts on, never agreed")
+    let model = AISettingsModel(api: api, fields: fields, isDemo: false)
+    #expect(!model.isRunning && model.status == .needsAgreement)
+    #expect(await model.setEnabled(false) == nil, "already showing off: nothing to save")
+    #expect(!(await api.calls.contains("updateMe")))
+    model.showDisclosure()
+    #expect(model.offersAgree)
+    #expect(await model.agree() != nil)
+    #expect(model.isRunning)
+  }
+
+  @Test("turning it off saves at once and keeps the agreement; on again needs no disclosure")
+  func offThenOn() async throws {
+    let (api, fields) = try await agreedMock(on: true)
+    let model = AISettingsModel(api: api, fields: fields, isDemo: false)
+    #expect(model.isRunning)
+    let off = try #require(await model.setEnabled(false))
+    #expect(off.aiEnabled == false && off.aiConsent?.version == AIDisclosure.current.version)
+    #expect(!model.isRunning && model.status == .off && !model.isDisclosing)
+    let on = try #require(await model.setEnabled(true), "agreed already: saved at once")
+    #expect(on.aiEnabled == true && model.isRunning && !model.isDisclosing && model.saves == 2)
+  }
+
+  @Test("agreed to an older disclosure: turning it on shows the new one first")
+  func olderDisclosure() async throws {
+    let model = AISettingsModel(
+      api: MockNettAPI(), fields: AIProfileFields(aiEnabled: false, aiConsent: Self.older), isDemo: false)
+    #expect(model.needsDisclosure)
+    #expect(await model.setEnabled(true) == nil)
+    #expect(model.isDisclosing && model.offersAgree)
+  }
+
+  @Test("once agreed, the disclosure opens to read, without Agree")
+  func readOnly() async throws {
+    let (api, fields) = try await agreedMock(on: true)
+    let model = AISettingsModel(api: api, fields: fields, isDemo: false)
+    model.showDisclosure()
+    #expect(model.isDisclosing && !model.offersAgree)
+    #expect(await model.agree() == nil)
+    model.closeDisclosure()
+    #expect(model.phase == .idle)
+  }
+
+  @Test("the demo: the switch can't move and Agree isn't offered; the disclosure can still be read")
+  func demo() async throws {
+    let api = MockNettAPI()
+    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: true, aiConsent: nil), isDemo: true)
+    #expect(!model.canChange && model.status == .demo)
+    #expect(await model.setEnabled(true) == nil && !model.isDisclosing)
+    model.showDisclosure()
+    #expect(model.isDisclosing && !model.offersAgree)
+    #expect(await model.agree() == nil)
+    #expect(!(await api.calls.contains("updateMe")))
+  }
+
+  @Test("a refused Agree keeps the disclosure open with the reason")
+  func refusedAgree() async throws {
+    let api = MockNettAPI()
+    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    _ = await model.setEnabled(true)
+    await api.failNext(with: .invalidInput("That isn’t the current disclosure. Read it again, then agree."))
+    #expect(await model.agree() == nil)
+    #expect(model.phase == .disclosing && model.problem == "That isn’t the current disclosure. Read it again, then agree.")
+    #expect(!model.isRunning && model.saves == 0)
+    model.closeDisclosure()
+    #expect(model.phase == .idle)
+  }
+
+  @Test("a failed switch says why and stays as it was")
+  func failedSwitch() async throws {
+    let (api, fields) = try await agreedMock(on: true)
+    let model = AISettingsModel(api: api, fields: fields, isDemo: false)
+    await api.failNext(with: .offline)
+    #expect(await model.setEnabled(false) == nil)
+    #expect(model.isRunning && model.phase == .idle && model.problem == APIError.offline.userMessage)
+    #expect(try await api.me().aiEnabled == true)
+  }
+
+  @Test("while a change saves: no second change, the disclosure can't close, and the shell's profile waits")
+  func whileSaving() async throws {
+    let api = GatedAPI()
+    let model = AISettingsModel(api: api, fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    _ = await model.setEnabled(true)
+    await api.hold(.updateMe)
+    let agreeing = Task { await model.agree() }
+    await api.arrived(.updateMe)
+    #expect(model.isAgreeing && model.isDisclosing && model.isSaving && !model.canChange)
+    model.closeDisclosure()
+    #expect(model.isAgreeing, "the sheet stays until Agree has saved")
+    #expect(await model.setEnabled(false) == nil)
+    model.replace(with: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed))
+    #expect(!model.isRunning && model.consent == nil, "an older profile never lands mid-change")
+    await api.release(.updateMe)
+    #expect(await agreeing.value != nil)
+    #expect(model.isRunning && model.phase == .idle)
+  }
+
+  @Test("the shell's newer profile replaces what is shown")
+  func replace() {
+    let model = AISettingsModel(api: MockNettAPI(), fields: AIProfileFields(aiEnabled: false, aiConsent: nil), isDemo: false)
+    model.replace(with: AIProfileFields(aiEnabled: true, aiConsent: Self.agreed))
+    #expect(model.isRunning && model.consent == Self.agreed)
+  }
+
+  @Test("when they agreed: the day for the current version only, never for an older one or an unreadable time")
+  func agreedDay() {
+    let dates = SettingsDates(now: SampleData.now, timeZone: TimeZone(identifier: "Asia/Colombo")!)
+    let today = AIConsent(version: AIDisclosure.current.version, at: SampleData.now.ISO8601Format())
+    #expect(AISettingsModel.agreedDay(today, dates: dates) == "today")
+    #expect(AISettingsModel.agreedDay(Self.agreed, dates: dates) != nil)
+    #expect(AISettingsModel.agreedDay(Self.older, dates: dates) == nil)
+    #expect(AISettingsModel.agreedDay(AIConsent(version: AIDisclosure.current.version, at: "soon"), dates: dates) == nil)
+    #expect(AISettingsModel.agreedDay(nil, dates: dates) == nil)
+  }
+}

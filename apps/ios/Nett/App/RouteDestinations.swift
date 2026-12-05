@@ -27,6 +27,8 @@ struct RouteDestination: View {
     case .trackFrom: TrackFromScreen()
     case .startOver: StartOverScreen()
     case .deleteAccount: DeleteAccountScreen()
+    case .aiSettings: AISettingsScreen()
+    case .memory: MemoryScreen()
     case .home, .timeline, .questions, .more, .add, .transaction, .addAccount, .cashCount, .importFile,
       .importFileFor, .importFileAt:
       // Never pushed: `Router.open` turns tabs into a tab switch and sheets into a sheet. A stray

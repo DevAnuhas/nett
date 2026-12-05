@@ -118,6 +118,30 @@ struct MockAITests {
     #expect(confirmed.proposalId == remembered.proposalId)
   }
 
+  @Test("the switch and consent: only the current version is recorded, with the server's time; off keeps it")
+  func switchAndConsent() async throws {
+    let api = MockNettAPI()
+    let start = try await api.me()
+    #expect(start.aiEnabled == true && start.aiConsent == nil, "on by default, never agreed")
+    await #expect(throws: APIError.invalidInput("That isn’t the current disclosure. Read it again, then agree.")) {
+      try await api.updateMe(ProfilePatch(aiEnabled: true, aiConsent: .init(version: "2026-01-01-draft")))
+    }
+    #expect(try await api.me().aiFields == start.aiFields, "a refused change writes nothing")
+    let agreed = try await api.updateMe(
+      ProfilePatch(aiEnabled: true, aiConsent: .init(version: AIDisclosure.current.version)))
+    #expect(agreed.aiConsent == AIConsent(version: AIDisclosure.current.version, at: SampleData.now.ISO8601Format()))
+    let off = try await api.updateMe(ProfilePatch(aiEnabled: false))
+    #expect(off.aiEnabled == false && off.aiConsent == agreed.aiConsent)
+  }
+
+  @Test("seeded memory lists newest first, as Remember leaves it")
+  func seededMemory() async throws {
+    let api = MockNettAPI()
+    #expect(try await api.memory().isEmpty)
+    await api.seedMemory(SampleData.memoryFacts)
+    #expect(try await api.memory() == SampleData.memoryFacts)
+  }
+
   @Test("with AI off, Explain says why and the question stays open")
   func aiOff() async throws {
     let (api, questionId, _) = try await paymentQuestion()

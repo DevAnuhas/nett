@@ -156,6 +156,27 @@ struct AIModelsTests {
     #expect(!current.needsDisclosure(current: AIDisclosure.current.version))
   }
 
+  @Test("the profile carries the switch and consent once the app API sends them; the patch sends them only when set")
+  func profileFields() throws {
+    let plain = try ModelFixture.decode(ProfileView.self, "profile")
+    #expect(plain.aiEnabled == nil && plain.aiConsent == nil && plain.aiFields == nil, "today's /v1/me")
+    #expect(try ModelFixture.encodedObject(plain)["aiEnabled"] == nil, "nothing the server didn't send")
+    let consent = AIConsent(version: AIDisclosure.current.version, at: "2026-12-05T05:00:00.000Z")
+    var sent = try ModelFixture.encodedObject(plain)
+    sent["aiEnabled"] = false
+    sent["aiConsent"] = ["version": consent.version, "at": consent.at]
+    let read = try JSONDecoder.nett.decode(ProfileView.self, from: JSONSerialization.data(withJSONObject: sent))
+    #expect(read.aiFields == AIProfileFields(aiEnabled: false, aiConsent: consent))
+    sent["aiConsent"] = NSNull()
+    let never = try JSONDecoder.nett.decode(ProfileView.self, from: JSONSerialization.data(withJSONObject: sent))
+    #expect(never.aiFields == AIProfileFields(aiEnabled: false, aiConsent: nil), "never agreed")
+
+    let agree = try ModelFixture.encoded(ProfilePatch(aiEnabled: true, aiConsent: .init(version: "2026-12-05-draft")))
+    #expect(ModelFixture.isEqualJSON(agree, ["aiEnabled": true, "aiConsent": ["version": "2026-12-05-draft"]]))
+    let digest = try ModelFixture.encodedObject(ProfilePatch(digestHour: 7))
+    #expect(digest["aiEnabled"] == nil && digest["aiConsent"] == nil, "a patch sends only what changes")
+  }
+
   @Test("the refusals and the unavailable reasons the contract names, then an unknown one")
   func refusalsAndReasons() {
     #expect(ProposalConflict.known.map(\.rawValue) == [
