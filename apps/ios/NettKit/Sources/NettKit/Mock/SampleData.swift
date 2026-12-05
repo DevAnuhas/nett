@@ -186,7 +186,30 @@ public enum SampleData {
     onboarding: OnboardingState(
       accountsDone: true, shortcutDone: true, firstImportDone: true, agentDone: false, dismissed: true,
       continued: SetupSteps(accountsDone: true, shortcutDone: true, firstImportDone: true, agentDone: false)),
-    isDemo: false, trackFrom: "2026-08-01")
+    isDemo: false, trackFrom: "2026-08-01", aiEnabled: true, aiConsent: nil)
+
+  // MARK: - What Nett remembers (previews and tests; the mock starts with none)
+
+  /// Two remembered facts, newest first: one with a split that fills in, one context only.
+  /// Synthetic merchants and people.
+  public static let memoryFacts: [MemoryFact] = [
+    MemoryFact(
+      id: uuid("f1", 2), fact: "Kottu Corner is split equally with Ama.",
+      originalWords: "kottu with ama, she pays me back half",
+      merchant: MerchantIdentity(key: "KOTTU CORNER", label: "Kottu Corner"),
+      people: [MemoryFact.Person(personId: Ids.ama, name: "Ama")],
+      split: RememberedSplit(
+        category: NamedCategory(id: Ids.eatingOut, name: "Eating out"), myWeight: 1,
+        shares: [RememberedSplit.Share(personId: Ids.ama, name: "Ama", weight: 1)]),
+      source: MemoryFact.Source(transactionId: uuid("e1", 4), proposalId: uuid("e2", 2), date: "2026-11-28"),
+      createdAt: "2026-11-28T14:05:00.000Z", updatedAt: "2026-11-28T14:05:00.000Z"),
+    MemoryFact(
+      id: uuid("f1", 1), fact: "Kamal pays the water bill and I pay him back.",
+      originalWords: "water bill is kamal's, I pay him back", merchant: nil,
+      people: [MemoryFact.Person(personId: Ids.kamal, name: "Kamal")], split: nil,
+      source: MemoryFact.Source(transactionId: uuid("e1", 2), proposalId: uuid("e2", 1), date: "2026-11-12"),
+      createdAt: "2026-11-12T09:30:00.000Z", updatedAt: "2026-11-12T09:30:00.000Z"),
+  ]
 
   // MARK: - Plan, goals, holdings
 

@@ -317,6 +317,11 @@ public actor MockNettAPI: NettAPI {
     try await call("rememberProposal") { try $0.rememberProposal(id: id) }
   }
 
+  /// Puts facts in memory, newest first (tests and previews), as if Remember had saved them.
+  public func seedMemory(_ facts: [MemoryFact]) {
+    state.memoryFacts = facts
+  }
+
   public func memory() async throws -> [MemoryFact] {
     try await call("memory") { $0.memoryFacts }
   }

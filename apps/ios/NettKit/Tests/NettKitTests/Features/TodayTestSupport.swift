@@ -14,6 +14,7 @@ import Testing
 actor GatedAPI: NettAPI {
   enum Method: Hashable, Sendable {
     case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question, explain, confirm
+    case updateMe, updateMemoryFact, deleteMemoryFact
   }
 
   let mock: MockNettAPI
@@ -101,7 +102,10 @@ actor GatedAPI: NettAPI {
   // MARK: Passed through
 
   func me() async throws -> ProfileView { try await mock.me() }
-  func updateMe(_ patch: ProfilePatch) async throws -> ProfileView { try await mock.updateMe(patch) }
+  func updateMe(_ patch: ProfilePatch) async throws -> ProfileView {
+    try await enter(.updateMe)
+    return try await mock.updateMe(patch)
+  }
   func accounts() async throws -> AccountsView { try await mock.accounts() }
   func account(id: String) async throws -> AccountDetail { try await mock.account(id: id) }
   func createAccount(_ input: CreateAccountInput) async throws -> AccountSummary { try await mock.createAccount(input) }
@@ -150,9 +154,13 @@ actor GatedAPI: NettAPI {
   func rememberProposal(id: String) async throws -> MemoryFact { try await mock.rememberProposal(id: id) }
   func memory() async throws -> [MemoryFact] { try await mock.memory() }
   func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact {
-    try await mock.updateMemoryFact(id: id, patch)
+    try await enter(.updateMemoryFact)
+    return try await mock.updateMemoryFact(id: id, patch)
   }
-  func deleteMemoryFact(id: String) async throws { try await mock.deleteMemoryFact(id: id) }
+  func deleteMemoryFact(id: String) async throws {
+    try await enter(.deleteMemoryFact)
+    try await mock.deleteMemoryFact(id: id)
+  }
   func importStatement(_ input: StatementUpload) async throws -> ImportResult { try await mock.importStatement(input) }
   func importResult(id: String) async throws -> ImportResult { try await mock.importResult(id: id) }
   func attachReceipt(_ input: ReceiptUpload) async throws -> AttachReceiptResult { try await mock.attachReceipt(input) }

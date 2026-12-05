@@ -66,11 +66,16 @@ public struct ProfileView: Codable, Hashable, Sendable {
   /// The first day Nett counts (YYYY-MM-DD): statement rows and SMS before it are left out. Nil:
   /// everything counts. Set with `ProfilePatch.trackFrom`.
   public var trackFrom: String?
+  /// The person's AI switch (docs/ai.md §8). Nil until the app API sends it.
+  public var aiEnabled: Bool?
+  /// The disclosure version the person agreed to, and when. Nil until they have seen one (or until the
+  /// app API sends it).
+  public var aiConsent: AIConsent?
 
   public init(
     userId: String, email: String?, displayName: String?, baseCurrency: String, timeZone: String,
     pushThresholdMajor: Int, digestHour: Int, cashCheckWeekday: Int, onboarding: OnboardingState, isDemo: Bool,
-    trackFrom: String? = nil
+    trackFrom: String? = nil, aiEnabled: Bool? = nil, aiConsent: AIConsent? = nil
   ) {
     self.userId = userId
     self.email = email
@@ -83,6 +88,13 @@ public struct ProfileView: Codable, Hashable, Sendable {
     self.onboarding = onboarding
     self.isDemo = isDemo
     self.trackFrom = trackFrom
+    self.aiEnabled = aiEnabled
+    self.aiConsent = aiConsent
+  }
+
+  /// The AI switch and consent as one value, once the app API sends them.
+  public var aiFields: AIProfileFields? {
+    aiEnabled.map { AIProfileFields(aiEnabled: $0, aiConsent: aiConsent) }
   }
 }
 
@@ -124,10 +136,16 @@ public struct ProfilePatch: Codable, Hashable, Sendable {
   /// cleared, as on the web; a new day applies to what arrives from then on.
   public var trackFrom: String?
   public var onboarding: OnboardingPatch?
+  /// The AI switch (docs/ai.md §8).
+  public var aiEnabled: Bool?
+  /// The disclosure version the person was shown; the server refuses any but the current one and
+  /// stamps the time.
+  public var aiConsent: AISettingsPatch.Consent?
 
   public init(
     displayName: Nullable<String>? = nil, pushThresholdMajor: Int? = nil, digestHour: Int? = nil,
-    cashCheckWeekday: Int? = nil, trackFrom: String? = nil, onboarding: OnboardingPatch? = nil
+    cashCheckWeekday: Int? = nil, trackFrom: String? = nil, onboarding: OnboardingPatch? = nil,
+    aiEnabled: Bool? = nil, aiConsent: AISettingsPatch.Consent? = nil
   ) {
     self.displayName = displayName
     self.pushThresholdMajor = pushThresholdMajor
@@ -135,6 +153,8 @@ public struct ProfilePatch: Codable, Hashable, Sendable {
     self.cashCheckWeekday = cashCheckWeekday
     self.trackFrom = trackFrom
     self.onboarding = onboarding
+    self.aiEnabled = aiEnabled
+    self.aiConsent = aiConsent
   }
 }
 

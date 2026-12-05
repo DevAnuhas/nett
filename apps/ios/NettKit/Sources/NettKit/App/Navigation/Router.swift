@@ -50,6 +50,10 @@ public enum AppRoute: Hashable, Sendable {
   case startOver
   /// Settings → Delete account.
   case deleteAccount
+  /// Settings → AI: the switch and the disclosure.
+  case aiSettings
+  /// Settings → What Nett remembers.
+  case memory
 
   /// How `open` treats the route.
   public enum Kind: Sendable { case tab, sheet, push }
@@ -61,7 +65,7 @@ public enum AppRoute: Hashable, Sendable {
     case .addSpend: .sheet
     case .timelineFiltered, .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
       .textCapture, .passkeys, .devices, .agents, .activityLog, .notifications, .trackFrom, .startOver,
-      .deleteAccount:
+      .deleteAccount, .aiSettings, .memory:
       .push
     }
   }
