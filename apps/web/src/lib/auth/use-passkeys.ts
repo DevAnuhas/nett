@@ -4,6 +4,7 @@ import type { ActionResult } from '@/lib/data/result';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { uiError } from '@/lib/ui-error';
 import { useHydrated } from '@/lib/use-hydrated';
+import { registerPasskey } from './register-passkey.ts';
 
 export interface PasskeyItem {
   id: string;
@@ -52,9 +53,9 @@ export function usePasskeys(fixture: boolean) {
     startTransition(async () => {
       setError(null);
       if (fixture) return;
-      const { error: failure } = await createSupabaseBrowser().auth.registerPasskey();
-      if (failure === null) await load();
-      else if (failure.name !== 'NotAllowedError') setError('That passkey was not added. Try again.');
+      const added = await registerPasskey();
+      if (added === 'added') await load();
+      else if (added === 'failed') setError('That passkey was not added. Try again.');
     });
   }, [fixture, load]);
 
