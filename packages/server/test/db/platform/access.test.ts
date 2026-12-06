@@ -400,6 +400,7 @@ describe('profile', () => {
           continued: { accountsDone: false, shortcutDone: false, firstImportDone: false, agentDone: false },
         },
         isDemo: false,
+        trackFrom: null,
       });
     } finally {
       await deleteTestUsers(fresh);

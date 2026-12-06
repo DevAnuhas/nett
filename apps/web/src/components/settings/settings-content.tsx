@@ -7,7 +7,7 @@ import { NotificationsSection } from './notifications-section';
 import { PasskeysSection } from './passkeys-section';
 import { ProfileSection } from './profile-section';
 import { orFailed } from './section-failed';
-import { SignOutSection } from './sign-out-section';
+import { ClosingSections } from './closing-sections';
 
 export async function SettingsContent() {
   const data = await loadSettings();
@@ -18,7 +18,7 @@ export async function SettingsContent() {
   return (
     <div className="flex flex-col gap-(--nett-section-gap)">
       {orFailed(data.profile, { id: 'profile', title: 'Profile' }, (profile) => (
-        <ProfileSection profile={profile} />
+        <ProfileSection profile={profile} today={today} />
       ))}
       {orFailed(data.places, { id: 'accounts', title: 'Accounts' }, (places) => (
         <AccountsSection places={places} />
@@ -34,7 +34,7 @@ export async function SettingsContent() {
       {orFailed(data.audit, { id: 'activity', title: 'Activity log' }, (entries) => (
         <ActivitySection entries={entries} today={today} timeZone={timeZone} />
       ))}
-      <SignOutSection email={viewer.email} />
+      <ClosingSections email={viewer.email} demo={demo} />
     </div>
   );
 }

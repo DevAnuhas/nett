@@ -282,7 +282,7 @@ export function sampleUseCases(): UseCases {
     },
     goals: { getGoals: async () => [], getHoldings: async () => [] },
     imports: {
-      getImportStatus: async () => ({ imports: [SAMPLE_IMPORT], accounts: [] }),
+      getImportStatus: async () => ({ trackFrom: '2026-11-01', imports: [SAMPLE_IMPORT], accounts: [] }),
       getImport: async () => SAMPLE_IMPORT,
       importStatement: async () => SAMPLE_IMPORT,
     },

@@ -4,7 +4,7 @@ import type { ImportCounts, PlannedQuestion, ReconciledPlan, TxnRef } from '@net
 import { formatMoney } from '@nett/core/money.ts';
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
-import { persistQuestion, closeQuestions } from '../questions-store.ts';
+import { asked, persistQuestion, closeQuestions } from '../questions-store.ts';
 import { loadSnapshots, reclassify, settlePart } from './reclassify.ts';
 import { loadPlaces, loadProfile } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
@@ -335,7 +335,7 @@ async function writeQuestions(
     ctx,
     items.map((i) => i.transactionId),
   );
-  return Promise.all(
+  const ids = await Promise.all(
     items.map(async ({ question, transactionId }) => {
       const context = Object.fromEntries(
         Object.entries(question.contextRefs ?? {}).map(([key, ref]) => [key, resolve(ref)]),
@@ -343,6 +343,7 @@ async function writeQuestions(
       return persistQuestion(ctx, question.draft, { transactionId, context, push: mayPush(transactionId) });
     }),
   );
+  return asked(ids);
 }
 
 export async function writeImportPlan(ctx: Ctx, args: ImportWriteArgs): Promise<ImportWriteResult> {

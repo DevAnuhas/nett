@@ -5,6 +5,7 @@ import { CARD, COMBANK, SAMPATH, lkr } from './common';
 const emptySummary: ImportSummary = {
   rows: 0,
   skippedDuplicates: 0,
+  beforeStart: 0,
   matchedEstimates: 0,
   created: 0,
   feesSplit: 0,
@@ -147,6 +148,7 @@ export const imports: Record<string, ImportResult> = {
 };
 
 export const importStatus: ImportStatusView = {
+  trackFrom: null,
   imports: [importReconciled, importHeldRow, importHeldGap],
   accounts: [
     {
@@ -161,4 +163,4 @@ export const importStatus: ImportStatusView = {
   ],
 };
 
-export const importStatusEmpty: ImportStatusView = { imports: [], accounts: [] };
+export const importStatusEmpty: ImportStatusView = { trackFrom: null, imports: [], accounts: [] };

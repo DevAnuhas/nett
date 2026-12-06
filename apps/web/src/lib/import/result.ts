@@ -113,6 +113,55 @@ function titleFor(amount: Money | null, fallback: string): string {
   return amount === null ? fallback : `Held: ${m(magnitude(amount))} doesn’t add up`;
 }
 
+/** Held for a reason that needs no numbers: what happened and what to do next. */
+function plainHeld(
+  reason: ImportResult['heldReason'],
+  account: string,
+  today: string,
+): HeldExplanation | null {
+  if (reason?.kind === 'older_than_verified') {
+    return {
+      amount: null,
+      title: 'Held: already verified',
+      why: `${account} is verified to ${formatShortDate(reason.verifiedAsOf, today)}, and this statement ends on ${formatShortDate(reason.lastRowDate, today)}. It has nothing new.`,
+      facts: [],
+      nextStep: 'Import a statement that ends after the verified date.',
+      action: 'Import a newer statement',
+    };
+  }
+  if (reason?.kind === 'unknown_account') {
+    return {
+      amount: null,
+      title: 'Held: account not set up yet',
+      why: `This statement is for account ${reason.accountRef}, which nett does not know yet.`,
+      facts: [],
+      nextStep: 'Add it as an account, then import this file again.',
+      action: 'Import another file',
+    };
+  }
+  if (reason?.kind === 'before_track_from') {
+    return {
+      amount: null,
+      title: 'Held: before nett starts counting',
+      why: `nett starts counting from ${formatShortDate(reason.trackFrom, today)}, and this statement ends on ${formatShortDate(reason.lastRowDate, today)}. Nothing was imported.`,
+      facts: [],
+      nextStep: `Import a statement that covers ${formatShortDate(reason.trackFrom, today)} or later.`,
+      action: 'Import another file',
+    };
+  }
+  if (reason?.kind === 'currency_mismatch') {
+    return {
+      amount: null,
+      title: 'Held: different currency',
+      why: 'The statement is in a different currency from the account it names.',
+      facts: [],
+      nextStep: 'Check you picked the right statement for this account.',
+      action: 'Import another file',
+    };
+  }
+  return null;
+}
+
 export function heldExplanation(result: ImportResult, today: string): HeldExplanation {
   const reason = result.heldReason;
   const failure = result.selfCheck?.failure;
@@ -179,36 +228,8 @@ export function heldExplanation(result: ImportResult, today: string): HeldExplan
       action: 'Import another file',
     };
   }
-  if (reason?.kind === 'older_than_verified') {
-    return {
-      amount: null,
-      title: 'Held: already verified',
-      why: `${account} is verified to ${formatShortDate(reason.verifiedAsOf, today)}, and this statement ends on ${formatShortDate(reason.lastRowDate, today)}. It has nothing new.`,
-      facts: [],
-      nextStep: 'Import a statement that ends after the verified date.',
-      action: 'Import a newer statement',
-    };
-  }
-  if (reason?.kind === 'unknown_account') {
-    return {
-      amount: null,
-      title: 'Held: account not set up yet',
-      why: `This statement is for account ${reason.accountRef}, which nett does not know yet.`,
-      facts: [],
-      nextStep: 'Add it as an account, then import this file again.',
-      action: 'Import another file',
-    };
-  }
-  if (reason?.kind === 'currency_mismatch') {
-    return {
-      amount: null,
-      title: 'Held: different currency',
-      why: 'The statement is in a different currency from the account it names.',
-      facts: [],
-      nextStep: 'Check you picked the right statement for this account.',
-      action: 'Import another file',
-    };
-  }
+  const plain = plainHeld(reason, account, today);
+  if (plain !== null) return plain;
   // self_check_failed without row detail, or no reason given.
   return {
     amount: result.difference,

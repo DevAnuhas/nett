@@ -408,7 +408,7 @@ describe('review', () => {
       urgent: true,
       dedupeKey: 'test:dedupe',
     };
-    const id = await asUser(user, async (ctx) => raiseQuestion(ctx, draft));
+    const id = String(await asUser(user, async (ctx) => raiseQuestion(ctx, draft)));
     await expect(asUser(user, async (ctx) => raiseQuestion(ctx, draft))).resolves.toBe(id);
     await asUser(user, async (ctx) => dismissQuestion(ctx, id));
     await expect(asUser(user, async (ctx) => dismissQuestion(ctx, id))).resolves.toBeUndefined();
