@@ -29,7 +29,8 @@ permissions:
 jobs:
   journeys:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 64 tests take about 8 min when healthy; 30 leaves room for a slow apt mirror (11 min once).
+    timeout-minutes: 30
     env:
       E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
       E2E_SUPABASE_URL: ${{ vars.E2E_SUPABASE_URL }}

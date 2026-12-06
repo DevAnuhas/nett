@@ -11,6 +11,7 @@ A release goes out only when:
 - every PR in it had the review its size requires ([pull-requests.md](pull-requests.md#review));
 - the owner has approved any product decision in it;
 - CI is green on the `main` commit being released.
+- **the full journey suite passed locally on a production build of that exact commit**: `next build` then `next start` (not `next dev`), against a full local stack with edge functions, both projects. Per-branch runs don't count: on 4 Dec every branch's journeys were green, yet the combined commit hung in production. Prefetching and `cacheComponents` only behave like Vercel in a production build.
 
 It is done only when the post-deploy journeys pass.
 
@@ -50,8 +51,13 @@ Each step depends on the one before it, so the order is fixed:
 
 ### When the journeys go red
 
-1. **Roll the web app back first:** Vercel's Instant Rollback (`vercel rollback`, or the dashboard) restores the previous production deployment.
-2. **Then diagnose.** The failed run keeps its Playwright report and traces for 7 days.
+1. **Roll the web app back first:** Vercel's Instant Rollback restores the previous production deployment.
+   - Find it with `vercel ls <project> --prod`.
+   - Roll back with `vercel rollback <previous deployment URL> --scope <team>`. Without `--scope` the CLI may answer "Deployment belongs to a different team".
+   - Then check that production serves the old build.
+2. **Then diagnose.**
+   - A failed run keeps its Playwright report and traces for 7 days.
+   - A run cancelled at its time limit uploads nothing. Use the deployment's runtime logs instead: `vercel logs -d <deployment id> --no-follow -j`.
 3. **Fix forward if the database or functions are at fault.** A rollback covers the web app only:
    - Migrations are never rolled back in place. Fix forward with a new migration.
    - Functions: redeploy the previous good commit's bundles with `bun run deploy:functions` from a separate worktree at that commit.
