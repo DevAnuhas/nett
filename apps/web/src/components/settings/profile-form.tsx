@@ -1,36 +1,23 @@
 'use client';
-import { useCallback, useMemo, useTransition } from 'react';
-import { toast } from 'sonner';
+import { useMemo } from 'react';
 import type { ProfileView } from '@nett/server/contracts.ts';
-import { NativeSelect } from '@/components/nett/native-select';
-import { Button } from '@/components/ui/button';
+import { ActionButton } from '@/components/nett/action-button';
+import { Select } from '@/components/nett/select';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { updateProfileAction } from '@/lib/actions/settings';
-import { profilePatch, PROFILE_HOURS, PROFILE_WEEKDAYS } from '@/lib/settings/profile';
+import { PROFILE_HOURS, PROFILE_WEEKDAYS } from '@/lib/settings/profile';
+import { useSaveProfile } from '@/lib/settings/use-save-profile';
 import { useFormSubmit } from '@/lib/use-form-submit';
 
 /** Your name, time zone and when nett speaks up. */
 export function ProfileForm({ profile }: { profile: ProfileView }) {
-  const [pending, startTransition] = useTransition();
+  const { status, save } = useSaveProfile();
   const zones = useMemo(() => {
     const all = Intl.supportedValuesOf('timeZone');
     const list = all.includes(profile.timeZone) ? all : [profile.timeZone, ...all];
     return list.map((z) => ({ value: z, label: z.replaceAll('_', ' ') }));
   }, [profile.timeZone]);
-  const handleSave = useCallback((data: FormData) => {
-    const patch = profilePatch(data);
-    if (patch === null) {
-      toast('Check the details', { description: 'The alert threshold is a whole number of rupees.' });
-      return;
-    }
-    startTransition(async () => {
-      const result = await updateProfileAction(patch);
-      if (result.ok) toast('Profile saved');
-      else toast(result.error.title, { description: result.error.message });
-    });
-  }, []);
-  const { onSubmit: submit, ready } = useFormSubmit(handleSave);
+  const { onSubmit: submit, ready } = useFormSubmit(save);
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <Field>
@@ -42,12 +29,12 @@ export function ProfileForm({ profile }: { profile: ProfileView }) {
           autoComplete="given-name"
         />
       </Field>
-      <NativeSelect
-        id="profile-zone"
-        name="timeZone"
+      <Select
         label="Time zone"
+        name="timeZone"
         options={zones}
         defaultValue={profile.timeZone}
+        searchLabel="Search time zones"
         hint="SMS times and 'today' follow this."
       />
       <Field>
@@ -62,24 +49,27 @@ export function ProfileForm({ profile }: { profile: ProfileView }) {
         <FieldDescription>Smaller questions wait for the evening digest.</FieldDescription>
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NativeSelect
-          id="profile-digest"
-          name="digestHour"
+        <Select
           label="Evening digest at"
+          name="digestHour"
           options={PROFILE_HOURS}
           defaultValue={String(profile.digestHour)}
         />
-        <NativeSelect
-          id="profile-cash"
-          name="cashCheckWeekday"
+        <Select
           label="Cash count on"
+          name="cashCheckWeekday"
           options={PROFILE_WEEKDAYS}
           defaultValue={String(profile.cashCheckWeekday)}
         />
       </div>
-      <Button type="submit" disabled={pending || !ready} aria-busy={pending || !ready} className="self-start">
-        Save profile
-      </Button>
+      <ActionButton
+        type="submit"
+        label="Save profile"
+        doneLabel="Saved"
+        status={status}
+        disabled={!ready}
+        className="self-start"
+      />
     </form>
   );
 }

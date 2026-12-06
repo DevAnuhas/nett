@@ -10,10 +10,29 @@ function part(hex: string | undefined): number {
   return channel(Number.parseInt(hex ?? '0', 16));
 }
 
-function luminance(hex: string): number {
+function channels(hex: string): { r: string; g: string; b: string } {
   const g = /^#(?<r>[0-9a-f]{2})(?<g>[0-9a-f]{2})(?<b>[0-9a-f]{2})$/iu.exec(hex)?.groups;
-  if (g === undefined) throw new Error(`not a #rrggbb colour: ${hex}`);
-  return 0.2126 * part(g.r) + 0.7152 * part(g.g) + 0.0722 * part(g.b);
+  if (g?.r === undefined || g.g === undefined || g.b === undefined) {
+    throw new Error(`not a #rrggbb colour: ${hex}`);
+  }
+  return { r: g.r, g: g.g, b: g.b };
+}
+
+function luminance(hex: string): number {
+  const { r, g, b } = channels(hex);
+  return 0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b);
+}
+
+function mixChannel(top: string, bottom: string, alpha: number): string {
+  const value = Math.round(alpha * Number.parseInt(top, 16) + (1 - alpha) * Number.parseInt(bottom, 16));
+  return value.toString(16).padStart(2, '0');
+}
+
+/** `top` at `alpha` opacity over `bottom`, as the browser paints Tailwind's `text-x/70` or `bg-x/20`. */
+export function mix(top: string, bottom: string, alpha: number): string {
+  const a = channels(top);
+  const b = channels(bottom);
+  return `#${mixChannel(a.r, b.r, alpha)}${mixChannel(a.g, b.g, alpha)}${mixChannel(a.b, b.b, alpha)}`;
 }
 
 export function contrastRatio(a: string, b: string): number {

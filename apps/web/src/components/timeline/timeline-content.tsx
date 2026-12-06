@@ -25,7 +25,7 @@ export async function TimelineContent({ searchParams }: { searchParams: Promise<
           <AccountHeader accountId={query.account} today={viewer.today} />
         </Suspense>
       )}
-      <TimelineControls query={query} picker={picker.ok ? picker.data : null} />
+      <TimelineControls query={query} picker={picker.ok ? picker.data : null} today={viewer.today} />
       {page.ok ? (
         <TimelineResults
           page={page.data}

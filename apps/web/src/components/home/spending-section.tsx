@@ -1,13 +1,12 @@
-import Link from 'next/link';
 import { Amount } from '@/components/nett/amount';
+import { ChevronLink } from '@/components/nett/chevron-link';
 import { ErrorState } from '@/components/nett/error-state';
 import { SectionHeader } from '@/components/nett/section-header';
-import { formatMoney } from '@nett/core/money.ts';
 import { hiddenByHomeNotice, loadCycleSpending } from '@/lib/data/home';
 import { getViewer } from '@/lib/data/viewer';
 import { formatShortDate } from '@/lib/format/dates';
 import { spendingSummary } from '@/lib/format/spending';
-import { SpendingBar } from './spending-bar';
+import { SpendingRow } from './spending-row';
 
 /** This cycle at a glance: the total and the few categories that matter. No chart wall. */
 /**
@@ -46,39 +45,15 @@ export async function SpendingSection({ slot }: { slot: 'phone' | 'desktop' }) {
           <ul className="mt-4 flex flex-col gap-4 pointer-fine:mt-3 pointer-fine:gap-1">
             {rows.map((row) => (
               <li key={row.key}>
-                <Link
-                  href={`/timeline?category=${row.key}`}
-                  className="-mx-2 flex min-h-11 flex-col justify-center gap-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted pointer-fine:min-h-9"
-                >
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="truncate font-medium">{row.label}</span>
-                    <Amount value={row.total} />
-                  </span>
-                  {row.cap === null ? null : (
-                    <>
-                      <SpendingBar fill={row.cap.fill} over={row.cap.over} />
-                      <span
-                        className={
-                          row.cap.over ? 'text-sm font-medium text-attention' : 'text-sm text-subtle'
-                        }
-                      >
-                        {row.cap.over ? 'Over the ' : 'Of a '}
-                        {formatMoney(row.cap.limit)} cap
-                      </span>
-                    </>
-                  )}
-                </Link>
+                <SpendingRow row={row} />
               </li>
             ))}
           </ul>
         )}
         {more > 0 ? (
-          <Link
-            href="/timeline"
-            className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground pointer-fine:mt-1 pointer-fine:min-h-8"
-          >
+          <ChevronLink href="/timeline" className="mt-3 pointer-fine:mt-1">
             {more} more {more === 1 ? 'category' : 'categories'} in the timeline
-          </Link>
+          </ChevronLink>
         ) : null}
       </div>
     </section>
