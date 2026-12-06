@@ -65,6 +65,6 @@ The pre-push hook (`.githooks/pre-push`) checks the format of the files you chan
 | `test-db`    | `bun run test:db` against its own freshly migrated Postgres  |
 | `build`      | `bun run build` of the web app                               |
 
-`.github/workflows/pr-title.yml` adds `pr-title` ([pull-requests.md](pull-requests.md#the-title)). Each job fails past its time budget (D-019); there are no retries.
+`.github/workflows/pr-title.yml` adds `pr-title` ([pull-requests.md](pull-requests.md#the-title)) and `.github/workflows/pr-hygiene.yml` adds `pr-hygiene` ([pull-requests.md](pull-requests.md#no-ai-attribution)). Each job fails past its time budget (D-019); there are no retries.
 
 **No e2e runs on pull requests.** The journeys run locally and after each production deploy. A green PR says nothing about them.

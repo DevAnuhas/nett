@@ -1,0 +1,48 @@
+name: PR hygiene
+
+# The owner's rule (4 Dec 2026): no AI attribution and no AI co-author trailers in commits, PR
+# titles or PR bodies (docs/workflows/pull-requests.md). This checks the PR's title, its body and
+# every commit in it: message, author and committer. Branch commits matter too, because a squash
+# merge copies their Co-authored-by trailers under the PR body.
+# Security: the title and body are text anyone opening a PR controls. They reach the script only
+# through env and are never interpolated into a run: line. The script comes from the PR and reads
+# local history only, so the checkout keeps no token for it to find.
+# Budget (docs/DECISIONS.md D-019): the job fails past 30 s. No dependencies are installed: the
+# check is plain TypeScript that bun runs as is. The full history is fetched without file contents
+# (blob:none), so `git log base..head` can read every PR commit.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: pr-hygiene-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-hygiene:
+    name: pr-hygiene
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          filter: 'blob:none'
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: No AI attribution in the title, body or commits
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/ci/ai-attribution.ts
+      - name: Budget (30 s)
+        run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 30

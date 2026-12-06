@@ -7,6 +7,7 @@
  * The title arrives only through PR_TITLE, never through a shell command line: a PR title is
  * text anyone opening a PR controls. PR_NUMBER sizes the " (#N)" GitHub appends on squash.
  */
+import { errorAnnotation } from './annotations.ts';
 import { COMMIT_SCOPES, COMMIT_TYPES } from './commit-scopes.ts';
 
 /** The longest subject on main, counting the " (#N)" GitHub appends to the PR title on squash. */
@@ -120,12 +121,6 @@ export function validatePrTitle(title: string, prNumber: number = UNKNOWN_PR_NUM
   return { ok: true };
 }
 
-/** The workflow command that puts a failure on the PR, its message escaped as GitHub requires. */
-export function errorAnnotation(reason: string): string {
-  const message = reason.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
-  return `::error title=PR title::${message}`;
-}
-
 if (import.meta.main) {
   const title = process.env.PR_TITLE ?? '';
   const result = validatePrTitle(title, parsePrNumber(process.env.PR_NUMBER));
@@ -134,7 +129,7 @@ if (import.meta.main) {
   if (result.ok) {
     process.stdout.write('ok: type(scope): description\n');
   } else {
-    process.stdout.write(`${errorAnnotation(result.reason)}\n`);
+    process.stdout.write(`${errorAnnotation('PR title', result.reason)}\n`);
     process.exitCode = 1;
   }
 }
