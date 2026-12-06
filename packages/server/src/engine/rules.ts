@@ -21,16 +21,18 @@ export interface NewRule extends RuleDraft {
   amountMaxMinor?: number | null;
   createdVia: 'answer' | 'manual' | 'agent' | 'seed';
   sourceQuestionId?: string | null;
+  /** The question group an answer taught it from (undo reopens every member). */
+  sourceGroupKey?: string | null;
 }
 
 export async function insertRule(ctx: Ctx, rule: NewRule): Promise<Rule> {
   const row = one(
     await ctx.tx<RuleDbRow[]>`
       insert into nett.rules (account_id, match_field, match_op, pattern, direction, amount_min_minor, amount_max_minor,
-                              action, created_via, source_question_id)
+                              action, created_via, source_question_id, source_group_key)
       values (${rule.accountId}, ${rule.matchField}, ${rule.matchOp}, ${rule.pattern}, ${rule.direction},
               ${rule.amountMinMinor ?? null}, ${rule.amountMaxMinor ?? null}, ${ctx.tx.json(jsonValue(rule.action))},
-              ${rule.createdVia}, ${rule.sourceQuestionId ?? null})
+              ${rule.createdVia}, ${rule.sourceQuestionId ?? null}, ${rule.sourceGroupKey ?? null})
       returning id, account_id, match_field, match_op, pattern, direction, amount_min_minor, amount_max_minor, action, active, created_at`,
   );
   return ruleFromRow(row);

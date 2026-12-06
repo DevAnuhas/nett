@@ -4,7 +4,7 @@ import { FIXED_CALENDAR } from './calendar.ts';
 import type { StoryCalendar } from './calendar.ts';
 import type { Bank, ReplayStep } from './model.ts';
 
-export type StoryName = 'two-bank' | 'demo';
+export type StoryName = 'two-bank' | 'demo' | 'history';
 
 export interface StatementSlice {
   file: string;
@@ -30,6 +30,8 @@ export interface ScenarioDef {
   /** Imports the engine must hold instead of applying. */
   held: { file: string; reason: 'self_check_failed' | 'opening_mismatch'; after: ReplayStep[] }[];
   notes: string[];
+  /** Assert the grouped review queue after the replay (expected.json questionGroups). */
+  groups?: true;
 }
 
 const TWO_BANK_REPLAY: ReplayStep[] = [
@@ -127,6 +129,23 @@ export const SCENARIOS: readonly ScenarioDef[] = [
       },
     ],
     notes: ['Importing December (two-bank-dec-2026/combank.csv) in between makes January reconcile.'],
+  },
+  {
+    name: 'history-aug-nov-2026',
+    title: 'Four months of history in one import',
+    description:
+      'One ComBank CSV for 1 Aug - 30 Nov 2026 with 40 card purchases and no SMS, imported at once with no rules yet: five merchants that come back again and again (12, 9, 7, 6 and 4 purchases) and two one-off purchases. The review queue shows five groups, one answer each, and two single questions.',
+    story: 'history',
+    statements: [{ file: 'combank.csv', bank: 'combank', from: '2026-08-01', to: '2026-11-30' }],
+    sms: null,
+    continuesFrom: [],
+    replay: [{ statement: 'combank.csv' }],
+    held: [],
+    notes: [
+      'Imported on or after 10 Dec 2026 (the DB tests import on 1 Feb 2027), every purchase is more than 14 days old, so none of its questions sends an instant push.',
+      "Answering each group with its purchases' `answer` (expected.json `questions`) files every purchase in it and saves one rule; only the two singles stay open.",
+    ],
+    groups: true,
   },
   demoDefinition(FIXED_CALENDAR),
 ];

@@ -20,6 +20,7 @@ import {
   dismissQuestion,
   getQuestion,
   getReviewQueue,
+  listOpenQuestions,
   listRules,
   raiseQuestion,
   undoRule,
@@ -279,18 +280,26 @@ describe('cross-user isolation', () => {
 
   it('shows another user none of A’s transactions, questions, rules or imports', async () => {
     const { b } = await pair('iso-lists');
-    const [txns, queue, rules, status] = await asUser(b, async (ctx) =>
-      Promise.all([listTransactions(ctx, {}), getReviewQueue(ctx), listRules(ctx), getImportStatus(ctx)]),
+    const [txns, queue, open, rules, status] = await asUser(b, async (ctx) =>
+      Promise.all([
+        listTransactions(ctx, {}),
+        getReviewQueue(ctx),
+        listOpenQuestions(ctx),
+        listRules(ctx),
+        getImportStatus(ctx),
+      ]),
     );
     expect({
       txns: txns.items.length,
-      queue: queue.length,
+      queue: [queue.groups.length, queue.singles.length, queue.progress],
+      open: open.length,
       rules: rules.length,
       imports: status.imports.length,
       accounts: status.accounts.length,
     }).toStrictEqual({
       txns: 0,
-      queue: 0,
+      queue: [0, 0, null],
+      open: 0,
       rules: 0,
       imports: 0,
       accounts: 1,

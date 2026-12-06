@@ -292,11 +292,11 @@ describe('deriveRule (§6.3)', () => {
     });
   });
 
-  it('scopes transfers to the place even with a merchant, and takes direction from the sign', () => {
+  it('keeps a merchant transfer rule unscoped (a question group spans places) and takes direction from the sign', () => {
     expect(
       deriveRule({ ...cafe, direction: 'credit' }, { type: 'transfer', toAccountId: 'sampath' }),
     ).toMatchObject({
-      accountId: 'combank',
+      accountId: null,
       direction: 'credit',
     });
   });

@@ -9,6 +9,7 @@ import type {
   AccountSummary,
   ImportResult,
   QuestionCard,
+  QuestionGroup,
   TransactionDetail,
   TransactionListItem,
 } from '@nett/server/contracts.ts';
@@ -38,6 +39,7 @@ export function fakeUseCases(over: Overrides = {}): UseCases {
     review: {
       getReviewQueue: notImplemented,
       answerQuestion: notImplemented,
+      answerGroup: notImplemented,
       addRule: notImplemented,
       undoRule: notImplemented,
       ...over.review,
@@ -68,6 +70,8 @@ export const IDS = {
   rule: '66666666-6666-4666-8666-666666666666',
   import: '77777777-7777-4777-8777-777777777777',
   holding: '88888888-8888-4888-8888-888888888888',
+  question2: '99999999-9999-4999-8999-999999999999',
+  txn2: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
 } as const;
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
@@ -142,6 +146,20 @@ export const SAMPLE_QUESTION: QuestionCard = {
   urgent: false,
   transaction: SAMPLE_ITEM,
   createdAt: '2026-11-17T09:10:00.000Z',
+};
+
+export const SAMPLE_GROUP: QuestionGroup = {
+  key: 'm:debit:SAMPLE CAFE',
+  label: 'SAMPLE CAFE',
+  kind: 'categorize',
+  count: 2,
+  total: LKR(170_000),
+  firstDate: '2026-11-10',
+  lastDate: '2026-11-17',
+  options: SAMPLE_QUESTION.options,
+  bestOptionId: 'a',
+  representativeQuestionId: IDS.question,
+  sample: [SAMPLE_ITEM],
 };
 
 export const SAMPLE_IMPORT: ImportResult = {
@@ -227,12 +245,22 @@ export function sampleUseCases(): UseCases {
       }),
     },
     review: {
-      getReviewQueue: async () => [SAMPLE_QUESTION],
+      getReviewQueue: async () => ({
+        groups: [SAMPLE_GROUP],
+        singles: [SAMPLE_QUESTION],
+        progress: { taught: 1, total: 2 },
+      }),
       answerQuestion: async (_ctx: Ctx, input) => ({
         questionId: input.questionId,
         transactionId: IDS.txn,
         rule: { id: IDS.rule, summary: 'Merchant is "SAMPLE CAFE" -> Eating out' },
         autoResolvedQuestionIds: [],
+      }),
+      answerGroup: async (_ctx: Ctx, input) => ({
+        groupKey: input.groupKey,
+        rule: { id: IDS.rule, summary: 'Merchant is "SAMPLE CAFE" -> Eating out' },
+        resolvedQuestionIds: [IDS.question, IDS.question2],
+        transactionIds: [IDS.txn, IDS.txn2],
       }),
       addRule: async () => ({
         id: IDS.rule,

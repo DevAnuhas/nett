@@ -1,0 +1,1265 @@
+{
+  "schemaVersion": 1,
+  "scenario": "history-aug-nov-2026",
+  "description": "One ComBank CSV for 1 Aug - 30 Nov 2026 with 40 card purchases and no SMS, imported at once with no rules yet: five merchants that come back again and again (12, 9, 7, 6 and 4 purchases) and two one-off purchases. The review queue shows five groups, one answer each, and two single questions.",
+  "generatedBy": "scripts/gen-scenarios.ts",
+  "timeZone": "Asia/Colombo",
+  "currency": "LKR",
+  "accounts": {
+    "combank": {
+      "bankCode": "combank",
+      "name": "ComBank savings",
+      "accountNumber": "8000000001",
+      "cardLast4": "1234",
+      "currency": "LKR",
+      "smsSender": "COMBANK"
+    },
+    "sampath": {
+      "bankCode": "sampath",
+      "name": "Sampath savings",
+      "accountNumber": "100000000001",
+      "accountSuffix": "0001",
+      "currency": "LKR",
+      "smsSender": "SAMPATHTXN"
+    }
+  },
+  "people": ["Ama Perera", "Kamal Silva", "Nimal Fernando"],
+  "continuesFrom": [],
+  "replay": [
+    {
+      "statement": "combank.csv"
+    }
+  ],
+  "statements": [
+    {
+      "file": "combank.csv",
+      "bank": "combank",
+      "format": "combank-csv-v1",
+      "account": {
+        "kind": "account_number",
+        "value": "8000000001"
+      },
+      "periodStart": "2026-08-02",
+      "periodEnd": "2026-11-25",
+      "openingMinor": 50000000,
+      "closingMinor": 32258000,
+      "openingDerived": false,
+      "rowCount": 40,
+      "selfCheck": {
+        "ok": true
+      }
+    }
+  ],
+  "sms": null,
+  "smsMatches": [],
+  "missedSms": [
+    {
+      "file": "combank.csv",
+      "seq": 0,
+      "txnDate": "2026-08-02",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -64000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 1,
+      "txnDate": "2026-08-03",
+      "description": "PURCHASE   SAMPLE GYM",
+      "amountMinor": -650000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 2,
+      "txnDate": "2026-08-05",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -650000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 3,
+      "txnDate": "2026-08-09",
+      "description": "PURCHASE   SAMPLE HARDWARE",
+      "amountMinor": -345000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 4,
+      "txnDate": "2026-08-11",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -78000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 5,
+      "txnDate": "2026-08-14",
+      "description": "PURCHASE   SAMPLE BOOK SHOP",
+      "amountMinor": -240000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 6,
+      "txnDate": "2026-08-19",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -720000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 7,
+      "txnDate": "2026-08-20",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -115000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 8,
+      "txnDate": "2026-08-29",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -52000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 9,
+      "txnDate": "2026-08-30",
+      "description": "PURCHASE   SAMPLE HARDWARE",
+      "amountMinor": -1280000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 10,
+      "txnDate": "2026-09-02",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -580000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 11,
+      "txnDate": "2026-09-03",
+      "description": "PURCHASE   SAMPLE GYM",
+      "amountMinor": -650000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 12,
+      "txnDate": "2026-09-05",
+      "description": "PURCHASE   SAMPLE BOOK SHOP",
+      "amountMinor": -185000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 13,
+      "txnDate": "2026-09-07",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -64000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 14,
+      "txnDate": "2026-09-10",
+      "description": "PURCHASE   SAMPLE FLORIST",
+      "amountMinor": -475000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 15,
+      "txnDate": "2026-09-12",
+      "description": "PURCHASE   SAMPLE HARDWARE",
+      "amountMinor": -215000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 16,
+      "txnDate": "2026-09-16",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -78000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 17,
+      "txnDate": "2026-09-16",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -650000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 18,
+      "txnDate": "2026-09-21",
+      "description": "PURCHASE   SAMPLE BOOK SHOP",
+      "amountMinor": -310000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 19,
+      "txnDate": "2026-09-25",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -115000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 20,
+      "txnDate": "2026-09-27",
+      "description": "PURCHASE   SAMPLE HARDWARE",
+      "amountMinor": -890000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 21,
+      "txnDate": "2026-09-30",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -720000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 22,
+      "txnDate": "2026-10-03",
+      "description": "PURCHASE   SAMPLE GYM",
+      "amountMinor": -650000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 23,
+      "txnDate": "2026-10-04",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -52000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 24,
+      "txnDate": "2026-10-08",
+      "description": "PURCHASE   SAMPLE BOOK SHOP",
+      "amountMinor": -240000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 25,
+      "txnDate": "2026-10-10",
+      "description": "PURCHASE   SAMPLE HARDWARE",
+      "amountMinor": -345000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 26,
+      "txnDate": "2026-10-13",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -64000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 27,
+      "txnDate": "2026-10-14",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -580000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 28,
+      "txnDate": "2026-10-18",
+      "description": "PURCHASE   SAMPLE OPTICIANS",
+      "amountMinor": -1850000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 29,
+      "txnDate": "2026-10-22",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -78000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 30,
+      "txnDate": "2026-10-24",
+      "description": "PURCHASE   SAMPLE HARDWARE",
+      "amountMinor": -1280000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 31,
+      "txnDate": "2026-10-26",
+      "description": "PURCHASE   SAMPLE BOOK SHOP",
+      "amountMinor": -185000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 32,
+      "txnDate": "2026-10-28",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -650000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 33,
+      "txnDate": "2026-10-31",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -115000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 34,
+      "txnDate": "2026-11-03",
+      "description": "PURCHASE   SAMPLE GYM",
+      "amountMinor": -650000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 35,
+      "txnDate": "2026-11-09",
+      "description": "PURCHASE   SAMPLE BAKEHOUSE",
+      "amountMinor": -52000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 36,
+      "txnDate": "2026-11-11",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -720000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 37,
+      "txnDate": "2026-11-15",
+      "description": "PURCHASE   SAMPLE HARDWARE",
+      "amountMinor": -215000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 38,
+      "txnDate": "2026-11-19",
+      "description": "PURCHASE   SAMPLE BOOK SHOP",
+      "amountMinor": -310000
+    },
+    {
+      "file": "combank.csv",
+      "seq": 39,
+      "txnDate": "2026-11-25",
+      "description": "PURCHASE   SAMPLE FILLING STATION",
+      "amountMinor": -580000
+    }
+  ],
+  "fees": {
+    "rows": [],
+    "totals": {
+      "combank.csv": {
+        "count": 0,
+        "totalMinor": 0
+      }
+    },
+    "folded": []
+  },
+  "atmWithdrawals": [],
+  "ownTransfers": [],
+  "fx": [],
+  "refunds": [],
+  "neverPosted": [],
+  "pendingAtEnd": [],
+  "cancelled": [],
+  "declinedThenRetried": [],
+  "heldImports": [],
+  "questions": [
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 0,
+          "txnDate": "2026-08-02",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -64000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-08-02",
+        "amountMinor": -64000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 1,
+          "txnDate": "2026-08-03",
+          "description": "PURCHASE   SAMPLE GYM",
+          "amountMinor": -650000
+        },
+        "merchant": "SAMPLE GYM",
+        "date": "2026-08-03",
+        "amountMinor": -650000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Health"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 2,
+          "txnDate": "2026-08-05",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -650000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-08-05",
+        "amountMinor": -650000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 3,
+          "txnDate": "2026-08-09",
+          "description": "PURCHASE   SAMPLE HARDWARE",
+          "amountMinor": -345000
+        },
+        "merchant": "SAMPLE HARDWARE",
+        "date": "2026-08-09",
+        "amountMinor": -345000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Household"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 4,
+          "txnDate": "2026-08-11",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -78000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-08-11",
+        "amountMinor": -78000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 5,
+          "txnDate": "2026-08-14",
+          "description": "PURCHASE   SAMPLE BOOK SHOP",
+          "amountMinor": -240000
+        },
+        "merchant": "SAMPLE BOOK SHOP",
+        "date": "2026-08-14",
+        "amountMinor": -240000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 6,
+          "txnDate": "2026-08-19",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -720000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-08-19",
+        "amountMinor": -720000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 7,
+          "txnDate": "2026-08-20",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -115000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-08-20",
+        "amountMinor": -115000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 8,
+          "txnDate": "2026-08-29",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -52000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-08-29",
+        "amountMinor": -52000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 9,
+          "txnDate": "2026-08-30",
+          "description": "PURCHASE   SAMPLE HARDWARE",
+          "amountMinor": -1280000
+        },
+        "merchant": "SAMPLE HARDWARE",
+        "date": "2026-08-30",
+        "amountMinor": -1280000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Household"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 10,
+          "txnDate": "2026-09-02",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -580000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-09-02",
+        "amountMinor": -580000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 11,
+          "txnDate": "2026-09-03",
+          "description": "PURCHASE   SAMPLE GYM",
+          "amountMinor": -650000
+        },
+        "merchant": "SAMPLE GYM",
+        "date": "2026-09-03",
+        "amountMinor": -650000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Health"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 12,
+          "txnDate": "2026-09-05",
+          "description": "PURCHASE   SAMPLE BOOK SHOP",
+          "amountMinor": -185000
+        },
+        "merchant": "SAMPLE BOOK SHOP",
+        "date": "2026-09-05",
+        "amountMinor": -185000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 13,
+          "txnDate": "2026-09-07",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -64000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-09-07",
+        "amountMinor": -64000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 14,
+          "txnDate": "2026-09-10",
+          "description": "PURCHASE   SAMPLE FLORIST",
+          "amountMinor": -475000
+        },
+        "merchant": "SAMPLE FLORIST",
+        "date": "2026-09-10",
+        "amountMinor": -475000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Gifts & giving"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 15,
+          "txnDate": "2026-09-12",
+          "description": "PURCHASE   SAMPLE HARDWARE",
+          "amountMinor": -215000
+        },
+        "merchant": "SAMPLE HARDWARE",
+        "date": "2026-09-12",
+        "amountMinor": -215000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Household"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 16,
+          "txnDate": "2026-09-16",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -78000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-09-16",
+        "amountMinor": -78000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 17,
+          "txnDate": "2026-09-16",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -650000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-09-16",
+        "amountMinor": -650000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 18,
+          "txnDate": "2026-09-21",
+          "description": "PURCHASE   SAMPLE BOOK SHOP",
+          "amountMinor": -310000
+        },
+        "merchant": "SAMPLE BOOK SHOP",
+        "date": "2026-09-21",
+        "amountMinor": -310000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 19,
+          "txnDate": "2026-09-25",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -115000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-09-25",
+        "amountMinor": -115000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 20,
+          "txnDate": "2026-09-27",
+          "description": "PURCHASE   SAMPLE HARDWARE",
+          "amountMinor": -890000
+        },
+        "merchant": "SAMPLE HARDWARE",
+        "date": "2026-09-27",
+        "amountMinor": -890000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Household"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 21,
+          "txnDate": "2026-09-30",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -720000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-09-30",
+        "amountMinor": -720000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 22,
+          "txnDate": "2026-10-03",
+          "description": "PURCHASE   SAMPLE GYM",
+          "amountMinor": -650000
+        },
+        "merchant": "SAMPLE GYM",
+        "date": "2026-10-03",
+        "amountMinor": -650000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Health"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 23,
+          "txnDate": "2026-10-04",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -52000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-10-04",
+        "amountMinor": -52000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 24,
+          "txnDate": "2026-10-08",
+          "description": "PURCHASE   SAMPLE BOOK SHOP",
+          "amountMinor": -240000
+        },
+        "merchant": "SAMPLE BOOK SHOP",
+        "date": "2026-10-08",
+        "amountMinor": -240000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 25,
+          "txnDate": "2026-10-10",
+          "description": "PURCHASE   SAMPLE HARDWARE",
+          "amountMinor": -345000
+        },
+        "merchant": "SAMPLE HARDWARE",
+        "date": "2026-10-10",
+        "amountMinor": -345000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Household"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 26,
+          "txnDate": "2026-10-13",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -64000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-10-13",
+        "amountMinor": -64000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 27,
+          "txnDate": "2026-10-14",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -580000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-10-14",
+        "amountMinor": -580000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 28,
+          "txnDate": "2026-10-18",
+          "description": "PURCHASE   SAMPLE OPTICIANS",
+          "amountMinor": -1850000
+        },
+        "merchant": "SAMPLE OPTICIANS",
+        "date": "2026-10-18",
+        "amountMinor": -1850000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Health"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 29,
+          "txnDate": "2026-10-22",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -78000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-10-22",
+        "amountMinor": -78000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 30,
+          "txnDate": "2026-10-24",
+          "description": "PURCHASE   SAMPLE HARDWARE",
+          "amountMinor": -1280000
+        },
+        "merchant": "SAMPLE HARDWARE",
+        "date": "2026-10-24",
+        "amountMinor": -1280000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Household"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 31,
+          "txnDate": "2026-10-26",
+          "description": "PURCHASE   SAMPLE BOOK SHOP",
+          "amountMinor": -185000
+        },
+        "merchant": "SAMPLE BOOK SHOP",
+        "date": "2026-10-26",
+        "amountMinor": -185000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 32,
+          "txnDate": "2026-10-28",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -650000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-10-28",
+        "amountMinor": -650000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 33,
+          "txnDate": "2026-10-31",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -115000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-10-31",
+        "amountMinor": -115000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 34,
+          "txnDate": "2026-11-03",
+          "description": "PURCHASE   SAMPLE GYM",
+          "amountMinor": -650000
+        },
+        "merchant": "SAMPLE GYM",
+        "date": "2026-11-03",
+        "amountMinor": -650000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Health"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 35,
+          "txnDate": "2026-11-09",
+          "description": "PURCHASE   SAMPLE BAKEHOUSE",
+          "amountMinor": -52000
+        },
+        "merchant": "SAMPLE BAKEHOUSE",
+        "date": "2026-11-09",
+        "amountMinor": -52000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Eating out"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 36,
+          "txnDate": "2026-11-11",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -720000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-11-11",
+        "amountMinor": -720000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 37,
+          "txnDate": "2026-11-15",
+          "description": "PURCHASE   SAMPLE HARDWARE",
+          "amountMinor": -215000
+        },
+        "merchant": "SAMPLE HARDWARE",
+        "date": "2026-11-15",
+        "amountMinor": -215000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Household"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 38,
+          "txnDate": "2026-11-19",
+          "description": "PURCHASE   SAMPLE BOOK SHOP",
+          "amountMinor": -310000
+        },
+        "merchant": "SAMPLE BOOK SHOP",
+        "date": "2026-11-19",
+        "amountMinor": -310000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Shopping"
+      }
+    },
+    {
+      "kind": "categorize",
+      "subject": {
+        "row": {
+          "file": "combank.csv",
+          "seq": 39,
+          "txnDate": "2026-11-25",
+          "description": "PURCHASE   SAMPLE FILLING STATION",
+          "amountMinor": -580000
+        },
+        "merchant": "SAMPLE FILLING STATION",
+        "date": "2026-11-25",
+        "amountMinor": -580000
+      },
+      "endState": "open",
+      "why": "statement purchase with no SMS, merchant never classified",
+      "answer": {
+        "type": "categorize",
+        "category": "Transport"
+      }
+    }
+  ],
+  "questionsWithEarlierAnswers": null,
+  "questionGroups": {
+    "groups": [
+      {
+        "label": "SAMPLE FILLING STATION",
+        "kind": "categorize",
+        "count": 9,
+        "totalMinor": 5850000,
+        "firstDate": "2026-08-05",
+        "lastDate": "2026-11-25"
+      },
+      {
+        "label": "SAMPLE HARDWARE",
+        "kind": "categorize",
+        "count": 7,
+        "totalMinor": 4570000,
+        "firstDate": "2026-08-09",
+        "lastDate": "2026-11-15"
+      },
+      {
+        "label": "SAMPLE GYM",
+        "kind": "categorize",
+        "count": 4,
+        "totalMinor": 2600000,
+        "firstDate": "2026-08-03",
+        "lastDate": "2026-11-03"
+      },
+      {
+        "label": "SAMPLE BOOK SHOP",
+        "kind": "categorize",
+        "count": 6,
+        "totalMinor": 1470000,
+        "firstDate": "2026-08-14",
+        "lastDate": "2026-11-19"
+      },
+      {
+        "label": "SAMPLE BAKEHOUSE",
+        "kind": "categorize",
+        "count": 12,
+        "totalMinor": 927000,
+        "firstDate": "2026-08-02",
+        "lastDate": "2026-11-09"
+      }
+    ],
+    "singles": [
+      {
+        "label": "SAMPLE FLORIST",
+        "kind": "categorize",
+        "date": "2026-09-10",
+        "amountMinor": -475000
+      },
+      {
+        "label": "SAMPLE OPTICIANS",
+        "kind": "categorize",
+        "date": "2026-10-18",
+        "amountMinor": -1850000
+      }
+    ]
+  },
+  "peopleBalances": {
+    "afterAnswers": {
+      "Ama Perera": 0,
+      "Kamal Silva": 0,
+      "Nimal Fernando": 0
+    },
+    "explanation": ["Nothing in this scenario touches people (its import is held)."]
+  }
+}

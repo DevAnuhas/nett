@@ -461,7 +461,7 @@ async function applyAnswers(
   const done = { answered: 0, dismissed: 0 };
   for (let round = 0; round < MAX_ANSWER_ROUNDS; round += 1) {
     // oxlint-disable-next-line no-await-in-loop -- each page depends on the answers before it
-    const queue = await step(seeder, at, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
+    const queue = await step(seeder, at, async (ctx, uc) => uc.listOpenQuestions(ctx, { limit: 50 }));
     const batch = queue.filter((q) => !tried.has(q.id) && decide(q, scenario, places).kind !== 'leave');
     if (batch.length === 0) return { ...done, open: queue.length };
     for (const question of batch) {
@@ -484,7 +484,7 @@ async function applyAnswers(
       }
     }
   }
-  const left = await step(seeder, at, async (ctx, uc) => uc.getReviewQueue(ctx, { limit: 50 }));
+  const left = await step(seeder, at, async (ctx, uc) => uc.listOpenQuestions(ctx, { limit: 50 }));
   return { ...done, open: left.length };
 }
 
