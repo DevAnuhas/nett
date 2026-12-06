@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmountInput } from './amount-input.ts';
+import { COMMA_REFUSAL } from './number-input.ts';
 
 describe('parseAmountInput', () => {
   it.each([
@@ -16,10 +17,14 @@ describe('parseAmountInput', () => {
     expect(parseAmountInput('   ', 'LKR')).toStrictEqual({ ok: true, minor: null });
   });
 
-  it.each(['abc', '1.234', '12,34', '1..2'])('explains %j', (text) => {
+  it.each(['abc', '1.234', '1..2'])('explains %j', (text) => {
     const result = parseAmountInput(text, 'LKR');
     expect(result.ok).toBe(false);
     expect(result).toHaveProperty('error', 'Enter an amount like 1,250.00');
+  });
+
+  it.each(['2,5', '12,34', '1,00,000', ',5'])('says how to write %j: a dot for decimals', (text) => {
+    expect(parseAmountInput(text, 'LKR')).toStrictEqual({ ok: false, error: COMMA_REFUSAL });
   });
 
   it('rejects negative amounts', () => {
