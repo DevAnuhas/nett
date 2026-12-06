@@ -548,6 +548,23 @@ The owner's rules after real use, applied to every action. `docs/ACTIONS.md` is 
 
 **Labels.** Every label this run changed is marked _proposed: owner to confirm_ in ACTIONS.md. A connected app now says "Disconnect <name>" on its row, in its sheet and in its toast; before, it read "Disconnect" but was named "Revoke <name>".
 
+## D-056 A setup makes exactly one device
+
+The owner typed "iPhone 14 Pro" in Settings → **Create device token**, followed **Set up the Shortcut**, and **Add the nett Shortcut** silently made a second device, "iPhone", whose token his shortcut then used. Two devices, and no way to tell which token the shortcut had.
+
+- **The guide sets up the device its link names.** Settings → **Set up the Shortcut** opens the guide with `?device=<id>`. When no shortcut has used that device yet, "Add the nett Shortcut" re-issues its token (`reissueDeviceToken`), copies it, and the step names the device. Without a link, or for a linked device a shortcut already uses, it makes a new device ("iPhone", "iPhone 2", …) and the step says that name (`guideDevices`).
+- **Only the link, never a guess.** A first version also re-issued, without a link, the newest device no shortcut had used. Review showed that kills a token another phone is about to use (a second phone, a hand-built setup), and the shortcut shows nothing when it gets 401: alerts would stop silently. A device made on the page, by step 1 or by hand, never becomes the device a later tap re-issues either.
+- **Why re-issue.** A token is shown once and stored as a hash, so the guide cannot copy the one Settings showed. Re-issuing gives the same device a token to copy; the one Settings showed stops working.
+- **Why it is safe enough.** Only a device never heard from (`last_used_at is null`) is re-issued, in one `update`, so a device heard from in between keeps its token (`conflict`), and the guide then makes a new device instead of asking again. Revoked, unknown and other people's devices are `not_found`; the demo is refused.
+- **Not chosen.** Carrying the Settings token to the guide would hold a secret in the page or browser storage, and a reload loses it anyway. A name field in the guide would make the one tap two; the name typed in Settings is kept instead. The owner decides both (the guide's wording is listed for him).
+- **Which device the shortcut uses.** Settings → Devices says it from each device's own `last_used_at`, which the token lookup sets on every accepted request (test alerts included): "Used by your shortcut · last seen <local date, time>", or "Not used by your shortcut yet". Nothing is guessed. The date is the owner's local one (it used to be the UTC date).
+- **Tidying a setup that already made two.** `renameDevice` and `revokeDevice`: keep the device the shortcut uses, give it the typed name, revoke the other. A DB test runs exactly that merge.
+
+Cost, in the linked flow only:
+
+- The token Settings showed stops working when the guide re-issues that device. If it was already pasted into a hand-built shortcut and nothing was sent yet, that shortcut gets 401 and fails silently. Step 1 says it replaces the token shown when the device was added.
+- Reloading the guide on `?device=X` and tapping again re-issues X again while nothing has been sent with it: a shortcut that already took the first token and has not sent yet then fails silently on 401. Fixing it needs a one-time re-issue flag on the device (a migration); the owner decides whether it is worth it.
+
 ## D-058 One rule for reading typed numbers: a comma only between thousands
 
 Typed prices, quantities and profile numbers used to strip every comma before reading digits. "35,4554" as an MMF unit price became 354554, and "2,5" as a goal quantity became 25: a decimal comma, as some keypads type it, silently scaled the value by 10ⁿ. Amounts were already safe, because `parseAmount` checked the shape first.

@@ -228,6 +228,51 @@ export async function createDevice(ctx: Ctx, name: string): Promise<CreatedSecre
   return { item: toDevice(one(rows)), token };
 }
 
+/**
+ * A new token for a device that has never sent anything (D-056): "Add the nett Shortcut" sets up
+ * the device the guide's link names (Settings → Set up the Shortcut), instead of making a second
+ * one. The old token stops working.
+ * Once a device has been heard from its token stays (`conflict`): a phone may be using it. Revoked,
+ * unknown and other people's devices are not_found.
+ */
+export async function reissueDeviceToken(ctx: Ctx, id: string): Promise<CreatedSecret<DeviceView>> {
+  const deviceId = requireId(id, 'device');
+  await assertNotDemo(ctx, 'Devices');
+  const token = generateToken('device');
+  // One statement, so a device heard from in between keeps its token.
+  const rows = await ctx.tx<DeviceRow[]>`
+    update nett.devices d
+    set token_hash = ${await sha256Hex(token)}, token_prefix = ${displayPrefix(token)}
+    where d.id = ${deviceId} and d.revoked_at is null and d.last_used_at is null
+    returning d.id, d.name, d.token_prefix, d.created_at, d.last_used_at, d.revoked_at,
+      (select count(*)::integer from nett.originals o where o.device_id = d.id) as sms_count`;
+  const updated = maybeOne(rows);
+  if (updated !== null) return { item: toDevice(updated), token };
+  const active = await ctx.tx<{ name: string }[]>`
+    select name from nett.devices where id = ${deviceId} and revoked_at is null`;
+  const device = one(active, 'device');
+  throw new NettError(
+    'conflict',
+    `${device.name} has already sent messages, so its token stays. Add a new device instead.`,
+  );
+}
+
+/**
+ * Renames an active device; its token is unchanged. Revoked, unknown and others' are not_found; the
+ * demo refuses it, as it refuses adding a device.
+ */
+export async function renameDevice(ctx: Ctx, id: string, name: string): Promise<DeviceView> {
+  const deviceId = requireId(id, 'device');
+  const label = requireLabel(name, 'Device name', 60);
+  await assertNotDemo(ctx, 'Devices');
+  const rows = await ctx.tx<DeviceRow[]>`
+    update nett.devices d set name = ${label}
+    where d.id = ${deviceId} and d.revoked_at is null
+    returning d.id, d.name, d.token_prefix, d.created_at, d.last_used_at, d.revoked_at,
+      (select count(*)::integer from nett.originals o where o.device_id = d.id) as sms_count`;
+  return toDevice(one(rows, 'device'));
+}
+
 /** Idempotent: revoking a revoked device is fine; an unknown id is not_found. */
 export async function revokeDevice(ctx: Ctx, id: string): Promise<void> {
   const deviceId = requireId(id, 'device');
