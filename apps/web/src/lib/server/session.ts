@@ -8,9 +8,16 @@
  * answer is "unknown", not "ended". /auth/session-ended signs out a session it is told has ended,
  * so reading an outage (or a web deploy ahead of its migration) as "ended" would end every live
  * session that loaded a page meanwhile, for good.
+ *
+ * Only ever at request time. With Cache Components and Partial Prefetching, every <Link> prefetches
+ * its route's App Shell: a prerender at request time in which cookies() resolves. Without
+ * connection() first, each prefetch verified the token (auth-js reads Date.now(), which Next reports
+ * as an "unstable value") and ran the session query through the pool, for pages nobody opened. With
+ * production's database latency that queued every real page behind prefetches (the 4 Dec rollback).
  */
 import 'server-only';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import type { Actor } from '@nett/server';
 import { sessionIsActive } from '@nett/server/system.ts';
 import { isAuthOutage } from '@/lib/auth/auth-outage';
@@ -82,9 +89,34 @@ async function sessionStillActive(sessionId: string): Promise<boolean> {
   return keepAlive(sessionIsActive(getSql(), sessionId));
 }
 
-export async function getSessionCheck(): Promise<SessionCheck> {
+/** The steps of a session check, in the order getSessionCheck keeps them (tests pass their own). */
+export interface SessionCheckSteps {
+  /** Resolves for a real request; never during a prerender (the build, or a link's prefetch). */
+  requestTime: () => Promise<void>;
+  claims: () => Promise<VerifiedClaims>;
+  isActive: (sessionId: string) => Promise<boolean>;
+}
+
+/** Waits for a real request, then verifies the token, then asks whether its session is live. */
+export async function checkSessionAtRequest(steps: SessionCheckSteps): Promise<SessionCheck> {
+  await steps.requestTime();
+  return sessionCheck(await steps.claims(), steps.isActive);
+}
+
+async function verifiedClaims(): Promise<VerifiedClaims> {
   const supabase = await createSupabaseServer();
-  return sessionCheck(await supabase.auth.getClaims(), sessionStillActive);
+  return supabase.auth.getClaims();
+}
+
+/** A real check: Next's connection() is request time, so a prerender or a prefetch stops there (D-060). */
+export const requestSessionSteps: SessionCheckSteps = {
+  requestTime: connection,
+  claims: verifiedClaims,
+  isActive: sessionStillActive,
+};
+
+export async function getSessionCheck(): Promise<SessionCheck> {
+  return checkSessionAtRequest(requestSessionSteps);
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
