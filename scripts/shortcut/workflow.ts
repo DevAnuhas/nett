@@ -3,6 +3,9 @@
  * inputs always give the same plist, so the committed unsigned file only changes when the flow,
  * the patterns, the URL or the version do.
  *
+ *   0. The trigger (iOS 27): "When I receive a message where Message contains" a single space, so
+ *      practically every text runs it. A header beside the actions, not a step: it hands the
+ *      message to the shortcut as its input, and the steps below decide what is sent.
  *   1. Text   = Shortcut Input's Content when it has one (a Message), else Get Text from Input.
  *   2. Sender = Shortcut Input's Sender when it has one, else empty.
  *   3. visible = Text without zero-width characters and soft hyphens; checked = visible without
@@ -20,7 +23,8 @@
  * Action identifiers, parameter keys and serialisation types are those of Apple's own gallery
  * shortcuts (WorkflowKit.framework/Resources/Gallery.bundle on macOS), the parameter keys named
  * in WorkflowKit's and ActionKit's localisation tables, and, for Match Text (an App Intent action),
- * ActionKit's Actions.intentdefinition.
+ * ActionKit's Actions.intentdefinition. The trigger header's keys are in macOS 27.2's WorkflowKit and
+ * in exported iOS and macOS 27 automation shortcuts; see `messageTrigger`.
  */
 import { SHORTCUT_PATTERNS } from '../../packages/core/src/parsers/shortcut.ts';
 
@@ -96,6 +100,7 @@ const ID = {
   codeLeftMatch: uuid(15),
   ifNotMoney: uuid(16),
   ifCodeLeft: uuid(17),
+  trigger: uuid(18),
 } as const;
 
 // ------------------------------------------------------------------------------------------
@@ -225,6 +230,45 @@ function replaceText(id: string, on: Dict, find: string, replaceWith: string): D
 
 function textAction(id: string, value: string): Dict {
   return action('gettext', { UUID: id, WFTextActionText: tokenString(value) });
+}
+
+/** The Message trigger's filter row: "Message" "contains" this text. */
+const MESSAGE_PROPERTY = 'Message';
+const CONTAINS = 1;
+/** One space: every text with a space runs the shortcut, so the steps do the filtering. */
+const ANY_TEXT_WITH_A_SPACE = ' ';
+
+/**
+ * iOS 27's Message trigger, the shortcut's first line: "When I receive a message where Message
+ * contains ␣". The root key WFWorkflowTriggers holds it (identifier, serialized parameters, UUID);
+ * the filter is a content predicate table, one row of property, operator and value. Shortcuts
+ * showed this file's trigger as "Message contains ' '" on import (macOS 27.2, 4 Dec 2026).
+ *
+ * Whether it runs is not in the file: an imported trigger arrives with its Automation switch off
+ * and Confirm Before Run on, and the person turns it on (docs/shortcut.md).
+ */
+function messageTrigger(): Dict {
+  return {
+    WFTriggerIdentifier: 'WFMessageTrigger',
+    WFTriggerSerializedParameters: {
+      WFMessageConditions: {
+        Value: {
+          WFActionParameterFilterPrefix: 1,
+          WFActionParameterFilterTemplates: [
+            {
+              Operator: CONTAINS,
+              Property: MESSAGE_PROPERTY,
+              Removable: false,
+              Values: { Text: ANY_TEXT_WITH_A_SPACE },
+            },
+          ],
+          WFContentPredicateBoundedDate: false,
+        },
+        WFSerializationType: 'WFContentPredicateTableTemplate',
+      },
+    },
+    WFTriggerUUID: ID.trigger,
+  };
 }
 
 function parseUrl(value: string): URL {
@@ -357,6 +401,7 @@ export function buildNettShortcut(inputs: ShortcutInputs): Dict {
     WFWorkflowMinimumClientVersion: 900,
     WFWorkflowMinimumClientVersionString: '900',
     WFWorkflowOutputContentItemClasses: [],
+    WFWorkflowTriggers: [messageTrigger()],
     WFWorkflowTypes: [],
   };
 }

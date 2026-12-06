@@ -15,6 +15,8 @@ interface ShortcutTestProps {
   timeZone: string;
   /** Shown instead of the check when there is no device yet. */
   noDevice: string;
+  /** Said before the check until it turns green (what to do first). */
+  intro?: ReactNode;
   /** More ways to test, shown below the check until it turns green. */
   children?: ReactNode;
 }
@@ -27,13 +29,14 @@ const TEST_LINK = testAlertLink();
  * test" runs the shortcut with a test alert (and starts listening). The title line is one
  * persistent <output>, so each change is announced.
  */
-export function ShortcutTest({ device, timeZone, noDevice, children }: ShortcutTestProps) {
+export function ShortcutTest({ device, timeZone, noDevice, intro, children }: ShortcutTestProps) {
   const hydrated = useHydrated();
   const { state, listen } = useTestCheck(device?.id ?? null, deviceStatusAction);
   if (device === null) return <p className="text-sm text-muted-foreground">{noDevice}</p>;
   const copy = testCheckCopy(state, device.name, timeZone);
   return (
     <>
+      {state.kind === 'heard' ? null : intro}
       <div
         className={cn(
           'flex flex-col gap-3 rounded-lg border p-4',
