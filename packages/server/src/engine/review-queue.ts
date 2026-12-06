@@ -15,9 +15,11 @@ import { loadPlaces } from './places.ts';
 import type { Places } from './places.ts';
 import { QUESTION_COLUMNS, questionCards } from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
-import { findGroup, groupLabel, groupQueue, parseGroupKey } from './review-groups.ts';
+import { findGroup, groupLabel, groupQueue, parseGroupKey, queueSlots } from './review-groups.ts';
 import type { GroupDraft, QueueEntry } from './review-groups.ts';
 import { toInstant, toMinorOrNull } from './rows.ts';
+import { backlogProgress } from './backlog.ts';
+import { CLASSIFY_KINDS } from './rules.ts';
 import { loadListItems } from './views.ts';
 
 /** Evidence shown with a group: its newest members. */
@@ -82,25 +84,23 @@ function toGroup(
 }
 
 /**
- * "Teach nett: <taught> of <total>": t0 = the oldest open grouped question; taught = distinct group
- * keys among questions raised since t0 that were answered or auto-resolved, except keys with an
- * open group now (an undone group, or one whose members were partly answered one by one, is not
- * taught yet); total = taught + open groups. Null without open groups.
+ * "Teach nett: <taught> of <total>" (backlog.ts): how many questions of each group were open over
+ * time, from when each was raised and resolved, keyed as the queue groups them. Null without an
+ * open group.
  */
 async function progressOf(ctx: Ctx, groups: readonly GroupDraft[]): Promise<ReviewProgress | null> {
   if (groups.length === 0) return null;
-  const t0 = groups
-    .flatMap((g) => g.members.map((m) => m.createdAt))
-    .toSorted()
-    .at(0);
-  if (t0 === undefined) return null;
-  const open = [...new Set(groups.map((g) => g.baseKey))];
-  const [row] = await ctx.tx<{ taught: number }[]>`
-    select count(distinct group_key)::int as taught from nett.questions
-    where group_key is not null and created_at >= ${t0} and status in ('answered', 'auto_resolved')
-      and not (group_key = any(${open}::text[]))`;
-  const taught = row?.taught ?? 0;
-  return { taught, total: taught + groups.length };
+  const kinds = [...CLASSIFY_KINDS];
+  const rows = await ctx.tx<{ key: string; at: Date; delta: number }[]>`
+    select key, at, sum(delta)::int as delta from (
+      select group_key || '#' || kind::text || '#' || coalesce(btrim(currency), '') as key, created_at as at, 1 as delta
+      from nett.questions where group_key is not null and kind::text = any(${kinds}::text[])
+      union all
+      select group_key || '#' || kind::text || '#' || coalesce(btrim(currency), ''), resolved_at, -1
+      from nett.questions
+      where group_key is not null and kind::text = any(${kinds}::text[]) and resolved_at is not null
+    ) changes group by key, at`;
+  return backlogProgress(rows.map((r) => ({ key: r.key, at: toInstant(r.at), delta: r.delta })));
 }
 
 async function sampleItems(
@@ -118,13 +118,14 @@ async function sampleItems(
   return loadListItems(ctx, places, ids);
 }
 
-/** Groups first (each answered at once), then singles; `limit` caps both together. */
+/** Groups first (each answered at once), then singles; `limit` caps both, keeping slots for singles (queueSlots). */
 export async function reviewQueue(ctx: Ctx, limit: number): Promise<ReviewQueue> {
   const [places, rows] = await Promise.all([loadPlaces(ctx), openRows(ctx)]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const { groups, singles } = groupQueue(await queueEntries(ctx, rows));
-  const shown = groups.slice(0, limit);
-  const singleRows = singles.slice(0, Math.max(0, limit - shown.length)).flatMap((e) => {
+  const slots = queueSlots(groups.length, singles.length, limit);
+  const shown = groups.slice(0, slots.groups);
+  const singleRows = singles.slice(0, slots.singles).flatMap((e) => {
     const row = byId.get(e.id);
     return row === undefined ? [] : [row];
   });

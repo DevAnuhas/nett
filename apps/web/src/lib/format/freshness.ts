@@ -3,7 +3,8 @@
  * accounts and cards, the last count for cash, the price or valuation date for holdings. Any
  * date more than 7 days back turns the chip amber. Pure.
  */
-import type { AccountSummary, HoldingView } from '@nett/server/contracts.ts';
+import type { AccountSummary } from '@nett/server/contracts.ts';
+import type { InvestmentView } from '@/lib/home/investments';
 import { daysBetween, formatShortDate } from './dates.ts';
 import { isStale } from './stale.ts';
 import { verificationChips } from './verification.ts';
@@ -22,7 +23,11 @@ function counted(on: string, today: string): FreshnessChip {
   return { kind: isStale(on, today) ? 'stale' : 'verified', label };
 }
 
-function valued(asOf: string, holdingKind: HoldingView['kind'] | null, today: string): FreshnessChip {
+function valued(
+  asOf: string,
+  holdingKind: InvestmentView['holdingKind'] | null,
+  today: string,
+): FreshnessChip {
   const what = holdingKind === 'mmf' ? 'Price' : 'Value';
   // A price is a date, not a verification: a quiet chip until it is old.
   return {
@@ -31,17 +36,29 @@ function valued(asOf: string, holdingKind: HoldingView['kind'] | null, today: st
   };
 }
 
-/** `holdingKind`: the kind of holding behind an investment place (null when unknown). */
-export function freshnessChips(
-  place: Place,
-  holdingKind: HoldingView['kind'] | null,
-  today: string,
-): FreshnessChip[] {
+/**
+ * A fixed deposit has no price: its value is accrued from its own terms (principal, rate, start)
+ * up to today, so that is its basis, with the date it matures (design review 3). Never "as of" a
+ * quote. When the maturity date is missing, it says so rather than guess.
+ */
+function accrued(maturesOn: string | null, today: string): FreshnessChip[] {
+  let maturity = 'Maturity date unavailable';
+  if (maturesOn !== null) {
+    maturity = `${maturesOn < today ? 'Matured' : 'Matures'} ${formatShortDate(maturesOn, today)}`;
+  }
+  return [
+    { kind: 'neutral', label: 'Accrued to today' },
+    { kind: 'neutral', label: maturity },
+  ];
+}
+
+type Holding = Pick<InvestmentView, 'holdingKind' | 'maturesOn'>;
+
+/** `holding`: what is behind an investment place (null when unknown or not an investment). */
+export function freshnessChips(place: Place, holding: Holding | null, today: string): FreshnessChip[] {
   if (place.verification !== null) return verificationChips(place.verification, today);
   if (place.kind === 'cash') return place.lastCountedOn === null ? [] : [counted(place.lastCountedOn, today)];
-  // A fixed deposit's value follows from its terms: it has no as-of date, so no chip.
-  if (place.kind === 'investment' && place.valueAsOf !== null && holdingKind !== 'fixed_deposit') {
-    return [valued(place.valueAsOf, holdingKind, today)];
-  }
-  return [];
+  if (place.kind !== 'investment') return [];
+  if (holding?.holdingKind === 'fixed_deposit') return accrued(holding.maturesOn, today);
+  return place.valueAsOf === null ? [] : [valued(place.valueAsOf, holding?.holdingKind ?? null, today)];
 }

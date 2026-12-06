@@ -102,7 +102,7 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
         onSkip={skip}
       />
       <SomethingElseSheet
-        question={stack.pickerFor}
+        target={stack.pickerTarget}
         picker={picker}
         onOpenChange={handlePickerOpenChange}
         onAnswer={handleCustom}

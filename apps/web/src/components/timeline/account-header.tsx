@@ -24,7 +24,7 @@ export async function AccountHeader({ accountId, today }: AccountHeaderProps) {
   const account = balances.ok ? balances.data.find((a) => a.id === accountId) : undefined;
   if (account === undefined) return null;
   const investment = investments?.get(account.id);
-  const chips = freshnessChips(account, investment?.holdingKind ?? null, today);
+  const chips = freshnessChips(account, investment ?? null, today);
   return (
     <section
       aria-labelledby={TIMELINE_TITLE_ID}
@@ -37,7 +37,7 @@ export async function AccountHeader({ accountId, today }: AccountHeaderProps) {
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <p className="text-sm text-subtle">{investment?.label ?? accountDetail(account)}</p>
         {chips.map((chip) => (
-          <Chip key={chip.kind} kind={chip.kind}>
+          <Chip key={chip.label} kind={chip.kind}>
             {chip.label}
           </Chip>
         ))}

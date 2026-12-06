@@ -70,7 +70,7 @@ export function context(over: Partial<PlanContext> = {}): PlanContext {
         { id: 'inc-other', name: 'Other income', role: 'other_income' },
       ],
     },
-    classify: { rules: [], templates: [], history: new Map() },
+    classify: { rules: [], templates: [], history: new Map(), placeCurrencies: new Map() },
     people: [],
     incomeProfiles: [],
     ownPlaces: [

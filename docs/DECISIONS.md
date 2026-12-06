@@ -342,8 +342,96 @@ A real four-month history import raised about 300 questions, one per payment. No
 - **Merchant rules are no longer scoped to a place, even for transfers.** A merchant group spans places (the key has no place), so a transfer rule scoped to one place would miss members. Instead a transfer rule never applies to a transaction on the place it transfers to. Description rules stay scoped to their place, and so does their key.
 - **Keys are stored and kept in step by the engine**, not computed by SQL: the normalisation lives in TypeScript, and a statement row confirming an SMS can change the subject. Questions raised before the migration need `scripts/backfill-question-groups.ts`, run once after deploy.
 - **A group answer is every member's answer.** Each member is answered and filed exactly as `answerQuestion` would (full confidence, not the 95 a rule application gets), then the rule is saved once from the newest member and stamped on every member, so Undo sends them all back (`rules.source_group_key`; for a single answer the answered transaction still stays). It is all or nothing, and it always saves a rule: a group answer that saves none would be a bulk edit with no Undo.
-- **Progress leaves out keys with an open group** (deviation from the contract's formula, which counts every resolved key since t0). Read literally, Undo of a group showed "1 of 3" for what is "0 of 2": the undone key counted as taught and as open. The same happened when some members of a group were answered one by one. Taught means the key has no open group left.
+- **An option is read against the question the client saw** (design review 2). Option ids are positions ('a'..'d') in one member's list, and the newest member can change between reading the queue and answering (a newer payment, a moved ranking), so "a" could file the whole group, and save its rule, under another answer. The web sends the option's action as a custom answer; MCP `resolve_group` sends `optionId` with `questionId` (the representative it read), which must still be an open member. Every member stores the action it was filed with, never `{ optionId }`, which would name a different answer in each member's own list.
+- **Singles keep a share of the queue** (design review 2). With more groups than the limit, every single question was hidden; while there are groups, `min(10, singles, limit - 1)` slots stay for singles.
+- **Progress never goes backwards** (amended in design review 2; this replaces both the contract's formula and the first fix). Counting from the oldest open group's creation moved the start of the backlog with every answer: two imports showed "1 of 4", then "0 of 2" after one more answer, and answering a single question raised both numbers. Now every question records when it left `open` (`resolved_at`, set by a trigger, so auto-resolved and superseded questions have it too), and progress is rebuilt from how many questions of each group were open over time: the backlog is the run of overlapping groups that reaches today; total = keys that formed a group (two or more open at once) in it, taught = those with no open group now. Answering a group raises taught, a single changes nothing, new groups raise total, and only Undo lowers taught (a group taught in an earlier, finished backlog comes back as a new one: total + 1). Questions resolved before the migration take `answered_at`, or `created_at` when there is none, which can only shorten old groups. Cost: the queue reads one row per group key and instant (raised or resolved), not per question.
 - **History never pushes.** A statement import's question about a payment more than 14 days before the import (owner's day) sends no instant push; it stays urgent, so it still sorts first and counts in the digest. SMS questions are unchanged, and questions without a transaction push as before.
 - **Today's list is kept.** `review.listOpenQuestions` is the one-by-one list the Questions screen and the demo seed read; `getReviewQueue` returns the groups. UI run 5 builds the group view.
 
 Cost: a group answer rewrites each member's lines in one transaction (fine for the tens to low hundreds a group holds); the stored key is one more thing kept in step on every posting; and an owner's queue reads every open question to group it (the queue was already capped at 200 shown).
+
+**Accepted breaking change (3 Dec 2026):** MCP `get_review_queue` now returns `{ groups, singles, progress }` instead of `{ questions }`. An agent built against the old shape stops finding its questions. nett is pre-1.0, the owner's own agent is the only client, and the tool description documents the new shape, so no compatibility field is kept. An independent review flagged it, and the orchestrator accepted it.
+
+## D-050 Banks and wallets come from one registry, checked against CBSL, with logos taken safely
+
+**Registry.** `packages/core/src/institutions.ts` lists the institutions a place can belong to:
+
+- **Banks.** Every bank on the Central Bank of Sri Lanka's lists of licensed commercial banks and licensed specialised banks that may take deposits from the public. Checked on 3 Dec 2026 against both lists, "as at 1st December 2026" (URLs in `docs/brand-sources.md`).
+- **Wallets.** Dialog Genie, FriMi and PayPal.
+
+`accounts.bank_code` stores the code, now on wallets too. `createAccount` / `updateAccount` refuse a code that is unknown or of the wrong kind.
+
+**What the CBSL check changed:**
+
+- **Confirmed:** all 19 banks the owner listed are licensed. "HDFC Bank of Sri Lanka" is CBSL's "Housing Development Finance Corporation Bank of Sri Lanka". "Pradeshiya Sanwardhana Bank" links to rdb.lk, the Regional Development Bank's old site.
+- **Added:** the nine other licensed commercial banks (Bank of China, Citibank, Deutsche Bank, Habib Bank, Indian Bank, Indian Overseas Bank, MCB Bank, Public Bank Berhad, State Bank of India) and the State Mortgage & Investment Bank, a specialised bank. A picker missing someone's bank forces a wrong choice, and "licensed and takes deposits" is a rule anyone can re-check. Whether a bank serves retail customers is not.
+- **Left out:** Sri Lanka Savings Bank. CBSL has told it to stop taking deposits while National Savings Bank absorbs it.
+- **Not covered:** licensed finance companies also take deposits. They are not banks, and they stay out until someone needs one (follow-up).
+
+**Badges never overclaim.** A bank's badge is derived from the parser registry: "SMS + statements" for ComBank and Sampath today, "Manual" for every other bank and wallet. The owner asked for "Statements & manual" on every non-parser bank, but that would promise statement import nett cannot do. A bank's badge changes by itself when its parser lands.
+
+**Logos.** Each logo is the institution's own mark, from its own website or press kit, stored in the repo and never hotlinked. Sources and dates are in `docs/brand-sources.md`.
+
+- **Pipeline (`scripts/logos/import.ts`):** each download goes into a fresh temp directory. SVGs are optimised with svgo 4.0.0, then refused if anything could run, load or embed (`svgProblems`). Rasters become PNGs at most 80 px on the longest side, twice the 40 px tile.
+- **Ongoing check:** `assets.test.ts` re-checks every committed SVG, and checks that the registry and the folder name the same files.
+- **Rendering:** logos render only through `<img>`, which never runs scripts or loads anything.
+- **Opened on their own:** a logo URL opened directly is a document on nett's origin. So `/institutions/*` is served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` and `X-Content-Type-Options: nosniff` (`lib/institutions/files.ts`, checked by S02). `<img>` rendering is unaffected.
+- **The tile:** each logo sits on a white plate with a hairline, in both themes, because logos are drawn for white. A square mark (emblem, symbol, app icon) is used when the site publishes one; otherwise a compact lockup. Nothing is cropped or recoloured.
+- **Monograms:** a monogram tile shows instead of a logo that would be illegible at 40 px or blurry. It also shows when the site refused automated downloads. Pan Asia and Union Bank serve bot challenges, which nett does not get around. HBL, IOB and FriMi did not serve one. 23 institutions have logos, 9 have monograms.
+
+**The picker.** A select-only combobox (`[combobox] "Bank"` / `"Wallet"`) opens a dialog: a bottom sheet on phones, a popover from 768 px. Inside is a `[searchbox]` over an ARIA listbox, which a native `<select>` could not hold: it needs tiles, badges and search.
+
+- **Keyboard:** focus stays in the search field; arrows and Page keys move the active row (`aria-activedescendant`); Enter chooses it and never submits the form.
+- **Search:** every typed word must start a word of the name, the short code or an alias. An exact short code ranks first, then names that start with the query.
+- **No default bank:** the old select pre-chose ComBank, which quietly filed accounts under the wrong bank.
+- **Wallets:** they have no card or account number, because nothing reads them from SMS or statements. They hold rupees or US dollars (PayPal).
+
+## D-051 Dark mode is near-black with hairlines, and disabled stays readable
+
+**Dark palette:**
+
+- **Page:** `#070b09`, near-black with a faint green tint.
+- **Surfaces:** `#0d1310` for cards and sheets; `#121a16` for fills, chips and toasts.
+- **Separation:** layers are told apart by hairlines (`#1e2a24`, strong `#2c3b33`), not by lighter fills.
+- **Text:** off-white `#e6ede9`, never pure white.
+
+On the lightest dark surface the ratios are 14.9:1 for text, 8.1:1 for secondary text, 5.9:1 for subtle text, and 9.0:1 for the amber warning chip on its tint. `lib/theme/tokens.test.ts` reads `tokens.css` and fails when any of these drops below AA in either theme:
+
+- text, secondary or subtle text on any ground: page, surface, fill, or the mint, attention or warning tint;
+- an accent on the plain grounds or on its own tint;
+- a toast;
+- a control border.
+
+The tints were added after a review found dark subtle text on the mint tint at 4.38:1; subtle text is now `#879990` (4.7:1 there, its lowest). That covers the browser-chrome colour too, which must match the page.
+
+**Disabled controls** no longer fade to 45 to 50% opacity, which took text below AA. Disabled buttons, inputs, selects and menu items show the muted fill with subtle text (4.8:1 light, 5.9:1 dark): still clearly inactive, still readable. Switches and radios keep their opacity: they carry no text, and the 3:1 graphics rule exempts inactive controls.
+
+## D-052 Home is proven at a real 1440×900 viewport, and a fixed deposit dates its value by its terms
+
+**Desktop fit.** The proof is a real 1440×900 viewport, not a full-page capture. A `demo` fixture scenario has the production demo's shape (D-034): no setup card, and two banks, cash, an MMF and an FD.
+
+- **Demo shape:** `scrollHeight` is 900 and the bottom account ends at 683 px.
+- **What changed to fit:**
+  - The setup prompt is one row on desktop (90 px, was 144).
+  - The left column's gaps are 24 px (were 40).
+  - Type, touch targets and provenance chips are unchanged.
+- **Exception, not a pass:** the default fixture still scrolls to 992 px, with its last account ending at 951. It combines unfinished setup with a sixth place, an SMS-only card whose import prompt adds about 100 px. Five places with the setup prompt would end near 798 and fit.
+
+**The fixed deposit's freshness line.** A fixed deposit has no price. Its value is accrued from its own terms (principal, rate, start) up to today. So its chips say "Accrued to today" and "Matures <date>" (or "Matured <date>"), from the stored maturity date. Without a stored maturity date the second chip says "Maturity date unavailable": never a guessed date, never "as of" a quote.
+
+The rate and start date are only inside `HoldingView.detail`. Parsing them out of display text would be fragile, so they stay out of the chip until the contract carries them (follow-up).
+
+## D-053 Grouped questions: one tap per merchant, progress that does not vanish
+
+- **The Questions page:** merchants first, as the server sorts them, then every other question unchanged in a "One at a time" region.
+- **A group card:** "SAMPLE CAFE", "41 times · Rs 18,450 · Aug–Nov". The total is in whole units (`formatMoneyWhole`). The months show a year only when it is not this year.
+- **Its answers:** only options a rule can follow, because a group answer always saves one. The best guess comes first, in the existing best-guess style. "Something else" files a group into a category, income, a person or a transfer. It never voids or records an asset sale, since neither can become a rule. Its rule is always saved.
+- **Answering:** one tap hides the card and calls `answerGroupAction`, which is checked with MCP's `resolve_group` schema and goes through `mutate` and `keepAlive`. The toast reads "Filed <n>", "Saved as a rule: <summary>", and Undo; Undo brings the card back.
+- **The toast's count is the card's.** The result lists the members and every other open question the new rule filed, and the ids cannot tell them apart. So "Filed <n>" is the card's count, or fewer when some were answered elsewhere first, and anything beyond that is said apart: "It also filed <m> more the rule matched." A "2 times" card is never followed by "Filed 3".
+- **A changed group** (answered or split elsewhere) comes back with a calm toast. The refreshed queue shows what is left.
+- **Progress** is the section heading: "Teach nett: <taught> of <total> merchants", with a thin bar. Groups answered here count until the server's own count includes them. The server reports no progress once no group is open. Rather than vanish at the moment everything is taught, the heading stays at "<total> of <total>" for the rest of the visit. The page therefore always renders the group list, which keeps its state through the refresh that follows each answer. It shows nothing only when there are no groups, no progress and nothing was answered in this visit.
+- **Sheets and focus.** On a phone, "Something else" (and every shared sheet) moves focus inside when it opens, so Tab and screen readers stay in it. Closing it returns focus to the control that opened it. These sheets open from state, not a Radix trigger, so Radix alone left focus on the page body.
+- **Links:** a `?q=<id>` link opens the one-by-one list, because a linked question may be a group member the grouped view does not list on its own.
+- **Counting:** Home's card shows the top group. A group counts once in Home's title and the nav badges, because it is one answer.
+
+**Cost to the journeys:** group cards are `[article]`s (contracts §C), so "the first article" is no longer the singles' front card. The `questionOnTop` helper (J3) must look inside the `One at a time` region.

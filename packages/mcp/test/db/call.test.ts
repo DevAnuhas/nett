@@ -240,6 +240,32 @@ describe('callTool', () => {
     ]);
   });
 
+  it('answers a group by option with the question it was read from', async () => {
+    const agent = principal(user, 'read_write');
+    const answerGroup = vi.fn<UseCases['review']['answerGroup']>(sampleUseCases().review.answerGroup);
+    const useCases = { ...sampleUseCases(), review: { ...sampleUseCases().review, answerGroup } };
+    const [result, missing] = [
+      await callTool({ sql: testSql(), useCases }, agent, 'resolve_group', {
+        groupKey: 'm:debit:SAMPLE CAFE',
+        questionId: IDS.question,
+        optionId: 'a',
+      }),
+      await callTool({ sql: testSql(), useCases }, agent, 'resolve_group', {
+        groupKey: 'm:debit:SAMPLE CAFE',
+        optionId: 'a',
+      }),
+    ];
+    expect({
+      ok: result.isError,
+      sent: answerGroup.mock.calls.map((c) => c[1]),
+      missing: textOf(missing).startsWith('Error (invalid_input)'),
+    }).toStrictEqual({
+      ok: undefined,
+      sent: [{ groupKey: 'm:debit:SAMPLE CAFE', questionId: IDS.question, answer: { optionId: 'a' } }],
+      missing: true,
+    });
+  });
+
   it('lists groups first in the review queue, totals formatted, with progress', async () => {
     const agent = principal(user, 'read');
     const result = await callTool(

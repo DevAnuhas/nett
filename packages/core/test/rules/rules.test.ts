@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Rule, RuleAction } from '../../src/types.ts';
 import {
+  actionFits,
   actionKey,
   classify,
   compareRules,
@@ -115,6 +116,24 @@ describe('ruleMatches', () => {
     expect(ruleMatches(rule({ id: 'r', matchOp: 'equals', pattern: 'K PERERA X' }), kPerera)).toBe(false);
   });
 
+  it('lets a transfer file only payments in its place’s currency', () => {
+    const currencies = new Map([
+      ['combank', 'LKR'],
+      ['usd-savings', 'USD'],
+      ['sampath', 'LKR'],
+    ]);
+    const transfer: RuleAction = { type: 'transfer', toAccountId: 'sampath' };
+    const categorize: RuleAction = { type: 'categorize', categoryId: 'rent' };
+    expect([
+      actionFits(transfer, kPerera, currencies),
+      actionFits(transfer, { ...kPerera, accountId: 'usd-savings' }, currencies),
+      actionFits(categorize, { ...kPerera, accountId: 'usd-savings' }, currencies),
+      // A place nobody knows the currency of is not refused here (the ledger still checks).
+      actionFits(transfer, { ...kPerera, accountId: 'unknown' }, currencies),
+      actionFits(transfer, { ...kPerera, accountId: null }, currencies),
+    ]).toStrictEqual([true, false, true, true, true]);
+  });
+
   it('never matches an inactive rule', () => {
     expect(ruleMatches(rule({ id: 'r', active: false }), kPerera)).toBe(false);
   });
@@ -200,7 +219,12 @@ describe('merchant history', () => {
 
 describe('classify (§6.3 order)', () => {
   const rent: RuleAction = { type: 'categorize', categoryId: 'rent' };
-  const empty = { rules: [], templates: [], history: new Map<string, RuleAction[]>() };
+  const empty = {
+    rules: [],
+    templates: [],
+    history: new Map<string, RuleAction[]>(),
+    placeCurrencies: new Map<string, string>(),
+  };
 
   it('uses the most specific matching rule first', () => {
     const result = classify(kPerera, {
@@ -254,6 +278,33 @@ describe('classify (§6.3 order)', () => {
     expect(
       classify(cafe, { ...empty, history: new Map([['SAMPLE CAFE', [eatingOut, eatingOut, eatingOut]]]) }),
     ).toMatchObject({ source: 'history', action: eatingOut, confidence: 80 });
+  });
+
+  it('never files a transfer into a place that holds another currency', () => {
+    // A merchant transfer rule is unscoped (D-049): the same merchant on a USD account must not
+    // be moved, amount unchanged, into an LKR place. The question stays open instead.
+    const toWallet = rule({
+      id: 'to-wallet',
+      matchField: 'merchant',
+      matchOp: 'equals',
+      pattern: 'SAMPLE CAFE',
+      action: { type: 'transfer', toAccountId: 'wallet' },
+    });
+    const placeCurrencies = new Map([
+      ['combank', 'LKR'],
+      ['usd-savings', 'USD'],
+      ['wallet', 'LKR'],
+    ]);
+    const context = { ...empty, rules: [toWallet], placeCurrencies };
+    // Merchant history is not scoped to a place either: the same holds for an agreed transfer.
+    const moved: RuleAction = { type: 'transfer', toAccountId: 'wallet' };
+    const history = { ...empty, placeCurrencies, history: new Map([['SAMPLE CAFE', [moved, moved, moved]]]) };
+    expect([
+      classify(cafe, context).source,
+      classify({ ...cafe, accountId: 'usd-savings' }, context).source,
+      classify(cafe, history).source,
+      classify({ ...cafe, accountId: 'usd-savings' }, history).source,
+    ]).toStrictEqual(['rule', 'none', 'history', 'none']);
   });
 
   it('returns none when nothing applies, keeping a tag', () => {
