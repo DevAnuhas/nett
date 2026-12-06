@@ -47,7 +47,22 @@ async function generateMagicLink(user: E2eUser): Promise<unknown> {
   return field(body, 'properties') ?? body;
 }
 
-/** A real one-time sign-in token (the email's link), for /auth/confirm. */
+/**
+ * The link a sign-in email carries (Supabase's /verify, `action_link`), landing on `redirectTo`. No
+ * email is sent. Minted by the Admin API, so no browser holds a PKCE verifier: like the link opened
+ * from a mail app, a different browser or another device.
+ */
+export async function emailActionLink(user: E2eUser, redirectTo: string): Promise<string> {
+  const body = await admin('/generate_link', {
+    method: 'POST',
+    body: JSON.stringify({ type: 'magiclink', email: user.email, redirect_to: redirectTo }),
+  });
+  const link = field(field(body, 'properties') ?? body, 'action_link');
+  if (typeof link !== 'string') throw new TypeError('generate_link returned no action_link');
+  return link;
+}
+
+/** A real one-time sign-in token's hash (what a custom email template would carry). */
 export async function magicLinkTokenHash(user: E2eUser): Promise<string> {
   const hashed = field(await generateMagicLink(user), 'hashed_token');
   if (typeof hashed !== 'string') throw new TypeError('generate_link returned no hashed_token');
@@ -61,4 +76,68 @@ export async function emailCode(user: E2eUser): Promise<string> {
     throw new TypeError('generate_link returned no 6-digit email_otp');
   }
   return code;
+}
+
+/** The session an email link's /verify redirect carries in its URL fragment (D-046 as amended). */
+export interface LinkTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+/** The tokens in a /verify redirect's Location header (throws when it carried none). */
+export function linkTokensIn(location: string | undefined): LinkTokens {
+  const fragment = new URLSearchParams(new URL(location ?? 'about:blank').hash.slice(1));
+  const accessToken = fragment.get('access_token');
+  const refreshToken = fragment.get('refresh_token');
+  if (accessToken === null || refreshToken === null) throw new TypeError('/verify carried no session');
+  return { accessToken, refreshToken };
+}
+
+/**
+ * Whether anyone holding these tokens (from a URL, the browser's history or a scanner's log) can
+ * still use them: Auth still answers for the access token, or still exchanges the refresh token.
+ */
+export async function linkSessionUsable(tokens: LinkTokens): Promise<{ user: boolean; refresh: boolean }> {
+  const auth = `${e2eEnv.supabaseUrl}/auth/v1`;
+  const user = await fetch(`${auth}/user`, {
+    headers: { apikey: e2eEnv.secretKey, authorization: `Bearer ${tokens.accessToken}` },
+  });
+  const refresh = await fetch(`${auth}/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: { apikey: e2eEnv.secretKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ refresh_token: tokens.refreshToken }),
+  });
+  return { user: user.ok, refresh: refresh.ok };
+}
+
+/**
+ * A session for `user` that no email link made (a password sign-in, the password set through the
+ * Admin API): what someone would put in a link to sign another browser into their own account.
+ */
+export async function passwordSession(user: E2eUser): Promise<LinkTokens> {
+  const password = `Aa1-${crypto.randomUUID()}`;
+  await admin(`/users/${user.id}`, { method: 'PUT', body: JSON.stringify({ password }) });
+  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: e2eEnv.secretKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: user.email, password }),
+  });
+  if (!res.ok) throw new Error(`password sign-in: ${res.status}`);
+  const body: unknown = await res.json();
+  const accessToken = field(body, 'access_token');
+  const refreshToken = field(body, 'refresh_token');
+  if (typeof accessToken !== 'string' || typeof refreshToken !== 'string') {
+    throw new TypeError('password sign-in returned no session');
+  }
+  return { accessToken, refreshToken };
+}
+
+/** Whether Auth still verifies this one-time token hash, i.e. nothing has used it up (it is used now). */
+export async function tokenHashVerifies(tokenHash: string): Promise<boolean> {
+  const res = await fetch(`${e2eEnv.supabaseUrl}/auth/v1/verify`, {
+    method: 'POST',
+    headers: { apikey: e2eEnv.secretKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ type: 'magiclink', token_hash: tokenHash }),
+  });
+  return res.ok;
 }

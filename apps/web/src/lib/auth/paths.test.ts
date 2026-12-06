@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicPath, parseEmailOtpType, requestOrigin, safeNextPath, signInPath } from './paths.ts';
+import { isPublicPath, requestOrigin, safeNextPath, signInErrorPath, signInPath } from './paths.ts';
 
 describe('isPublicPath', () => {
-  it.each(['/sign-in', '/auth/callback', '/offline', '/dev/design', '/shortcuts/nett-v1.shortcut'])(
-    'lets %s through',
-    (path) => {
-      expect(isPublicPath(path)).toBe(true);
-    },
-  );
+  it.each([
+    '/sign-in',
+    '/auth/callback',
+    '/offline',
+    '/dev/design',
+    '/shortcuts/nett-v1.shortcut',
+    '/institutions/combank.svg',
+  ])('lets %s through', (path) => {
+    expect(isPublicPath(path)).toBe(true);
+  });
 
   it.each(['/', '/timeline', '/import/abc', '/sign-inx', '/devtools', '/authz'])('protects %s', (path) => {
     expect(isPublicPath(path)).toBe(false);
@@ -51,15 +55,17 @@ describe('signInPath', () => {
   });
 });
 
-describe('parseEmailOtpType', () => {
-  it('accepts the email link types Supabase sends', () => {
-    expect(parseEmailOtpType('magiclink')).toBe('magiclink');
-    expect(parseEmailOtpType('recovery')).toBe('recovery');
+describe('signInErrorPath', () => {
+  it('names the error and keeps where the person was going', () => {
+    expect(signInErrorPath('link-spent', '/import/abc?x=1')).toBe(
+      '/sign-in?next=%2Fimport%2Fabc%3Fx%3D1&error=link-spent',
+    );
   });
 
-  it('refuses anything else', () => {
-    expect(parseEmailOtpType('sms')).toBeNull();
-    expect(parseEmailOtpType(null)).toBeNull();
+  it('omits next for home, and never keeps an unsafe one', () => {
+    expect([signInErrorPath('link-here', '/'), signInErrorPath('link-here', '//evil.example')]).toStrictEqual(
+      ['/sign-in?error=link-here', '/sign-in?error=link-here'],
+    );
   });
 });
 

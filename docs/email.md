@@ -36,8 +36,9 @@ one hour.
 - The hosted project gets the same values from the same files:
 
   ```sh
-  SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts          # dry run: prints a diff
-  SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --apply  # writes
+  # SUPABASE_ACCESS_TOKEN first, by private prompt (see "Secrets" below), never on the command line
+  SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts          # dry run: prints a diff
+  SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --apply  # writes
   ```
 
   It PATCHes only `mailer_otp_length`, `mailer_otp_exp`, `mailer_subjects_magic_link`,
@@ -52,6 +53,66 @@ one hour.
 - **The hourly limit can go up.** With custom SMTP, `rate_limit_email_sent` is ours to set; the
   script sets 30 an hour. The per-address 60 seconds stay.
 - **Mail comes from your own domain**, signed with DKIM, which helps it land in the inbox.
+
+## Quickest options (pick one; nothing is switched on until you provide it)
+
+The built-in mailer allows 2 sign-in emails an hour, project-wide, and the email can carry only the link (D-046). Any of these lifts both limits. The script sets the server for you; you supply only the sender and a secret.
+
+**Never paste a password or key into chat.** nett asks for it in a private prompt, and it goes straight to Supabase.
+
+### Secrets: a private prompt, never the command line
+
+A secret typed into a command line stays in your shell history (`~/.zsh_history`). Read each one
+into the environment with a prompt that shows nothing and records nothing, then run the commands
+below without it. In zsh (the macOS default):
+
+```sh
+read -rs "SUPABASE_ACCESS_TOKEN?Supabase access token: "; echo; export SUPABASE_ACCESS_TOKEN
+read -rs "NETT_SMTP_APP_PASSWORD?App password: "; echo; export NETT_SMTP_APP_PASSWORD   # Gmail or Zoho
+read -rs "RESEND_API_KEY?Resend API key: "; echo; export RESEND_API_KEY                 # Resend
+```
+
+In bash, `read -rsp 'App password: ' NETT_SMTP_APP_PASSWORD; echo; export NETT_SMTP_APP_PASSWORD`.
+Close the terminal when you are done, and the secrets go with it. The script never prints them.
+
+### A. Gmail app password: fastest, no domain needed
+
+1. In your Google account, turn on **2-Step Verification** (myaccount.google.com → Security).
+2. Open **myaccount.google.com/apppasswords**, create an app password named "nett", and keep the 16 letters.
+3. **Provide:** the Gmail address to send from, and the app password.
+4. **Limits:** a personal Gmail account sends about 500 messages a day. Sign-in mail comes from that Gmail address.
+
+```sh
+# NETT_SMTP_APP_PASSWORD (the 16 letters) and SUPABASE_ACCESS_TOKEN by private prompt first
+NETT_SMTP_PROVIDER=gmail NETT_SMTP_SENDER=<gmail address> \
+SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --smtp   # dry run
+```
+
+### B. Zoho Mail, from an address on your own domain
+
+1. **Prerequisite:** a Zoho Mail mailbox on your domain whose plan allows SMTP from other apps. Check your plan: the Forever Free plan may not include it.
+2. In **accounts.zoho.com → Security → App Passwords**, create one named "nett".
+3. **Find your Zoho data centre's SMTP host.** It's one of `smtp.zoho.com`, `smtp.zoho.eu`, `smtp.zoho.in`, `smtp.zoho.com.au` or `smtp.zoho.jp`; match the domain you sign in to Zoho on.
+4. **Provide:** the sender address, the app password and the host.
+5. **DNS:** if the mailbox already sends mail, its SPF and DKIM are set. Confirm DKIM shows as verified in Zoho Mail's admin console.
+
+```sh
+# NETT_SMTP_APP_PASSWORD and SUPABASE_ACCESS_TOKEN by private prompt first
+NETT_SMTP_PROVIDER=zoho NETT_SMTP_HOST=smtp.zoho.com NETT_SMTP_SENDER=<you@your-domain> \
+SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --smtp   # dry run
+```
+
+### C. Resend with your own domain
+
+Best deliverability. It needs DNS records; see below.
+
+### Then, for any of them
+
+1. `--smtp --apply` switches the sender on and raises the hourly limit to 30 (`NETT_SMTP_EMAILS_PER_HOUR`).
+2. `--templates` (dry run), then `--templates --apply`, puts the 6-digit code in the email (D-046).
+3. Ask for a sign-in on your phone, and check the email arrives with the code.
+4. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
+5. With templates changeable, the email's link can stop being Supabase's `/verify` (which hands a session to whoever fetches it first). That needs a nett page built with the template change (D-046, "When custom SMTP lands"): its GET reveals nothing about the token hash, its POST verifies the hash through Supabase, and the session then goes through the same "Continue as" step as today. Do not point templates at `/auth/confirm`: it is retired and only redirects to sign-in.
 
 ## Resend, the default choice
 
@@ -82,8 +143,8 @@ Free is plenty for one person's sign-ins. Its 100-a-day cap is the real ceiling,
 ## Switch on
 
 ```sh
-RESEND_API_KEY=re_… NETT_SMTP_SENDER=nett@example.com \
-SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… \
+# RESEND_API_KEY and SUPABASE_ACCESS_TOKEN by private prompt first ("Secrets" above)
+NETT_SMTP_SENDER=nett@example.com SUPABASE_PROJECT_REF=… \
 bun scripts/auth/push-email-config.ts --smtp            # dry run; the key is never printed
 # … then the same with --smtp --apply
 ```
