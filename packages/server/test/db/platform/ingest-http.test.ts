@@ -230,7 +230,6 @@ describe('ingest endpoint', () => {
       '[]',
       { ...SMS, text: '' },
       { ...SMS, text: 'x'.repeat(INGEST_LIMITS.maxTextChars + 1) },
-      { ...SMS, sender: 'S'.repeat(INGEST_LIMITS.maxSenderChars + 1) },
       { ...SMS, sender: 7 },
       { ...SMS, received_at: '17/11/2026' },
       { ...SMS, received_at: '2026-11-17T14:36:02' },
@@ -248,6 +247,31 @@ describe('ingest endpoint', () => {
     expect([old.status, future.status]).toStrictEqual([400, 400]);
     const rows = await auditOf(alice, device.item.id);
     expect(rows.filter((r) => r.detail.error === 'invalid_input')).toHaveLength(2);
+  });
+
+  it('passes no usable sender on as empty: missing, null, blank or longer than a sender id', async () => {
+    const seen: string[] = [];
+    const handler = createIngestHandler({
+      sql: testSql(),
+      now: () => NOW,
+      ingestSms: async (ctx, input) => {
+        seen.push(input.sender);
+        return storingIngest(ctx, input);
+      },
+    });
+    const { sender: _omitted, ...withoutSender } = SMS;
+    const bodies: unknown[] = [
+      { ...withoutSender, text: `${SMS.text} [s1]` },
+      { ...SMS, sender: null, text: `${SMS.text} [s2]` },
+      { ...SMS, sender: '   ', text: `${SMS.text} [s3]` },
+      { ...SMS, sender: 'S'.repeat(INGEST_LIMITS.maxSenderChars + 1), text: `${SMS.text} [s4]` },
+      { ...SMS, sender: ' Mum ', text: `${SMS.text} [s5]` },
+    ];
+    const statuses = await Promise.all(
+      bodies.map(async (b) => handler(post(aliceToken, b)).then((r) => r.status)),
+    );
+    expect(statuses).toStrictEqual(bodies.map(() => 202));
+    expect(seen.toSorted()).toStrictEqual(['', '', '', '', 'Mum']);
   });
 
   it('accepts the edges of the received_at window and a 1,000 character text', async () => {

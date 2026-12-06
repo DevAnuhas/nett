@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { SHORTCUT_FILES_SOURCE, SHORTCUT_FILE_HEADERS } from './src/lib/shortcut/file';
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -33,6 +34,8 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       },
+      // The signed iPhone Shortcut: versioned, public, downloaded as nett.shortcut.
+      { source: SHORTCUT_FILES_SOURCE, headers: [...SHORTCUT_FILE_HEADERS] },
       {
         source: '/sw.js',
         headers: [

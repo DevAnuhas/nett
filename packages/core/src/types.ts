@@ -184,6 +184,16 @@ export type ParsedSms =
   | { type: 'otp' } // must be dropped, never stored
   | { type: 'unrecognised' };
 
+/** What an SMS parser reports when the text is a bank alert (everything but OTP / unrecognised). */
+export type SmsAlertType = Exclude<ParsedSms['type'], 'otp' | 'unrecognised'>;
+
+/**
+ * Content signatures of each alert type a bank's SMS parser reads: regular-expression sources,
+ * matched against the message text (never the sender), written in the subset ICU and JavaScript
+ * agree on (parsers/shortcut.ts). The iPhone Shortcut sends a text only when one of them matches.
+ */
+export type SmsAlertSignatures = Readonly<Partial<Record<SmsAlertType, readonly string[]>>>;
+
 export interface StatementRow {
   seq: number;
   txnDate: string; // YYYY-MM-DD (bank transaction/posting date)
@@ -238,8 +248,10 @@ export interface BankParser {
   readonly bankCode: string;
   readonly displayName: string;
   readonly parserVersion: string;
-  /** SMS sender ids this bank uses (Shortcut filter + server allow-list). */
+  /** SMS sender ids this bank uses (server allow-list). */
   readonly smsSenders: readonly string[];
+  /** One entry per alert type `parseSms` can return, each with at least one content signature. */
+  readonly smsAlertSignatures: SmsAlertSignatures;
   readonly feePatterns: readonly KnownFeePattern[];
   /** Typical days between purchase and posting; informs matching windows. */
   readonly postingWindowDays: { before: number; after: number };

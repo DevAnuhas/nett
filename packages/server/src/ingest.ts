@@ -1,12 +1,17 @@
 /** Owner: engine builder. SMS -> inbox original -> estimated transaction / event / question. ARCHITECTURE.md §5.1 */
 import { isOtp } from '@nett/core/parsers/index.ts';
+import { isSmsAlertType } from '@nett/core/parsers/shortcut.ts';
 import { sha256Hex, smsFingerprintSource } from '@nett/core/reconcile/index.ts';
+import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import { maybeOne } from './db.ts';
 import type { IngestSmsInput, IngestSmsResult } from './contracts.ts';
 import { NettError } from './errors.ts';
 import { advisoryLock, loadPlaces, loadProfile } from './engine/places.ts';
-import { allowedParser, parseWith, processSms } from './engine/sms.ts';
+import { parserBySender, registeredParsers } from './engine/parsers.ts';
+import type { Places } from './engine/places.ts';
+import { allowedParser, hasStatementPlace, parseWith, processSms } from './engine/sms.ts';
+import type { StoredSms } from './engine/sms.ts';
 
 const MAX_TEXT = 1000;
 const MAX_SENDER = 32;
@@ -15,8 +20,8 @@ function validate(input: IngestSmsInput): void {
   if (input.text.length === 0 || input.text.length > MAX_TEXT) {
     throw new NettError('invalid_input', 'text must be 1-1000 characters');
   }
-  if (input.sender.trim().length === 0 || input.sender.length > MAX_SENDER) {
-    throw new NettError('invalid_input', 'sender must be 1-32 characters');
+  if (input.sender.length > MAX_SENDER) {
+    throw new NettError('invalid_input', 'sender must be at most 32 characters');
   }
   if (Number.isNaN(new Date(input.receivedAt).getTime())) {
     throw new NettError('invalid_input', 'receivedAt is not an instant');
@@ -51,25 +56,80 @@ async function sameTextNearby(ctx: Ctx, input: IngestSmsInput): Promise<boolean>
   return rows.length > 0;
 }
 
+/** The bank plug-in that reads a text, the parse, and the sender id it is stored under. */
+interface Route {
+  parser: BankParser;
+  parsed: ParsedSms;
+  sender: string;
+}
+
+/** Only digits and phone punctuation (+ ( ) . - and spaces), with at least one digit. */
+const NUMBER_SHAPED = /^[+\d\s().-]*\d[+\d\s().-]*$/u;
+
+/**
+ * A sender that is a phone number or a short code, of any length. A stranger's message arrives
+ * under their number, so a number never vouches for a text (D-048): only an empty sender or a
+ * contact's name has its text routed by content. Bank sender ids are matched before this.
+ */
+export function isNumberShapedSender(sender: string): boolean {
+  return NUMBER_SHAPED.test(sender.trim());
+}
+
+/**
+ * Which of the user's banks a text belongs to (§5.1 step 3; D-030 as amended by D-048), or null
+ * to drop it unstored:
+ *   - its sender is the sender id of a bank the user has: that bank;
+ *   - its sender is another bank's id: dropped (a bank the user does not have);
+ *   - its sender is a number (a stranger, a short code): dropped;
+ *   - no sender, or a contact's name (as some Message automations pass): the one bank the user
+ *     has whose parser reads the text as an alert, stored under that bank's sender id. None, or
+ *     more than one, and it is dropped: a guess is never stored.
+ */
+function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
+  const sender = input.sender.trim();
+  const sms = (as: string): StoredSms => ({
+    id: '',
+    text: input.text,
+    sender: as,
+    receivedAt: input.receivedAt,
+  });
+  const bySender = allowedParser(sender, places);
+  if (bySender !== null) {
+    return { parser: bySender, parsed: parseWith(bySender, sms(sender), timeZone), sender };
+  }
+  if (parserBySender(sender) !== null || isNumberShapedSender(sender)) return null;
+  const readers = registeredParsers()
+    .filter((parser) => hasStatementPlace(places, parser.bankCode))
+    .flatMap((parser) => {
+      const [bankSender] = parser.smsSenders;
+      if (bankSender === undefined) return [];
+      const parsed = parseWith(parser, sms(bankSender), timeZone);
+      return isSmsAlertType(parsed.type) ? [{ parser, parsed, sender: bankSender }] : [];
+    });
+  const [only, ...others] = readers;
+  return only !== undefined && others.length === 0 ? only : null;
+}
+
 /** Idempotent by fingerprint and by the same text within ±15 minutes (a retry). OTPs are dropped before anything is stored. Must finish well under 1 s. */
 export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<IngestSmsResult> {
   validate(input);
   // OTPs never touch the database: neither the shared detector nor the bank's own parser may see one stored.
   if (isOtp(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  const parser = allowedParser(input.sender, places);
-  // D-030: a sender the user has no bank place for is never stored, not even as 'ignored'.
-  if (parser === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
-  const sms = { id: '', text: input.text, sender: input.sender, receivedAt: input.receivedAt };
-  const parsed = parseWith(parser, sms, profile.timeZone);
+  // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
+  const route = routeSms(input, places, profile.timeZone);
+  if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
+  const { parser, parsed, sender } = route;
   if (parsed.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };
 
-  const fingerprint = await sha256Hex(smsFingerprintSource(input.sender, input.text, input.receivedAt));
-  if (await sameTextNearby(ctx, input)) return { status: 'duplicate' };
+  // Stored under the bank's sender id, so the same alert with and without a sender is one message.
+  const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
+  const fingerprint = await sha256Hex(smsFingerprintSource(sender, input.text, input.receivedAt));
+  if (await sameTextNearby(ctx, { ...input, sender })) return { status: 'duplicate' };
   const inserted = maybeOne(
     await ctx.tx<{ id: string }[]>`
       insert into nett.originals (kind, fingerprint, sender, body, received_at, via, device_id)
-      values ('sms', ${fingerprint}, ${input.sender.trim()}, ${input.text}, ${input.receivedAt}, ${input.via}, ${input.deviceId ?? null})
+      values ('sms', ${fingerprint}, ${sender}, ${input.text}, ${input.receivedAt}, ${input.via}, ${input.deviceId ?? null})
       on conflict (owner_id, fingerprint) do nothing
       returning id`,
   );

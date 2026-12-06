@@ -9,6 +9,7 @@ name: E2E (production)
 # Configuration (never in the repo; set 3 Dec 2026 with the owner's approval, D-037):
 #   repo variables  E2E_BASE_URL, E2E_SUPABASE_URL, E2E_SUPABASE_PUBLISHABLE_KEY
 #   repo secret     E2E_SUPABASE_SECRET_KEY
+#   optional        E2E_EMAIL_CODES: "on" once the email carries a code (D-046); unset means off
 on:
   workflow_dispatch:
     inputs:
@@ -34,6 +35,7 @@ jobs:
       E2E_SUPABASE_URL: ${{ vars.E2E_SUPABASE_URL }}
       E2E_SUPABASE_PUBLISHABLE_KEY: ${{ vars.E2E_SUPABASE_PUBLISHABLE_KEY }}
       E2E_SUPABASE_SECRET_KEY: ${{ secrets.E2E_SUPABASE_SECRET_KEY }}
+      E2E_EMAIL_CODES: ${{ vars.E2E_EMAIL_CODES }}
       E2E_WORKERS: '2'
     steps:
       - name: Configuration present (fails, never skips)

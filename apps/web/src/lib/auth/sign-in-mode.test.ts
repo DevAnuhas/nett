@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CODE_LIFETIME_SECONDS } from './limits';
+import { passkeyFailure, sendLimitMessage, signInErrorMessage } from './messages';
+import { PASSKEY_OFFER_BODY } from './passkey-offer';
 import { emailStepCopy, parseEmailCodes } from './sign-in-mode';
 
 function allText(copy: ReturnType<typeof emailStepCopy>): string {
@@ -31,10 +33,68 @@ describe('emailStepCopy', () => {
     expect(copy.sent?.body).toMatch(/passkey/u);
   });
 
+  it('with codes off shows a first-time Home Screen app user how to get a passkey there', () => {
+    // A first-time user has no passkey yet: the link signs them in in the browser, where nett
+    // offers one, and that passkey then works in the Home Screen app.
+    expect(emailStepCopy(false).sent?.body).toContain(
+      'No passkey yet? Open the link, sign in in your browser, add the passkey nett offers, then sign in here with it.',
+    );
+  });
+
   it('with codes on offers the code step and "I have a code"', () => {
     const copy = emailStepCopy(true);
     expect(copy.offersHaveCode).toBe(true);
     expect(copy.sent).toBeNull();
     expect(copy.submit).toBe('Email me a code');
+  });
+});
+
+const NOW = new Date('2026-12-03T10:00:00.000Z');
+const SOON = '2026-12-03T10:00:42.000Z';
+
+function clock(instant: Date): string {
+  return instant.toISOString().slice(11, 16);
+}
+
+/** Everything the sign-in screen and the app shell can say while the email carries only a link. */
+function codesOffMessages(): (string | null)[] {
+  const copy = emailStepCopy(false);
+  return [
+    copy.submit,
+    copy.submitting,
+    copy.passkeyHint,
+    copy.sent?.title ?? '',
+    copy.sent?.body ?? '',
+    sendLimitMessage({ kind: 'address', retryAt: SOON }, NOW, clock, false),
+    sendLimitMessage({ kind: 'address', retryAt: NOW.toISOString() }, NOW, clock, false),
+    sendLimitMessage({ kind: 'hourly', retryAt: SOON, known: true }, NOW, clock, false),
+    sendLimitMessage({ kind: 'hourly', retryAt: SOON, known: false }, NOW, clock, false),
+    sendLimitMessage({ kind: 'requests', retryAt: SOON }, NOW, clock, false),
+    signInErrorMessage('link', false),
+    signInErrorMessage('demo', false),
+    signInErrorMessage('anything', false),
+    passkeyFailure('AuthError', 'webauthn_verification_failed', false),
+    passkeyFailure('AuthError', 'webauthn_challenge_expired', false),
+    PASSKEY_OFFER_BODY,
+  ];
+}
+
+describe('every sign-in message with codes off', () => {
+  it('never mentions a code: the screen has no code step and the email no code', () => {
+    expect(codesOffMessages().filter((m) => /code/iu.test(String(m)))).toStrictEqual([]);
+  });
+
+  it('points a refused resend, an expired link and a missing passkey back to the link', () => {
+    expect([
+      sendLimitMessage({ kind: 'address', retryAt: SOON }, NOW, clock, false),
+      sendLimitMessage({ kind: 'address', retryAt: NOW.toISOString() }, NOW, clock, false),
+      signInErrorMessage('link', false),
+      passkeyFailure('AuthError', 'webauthn_verification_failed', false),
+    ]).toStrictEqual([
+      'A sign-in link was sent to this address a moment ago. Use it, or ask for another in 42 seconds.',
+      'You can ask for a new link now.',
+      'That sign-in link has expired or was already used. Ask for a new link.',
+      'No passkey worked for this site. Sign in with an email link, then add a passkey.',
+    ]);
   });
 });

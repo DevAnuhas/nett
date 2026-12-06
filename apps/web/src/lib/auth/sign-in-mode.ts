@@ -40,7 +40,7 @@ export function emailStepCopy(codes: boolean): EmailStepCopy {
     offersHaveCode: false,
     sent: {
       title: 'Check your email',
-      body: `Open the sign-in link from nett within ${LINK_MINUTES} minutes; it works once. It opens in your browser, so in the Home Screen app sign in with a passkey instead.`,
+      body: `Open the sign-in link from nett within ${LINK_MINUTES} minutes; it works once. It opens in your browser, so in the Home Screen app sign in with a passkey instead. No passkey yet? Open the link, sign in in your browser, add the passkey nett offers, then sign in here with it.`,
     },
     passkeyHint: 'Works once you have added a passkey after signing in.',
   };
