@@ -1,8 +1,12 @@
 /**
  * Pushes the sign-in email settings to the hosted Supabase project through the Management API
- * (`PATCH /v1/projects/{ref}/config/auth`), from the files local Supabase uses: the 6-digit code
- * length and its 15-minute expiry, the subjects and both templates (`supabase/config.jsonc`,
- * `supabase/templates/*.html`). Only those six keys are sent, and only with --apply.
+ * (`PATCH /v1/projects/{ref}/config/auth`), from the files local Supabase uses
+ * (`supabase/config.jsonc`, `supabase/templates/*.html`). Only with --apply.
+ *
+ * By default only the code settings are sent (the 6-digit length and the 15-minute expiry): they
+ * are allowed with the built-in mailer. The subjects and templates need --templates, and the
+ * script refuses that until custom SMTP is configured, because Supabase rejects template changes
+ * on free-tier projects that use the built-in mailer (D-046).
  *
  *   SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts          # dry run
  *   SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… bun scripts/auth/push-email-config.ts --apply
@@ -12,7 +16,7 @@
  * NETT_SMTP_SENDER_NAME (default "nett") and NETT_SMTP_EMAILS_PER_HOUR (default 30). Dry run unless
  * --apply. Every dry run also prints the current limits the sign-in screen relies on.
  */
-import { CONTEXT_KEYS, EMAIL_KEYS, SMTP_KEYS, configDiff, smtpConfigPatch } from './email-config.ts';
+import { CONTEXT_KEYS, SMTP_KEYS, configDiff, emailKeysToPush, smtpConfigPatch } from './email-config.ts';
 import type { AuthConfigPatch } from './email-config.ts';
 import { readLocalEmail } from './local-email.ts';
 
@@ -50,13 +54,20 @@ async function managementApi(
 async function main(args: readonly string[]): Promise<void> {
   const apply = args.includes('--apply');
   const smtp = args.includes('--smtp');
+  const templates = args.includes('--templates');
   const local = await readLocalEmail();
-  const patch: AuthConfigPatch = { ...local.patch, ...(smtp ? smtpPatch() : {}) };
-  const allowed = new Set<string>([...EMAIL_KEYS, ...(smtp ? SMTP_KEYS : [])]);
+  const current = await managementApi('GET');
+  const choice = emailKeysToPush({
+    templates,
+    smtpConfigured: smtp || (typeof current.smtp_host === 'string' && current.smtp_host !== ''),
+  });
+  if ('error' in choice) throw new Error(choice.error);
+  const emailPatch = Object.fromEntries(Object.entries(local.patch).filter(([k]) => choice.keys.includes(k)));
+  const patch: AuthConfigPatch = { ...emailPatch, ...(smtp ? smtpPatch() : {}) };
+  const allowed = new Set<string>([...choice.keys, ...(smtp ? SMTP_KEYS : [])]);
   const stray = Object.keys(patch).filter((k) => !allowed.has(k));
   if (stray.length > 0) throw new Error(`refusing to send unexpected keys: ${stray.join(', ')}`);
 
-  const current = await managementApi('GET');
   const lines = [
     'Current limits (read only):',
     ...CONTEXT_KEYS.map((k) => `  ${k}: ${JSON.stringify(current[k] ?? null)}`),

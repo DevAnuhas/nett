@@ -15,6 +15,10 @@ export const e2eEnv = {
   get secretKey(): string {
     return required('E2E_SUPABASE_SECRET_KEY');
   },
+  /** Email sign-in codes are live here (D-046): "on" only once SMTP and the templates are verified. */
+  get emailCodes(): boolean {
+    return process.env.E2E_EMAIL_CODES === 'on';
+  },
   get functionsUrl(): string {
     return process.env.E2E_FUNCTIONS_URL ?? `${this.supabaseUrl}/functions/v1`;
   },

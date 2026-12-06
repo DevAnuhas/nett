@@ -1,3 +1,4 @@
+import { emailCodesEnabled } from '@/env';
 import { signInErrorMessage } from '@/lib/auth/messages';
 import { safeNextPath } from '@/lib/auth/paths';
 import { DemoEntry } from './demo-entry';
@@ -15,7 +16,11 @@ export async function SignInContent({ searchParams }: SignInContentProps) {
   const params = await searchParams;
   return (
     <>
-      <SignInForm next={safeNextPath(first(params.next))} notice={signInErrorMessage(first(params.error))} />
+      <SignInForm
+        next={safeNextPath(first(params.next))}
+        notice={signInErrorMessage(first(params.error))}
+        codes={emailCodesEnabled()}
+      />
       <DemoEntry />
     </>
   );
