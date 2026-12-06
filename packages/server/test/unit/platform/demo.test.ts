@@ -17,6 +17,8 @@ function place(id: string, kind: AccountSummary['kind'], name: string): AccountS
     archived: false,
     balances: [],
     verification: null,
+    lastCountedOn: null,
+    valueAsOf: null,
   };
 }
 

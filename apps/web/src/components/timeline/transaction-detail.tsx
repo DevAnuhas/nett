@@ -16,6 +16,8 @@ interface TransactionDetailProps {
   timeZone: string;
   /** The list behind the sheet, so related transactions open in place. */
   query: TimelineQuery;
+  /** The text as stored, when the title is plain words in its place (a bare bank reference). */
+  recordedAs: string | null;
 }
 
 const LINK_TEXT: Record<Detail['links'][number]['kind'], string> = {
@@ -26,7 +28,7 @@ const LINK_TEXT: Record<Detail['links'][number]['kind'], string> = {
 };
 
 /** Amount and state, then the proof: evidence, ledger lines, the rule that filed it, links. */
-export function TransactionDetail({ detail, today, timeZone, query }: TransactionDetailProps) {
+export function TransactionDetail({ detail, today, timeZone, query, recordedAs }: TransactionDetailProps) {
   const state = stateLine(detail);
   return (
     <div className="flex flex-col gap-7">
@@ -54,6 +56,11 @@ export function TransactionDetail({ detail, today, timeZone, query }: Transactio
           <Button asChild className="self-start">
             <Link href="/questions">Answer the question</Link>
           </Button>
+        )}
+        {recordedAs === null ? null : (
+          <p className="text-sm text-muted-foreground wrap-anywhere">
+            Recorded as <span className="font-medium text-foreground">{recordedAs}</span>
+          </p>
         )}
         {detail.note === null ? null : <p className="text-muted-foreground">{detail.note}</p>}
       </div>

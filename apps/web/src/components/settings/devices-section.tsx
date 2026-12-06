@@ -2,13 +2,17 @@ import Link from 'next/link';
 import type { DeviceView } from '@nett/server/contracts.ts';
 import { SectionHeader } from '@/components/nett/section-header';
 import { formatShortDate, formatTime } from '@/lib/format/dates';
+import { sectionActions } from '@/lib/settings/demo';
 import { AddDevice } from './add-device';
+import { DemoNote } from './demo-note';
 import { RevokeButton } from './revoke-buttons';
 
 interface DevicesSectionProps {
   devices: DeviceView[];
   today: string;
   timeZone: string;
+  /** The shared demo: no adding devices (the server refuses it). */
+  demo: boolean;
 }
 
 function lastHeard(device: DeviceView, today: string, timeZone: string): string {
@@ -17,8 +21,9 @@ function lastHeard(device: DeviceView, today: string, timeZone: string): string 
 }
 
 /** Phones that forward bank SMS through the Shortcut. Each has its own write-only token. */
-export function DevicesSection({ devices, today, timeZone }: DevicesSectionProps) {
+export function DevicesSection({ devices, today, timeZone, demo }: DevicesSectionProps) {
   const active = devices.filter((d) => d.revokedAt === null);
+  const actions = sectionActions(demo, active.length);
   return (
     <section id="devices" aria-labelledby="devices-title" className="flex scroll-mt-6 flex-col gap-3">
       <SectionHeader id="devices-title" title="Devices">
@@ -47,7 +52,8 @@ export function DevicesSection({ devices, today, timeZone }: DevicesSectionProps
           ))}
         </ul>
       )}
-      <AddDevice />
+      {actions.canAdd ? <AddDevice /> : null}
+      <DemoNote note={actions.note} />
     </section>
   );
 }

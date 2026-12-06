@@ -39,9 +39,11 @@ test('J10 PAT reads, resolves, is audited, and stops on revoke', async ({ page, 
   expect(resolved.isError).toBe(false);
 
   await gotoApp(page, '/settings');
+  // Each row carries its audited action as data-action; the visible text is plain words only (D-045).
   const log = page.getByRole('region', { name: 'Activity log' });
-  await expect(log).toContainText('mcp.get_balances');
-  await expect(log).toContainText('mcp.resolve_question');
+  await expect(log.locator('[data-action="mcp.get_balances"]').first()).toBeVisible();
+  await expect(log.locator('[data-action="mcp.resolve_question"]').first()).toBeVisible();
+  await expect(log).not.toContainText('mcp.');
 
   await revokeAgentToken(page, 'j10 agent');
   const denied = await mcpCall(token, 'tools/call', { name: 'get_balances', arguments: {} });

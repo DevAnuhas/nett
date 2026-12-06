@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <main
             id="main"
-            className="mx-auto w-full max-w-[var(--nett-content-max)] px-[var(--nett-gutter)] pt-2 pb-[calc(var(--nett-tabbar-height)+env(safe-area-inset-bottom)+32px)] lg:pt-10 lg:pb-16"
+            className="mx-auto w-full max-w-[var(--nett-content-max)] px-[var(--nett-gutter)] pt-2 pb-[calc(var(--nett-tabbar-height)+env(safe-area-inset-bottom)+32px)] lg:pt-8 lg:pb-10"
           >
             {children}
           </main>
