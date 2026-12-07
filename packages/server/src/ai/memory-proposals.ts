@@ -5,10 +5,9 @@
  *
  * Made on writes only, never on reads:
  * - Remember saves a fact with a split: pre-fill the matching questions already locked;
- * - a write changes a payment (engine/hooks.ts afterPosted): `refreshMemoryProposals` rebuilds the
- *   payment's open memory proposals (a new version) or removes one that no longer applies, so a
- *   proposal Confirm would refuse as stale is not offered again under the same version;
- * - phase B3 calls `proposeFromMemory(ctx, { questionIds })` when it raises a question.
+ * - a write posts or changes a payment (engine/hooks.ts afterPosted): `refreshMemoryProposals`
+ *   pre-fills new questions, rebuilds an open proposal with a new version, or removes it when the
+ *   split no longer applies.
  * A card shows a memory proposal only while its fingerprint still matches (memory-cards.ts), so
  * between those writes nothing stale is offered either.
  */
@@ -87,6 +86,16 @@ interface ExistingRow {
   subject_fingerprint: string;
 }
 
+/** A new reference must still point at the split we read. Skip a concurrent edit or replacement. */
+async function lockUnchangedSplit(ctx: Ctx, fact: SplitFact): Promise<boolean> {
+  // Some posting hooks already hold proposal locks. Never wait on a fact while holding one.
+  const [row] = await ctx.tx<{ id: string }[]>`
+    select id from nett.memory_facts
+    where id = ${fact.id} and merchant_key = ${fact.merchant_key} and split = ${asJson(ctx, fact.split)}::jsonb
+    for share skip locked`;
+  return row !== undefined;
+}
+
 /** Inserts, updates (a new version) or leaves the question's open memory proposal. */
 async function upsert(
   ctx: Ctx,
@@ -107,10 +116,12 @@ async function upsert(
     existing.subject_fingerprint === made.fingerprint &&
     sameJson(existing.drafts, made.drafts);
   if (same) return;
+  const factChange =
+    existing.memory_fact_id === made.factId ? ctx.tx`` : ctx.tx`memory_fact_id = ${made.factId},`;
   await ctx.tx`
-    update nett.ai_proposals set memory_fact_id = ${made.factId}, version = version + 1,
+    update nett.ai_proposals set ${factChange} version = version + 1,
       drafts = ${asJson(ctx, made.drafts)}, subject_fingerprint = ${made.fingerprint}, updated_at = ${ctx.now}
-    where id = ${existing.id}`;
+    where id = ${existing.id} and status = 'open' and memory_fact_id is not distinct from ${existing.memory_fact_id}::uuid`;
 }
 
 /** The given classify questions that are still open, with their payments. */
@@ -169,6 +180,8 @@ export async function proposeFromMemory(
       }
       continue;
     }
+    // oxlint-disable-next-line no-await-in-loop -- pin the split before writing a new reference
+    if (current?.memory_fact_id !== fact.id && !(await lockUnchangedSplit(ctx, fact))) continue;
     // oxlint-disable-next-line no-await-in-loop -- see above
     const fingerprint = await currentFingerprint(ctx, drafts);
     // oxlint-disable-next-line no-await-in-loop -- see above
@@ -178,24 +191,26 @@ export async function proposeFromMemory(
   return open;
 }
 
-/**
- * After a write changed these payments (engine/hooks.ts): rebuild their open memory proposals
- * against the payments as they are now, or remove those that no longer apply. Cheap when there are
- * none: one indexed lookup.
- */
+/** After a write, offer new remembered splits and refresh or remove existing open proposals. */
 export async function refreshMemoryProposals(ctx: Ctx, transactionIds: readonly string[]): Promise<void> {
   if (transactionIds.length === 0) return;
-  const rows = await ctx.tx<{ question_id: string }[]>`
-    select question_id from nett.ai_proposals
-    where status = 'open' and source = 'memory' and transaction_id = any(${[...transactionIds]}::uuid[])`;
-  if (rows.length === 0) return;
-  const questionIds = rows.map((r) => r.question_id);
-  const stillOpen = await openQuestions(ctx, questionIds);
-  const closed = questionIds.filter((id) => !stillOpen.some((q) => q.id === id));
+  const ids = [...transactionIds];
+  const kinds = [...EXPLAINABLE_KINDS];
+  const rows = await ctx.tx<{ id: string; eligible: boolean }[]>`
+    select q.id, (q.status = 'open' and q.kind = any(${kinds}::text[])) as eligible
+    from nett.questions q join (
+      select p.question_id as id from nett.ai_proposals p
+      where p.status = 'open' and p.source = 'memory' and p.transaction_id = any(${ids}::uuid[])
+      union
+      select id from nett.questions
+      where status = 'open' and kind = any(${kinds}::text[]) and transaction_id = any(${ids}::uuid[])
+        and exists (select 1 from nett.memory_facts where split is not null)
+    ) affected on affected.id = q.id`;
+  const closed = rows.filter((q) => !q.eligible).map((q) => q.id);
   if (closed.length > 0) {
     await ctx.tx`
       delete from nett.ai_proposals
       where source = 'memory' and status = 'open' and question_id = any(${closed}::uuid[])`;
   }
-  await proposeFromMemory(ctx, { questionIds: stillOpen.map((q) => q.id) });
+  await proposeFromMemory(ctx, { questionIds: rows.filter((q) => q.eligible).map((q) => q.id) });
 }
