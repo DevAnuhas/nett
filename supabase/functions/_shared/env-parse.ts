@@ -31,6 +31,11 @@ export interface FunctionEnv {
    * "Explore the demo". Null when unset or not an address: the app is told the demo isn't available.
    */
   DEMO_USER_EMAIL: string | null;
+  /**
+   * The OpenAI key for AI questions (D-117; `supabase secrets set`, by the owner). Null when unset:
+   * the function then has no model and the AI gate answers `off`. Never logged.
+   */
+  OPENAI_API_KEY: string | null;
 }
 
 /** The environment and what is worth one log line at cold start (never a value). */
@@ -106,6 +111,7 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     NETT_MCP_URL: optionalUrl('NETT_MCP_URL'),
     NETT_PUBLIC_SUPABASE_URL: optionalUrl('NETT_PUBLIC_SUPABASE_URL'),
     DEMO_USER_EMAIL: demoEmail(),
+    OPENAI_API_KEY: read('OPENAI_API_KEY'),
   };
   return { env, warnings };
 }

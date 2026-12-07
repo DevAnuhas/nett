@@ -30,6 +30,29 @@ const AGENT: Record<ToolName, string> = {
   attach_receipt: 'Agent attached a receipt',
   settle_person: 'Agent recorded a settlement',
   set_plan: 'Agent changed your plan',
+  explain_question: 'Agent asked Nett to work out a payment from words it sent',
+  answer_proposal: 'Agent answered Nett’s question about a payment',
+  confirm_proposal: 'Agent confirmed what Nett worked out',
+  undo_proposal: 'Agent undid what Nett worked out',
+  remember_proposal: 'Agent asked Nett to remember something about a payment',
+};
+
+/**
+ * "Something else" (docs/ai.md §5): the person explains a payment in their own words, from the web
+ * or the iPhone app. One set of words for both, as the app's own activity screen mirrors them.
+ */
+const SOMETHING_ELSE: Record<string, string> = {
+  explain_question: 'You asked Nett to work out a payment from your words',
+  answer_proposal: 'You answered Nett’s question about a payment',
+  confirm_proposal: 'You confirmed what Nett worked out',
+  undo_proposal: 'You undid what Nett worked out',
+  remember_proposal: 'You asked Nett to remember something about a payment',
+};
+
+/** What Nett remembers, changed or deleted by the person (web or iPhone app). */
+const MEMORY: Record<string, string> = {
+  update_memory_fact: 'You changed something Nett remembers',
+  delete_memory_fact: 'You deleted something Nett remembers',
 };
 
 const SCHEDULED: Record<JobName, string> = {
@@ -116,8 +139,12 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['mcp.unknown_tool', 'Agent asked for something Nett does not have'],
   ...prefixed('cron', SCHEDULED),
   ...prefixed('web', YOU),
+  ...prefixed('web', SOMETHING_ELSE),
+  ...prefixed('web', MEMORY),
   ['web.start_over_files', START_OVER_FILES_STAYED],
   ...prefixed('app', IPHONE),
+  ...prefixed('app', SOMETHING_ELSE),
+  ...prefixed('app', MEMORY),
   ['app.reset_workspace_files', START_OVER_FILES_STAYED],
   ['workspace.reset', 'Ledger wiped: Nett starts counting again'],
   ['account.delete', 'You started deleting your account: phones, agents and alerts disconnected'],

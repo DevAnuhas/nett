@@ -1,7 +1,7 @@
 /**
  * The audited tool-call path against Postgres (ARCHITECTURE.md §8.3): one audit row per call with
  * its outcome, scope enforcement before anything runs, read tools in read-only transactions,
- * input validation, error mapping, and output shapes (formatted money) for all 20 tools.
+ * input validation, error mapping, and output shapes (formatted money) for all 25 tools.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NettError } from '@nett/server';
@@ -62,6 +62,22 @@ const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
   attach_receipt: ['originalId', 'transactionId', 'created', 'joined'],
   settle_person: ['transaction'],
   set_plan: ['plan'],
+  explain_question: ['proposalId', 'version', 'understood', 'followUp', 'preview', 'remember'],
+  answer_proposal: ['proposalId', 'version', 'understood', 'followUp', 'preview', 'remember'],
+  confirm_proposal: ['proposalId', 'created', 'changed', 'undo'],
+  undo_proposal: ['proposalId', 'undone', 'voided', 'restored', 'archivedPeople'],
+  remember_proposal: [
+    'id',
+    'fact',
+    'originalWords',
+    'merchant',
+    'people',
+    'split',
+    'source',
+    'createdAt',
+    'updatedAt',
+    'replaced',
+  ],
 };
 
 function structuredKeys(result: ToolResult): string[] {

@@ -254,4 +254,38 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
       { section: 'savings_decision', cycleId: ID, decision: 'maybe' },
     ],
   },
+  explain_question: {
+    good: [
+      { questionId: ID, text: 'Lunch with Ama, she owes me half' },
+      { questionId: ID, text: ' x ' },
+    ],
+    bad: [
+      {},
+      { questionId: ID },
+      { questionId: ID, text: '   ' },
+      { questionId: ID, text: 'x'.repeat(1001) },
+      { questionId: 'nope', text: 'x' },
+    ],
+  },
+  answer_proposal: {
+    good: [{ proposalId: ID, text: 'Saman is new' }],
+    bad: [{ proposalId: ID }, { proposalId: ID, text: '' }, { text: 'x' }],
+  },
+  confirm_proposal: {
+    good: [{ proposalId: ID }, { proposalId: ID, version: 2 }],
+    bad: [
+      {},
+      { proposalId: ID, version: 0 },
+      { proposalId: ID, version: 1.5 },
+      { proposalId: ID, version: '1' },
+    ],
+  },
+  undo_proposal: {
+    good: [{ proposalId: ID, version: 1 }],
+    bad: [{ proposalId: ID }, { proposalId: ID, version: 0 }, { version: 1 }],
+  },
+  remember_proposal: {
+    good: [{ proposalId: ID2 }],
+    bad: [{}, { proposalId: 'x' }],
+  },
 };
