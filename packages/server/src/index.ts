@@ -17,5 +17,6 @@ export * from './storage.ts';
 export * as accountDeletion from './account-deletion.ts';
 export * as ai from './ai.ts';
 export * as capture from './capture.ts';
+export * as merchantLogos from './merchant-logos/store.ts';
 /** The OpenAI adapter's ports, built by each runtime's env module from OPENAI_API_KEY (null: none). */
 export { openAiPorts } from './ai/openai.ts';

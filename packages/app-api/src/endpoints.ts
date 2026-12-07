@@ -9,7 +9,17 @@ import {
   effectiveSchemas,
   guessStatementMime,
 } from '@nett/mcp/tools.ts';
-import { access, accounts, capture, entries, imports, planning, review, transactions } from '@nett/server';
+import {
+  access,
+  accounts,
+  capture,
+  entries,
+  imports,
+  merchantLogos,
+  planning,
+  review,
+  transactions,
+} from '@nett/server';
 import { AppApiError, parseWith } from './errors.ts';
 import { registerPushToken, unregisterPushToken } from './push-tokens.ts';
 import { queryObject } from './query.ts';
@@ -116,6 +126,15 @@ const READS: Route[] = [
     pattern: '/v1/capture',
     parse: noInput,
     run: capture.bankSmsCapture,
+  }),
+  read({
+    pattern: '/v1/merchant-logos',
+    parse: (call) => parseWith(questionsQuery, queryObject(call.query, QUESTIONS_QUERY)),
+    run: async (ctx, q) => {
+      const queue = await review.getReviewQueue(ctx, { limit: q.limit });
+      const keys = queue.groups.flatMap((group) => group.sample[0]?.merchant ?? []);
+      return { logos: await merchantLogos.publishedMerchantLogos(ctx, keys) };
+    },
   }),
   read({
     pattern: '/v1/accounts',

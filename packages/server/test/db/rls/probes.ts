@@ -29,6 +29,7 @@ const AUTHENTICATED_DEFINERS = new Set([
   'admin_ai_snapshot',
   'admin_ai_settings',
   'admin_capture_formats',
+  'published_merchant_logos',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */
@@ -54,6 +55,8 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   'ai_daily_stats',
 ]);
 
+const ADMIN_TABLES = new Set(['merchant_logo_sources', 'merchant_logo_assets']);
+
 /** 'ok' = statement succeeded, 42501 = insufficient privilege / RLS violation. */
 const OK_OR_NO_PRIVILEGE = new Set(['ok', '42501']);
 
@@ -62,7 +65,7 @@ export async function catalog(kind: 'BASE TABLE' | 'VIEW'): Promise<string[]> {
   const rows = await testSql()<{ name: string }[]>`
     select table_name as name from information_schema.tables
     where table_schema = 'nett' and table_type = ${kind} order by 1`;
-  return rows.map((r) => r.name).filter((name) => !SYSTEM_TABLES.has(name));
+  return rows.map((r) => r.name).filter((name) => !SYSTEM_TABLES.has(name) && !ADMIN_TABLES.has(name));
 }
 
 /** Runs `fn` as the user in its own transaction; returns 'ok' or the error code. */
@@ -112,11 +115,12 @@ export async function rlsFlagViolations(): Promise<string[]> {
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'nett' and c.relkind in ('r', 'p') order by 1`;
   return rows
-    .filter((r) =>
-      SYSTEM_TABLES.has(r.name)
-        ? !r.rls || !r.forced || r.owner_col || r.policies !== 0
-        : !r.rls || !r.forced || !r.owner_col || r.policies < 2,
-    )
+    .filter((r) => {
+      if (!r.rls || !r.forced) return true;
+      if (SYSTEM_TABLES.has(r.name)) return r.owner_col || r.policies !== 0;
+      if (ADMIN_TABLES.has(r.name)) return r.owner_col || r.policies !== 1;
+      return !r.owner_col || r.policies < 2;
+    })
     .map((r) => r.name);
 }
 

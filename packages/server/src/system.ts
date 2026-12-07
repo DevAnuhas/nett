@@ -9,12 +9,47 @@ import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { isTokenShape, sha256Hex } from './platform/tokens.ts';
 import { isUuid } from './platform/validate.ts';
+import type { LogoResolution, MerchantLogoSource } from './merchant-logos/resolve.ts';
 
 /**
  * Hash of a value that is never a real token's hash. Malformed tokens still run one hash and one
  * lookup, so unknown, malformed and revoked tokens all cost the same and answer the same (null).
  */
 const NO_TOKEN = 'nett:no-such-token';
+
+/** Public, approved raster data only. No merchant source or review candidate is returned. */
+export async function publishedMerchantLogo(
+  sql: Sql,
+  id: string,
+  signal: AbortSignal,
+): Promise<Uint8Array | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await sql<{ png: Uint8Array | null }[]>`
+    select nett.published_merchant_logo(${id}) as png`.signal(signal);
+  return row?.png ?? null;
+}
+
+interface MerchantLogoCheck {
+  merchant_key: string;
+  revision: string;
+  source: MerchantLogoSource;
+}
+
+export async function claimMerchantLogoCheck(sql: Sql, now: Date): Promise<MerchantLogoCheck | null> {
+  const [check] = await sql<MerchantLogoCheck[]>`select * from nett.claim_merchant_logo_check(${now})`;
+  return check ?? null;
+}
+
+export async function saveScheduledMerchantLogo(
+  sql: Sql,
+  check: MerchantLogoCheck,
+  logo: LogoResolution,
+): Promise<void> {
+  const found = logo.status === 'review' ? logo : null;
+  await sql`select nett.save_scheduled_merchant_logo(${check.merchant_key}, ${check.revision},
+    ${found?.origin ?? null}, ${found?.sourceUrl ?? null}, ${found?.image.png ?? null},
+    ${found?.image.width ?? null}, ${found?.image.height ?? null}, ${logo.appStoreFailure ?? null})`;
+}
 
 async function lookupHash(kind: 'device' | 'agent', token: string): Promise<string> {
   return sha256Hex(isTokenShape(kind, token) ? token : NO_TOKEN);

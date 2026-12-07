@@ -1,6 +1,7 @@
 {
   "order": [
     "get-home",
+    "get-merchant-logos",
     "get-home-queue-limit",
     "get-me",
     "patch-me",
@@ -48,6 +49,7 @@
     "get-spending-projects",
     "get-devices",
     "post-device",
+    "get-capture",
     "delete-device",
     "post-push-token",
     "delete-push-token",
