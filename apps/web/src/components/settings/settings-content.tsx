@@ -1,10 +1,10 @@
 import { loadSettings } from '@/lib/data/settings';
+import { AiAndMemorySections } from './ai-and-memory-sections';
 import { AccountsSection } from './accounts-section';
 import { ActivitySection } from './activity-section';
 import { AgentsSection } from './agents-section';
 import { DevicesSection } from './devices-section';
-import { NotificationsSection } from './notifications-section';
-import { PasskeysSection } from './passkeys-section';
+import { NotificationAndPasskeySections } from './notification-and-passkey-sections';
 import { ProfileSection } from './profile-section';
 import { orFailed } from './section-failed';
 import { ClosingSections } from './closing-sections';
@@ -36,8 +36,8 @@ export async function SettingsContent() {
           demo={demo}
         />
       ))}
-      <NotificationsSection />
-      <PasskeysSection fixture={viewer.kind === 'fixture'} today={today} demo={demo} />
+      <AiAndMemorySections data={data} />
+      <NotificationAndPasskeySections fixture={viewer.kind === 'fixture'} today={today} demo={demo} />
       {orFailed(data.audit, { id: 'activity', title: 'Activity log' }, (entries) => (
         <ActivitySection entries={entries} today={today} timeZone={timeZone} />
       ))}

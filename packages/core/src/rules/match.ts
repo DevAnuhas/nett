@@ -26,6 +26,7 @@ export interface SharedBillTemplate {
   myWeight: number;
   shares: { personId: string; weight: number }[];
   active: boolean;
+  authoredByOwner?: boolean;
 }
 
 function containsTokens(haystack: string, needle: string): boolean {

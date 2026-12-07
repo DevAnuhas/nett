@@ -227,7 +227,7 @@ export const inputSchemas = {
     ]),
   }),
   explain_question: z.object({ questionId: uuid, text: words }),
-  answer_proposal: z.object({ proposalId: uuid, text: words }),
+  answer_proposal: z.object({ proposalId: uuid, text: words, version }),
   confirm_proposal: z.object({ proposalId: uuid, version: version.optional() }),
   undo_proposal: z.object({ proposalId: uuid, version }),
   remember_proposal: z.object({ proposalId: uuid }),

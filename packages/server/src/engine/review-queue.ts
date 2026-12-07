@@ -9,11 +9,18 @@ import type {
   QuestionGroup,
   ReviewProgress,
   ReviewQueue,
+  RememberedSplitProposal,
   TransactionListItem,
 } from '../contracts.ts';
 import { loadPlaces } from './places.ts';
 import type { Places } from './places.ts';
-import { lockTransactions, QUESTION_COLUMNS, questionCards } from './question-rows.ts';
+import {
+  cardProposals,
+  lockTransactions,
+  preselectionOf,
+  QUESTION_COLUMNS,
+  questionCards,
+} from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
 import { findGroup, groupLabel, groupQueue, parseGroupKey, queueSlots } from './review-groups.ts';
 import type { GroupDraft, QueueEntry } from './review-groups.ts';
@@ -60,10 +67,13 @@ function toGroup(
   draft: GroupDraft,
   rows: ReadonlyMap<string, QuestionDbRow>,
   items: Map<string, TransactionListItem>,
+  proposals: ReadonlyMap<string, RememberedSplitProposal>,
 ): QuestionGroup {
   const [representative] = draft.members;
   const row = representative === undefined ? undefined : rows.get(representative.id);
   if (row === undefined) throw new Error('a group without its representative');
+  const preselection = preselectionOf(row);
+  const proposal = proposals.get(row.id) ?? null;
   return {
     key: draft.key,
     label: groupLabel(draft.baseKey),
@@ -75,6 +85,7 @@ function toGroup(
     options: row.options,
     bestOptionId: row.best_option_id ?? row.options[0]?.id ?? 'other',
     representativeQuestionId: row.id,
+    ...(preselection.provenance !== 'none' || proposal !== null ? { ai: { ...preselection, proposal } } : {}),
     sample: draft.members.slice(0, SAMPLE).flatMap((m) => {
       const txnId = rows.get(m.id)?.transaction_id ?? null;
       const item = txnId === null ? undefined : items.get(txnId);
@@ -129,12 +140,16 @@ export async function reviewQueue(ctx: Ctx, limit: number): Promise<ReviewQueue>
     const row = byId.get(e.id);
     return row === undefined ? [] : [row];
   });
-  const [items, cards, progress] = await Promise.all([
+  const [items, cards, progress, proposals] = await Promise.all([
     sampleItems(ctx, places, shown, byId),
     questionCards(ctx, places, singleRows),
     progressOf(ctx, groups),
+    cardProposals(
+      ctx,
+      shown.flatMap((group) => group.members[0]?.id ?? []),
+    ),
   ]);
-  return { groups: shown.map((g) => toGroup(g, byId, items)), singles: cards, progress };
+  return { groups: shown.map((g) => toGroup(g, byId, items, proposals)), singles: cards, progress };
 }
 
 function groupProblem(problem: 'none' | 'too_few' | 'split'): NettError {

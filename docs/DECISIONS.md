@@ -1456,3 +1456,17 @@ The web is deployed with the server, so it never lags. Native builds do. Compari
 - **The app API** strips both fields with the other AI fields (`profileWithoutAi`) until the iPhone's wrapper turns them on. A unit test checks that every AI field is dropped and nothing else.
 
 **What it costs:** two more fields on every profile, and a demo that can't show what agreeing looks like.
+
+## D-124 AI release conditions, then Capture and recurring detection
+
+Accepted on 7 December 2026 through delegated orchestration, applying the 4 December Nett product decisions and the instruction to finish the approved sequence. This records the delegated resolution of the draft items in [the AI design](ai.md#15-release-decisions). The sequence is AI questions and memory, then Nett Capture and merchant logos, then cautious recurring detection. Implementation and release evidence are tracked separately.
+
+- Existing signed-in users see the one-time disclosure and explicitly agree to the current version before live AI. The public demo permanently disables model calls and still allows deterministic remembered proposals. Agent-only answers, confirms and rules stay out of trusted human history. The model may pre-select an option when it thinks a person may be involved. A model proposal involving a person, split or link needs validation and confirmation before it changes the ledger.
+- Explain and Answer share a 30-call rolling hour per person. Clear the words, follow-ups and model output from confirmed proposals after 30 days. Keep the deterministic drafts, Undo information and audit records. Use **What Nett remembers** across surfaces.
+- Admins see aggregate results and redacted health figures. Support access would need an explicit per-user grant, an audit trail and a maximum duration of 72 hours. The support grant remains a design for a later release.
+- USD 5 per Asia/Colombo day is the provisional maximum in code. Exhaustion latches the switch off for manual review and re-enable. A new day rolls the counters only. Live use requires separately authorized spend, an approved disclosure and a verified price for the configured model and endpoint.
+- Publish one reviewed disclosure across web, iPhone, Privacy and MCP. It must explain confident category auto-filing, the exact changes that need Confirm, and the possibility that cleaned bank descriptions still contain names. Explain and Answer intentionally carry the person's own words and relevant people and memory. [The payload contract](ai.md#4-what-goes-to-openai) pins the excluded fields.
+- Capture's Bank SMS section and merchant logos follow the [Capture contract](capture.md). Start logo resolution with the merchant's verified App Store seller, then a first-party website icon, then its favicon. Keep vetted copies and route ambiguous matches to admin review.
+- Recurring detection follows the [recurring contract](recurring.md). Evidence must support a subscription or fixed recurring charge. Irregular, consumable top-ups are excluded.
+
+The reviewed disclosure copy, production inference and TestFlight distribution each have their own release authorization. No new paid calls were approved in this decision.

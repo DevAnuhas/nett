@@ -3,6 +3,7 @@
  * only to keep that file under the line limit; contracts.ts exports every name.
  */
 import type { Money, QuestionAnswer, QuestionKind, QuestionOption } from '@nett/core/types.ts';
+import type { QuestionAiFields } from './contracts-ai.ts';
 import type { QuestionCard, TransactionListItem } from './contracts.ts';
 
 /** Open classify questions one answer and one rule file together (contracts-5 §A, ARCHITECTURE §6.4). */
@@ -16,6 +17,8 @@ export interface QuestionGroup {
   lastDate: string; // YYYY-MM-DD, latest
   options: QuestionOption[]; // from the representative member
   bestOptionId: string;
+  /** Classification and memory for this one payment. Applying a preview does not file the group. */
+  ai?: QuestionAiFields;
   representativeQuestionId: string; // the member whose options are shown (most recent)
   sample: TransactionListItem[]; // up to 3 members, newest first (evidence)
 }

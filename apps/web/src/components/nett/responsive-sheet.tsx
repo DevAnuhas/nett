@@ -1,4 +1,5 @@
 'use client';
+import { useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,8 @@ interface ResponsiveSheetProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  /** A short commit can keep the sheet open until its result is available. */
+  dismissible?: boolean;
   /** Keep the title for screen readers but do not show it. */
   hideTitle?: boolean;
   children: ReactNode;
@@ -38,6 +41,7 @@ export function ResponsiveSheet({
   onOpenChange,
   title,
   description,
+  dismissible = true,
   hideTitle = false,
   children,
   className,
@@ -46,6 +50,12 @@ export function ResponsiveSheet({
   const desktop = useMediaQuery(DESKTOP_SHEET_QUERY);
   // Sheets here open from state, not a Radix trigger: return focus to the control that opened them.
   const { handleOpenAutoFocus, handleCloseAutoFocus } = useSheetFocus(returnFocus);
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (next || dismissible) onOpenChange(next);
+    },
+    [dismissible, onOpenChange],
+  );
   const titleClass = cn('text-xl font-semibold tracking-tight', hideTitle && 'sr-only');
   const body = cn(
     'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))] md:px-6 md:pb-6',
@@ -54,8 +64,9 @@ export function ResponsiveSheet({
 
   if (desktop) {
     return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent
+          showCloseButton={dismissible}
           onOpenAutoFocus={handleOpenAutoFocus}
           onCloseAutoFocus={handleCloseAutoFocus}
           side="right"
@@ -79,7 +90,7 @@ export function ResponsiveSheet({
     // autoFocus moves focus into the sheet (its first control) and engages the focus trap; Escape
     // closes it and returns focus to the trigger.
     // oxlint-disable-next-line jsx-a11y/no-autofocus -- vaul's prop: focus the modal sheet on open (dialog pattern)
-    <Drawer open={open} onOpenChange={onOpenChange} autoFocus>
+    <Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissible} autoFocus>
       <DrawerContent
         className="bg-card"
         onOpenAutoFocus={handleOpenAutoFocus}
@@ -87,12 +98,14 @@ export function ResponsiveSheet({
       >
         {/* Drag, scrim and Esc still close it; VoiceOver users cannot drag, so a visible, labelled
             44 px button too, the same control as the desktop sheet. */}
-        <DrawerClose asChild>
-          <Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10">
-            <XIcon aria-hidden="true" />
-            <span className="sr-only">Close</span>
-          </Button>
-        </DrawerClose>
+        {dismissible ? (
+          <DrawerClose asChild>
+            <Button variant="ghost" size="icon" className="absolute top-2 right-2 z-10">
+              <XIcon aria-hidden="true" />
+              <span className="sr-only">Close</span>
+            </Button>
+          </DrawerClose>
+        ) : null}
         <DrawerHeader className="gap-1 px-5 pt-3 pr-14 pb-3 text-left">
           <DrawerTitle className={titleClass}>{title}</DrawerTitle>
           {description === undefined ? null : (

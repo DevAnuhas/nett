@@ -65,6 +65,7 @@ export async function insertDrafts(
       description: clip(d.description),
       merchant: d.merchant ?? null,
       confidence: d.confidence,
+      classified_via: d.classifiedVia ?? 'unknown',
       project_id: d.projectId ?? null,
       rule_id: d.ruleId ?? null,
       original_amount_minor: d.original?.minor ?? null,

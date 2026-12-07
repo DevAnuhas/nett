@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { FastAddProvider } from '@/components/fast-add/fast-add-provider';
 import { AnsweredProvider } from '@/components/questions/answered-provider';
 import { OfflineBanner } from '@/components/nett/offline-banner';
+import { AiConsentSlot } from './ai-consent-slot';
 import { MobileHeader } from './mobile-header';
 import { PasskeyOfferSlot } from './passkey-offer-slot';
 import { Sidebar } from './sidebar';
@@ -31,6 +32,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <Suspense fallback={null}>
               <PasskeyOfferSlot />
+            </Suspense>
+            <Suspense fallback={null}>
+              <AiConsentSlot />
             </Suspense>
             {children}
           </main>

@@ -145,6 +145,8 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ...prefixed('app', IPHONE),
   ...prefixed('app', SOMETHING_ELSE),
   ...prefixed('app', MEMORY),
+  ['admin.ai_view', 'You viewed aggregate AI activity'],
+  ['admin.ai_settings', 'You changed Nett’s AI settings'],
   ['app.reset_workspace_files', START_OVER_FILES_STAYED],
   ['workspace.reset', 'Ledger wiped: Nett starts counting again'],
   ['account.delete', 'You started deleting your account: phones, agents and alerts disconnected'],

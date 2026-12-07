@@ -29,6 +29,9 @@ import { loadSubjectStates } from './subject.ts';
 import type { SubjectStates } from './subject.ts';
 import type { CandidateFacts, ValidationContext } from './validate.ts';
 
+const MAX_CONTEXT_PEOPLE = 100;
+const MAX_CONTEXT_CATEGORIES = 100;
+
 /** Everything the request, the validator and the fingerprint need, read at one moment. */
 export interface ExplainSubject {
   questionId: string;
@@ -66,18 +69,24 @@ export async function loadExplainSubject(
   if (!wholeIsOpen(txn)) throw notExplainable('part_filed');
   const { currency } = side;
   const candidates = await windowCandidates(ctx, { id: txn.id, date: txn.purchaseDate, currency }, settings);
-  const people = places.list
+  const activePeople = places.list
     .filter((p) => p.kind === 'person' && !p.archived)
     .map((p) => ({ id: p.id, name: p.name }));
+  const named = new Set(namedIn(input.words, activePeople));
+  const people = activePeople
+    .toSorted((a, b) => Number(named.has(b.id)) - Number(named.has(a.id)))
+    .slice(0, MAX_CONTEXT_PEOPLE);
   const categories = places.list
     .filter((p) => p.kind === 'expense' && !p.archived && p.systemRole === null)
+    .toSorted((a, b) => b.uses - a.uses)
+    .slice(0, MAX_CONTEXT_CATEGORIES)
     .map((p) => ({ id: p.id, name: p.name }));
   const cash = places.role('cash_wallet');
   const merchant = merchantIdentity(txn.merchant);
   const facts = await relevantFacts(
     ctx,
     merchant?.key ?? null,
-    namedIn(input.words, people),
+    people.filter((p) => named.has(p.id)).map((p) => p.id),
     settings.maxFacts,
   );
   const payment = {

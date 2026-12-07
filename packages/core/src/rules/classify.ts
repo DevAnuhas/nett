@@ -3,7 +3,7 @@
  * (1) active rules, most specific first; (2) shared-bill templates; (3) merchant history (last 3
  * agree). Built-ins (4) and the question (5) are decided by the caller, which knows the row class.
  */
-import type { Rule, RuleAction } from '../types.ts';
+import type { ClassifiedVia, Rule, RuleAction } from '../types.ts';
 import { actionFits, compareRules, historyAgreement, ruleMatches, templateMatches } from './match.ts';
 import type { ClassifySubject, PlaceCurrencies, SharedBillTemplate } from './match.ts';
 
@@ -48,6 +48,19 @@ export type Classification =
     })
   | (Common & { source: 'history'; action: ClassifyingAction; confidence: number })
   | (Common & { source: 'none' });
+
+/** Rules have their own authorship check. Legacy and agent-made templates never teach history. */
+export function classificationOrigin(
+  result: Exclude<Classification, { source: 'none' }>,
+  context: ClassifyContext,
+): Extract<ClassifiedVia, 'rule' | 'template' | 'history' | 'unknown'> {
+  if (result.source !== 'template') return result.source;
+  return context.templates.some(
+    (template) => template.id === result.templateId && template.authoredByOwner === true,
+  )
+    ? 'template'
+    : 'unknown';
+}
 
 function isClassifying(action: RuleAction): action is ClassifyingAction {
   return action.type !== 'tag';

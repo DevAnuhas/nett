@@ -279,6 +279,19 @@ export interface LineDraft {
   statementRowSeq?: number;
 }
 
+/** What filed a payment's current classification, used to build trusted merchant history. */
+export type ClassifiedVia =
+  | 'answer'
+  | 'entry'
+  | 'edit'
+  | 'rule'
+  | 'template'
+  | 'history'
+  | 'ai'
+  | 'builtin'
+  | 'agent'
+  | 'unknown';
+
 export interface TxnDraft {
   kind: TxnKind;
   state: TxnState;
@@ -289,6 +302,7 @@ export interface TxnDraft {
   description: string;
   merchant?: string | null;
   confidence: number; // 0..100
+  classifiedVia?: ClassifiedVia;
   projectId?: string | null;
   ruleId?: string | null;
   original?: Money | null; // foreign-currency estimate as stated

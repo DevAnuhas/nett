@@ -337,7 +337,12 @@ export const TOOLS: Registry = {
         call.sql,
         { actor: call.actor, audit: { action: 'mcp.answer_proposal' } },
         call.ports,
-        { proposalId: input.proposalId, text: input.text, now: call.now },
+        {
+          proposalId: input.proposalId,
+          text: input.text,
+          now: call.now,
+          version: input.version,
+        },
       )),
     }),
   },

@@ -29,7 +29,7 @@ export function AgentsSection({ tokens, grants, now, today, timeZone, demo }: Ag
     <section id="agents" aria-labelledby="agents-title" className="flex scroll-mt-6 flex-col gap-3">
       <SectionHeader id="agents-title" title="Agents" focusable />
       <p className="-mt-2 text-sm text-muted-foreground">
-        Nett has no AI of its own. Your agent does the judgement through this MCP server.
+        Connect your own agent to use your ledger through Nett’s MCP server.
       </p>
       <CopyField id="mcp-url" label="MCP server URL" value={mcpUrl} copyLabel="Copy URL" />
       {activeTokens.length === 0 ? null : (

@@ -130,10 +130,11 @@ describe('aiGateError', () => {
 });
 
 describe('the AI policy (AI_POLICY)', () => {
-  it("holds docs/ai.md §15's proposed defaults, in one place", () => {
+  it("holds docs/ai.md §15's resolved defaults, in one place", () => {
     expect(AI_POLICY).toStrictEqual({
       disclosureVersion: AI_DISCLOSURE_VERSION,
       disclosureApproved: false,
+      liveInferenceAuthorized: false,
       existingPeopleNeedNotice: true,
       aiInDemo: false,
       explainsPerHour: 30,
