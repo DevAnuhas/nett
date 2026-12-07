@@ -12,7 +12,8 @@ import { finishEntry } from './entry-finish.ts';
 import { assertAmount, entryDate, entryState, merchantKey, moneyPlace } from './entry-kit.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces, loadProfile } from './places.ts';
-import { assertTransaction, attachTo, findReceiptJoin, storePhoto } from './receipt-store.ts';
+import { lockTransactions } from './question-rows.ts';
+import { assertTransaction, attachTo, receiptJoinCandidates, storePhoto } from './receipt-store.ts';
 
 function receiptDescription(merchant: string | undefined): string {
   const text = merchant?.trim().slice(0, 200) ?? '';
@@ -39,6 +40,8 @@ export async function attach(ctx: Ctx, input: AttachReceiptInput): Promise<Attac
     }
   }
   if (input.transactionId !== undefined) {
+    const locked = await lockTransactions(ctx, [input.transactionId]);
+    if (locked.size === 0) throw new NettError('not_found', 'transaction not found');
     await attachTo(ctx, places, {
       transactionId: input.transactionId,
       photoId: photo.id,
@@ -52,14 +55,17 @@ export async function attach(ctx: Ctx, input: AttachReceiptInput): Promise<Attac
   const place = input.accountId === undefined ? null : moneyPlace(places, input.accountId, total.currency);
   const date = entryDate(ctx, profile, extracted.date);
   const merchant = merchantKey(extracted.merchant);
-  const joined = await findReceiptJoin(ctx, {
+  const match = {
     minor: total.minor,
     currency: total.currency,
     date,
     merchant,
     accountId: place?.id ?? null,
-  });
-  if (joined !== null) {
+  };
+  // Lock the candidates in the common payment order, then choose from those still eligible.
+  const locked = await lockTransactions(ctx, await receiptJoinCandidates(ctx, match));
+  const [joined] = locked.size === 0 ? [] : await receiptJoinCandidates(ctx, match, [...locked]);
+  if (joined !== undefined) {
     await attachTo(ctx, places, {
       transactionId: joined,
       photoId: photo.id,
