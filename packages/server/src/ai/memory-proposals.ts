@@ -86,8 +86,11 @@ interface ExistingRow {
   subject_fingerprint: string;
 }
 
-/** A new reference must still point at the split we read. Skip a concurrent edit or replacement. */
-async function lockUnchangedSplit(ctx: Ctx, fact: SplitFact): Promise<boolean> {
+/** Keep the question before the fact in lock order. A concurrent writer can finish its own work. */
+async function lockUnchangedSplit(ctx: Ctx, questionId: string, fact: SplitFact): Promise<boolean> {
+  const [question] = await ctx.tx<{ id: string }[]>`
+    select id from nett.questions where id = ${questionId} and status = 'open' for share skip locked`;
+  if (question === undefined) return false;
   // Some posting hooks already hold proposal locks. Never wait on a fact while holding one.
   const [row] = await ctx.tx<{ id: string }[]>`
     select id from nett.memory_facts
@@ -108,7 +111,8 @@ async function upsert(
       insert into nett.ai_proposals (question_id, transaction_id, source, memory_fact_id, version, status, drafts,
                                      subject_fingerprint, created_at, updated_at)
       values (${question.id}, ${question.transaction_id}, 'memory', ${made.factId}, 1, 'open',
-              ${asJson(ctx, made.drafts)}, ${made.fingerprint}, ${ctx.now}, ${ctx.now})`;
+              ${asJson(ctx, made.drafts)}, ${made.fingerprint}, ${ctx.now}, ${ctx.now})
+      on conflict (owner_id, question_id, source) where status = 'open' do nothing`;
     return;
   }
   const same =
@@ -181,7 +185,7 @@ export async function proposeFromMemory(
       continue;
     }
     // oxlint-disable-next-line no-await-in-loop -- pin the split before writing a new reference
-    if (current?.memory_fact_id !== fact.id && !(await lockUnchangedSplit(ctx, fact))) continue;
+    if (current?.memory_fact_id !== fact.id && !(await lockUnchangedSplit(ctx, question.id, fact))) continue;
     // oxlint-disable-next-line no-await-in-loop -- see above
     const fingerprint = await currentFingerprint(ctx, drafts);
     // oxlint-disable-next-line no-await-in-loop -- see above

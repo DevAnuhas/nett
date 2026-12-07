@@ -12,6 +12,7 @@ import { finishEntry } from './entry-finish.ts';
 import { assertAmount, entryDate, entryState, merchantKey, moneyPlace } from './entry-kit.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces, loadProfile } from './places.ts';
+import { lockTransactions } from './question-rows.ts';
 import { assertTransaction, attachTo, findReceiptJoin, storePhoto } from './receipt-store.ts';
 
 function receiptDescription(merchant: string | undefined): string {
@@ -52,13 +53,17 @@ export async function attach(ctx: Ctx, input: AttachReceiptInput): Promise<Attac
   const place = input.accountId === undefined ? null : moneyPlace(places, input.accountId, total.currency);
   const date = entryDate(ctx, profile, extracted.date);
   const merchant = merchantKey(extracted.merchant);
-  const joined = await findReceiptJoin(ctx, {
+  const match = {
     minor: total.minor,
     currency: total.currency,
     date,
     merchant,
     accountId: place?.id ?? null,
-  });
+  };
+  const candidate = await findReceiptJoin(ctx, match);
+  // The first match can change while another writer holds the payment.
+  if (candidate !== null) await lockTransactions(ctx, [candidate]);
+  const joined = candidate === null ? null : await findReceiptJoin(ctx, match, candidate);
   if (joined !== null) {
     await attachTo(ctx, places, {
       transactionId: joined,
