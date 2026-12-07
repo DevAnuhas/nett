@@ -28,7 +28,7 @@ import {
   tickingClock,
 } from './kit.ts';
 import type { Api, DeletionApi, Reply } from './kit.ts';
-import { API_START, seedRichUser } from './seed.ts';
+import { API_START, seedContractOwner } from './seed.ts';
 import type { Seeded } from './seed.ts';
 
 const WRITE = process.env.NETT_APP_FIXTURES === 'write';
@@ -158,7 +158,7 @@ describe('contract fixtures', () => {
   let run: Run;
 
   beforeAll(async () => {
-    const owner = await seedRichUser('app-contract');
+    const owner = await seedContractOwner();
     const demo = await createTestUser('app-contract-demo');
     const burst = await createTestUser('app-contract-burst');
     const ended = await createTestUser('app-contract-ended');

@@ -148,6 +148,7 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
     things: [thing('cash_count', 'cash count', 'cash counts')],
   },
   notifications: { reset: 'wiped', what: 'Alerts already sent', things: [thing('alert', 'alert', 'alerts')] },
+  recurring_charges: { reset: 'wiped', what: 'Recurring charge decisions' },
   profiles: { reset: 'kept', what: SIGN_IN },
   devices: { reset: 'kept', what: PHONES },
   ingest_rate: { reset: 'kept', what: PHONES },

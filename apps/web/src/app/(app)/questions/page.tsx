@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { SectionSkeleton } from '@/components/home/section-skeleton';
 import { QuestionsPageContent } from '@/components/questions/questions-page-content';
+import { RecurringSuggestions } from '@/components/questions/recurring-suggestions';
 
 export const metadata: Metadata = { title: 'Questions' };
 
@@ -21,6 +22,9 @@ export default function QuestionsPage({ searchParams }: PageProps<'/questions'>)
       </header>
       <Suspense fallback={FALLBACK}>
         <QuestionsPageContent searchParams={searchParams} />
+      </Suspense>
+      <Suspense>
+        <RecurringSuggestions />
       </Suspense>
     </div>
   );
