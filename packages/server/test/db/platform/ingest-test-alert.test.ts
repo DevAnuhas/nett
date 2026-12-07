@@ -16,11 +16,11 @@ import type { TestUser } from '../helpers.ts';
 
 const NOW = new Date('2026-11-17T09:10:30Z');
 
-function post(token: string, sender = ''): Request {
+function post(token: string, sender = '', text = SHORTCUT_TEST_ALERT): Request {
   return new Request('http://localhost/functions/v1/ingest', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ text: SHORTCUT_TEST_ALERT, sender, received_at: NOW.toISOString() }),
+    body: JSON.stringify({ text, sender, received_at: NOW.toISOString() }),
   });
 }
 
@@ -87,6 +87,21 @@ describe('the Shortcut test alert', () => {
     const rows = await testSql()`
       select 1 from nett.audit_log where owner_id = ${user.userId} and action = 'ingest.test' and actor_id is null`;
     expect(rows).toHaveLength(0);
+  });
+
+  it('drops a one-time code carrying the test marker before counting a successful test', async () => {
+    const device = await asUser(user, async (ctx) => createDevice(ctx, 'Marker test phone'));
+    const handler = createIngestHandler({ sql: testSql(), now: () => NOW });
+    const res = await handler(post(device.token, 'COMBANK', 'Nett-test. Your OTP is 000000.'));
+    expect([res.status, await res.json()]).toStrictEqual([202, { status: 'dropped' }]);
+    await expect(auditOf(user, device.item.id)).resolves.toStrictEqual([
+      {
+        action: 'ingest.sms',
+        outcome: 'ok',
+        detail: { result: 'dropped', outcome: 'otp', sender: 'COMBANK', via: 'shortcut' },
+      },
+    ]);
+    await expect(countsOf(user)).resolves.toStrictEqual({ originals: 0, transactions: 0 });
   });
 
   it('comes after the rate limit: a device over its limit gets 429, not test', async () => {

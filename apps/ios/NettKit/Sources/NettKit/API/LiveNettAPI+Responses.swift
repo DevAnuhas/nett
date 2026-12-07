@@ -17,6 +17,11 @@ extension LiveNettAPI {
     let rules: [RuleView]
   }
 
+  /// `GET /v1/merchant-logos`: `{ logos }`.
+  struct MerchantLogosBody: Decodable, Sendable {
+    let logos: [String: String]
+  }
+
   /// `GET /v1/people`: `{ people }` (= MCP `get_people_balances`).
   struct PeopleBody: Decodable, Sendable {
     let people: [PersonBalance]

@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import Link from 'next/link';
 import { questionUrl } from '@nett/core/links.ts';
 import { useCallback, useId } from 'react';
@@ -52,11 +53,23 @@ export function GroupCard({
         className,
       )}
     >
-      <header className="flex flex-col gap-1">
-        <h3 id={headingId} className="text-lg font-semibold tracking-tight break-words">
-          {group.label}
-        </h3>
-        <p className="nett-amount text-sm text-muted-foreground">{groupFacts(group, today)}</p>
+      <header className="flex items-center gap-3">
+        {group.logoId === undefined ? null : (
+          <Image
+            src={`/api/merchant-logo/${group.logoId}`}
+            alt=""
+            width={34}
+            height={34}
+            unoptimized
+            className="shrink-0 rounded-md object-contain"
+          />
+        )}
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 id={headingId} className="text-lg font-semibold tracking-tight break-words">
+            {group.label}
+          </h3>
+          <p className="nett-amount text-sm text-muted-foreground">{groupFacts(group, today)}</p>
+        </div>
       </header>
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">Answer for all {group.count}</legend>

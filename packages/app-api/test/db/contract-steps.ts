@@ -81,6 +81,7 @@ const CAFE_PAGE = { state: 'confirmed', kind: 'purchase,refund', search: 'sample
 export function steps(heldStatementBase64: string): Step[] {
   return [
     { name: 'get-home', method: 'GET', path: '/v1/home', status: 200 },
+    { name: 'get-merchant-logos', method: 'GET', path: '/v1/merchant-logos', status: 200 },
     {
       // The maximum, which holds the whole queue (17 open): a smaller page cuts between questions
       // that tie in order, so the option actions it records (and so its shape) vary per export.
@@ -408,6 +409,7 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 200,
       capture: (body) => ({ 'device:created': str(field(body, 'item', 'id'), 'device id') }),
     },
+    { name: 'get-capture', method: 'GET', path: '/v1/capture', status: 200 },
     { name: 'delete-device', method: 'DELETE', path: '/v1/devices/<device:created>', status: 204 },
     {
       name: 'post-push-token',

@@ -167,6 +167,8 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
 export const WORKSPACE_UNOWNED_TABLES: Readonly<Record<string, string>> = {
   auth_email_sends: 'when sign-in emails were sent, project-wide: no address, no user (D-046)',
   storage_sweeps: 'runs of the stored-file clean-up: counts, and only gone owners’ ids (D-119)',
+  merchant_logo_sources: 'reviewed public merchant identities without workspace or transaction data',
+  merchant_logo_assets: 'reviewed raster copies from public merchant sources',
   // AI (docs/ai.md §13.9): Nett's, not a person's. Reached only through security-definer functions.
   admins:
     'who may open the admin panel: keyed by user, granted by migration or operator, gone with the account',

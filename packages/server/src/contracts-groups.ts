@@ -21,6 +21,8 @@ export interface QuestionGroup {
   ai?: QuestionAiFields;
   representativeQuestionId: string; // the member whose options are shown (most recent)
   sample: TransactionListItem[]; // up to 3 members, newest first (evidence)
+  /** Web display hint for a published asset. */
+  logoId?: string;
 }
 
 export interface ReviewProgress {

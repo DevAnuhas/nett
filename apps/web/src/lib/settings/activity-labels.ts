@@ -133,6 +133,11 @@ function prefixed(prefix: string, labels: Record<string, string>): [string, stri
 
 /** Full action name ('mcp.get_balances') to its label. */
 export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntries([
+  ['admin.capture_formats', 'You viewed the Bank SMS format counts'],
+  ['admin.logo_view', 'You viewed the merchant logo review queue'],
+  ['admin.logo_source', 'You updated a merchant logo source'],
+  ['admin.logo_check', 'You checked a merchant logo source'],
+  ['admin.logo_review', 'You reviewed a merchant logo'],
   ['ingest.sms', 'Phone sent a bank SMS'],
   ['ingest.test', 'Phone sent a test alert'],
   ...prefixed('mcp', AGENT),

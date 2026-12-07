@@ -96,6 +96,9 @@ public struct GuardedNettAPI: NettAPI {
   public func reviewQueue(limit: Int?) async throws -> ReviewQueue {
     try await guarded { try await base.reviewQueue(limit: limit) }
   }
+  public func merchantLogos(limit: Int?) async throws -> [String: String] {
+    try await guarded { try await base.merchantLogos(limit: limit) }
+  }
   public func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult {
     try await guarded { try await base.answerQuestion(id: id, answer) }
   }
@@ -166,6 +169,9 @@ public struct GuardedNettAPI: NettAPI {
     try await guarded { try await base.spending(query) }
   }
   public func devices() async throws -> [DeviceView] { try await guarded { try await base.devices() } }
+  public func bankSMSCapture() async throws -> BankSMSCapture {
+    try await guarded { try await base.bankSMSCapture() }
+  }
   public func createDevice(name: String) async throws -> CreatedDevice {
     try await guarded { try await base.createDevice(name: name) }
   }

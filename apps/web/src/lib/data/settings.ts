@@ -1,7 +1,8 @@
 /** Profile, devices, agent access and the audit log (access.ts, platform builder). */
 import 'server-only';
-import { access, ai, workspace } from '@nett/server';
+import { access, ai, capture, workspace } from '@nett/server';
 import type { MemoryFact } from '@nett/server/contracts-ai.ts';
+import type { BankSmsCapture } from '@nett/server/contracts-capture.ts';
 import type { StartOverLineText } from '@nett/server/workspace.ts';
 import type {
   AgentTokenView,
@@ -35,6 +36,14 @@ export async function loadDevices(): Promise<Loaded<DeviceView[]>> {
       const f = await import('@/dev/fixtures');
       return scenario === 'empty' ? [] : f.devices;
     },
+  });
+}
+
+export async function loadBankSmsCapture(): Promise<Loaded<BankSmsCapture>> {
+  return load({
+    name: 'settings.capture',
+    real: capture.bankSmsCapture,
+    fixture: () => ({ devices: [], lastCaptureAt: null, lastTestAt: null }),
   });
 }
 
@@ -85,7 +94,7 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
 
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
-  const [viewer, profile, places, devices, agents, audit, startOver, memory] = await Promise.all([
+  const [viewer, profile, places, devices, agents, audit, startOver, bankSms, memory] = await Promise.all([
     getViewer(),
     loadProfile(),
     loadBalances(),
@@ -93,7 +102,8 @@ export async function loadSettings() {
     loadAgentAccess(),
     loadAudit(),
     loadStartOverCounts(),
+    loadBankSmsCapture(),
     loadMemory(),
   ]);
-  return { viewer, profile, places, devices, agents, audit, startOver, memory };
+  return { viewer, profile, places, devices, agents, audit, startOver, bankSms, memory };
 }

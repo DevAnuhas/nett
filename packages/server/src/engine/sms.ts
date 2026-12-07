@@ -51,6 +51,15 @@ export function parseWith(parser: BankParser, sms: StoredSms, timeZone: string):
   }
 }
 
+/** Classify structure without retaining any part of the message. */
+function captureShape(text: string): 'amount' | 'amount_date' | 'date' | 'unlabelled' {
+  const normalized = text.normalize('NFKC');
+  const amount = /\b(?:[A-Z]{3}|Rs\.?)\s*\p{Nd}+(?:[.,]\p{Nd}+)*/iu.test(normalized);
+  const date = /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\b/u.test(normalized);
+  if (amount) return date ? 'amount_date' : 'amount';
+  return date ? 'date' : 'unlabelled';
+}
+
 const STATUS_OF: Record<SmsWriteResult['outcome'], OriginalStatus> = {
   estimated: 'parsed',
   joined: 'parsed',
@@ -83,7 +92,12 @@ export async function processSms(
   const parsed = preloaded?.parsed ?? parseWith(parser, sms, profile.timeZone);
   const meta = { parser: parser.bankCode, version: parser.parserVersion, result: parsed.type };
   if (parsed.type === 'otp' || parsed.type === 'unrecognised') {
-    await setStatus(ctx, sms.id, 'ignored', meta);
+    await setStatus(
+      ctx,
+      sms.id,
+      'ignored',
+      parsed.type === 'unrecognised' ? { ...meta, captureShape: captureShape(sms.text) } : meta,
+    );
     return { outcome: 'ignored', transactionId: null, questionIds: [] };
   }
   const ref = 'account' in parsed ? parsed.account : null;

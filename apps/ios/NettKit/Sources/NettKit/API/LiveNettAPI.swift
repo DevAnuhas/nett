@@ -110,6 +110,12 @@ public struct LiveNettAPI: NettAPI {
     return try await send(.get("questions", query: query))
   }
 
+  public func merchantLogos(limit: Int?) async throws -> [String: String] {
+    var query = Query()
+    query.add("limit", limit)
+    return try await send(.get("merchant-logos", query: query), as: MerchantLogosBody.self).logos
+  }
+
   public func question(id: String) async throws -> QuestionCard {
     try await send(.get("questions", id))
   }
@@ -186,6 +192,10 @@ public struct LiveNettAPI: NettAPI {
 
   public func devices() async throws -> [DeviceView] {
     try await send(.get("devices"), as: DevicesBody.self).devices
+  }
+
+  public func bankSMSCapture() async throws -> BankSMSCapture {
+    try await send(.get("capture"))
   }
 
   public func createDevice(name: String) async throws -> CreatedDevice {
