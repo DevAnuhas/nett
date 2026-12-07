@@ -1,0 +1,40 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/proposals/<ai:proposal>/confirm",
+    "query": {},
+    "body": {
+      "version": 2
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "proposalId": "<ai:proposal>",
+      "created": [
+        {
+          "kind": "cash",
+          "id": "<id:1>"
+        }
+      ],
+      "changed": [
+        {
+          "kind": "payment",
+          "transactionId": "<id:2>"
+        },
+        {
+          "kind": "repayment",
+          "transactionId": "<id:3>"
+        },
+        {
+          "kind": "repayment",
+          "transactionId": "<id:4>"
+        }
+      ],
+      "undo": {
+        "proposalId": "<ai:proposal>",
+        "version": 2
+      }
+    }
+  }
+}

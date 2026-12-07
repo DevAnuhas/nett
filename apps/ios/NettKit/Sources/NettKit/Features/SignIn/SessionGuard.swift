@@ -123,7 +123,7 @@ public struct GuardedNettAPI: NettAPI {
   public func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult {
     try await guarded { try await base.explainQuestion(id: id, input) }
   }
-  public func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+  public func answerProposal(id: String, _ input: AnswerProposalInput) async throws -> ExplainResult {
     try await guarded { try await base.answerProposal(id: id, input) }
   }
   public func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
@@ -132,7 +132,7 @@ public struct GuardedNettAPI: NettAPI {
   public func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
     try await guarded { try await base.undoProposal(id: id, version: version) }
   }
-  public func rememberProposal(id: String) async throws -> MemoryFact {
+  public func rememberProposal(id: String) async throws -> RememberResult {
     try await guarded { try await base.rememberProposal(id: id) }
   }
   public func memory() async throws -> [MemoryFact] { try await guarded { try await base.memory() } }

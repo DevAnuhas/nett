@@ -82,6 +82,10 @@ export interface AppApiOptions {
    * refused before anything changes (503).
    */
   accountDeletion?: OwnServices['accountDeletion'];
+  /** The optional model port shared by Explain and Answer. */
+  ai?: OwnServices['ai'];
+  /** Optional server-side dependency for the scripted contract tests. */
+  explanationUseCases?: OwnServices['explanationUseCases'];
   /**
    * A test seam, never set from a request: the DB tests make Start over's counting fail on purpose.
    * Production leaves it unset (workspace.countStartOverThings).
@@ -336,7 +340,11 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
     onError: opts.onError,
     features: opts.features ?? {},
     removeOwnerFiles: opts.removeOwnerFiles ?? null,
-    services: { accountDeletion: opts.accountDeletion ?? null },
+    services: {
+      accountDeletion: opts.accountDeletion ?? null,
+      ai: opts.ai ?? null,
+      explanationUseCases: opts.explanationUseCases,
+    },
     readEnv: {
       report: (error) => opts.onError?.(error),
       services: { countStartOverThings: opts.countStartOverThings ?? null },

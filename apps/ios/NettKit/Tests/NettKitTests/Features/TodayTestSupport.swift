@@ -143,7 +143,7 @@ actor GatedAPI: NettAPI {
     try await enter(.explain)
     return try await mock.explainQuestion(id: id, input)
   }
-  func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+  func answerProposal(id: String, _ input: AnswerProposalInput) async throws -> ExplainResult {
     try await mock.answerProposal(id: id, input)
   }
   func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
@@ -153,7 +153,7 @@ actor GatedAPI: NettAPI {
   func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
     try await mock.undoProposal(id: id, version: version)
   }
-  func rememberProposal(id: String) async throws -> MemoryFact { try await mock.rememberProposal(id: id) }
+  func rememberProposal(id: String) async throws -> RememberResult { try await mock.rememberProposal(id: id) }
   /// The list as it is when the call starts: a held read answers with it after the gate opens.
   func memory() async throws -> [MemoryFact] {
     let read = try await mock.memory()

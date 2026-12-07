@@ -335,7 +335,7 @@ public actor MockNettAPI: NettAPI {
     try await call("explainQuestion") { try $0.explainQuestion(id: id, input) }
   }
 
-  public func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+  public func answerProposal(id: String, _ input: AnswerProposalInput) async throws -> ExplainResult {
     try await call("answerProposal") { try $0.answerProposal(id: id, input) }
   }
 
@@ -347,7 +347,7 @@ public actor MockNettAPI: NettAPI {
     try await call("undoProposal") { try $0.undoProposal(id: id, version: version) }
   }
 
-  public func rememberProposal(id: String) async throws -> MemoryFact {
+  public func rememberProposal(id: String) async throws -> RememberResult {
     try await call("rememberProposal") { try $0.rememberProposal(id: id) }
   }
 

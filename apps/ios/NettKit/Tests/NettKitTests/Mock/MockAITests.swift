@@ -34,7 +34,7 @@ struct MockAITests {
   func answerThenStaleConfirm() async throws {
     let (api, questionId, _) = try await paymentQuestion()
     let first = try await api.explainQuestion(id: questionId, ExplainInput(text: "Split it"))
-    let second = try await api.answerProposal(id: first.proposalId, ExplainInput(text: "She owes her half"))
+    let second = try await api.answerProposal(id: first.proposalId, AnswerProposalInput(text: "She owes her half"))
     #expect(second.proposalId == first.proposalId && second.version == 2)
     await #expect(throws: APIError.proposalRefused(.movedOn, message: "This changed since you saw it. Check the new preview.")) {
       try await api.confirmProposal(id: first.proposalId, version: 1)
@@ -76,9 +76,9 @@ struct MockAITests {
       try await api.rememberProposal(id: proposal.proposalId)
     }
     _ = try await api.confirmProposal(id: proposal.proposalId, version: 1)
-    let fact = try await api.rememberProposal(id: proposal.proposalId)
+    let fact = try await api.rememberProposal(id: proposal.proposalId).fact
     #expect(try await api.memory() == [fact])
-    #expect(try await api.rememberProposal(id: proposal.proposalId) == fact)
+    #expect(try await api.rememberProposal(id: proposal.proposalId) == RememberResult(fact: fact))
     try await api.deleteMemoryFact(id: fact.id)
     try await api.deleteMemoryFact(id: fact.id)
     #expect(try await api.memory().isEmpty, "deleting is idempotent")
@@ -92,7 +92,7 @@ struct MockAITests {
     let (api, questionId, _) = try await paymentQuestion()
     let proposal = try await api.explainQuestion(id: questionId, ExplainInput(text: "Split it"))
     _ = try await api.confirmProposal(id: proposal.proposalId, version: 1)
-    let fact = try await api.rememberProposal(id: proposal.proposalId)
+    let fact = try await api.rememberProposal(id: proposal.proposalId).fact
     let reworded = try await api.updateMemoryFact(id: fact.id, MemoryFactPatch(fact: "  Shared with my friend.  "))
     #expect(reworded.fact == "Shared with my friend." && reworded.split == fact.split)
     let cleared = try await api.updateMemoryFact(id: fact.id, MemoryFactPatch(split: .null))

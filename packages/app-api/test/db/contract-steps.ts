@@ -14,11 +14,11 @@ import { field } from './kit.ts';
 import type { StorageFaults } from '../../../server/test/support/fake-storage.ts';
 
 /**
- * Who sends the request: the seeded owner, nobody, a demo user, a user who is over the limit, or
- * the owner while Supabase Auth's key set cannot be reached (the handler is configured as the
- * Edge Function does, `supabaseOAuth`, with a JWKS URL nothing answers).
+ * The caller selects the seeded owner or an isolated account for a particular behavior. An
+ * outage uses the owner's token with an unavailable JWKS, and AI uses a separate consented
+ * ledger with scripted responses or an isolated gate with no model port.
  */
-export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage' | 'ended' | 'deleter';
+export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage' | 'ended' | 'deleter' | 'ai' | 'ai-off';
 
 export interface Step {
   name: string;
@@ -241,6 +241,87 @@ export function steps(heldStatementBase64: string): Step[] {
       },
     },
     { name: 'get-question', method: 'GET', path: '/v1/questions/<question:member>', status: 200 },
+    {
+      name: 'error-409-ai-off',
+      caller: 'ai-off',
+      method: 'POST',
+      path: '/v1/questions/<ai:question>/explain',
+      body: { text: 'Sample Hosting is a shared bill.' },
+      status: 409,
+    },
+    {
+      name: 'post-question-explain',
+      caller: 'ai',
+      method: 'POST',
+      path: '/v1/questions/<ai:question>/explain',
+      body: { text: 'Two Sample Hosting shares already paid by transfer, another paid in cash.' },
+      status: 200,
+      capture: (body) => ({ 'ai:proposal': str(field(body, 'proposalId'), 'AI proposal') }),
+    },
+    {
+      name: 'post-proposal-answer',
+      caller: 'ai',
+      method: 'POST',
+      path: '/v1/proposals/<ai:proposal>/answer',
+      body: { text: 'The cash share is correct.', version: 1 },
+      status: 200,
+    },
+    {
+      name: 'error-409-proposal-answer-version',
+      caller: 'ai',
+      method: 'POST',
+      path: '/v1/proposals/<ai:proposal>/answer',
+      body: { text: 'This reply is for the earlier preview.', version: 1 },
+      status: 409,
+    },
+    {
+      name: 'error-409-proposal-version',
+      caller: 'ai',
+      method: 'POST',
+      path: '/v1/proposals/<ai:proposal>/confirm',
+      body: { version: 1 },
+      status: 409,
+    },
+    {
+      name: 'post-proposal-confirm',
+      caller: 'ai',
+      method: 'POST',
+      path: '/v1/proposals/<ai:proposal>/confirm',
+      body: { version: 2 },
+      status: 200,
+    },
+    {
+      name: 'post-proposal-remember',
+      caller: 'ai',
+      method: 'POST',
+      path: '/v1/proposals/<ai:proposal>/remember',
+      status: 200,
+      capture: (body) => ({ 'ai:fact': str(field(body, 'id'), 'memory fact') }),
+    },
+    { name: 'get-memory', caller: 'ai', method: 'GET', path: '/v1/memory', status: 200 },
+    {
+      name: 'patch-memory-fact',
+      caller: 'ai',
+      method: 'PATCH',
+      path: '/v1/memory/<ai:fact>',
+      body: { fact: 'Shared hosting', split: null },
+      status: 200,
+    },
+    {
+      name: 'delete-memory-fact',
+      caller: 'ai',
+      method: 'DELETE',
+      path: '/v1/memory/<ai:fact>',
+      status: 204,
+    },
+    {
+      name: 'post-proposal-undo',
+      caller: 'ai',
+      method: 'POST',
+      path: '/v1/proposals/<ai:proposal>/undo',
+      body: { version: 2 },
+      status: 200,
+    },
     {
       // A group member answered on its own without a rule: filed under Eating out, its group's
       // representative still waiting. Change category re-files it next.

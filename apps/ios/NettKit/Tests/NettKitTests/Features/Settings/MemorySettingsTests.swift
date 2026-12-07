@@ -208,6 +208,10 @@ struct MemorySettingsTests {
     #expect(!model.canSave && !model.isTooLong)
     model.text = String(repeating: "a", count: 281)
     #expect(!model.canSave && model.isTooLong)
+    model.text = String(repeating: "🟢", count: 141)
+    #expect(!model.canSave && model.isTooLong)
+    model.text = String(repeating: "🟢", count: 140)
+    #expect(model.canSave && !model.isTooLong)
     model.text = String(repeating: "a", count: 280)
     #expect(model.canSave && !model.isTooLong)
     model.text = "  Kottu Corner is split with Ama.  "

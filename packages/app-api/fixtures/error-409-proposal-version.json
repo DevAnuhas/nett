@@ -1,0 +1,20 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/proposals/<ai:proposal>/confirm",
+    "query": {},
+    "body": {
+      "version": 1
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "conflict",
+        "message": "This changed since you saw it. Look at it again before you confirm.",
+        "refusal": "moved_on"
+      }
+    }
+  }
+}

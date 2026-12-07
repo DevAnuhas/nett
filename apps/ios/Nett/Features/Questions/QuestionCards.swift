@@ -107,13 +107,17 @@ struct GroupCardView: View {
         ForEach(choices) { option in
           OptionButton(
             title: QuestionText.fileGroup(group.count, as: option.label), hint: option.hint,
-            isBestGuess: option.id == group.bestOptionId
+            isBestGuess: option.id == group.bestOptionId,
+            provenance: QuestionChoices.groupProvenanceLabel(group, optionId: option.id)
           ) {
             actions.choose(group, option)
           }
         }
         if let other {
           SomethingElseButton(title: other.label) { actions.somethingElse(group) }
+        }
+        if let review = QuestionChoices.groupReviewTitle(group, disclosureApproved: AIDisclosure.current.approved) {
+          SomethingElseButton(title: review) { actions.reviewOnePayment(group) }
         }
       }
       .disabled(isPending)

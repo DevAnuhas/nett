@@ -147,11 +147,11 @@ struct ContractFixture: Sendable {
     return .response(status: response.status, body: try JSONEncoder().encode(body), headers: headers)
   }
 
-  /// The error envelope's code and message, for error fixtures.
-  var errorEnvelope: (code: String, message: String)? {
+  /// What the fixture records in the error envelope, including optional AI details.
+  var errorEnvelope: (code: String, message: String, refusal: String?, reason: String?)? {
     guard case .object(let root)? = response.body, case .object(let error)? = root["error"],
       case .string(let code)? = error["code"], case .string(let message)? = error["message"]
     else { return nil }
-    return (code, message)
+    return (code, message, error["refusal"]?.stringValue, error["reason"]?.stringValue)
   }
 }

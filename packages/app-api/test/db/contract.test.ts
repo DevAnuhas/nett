@@ -22,13 +22,14 @@ import {
   appApi,
   appApiDuringAuthOutage,
   appApiForDeletion,
+  appApiWithScriptedAi,
   demoMinting,
   endSessions,
   groupMemberQuestion,
   tickingClock,
 } from './kit.ts';
 import type { Api, DeletionApi, Reply } from './kit.ts';
-import { API_START, seedContractOwner } from './seed.ts';
+import { API_START, seedAiUser, seedContractOwner } from './seed.ts';
 import type { Seeded } from './seed.ts';
 
 const WRITE = process.env.NETT_APP_FIXTURES === 'write';
@@ -38,10 +39,12 @@ const RECORDED_HEADERS = ['allow', 'retry-after'] as const;
 
 interface Run {
   owner: Seeded;
-  users: Record<Exclude<Caller, 'none' | 'outage'>, TestUser>;
+  users: Record<Exclude<Caller, 'none' | 'outage' | 'ai-off'>, TestUser>;
   /** The handler with Delete account's Storage and Auth Admin (the server tests' fakes). */
   deletion: DeletionApi;
   api: Api;
+  aiApi: Api;
+  aiOffApi: Api;
   burstApi: Api;
   outageApi: Api;
   refs: Record<string, string>;
@@ -75,6 +78,8 @@ async function send(run: Run, step: Step): Promise<Reply> {
   };
   const path = resolve(step.path, refs);
   if (caller === 'none') return run.api.call(null, step.method, path, opts);
+  if (caller === 'ai') return run.aiApi.call(run.users.ai, step.method, path, opts);
+  if (caller === 'ai-off') return run.aiOffApi.call(run.users.ai, step.method, path, opts);
   if (caller === 'outage') return run.outageApi.call(run.users.owner, step.method, path, opts);
   if (caller === 'deleter') {
     // The deletion removes the stored files through Storage: a fake bucket, for this call only.
@@ -163,6 +168,8 @@ describe('contract fixtures', () => {
     const burst = await createTestUser('app-contract-burst');
     const ended = await createTestUser('app-contract-ended');
     const deleter = await createTestUser('app-contract-deleter');
+    const ai = await createTestUser('app-contract-ai');
+    const { world, start, ports } = await seedAiUser(ai, { followUp: true });
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
     // Refile is switched off for the release; its fixtures describe the switched-on contract. The
     // demo's Auth Admin mints for the demo user, with a synthetic token hash.
@@ -180,14 +187,17 @@ describe('contract fixtures', () => {
     await endSessions(ended);
     run = {
       owner,
-      users: { owner: owner.user, demo, burst, ended, deleter },
+      users: { owner: owner.user, demo, burst, ended, deleter, ai },
       deletion: await appApiForDeletion({ now: tickingClock(API_START) }),
       api,
+      aiApi: await appApiWithScriptedAi({ ai: ports, now: tickingClock(start) }),
+      aiOffApi: await appApiWithScriptedAi({ now: tickingClock(start) }),
       burstApi: await appApi({ now: () => BURST_MINUTE }),
       outageApi: await appApiDuringAuthOutage(),
       refs: {
         ...owner.refs,
         user: owner.user.userId,
+        'ai:question': world.billQuestion,
         // The queue does not list it; a `?q=` link can (get-question).
         'question:member': await groupMemberQuestion(api, owner.user, 'SAMPLE SUPERMARKET'),
       },
@@ -201,6 +211,7 @@ describe('contract fixtures', () => {
       run.users.burst,
       run.users.ended,
       run.users.deleter,
+      run.users.ai,
     );
     await run.deletion.end();
   });

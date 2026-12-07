@@ -67,10 +67,10 @@ public protocol NettAPI: Sendable {
   // AI questions and memory (docs/ai.md §10, D-117). The routes come with the web side's phase B;
   // nothing in the app calls these yet.
   func explainQuestion(id: String, _ input: ExplainInput) async throws -> ExplainResult
-  func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult
+  func answerProposal(id: String, _ input: AnswerProposalInput) async throws -> ExplainResult
   func confirmProposal(id: String, version: Int) async throws -> ConfirmResult
   func undoProposal(id: String, version: Int) async throws -> UndoProposalResult
-  func rememberProposal(id: String) async throws -> MemoryFact
+  func rememberProposal(id: String) async throws -> RememberResult
   func memory() async throws -> [MemoryFact]
   func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact
   func deleteMemoryFact(id: String) async throws

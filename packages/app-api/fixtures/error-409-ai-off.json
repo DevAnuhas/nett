@@ -1,0 +1,20 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/questions/<ai:question>/explain",
+    "query": {},
+    "body": {
+      "text": "Sample Hosting is a shared bill."
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "ai_unavailable",
+        "message": "AI is off, so Nett can’t work this out from your words. Choose an answer instead.",
+        "reason": "off"
+      }
+    }
+  }
+}

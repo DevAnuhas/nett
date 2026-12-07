@@ -19,6 +19,17 @@ public enum QuestionChoices {
     return (best + filing.filter { $0.id != group.bestOptionId }, other)
   }
 
+  /// The representative explains the hint. The normal group action still names how many it files.
+  public static func groupProvenanceLabel(_ group: QuestionGroup, optionId: String) -> String? {
+    guard let ai = group.ai, ai.preselected == optionId else { return nil }
+    return ai.provenance.label
+  }
+
+  public static func groupReviewTitle(_ group: QuestionGroup, disclosureApproved: Bool) -> String? {
+    if group.ai?.proposal?.isConfirmable == true { return "Review remembered split" }
+    return disclosureApproved ? "Review one payment" : nil
+  }
+
   /// The pre-selected option the card shows first (docs/ai.md §3.6): the server's, when it is one of
   /// the one-tap answers. A pre-selection naming "Something else" (not an answer a tap can give) or
   /// an option the card doesn't have is ignored, and the best guess leads as before.

@@ -91,6 +91,41 @@ public struct MemoryFact: Codable, Hashable, Sendable, Identifiable {
   }
 }
 
+/// Remember's flat wire object carries the saved fact and any previous split it replaced.
+public struct RememberResult: Codable, Hashable, Sendable {
+  public struct Replacement: Codable, Hashable, Sendable {
+    public let factId: String
+    public let fact: String
+
+    public init(factId: String, fact: String) {
+      self.factId = factId
+      self.fact = fact
+    }
+  }
+
+  public let fact: MemoryFact
+  public let replaced: Replacement?
+
+  public init(fact: MemoryFact, replaced: Replacement? = nil) {
+    self.fact = fact
+    self.replaced = replaced
+  }
+
+  private enum CodingKeys: String, CodingKey { case replaced }
+
+  public init(from decoder: any Decoder) throws {
+    fact = try MemoryFact(from: decoder)
+    let fields = try decoder.container(keyedBy: CodingKeys.self)
+    replaced = try fields.decodeIfPresent(Replacement.self, forKey: .replaced)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    try fact.encode(to: encoder)
+    var fields = encoder.container(keyedBy: CodingKeys.self)
+    try fields.encode(replaced, forKey: .replaced)
+  }
+}
+
 /// `GET /v1/memory`: newest first.
 public struct MemoryFacts: Codable, Hashable, Sendable {
   public var facts: [MemoryFact]

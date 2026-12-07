@@ -17,6 +17,7 @@ import { createAppApiHandler } from '../../src/handler.ts';
 import type { AppApiOptions } from '../../src/handler.ts';
 import { vi } from 'vitest';
 import { filesOf, ports } from '../../../server/test/db/account/deletion-kit.ts';
+import { aiUseCases } from '../../../server/test/db/ai/proposal-kit.ts';
 import { supabaseAdminSql, testSql } from '../../../server/test/db/helpers.ts';
 import { fakeStorage } from '../../../server/test/support/fake-storage.ts';
 import type { StorageFaults } from '../../../server/test/support/fake-storage.ts';
@@ -124,7 +125,15 @@ export async function readReply(res: Response): Promise<Reply> {
 export async function appApi(
   opts: Pick<
     AppApiOptions,
-    'now' | 'features' | 'onError' | 'removeOwnerFiles' | 'accountDeletion' | 'countStartOverThings' | 'demo'
+    | 'now'
+    | 'features'
+    | 'onError'
+    | 'removeOwnerFiles'
+    | 'accountDeletion'
+    | 'countStartOverThings'
+    | 'demo'
+    | 'ai'
+    | 'explanationUseCases'
   > & {
     auth?: AppAuthConfig;
   } = {},
@@ -144,6 +153,8 @@ export async function appApi(
     onError: opts.onError,
     removeOwnerFiles: opts.removeOwnerFiles,
     accountDeletion: opts.accountDeletion,
+    ai: opts.ai,
+    explanationUseCases: opts.explanationUseCases,
     countStartOverThings: opts.countStartOverThings,
     demo: opts.demo,
   });
@@ -171,6 +182,11 @@ export async function appApi(
       return readReply(await handler(buildRequest(token, method, path, callOpts)));
     },
   };
+}
+
+/** Exercise the real proposal code without using project-wide gate settings or budget reservations. */
+export function appApiWithScriptedAi(opts: Pick<AppApiOptions, 'ai' | 'now'>): Promise<Api> {
+  return appApi({ ...opts, explanationUseCases: aiUseCases() });
 }
 
 /**

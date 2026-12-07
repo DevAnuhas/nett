@@ -291,7 +291,7 @@ public struct LiveNettAPI: NettAPI {
     try await send(try Endpoint.post("questions", id, "explain", json: input).waiting(Self.explainTimeout))
   }
 
-  public func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+  public func answerProposal(id: String, _ input: AnswerProposalInput) async throws -> ExplainResult {
     try await send(try Endpoint.post("proposals", id, "answer", json: input).waiting(Self.explainTimeout))
   }
 
@@ -306,7 +306,7 @@ public struct LiveNettAPI: NettAPI {
     try await send(try .post("proposals", id, "undo", json: ProposalVersionInput(version: version)))
   }
 
-  public func rememberProposal(id: String) async throws -> MemoryFact {
+  public func rememberProposal(id: String) async throws -> RememberResult {
     try await send(.post("proposals", id, "remember"))
   }
 
