@@ -116,6 +116,11 @@ enum ContractCases {
     "get-plan": ContractCase { api, _ in try await api.plan() },
     "post-plan": ContractCase { api, f in try await api.setPlan(try f.body(SetPlanInput.self)) },
     "post-plan-project": ContractCase { api, f in try await api.setPlan(try f.body(SetPlanInput.self)) },
+    "get-recurring": ContractCase { api, _ in try await api.recurringCharges() },
+    "post-recurring-decision-missing": ContractCase { api, f in
+      try await api.decideRecurringCharge(try f.body(RecurringDecisionInput.self))
+      return nil
+    },
     "get-spending": ContractCase { api, f in try await api.spending(try spendingQuery(f)) },
     "get-spending-projects": ContractCase { api, f in try await api.spending(try spendingQuery(f)) },
 
