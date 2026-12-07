@@ -13,7 +13,7 @@ import { assertAmount, entryDate, entryState, merchantKey, moneyPlace } from './
 import { afterPosted } from './hooks.ts';
 import { loadPlaces, loadProfile } from './places.ts';
 import { lockTransactions } from './question-rows.ts';
-import { assertTransaction, attachTo, findReceiptJoin, storePhoto } from './receipt-store.ts';
+import { assertTransaction, attachTo, receiptJoinCandidates, storePhoto } from './receipt-store.ts';
 
 function receiptDescription(merchant: string | undefined): string {
   const text = merchant?.trim().slice(0, 200) ?? '';
@@ -40,6 +40,8 @@ export async function attach(ctx: Ctx, input: AttachReceiptInput): Promise<Attac
     }
   }
   if (input.transactionId !== undefined) {
+    const locked = await lockTransactions(ctx, [input.transactionId]);
+    if (locked.size === 0) throw new NettError('not_found', 'transaction not found');
     await attachTo(ctx, places, {
       transactionId: input.transactionId,
       photoId: photo.id,
@@ -60,11 +62,10 @@ export async function attach(ctx: Ctx, input: AttachReceiptInput): Promise<Attac
     merchant,
     accountId: place?.id ?? null,
   };
-  const candidate = await findReceiptJoin(ctx, match);
-  // The first match can change while another writer holds the payment.
-  if (candidate !== null) await lockTransactions(ctx, [candidate]);
-  const joined = candidate === null ? null : await findReceiptJoin(ctx, match, candidate);
-  if (joined !== null) {
+  // Lock the candidates in the common payment order, then choose from those still eligible.
+  const locked = await lockTransactions(ctx, await receiptJoinCandidates(ctx, match));
+  const [joined] = locked.size === 0 ? [] : await receiptJoinCandidates(ctx, match, [...locked]);
+  if (joined !== undefined) {
     await attachTo(ctx, places, {
       transactionId: joined,
       photoId: photo.id,

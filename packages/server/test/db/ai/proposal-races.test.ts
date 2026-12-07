@@ -15,6 +15,7 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { proposeFromMemory } from '../../../src/ai/memory-proposals.ts';
+import type { AttachReceiptInput } from '../../../src/contracts.ts';
 import { one } from '../../../src/db.ts';
 import type { TxSql } from '../../../src/db.ts';
 import { ai, entries } from '../../../src/index.ts';
@@ -106,6 +107,15 @@ async function outcome(promise: Promise<unknown>): Promise<string> {
   } catch (error) {
     return codeOf(error);
   }
+}
+
+function hostingReceipt(marker: number): AttachReceiptInput {
+  return {
+    bytes: Uint8Array.of(255, 216, 255, marker),
+    mimeType: 'image/jpeg',
+    via: 'web',
+    extracted: { merchant: 'Sample Hosting', date: '2026-11-29', total: { minor: 700_000, currency: 'LKR' } },
+  };
 }
 
 describe('proposals under concurrency', () => {
@@ -257,24 +267,13 @@ describe('proposals under concurrency', () => {
         now: minutesLater(2),
       }),
     );
+    let attaching: Promise<string> | undefined;
     try {
       const rememberPid = await blockedBy(held.pid);
-      const attaching = outcome(
-        asUser(
-          o.user,
-          async (ctx) =>
-            entries.attachReceipt(ctx, {
-              bytes: Uint8Array.of(255, 216, 255, 1),
-              mimeType: 'image/jpeg',
-              via: 'web',
-              extracted: {
-                merchant: 'Sample Hosting',
-                date: '2026-11-29',
-                total: { minor: 700_000, currency: 'LKR' },
-              },
-            }),
-          { now: minutesLater(2) },
-        ),
+      attaching = outcome(
+        asUser(o.user, async (ctx) => entries.attachReceipt(ctx, hostingReceipt(1)), {
+          now: minutesLater(2),
+        }),
       );
       await blockedBy(rememberPid);
       held.release();
@@ -289,7 +288,51 @@ describe('proposals under concurrency', () => {
     } finally {
       held.release();
       await held.done;
-      await remembering;
+      await Promise.all([remembering, attaching]);
+    }
+  });
+
+  it('uses the second eligible payment when concurrent receipts both prefer the first', async () => {
+    const user = await createTestUser('ai-race-two-receipts');
+    users.push(user);
+    const created = await asUser(
+      user,
+      async (ctx) => {
+        const input = {
+          description: 'Sample Hosting',
+          merchant: 'Sample Hosting',
+          direction: 'out',
+          amount: { minor: 700_000, currency: 'LKR' },
+        } as const;
+        const first = await entries.addTransaction(ctx, { ...input, date: '2026-11-29' });
+        const second = await entries.addTransaction(ctx, { ...input, date: '2026-11-28' });
+        return [first.id, second.id];
+      },
+      { now: NOW },
+    );
+    const held = await holdRows(
+      async (tx) =>
+        tx`select id from nett.transactions where id = any(${created}::uuid[]) order by id for no key update`,
+    );
+    const attach = async (marker: number) =>
+      asUser(user, async (ctx) => entries.attachReceipt(ctx, hostingReceipt(marker)), {
+        now: minutesLater(2),
+      });
+    const first = outcome(attach(2));
+    let second: Promise<string> | undefined;
+    try {
+      const firstPid = await blockedBy(held.pid);
+      second = outcome(attach(3));
+      await blockedBy(firstPid);
+      held.release();
+      await expect(Promise.all([first, second])).resolves.toStrictEqual(['ok', 'ok']);
+      const receipts = await testSql()<{ transaction_id: string }[]>`
+        select transaction_id from nett.evidence where owner_id = ${user.userId} and role = 'receipt' order by transaction_id`;
+      expect(receipts.map((row) => row.transaction_id)).toStrictEqual(created.toSorted());
+    } finally {
+      held.release();
+      await held.done;
+      await Promise.all([first, second]);
     }
   });
 
