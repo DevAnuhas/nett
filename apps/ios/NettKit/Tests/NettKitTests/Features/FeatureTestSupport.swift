@@ -34,9 +34,10 @@ enum Shell {
 
   /// GoTrue over a scripted transport, and a session manager signed in (or not).
   static func auth(
-    _ replies: [RecordingTransport.Reply], signedIn: Bool = true, userId: String = Shell.userId, clock: TestClock
+    _ replies: [RecordingTransport.Reply], signedIn: Bool = true, userId: String = Shell.userId, clock: TestClock,
+    authTransport: RecordingTransport? = nil
   ) -> (client: GoTrueClient, sessions: SessionManager, transport: RecordingTransport, store: MemorySessionStore) {
-    let transport = RecordingTransport(replies)
+    let transport = authTransport ?? RecordingTransport(replies)
     let client = GoTrueClient(config: testConfig, transport: transport, now: clock.now)
     let store = MemorySessionStore(signedIn ? session(userId: userId, clock: clock) : nil)
     let sessions = SessionManager(refresher: client, store: store, now: clock.now)
@@ -44,12 +45,19 @@ enum Shell {
   }
 
   /// A registrar over the mock API that hands out tokens in the server's format.
-  static func registrar(api: MockNettAPI, store: DeviceTokenStore) -> DeviceRegistrar {
+  static func registrar(
+    api: MockNettAPI, store: DeviceTokenStore, sessions: SessionManager? = nil,
+    beforeList: (@Sendable () async -> Void)? = nil, beforeCreate: (@Sendable () async -> Void)? = nil
+  ) -> DeviceRegistrar {
     let created = Counter()
     return DeviceRegistrar(
-      store: store,
-      listDevices: { try await api.devices().map { ServerDevice(id: $0.id, revoked: $0.revokedAt != nil) } },
+      store: store, sessions: sessions,
+      listDevices: {
+        await beforeList?()
+        return try await api.devices().map { ServerDevice(id: $0.id, revoked: $0.revokedAt != nil) }
+      },
       createDevice: { name in
+        await beforeCreate?()
         let made = try await api.createDevice(name: name)
         let seed = Character(String(created.next() % 10))
         return DeviceRegistrar.Created(id: made.item.id, token: usableToken(seed))

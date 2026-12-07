@@ -218,8 +218,10 @@ public struct LiveNettAPI: NettAPI {
     try await sendExpectingNoContent(try .post("push-tokens", json: input))
   }
 
-  public func unregisterPushToken(_ token: String) async throws {
-    try await sendExpectingNoContent(.delete("push-tokens", token))
+  public func unregisterPushToken(_ token: String, prior: Bool) async throws {
+    var query = Query()
+    if prior { query.add("prior", true) }
+    try await sendExpectingNoContent(.delete("push-tokens", token, query: query))
   }
 
   // MARK: Agents and audit

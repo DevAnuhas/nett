@@ -72,11 +72,13 @@ public final class AISettingsModel {
   public let isDemo: Bool
 
   private let api: any NettAPI
+  public let session: SessionIdentity?
 
-  public init(api: any NettAPI, fields: AIProfileFields, isDemo: Bool) {
+  public init(api: any NettAPI, fields: AIProfileFields, isDemo: Bool, session: SessionIdentity? = nil) {
     self.api = api
     self.fields = fields
     self.isDemo = isDemo
+    self.session = session
   }
 
   public var aiEnabled: Bool { fields.aiEnabled }
@@ -178,7 +180,7 @@ public final class AISettingsModel {
     problem = nil
     phase = saving
     do {
-      let saved = try await api.updateMe(patch)
+      let saved = try await SessionIdentity.$required.withValue(session) { try await api.updateMe(patch) }
       phase = .idle
       show(saved)
       saves += 1
@@ -186,7 +188,10 @@ public final class AISettingsModel {
     } catch {
       problem = APIError.userMessage(for: error)
       let readAgain = QuestionsModel.apiError(error).mightHaveBeenApplied || saving == .agreeing
-      guard readAgain, let fresh = try? await api.me() else {
+      let fresh = readAgain
+        ? try? await SessionIdentity.$required.withValue(session) { try await api.me() }
+        : nil
+      guard let fresh else {
         phase = otherwise
         return nil
       }

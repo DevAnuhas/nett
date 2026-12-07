@@ -143,9 +143,9 @@ final class FakeDevicesAPI: Sendable {
   var calls: [String] { state.withLock { $0.calls } }
   var activeCount: Int { state.withLock { $0.devices.filter { !$0.revoked }.count } }
 
-  func registrar(store: DeviceTokenStore) -> DeviceRegistrar {
+  func registrar(store: DeviceTokenStore, sessions: SessionManager? = nil) -> DeviceRegistrar {
     DeviceRegistrar(
-      store: store,
+      store: store, sessions: sessions,
       listDevices: { self.state.withLock { $0.calls.append("list"); return $0.devices } },
       createDevice: { name in
         if let gate = self.gate { await gate.wait() }
@@ -169,6 +169,42 @@ final class FakeDevicesAPI: Sendable {
 
 @Suite("Device: the registrar")
 struct DeviceRegistrarTests {
+  @Test("starting capture during sign-out refuses to register a device")
+  func refusesRegistrationDuringSignOut() async throws {
+    let (_, sessions, _, _) = Shell.auth([], clock: TestClock())
+    let store = Shell.deviceStore()
+    let api = FakeDevicesAPI()
+    let registrar = api.registrar(store: store, sessions: sessions)
+    _ = await sessions.beginSignOut(userId: Shell.userId) { $0 }
+
+    await #expect(throws: CancellationError.self) {
+      try await registrar.ensureDevice(userId: Shell.userId, name: "iPhone")
+    }
+    #expect(api.calls.isEmpty)
+    #expect(try store.load() == nil)
+  }
+
+  @Test("device registration cannot store an old reply after sign-out begins", arguments: [false, true])
+  func refusesLateDeviceRegistration(_ replacement: Bool) async throws {
+    let clock = TestClock()
+    let (_, sessions, _, _) = Shell.auth([], clock: clock)
+    let store = Shell.deviceStore()
+    let gate = TestGate()
+    let api = FakeDevicesAPI(gate: gate)
+    let registrar = api.registrar(store: store, sessions: sessions)
+    let registration = Task { try await registrar.ensureDevice(userId: Shell.userId, name: "iPhone") }
+    while await gate.waiters < 1 { await Task.yield() }
+    _ = await sessions.beginSignOut(userId: Shell.userId) { $0 }
+    let next = StoredDevice(deviceId: "new", token: Shell.usableToken("z"), userId: Shell.otherUser, name: "iPhone")
+    if replacement {
+      try await sessions.signIn(Shell.session(userId: Shell.otherUser, clock: clock))
+      try store.save(next)
+    }
+    await gate.open()
+    await #expect(throws: CancellationError.self) { try await registration.value }
+    #expect(try store.load() == (replacement ? next : nil))
+  }
+
   @Test("first sign-in on an install creates one device and stores it")
   func firstSignIn() async throws {
     let keychain = InMemoryKeychain()

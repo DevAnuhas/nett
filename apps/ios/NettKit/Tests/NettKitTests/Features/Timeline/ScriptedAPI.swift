@@ -277,9 +277,9 @@ actor ScriptedAPI: NettAPI {
     try await base.registerPushToken(input)
   }
 
-  func unregisterPushToken(_ token: String) async throws {
+  func unregisterPushToken(_ token: String, prior: Bool) async throws {
     try check("unregisterPushToken")
-    try await base.unregisterPushToken(token)
+    try await base.unregisterPushToken(token, prior: prior)
   }
 
   func imports(limit: Int?) async throws -> ImportStatusView {

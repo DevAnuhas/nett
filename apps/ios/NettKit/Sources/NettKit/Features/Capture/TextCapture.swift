@@ -23,18 +23,41 @@ public struct TextCaptureSetup: Sendable {
   /// (the next launch tries again).
   @discardableResult
   public func ensureIfWanted(userId: String, isDemo: Bool) async -> StoredDevice? {
-    guard !isDemo, !isStopped(userId: userId) else { return nil }
-    return try? await registrar.ensureDevice(userId: userId, name: deviceName)
+    guard !isDemo else { return nil }
+    do {
+      let request = try await registrar.captureRequest(for: userId, intent: .automatic { !isStopped(userId: userId) })
+      return try await registrar.ensureDevice(userId: userId, name: deviceName, request: request)
+    } catch {
+      return nil
+    }
   }
 
   /// "Start saving texts": capture is wanted again; errors are the caller's to show.
   public func start(userId: String) async throws -> StoredDevice {
-    preferences.remove(PreferenceKeys.captureStopped(userId: userId))
-    return try await registrar.ensureDevice(userId: userId, name: deviceName)
+    let request = try await registrar.captureRequest(for: userId, intent: .start {
+      preferences.remove(PreferenceKeys.captureStopped(userId: userId))
+    })
+    return try await registrar.ensureDevice(userId: userId, name: deviceName, request: request)
   }
 
-  public func markStopped(userId: String) {
-    preferences.set(true, for: PreferenceKeys.captureStopped(userId: userId))
+  func waitForRegistration(for session: SessionIdentity) async {
+    await registrar.waitForRegistration(for: session)
+  }
+
+  func token(in store: DeviceTokenStore, userId: String) async throws -> String? {
+    let request = try await registrar.captureRequest(for: userId, intent: .read)
+    return try await registrar.withCurrentCapture(request) {
+      let device = try store.load()
+      return device?.userId == userId ? device?.token : nil
+    }
+  }
+
+  func stop(
+    deviceId: String, userId: String, revoke: @Sendable () async throws -> Void
+  ) async throws -> Bool {
+    try await registrar.stopDevice(userId: userId, deviceId: deviceId, revoke: revoke) {
+      preferences.set(true, for: PreferenceKeys.captureStopped(userId: userId))
+    }
   }
 }
 
@@ -62,6 +85,8 @@ public final class TextCaptureModel {
   }
 
   public private(set) var status: Status = .loading
+  public private(set) var bankSMSHealth: BankSMSCapture?
+  public private(set) var bankSMSRefreshFailed = false
   public private(set) var test: TestState = .idle
   public private(set) var isStarting = false
   public private(set) var isStopping = false
@@ -76,10 +101,12 @@ public final class TextCaptureModel {
   private let userId: String
   private let isDemo: Bool
   private let now: @Sendable () -> Date
+  private let sessions: SessionManager?
+  private var healthRead = 0
 
   public init(
     api: any NettAPI, setup: TextCaptureSetup, deviceStore: DeviceTokenStore, gate: IngestGate,
-    userId: String, isDemo: Bool, now: @escaping @Sendable () -> Date = { Date() }
+    userId: String, isDemo: Bool, sessions: SessionManager? = nil, now: @escaping @Sendable () -> Date = { Date() }
   ) {
     self.api = api
     self.setup = setup
@@ -87,6 +114,7 @@ public final class TextCaptureModel {
     self.gate = gate
     self.userId = userId
     self.isDemo = isDemo
+    self.sessions = sessions
     self.now = now
   }
 
@@ -109,6 +137,32 @@ public final class TextCaptureModel {
       status = .demo
       return
     }
+    async let health: Void = loadBankSMSHealth()
+    await loadDevice()
+    await health
+  }
+
+  private func loadBankSMSHealth(expectedSession: SessionIdentity? = nil) async {
+    healthRead += 1
+    let read = healthRead
+    let scope = await sessions?.activeLocalSession(userId: userId)
+    guard sessions == nil || scope != nil, expectedSession == nil || expectedSession == scope else { return }
+    let health: BankSMSCapture?
+    do {
+      health = try await SessionIdentity.$required.withValue(scope) { try await api.bankSMSCapture() }
+    } catch is CancellationError {
+      return
+    } catch {
+      health = nil
+    }
+    if let sessions, let scope, await sessions.activeLocalSession(userId: userId) != scope { return }
+    guard healthRead == read, !Task.isCancelled else { return }
+    // The existing device controls also work against a server predating Capture health.
+    bankSMSRefreshFailed = health == nil && bankSMSHealth != nil
+    if let health { bankSMSHealth = health }
+  }
+
+  private func loadDevice() async {
     let stored: StoredDevice?
     do {
       stored = try deviceStore.load()
@@ -157,7 +211,10 @@ public final class TextCaptureModel {
     test = .testing
     let token: String?
     do {
-      token = try deviceStore.load()?.token
+      token = try await setup.token(in: deviceStore, userId: userId)
+    } catch is CancellationError {
+      test = .idle
+      return
     } catch {
       test = .failed(SaveToNettOutcome.keychainLocked.message)
       return
@@ -186,22 +243,37 @@ public final class TextCaptureModel {
   @discardableResult
   public func stop() async -> Bool {
     guard !isStopping, case .connected(let device) = status else { return false }
-    isStopping = true
-    defer { isStopping = false }
-    actionError = nil
+    let owner: SessionIdentity?
     do {
-      try await api.revokeDevice(id: device.id)
-    } catch APIError.notFound {
-      // Gone already: the same outcome.
+      isStopping = true
+      defer { isStopping = false }
+      actionError = nil
+      let active = await sessions?.activeLocalSession(userId: userId)
+      owner = SessionIdentity.required ?? active
+      guard sessions == nil || (active != nil && active == owner) else { return false }
+      let stopped = try await SessionIdentity.$required.withValue(owner) {
+        try await setup.stop(deviceId: device.id, userId: userId) { [api] in
+          do {
+            try await api.revokeDevice(id: device.id)
+          } catch APIError.notFound {
+            // Already revoked. Local cleanup still belongs to the initiating sign-in.
+          }
+        }
+      }
+      guard stopped else { return false }
+      if let sessions, await sessions.activeLocalSession(userId: userId) != owner { return false }
+      status = .off(stoppedHere: true)
+      test = .idle
+      successes += 1
+      if let row = bankSMSHealth?.devices.firstIndex(where: { $0.id.lowercased() == device.id.lowercased() }) {
+        bankSMSHealth?.devices[row].status = .revoked
+      }
     } catch {
       actionError = APIError.userMessage(for: error)
       return false
     }
-    try? deviceStore.clear()
-    setup.markStopped(userId: userId)
-    status = .off(stoppedHere: true)
-    test = .idle
-    successes += 1
+    // Refresh without holding the Stop state. A replacement can be started and stopped meanwhile.
+    await loadBankSMSHealth(expectedSession: owner)
     return true
   }
 

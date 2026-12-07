@@ -53,6 +53,11 @@ public final class SignInModel {
   public private(set) var linkError: String?
   /// "Explore the demo" is signing in.
   public private(set) var isEnteringDemo = false
+  /// A signed-out screen already being used for another sign-in.
+  var hasActiveAttempt: Bool {
+    !email.isEmpty || stage != .enterEmail || isSending || isVerifying || isPasskeyPending ||
+      isCompletingLink || isEnteringDemo
+  }
   /// Why the demo did not open, under its button.
   public private(set) var demoError: String?
   /// Bumped after every successful email sign-in, by link or code.

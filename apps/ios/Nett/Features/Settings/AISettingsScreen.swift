@@ -27,24 +27,26 @@ struct AISettingsScreen: View {
     .navigationTitle(AISettingsModel.sectionTitle)
     .background(Color.palette.page)
     .task(id: gate.profile?.userId) {
-      makeModel()
+      await makeModel()
       // The server's state may have moved on since sign-in (a new disclosure, another device).
       await gate.reloadProfile()
     }
     .onChange(of: gate.profile?.aiFields) { _, fresh in
       guard let fresh else { return }
       // The fields can first arrive while the screen is open.
-      if let model { model.replace(with: fresh) } else { makeModel() }
+      if let model { model.replace(with: fresh) } else { Task { await makeModel() } }
     }
   }
 
-  private func makeModel() {
-    guard let profile = gate.profile, let fields = profile.aiFields else {
+  private func makeModel() async {
+    guard let session = await gate.activeSession(), let profile = gate.profile, profile.userId == session.userId,
+      let fields = profile.aiFields
+    else {
       model = nil
       return
     }
-    if model == nil {
-      model = AISettingsModel(api: shell.services.api, fields: fields, isDemo: profile.isDemo)
+    if model?.session != session {
+      model = AISettingsModel(api: shell.services.api, fields: fields, isDemo: profile.isDemo, session: session)
     }
   }
 
@@ -56,7 +58,9 @@ struct AISettingsScreen: View {
           Toggle(
             isOn: Binding(
               get: { model.switchIsOn },
-              set: { on in Task { if let saved = await model.setEnabled(on) { gate.update(profile: saved) } } })
+              set: { on in
+                Task { if let saved = await model.setEnabled(on) { await gate.updateAIProfile(saved, session: model.session) } }
+              })
           ) {
             Label(AISettingsModel.switchLabel, systemImage: "sparkles")
           }
@@ -106,7 +110,9 @@ struct AISettingsScreen: View {
     .refreshable { await gate.reloadProfile() }
     .sensoryFeedback(.success, trigger: model.saves)
     .nettSheet(isPresented: Binding(get: { model.isDisclosing }, set: { if !$0 { model.closeDisclosure() } })) {
-      AIDisclosureSheet(model: model) { saved in gate.update(profile: saved) }
+      AIDisclosureSheet(model: model) { saved in
+        Task { await gate.updateAIProfile(saved, session: model.session) }
+      }
         .privacyCover(shell.lock)
     }
   }

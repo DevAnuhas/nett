@@ -128,6 +128,35 @@ struct LiveNettAPIRetryTests {
     #expect(transport.requests.count == 1)
   }
 
+  @Test("an authenticated write stops if its session changes before the retry", arguments: [false, true])
+  func retryKeepsSession(_ deleting: Bool) async throws {
+    let clock = TestClock()
+    let reply = TestGate()
+    let (_, sessions, _, _) = Shell.auth([], clock: clock)
+    var replacement = try #require(await sessions.currentSession)
+    replacement.userId = Shell.otherUser
+    replacement.accessToken = "replacement-access"
+    replacement.refreshToken = "replacement-refresh"
+    let transport = RecordingTransport { _ in
+      await reply.wait()
+      return Self.unauthorized
+    }
+    let api = APITest.api(transport, tokens: sessions)
+    let write = Task {
+      if deleting {
+        _ = try await api.deleteAccount(DeleteAccountInput(confirmation: "delete my account"))
+      } else {
+        _ = try await api.updateMe(ProfilePatch(aiEnabled: true, aiConsent: .init(version: AIDisclosure.current.version)))
+      }
+    }
+    while transport.requests.isEmpty { await Task.yield() }
+    try await sessions.signIn(replacement)
+    await reply.open()
+    await APITest.expectCancellation { try await write.value }
+    #expect(transport.requests.count == 1)
+    #expect(await sessions.currentSession == replacement)
+  }
+
   // MARK: Waves
 
   @Test("a wave of 401s at once shares one refresh (the provider is single-flight)")

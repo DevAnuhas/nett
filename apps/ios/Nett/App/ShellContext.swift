@@ -53,8 +53,7 @@ final class ShellContext {
     self.snapshots = snapshots
     self.splash = splash
     sessionGuard.onEnded = { [weak gate, router] in
-      router.reset()
-      gate?.sessionEnded()
+      if gate?.sessionEnded() == true { router.reset() }
     }
   }
 
@@ -122,14 +121,19 @@ final class ShellContext {
     #endif
     return ShellContext(
       services: services, gate: gate, lock: lock, preferences: preferences, passkeys: passkeys,
-      push: PushRegistrar(api: api, preferences: preferences, environment: environment), permissions: permissions,
+      push: PushRegistrar(api: api, preferences: preferences, environment: environment, sessions: services.sessions),
+      permissions: permissions,
       captureSetup: capture, sessionGuard: sessionGuard, snapshots: snapshots, splash: splash)
   }
 
   /// Previews: signed in as the mock's owner (the gate loads the mock profile).
   func signInForPreview() async {
-    let profile = try? await services.api.me()
-    await gate.apply(.signedIn(userId: profile?.userId ?? "preview-user", email: profile?.email))
+    guard let profile = try? await services.api.me() else { return }
+    let session = AuthSession(
+      accessToken: "preview-access", refreshToken: "preview-refresh",
+      expiresAt: Int(Date().timeIntervalSince1970) + 3_600, userId: profile.userId, email: profile.email)
+    try? await services.sessions.signIn(session)
+    await gate.apply(await services.sessions.state)
   }
 
   // MARK: Questions
@@ -182,8 +186,11 @@ final class ShellContext {
 
   /// Retries a push-token removal an earlier sign-out could not finish (at launch, signed in).
   func removePendingPushToken() async {
-    guard gate.phase == .ready || gate.phase == .onboarding else { return }
-    await push.removePending()
+    guard gate.phase == .ready || gate.phase == .onboarding, let session = await gate.activeSession()
+    else { return }
+    _ = await SessionIdentity.$required.withValue(session) {
+      await push.removePending()
+    }
   }
 
   /// Sign-out: the APNs token stops working (a push to it answers 410 and the server drops it), so
@@ -195,9 +202,14 @@ final class ShellContext {
   /// Sends this launch's token for the person signed in now (also after a later sign-in: iOS hands
   /// out the same token, so the AppDelegate's value does not change).
   func registerPushToken() async {
-    guard let pushToken, gate.userId != nil, gate.phase == .ready || gate.phase == .onboarding else { return }
-    let deviceId = (try? services.deviceStore.load())?.deviceId
-    await push.register(deviceToken: pushToken, deviceId: deviceId)
+    guard let pushToken, gate.phase == .ready || gate.phase == .onboarding,
+      let session = await gate.activeSession()
+    else { return }
+    let stored = try? services.deviceStore.load()
+    let deviceId = stored?.userId == session.userId ? stored?.deviceId : nil
+    _ = await SessionIdentity.$required.withValue(session) {
+      await push.register(deviceToken: pushToken, deviceId: deviceId)
+    }
   }
 
   // MARK: Links
@@ -227,6 +239,9 @@ final class ShellContext {
       router.open(.importFileAt(url))
     }
   }
+
+  /// A link or a file is waiting to open (it wins over the AI notice).
+  var hasPendingLink: Bool { pendingLink != nil || pendingFile != nil }
 
   /// Sign-out: links and files meant for the last person are dropped.
   func forgetPending() {

@@ -29,16 +29,17 @@ public final class SessionGuard {
     (error as? APIError) == .unauthorized
   }
 
-  /// Looks at an error a call made as `startedAs` (the user signed in when it began). True when
+  /// Looks at an error a call made under `startedAs` (the sign-in that began it). True when
   /// it ended the session.
   @discardableResult
-  public func check(_ error: any Error, startedAs: String?) async -> Bool {
+  public func check(_ error: any Error, startedAs: SessionIdentity?) async -> Bool {
     guard Self.endsSession(error), !isEnding, let startedAs else { return false }
-    guard let current = await sessions.currentSession, current.userId == startedAs else { return false }
     isEnding = true
     defer { isEnding = false }
-    await sessions.signOut()
-    try? snapshots.delete()
+    let snapshots = snapshots
+    guard await sessions.signOutLocally(ifCurrent: startedAs, clear: { try? snapshots.delete() }),
+      await sessions.hasEnded(startedAs)
+    else { return false }
     onEnded?()
     return true
   }
@@ -59,9 +60,10 @@ public struct GuardedNettAPI: NettAPI {
   }
 
   private func guarded<T: Sendable>(_ call: () async throws -> T) async throws -> T {
-    let startedAs = await sessions.currentSession?.userId
+    let startedAs: SessionIdentity?
+    if let expected = SessionIdentity.required { startedAs = expected } else { startedAs = await sessions.identity }
     do {
-      return try await call()
+      return try await SessionIdentity.$required.withValue(startedAs) { try await call() }
     } catch {
       if SessionGuard.endsSession(error) { await sessionGuard.check(error, startedAs: startedAs) }
       throw error
@@ -185,8 +187,8 @@ public struct GuardedNettAPI: NettAPI {
   public func registerPushToken(_ input: PushTokenInput) async throws {
     try await guarded { try await base.registerPushToken(input) }
   }
-  public func unregisterPushToken(_ token: String) async throws {
-    try await guarded { try await base.unregisterPushToken(token) }
+  public func unregisterPushToken(_ token: String, prior: Bool) async throws {
+    try await guarded { try await base.unregisterPushToken(token, prior: prior) }
   }
   public func imports(limit: Int?) async throws -> ImportStatusView { try await guarded { try await base.imports(limit: limit) } }
   public func agents() async throws -> AgentsView { try await guarded { try await base.agents() } }

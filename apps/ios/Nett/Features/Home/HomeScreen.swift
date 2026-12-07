@@ -23,7 +23,7 @@ private struct HomeModelHost: View {
       HomeList(model: model, questions: questions)
     } else {
       Color.palette.page.onAppear {
-        model = HomeModel(api: services.api, snapshots: .app(services))
+        model = HomeModel(api: services.api, snapshots: .app(services), sessions: services.sessions)
       }
     }
   }

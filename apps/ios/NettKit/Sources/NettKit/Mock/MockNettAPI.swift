@@ -244,7 +244,7 @@ public actor MockNettAPI: NettAPI {
     try await call("registerPushToken") { try $0.registerPushToken(input) }
   }
 
-  public func unregisterPushToken(_ token: String) async throws {
+  public func unregisterPushToken(_ token: String, prior _: Bool) async throws {
     try await call("unregisterPushToken") { $0.unregisterPushToken(token) }
   }
 

@@ -39,7 +39,8 @@ public protocol NettAPI: Sendable {
   func createDevice(name: String) async throws -> CreatedDevice
   func revokeDevice(id: String) async throws
   func registerPushToken(_ input: PushTokenInput) async throws
-  func unregisterPushToken(_ token: String) async throws
+  /// A recovered removal uses `prior` to leave this sign-in's own binding intact.
+  func unregisterPushToken(_ token: String, prior: Bool) async throws
   // Full parity additions (owner, 4 Dec)
   func imports(limit: Int?) async throws -> ImportStatusView
   func agents() async throws -> AgentsView
@@ -74,4 +75,10 @@ public protocol NettAPI: Sendable {
   func memory() async throws -> [MemoryFact]
   func updateMemoryFact(id: String, _ patch: MemoryFactPatch) async throws -> MemoryFact
   func deleteMemoryFact(id: String) async throws
+}
+
+public extension NettAPI {
+  func unregisterPushToken(_ token: String) async throws {
+    try await unregisterPushToken(token, prior: false)
+  }
 }

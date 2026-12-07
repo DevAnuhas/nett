@@ -21,11 +21,33 @@ public struct PushRegistrar: Sendable {
   private let api: any NettAPI
   private let preferences: Preferences
   private let environment: PushEnvironment
+  private let sessions: SessionManager?
+  private let operations = Operations()
 
-  public init(api: any NettAPI, preferences: Preferences, environment: PushEnvironment) {
+  /// The ready-state task and APNs callback must finish pending cleanup before either registers.
+  private actor Operations {
+    private var tail: (id: UUID, task: Task<Bool, Never>)?
+
+    func run(_ operation: @escaping @Sendable () async -> Bool) async -> Bool {
+      let previous = tail?.task
+      let id = UUID()
+      let task = Task {
+        _ = await previous?.value
+        return await operation()
+      }
+      tail = (id, task)
+      defer { if tail?.id == id { tail = nil } }
+      return await task.value
+    }
+  }
+
+  public init(
+    api: any NettAPI, preferences: Preferences, environment: PushEnvironment, sessions: SessionManager? = nil
+  ) {
     self.api = api
     self.preferences = preferences
     self.environment = environment
+    self.sessions = sessions
   }
 
   /// The APNs token as the API wants it: lower-case hex.
@@ -41,15 +63,29 @@ public struct PushRegistrar: Sendable {
   /// A token the server refuses (the demo, a malformed one) is not remembered.
   @discardableResult
   public func register(deviceToken: Data, deviceId: String?) async -> Bool {
+    let scope = await owningSession()
+    return await operations.run {
+      await SessionIdentity.$required.withValue(scope) { await registerBound(deviceToken, deviceId, scope: scope) }
+    }
+  }
+
+  private func registerBound(_ deviceToken: Data, _ deviceId: String?, scope: SessionIdentity?) async -> Bool {
     let token = Self.hex(deviceToken)
-    await Self.removePending(api: api, preferences: preferences)
+    _ = await removePending(scope: scope)
+    guard await withLocalSession(scope, { true }) == true else { return false }
     do {
       try await api.registerPushToken(PushTokenInput(token: token, environment: environment, deviceId: deviceId))
-      let previous = preferences.value(PreferenceKeys.registeredPushToken)
-      preferences.set(token, for: PreferenceKeys.registeredPushToken)
-      if preferences.value(PreferenceKeys.pendingPushRemoval) == token {
-        // The server moved the row to the person signed in now: nothing is left to remove.
-        preferences.remove(PreferenceKeys.pendingPushRemoval)
+      guard let previous = await withLocalSession(scope, {
+        let previous = preferences.value(PreferenceKeys.registeredPushToken)
+        preferences.set(token, for: PreferenceKeys.registeredPushToken)
+        if preferences.value(PreferenceKeys.pendingPushRemoval) == token {
+          preferences.remove(PreferenceKeys.pendingPushRemoval)
+        }
+        return previous
+      }) else {
+        // Pending sign-out may still have access to its own server row, before logout.
+        if let sessions, await sessions.identity == scope { try? await api.unregisterPushToken(token) }
+        return false
       }
       if let previous, previous != token {
         // APNs rotated the token: the old one is dead weight on the server.
@@ -64,7 +100,33 @@ public struct PushRegistrar: Sendable {
   /// Retries a removal sign-out could not finish (at launch, signed in).
   @discardableResult
   public func removePending() async -> Bool {
-    await Self.removePending(api: api, preferences: preferences)
+    let scope = await owningSession()
+    return await operations.run {
+      await SessionIdentity.$required.withValue(scope) { await removePending(scope: scope) }
+    }
+  }
+
+  private func owningSession() async -> SessionIdentity? {
+    if let expected = SessionIdentity.required { return expected }
+    return await sessions?.identity
+  }
+
+  private func withLocalSession<T: Sendable>(_ scope: SessionIdentity?, _ work: @Sendable () -> T) async -> T? {
+    guard let sessions else { return work() }
+    guard let scope else { return nil }
+    return await sessions.withActiveLocalSession(scope, work)
+  }
+
+  private func removePending(scope: SessionIdentity?) async -> Bool {
+    guard let token = await withLocalSession(scope, { preferences.value(PreferenceKeys.pendingPushRemoval) }),
+      await Self.remove(token, api: api, prior: true)
+    else { return false }
+    return await withLocalSession(scope) {
+      if preferences.value(PreferenceKeys.pendingPushRemoval) == token {
+        preferences.remove(PreferenceKeys.pendingPushRemoval)
+      }
+      return true
+    } ?? false
   }
 
   /// Sign-out: removes the remembered token from the server, best effort. True when there was none
@@ -72,24 +134,37 @@ public struct PushRegistrar: Sendable {
   /// leave the last person's alerts arriving on this iPhone once push is on.
   @discardableResult
   public static func unregister(api: any NettAPI, preferences: Preferences) async -> Bool {
+    _ = takeTokenForRemoval(preferences: preferences)
+    return await removePending(api: api, preferences: preferences)
+  }
+
+  static func takeTokenForRemoval(preferences: Preferences) -> String? {
     if let token = preferences.value(PreferenceKeys.registeredPushToken) {
       preferences.set(token, for: PreferenceKeys.pendingPushRemoval)
       preferences.remove(PreferenceKeys.registeredPushToken)
     }
-    return await removePending(api: api, preferences: preferences)
+    return preferences.value(PreferenceKeys.pendingPushRemoval)
   }
 
   @discardableResult
   static func removePending(api: any NettAPI, preferences: Preferences) async -> Bool {
-    guard let token = preferences.value(PreferenceKeys.pendingPushRemoval) else { return true }
+    let token = preferences.value(PreferenceKeys.pendingPushRemoval)
+    let removed = await remove(token, api: api)
+    if removed, preferences.value(PreferenceKeys.pendingPushRemoval) == token {
+      preferences.remove(PreferenceKeys.pendingPushRemoval)
+    }
+    return removed
+  }
+
+  static func remove(_ token: String?, api: any NettAPI, prior: Bool = false) async -> Bool {
+    guard let token else { return true }
     do {
-      try await api.unregisterPushToken(token)
+      try await api.unregisterPushToken(token, prior: prior)
     } catch APIError.notFound {
       // Already gone.
     } catch {
       return false
     }
-    preferences.remove(PreferenceKeys.pendingPushRemoval)
     return true
   }
 }
