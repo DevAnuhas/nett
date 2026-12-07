@@ -3,6 +3,7 @@ import { one } from '@nett/server';
 import { addDays } from '@nett/core/ledger/dates.ts';
 import type { Ctx } from '@nett/server';
 import { listRecurringCharges } from '@nett/server/recurring.ts';
+import { countStartOverThings } from '@nett/server/workspace.ts';
 import { asUser, createTestUser, deleteTestUsers } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { appApi } from './kit.ts';
@@ -96,6 +97,12 @@ describe('recurring charge decisions', () => {
     await expect(asUser(other, listRecurringCharges, { now: NOW })).resolves.toStrictEqual({
       suggestions: [],
       confirmed: [],
+    });
+    await expect(asUser(owner, countStartOverThings, { readOnly: true })).resolves.toMatchObject({
+      recurring_charge: 1,
+    });
+    await expect(asUser(other, countStartOverThings, { readOnly: true })).resolves.toMatchObject({
+      recurring_charge: 0,
     });
     await expect(asUser(owner, lineValues, { now: NOW })).resolves.toStrictEqual(before);
   });

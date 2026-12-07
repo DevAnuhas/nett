@@ -28,6 +28,7 @@ const COUNTS: StartOverThingCounts = {
   investment: 0,
   cash_count: 0,
   alert: 0,
+  recurring_charge: 0,
 };
 
 /** A savepoint as postgres.js runs one: the callback's own error comes back after the rollback. */

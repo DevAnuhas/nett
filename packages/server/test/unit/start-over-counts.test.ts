@@ -31,6 +31,7 @@ const NONE: StartOverThingCounts = {
   investment: 0,
   cash_count: 0,
   alert: 0,
+  recurring_charge: 0,
 };
 
 /** Every thing at zero, then the ones given. */
@@ -95,6 +96,7 @@ describe('startOverCountText', () => {
         investment: 2,
         cash_count: 5,
         alert: 40,
+        recurring_charge: 2,
       }),
     );
     expect(text.map((line) => line.label)).toStrictEqual(startOverList('wiped'));
@@ -106,6 +108,7 @@ describe('startOverCountText', () => {
       '2 caps, 1 shared bill, 1 income source, 3 goals, 1 project',
       '2 investments, 5 cash counts',
       '40 alerts',
+      '2 recurring charge decisions',
     ]);
   });
 
@@ -119,6 +122,7 @@ describe('startOverCountText', () => {
       'Your plan: savings, caps, shared bills, income, goals and projects': null,
       'Investments, their prices and cash counts': null,
       'Alerts already sent': null,
+      'Recurring charge decisions': null,
     });
   });
 
