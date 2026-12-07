@@ -1,6 +1,7 @@
 /** Periodic checks (scheduler): never-posted estimates behind a checkpoint, stale MMF prices, FD maturity. */
 import { addDays, dateInZone, formatShortDate } from '@nett/core/ledger/dates.ts';
 import { neverPostedQuestion } from '@nett/core/questions/index.ts';
+import { refreshMemoryProposals } from '../ai/memory-proposals.ts';
 import type { Ctx } from '../db.ts';
 import { enqueueNotification } from '../notify.ts';
 import type { Profile } from './places.ts';
@@ -47,6 +48,10 @@ export async function flagNeverPosted(ctx: Ctx, profile: Profile): Promise<numbe
     // oxlint-disable-next-line no-await-in-loop -- see above
     await persistQuestion(ctx, draft, { transactionId: r.id });
   }
+  await refreshMemoryProposals(
+    ctx,
+    rows.map((row) => row.id),
+  );
   return rows.length;
 }
 

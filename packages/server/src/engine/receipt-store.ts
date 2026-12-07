@@ -69,17 +69,27 @@ async function categorizeIfOpen(
   }
 }
 
-/** An existing live transaction with this money-out amount, P in [d-2, d+1], compatible merchant, no receipt yet. */
-export async function findReceiptJoin(
+interface ReceiptMatch {
+  minor: number;
+  currency: string;
+  date: string;
+  merchant: string | null;
+  accountId: string | null;
+}
+
+/** Live matching outgoing payments without a receipt, ranked by date. */
+export async function receiptJoinCandidates(
   ctx: Ctx,
-  args: { minor: number; currency: string; date: string; merchant: string | null; accountId: string | null },
-): Promise<string | null> {
+  args: ReceiptMatch,
+  transactionIds?: readonly string[],
+): Promise<string[]> {
   const rows = await ctx.tx<{ id: string; merchant: string | null; purchase_date: unknown }[]>`
     select distinct t.id, t.merchant, t.purchase_date
     from nett.transactions t
     join nett.ledger_lines l on l.transaction_id = t.id
     join nett.accounts a on a.id = l.account_id and (a.kind in ('bank', 'credit_card', 'cash', 'wallet') or a.system_role = 'unassigned_payment')
     where t.state <> 'void' and l.amount_minor = ${-args.minor} and l.currency = ${args.currency}
+      and (${transactionIds === undefined} or t.id = any(${[...(transactionIds ?? [])]}::uuid[]))
       and (${args.accountId}::uuid is null or l.account_id = ${args.accountId}::uuid)
       and t.purchase_date between ${addDays(args.date, -2)}::date and ${addDays(args.date, 1)}::date
       and not exists (select 1 from nett.evidence e where e.transaction_id = t.id and e.role = 'receipt')`;
@@ -93,7 +103,7 @@ export async function findReceiptJoin(
         Math.abs(Date.parse(String(a.purchase_date).slice(0, 10)) - Date.parse(args.date)) -
         Math.abs(Date.parse(String(b.purchase_date).slice(0, 10)) - Date.parse(args.date)),
     );
-  return candidates[0]?.id ?? null;
+  return candidates.map((candidate) => candidate.id);
 }
 
 /** The transaction exists for this user (not_found otherwise). */
