@@ -14,6 +14,12 @@ import type { QuerySpec } from './query.ts';
 
 const minor = z.number().int().refine(Number.isSafeInteger, 'safe integer');
 const weight = z.number().int().min(1);
+const evidenceDigest = z.string().regex(/^[0-9a-f]{64}$/u);
+export const recurringDecisionBody = z.strictObject({
+  seriesId: evidenceDigest,
+  evidenceVersion: evidenceDigest,
+  decision: z.enum(['confirmed', 'dismissed']),
+});
 const shares = z
   .array(z.strictObject({ personId: uuid, weight }))
   .min(1)

@@ -40,6 +40,7 @@ export const START_OVER_THINGS = [
   'investment',
   'cash_count',
   'alert',
+  'recurring_charge',
 ] as const;
 
 export type StartOverThing = (typeof START_OVER_THINGS)[number];
@@ -148,6 +149,11 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
     things: [thing('cash_count', 'cash count', 'cash counts')],
   },
   notifications: { reset: 'wiped', what: 'Alerts already sent', things: [thing('alert', 'alert', 'alerts')] },
+  recurring_charges: {
+    reset: 'wiped',
+    what: 'Recurring charge decisions',
+    things: [thing('recurring_charge', 'recurring charge decision', 'recurring charge decisions')],
+  },
   profiles: { reset: 'kept', what: SIGN_IN },
   devices: { reset: 'kept', what: PHONES },
   ingest_rate: { reset: 'kept', what: PHONES },
@@ -253,7 +259,8 @@ export async function countStartOverThings(ctx: Ctx): Promise<StartOverThingCoun
       (select count(*) from nett.projects)::int as project,
       (select count(*) from nett.holdings)::int as investment,
       (select count(*) from nett.cash_counts)::int as cash_count,
-      (select count(*) from nett.notifications)::int as alert`;
+      (select count(*) from nett.notifications)::int as alert,
+      (select count(*) from nett.recurring_charges)::int as recurring_charge`;
   // One column per thing: a thing added to START_OVER_THINGS without its count fails here, loudly.
   const missing = START_OVER_THINGS.filter((name) => typeof row?.[name] !== 'number');
   if (row === undefined || missing.length > 0) {

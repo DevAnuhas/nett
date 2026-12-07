@@ -2,6 +2,8 @@
   "order": [
     "get-home",
     "get-merchant-logos",
+    "get-recurring",
+    "post-recurring-decision-missing",
     "get-home-queue-limit",
     "get-me",
     "patch-me",

@@ -17,6 +17,7 @@ import {
   imports,
   merchantLogos,
   planning,
+  recurring,
   review,
   transactions,
 } from '@nett/server';
@@ -50,6 +51,7 @@ import {
   profilePatch,
   pushTokenBody,
   questionsQuery,
+  recurringDecisionBody,
   receiptBody,
   refileBody,
   refilePreviewQuery,
@@ -135,6 +137,11 @@ const READS: Route[] = [
       const keys = queue.groups.flatMap((group) => group.sample[0]?.merchant ?? []);
       return { logos: await merchantLogos.publishedMerchantLogos(ctx, keys) };
     },
+  }),
+  read({
+    pattern: '/v1/recurring',
+    parse: noInput,
+    run: recurring.listRecurringCharges,
   }),
   read({
     pattern: '/v1/accounts',
@@ -246,6 +253,14 @@ function groupAnswer(call: Call) {
 }
 
 const QUESTION_WRITES: Route[] = [
+  write({
+    method: 'POST',
+    pattern: '/v1/recurring/decision',
+    name: 'recurring_decision',
+    noContent: true,
+    parse: (call) => parseWith(recurringDecisionBody, bodyObject(call)),
+    run: recurring.decideRecurringCharge,
+  }),
   write({
     method: 'POST',
     pattern: '/v1/questions/:id/answer',

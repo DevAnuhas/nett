@@ -47,6 +47,8 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['GET', '/v1/devices', null],
   ['GET', '/v1/capture', null],
   ['GET', '/v1/merchant-logos', null],
+  ['GET', '/v1/recurring', null],
+  ['POST', '/v1/recurring/decision', 'app.recurring_decision'],
   ['POST', '/v1/devices', 'app.create_device'],
   ['DELETE', '/v1/devices/:id', 'app.revoke_device'],
   ['POST', '/v1/push-tokens', 'app.register_push'],
@@ -125,6 +127,7 @@ describe('the route table', () => {
         'POST /v1/questions/:id/dismiss',
         'DELETE /v1/agent-tokens/:id',
         'DELETE /v1/oauth-grants/:id',
+        'POST /v1/recurring/decision',
       ].toSorted(),
     );
   });

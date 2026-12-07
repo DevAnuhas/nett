@@ -235,6 +235,7 @@ export const startOverThings: StartOverThingCounts = {
   investment: 2,
   cash_count: 5,
   alert: 40,
+  recurring_charge: 2,
 };
 
 /** A new workspace: nothing of the owner's own to delete. */
@@ -256,4 +257,5 @@ export const noStartOverThings: StartOverThingCounts = {
   investment: 0,
   cash_count: 0,
   alert: 0,
+  recurring_charge: 0,
 };

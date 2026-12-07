@@ -5,6 +5,7 @@
  */
 import { createAgentToken, createDevice } from '../../../src/access.ts';
 import { resolveDeviceToken } from '../../../src/system.ts';
+import { seedRecurringDecision } from '../../support/recurring-fixture.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
 import { asUser, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -183,6 +184,7 @@ async function fillTheRest(user: TestUser, deviceToken: string): Promise<void> {
     insert into nett.audit_log (owner_id, actor_type, actor_id, action, outcome, detail)
     values (${owner}, 'web', 'sample-session', 'web.update_profile', 'ok', '{}')`;
   await fillAi(owner);
+  await seedRecurringDecision(user);
 }
 
 /**

@@ -177,6 +177,10 @@ actor GatedAPI: NettAPI {
   func people() async throws -> [PersonBalance] { try await mock.people() }
   func settlePerson(_ input: SettlePersonInput) async throws -> TransactionDetail { try await mock.settlePerson(input) }
   func setPlan(_ input: SetPlanInput) async throws -> PlanView { try await mock.setPlan(input) }
+  func recurringCharges() async throws -> RecurringCharges { try await mock.recurringCharges() }
+  func decideRecurringCharge(_ input: RecurringDecisionInput) async throws {
+    try await mock.decideRecurringCharge(input)
+  }
   func spending(_ query: SpendingQuery) async throws -> SpendingReport { try await mock.spending(query) }
   func devices() async throws -> [DeviceView] { try await mock.devices() }
   func bankSMSCapture() async throws -> BankSMSCapture { try await mock.bankSMSCapture() }

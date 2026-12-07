@@ -36,6 +36,10 @@
         {
           "label": "Alerts already sent",
           "summary": "1 alert"
+        },
+        {
+          "label": "Recurring charge decisions",
+          "summary": "1 recurring charge decision"
         }
       ],
       "keeps": [
