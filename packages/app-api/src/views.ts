@@ -22,6 +22,7 @@ import type {
   QuestionAiFields,
   QuestionCard,
   QuestionCardBase,
+  QuestionGroup,
   ReviewQueue,
   SafeToSpend,
   SpendingReport,
@@ -55,13 +56,20 @@ export function cardWithoutAi(card: QuestionCard): QuestionCardBase {
   return rest;
 }
 
-/** The review queue with its single cards stripped of the AI fields (cardWithoutAi). */
+/** Keep the existing app queue wire until its AI wrapper is released. */
 export function queueWithoutAi(queue: ReviewQueue): AppReviewQueue {
-  return { ...queue, singles: queue.singles.map((card) => cardWithoutAi(card)) };
+  return {
+    ...queue,
+    groups: queue.groups.map(({ ai: _ai, ...group }) => group),
+    singles: queue.singles.map((card) => cardWithoutAi(card)),
+  };
 }
 
 /** The queue as the app API sends it until the iPhone side's AI wrapper. */
-export type AppReviewQueue = Omit<ReviewQueue, 'singles'> & { singles: QuestionCardBase[] };
+export type AppReviewQueue = Omit<ReviewQueue, 'groups' | 'singles'> & {
+  groups: Omit<QuestionGroup, 'ai'>[];
+  singles: QuestionCardBase[];
+};
 
 export interface HomeView {
   safeToSpend: SafeToSpend;
