@@ -82,6 +82,8 @@ actor GatedAPI: NettAPI {
     return read
   }
 
+  func merchantLogos(limit: Int?) async throws -> [String: String] { try await mock.merchantLogos(limit: limit) }
+
   func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult {
     answers.append((id, answer))
     try await enter(.answerQuestion)
@@ -177,6 +179,7 @@ actor GatedAPI: NettAPI {
   func setPlan(_ input: SetPlanInput) async throws -> PlanView { try await mock.setPlan(input) }
   func spending(_ query: SpendingQuery) async throws -> SpendingReport { try await mock.spending(query) }
   func devices() async throws -> [DeviceView] { try await mock.devices() }
+  func bankSMSCapture() async throws -> BankSMSCapture { try await mock.bankSMSCapture() }
   func createDevice(name: String) async throws -> CreatedDevice { try await mock.createDevice(name: name) }
   func revokeDevice(id: String) async throws { try await mock.revokeDevice(id: id) }
   func registerPushToken(_ input: PushTokenInput) async throws { try await mock.registerPushToken(input) }

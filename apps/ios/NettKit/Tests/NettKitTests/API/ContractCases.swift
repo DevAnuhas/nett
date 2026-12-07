@@ -81,6 +81,8 @@ enum ContractCases {
 
     // Questions and rules
     "get-questions": ContractCase { api, f in try await api.reviewQueue(limit: try f.queryInt("limit")) },
+    "get-merchant-logos": ContractCase(
+      call: { api, f in try await api.merchantLogos(limit: try f.queryInt("limit")) }, wrapperKey: "logos"),
     "get-question": ContractCase { api, f in try await api.question(id: try f.segment(2)) },
     "post-question-answer": ContractCase { api, f in
       try await api.answerQuestion(id: try f.segment(2), try f.body(QuestionAnswer.self))
@@ -118,6 +120,7 @@ enum ContractCases {
     "get-spending-projects": ContractCase { api, f in try await api.spending(try spendingQuery(f)) },
 
     // Devices and push
+    "get-capture": ContractCase { api, _ in try await api.bankSMSCapture() },
     "get-devices": ContractCase(call: { api, _ in try await api.devices() }, wrapperKey: "devices"),
     "post-device": ContractCase { api, f in try await api.createDevice(name: try f.body(CreateDeviceInput.self).name) },
     "delete-device": ContractCase { api, f in
