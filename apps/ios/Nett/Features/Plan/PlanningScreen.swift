@@ -42,6 +42,7 @@ enum PlanSheet: Identifiable {
 
 private struct PlanContent: View {
   @Environment(UndoCenter.self) private var undoCenter
+  @Environment(\.recurringCharges) private var recurring
   @State private var model: PlanModel
   @State private var sheet: PlanSheet?
   @State private var confirming: SavingsDecision?
@@ -67,6 +68,9 @@ private struct PlanContent: View {
         if let proposal = model.savingsProposal { decisionSection(proposal) }
         paydaySection(screen.plan)
         capsSection(screen.plan.caps)
+        if let recurring, !recurring.confirmed.isEmpty {
+          ConfirmedRecurringSection(model: recurring, today: LocalDate(containing: .now, in: .current))
+        }
         goalsSection(screen.goals)
         holdingsSection(screen.holdings)
         projectsSection(screen.plan.projects)
@@ -77,7 +81,7 @@ private struct PlanContent: View {
     .overlay {
       if model.screen == nil {
         if let error = model.loadError {
-          PlacesLoadFailed(error: error) { await model.load() }
+          PlacesLoadFailed(error: error) { await refreshPlan() }
         } else {
           ProgressView("Loading your plan")
         }
@@ -102,8 +106,14 @@ private struct PlanContent: View {
     .placesErrorAlert($error)
     .sensoryFeedback(.success, trigger: decided)
     .sensoryFeedback(.success, trigger: removedCaps)
-    .task { await model.load() }
-    .refreshable { await model.load() }
+    .task { await refreshPlan() }
+    .refreshable { await refreshPlan() }
+  }
+
+  private func refreshPlan() async {
+    async let recurringRefresh: Void = recurring?.load() ?? ()
+    await model.load()
+    await recurringRefresh
   }
 
   // MARK: Sections
@@ -117,7 +127,7 @@ private struct PlanContent: View {
       } label: {
         Text(proposal.skipLabel).frame(maxWidth: .infinity, minHeight: 44)
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.nettSecondary)
       .disabled(deciding)
     } header: {
       Text("This payday")
@@ -221,7 +231,7 @@ private struct PlanContent: View {
           HoldingRow(holding: holding, today: model.today)
           if holding.kind == .mmf {
             Button("Update price") { sheet = .price(holding) }
-              .buttonStyle(.bordered)
+              .buttonStyle(.nettSecondary)
               .frame(minHeight: 44)
           }
         }

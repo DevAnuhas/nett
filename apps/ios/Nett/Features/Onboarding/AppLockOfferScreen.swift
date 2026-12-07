@@ -56,7 +56,7 @@ struct AppLockOfferScreen: View {
       Button(AppLockOfferText.notNow) {
         Task { await shell.gate.answerLockOffer(enable: false) }
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.nettSecondary)
       .controlSize(.large)
       .frame(maxWidth: .infinity)
       .disabled(shell.lock.isAuthenticating)

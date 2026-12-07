@@ -100,16 +100,18 @@ struct SignInScreen: View {
       VStack(alignment: .leading, spacing: 8) {
         emailField
         PrimaryButton(
-          model.sendLabel, systemImage: "envelope", work: .working(when: model.isSending), action: sendEmail
+          model.sendLabel, systemImage: "envelope", work: .working(when: model.isSending),
+          sizingTitle: SignInModel.sendTitle, action: sendEmail
         )
         .controlSize(.large)
       }
       orDivider
       VStack(alignment: .leading, spacing: 8) {
         Button(action: signInWithPasskey) {
-          WorkingLabel(model.passkeyLabel, systemImage: "person.badge.key.fill").frame(maxWidth: .infinity)
+          WorkingLabel(model.passkeyLabel, systemImage: "person.badge.key.fill", sizingTitle: SignInModel.passkeyPendingTitle)
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .controlSize(.large)
         .buttonWork(.working(when: model.isPasskeyPending))
         passkeyFootnote
@@ -158,7 +160,7 @@ struct SignInScreen: View {
         } label: {
           WorkingLabel(SignInModel.demoLabel, systemImage: "binoculars").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .controlSize(.large)
         .buttonWork(.working(when: model.isEnteringDemo))
         if let error = model.demoError {
@@ -205,9 +207,10 @@ struct SignInScreen: View {
           Button {
             Task { await model.resend() }
           } label: {
-            WorkingLabel(model.resendLabel(at: context.date)).frame(maxWidth: .infinity)
+            WorkingLabel(model.resendLabel(at: context.date), sizingTitle: SignInModel.resendTitle)
+              .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isSending))
           .disabled(model.secondsUntilResend(at: context.date) > 0)
@@ -268,9 +271,10 @@ struct SignInScreen: View {
             codeFocused = false
             Task { await model.verifyCode() }
           } label: {
-            WorkingLabel(model.verifyLabel, systemImage: "arrow.right.circle").frame(maxWidth: .infinity)
+            WorkingLabel(model.verifyLabel, systemImage: "arrow.right.circle", sizingTitle: SignInModel.verifyingTitle)
+              .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isVerifying))
           .disabled(!model.isVerifying && !model.canVerify(at: context.date))

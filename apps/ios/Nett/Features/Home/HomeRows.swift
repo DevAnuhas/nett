@@ -7,17 +7,7 @@ struct FreshnessChipView: View {
   let chip: FreshnessChip
 
   var body: some View {
-    HStack(spacing: 4) {
-      if let symbol {
-        Image(systemName: symbol).imageScale(.small).accessibilityHidden(true)
-      }
-      Text(chip.label)
-    }
-    .font(.caption)
-    .foregroundStyle(colour)
-    .padding(.horizontal, 8)
-    .padding(.vertical, 3)
-    .overlay(Capsule().strokeBorder(colour.opacity(0.5), lineWidth: 1))
+    StatusTag(chip.label, systemImage: symbol, foreground: colour, surface: .outlined)
   }
 
   private var symbol: String? {

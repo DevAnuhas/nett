@@ -47,7 +47,7 @@ struct DeleteAccountScreen: View {
         } label: {
           WorkingLabel("Try again", systemImage: "arrow.clockwise")
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .buttonWork(.working(when: model.isLoading))
       }
     } else {
@@ -155,10 +155,11 @@ private struct DeleteAccountConfirmSheet: View {
           Button(role: .destructive) {
             confirm()
           } label: {
-            WorkingLabel(model.confirmLabel, systemImage: "trash").frame(maxWidth: .infinity)
+            WorkingLabel(model.confirmLabel, systemImage: "trash", sizingTitle: DeleteAccountModel.confirmTitle)
+              .frame(maxWidth: .infinity)
           }
           .actionTone(.destructive)
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isDeleting))
           .disabled(!model.canConfirm || session == nil)

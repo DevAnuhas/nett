@@ -89,17 +89,11 @@ private struct DeviceRow: View {
   let isThisIPhone: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
+    VStack(alignment: .leading, spacing: ControlSpacing.extraSmall) {
+      if isThisIPhone {
+        StatusTaggedTitle(title: device.name, status: DevicesModel.thisIPhone)
+      } else {
         Text(device.name).foregroundStyle(Color.palette.textPrimary)
-        if isThisIPhone {
-          Text(DevicesModel.thisIPhone)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(Color.palette.raised, in: .capsule)
-            .foregroundStyle(Color.palette.textMuted)
-        }
       }
       Text(line).font(.footnote).foregroundStyle(Color.palette.textMuted)
     }
@@ -119,7 +113,7 @@ extension View {
       } else {
         Button("Revoke", role: .destructive, action: action)
           .actionTone(.destructive)
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .frame(minHeight: 44)
       }
     }

@@ -8,8 +8,8 @@ import Testing
 ///
 /// Only views SwiftUI draws itself render; platform controls (the `ProgressView` spinner on macOS)
 /// come out as a placeholder of the same size. The primary button and its label are SwiftUI
-/// shapes, text and symbols, so their sizes and colours here are what iOS draws (font metrics
-/// aside: macOS text styles are smaller and ignore `dynamicTypeSize`).
+/// shapes, text and symbols, so these checks cover the component's geometry and colour on macOS.
+/// Native iOS visuals and interaction require an iOS runtime. macOS ignores `dynamicTypeSize`.
 @MainActor
 struct Rendered {
   /// Pixels per point. 4 makes sizes comparable to a quarter point.

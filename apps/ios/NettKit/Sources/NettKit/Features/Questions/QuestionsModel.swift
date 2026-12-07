@@ -69,6 +69,8 @@ public final class QuestionsModel {
   private var readsStarted = 0
   private var newestApplied = 0
   private var lastLimit = QuestionsModel.limit
+  private var merchantLogoRead = 0
+  public private(set) var merchantLogos: [String: String] = [:]
 
   /// An open question a link opened that the queue does not list (a group's member, or a single
   /// beyond the page): shown first among the singles until it is answered.
@@ -144,6 +146,23 @@ public final class QuestionsModel {
       guard read > newestApplied else { return }
       phase = .failed(Self.apiError(error))
     }
+  }
+
+  /// Only Questions opts into this read. Neither an older app API nor a missing logo affects the queue.
+  public func loadMerchantLogos(sessions: SessionManager, owner: SessionIdentity) async {
+    merchantLogoRead += 1
+    let read = merchantLogoRead
+    guard !groups.isEmpty, await sessions.activeLocalSession(userId: owner.userId) == owner
+    else {
+      if merchantLogoRead == read { merchantLogos = [:] }
+      return
+    }
+    let limit = lastLimit
+    let logos = try? await SessionIdentity.$required.withValue(owner) { try await api.merchantLogos(limit: limit) }
+    guard await sessions.activeLocalSession(userId: owner.userId) == owner,
+      merchantLogoRead == read, !Task.isCancelled
+    else { return }
+    merchantLogos = logos ?? [:]
   }
 
   private func apply(_ read: ReviewQueue, answersBefore: Int) {

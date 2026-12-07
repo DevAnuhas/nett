@@ -191,7 +191,7 @@ struct TextCaptureList: View {
         Link(destination: AutomationGuide.shortcutURL(webURL: shell.services.config.webURL)) {
           Label("Get the Nett automation", systemImage: "square.and.arrow.down")
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
       }
       ForEach(AutomationGuide.iOS27) { step in GuideStepRow(step: step) }
       DisclosureGroup("On iOS 26?", isExpanded: $showIOS26) {

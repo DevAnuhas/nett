@@ -46,7 +46,7 @@ struct PasskeyOfferSheet: View {
         }
         .controlSize(.large)
         Button("Not now") { model.notNow() }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .frame(maxWidth: .infinity)
           .disabled(model.phase == .adding)

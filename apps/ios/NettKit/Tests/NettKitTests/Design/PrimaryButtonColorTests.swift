@@ -39,13 +39,13 @@ struct PrimaryButtonColorTests {
 
   @Test("label foreground and spinner tint are on-accent, the fill is the accent", arguments: Appearance.allCases)
   func probeColors(_ appearance: Appearance) throws {
-    // Layout: 20 pt padding, the two squares, 20 pt padding; 44 pt tall, squares centred.
+    // At the regular size, the optical scale gives the two samples 21 pt side insets.
     for work in [ButtonWork.idle, .working, .done] {
       let image = try Rendered(Self.probe(appearance, work: work), scheme: appearance.scheme)
-      #expect(image.size == CGSize(width: 80, height: 44))
-      let foreground = image.color(atPoint: 30, 22)
-      let tint = image.color(atPoint: 50, 22)
-      let fill = image.color(atPoint: 8, 22)
+      #expect(image.size == CGSize(width: 82, height: 46))
+      let foreground = image.color(atPoint: 31, 23)
+      let tint = image.color(atPoint: 51, 23)
+      let fill = image.color(atPoint: 8, 23)
       #expect(foreground == appearance.onFill, "\(work) foreground \(hex(foreground))")
       #expect(tint == appearance.onFill, "\(work) tint \(hex(tint))")
       #expect(fill == appearance.fill, "\(work) fill \(hex(fill))")
@@ -84,25 +84,17 @@ struct PrimaryButtonColorTests {
     #expect(PrimaryButtonLook(isEnabled: false, work: .done) == .accent)
   }
 
-  @Test("pressed dims the whole button, colours unchanged underneath")
-  func pressed() throws {
+  @Test("pressed adds an outline and keeps the fill and label contrast", arguments: Appearance.allCases)
+  func pressed(_ appearance: Appearance) throws {
     let face = PrimaryButtonFace(
-      isPressed: true, fill: Color(rgb: AccentRole.accent.darkHex), onFill: Color(rgb: AccentRole.onAccent.darkHex)
+      isPressed: true, fill: Color(rgb: appearance.fill), onFill: Color(rgb: appearance.onFill)
     ) {
-      Text("Continue")
+      Rectangle().fill(.foreground).frame(width: 20, height: 20)
     }
-    let image = try Rendered(face.background(Color.black), scheme: .dark)
-    let expected = Self.mix(AccentRole.accent.darkHex, over: 0x000000, opacity: PrimaryButtonMetrics.pressedOpacity)
-    let fill = try #require(image.color(atPoint: 8, 22))
-    #expect(Rendered.close(fill, expected), "pressed fill \(hex(fill)), expected \(hex(expected))")
-  }
-
-  /// `color` at `opacity` over an opaque `background`, per sRGB channel (as SwiftUI composites).
-  static func mix(_ color: UInt32, over background: UInt32, opacity: Double) -> UInt32 {
-    [16, 8, 0].reduce(0) { result, shift in
-      let (c, b) = (Double((color >> shift) & 0xFF), Double((background >> shift) & 0xFF))
-      return result | UInt32((c * opacity + b * (1 - opacity)).rounded()) << shift
-    }
+    let image = try Rendered(face, scheme: appearance.scheme)
+    #expect(image.color(atPoint: 1, 23) == appearance.onFill)
+    #expect(image.color(atPoint: 8, 23) == appearance.fill)
+    #expect(image.color(atPoint: 28, 23) == appearance.onFill)
   }
 }
 

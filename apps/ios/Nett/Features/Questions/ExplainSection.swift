@@ -116,7 +116,7 @@ struct ExplainSection: View {
         Text(ExplainModel.workingLabel).foregroundStyle(Color.palette.textPrimary)
         Spacer()
         Button(ExplainModel.cancelLabel) { model.cancel() }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
       }
       .accessibilityElement(children: .combine)
     }
@@ -153,7 +153,7 @@ struct ExplainSection: View {
         } label: {
           WorkingLabel(ExplainModel.answerLabel).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .disabled(!model.canAnswer)
       } else {
         if result.followUp == nil, !result.isConfirmable {
@@ -183,14 +183,14 @@ struct ExplainSection: View {
         } label: {
           WorkingLabel(ExplainModel.rememberLabel, systemImage: "brain").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .buttonWork(.working(when: model.isRemembering))
         Button {
           model.declineRemember()
         } label: {
           Text(ExplainModel.notNowLabel).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .disabled(model.isRemembering)
       }
     }

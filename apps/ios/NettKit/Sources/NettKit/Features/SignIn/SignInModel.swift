@@ -109,9 +109,15 @@ public final class SignInModel {
 
   public static func sentTo(_ address: String) -> String { "Link sent to \(address)" }
 
-  public var sendLabel: String { isSending ? "Sending your link" : "Email me a sign-in link" }
-  public var passkeyLabel: String { isPasskeyPending ? "Waiting for your passkey" : "Sign in with a passkey" }
-  public var verifyLabel: String { isVerifying ? "Signing you in" : "Sign in" }
+  public static let sendTitle = "Email me a sign-in link"
+  public static let sendingTitle = "Sending your link"
+  public static let passkeyPendingTitle = "Waiting for your passkey"
+  public static let verifyingTitle = "Signing you in"
+  public static let resendTitle = "Send the link again"
+
+  public var sendLabel: String { isSending ? Self.sendingTitle : Self.sendTitle }
+  public var passkeyLabel: String { isPasskeyPending ? Self.passkeyPendingTitle : "Sign in with a passkey" }
+  public var verifyLabel: String { isVerifying ? Self.verifyingTitle : "Sign in" }
 
   /// The code's "Sign in" shows once the field holds six digits (or a check is under way): until
   /// then the code path is the hint and the field, and the link stays the way in.
@@ -212,9 +218,9 @@ public final class SignInModel {
 
   /// "Send the link again" / "Send again in 42 s".
   public func resendLabel(at date: Date) -> String {
-    if isSending { return "Sending your link" }
+    if isSending { return Self.sendingTitle }
     let seconds = secondsUntilResend(at: date)
-    return seconds == 0 ? "Send the link again" : "Send again in \(seconds) s"
+    return seconds == 0 ? Self.resendTitle : "Send again in \(seconds) s"
   }
 
   /// The timed refusal of a send, counted down at `date` (nil when there is none): the D-046

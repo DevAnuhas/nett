@@ -27,6 +27,7 @@ final class ShellContext {
   /// One per signed-in session, shared by Home's card, the Questions tab and its badge (the today
   /// builder's model); nil while signed out.
   private(set) var questions: QuestionsModel?
+  private(set) var recurring: RecurringChargesModel?
   private var questionsUser: String?
   /// A link that arrived while signed out, in setup, locked or during the splash: followed once the
   /// tabs show.
@@ -144,6 +145,7 @@ final class ShellContext {
     guard user != questionsUser else { return }
     questionsUser = user
     questions = user == nil ? nil : QuestionsModel(api: services.api)
+    recurring = user.map { RecurringChargesModel(api: services.api, sessions: services.sessions, userId: $0) }
   }
 
   /// Start over finished on the server. Everything this iPhone shows of the old ledger goes: the
@@ -156,6 +158,7 @@ final class ShellContext {
     undo.dismissAll()
     try? snapshots.delete()
     questions = nil
+    recurring = nil
     questionsUser = nil
     await gate.workspaceWasReset()
     syncQuestions()
@@ -298,5 +301,6 @@ extension View {
       .environment(shell.router)
       .environment(shell.undo)
       .environment(shell)
+      .environment(\.recurringCharges, shell.recurring)
   }
 }

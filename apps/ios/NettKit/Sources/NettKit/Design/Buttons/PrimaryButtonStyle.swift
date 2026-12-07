@@ -6,9 +6,9 @@ import SwiftUI
 /// Why not `.borderedProminent`: on iOS it draws its label white whatever the tint, which is 1.5:1
 /// on the dark-mode mint. Overriding the label colour inside it can't be checked here (the macOS
 /// `.borderedProminent` picks its own label colour and changes the fill), while this style is
-/// drawn from SwiftUI shapes, so `swift test` renders and measures exactly what the iPhone draws.
-/// The cost is the system's own press effect; this one dims the button while it is held, as
-/// UIKit's highlighted state does.
+/// drawn from SwiftUI shapes, so the Mac tests can measure the shared rendering code. iOS appearance
+/// and interaction are verified separately.
+/// A stroke indicates a press while the accent and its label keep their contrast.
 ///
 /// Colours are injected (the app passes `Color.palette.accent/onAccent`, the share extension
 /// `AccentRole`), so this file needs neither UIKit nor the asset catalog.
@@ -18,7 +18,7 @@ import SwiftUI
 ///   with `onFill` for the label, icon (foreground) and spinner (tint);
 /// - disabled and idle: the system's tertiary fill with secondary text, like a disabled system
 ///   button;
-/// - pressed: the same, dimmed.
+/// - pressed: the same surface and ink with an outline.
 public struct PrimaryButtonStyle: ButtonStyle {
   public let fill: Color
   public let onFill: Color
@@ -49,17 +49,14 @@ enum PrimaryButtonLook: Equatable {
 
 /// Sizes that never depend on the state (only on the control size and the text).
 enum PrimaryButtonMetrics {
-  static let horizontalPadding: CGFloat = 20
-  static let verticalPadding: CGFloat = 10
-  /// Held down: the whole button at this opacity.
-  static let pressedOpacity: Double = 0.7
-
+  static let horizontalPadding = ControlSpacing.extraLarge
+  static let verticalPadding = ControlSpacing.large
   /// 50 pt for `.large` and `.extraLarge` (the system's large button), else 44 pt: never below the
   /// 44 pt tap target, even for `.small` and `.mini`. Taller text grows the button past it.
   static func minHeight(_ controlSize: ControlSize) -> CGFloat {
     switch controlSize {
     case .large, .extraLarge: 50
-    default: 44
+    default: ControlSpacing.minimumTarget
     }
   }
 }
@@ -91,11 +88,17 @@ struct PrimaryButtonFace<Content: View>: View {
       .multilineTextAlignment(.center)
       .foregroundStyle(accent ? AnyShapeStyle(onFill) : AnyShapeStyle(.secondary))
       .tint(accent ? onFill : nil)
+      .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, PrimaryButtonMetrics.horizontalPadding)
       .padding(.vertical, PrimaryButtonMetrics.verticalPadding)
-      .frame(minHeight: minHeight)
+      .frame(minWidth: ControlSpacing.minimumTarget, minHeight: minHeight)
       .background(accent ? AnyShapeStyle(fill) : AnyShapeStyle(.fill.tertiary), in: shape)
+      .overlay {
+        if isPressed {
+          shape.strokeBorder(accent ? AnyShapeStyle(onFill) : AnyShapeStyle(.secondary), lineWidth: 2)
+            .allowsHitTesting(false)
+        }
+      }
       .contentShape(shape)
-      .opacity(isPressed ? PrimaryButtonMetrics.pressedOpacity : 1)
   }
 }

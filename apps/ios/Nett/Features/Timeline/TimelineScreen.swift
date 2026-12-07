@@ -87,7 +87,7 @@ private struct TimelineList: View {
       VStack(alignment: .leading, spacing: 8) {
         Text(error).font(.subheadline).foregroundStyle(Color.palette.textMuted)
         Button("Show older") { Task { await model.loadMore() } }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
       }
       .listRowBackground(Color.palette.card)
     } else {
@@ -110,7 +110,7 @@ private struct TimelineList: View {
         Text(message)
       } actions: {
         Button("Try again") { Task { await model.load() } }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
       }
     case .loaded where model.isEmpty:
       if model.isFiltered {
@@ -120,7 +120,7 @@ private struct TimelineList: View {
           Text("Try fewer filters, or a shorter search.")
         } actions: {
           Button("Clear filters") { model.clearFilters() }
-            .buttonStyle(.bordered)
+            .buttonStyle(.nettSecondary)
         }
       } else {
         ContentUnavailableView {
@@ -129,7 +129,7 @@ private struct TimelineList: View {
           Text("Bank SMS alerts and imported statements appear here, newest first.")
         } actions: {
           Button("Import a statement") { router.open(.importFile) }
-            .buttonStyle(.bordered)
+            .buttonStyle(.nettSecondary)
         }
       }
     case .loaded:
@@ -145,20 +145,17 @@ private struct TimelineChips: View {
 
   var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 8) {
+      HStack(spacing: ControlSpacing.medium) {
         ForEach(model.chips) { chip in
           Button {
             model.clear(chip.field)
           } label: {
-            HStack(spacing: 4) {
-              Text(chip.label).lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: ControlSpacing.small) {
+              Text(chip.label)
               Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
             }
-            .font(.subheadline.weight(.medium))
-            .frame(minHeight: 44)
           }
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.capsule)
+          .buttonStyle(.nettSecondary)
           .tint(Color.palette.accent)
           .accessibilityLabel(chip.accessibilityLabel)
           .accessibilityHint("Clears this filter")

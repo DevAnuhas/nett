@@ -48,7 +48,7 @@ private struct ReceiptFormContent: View {
       } description: {
         Text(message)
       } actions: {
-        Button("Try again") { Task { await model.load() } }.buttonStyle(.bordered)
+        Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
       }
     case .ready:
       form
@@ -73,7 +73,7 @@ private struct ReceiptFormContent: View {
             }
           }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         if let error = model.photoError {
           Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.palette.warning)
         }

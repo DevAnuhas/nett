@@ -14,30 +14,44 @@ import SwiftUI
 public struct WorkingLabel: View {
   let title: String
   let systemImage: String?
+  let sizingTitle: String?
+  @ScaledMetric(relativeTo: .headline) private var iconWidth = ControlSpacing.extraLarge
   @Environment(\.buttonWork) private var work
 
   /// `title` names the outcome ("Record Rs 4,500.00 counted"); `systemImage` is an SF Symbol.
-  public init(_ title: String, systemImage: String? = nil) {
+  public init(_ title: String, systemImage: String? = nil, sizingTitle: String? = nil) {
     self.title = title
     self.systemImage = systemImage
+    self.sizingTitle = sizingTitle
   }
 
   public var body: some View {
     Group {
       if let systemImage {
-        Label {
-          Text(title)
-        } icon: {
-          slot(Image(systemName: systemImage))
+        HStack(alignment: .firstTextBaseline, spacing: ControlSpacing.medium) {
+          slot(Image(systemName: systemImage).frame(minWidth: iconWidth))
+          text
         }
       } else {
-        slot(Text(title))
+        slot(text)
       }
     }
     .monospacedDigit()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(MoneyFormatter.speakingAmounts(in: title))
     .accessibilityValue(work.spokenValue)
+  }
+
+  @ViewBuilder private var text: some View {
+    if let sizingTitle {
+      // A small set of actions use different words while working or retrying.
+      ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
+        Text(sizingTitle).hidden()
+        Text(title)
+      }
+    } else {
+      Text(title)
+    }
   }
 
   /// `content` keeps its place and size in every state; the state's mark is drawn over it.

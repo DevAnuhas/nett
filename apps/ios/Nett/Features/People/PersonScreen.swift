@@ -89,7 +89,7 @@ private struct Person: View {
             } label: {
               Text("Record a payment with \(person.name)").frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.nettSecondary)
           }
         }
         .padding(16)

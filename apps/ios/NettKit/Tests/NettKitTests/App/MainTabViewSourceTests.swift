@@ -41,9 +41,15 @@ struct MainTabViewSourceTests {
     #expect(source.matches(#"\.safeAreaBar\(edge: \.bottom\)"#).count == 1)
   }
 
-  @Test("the + opens the Add sheet through the router")
-  func plusOpensAdd() throws {
-    let source = try Self.source()
-    #expect(source.matches(#"add: \{ shell\.router\.showAdd\(\) \}"#).count == 1)
+  @Test("the bar lives outside the stack and Add is a separate Button")
+  func stableNativeBar() throws {
+    let main = try Self.source()
+    let outerBar = try #require(main.matches(#"\.safeAreaBar\(edge: \.bottom\)\s*\{\s*if !keyboardShown \{\s*MainTabBar\("#).first)
+    let stack = try #require(main.matches(#"private func stack\("#).first)
+    #expect(outerBar.lowerBound < stack.lowerBound)
+    let bar = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
+    #expect(bar.matches(#"Button\(action: router\.showAdd\)"#).count == 1)
+    #expect(bar.matches(#"-> UITabBar"#).count == 1)
+    #expect(bar.matches(#"func tabBar\(_ tabBar: UITabBar, didSelect item: UITabBarItem\)"#).count == 1)
   }
 }

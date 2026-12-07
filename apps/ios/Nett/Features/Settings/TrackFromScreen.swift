@@ -82,7 +82,7 @@ struct TrackFromSaveButton: View {
       } label: {
         WorkingLabel(model.saveTitle, systemImage: "calendar").frame(maxWidth: .infinity)
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.nettSecondary)
       .controlSize(.large)
       .buttonWork(.working(when: model.isSaving))
       .disabled(!model.canSave)
