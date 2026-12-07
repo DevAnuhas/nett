@@ -90,20 +90,19 @@ describe('recurring charge decisions', () => {
     });
     const confirmed = await api.call(owner, 'POST', '/v1/recurring/decision', { body });
     expect([denied.status, stale.status, confirmed.status]).toStrictEqual([409, 409, 204]);
-    await expect(asUser(owner, listRecurringCharges, { now: NOW })).resolves.toStrictEqual({
-      suggestions: [],
-      confirmed: [pattern],
-    });
-    await expect(asUser(other, listRecurringCharges, { now: NOW })).resolves.toStrictEqual({
-      suggestions: [],
-      confirmed: [],
-    });
-    await expect(asUser(owner, countStartOverThings, { readOnly: true })).resolves.toMatchObject({
-      recurring_charge: 1,
-    });
-    await expect(asUser(other, countStartOverThings, { readOnly: true })).resolves.toMatchObject({
-      recurring_charge: 0,
-    });
+    const visible = await Promise.all([
+      asUser(owner, listRecurringCharges, { now: NOW }),
+      asUser(other, listRecurringCharges, { now: NOW }),
+    ]);
+    expect(visible).toStrictEqual([
+      { suggestions: [], confirmed: [pattern] },
+      { suggestions: [], confirmed: [] },
+    ]);
+    const counts = await Promise.all([
+      asUser(owner, countStartOverThings, { readOnly: true }),
+      asUser(other, countStartOverThings, { readOnly: true }),
+    ]);
+    expect(counts).toMatchObject([{ recurring_charge: 1 }, { recurring_charge: 0 }]);
     await expect(asUser(owner, lineValues, { now: NOW })).resolves.toStrictEqual(before);
   });
 
