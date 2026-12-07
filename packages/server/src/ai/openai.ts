@@ -12,19 +12,19 @@
  *   the schema is `outage` for the person; the log tells `invalid_output` apart (model-call.ts).
  * - Usage is reported under the configured model's name, so the price table prices it.
  *
- * The category call (Decisions API) is phase B3's: `decideCategory` refuses loudly until then, and
- * nothing in B2 calls it.
+ * Category classification uses the Decisions API. Both endpoints share request and usage handling.
  */
 import type {
   AiModelPort,
   AiPorts,
+  CategoryDecisionRequest,
   ExplanationOutput,
   ExplanationRequest,
   ModelAnswer,
   ModelUsage,
 } from '../contracts-ai-model.ts';
-import { NettError } from '../errors.ts';
-import { AI_POLICY, EXPLAIN_SETTINGS, MODEL_PRICES } from './config.ts';
+import { decisionsBody, decodeCategoryDecision, OPENAI_DECISIONS_URL } from './category-decision.ts';
+import { AI_POLICY, CATEGORY_SETTINGS, DECISION_PRICES, EXPLAIN_SETTINGS, MODEL_PRICES } from './config.ts';
 import type { ExplainSettings, ModelPrices } from './config.ts';
 import {
   decodeExplanationOutput,
@@ -69,6 +69,7 @@ export function responsesBody(
   return {
     model: settings.model,
     store: false,
+    service_tier: 'default',
     instructions: EXPLAIN_INSTRUCTIONS,
     input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify(request) }] }],
     text: {
@@ -100,7 +101,13 @@ function usageOf(
   const { input_tokens: inputTokens, output_tokens: outputTokens } = body.usage;
   if (!isTokenCount(inputTokens) || inputTokens === 0 || !isTokenCount(outputTokens)) return null;
   if (outputTokens > maxOutputTokens || inputTokens + outputTokens > MAX_CONTEXT_TOKENS) return null;
-  return { model, inputTokens, outputTokens, latencyMs };
+  const details = body.usage.input_tokens_details;
+  if (!isJson(details)) return { model, inputTokens, outputTokens, latencyMs };
+  const { cached_tokens: readTokens, cache_write_tokens: writtenTokens } = details;
+  if (!isTokenCount(readTokens) || !isTokenCount(writtenTokens) || readTokens + writtenTokens > inputTokens) {
+    return { model, inputTokens, outputTokens, latencyMs };
+  }
+  return { model, inputTokens, outputTokens, latencyMs, cache: { readTokens, writtenTokens } };
 }
 
 /** The one output_text of a completed response, or the failure that stands for it. */
@@ -206,23 +213,29 @@ export function estimatedUsage(
   };
 }
 
-/** The explanation call itself. */
-async function readExplanation(
+interface OpenAiRequest<T> {
+  url: string;
+  settings: Pick<ExplainSettings, 'model' | 'maxOutputTokens'>;
+  body: Json;
+  decode: (body: Json, usage: ModelUsage, estimate: () => ModelUsage) => T;
+}
+
+async function send<T>(
   options: OpenAiOptions,
-  request: ExplanationRequest,
+  request: OpenAiRequest<T>,
   signal: AbortSignal,
-): Promise<ModelAnswer<ExplanationOutput>> {
-  const settings = options.settings ?? EXPLAIN_SETTINGS;
+): Promise<ModelAnswer<T>> {
+  const { settings } = request;
   const clock = options.clock ?? Date.now;
   const doFetch = options.fetch ?? fetch;
   const started = clock();
-  const sent = JSON.stringify(responsesBody(request, settings));
+  const sent = JSON.stringify(request.body);
   // Aborted before anything was sent: nothing was billed.
   if (signal.aborted) return fail({ outcome: 'timeout', errorCode: 'timeout', usage: null });
   const estimate = (): ModelUsage => estimatedUsage(sent, { settings, latencyMs: clock() - started });
   let receivedHeaders = false;
   try {
-    const response = await doFetch(OPENAI_RESPONSES_URL, {
+    const response = await doFetch(request.url, {
       method: 'POST',
       redirect: 'error',
       headers: { authorization: `Bearer ${options.apiKey}`, 'content-type': 'application/json' },
@@ -239,9 +252,7 @@ async function readExplanation(
     if (!isJson(body)) return invalidWithEstimate('body_not_object', estimate);
     const usage = usageOf(body, settings, clock() - started);
     if (usage === null) return invalidWithEstimate('invalid_usage', estimate);
-    if (usage.outputTokens === 0) return invalidWithEstimate('invalid_usage', estimate);
-    const text = outputText(body, usage);
-    return { value: parseOutput(text, usage), usage };
+    return { value: request.decode(body, usage, estimate), usage };
   } catch (error) {
     if (error instanceof ModelCallError) throw error;
     if (!receivedHeaders && failedBeforeSend(error)) {
@@ -254,27 +265,54 @@ async function readExplanation(
   }
 }
 
-/** The adapter as the port. */
-export function openAiModel(options: OpenAiOptions): AiModelPort {
+function explanation(
+  request: ExplanationRequest,
+  settings: OpenAiRequest<ExplanationOutput>['settings'],
+): OpenAiRequest<ExplanationOutput> {
   return {
-    decideCategory: async () => {
-      throw new NettError('not_implemented', 'the category call is phase B3 and has no caller yet');
+    url: OPENAI_RESPONSES_URL,
+    settings,
+    body: responsesBody(request, settings),
+    decode(body, usage, estimate) {
+      if (usage.outputTokens === 0) return invalidWithEstimate('invalid_usage', estimate);
+      const text = outputText(body, usage);
+      return parseOutput(text, usage);
     },
-    readExplanation: async (request, signal) => readExplanation(options, request, signal),
   };
 }
 
-/** The runtime gives the use-cases no live model port until the disclosure is approved. */
+/** The adapter as the port. */
+export function openAiModel(options: OpenAiOptions): AiModelPort {
+  return {
+    decideCategory: async (request: CategoryDecisionRequest, signal) =>
+      send(
+        options,
+        {
+          url: OPENAI_DECISIONS_URL,
+          settings: CATEGORY_SETTINGS,
+          body: decisionsBody(request, CATEGORY_SETTINGS.model),
+          decode: (body, usage) => decodeCategoryDecision(body, request, usage),
+        },
+        signal,
+      ),
+    readExplanation: async (request, signal) =>
+      send(options, explanation(request, options.settings ?? EXPLAIN_SETTINGS), signal),
+  };
+}
+
 export function liveModelAllowed(model: string, disclosureApproved: boolean, prices: ModelPrices): boolean {
   return disclosureApproved && prices.verified && Object.hasOwn(prices.perMillion, model);
 }
 
+/** The runtime gives the use-cases no live model port until spend and disclosure are approved. */
 export function openAiPorts(
   apiKey: string | null,
   options: Omit<OpenAiOptions, 'apiKey'> = {},
 ): AiPorts | null {
   const { model } = options.settings ?? EXPLAIN_SETTINGS;
+  if (!AI_POLICY.liveInferenceAuthorized) return null;
   if (!liveModelAllowed(model, AI_POLICY.disclosureApproved, MODEL_PRICES)) return null;
+  if (!liveModelAllowed(CATEGORY_SETTINGS.model, AI_POLICY.disclosureApproved, DECISION_PRICES)) return null;
   if (apiKey === null || apiKey.trim() === '') return null;
   return { model: openAiModel({ ...options, apiKey: apiKey.trim() }) };
 }

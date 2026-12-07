@@ -1,5 +1,12 @@
 /** Pure presentation rules for a question card. */
-import type { QuestionCard } from '@nett/server/contracts.ts';
+import type { QuestionCard, QuestionProvenance } from '@nett/server/contracts.ts';
+
+export const aiHint: Readonly<Record<QuestionProvenance, string | undefined>> = {
+  rule: 'Your rule',
+  confirmed: 'You confirmed this before',
+  suggested: 'Suggested',
+  none: undefined,
+};
 
 const DOES_NOT_ADD_UP = new Set(['never_posted', 'amount_mismatch', 'cancel_ambiguous']);
 

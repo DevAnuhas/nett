@@ -1,7 +1,7 @@
 /**
  * The AI gate and the spend cap against Postgres (docs/ai.md §8, §11, §13.9; ai/gate.ts,
- * nett.ai_gate, nett.ai_record_spend): every reason AI may not run, the cap's atomic add and
- * switch-off under concurrent calls, and its next-day lift.
+ * nett.ai_gate and the reservation settlement): every reason AI may not run, and the cap's atomic
+ * accounting and latch under concurrent calls.
  *
  * THE ONLY FILE THAT CHANGES NETT'S GLOBAL AI STATE (the one ai_settings row, ai_spend_daily). Each
  * test starts from a known state and puts back exactly what it found (beforeEach / afterEach), and
@@ -13,12 +13,28 @@ import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import { AI_POLICY } from '../../../src/ai/config.ts';
 import { checkAiGate, requireAiGate } from '../../../src/ai/gate.ts';
 import type { AiPorts } from '../../../src/contracts-ai-model.ts';
-import { access, ai, aiUnavailableReason, createDb, withUser } from '../../../src/index.ts';
+import { access, ai, aiUnavailableReason, createDb } from '../../../src/index.ts';
 import type { Sql } from '../../../src/index.ts';
 import { asUser, createTestUser, deleteTestUsers, TEST_DATABASE_URL, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { codeOf } from '../platform/outcomes.ts';
 import { halfWithAma, NOW, rendezvousModel, seedWorld } from './proposal-kit.ts';
+import {
+  categoryFixtureRef,
+  claimAiCategories,
+  enqueueCategoryJobs,
+  finalizePriorDay,
+  fixtureLease,
+  moveReservationBeforeMidnight,
+  readAiAdmin,
+  removeFixtureReservations,
+  reservationResult,
+  reserveTestCategory,
+  reserveTestExplanation,
+  runCategoryLease,
+  settleTestCategory,
+  writeAiAdmin,
+} from './category-gate-kit.ts';
 
 /** A model that must never be called: the gate decides before any call. */
 const PORTS: AiPorts = {
@@ -166,21 +182,6 @@ async function gate(user: TestUser, ports: AiPorts | null = PORTS) {
   return asUser(user, async (ctx) => checkAiGate(ctx, ports));
 }
 
-interface SpendResult {
-  spent_micro_usd: number;
-  cap_micro_usd: number;
-  switched_off: boolean;
-}
-
-async function recordSpend(sql: Sql, user: TestUser, cost: number): Promise<SpendResult> {
-  return withUser(sql, { type: 'web', userId: user.userId }, async (ctx) => {
-    const [row] = await ctx.tx<SpendResult[]>`
-      select spent_micro_usd, cap_micro_usd, switched_off from nett.ai_record_spend(${cost})`;
-    if (row === undefined) throw new Error('nett.ai_record_spend returned no row');
-    return row;
-  });
-}
-
 /** What a call failed with: its code, or 'ok'. */
 async function outcomeOf(work: Promise<unknown>): Promise<string> {
   try {
@@ -208,7 +209,7 @@ async function anonymousSpend(): Promise<string> {
       await tx.unsafe(
         "select set_config('request.jwt.claims', '{}', true), set_config('request.jwt.claim.sub', '', true)",
       );
-      await tx.unsafe('select * from nett.ai_record_spend(10)');
+      await tx`select nett.ai_settle_call(${crypto.randomUUID()}, 'ok', 0, 0, 0, 10, null, null)`;
     }),
   );
 }
@@ -328,6 +329,7 @@ describe('the AI gate', () => {
 
 describe('the spend cap', () => {
   const users: TestUser[] = [];
+  const reservationIds: string[] = [];
   let snap: Snapshot;
   let wide: Sql;
 
@@ -343,6 +345,8 @@ describe('the spend cap', () => {
   });
 
   afterEach(async () => {
+    await removeFixtureReservations(reservationIds, users);
+    reservationIds.length = 0;
     await restore(snap);
   });
 
@@ -351,70 +355,63 @@ describe('the spend cap', () => {
     await deleteTestUsers(...users);
   });
 
-  it('adds every concurrent call exactly once, and switches AI off at the call that reaches the cap', async () => {
+  it('settles concurrent admitted calls exactly once and latches at the cap', async () => {
     const user = await consentingUser('spend-race', users);
-    const cost = 1000;
+    const cost = 265_000;
     const before = await today();
-    await capAt(before.spent + 5 * cost);
-    const results = await Promise.all(Array.from({ length: 10 }, async () => recordSpend(wide, user, cost)));
-    const after = await today();
-    const totals = results.map((r) => r.spent_micro_usd).toSorted((x, y) => x - y);
-    expect({
-      totals,
-      switchedOff: results.filter((r) => r.switched_off).map((r) => r.spent_micro_usd),
-      after,
-      settings: await globalSettings(),
-      gate: await gate(user),
-    }).toStrictEqual({
-      // Each call saw a distinct running total: none was lost or counted twice.
-      totals: Array.from({ length: 10 }, (_, i) => before.spent + (i + 1) * cost),
-      switchedOff: [before.spent + 5 * cost],
-      after: { spent: before.spent + 10 * cost, calls: before.calls + 10 },
-      settings: { global_enabled: false, disabled_reason: 'cap' },
-      gate: { enabled: false, reason: 'cap', cause: 'cap' },
+    await capAt(before.spent + 10 * cost);
+    const reservations = await Promise.all(Array.from({ length: 10 }, async () => reserveTestCategory(user)));
+    reservationIds.push(...reservations.map(({ id }) => id));
+    const first = await Promise.all(
+      reservations.map(async (reservation) => settleTestCategory(reservation, cost)),
+    );
+    const repeated = await Promise.all(
+      reservations.map(async (reservation) => settleTestCategory(reservation, cost)),
+    );
+    expect(first).toStrictEqual(Array.from({ length: 10 }, () => true));
+    expect(repeated).toStrictEqual(Array.from({ length: 10 }, () => false));
+    await expect(today()).resolves.toStrictEqual({
+      spent: before.spent + 10 * cost,
+      calls: before.calls + 10,
     });
+    await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: false, disabled_reason: 'cap' });
+    await expect(gate(user)).resolves.toStrictEqual({ enabled: false, reason: 'cap', cause: 'cap' });
   });
 
-  it('reports the total and the cap, and leaves AI on under the cap', async () => {
+  it('records the measured cost and stays on under the cap', async () => {
     const user = await consentingUser('spend-under', users);
     const before = await today();
-    const row = await recordSpend(testSql(), user, 250);
-    expect({ row, settings: await globalSettings() }).toStrictEqual({
-      row: {
-        spent_micro_usd: before.spent + 250,
-        cap_micro_usd: before.spent + HEADROOM,
-        switched_off: false,
-      },
-      settings: { global_enabled: true, disabled_reason: null },
+    const reservation = await reserveTestCategory(user);
+    reservationIds.push(reservation.id);
+    await expect(settleTestCategory(reservation, 250)).resolves.toBe(true);
+    await expect(today()).resolves.toStrictEqual({ spent: before.spent + 250, calls: before.calls + 1 });
+    await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: true, disabled_reason: null });
+  });
+
+  it("leaves an admin's manual off in place when an admitted call settles", async () => {
+    const user = await consentingUser('spend-manual', users);
+    const { spent } = await today();
+    const cost = 265_000;
+    await capAt(spent + cost);
+    const reservation = await reserveTestCategory(user);
+    reservationIds.push(reservation.id);
+    await switchedOff('manual', '2026-12-01T00:00:00Z');
+    await expect(settleTestCategory(reservation, cost)).resolves.toBe(true);
+    await expect(globalSettings()).resolves.toStrictEqual({
+      global_enabled: false,
+      disabled_reason: 'manual',
     });
   });
 
-  it("leaves an admin's manual off alone when spend reaches the cap", async () => {
-    const user = await consentingUser('spend-manual', users);
-    await switchedOff('manual', '2026-12-01T00:00:00Z');
-    const { spent } = await today();
-    await capAt(spent);
-    const row = await recordSpend(testSql(), user, 10);
-    expect([row.switched_off, await globalSettings()]).toStrictEqual([
-      false,
-      { global_enabled: false, disabled_reason: 'manual' },
-    ]);
-  });
-
-  it('writes the lift of an earlier day’s cap, then counts today against the cap', async () => {
-    const user = await consentingUser('spend-lift', users);
+  it('keeps a prior-day cap latched and refuses admission after rollover', async () => {
+    const user = await consentingUser('spend-latched', users);
     await switchedOff('cap', await colomboNoon(2));
-    const lifted = await recordSpend(testSql(), user, 10);
-    const afterLift = await globalSettings();
-    await testSql()`update nett.ai_settings set global_enabled = false, disabled_reason = 'cap',
-                      disabled_at = now() - interval '2 days', cap_reenables_next_day = false where id`;
-    const kept = await recordSpend(testSql(), user, 10);
-    expect([lifted.switched_off, afterLift, kept.switched_off, await globalSettings()]).toStrictEqual([
-      false,
-      { global_enabled: true, disabled_reason: null },
-      false,
-      { global_enabled: false, disabled_reason: 'cap' },
-    ]);
+    await testSql()`update nett.ai_settings set cap_reenables_next_day = false where id`;
+    const before = await today();
+    const reservation = await reserveTestCategory(user);
+    expect(reservation.refusal).toBe('cap');
+    await expect(today()).resolves.toStrictEqual(before);
+    await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: false, disabled_reason: 'cap' });
   });
 
   it('calls the model for two explains at once, with no lock held on the spend or the settings', async () => {
@@ -422,8 +419,8 @@ describe('the spend cap', () => {
       consentingUser('spend-explain-a', users),
       consentingUser('spend-explain-b', users),
     ]);
-    const [first] = people;
-    await recordSpend(testSql(), first, 0);
+    await testSql()`insert into nett.ai_spend_daily (day) values ((now() at time zone 'Asia/Colombo')::date)
+      on conflict (day) do nothing`;
     const before = await today();
     // While both calls are inside the model, nothing may hold the day's spend row or the settings row.
     // One probe, shared by both calls (two probes would lock against each other), run once both are in.
@@ -453,11 +450,175 @@ describe('the spend cap', () => {
     await expect(today()).resolves.toMatchObject({ calls: before.calls + 2 });
   });
 
+  it('admits only one concurrent live request under the remaining cap and alerts operators once', async () => {
+    const amount = 265_000;
+    const before = await today();
+    await capAt(before.spent + amount);
+    await testSql()`update nett.ai_settings set cap_reenables_next_day = false where id`;
+    const [first, second] = await Promise.all([
+      consentingUser('reserve-first', users),
+      consentingUser('reserve-second', users),
+    ]);
+    await testSql()`insert into nett.admins (user_id) values (${first.userId})`;
+    const reservations = await Promise.all([reserveTestCategory(first), reserveTestCategory(second)]);
+    reservationIds.push(...reservations.map(({ id }) => id));
+    expect(reservations.map((reservation) => reservationResult(reservation)).toSorted()).toStrictEqual([
+      'admitted',
+      'cap',
+    ]);
+    await Promise.all(
+      reservations
+        .filter(({ refusal }) => refusal === null)
+        .map(async ({ person, id }) =>
+          asUser(
+            person,
+            async (ctx) => ctx.tx`
+          select nett.ai_settle_call(${id}, 'ok', 20, 42, 0, ${amount}, null, null)`,
+          ),
+        ),
+    );
+    await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: false, disabled_reason: 'cap' });
+    await expect(today()).resolves.toMatchObject({ spent: before.spent + amount, calls: before.calls + 1 });
+    const notices = await testSql()<{ owner_id: string }[]>`
+      select owner_id from nett.notifications where owner_id in (${first.userId}, ${second.userId})
+        and kind = 'alert' and url = '/admin'`;
+    expect([...notices]).toStrictEqual([{ owner_id: first.userId }]);
+    await testSql()`update nett.ai_settings set disabled_at = now() - interval '2 days' where id`;
+    await expect(gate(first)).resolves.toMatchObject({ reason: 'cap' });
+  });
+
+  it('books the charge once when the owner call row is removed during a request', async () => {
+    const member = await consentingUser('reserve-reset-safe', users);
+    const before = await today();
+    const reservation = await reserveTestCategory(member);
+    reservationIds.push(reservation.id);
+    expect(reservation.refusal).toBeNull();
+    await testSql()`delete from nett.ai_calls where owner_id = ${member.userId} and id = ${reservation.id}`;
+    const first = await settleTestCategory(reservation, 225);
+    const repeated = await settleTestCategory(reservation, 225);
+    expect([first, repeated]).toStrictEqual([true, false]);
+    await expect(today()).resolves.toStrictEqual({ spent: before.spent + 225, calls: before.calls + 1 });
+  });
+
+  it.each(['answered', 'abandoned'] as const)(
+    'latches the cap when a prior-day request is %s',
+    async (outcome) => {
+      const member = await consentingUser('reserve-late', users);
+      const amount = 265_000;
+      const before = await today();
+      await capAt(before.spent + amount);
+      await testSql()`update nett.ai_settings set cap_reenables_next_day = false where id`;
+      const reservation = await reserveTestCategory(member);
+      reservationIds.push(reservation.id);
+      expect(reservation.refusal).toBeNull();
+      await moveReservationBeforeMidnight(reservation.id);
+      // Exhaust the applicable cap at the point when the older claim settles.
+      await capAt(amount);
+      await finalizePriorDay(outcome, reservation);
+      await expect(globalSettings()).resolves.toStrictEqual({
+        global_enabled: false,
+        disabled_reason: 'cap',
+      });
+      await expect(today()).resolves.toStrictEqual(before);
+    },
+  );
+
+  it('counts a reserved explanation in the rolling rate window after Start over removed its log', async () => {
+    const member = await consentingUser('rate-reset-safe', users);
+    const reserved = await reserveTestExplanation(member, NOW);
+    reservationIds.push(reserved.id);
+    expect(reserved.refusal).toBeNull();
+    await testSql()`delete from nett.ai_calls where owner_id = ${member.userId} and id = ${reserved.id}`;
+    await expect(reserveTestExplanation(member, NOW)).rejects.toMatchObject({
+      code: 'rate_limited',
+      detail: { retryAfter: 3600 },
+    });
+  });
+
+  it('limits the admin snapshot and controls to operators with only aggregate data', async () => {
+    const [operator, member] = await Promise.all([
+      consentingUser('admin-operator', users),
+      consentingUser('admin-member', users),
+    ]);
+    await testSql()`insert into nett.admins (user_id) values (${operator.userId})`;
+    await testSql()`
+      insert into nett.ai_calls (owner_id, kind, model, prompt_version, price_version, started_at,
+        latency_ms, outcome, error_code, cost_micro_usd)
+      values (${member.userId}, 'category', 'sample internal label', 'sample private prompt',
+        'test', now(), 20, 'outage', 'sample error content', 17)`;
+    await expect(asUser(member, readAiAdmin)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(asUser(member, async (ctx) => writeAiAdmin(ctx, { enabled: false }))).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    const view = await asUser(operator, readAiAdmin);
+    expect(view.calls).toContainEqual(
+      expect.objectContaining({
+        kind: 'category',
+        model: 'other',
+        prompt_version: 'other',
+      }),
+    );
+    const response = JSON.stringify(view);
+    expect([
+      /sample private prompt|sample internal label|sample error content/u.test(response),
+      response.includes(member.userId),
+    ]).toStrictEqual([false, false]);
+    await asUser(operator, async (ctx) => writeAiAdmin(ctx, { enabled: false, capMicroUsd: 4_000_000 }));
+    await expect(gate(member)).resolves.toMatchObject({ cause: 'global' });
+  });
+
+  it('files a high-confidence category outside the model transaction and preserves the money line', async () => {
+    const user = await consentingUser('category-lease', users);
+    const world = await asUser(user, async (ctx) => seedWorld(ctx), { now: NOW });
+    const moneyLines = async () => [
+      ...(await testSql()`
+      select id, account_id, amount_minor, currency from nett.ledger_lines
+      where transaction_id = ${world.bill} and account_id = ${world.cash}`),
+    ];
+    const original = await moneyLines();
+    await asUser(user, async (ctx) => enqueueCategoryJobs(ctx, [world.bill], true), { now: NOW });
+    const leases = await claimAiCategories(testSql(), NOW, 4);
+    const lease = fixtureLease(leases, user);
+    const ports: AiPorts = {
+      model: {
+        ...PORTS.model,
+        async decideCategory(input, signal) {
+          expect(signal.aborted).toBe(false);
+          await expect(lockProbe()).resolves.toBe('ok');
+          const categoryRef = categoryFixtureRef(input.categories);
+          return {
+            value: {
+              needsOwnerBps: 0,
+              businessKnownBps: 10_000,
+              categories: [{ ref: categoryRef, scoreBps: 8500 }],
+            },
+            usage: { model: 'gpt-6-luna', inputTokens: 100, outputTokens: 0, latencyMs: 20 },
+          };
+        },
+      },
+    };
+    await runCategoryLease(testSql(), lease, ports, () => NOW);
+    await expect(moneyLines()).resolves.toStrictEqual(original);
+    const [row] = await testSql()`
+      select t.classified_via, q.status, d.outcome, d.top_category_id
+      from nett.questions q join nett.transactions t on t.id = q.transaction_id
+      join nett.ai_decisions d on d.question_id = q.id
+      where q.id = ${world.billQuestion}`;
+    expect(row).toMatchObject({
+      classified_via: 'ai',
+      status: 'auto_resolved',
+      outcome: 'auto_filed',
+      top_category_id: world.subscriptions,
+    });
+  });
+
   it('refuses a negative or absurd cost and a caller who is not signed in, writing nothing', async () => {
     const user = await consentingUser('spend-refused', users);
     const before = await today();
-    const negative = await outcomeOf(recordSpend(testSql(), user, -1));
-    const absurd = await outcomeOf(recordSpend(testSql(), user, 100_000_001));
+    const reservation = await reserveTestCategory(user);
+    reservationIds.push(reservation.id);
+    const negative = await outcomeOf(settleTestCategory(reservation, -1));
+    const absurd = await outcomeOf(settleTestCategory(reservation, 100_000_001));
     const anonymous = await anonymousSpend();
     expect({ negative, absurd, anonymous, after: await today() }).toStrictEqual({
       negative: '22023',

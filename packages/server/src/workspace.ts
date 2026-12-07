@@ -173,6 +173,7 @@ export const WORKSPACE_UNOWNED_TABLES: Readonly<Record<string, string>> = {
   ai_settings: "Nett's one AI switch and daily spend cap",
   ai_spend_daily: "Nett's AI spend per day, across every owner",
   ai_daily_stats: 'the AI log per day, model and version: counts only, so it outlives account deletion',
+  ai_budget_reservations: 'project-wide spend reservations without source text or owner identifiers',
 };
 
 /** What Start over deletes or keeps, in plain words, each once (the confirmation screen's lists). */

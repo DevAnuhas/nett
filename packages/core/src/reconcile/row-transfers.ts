@@ -225,6 +225,7 @@ export function settleMatchedByAlias(state: RowState, row: StatementRow, match: 
     templateId: null,
     projectId: null,
     confidence: CONFIDENCE.person,
+    classifiedVia: 'builtin',
   };
   if (row.amount < 0) {
     match.classification = asPerson;

@@ -10,13 +10,15 @@
  * Secret routes refuse everything when the secret is not configured, compare it in constant time,
  * and answer with counts only.
  */
+import { dispatchCategoryJobs } from '../ai/category-worker.ts';
+import type { AiPorts } from '../contracts-ai-model.ts';
 import { deletePushSubscription, savePushSubscription } from '../access.ts';
 import { audited } from '../db.ts';
 import type { Actor, Sql } from '../db.ts';
 import { NettError } from '../errors.ts';
 import { runTick } from './cron.ts';
 import type { TickDeps } from './cron.ts';
-import { dispatchNotifications } from './dispatch.ts';
+import { dispatchAtAiDeadlines, dispatchNotifications } from './dispatch.ts';
 import type { PushSender } from './dispatch.ts';
 import type { StorageSweepResult } from './storage-sweep.ts';
 import {
@@ -115,6 +117,9 @@ export function createDispatchHandler(deps: {
   sql: Sql;
   cronSecret: string | undefined;
   sender: PushSender | null;
+  aiPorts?: AiPorts | null;
+  /** Keeps authenticated dispatcher work alive after sending the immediate response. */
+  afterResponse?: (work: () => Promise<void>) => void;
   now?: () => Date;
   /** Only these owners (tests). Default: everyone with unsent notifications. */
   ownerIds?: readonly string[];
@@ -123,11 +128,32 @@ export function createDispatchHandler(deps: {
     if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { allow: 'POST' });
     const denied = await checkCronSecret(req, deps.cronSecret);
     if (denied !== null) return denied;
-    if (deps.sender === null) return json({ error: 'push_not_configured' }, 503);
-    const summary = await dispatchNotifications(deps.sql, deps.sender, {
-      now: deps.now?.(),
-      ownerIds: deps.ownerIds,
-    });
+    const { sender, afterResponse } = deps;
+    const ports = deps.aiPorts ?? null;
+    const send = async (push: PushSender, ownerIds = deps.ownerIds) =>
+      dispatchNotifications(deps.sql, push, {
+        now: deps.now?.(),
+        ownerIds,
+      });
+    const sendSettled = sender === null ? undefined : async (ownerId: string) => send(sender, [ownerId]);
+    const decide = async () => {
+      await dispatchCategoryJobs(deps.sql, ports, deps.now, sendSettled).catch(() => null);
+    };
+    if (ports !== null && afterResponse !== undefined) {
+      const followUp = async () => {
+        if (sender === null) return;
+        await dispatchAtAiDeadlines(deps.sql, async () => send(sender)).catch(() => null);
+      };
+      const running = Promise.all([decide(), followUp()]);
+      afterResponse(async () => {
+        await running;
+      });
+    } else {
+      // Job processing also works when nobody has configured push.
+      await decide();
+    }
+    if (sender === null) return json({ error: 'push_not_configured' }, 503);
+    const summary = await send(sender);
     return json(summary, 200);
   };
 }

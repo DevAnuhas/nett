@@ -134,6 +134,8 @@ export interface ModelUsage {
   inputTokens: number;
   outputTokens: number;
   latencyMs: number;
+  /** Absent when the provider did not report a validated cache breakdown. */
+  cache?: { readTokens: number; writtenTokens: number };
 }
 
 export interface ModelAnswer<T> {

@@ -1,5 +1,5 @@
 import { ErrorState } from '@/components/nett/error-state';
-import { loadGroupedQueue, loadPickerData } from '@/lib/data/questions';
+import { loadCanExplain, loadGroupedQueue, loadPickerData } from '@/lib/data/questions';
 import { getViewer } from '@/lib/data/viewer';
 import { focusParam } from '@/lib/questions/focus';
 import { FocusedQueue } from './focused-queue';
@@ -20,7 +20,12 @@ export async function QuestionsPageContent({ searchParams }: QuestionsPageConten
   const focusId = focusParam(params.q);
   if (focusId !== null) return <FocusedQueue focusId={focusId} />;
 
-  const [queue, picker, viewer] = await Promise.all([loadGroupedQueue(), loadPickerData(), getViewer()]);
+  const [queue, picker, viewer, canExplain] = await Promise.all([
+    loadGroupedQueue(),
+    loadPickerData(),
+    getViewer(),
+    loadCanExplain(),
+  ]);
   if (!queue.ok) return <ErrorState error={queue.error} />;
   const { groups, singles, progress } = queue.data;
   const pickerData = picker.ok ? picker.data : null;
@@ -32,6 +37,7 @@ export async function QuestionsPageContent({ searchParams }: QuestionsPageConten
         groups={groups}
         progress={progress}
         picker={pickerData}
+        canExplain={canExplain}
         today={viewer.today}
         variant="page"
       />
@@ -40,7 +46,7 @@ export async function QuestionsPageContent({ searchParams }: QuestionsPageConten
           <h2 id="singles-title" tabIndex={-1} className={grouped ? 'text-lg font-semibold' : 'sr-only'}>
             One at a time
           </h2>
-          <QuestionStack questions={singles} picker={pickerData} variant="page" />
+          <QuestionStack questions={singles} picker={pickerData} canExplain={canExplain} variant="page" />
         </section>
       )}
     </div>

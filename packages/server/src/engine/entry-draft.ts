@@ -1,8 +1,9 @@
+import { classifiedByActor } from './reclassify.ts';
 /** The draft of a manual / agent / receipt entry: given action, else rules / templates / history, else open. */
 import { movement } from '@nett/core/ledger/drafts.ts';
 import type { DraftMeta } from '@nett/core/ledger/drafts.ts';
 import { classifiedDraft } from '@nett/core/reconcile/index.ts';
-import { classify } from '@nett/core/rules/index.ts';
+import { classificationOrigin, classify } from '@nett/core/rules/index.ts';
 import type { ClassifyingAction } from '@nett/core/rules/index.ts';
 import type { TxnDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
@@ -32,7 +33,16 @@ export async function entryDraft(
   const leg = { place: args.leg.place };
   if (args.action !== null) {
     return {
-      draft: classifiedDraft({ meta, leg, signedAmount, currency, action: args.action }),
+      draft: classifiedDraft({
+        meta: {
+          ...meta,
+          classifiedVia: meta.source === 'agent' ? 'agent' : classifiedByActor(ctx.actor.type, 'entry'),
+        },
+        leg,
+        signedAmount,
+        currency,
+        action: args.action,
+      }),
       open: null,
       ruleIds: [],
     };
@@ -55,7 +65,12 @@ export async function entryDraft(
   );
   const withProject = { ...meta, projectId: meta.projectId ?? c.projectId };
   if (c.source !== 'none') {
-    const ruled = { ...withProject, confidence: c.confidence, ruleId: c.source === 'rule' ? c.ruleId : null };
+    const ruled = {
+      ...withProject,
+      classifiedVia: classificationOrigin(c, context.classify),
+      confidence: c.confidence,
+      ruleId: c.source === 'rule' ? c.ruleId : null,
+    };
     return {
       draft: classifiedDraft({ meta: ruled, leg, signedAmount, currency, action: c.action }),
       open: null,

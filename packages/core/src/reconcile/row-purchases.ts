@@ -2,7 +2,7 @@
 import { atmWithdrawal, movement, walletPassThrough } from '../ledger/drafts.ts';
 import type { Counter, DraftMeta } from '../ledger/drafts.ts';
 import { categorizeQuestion, feePatternQuestion } from '../questions/drafts.ts';
-import { CONFIDENCE } from '../rules/classify.ts';
+import { classificationOrigin, CONFIDENCE } from '../rules/classify.ts';
 import type { Classification } from '../rules/classify.ts';
 import { stripVolatile } from '../rules/text.ts';
 import type { RowClass, StatementRow, TxnKind } from '../types.ts';
@@ -34,6 +34,7 @@ export function createClassified(
   const merchant = rowMerchant(cls);
   const meta: DraftMeta = {
     ...rowMeta(row, merchant, c.confidence),
+    classifiedVia: classificationOrigin(c, state.input.context.classify),
     projectId: c.projectId,
     ruleId: c.source === 'rule' ? c.ruleId : null,
   };

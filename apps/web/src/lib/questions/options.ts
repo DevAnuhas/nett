@@ -1,8 +1,11 @@
 /** Helpers over QuestionOption lists (contract: best guess first, plus one something_else). */
 import type { OptionAction, QuestionOption } from '@nett/core/types.ts';
-import type { QuestionCard, QuestionGroup } from '@nett/server/contracts.ts';
+import type { QuestionCard, QuestionGroup, RememberedSplitProposal } from '@nett/server/contracts.ts';
 import { pickerTabs, ruleSubject } from './card';
 import type { PickerTab } from './card';
+
+export { PICKER_TAB_LABEL } from './card';
+export type { PickerTab } from './card';
 
 export interface SplitOptions {
   choices: QuestionOption[];
@@ -42,16 +45,23 @@ export interface PickerTarget {
   subject: string | null;
   /** A group answer always saves its rule: no "remember" choice, no voiding, no asset sale. */
   alwaysRule: boolean;
+  ai?: { questionId: string; remembered: RememberedSplitProposal | null };
 }
 
 export function questionTarget(
-  question: Pick<QuestionCard, 'prompt' | 'amount' | 'transaction'>,
+  question: Pick<QuestionCard, 'prompt' | 'amount' | 'transaction'> &
+    Partial<Pick<QuestionCard, 'id' | 'kind' | 'proposal'>>,
 ): PickerTarget {
   return {
     prompt: question.prompt,
     tabs: pickerTabs(question),
     subject: ruleSubject(question),
     alwaysRule: false,
+    ...((question.kind === 'categorize' || question.kind === 'transfer_or_spend') &&
+    question.id !== undefined &&
+    (question.transaction?.amount.minor ?? question.amount?.minor ?? 0) < 0
+      ? { ai: { questionId: question.id, remembered: question.proposal ?? null } }
+      : {}),
   };
 }
 

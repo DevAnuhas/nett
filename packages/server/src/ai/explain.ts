@@ -7,7 +7,7 @@
  *      under the owner's rate lock (so calls in flight count);
  *   2. the model call under its timeout, with no connection held (explain-calls.ts);
  *   3. a short write transaction (explain-write.ts): the proposal, and the call's row settled;
- *   4. the spend, in its own transaction (`nett.ai_record_spend` locks the day's row until it ends).
+ *   4. the same settlement books the spend and releases its reserved budget (D-124).
  *
  * Every model call leaves exactly one `ai_calls` row and its spend, whether it failed, its answer was
  * refused by the validator, or the write was refused (a question closed meanwhile): its reserved row
@@ -53,6 +53,7 @@ function words(text: unknown, max: number): string {
     throw new NettError(
       'invalid_input',
       'Describe what happened in your own words. Leave out bank alerts, codes, account numbers and balances.',
+      { input: 'bank_text' },
     );
   }
   return trimmed;
@@ -97,7 +98,7 @@ async function auditedOnce(
   }
 }
 
-/** The call's reserved row settled on its own (when the write that would carry it did not happen). */
+/** Settle global spend before taking any payment lock, in its own short transaction. */
 async function settleAlone(sql: Sql, actor: Actor, call: CallResult, callId: string): Promise<void> {
   await withUser(sql, actor, async (ctx) => settleCall(ctx, callId, call), { now: call.startedAt });
 }
@@ -115,35 +116,24 @@ async function callAndWrite(
   const call = await callModel(prepared.ports, prepared.request, { deps, startedAt: now });
   const saved = await (async (): Promise<{ outcome: Outcome; written: { id: string; version: number } }> => {
     try {
-      if (!call.ok) {
-        await settleAlone(sql, actor, call, prepared.callId);
-        throw call.error;
-      }
-      const { answer } = call;
-      try {
-        const outcome = await interpret(prepared, answer.value);
-        const written = await withUser(
-          sql,
-          actor,
-          async (ctx) => {
-            await settleCall(ctx, prepared.callId, call);
-            return write(ctx, prepared, {
-              outcome,
-              callId: prepared.callId,
-              lifetimeMs: deps.settings.proposalLifetimeMs,
-            });
-          },
-          { now },
-        );
-        return { outcome, written };
-      } catch (error) {
-        await settleAlone(sql, actor, call, prepared.callId);
-        throw error;
-      }
+      await settleAlone(sql, actor, call, prepared.callId);
+      if (!call.ok) throw call.error;
+      const outcome = await interpret(prepared, call.answer.value);
+      const written = await withUser(
+        sql,
+        actor,
+        async (ctx) =>
+          write(ctx, prepared, {
+            outcome,
+            callId: prepared.callId,
+            lifetimeMs: deps.settings.proposalLifetimeMs,
+          }),
+        { now },
+      );
+      return { outcome, written };
     } finally {
-      // Start over can remove the owner’s call row while the provider answers. Spend is global
-      // and still belongs to this call, even when neither settlement can find an owner row.
-      await deps.recordSpend(sql, actor, costOf(call));
+      // Live spend is settled atomically with its reservation. Tests may observe the cost.
+      await deps.recordSpend?.(sql, actor, costOf(call));
     }
   })();
   const { written } = saved;
@@ -217,7 +207,13 @@ export function explainUseCases(deps: ExplainDeps): ExplainUseCases {
         const prepared = await withUser(
           sql,
           caller.actor,
-          async (ctx) => prepareAnswer(ctx, deps, { ports, proposalId: input.proposalId, words: text }),
+          async (ctx) =>
+            prepareAnswer(ctx, deps, {
+              ports,
+              proposalId: input.proposalId,
+              words: text,
+              version: input.version,
+            }),
           { now },
         );
         return callAndWrite(sql, caller.actor, deps, { prepared, now, write: writeAnswer });

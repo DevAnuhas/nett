@@ -14,9 +14,10 @@
  * mid-send leaves rows that are claimed again when their lease runs out (at-least-once delivery).
  * Dead subscriptions (404/410) are deleted; transient failures are retried until the row is a day old.
  */
+import { CATEGORY_PUSH_WAIT_MS } from '../ai/category-queue.ts';
 import { withUser } from '../db.ts';
 import type { Actor, Sql, TxSql } from '../db.ts';
-import { listOwnersWithUnsentNotifications } from '../system.ts';
+import { listOwnersWithUnsentNotifications, nextAiPushDeadline } from '../system.ts';
 import { mapLimit } from './concurrency.ts';
 import { toPushPayload } from './notifications.ts';
 
@@ -43,6 +44,27 @@ export interface DispatchSummary {
   failed: number;
   expired: number;
   pruned: number;
+}
+
+/** Wake on pending outbox timestamps, independently of how long the first push pass takes. */
+export async function dispatchAtAiDeadlines(sql: Sql, send: () => Promise<unknown>): Promise<void> {
+  const stopAt = Date.now() + CATEGORY_PUSH_WAIT_MS;
+  const sends: Promise<unknown>[] = [];
+  let after: Date | null = null;
+  // The SQL cursor advances strictly. The last deadline is bounded by this dispatch's wait window.
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- advance across distinct outbox deadlines
+    const deadline = await nextAiPushDeadline(sql, new Date(), after);
+    if (deadline === null || deadline.getTime() > stopAt) break;
+    // oxlint-disable-next-line no-await-in-loop, promise/avoid-new -- bound the deadline wait
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, Math.max(0, deadline.getTime() - Date.now()));
+    });
+    // oxlint-disable-next-line promise/prefer-await-to-then -- a push can fail while the next deadline is still pending
+    sends.push(send().catch(() => null));
+    after = deadline;
+  }
+  await Promise.all(sends);
 }
 
 export const DISPATCH_LIMITS = {
@@ -128,9 +150,12 @@ async function claim(
       const claimed = [
         ...(await tx<NotificationRow[]>`
           with picked as (
-            select id from nett.notifications
-            where sent_at is null and (claimed_until is null or claimed_until < ${now})
-            order by created_at, id limit ${DISPATCH_LIMITS.maxPerOwner}
+            select n.id from nett.notifications n
+            where n.sent_at is null and (n.claimed_until is null or n.claimed_until < ${now})
+              and (n.kind <> 'question'
+                or n.created_at <= ${new Date(now.getTime() - CATEGORY_PUSH_WAIT_MS)}
+                or not nett.ai_question_pending(n.dedupe_key))
+            order by n.created_at, n.id limit ${DISPATCH_LIMITS.maxPerOwner}
             for update skip locked
           )
           update nett.notifications n set claimed_until = ${leaseEnd}

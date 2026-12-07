@@ -36,7 +36,7 @@ export async function ruleFromAnswer(
   const draft = subject === null ? null : deriveRule(subject, args.action);
   if (!draft) return null;
   const viaAnswer = args.questionId !== null;
-  const createdVia = viaAnswer ? 'answer' : actorVia(ctx);
+  const createdVia = viaAnswer && ctx.actor.type === 'web' ? 'answer' : actorVia(ctx);
   const rule = await insertRule(ctx, {
     ...draft,
     createdVia,

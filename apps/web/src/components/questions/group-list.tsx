@@ -18,6 +18,7 @@ interface GroupListProps {
   groups: readonly QuestionGroup[];
   progress: ReviewProgress | null;
   picker: PickerData | null;
+  canExplain?: boolean;
   today: string;
   /** 'home': the top group only. 'page': its own section, progress, then every group. */
   variant: 'home' | 'page';
@@ -31,7 +32,15 @@ interface GroupListProps {
  * and keeps "Teach Nett: N of N" (D-053). It shows nothing only when there are no groups, no
  * progress and nothing was answered in this visit.
  */
-export function GroupList({ groups, progress, picker, today, variant, actions }: GroupListProps) {
+export function GroupList({
+  groups,
+  progress,
+  picker,
+  canExplain = false,
+  today,
+  variant,
+  actions,
+}: GroupListProps) {
   const state = useGroupAnswers(groups, progress, actions);
   const [pickerFor, setPickerFor] = useState<QuestionGroup | null>(null);
   const target = useMemo(() => (pickerFor === null ? null : groupTarget(pickerFor)), [pickerFor]);
@@ -82,6 +91,7 @@ export function GroupList({ groups, progress, picker, today, variant, actions }:
           key={group.key}
           group={group}
           today={today}
+          canExplain={canExplain}
           onChoose={handleChoose}
           onSomethingElse={setPickerFor}
         />
@@ -89,6 +99,7 @@ export function GroupList({ groups, progress, picker, today, variant, actions }:
       <SomethingElseSheet
         target={target}
         picker={picker}
+        canExplain={canExplain}
         onOpenChange={handleOpenChange}
         onAnswer={handleCustom}
       />

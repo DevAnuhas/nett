@@ -27,21 +27,22 @@ describe('the AI disclosure', () => {
 
   it('says what is sent: descriptors, category names, and the explanation with its names', () => {
     const sent = AI_DISCLOSURE.sent.join(' ');
-    expect(sent).toContain('as your bank wrote it');
+    expect(sent).toContain('cleaned merchant or payment description');
+    expect(sent).toContain('may contain names Nett did not recognise');
     expect(sent).toContain('names of your spending categories');
-    expect(sent).toContain('what you write, including any names in it');
+    expect(sent).toContain('your explanation and follow-up answers, including names');
     expect(sent).toContain('names of your people');
   });
 
   it('says what never is: numbers, balances, bank messages, who you are, unrelated payments', () => {
     const never = AI_DISCLOSURE.neverSent.join(' ');
     for (const phrase of [
-      'account or card numbers',
+      'Structured account and card identifiers',
       'balances',
-      'text of your bank messages',
-      'reference and phone numbers',
+      'raw bank messages',
+      'bank references and phone numbers',
       'name, email address',
-      'nothing to do with the question',
+      'Payments outside the window',
     ]) {
       expect(never).toContain(phrase);
     }

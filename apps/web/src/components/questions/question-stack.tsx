@@ -14,6 +14,7 @@ import type { PickerAnswer } from './something-else-sheet';
 interface QuestionStackProps {
   questions: QuestionCardData[];
   picker: PickerData | null;
+  canExplain?: boolean;
   /** 'home': one card with the next ones peeking. 'page': navigation, swipe and keyboard shortcuts. */
   variant: 'home' | 'page';
   /** `/questions?q=<id>`: bring this question to the front (page only). */
@@ -26,7 +27,13 @@ const LINK_MISSED = (
   </p>
 );
 
-export function QuestionStack({ questions, picker, variant, focusId = null }: QuestionStackProps) {
+export function QuestionStack({
+  questions,
+  picker,
+  canExplain = false,
+  variant,
+  focusId = null,
+}: QuestionStackProps) {
   const stack = useQuestionStack(questions, focusId);
   const missed = stack.missedLink ? LINK_MISSED : null;
   const {
@@ -119,6 +126,7 @@ export function QuestionStack({ questions, picker, variant, focusId = null }: Qu
         <SomethingElseSheet
           target={stack.pickerTarget}
           picker={picker}
+          canExplain={canExplain}
           onOpenChange={handlePickerOpenChange}
           onAnswer={handleCustom}
           returnFocus={returnFocus}

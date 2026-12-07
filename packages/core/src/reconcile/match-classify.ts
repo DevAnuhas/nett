@@ -1,5 +1,5 @@
 /** Classifying a matched estimate by its statement row (the row names the payee better than the SMS). */
-import { classify } from '../rules/classify.ts';
+import { classificationOrigin, classify } from '../rules/classify.ts';
 import type { StatementRow } from '../types.ts';
 import type { ImportPlanInput, MatchClassification } from './import-types.ts';
 import { rowMerchant } from './row-context.ts';
@@ -25,6 +25,7 @@ export function classifyByRow(
   if (c.source === 'none') return null;
   return {
     action: c.action,
+    classifiedVia: classificationOrigin(c, input.context.classify),
     ruleId: c.source === 'rule' ? c.ruleId : null,
     appliedRuleIds: c.appliedRuleIds,
     templateId: c.source === 'template' ? c.templateId : null,

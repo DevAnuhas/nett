@@ -5,7 +5,7 @@ import { NettError } from '../errors.ts';
 import { assertProject, cleanText } from './entry-kit.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces } from './places.ts';
-import { loadSnapshot, reclassify } from './reclassify.ts';
+import { classifiedByActor, loadSnapshot, reclassify } from './reclassify.ts';
 import { ruleFromAnswer } from './rule-from-answer.ts';
 import { jsonValue } from './rows.ts';
 import { voidTxn } from './voiding.ts';
@@ -20,7 +20,12 @@ export async function editEntry(ctx: Ctx, input: EditTransactionInput): Promise<
     await assertProject(ctx, input.classify.projectId);
     await ctx.tx`update nett.transactions set project_id = ${input.classify.projectId} where id = ${txn.id}`;
   } else if (input.classify) {
-    await reclassify(ctx, places, txn, { action: input.classify, ruleId: null, confidence: 100 });
+    await reclassify(ctx, places, txn, {
+      action: input.classify,
+      ruleId: null,
+      confidence: 100,
+      classifiedVia: classifiedByActor(ctx.actor.type, 'edit'),
+    });
     const answered = await ctx.tx<{ id: string }[]>`
       update nett.questions set status = 'answered', answer = ${ctx.tx.json(jsonValue({ custom: input.classify }))},
         answered_at = ${ctx.now}, answered_via = ${ctx.actor.type}

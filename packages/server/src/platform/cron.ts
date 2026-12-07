@@ -11,7 +11,7 @@ import type { Actor, Ctx, Sql } from '../db.ts';
 import { enqueueNotification } from '../notify.ts';
 import { AI_POLICY } from '../ai/config.ts';
 import { raiseCashCheck, runReviewSweep } from '../review.ts';
-import { listOwnersForJobs, sweepAiProposals } from '../system.ts';
+import { finalizeAbandonedAiBudget, listOwnersForJobs, sweepAiProposals } from '../system.ts';
 import { digestNotification } from './notifications.ts';
 
 export type JobName = 'digest' | 'cash_check' | 'review_sweep' | 'demo_reset';
@@ -180,6 +180,8 @@ function emptyCounts(): Record<JobName, number> {
  */
 async function aiSweep(deps: TickDeps, now: Date): Promise<TickSummary['ai']> {
   try {
+    // A per-owner test tick does not settle other owners' live usage.
+    if (deps.ownerIds === undefined) await finalizeAbandonedAiBudget(deps.sql, now);
     return await sweepAiProposals(deps.sql, {
       now,
       clearAfterDays: AI_POLICY.wordsClearedAfterDays,

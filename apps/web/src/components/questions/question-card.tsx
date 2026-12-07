@@ -2,10 +2,11 @@
 import { useCallback } from 'react';
 import type { MouseEvent } from 'react';
 import type { QuestionCard as QuestionCardData } from '@nett/server/contracts.ts';
+import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/nett/chip';
 import { OptionButton } from '@/components/nett/option-button';
 import { MAX_NUMBERED_OPTIONS } from '@/lib/questions/keys';
-import { questionFlag } from '@/lib/questions/card';
+import { aiHint, questionFlag } from '@/lib/questions/card';
 import { isCashCount, splitOptions } from '@/lib/questions/options';
 import { cn } from '@/lib/utils';
 import { QuestionCashCount } from './question-cash-count';
@@ -69,6 +70,11 @@ export function QuestionCard({
         </h3>
         {question.detail === null ? null : <p className="text-sm text-muted-foreground">{question.detail}</p>}
       </header>
+      {question.proposal === null ? null : (
+        <Button type="button" variant="secondary" disabled={disabled} onClick={onSomethingElse}>
+          Review remembered split
+        </Button>
+      )}
       {cashOption === undefined ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="sr-only">Answers</legend>
@@ -77,7 +83,7 @@ export function QuestionCard({
               key={option.id}
               optionId={option.id}
               label={option.label}
-              hint={option.hint}
+              hint={option.id === question.preselectedOptionId ? aiHint[question.provenance] : option.hint}
               bestGuess={option.id === question.bestOptionId}
               selected={index === selectedIndex}
               shortcut={showShortcuts && index < MAX_NUMBERED_OPTIONS ? index + 1 : undefined}

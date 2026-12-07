@@ -8,7 +8,7 @@ import type { AttachReceiptInput } from '../contracts.ts';
 import { NettError } from '../errors.ts';
 import { entryDate } from './entry-kit.ts';
 import type { Places, Profile } from './places.ts';
-import { loadSnapshot, reclassify } from './reclassify.ts';
+import { classifiedByActor, loadSnapshot, reclassify } from './reclassify.ts';
 import { insertEvidence } from './write.ts';
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -64,6 +64,7 @@ async function categorizeIfOpen(
       action: { type: 'categorize', categoryId },
       ruleId: null,
       confidence: 90,
+      classifiedVia: classifiedByActor(ctx.actor.type, 'edit'),
     });
   }
 }

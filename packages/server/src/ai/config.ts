@@ -7,12 +7,15 @@
  * there, and the admin panel (phase D) changes it at run time.
  */
 import { AI_DISCLOSURE, AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
+import type { AutoFileThresholds } from '../contracts-ai-model.ts';
 
 export interface AiPolicy {
   /** The disclosure version a consent must name for AI to run (`@nett/core/ai-disclosure.ts`). */
   readonly disclosureVersion: string;
   /** The draft disclosure cannot enable a live model, even if the runtime has a key. */
   readonly disclosureApproved: boolean;
+  /** Production spend requires its own authorization (D-124). */
+  readonly liveInferenceAuthorized: boolean;
   /**
    * Proposed: someone who signed up before AI (no consent recorded) runs AI only after the one-time
    * notice. False would let a person with no consent at all run AI; a consent to an older version
@@ -30,6 +33,7 @@ export interface AiPolicy {
 export const AI_POLICY: AiPolicy = {
   disclosureVersion: AI_DISCLOSURE_VERSION,
   disclosureApproved: AI_DISCLOSURE.approved,
+  liveInferenceAuthorized: false,
   existingPeopleNeedNotice: true,
   aiInDemo: false,
   explainsPerHour: 30,
@@ -77,22 +81,49 @@ export const EXPLAIN_SETTINGS: ExplainSettings = {
   maxAnswers: 8,
 };
 
+export const CATEGORY_SETTINGS = {
+  model: 'gpt-6-luna',
+  promptVersion: 'category-1',
+  modelTimeoutMs: 15_000,
+  maxOutputTokens: 0,
+} as const;
+
+export const CATEGORY_THRESHOLDS: AutoFileThresholds = {
+  version: 'category-1',
+  needsOwnerBelowBps: 5000,
+  businessKnownAtLeastBps: 6000,
+  categoryAtLeastBps: 8000,
+};
+
 /**
- * What a model call costs, per model, in micro-USD per million tokens, with the version the cost
- * is stored under (`ai_calls.price_version`), so spend stays comparable across price changes. The
- * cap is counted from these, so they round up, never down. Draft values until the owner checks them
- * against OpenAI's price list (docs/ai.md §15).
+ * Standard global USD rates, in micro-USD per million tokens. The version pins the price and the
+ * endpoint whose schedule applied. Verified 2026-12-07 against the sources in docs/ai.md §15.
  */
 export interface ModelPrices {
   readonly version: string;
   readonly verified: boolean;
-  readonly perMillion: Readonly<Record<string, { input: number; output: number }>>;
+  readonly perMillion: Readonly<Record<string, ModelPrice>>;
+}
+
+export interface ModelPrice {
+  readonly input: number;
+  readonly cachedInput: number;
+  readonly cacheWrite: number;
+  readonly output: number;
 }
 
 export const MODEL_PRICES: ModelPrices = {
-  version: 'draft-2026-12',
-  verified: false,
+  version: 'openai-responses-2026-12-07',
+  verified: true,
   perMillion: {
-    'gpt-6-luna': { input: 1_250_000, output: 10_000_000 },
+    'gpt-6-luna': { input: 100_000, cachedInput: 10_000, cacheWrite: 125_000, output: 500_000 },
+  },
+};
+
+export const DECISION_PRICES: ModelPrices = {
+  version: 'openai-decisions-2026-12-07',
+  verified: true,
+  perMillion: {
+    'gpt-6-luna': { input: 100_000, cachedInput: 10_000, cacheWrite: 125_000, output: 0 },
   },
 };

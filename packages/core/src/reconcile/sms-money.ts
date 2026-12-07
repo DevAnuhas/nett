@@ -1,7 +1,7 @@
 /** SMS that move money (ARCHITECTURE.md §5.1 step 5): purchases, ATM, credits, transfers out. */
 import { atmWithdrawal, movement } from '../ledger/drafts.ts';
 import { categorizeQuestion, feePatternQuestion, transferOrSpendQuestion } from '../questions/drafts.ts';
-import { classify, CONFIDENCE } from '../rules/classify.ts';
+import { classificationOrigin, classify, CONFIDENCE } from '../rules/classify.ts';
 import type { PlaceRef } from '../types.ts';
 import { byId, categoryGuess, classifiedDraft, incomeFor, moneyInSignals } from './actions.ts';
 import { foldedFee } from './fees.ts';
@@ -68,7 +68,7 @@ export function planPurchase(input: SmsPlanInput, place: PlaceInfo, sms: Purchas
   const leg = { place: byId(place.id) };
   if (c.source !== 'none') {
     const draft = classifiedDraft({
-      meta,
+      meta: { ...meta, classifiedVia: classificationOrigin(c, ctx.classify) },
       leg,
       signedAmount: -local.minor,
       currency: place.currency,
@@ -232,7 +232,7 @@ export function planTransferish(input: SmsPlanInput, place: PlaceInfo, sms: Cred
   if (c.source !== 'none') {
     return plan(
       classifiedDraft({
-        meta: { ...meta, confidence: c.confidence },
+        meta: { ...meta, confidence: c.confidence, classifiedVia: classificationOrigin(c, ctx.classify) },
         leg,
         signedAmount: signed,
         currency: place.currency,

@@ -91,6 +91,7 @@ describe('the proposal tools', () => {
       {
         proposalId: IDS.rule,
         text: 'She owes half',
+        version: 1,
       },
     );
     expect(answerProposal.mock.calls[0]?.[1]).toStrictEqual({

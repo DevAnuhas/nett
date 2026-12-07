@@ -1,6 +1,7 @@
 /** Profile, devices, agent access and the audit log (access.ts, platform builder). */
 import 'server-only';
-import { access, workspace } from '@nett/server';
+import { access, ai, workspace } from '@nett/server';
+import type { MemoryFact } from '@nett/server/contracts-ai.ts';
 import type { StartOverLineText } from '@nett/server/workspace.ts';
 import type {
   AgentTokenView,
@@ -66,6 +67,10 @@ export async function loadAudit(limit = 50): Promise<Loaded<AuditEntryView[]>> {
   });
 }
 
+export async function loadMemory(): Promise<Loaded<MemoryFact[]>> {
+  return load({ name: 'settings.memory', real: ai.listMemory, fixture: () => [] });
+}
+
 /** Start over's Deletes lines with what each holds today ("1,204 transactions"), counts only. */
 export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>> {
   return load({
@@ -80,7 +85,7 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
 
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
-  const [viewer, profile, places, devices, agents, audit, startOver] = await Promise.all([
+  const [viewer, profile, places, devices, agents, audit, startOver, memory] = await Promise.all([
     getViewer(),
     loadProfile(),
     loadBalances(),
@@ -88,6 +93,7 @@ export async function loadSettings() {
     loadAgentAccess(),
     loadAudit(),
     loadStartOverCounts(),
+    loadMemory(),
   ]);
-  return { viewer, profile, places, devices, agents, audit, startOver };
+  return { viewer, profile, places, devices, agents, audit, startOver, memory };
 }

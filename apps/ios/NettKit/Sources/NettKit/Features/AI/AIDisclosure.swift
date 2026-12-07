@@ -19,25 +19,24 @@ public struct AIDisclosure: Codable, Hashable, Sendable {
   public let control: String
 
   public static let current = AIDisclosure(
-    version: "2026-12-05-draft",
+    version: "2026-12-07-draft",
     approved: false,
     title: "How Nett uses AI",
     intro:
-      "Nett asks OpenAI to suggest a category for payments it can’t file by your rules or your earlier answers, and to read what you write when you choose Something else. AI only suggests: it never changes an amount or a balance, and nothing you write changes your ledger until you confirm it.",
+      "Nett uses OpenAI to automatically file payments it is confident about and asks you about the rest. When you choose Something else, it turns what you write into a proposal. AI cannot edit the recorded amount of a payment or set a balance. New entries, splits and links from your explanation are applied only after you confirm them. A connected agent with write access can confirm a proposal on your behalf.",
     sentHeading: "What Nett sends to OpenAI",
     sent: [
-      "The merchant or description on a payment, as your bank wrote it, with whether money went in or out, its currency, and that it’s in Sri Lanka.",
-      "The names of your spending categories.",
-      "When you choose Something else: what you write, including any names in it, the payment and its amount, nearby payments it could be linked to, the names of your people, and what you asked Nett to remember about them.",
+      "To suggest a category, Nett sends a cleaned merchant or payment description, whether money went in or out, the currency, and the country Sri Lanka. Nett uses a generic description for bank transfers and bank payments without a merchant name. Cleaned descriptions may contain names Nett did not recognise.",
+      "Nett sends the names of your spending categories.",
+      "In Something else, Nett sends your explanation and follow-up answers, including names. Nett asks you to describe what happened in your own words and refuses recognised bank alerts, one-time codes, and labelled account numbers and balances. It also sends the payment and its amount and date, nearby payments it could be linked to, the names of your people, and relevant facts you asked Nett to remember. These can include names.",
     ],
-    neverSentHeading: "What never leaves Nett",
+    neverSentHeading: "Fields Nett leaves out",
     neverSent: [
-      "Your account or card numbers, or your balances.",
-      "The text of your bank messages, or reference and phone numbers.",
-      "Your name, email address or anything else that says who you are.",
-      "Payments that have nothing to do with the question.",
+      "Structured account and card identifiers, balances, raw bank messages, bank references and phone numbers.",
+      "Your profile name, email address and internal record IDs. Nett also scrubs recognised name words and number patterns from the descriptions and labels it supplies.",
+      "Payments outside the window it checks for this question. Keep account numbers and other private identifiers out of the words you enter.",
     ],
     control:
-      "AI is on unless you switch it off in Settings. When it’s off, Nett files payments by your rules and asks you about the rest."
+      "Nett uses AI only after you agree. You can switch it off in Settings. When it is off, Nett uses your own rules and earlier answers and asks you about the rest."
   )
 }

@@ -4,6 +4,7 @@
  * of Supabase Auth's own tables, and what the scheduled clean-up of stored files asks across owners
  * (D-119). Nothing here reads user data beyond ids.
  */
+import type { CategoryLease } from './ai/category-queue.ts';
 import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { isTokenShape, sha256Hex } from './platform/tokens.ts';
@@ -95,6 +96,28 @@ export async function listOwnersForJobs(
     cashCheckWeekday: r.cash_check_weekday,
     isDemo: r.is_demo,
   }));
+}
+
+/** Books the maximum reserved cost for an abandoned request. No owner or text is read. */
+export async function finalizeAbandonedAiBudget(sql: Sql, now: Date): Promise<number> {
+  const [row] = await sql<{ settled: number }[]>`
+    select nett.ai_finalize_abandoned_budget(${now}) as settled`;
+  return row?.settled ?? 0;
+}
+
+/** Claims the next bounded batch of category jobs. Model context is read later under owner RLS. */
+export async function claimAiCategories(sql: Sql, now: Date, limit: number): Promise<CategoryLease[]> {
+  return [
+    ...(await sql<CategoryLease[]>`
+    select * from nett.ai_claim_categories(${now}, ${limit})`),
+  ];
+}
+
+export async function nextAiPushDeadline(sql: Sql, now: Date, after: Date | null): Promise<Date | null> {
+  const [row] = await sql<
+    { deadline: Date | null }[]
+  >`select nett.ai_next_push_deadline(${now}, ${after}) as deadline`;
+  return row?.deadline ?? null;
 }
 
 /** Owners with notifications still to send, oldest first (ids only; the dispatcher reads rows through RLS). */

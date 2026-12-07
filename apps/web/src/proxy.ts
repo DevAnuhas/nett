@@ -44,7 +44,11 @@ function actionRedirectKeepingCookies(from: NextResponse, path: string): NextRes
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  if (uiFixturesEnabled()) return NextResponse.next({ request });
+  const { pathname, search } = request.nextUrl;
+  const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/');
+  if (uiFixturesEnabled()) {
+    return isAdminPage ? new NextResponse(null, { status: 404 }) : NextResponse.next({ request });
+  }
 
   const env = publicEnv();
   let response = NextResponse.next({ request });
@@ -66,8 +70,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // getClaims verifies the JWT (JWKS) and refreshes an expired session through setAll above.
   const { data } = await supabase.auth.getClaims();
-  const signedIn = data !== null && signInClaims(data.claims).ok;
-  const { pathname, search } = request.nextUrl;
+  const claims = data === null ? null : signInClaims(data.claims);
+  const signedIn = claims?.ok === true;
+  // The signed-in shell can start streaming before a page's data read. Refuse this route
+  // before that point so someone without operator access receives an actual 404.
+  if (isAdminPage) {
+    const { adminPageAllowed } = await import('@/lib/server/admin-page');
+    if (!(await adminPageAllowed(claims))) {
+      return new NextResponse(null, { status: 404, headers: { 'cache-control': 'private, no-store' } });
+    }
+  }
 
   if (!signedIn && !isPublicPath(pathname)) {
     const signIn = signInPath(`${pathname}${search}`);

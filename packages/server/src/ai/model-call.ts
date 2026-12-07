@@ -71,7 +71,17 @@ export function callCost(usage: ModelUsage | null, prices: ModelPrices = MODEL_P
   if (usage === null) return 0;
   const price = prices.perMillion[usage.model];
   if (price === undefined) return 0;
-  const total = microUsd(usage.inputTokens, price.input) + microUsd(usage.outputTokens, price.output);
+  const long = usage.inputTokens > 272_000;
+  const inputFactor = long ? 2 : 1;
+  const outputRate = long ? (price.output * 3) / 2 : price.output;
+  // Without a complete cache breakdown, count every input token at the highest applicable rate.
+  const cache = usage.cache ?? { readTokens: 0, writtenTokens: usage.inputTokens };
+  const regularTokens = usage.inputTokens - cache.readTokens - cache.writtenTokens;
+  const total =
+    microUsd(regularTokens, price.input * inputFactor) +
+    microUsd(cache.readTokens, price.cachedInput * inputFactor) +
+    microUsd(cache.writtenTokens, price.cacheWrite * inputFactor) +
+    microUsd(usage.outputTokens, outputRate);
   const cost = Number(total);
   if (!Number.isSafeInteger(cost)) throw new RangeError('a model call cost more than a safe integer');
   return cost;

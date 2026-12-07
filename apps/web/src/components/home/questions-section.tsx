@@ -5,7 +5,7 @@ import { SectionHeader } from '@/components/nett/section-header';
 import { GroupList } from '@/components/questions/group-list';
 import { QuestionStack } from '@/components/questions/question-stack';
 import { hiddenByHomeNotice } from '@/lib/data/home';
-import { loadGroupedQueue, loadPickerData } from '@/lib/data/questions';
+import { loadCanExplain, loadGroupedQueue, loadPickerData } from '@/lib/data/questions';
 import { getViewer } from '@/lib/data/viewer';
 
 function sectionTitle(count: number): string {
@@ -19,7 +19,12 @@ function sectionTitle(count: number): string {
  * A group counts as one question: it is one answer.
  */
 export async function QuestionsSection() {
-  const [queue, picker, viewer] = await Promise.all([loadGroupedQueue(), loadPickerData(), getViewer()]);
+  const [queue, picker, viewer, canExplain] = await Promise.all([
+    loadGroupedQueue(),
+    loadPickerData(),
+    getViewer(),
+    loadCanExplain(),
+  ]);
   if (await hiddenByHomeNotice(queue)) return null;
   const count = queue.ok ? queue.data.groups.length + queue.data.singles.length : 0;
   const pickerData = picker.ok ? picker.data : null;
@@ -43,12 +48,18 @@ export async function QuestionsSection() {
           groups={queue.data.groups}
           progress={queue.data.progress}
           picker={pickerData}
+          canExplain={canExplain}
           today={viewer.today}
           variant="home"
         />
       )}
       {queue.ok && queue.data.groups.length === 0 && queue.data.singles.length > 0 && (
-        <QuestionStack questions={queue.data.singles} picker={pickerData} variant="home" />
+        <QuestionStack
+          questions={queue.data.singles}
+          picker={pickerData}
+          canExplain={canExplain}
+          variant="home"
+        />
       )}
     </section>
   );

@@ -4,8 +4,8 @@
  * yet" ones from pickers as the web does. Synthetic places only.
  */
 import { describe, expect, it } from 'vitest';
-import type { AccountSummary, ProfileView } from '@nett/server';
-import { namedPlaces, profileWithoutAi } from '../../src/views.ts';
+import type { AccountSummary, ProfileView, QuestionGroup, ReviewQueue } from '@nett/server';
+import { namedPlaces, profileWithoutAi, queueWithoutAi } from '../../src/views.ts';
 
 function place(
   partial: Pick<AccountSummary, 'id' | 'kind' | 'name'> & Partial<AccountSummary>,
@@ -119,5 +119,45 @@ describe('profileWithoutAi', () => {
         .filter((key) => !aiKeys.has(key))
         .toSorted(),
     );
+  });
+});
+
+describe('queueWithoutAi', () => {
+  it('preserves the legacy group shape even when the representative has a remembered split', () => {
+    const group: Omit<QuestionGroup, 'ai'> = {
+      key: 'SAMPLE HOSTING',
+      label: 'Sample Hosting',
+      kind: 'categorize',
+      count: 2,
+      total: { minor: 2400, currency: 'LKR' },
+      firstDate: '2026-10-01',
+      lastDate: '2026-11-01',
+      options: [{ id: 'other', label: 'Something else', action: { type: 'something_else' }, rulable: false }],
+      bestOptionId: 'other',
+      representativeQuestionId: 'sample-question',
+      sample: [],
+    };
+    const queue: ReviewQueue = {
+      progress: { taught: 0, total: 1 },
+      singles: [],
+      groups: [
+        {
+          ...group,
+          ai: {
+            provenance: 'none',
+            preselectedOptionId: null,
+            proposal: {
+              proposalId: 'sample-proposal',
+              version: 1,
+              factId: 'sample-fact',
+              fact: 'Split Sample Hosting with Sample Ama.',
+              preview: [],
+            },
+          },
+        },
+      ],
+    };
+    expect(queueWithoutAi(queue)).toStrictEqual({ ...queue, groups: [group] });
+    expect(queue.groups[0]?.ai?.proposal?.fact).toBe('Split Sample Hosting with Sample Ama.');
   });
 });

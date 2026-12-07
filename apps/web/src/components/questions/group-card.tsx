@@ -1,14 +1,18 @@
 'use client';
+import Link from 'next/link';
+import { questionUrl } from '@nett/core/links.ts';
 import { useCallback, useId } from 'react';
 import type { MouseEvent } from 'react';
 import type { QuestionGroup } from '@nett/server/contracts.ts';
 import { OptionButton } from '@/components/nett/option-button';
+import { aiHint } from '@/lib/questions/card';
 import { groupChoices, groupFacts } from '@/lib/questions/groups';
 import { cn } from '@/lib/utils';
 
 interface GroupCardProps {
   group: QuestionGroup;
   today: string;
+  canExplain?: boolean;
   onChoose: (group: QuestionGroup, optionId: string) => void;
   onSomethingElse: (group: QuestionGroup) => void;
   className?: string;
@@ -19,7 +23,14 @@ interface GroupCardProps {
  * label and "<n> times", and one-tap answers in the question-card style, best guess first. One tap
  * files every one of them and saves the rule.
  */
-export function GroupCard({ group, today, onChoose, onSomethingElse, className }: GroupCardProps) {
+export function GroupCard({
+  group,
+  today,
+  canExplain = false,
+  onChoose,
+  onSomethingElse,
+  className,
+}: GroupCardProps) {
   const headingId = useId();
   const { choices, other } = groupChoices(group.options, group.bestOptionId);
   const handleChoose = useCallback(
@@ -54,7 +65,7 @@ export function GroupCard({ group, today, onChoose, onSomethingElse, className }
             key={option.id}
             optionId={option.id}
             label={option.label}
-            hint={option.hint}
+            hint={group.ai?.preselectedOptionId === option.id ? aiHint[group.ai.provenance] : option.hint}
             bestGuess={option.id === group.bestOptionId}
             selected={false}
             onClick={handleChoose}
@@ -64,6 +75,14 @@ export function GroupCard({ group, today, onChoose, onSomethingElse, className }
           <OptionButton label={other.label} variant="other" selected={false} onClick={handleOther} />
         )}
       </fieldset>
+      {group.ai?.proposal || canExplain ? (
+        <Link
+          href={questionUrl(group.representativeQuestionId)}
+          className="self-start text-sm underline underline-offset-4"
+        >
+          {group.ai?.proposal ? 'Review remembered split' : 'Review one payment'}
+        </Link>
+      ) : null}
     </article>
   );
 }

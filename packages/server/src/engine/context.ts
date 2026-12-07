@@ -42,11 +42,11 @@ export function ruleFromRow(r: RuleDbRow): Rule {
   };
 }
 
-export async function loadActiveRules(ctx: Ctx): Promise<Rule[]> {
+export async function loadActiveRules(ctx: Ctx, opts: { ownerOnly?: boolean } = {}): Promise<Rule[]> {
   const rows = await ctx.tx<RuleDbRow[]>`
     select id, account_id, match_field, match_op, pattern, direction, amount_min_minor, amount_max_minor, action,
            active, created_at
-    from nett.rules where active`;
+    from nett.rules where active and (${opts.ownerOnly !== true} or authored_by_owner)`;
   return rows.map((r) => ruleFromRow(r));
 }
 
@@ -61,8 +61,9 @@ export async function loadTemplates(ctx: Ctx): Promise<SharedBillTemplate[]> {
       my_weight: number;
       shares: { person_account_id: string; weight: number }[];
       active: boolean;
+      authored_by_owner: boolean;
     }[]
-  >`select id, name, match_pattern, account_id, my_category_account_id, my_weight, shares, active
+  >`select id, name, match_pattern, account_id, my_category_account_id, my_weight, shares, active, authored_by_owner
     from nett.shared_bill_templates where active order by created_at, id`;
   return rows.map((t) => ({
     id: t.id,
@@ -73,10 +74,11 @@ export async function loadTemplates(ctx: Ctx): Promise<SharedBillTemplate[]> {
     myWeight: t.my_weight,
     shares: t.shares.map((s) => ({ personId: s.person_account_id, weight: s.weight })),
     active: t.active,
+    authoredByOwner: t.authored_by_owner,
   }));
 }
 
-/** The last three classified transactions per merchant, as actions (most recent first). */
+/** The last three classifications the owner taught Nett per merchant, most recent first. */
 export async function loadHistory(
   ctx: Ctx,
   places: Places,
@@ -93,9 +95,14 @@ export async function loadHistory(
              row_number() over (partition by t.merchant order by t.purchase_date desc, t.created_at desc, t.id) as rn
       from nett.transactions t
       where t.merchant = any(${unique}) and t.state <> 'void'
+        and t.classified_via in ('answer', 'entry', 'edit', 'rule', 'template')
+        and (t.classified_via <> 'rule' or exists (
+          select 1 from nett.rules r where r.id = t.rule_id and r.owner_id = t.owner_id
+            and r.authored_by_owner))
         and not exists (
           select 1 from nett.ledger_lines l join nett.accounts a on a.id = l.account_id
-          where l.transaction_id = t.id and a.system_role in ('uncategorised', 'unidentified'))
+          where l.transaction_id = t.id
+            and a.system_role in ('uncategorised', 'unidentified'))
     )
     select r.merchant, r.id as transaction_id, l.account_id, l.amount_minor, r.rn
     from recent r join nett.ledger_lines l on l.transaction_id = r.id
@@ -131,6 +138,34 @@ interface IncomeProfileRow {
   payer_pattern: string | null;
   expected_minor: unknown;
   expected_day: number | null;
+}
+
+/** Old owner decisions still inform the veto; only usable destinations can file new money. */
+function destinationAvailable(places: Places, action: RuleAction): boolean {
+  const active = (id: string) => places.byId.get(id)?.archived === false;
+  switch (action.type) {
+    case 'categorize': {
+      return active(action.categoryId);
+    }
+    case 'person': {
+      return active(action.personId);
+    }
+    case 'split': {
+      return active(action.categoryId) && action.shares.every((share) => active(share.personId));
+    }
+    case 'transfer': {
+      return active(action.toAccountId);
+    }
+    case 'income': {
+      return active(action.incomeAccountId);
+    }
+    case 'tag': {
+      return true;
+    }
+    default: {
+      return false;
+    }
+  }
 }
 
 /**
@@ -218,7 +253,9 @@ export async function loadPlanContext(
 ): Promise<PlanContext> {
   const { places } = opts;
   const profiles = await ctx.tx<IncomeProfileRow[]>`
-    select account_id, is_salary, payer_pattern, expected_minor, expected_day from nett.income_profiles`;
+    select p.account_id, p.is_salary, p.payer_pattern, p.expected_minor, p.expected_day
+    from nett.income_profiles p join nett.accounts a on (a.owner_id, a.id) = (p.owner_id, p.account_id)
+    where a.archived_at is null and a.kind = 'income'`;
   const [rules, templates, history, { pool, owed }, aliases, learned] = await Promise.all([
     loadActiveRules(ctx),
     loadTemplates(ctx),
@@ -239,11 +276,26 @@ export async function loadPlanContext(
   ]);
   const aliasesOf = (id: string) =>
     aliases.filter((a) => a.account_id === id).map((a) => ({ kind: a.kind, value: a.value }));
+  const filingHistory = new Map(
+    [...history].filter(([, actions]) => actions.every((action) => destinationAvailable(places, action))),
+  );
+  const filingRules = rules.filter(({ action }) => destinationAvailable(places, action));
+  // D-075 preserves archived people in an existing shared-bill template.
+  const filingTemplates = templates.filter(
+    ({ myCategoryId, shares }) =>
+      places.byId.get(myCategoryId)?.archived === false &&
+      shares.every(({ personId }) => places.byId.get(personId)?.kind === 'person'),
+  );
   const convention = atmFeeConvention(parserByCode(opts.bankCode));
   return {
     env: { thresholdMajor: opts.profile.thresholdMajor },
     pool,
-    classify: { rules, templates, history, placeCurrencies: placeCurrencies(places) },
+    classify: {
+      rules: filingRules,
+      templates: filingTemplates,
+      history: filingHistory,
+      placeCurrencies: placeCurrencies(places),
+    },
     people: places.list
       .filter((p) => p.kind === 'person' && !p.archived)
       .map((p) => ({

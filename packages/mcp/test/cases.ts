@@ -268,8 +268,12 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
     ],
   },
   answer_proposal: {
-    good: [{ proposalId: ID, text: 'Saman is new' }],
-    bad: [{ proposalId: ID }, { proposalId: ID, text: '' }, { text: 'x' }],
+    good: [{ proposalId: ID, text: 'Saman is new', version: 1 }],
+    bad: [
+      { proposalId: ID, text: 'Saman is new' },
+      { proposalId: ID, text: '', version: 1 },
+      { text: 'x', version: 1 },
+    ],
   },
   confirm_proposal: {
     good: [{ proposalId: ID }, { proposalId: ID, version: 2 }],

@@ -43,7 +43,7 @@ The bank's built-ins (fees, interest, tax, ATM) keep their place in `classifyRow
 
 AI auto-files, merchant history itself, built-ins and anything older that cannot be traced are never trusted. Each transaction records how it was classified (`transactions.classified_via`, §13.1).
 
-**Agents (proposed):** an MCP agent's answers and confirms are not trusted history. An agent is also an automated guesser, and its rules still apply as rules.
+**Agents:** agent answers and confirms never become trusted human history. Their explicit rules still apply as rules. See [D-124](DECISIONS.md#d-124-ai-release-conditions-then-capture-and-recurring-detection).
 
 ### 3.3 The decision call
 
@@ -106,7 +106,7 @@ The scrubbed descriptor, the direction (out or in), country `LK`, the currency, 
 
 - the person's words as written, names included, and earlier follow-ups with their answers. Explain and Answer refuse recognisable bank alerts and codes, and bank identifiers or balances with a recognised field label;
 - the payment: cleaned descriptor, signed amount, date. Bank transfers and bank payments without a merchant use a generic description because their notes can be account or transfer references;
-- a **bounded window** of candidates, each with a ref, descriptor, signed amount and date. Proposed bounds: same currency; money in to the person's own places, plus cash; not void and not already linked; within 14 days either side of the payment; at most 30, nearest first;
+- a **bounded window** of incoming payments that could be linked, each with a ref, descriptor, signed amount and date. The payment must share the same currency, be within 14 days either side, and still be unlinked. Nett takes at most 30, nearest first. Starting balances, statement opening balances, transfers between the owner's accounts, and non-payment adjustments are excluded;
 - the people list (names only);
 - the spending categories;
 - remembered facts about this merchant or these people (B2: the people whose names the words contain): the structured fact only, never the original words, at most 10, newest first;
@@ -114,7 +114,7 @@ The scrubbed descriptor, the direction (out or in), country `LK`, the currency, 
 
 ### 4.3 Never sent
 
-Account and card numbers, balances, raw SMS text, references, phone numbers, the person's name, email or user id, database ids, and history unrelated to the question.
+The request has no account or card identifier fields, balances, raw SMS fields, bank references, phone-number fields, profile identity, database IDs or unrelated history.
 
 Before sending, Nett scrubs payment descriptors, people and category labels, structured facts, and the follow-up questions it supplies. It removes known number formats and the whole words of the owner's display name that have at least three letters. Combining marks stay with their letters, including the vowel signs of Sinhala and Tamil names. Bank descriptions can still contain names that Nett cannot match to the owner's display name, such as initials or different spellings. The person's explanation and their own follow-up answers travel as written.
 
@@ -362,7 +362,7 @@ Explain and Answer are not ordinary writes.
 - **Four parameters.** The actor and the action travel together in `AiCaller` because both belong to the caller, which also keeps the use-case within the repo's four-parameter limit (`max-params`).
 - **Audit details** are counts and enums only, never the text or names. Explain: `understood`, the follow-up kind, the number of drafts. Confirm: created and changed counts. Undo: `undone`.
 - **Rate (proposed):** at most 30 Explain and Answer calls an hour per person (`rate_limited` with `retryAfter`), so one person cannot spend the day's cap. B2 counts the person's `ai_calls` (failures included: each could cost) and reserves the call's row before the model is called, under a per-owner lock, so calls in flight count and calls made at once cannot pass together (D-122).
-- **Every model call** leaves exactly one `ai_calls` row (reserved before the call, settled after) and its spend (`nett.ai_record_spend`, its own short transaction after the call), whether it failed, the validator refused its answer, or the write was refused. A timeout or network failure that may have reached OpenAI, or an HTTP success with unusable token counts, records a pessimistic estimated cost, marked as one in its `error_code`. Definite DNS, connection and certificate failures before sending cost zero.
+- **Every admitted model call** reserves its maximum cost and owner log row before sending. Settlement uses its own short transaction and survives Start over or account deletion. A timeout or network failure that may have reached OpenAI, or an HTTP success with unusable token counts, records a pessimistic estimated cost. Definite DNS, connection and certificate failures before sending cost zero.
 
 ### 10.5 MCP and fixtures
 
@@ -376,7 +376,7 @@ Explain and Answer are not ordinary writes.
   - **AI log:** auto-filed, asked and corrected rates per day; cost per day; p50/p95 latency; errors and timeouts; each by model, prompt and threshold version.
   - **Errors and failed jobs:** codes and counts by day, never payloads.
   - **Placeholders:** logo queue, Capture health, unknown SMS formats, email delivery problems, agent/MCP usage counts.
-- **Controls:** the global AI switch, and a daily spend cap. When today's spend (Asia/Colombo day) reaches the cap, AI switches off with reason `cap` and admins get an alert (an outbox notification and a banner in the panel). It switches back on the next day unless an admin turned it off (proposed).
+- **Controls:** the global AI switch and a daily spend cap. Once the cap is reached, AI latches off with reason `cap` and admins get an alert (an outbox notification and a banner in the panel). The spend counter rolls over on the Asia/Colombo day. An admin reviews and manually re-enables live inference.
 - **Every admin action is audited**, views included: `audit_log` rows `admin.<name>` under the admin's own owner id, with no user ids or content in the detail.
 - **The support grant (designed, not built):** the person grants it in Settings, for a scope (redacted or full) and at most 72 hours (proposed), and can revoke it. Every read under a grant writes a row into the person's own activity log ("Nett support viewed your transactions"). Admin reads go through functions that check an active grant (`support_grants`, §13.10).
 
@@ -437,10 +437,10 @@ One row per model call, with no content: `kind` (`category` | `explanation`), `m
 - `ai_spend_daily (day primary key, cost_micro_usd, calls)`.
 - `ai_daily_stats`: the rollup per day, kind, model and versions. It holds no owner, so the AI log survives account deletion.
 - **No grants to `authenticated`.** Reached only through security-definer functions:
-  - `nett.ai_gate()` (enabled, or the reason not) and `nett.ai_record_spend(cost)`, which adds atomically and switches off at the cap. Any signed-in owner may call these.
+  - `nett.ai_gate()` (enabled, or the off reason), `nett.ai_reserve_budget` for an in-flight owner call, and `nett.ai_settle_call` for its final charge. Reservation and settlement serialize on the global settings row.
   - `nett.admin_*` aggregates and controls, which check `nett.is_admin()`.
 - The cap is checked before each call and spend recorded after, so concurrent calls can overshoot by at most their own cost.
-- `nett.ai_gate()` never writes: a cap from an earlier day reads as lifted when `cap_reenables_next_day`, and `nett.ai_record_spend` writes the lift on its next call. `ai_record_spend` switches off only at the call that reaches the cap, and leaves a `manual` off alone.
+- The gate is read-only. D-124 keeps a cap latch off across calendar days until an operator re-enables it. A settlement on a prior day’s reservation is still counted and can latch the cap. A manual off stays in place.
 
 ### 13.10 `support_grants` (designed, not built)
 
@@ -464,21 +464,13 @@ One row per model call, with no content: `kind` (`category` | `explanation`), `m
 | **B** core use-cases + MCP (B1: schema, consent, gate and cap, memory; B2: proposals and the adapter; B3: the history fix and the pipeline) | The migrations (§13); the history fix with its backfill; the category pipeline (jobs, dispatcher, decisions, thresholds config, provenance, push wait); the OpenAI adapter behind `AiModelPort` in both runtimes; explain, answer, confirm, undo, remember; memory; the profile fields; the MCP tools and docs; ARCHITECTURE §8.7 and §9. | Unit: the payload builder (property test: no field outside the type, no run of five digits, no account number from a random transaction), the scrubber, the threshold table, the validator per refusal, the acceptance example's drafts, `typeof ai` held to `AiUseCases`. DB: RLS with two users on every new table, the history fix, job leases, proposal expiry and versions, stale and moved_on, idempotent Confirm and Undo, each Undo refusal, Remember once, memory, the consent gate, the cap. MCP contract tests. |
 | **iPhone (in parallel)**                                                                                                                    | The app API wrappers and the 409 `ai_unavailable` mapping; `docs/ios/API.md`; the question UI.                                                                                                                                                                                                                                            | Fixtures per route, success and each error, replayed in DB tests.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **C** web UI + consent copy                                                                                                                 | Provenance labels; Something else with "Working it out..." and Cancel; failure keeps the text; the preview, Confirm, Undo and Remember; "What Nett remembers"; the switch; the disclosure at sign-up and the one-time notice; the "no AI of its own" wording replaced.                                                                    | Component tests per screen, both themes; a journey with a stubbed model through the acceptance example; accessibility checks; the product-name check.                                                                                                                                                                                                                                                                                                                                                                      |
-| **D** admin panel                                                                                                                           | `nett.admins`, the aggregate functions, the AI log, the switch, the cap with its alert, errors and failed jobs, the placeholders, auditing.                                                                                                                                                                                               | DB: admins read only aggregates (no function returns a row-level field), a non-admin gets nothing, every action is audited, the cap switches off and back on the next day, the alert is enqueued.                                                                                                                                                                                                                                                                                                                          |
+| **D** admin panel                                                                                                                           | `nett.admins`, the aggregate functions, the AI log, the switch, the cap with its alert, errors and failed jobs, the placeholders, auditing.                                                                                                                                                                                               | DB: admins read only aggregates (no function returns a row-level field), a non-admin gets nothing, every action is audited, the cap latches off across day rollover until manual re-enable, the alert is enqueued.                                                                                                                                                                                                                                                                                                         |
 | **E** eval                                                                                                                                  | The synthetic set, recorded fixtures, the CI replay, the paid run and its report.                                                                                                                                                                                                                                                         | The gate in §12.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
-## 15. Open for the owner
+## 15. Release decisions
 
-Proposals in this document that need the owner's word:
+The 7 December delegated resolution in [D-124](DECISIONS.md#d-124-ai-release-conditions-then-capture-and-recurring-detection) records explicit consent, permanent demo exclusion, trusted human history, pre-selection, request and retention limits, admin boundaries and the manual cap latch. The current disclosure remains a draft for independent review against the actual request fields. The approved model is `gpt-6-luna` for both layers. Live inference and paid evaluation require separate authorization.
 
-- the disclosure's words (`AI_DISCLOSURE`, draft), the four `ai_unavailable` messages, and the web's default error copy;
-- existing people start AI only after the one-time notice (§8);
-- agents' answers and confirms don't count as trusted history (§3.2);
-- whether the AI's category is pre-selected when `needs_owner ≥ 0.5` (the owner's rule says always; it may then sit above person options for a payment that is likely a person);
-- at most 30 Explain and Answer calls an hour per person (§10);
-- the words of a confirmed proposal cleared after 30 days (§6);
-- support grants of at most 72 hours (§11);
-- the cap switching back on the next day (§11);
-- the daily spend cap's default, USD 5.00 (§13.9), and the model prices it counts with (`MODEL_PRICES`, draft);
-- the Settings label "What Nett remembers";
-- **AI in the demo workspace.** Anyone can hold a demo session. Visitors never see the disclosure, the demo's consent and rate limit are shared by all of them, and a visitor's free text, names included, would go to OpenAI. Recommended: AI off in the demo for good (remembered splits may still pre-fill). Until the owner answers, the gate answers `off` for the demo (§8).
+OpenAI's published standard rates checked on 7 December 2026 are USD 0.10 for a million uncached input tokens. The Responses API charges USD 0.50 for a million output tokens. The Decisions API does not charge for output. Cache reads cost USD 0.01 and 30-minute cache writes cost USD 0.125 per million tokens. The normal processing tier, bounded request size, and versioned spend accounting are part of the release review. [GPT-6 Luna rates](https://developers.openai.com/api/docs/models/gpt-6-luna) · [Decisions API rates](https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability)
+
+The approved next batches have separate contracts for [Nett Capture and merchant logos](capture.md) and [recurring charges](recurring.md).
