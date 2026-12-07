@@ -5,6 +5,7 @@
  *   question of the same merchant. Every writer takes the payments, then the question, then the
  *   question's proposals; so must Remember when it removes and re-makes the merchant's pre-fills,
  *   or the two wait on each other and Postgres aborts one (deadlock_detected).
+ * - A question raised during Remember: only the questions it locked receive pre-fills.
  * - The hourly rate of Explain and Answer against calls made at the same moment: the limit holds
  *   for calls in flight too, so one person cannot run past it (and spend the day's cap) by sending
  *   them all at once.
@@ -15,6 +16,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { proposeFromMemory } from '../../../src/ai/memory-proposals.ts';
 import { one } from '../../../src/db.ts';
+import type { TxSql } from '../../../src/db.ts';
 import { ai } from '../../../src/index.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -63,14 +65,14 @@ async function blockedBy(holder: number): Promise<number> {
   throw new Error(`nothing waited on backend ${holder}`);
 }
 
-/** A transaction holding a fact's people links until released, with its backend's pid. */
+/** A transaction holding rows until released, with its backend's pid. */
 interface Hold {
   pid: number;
   release: () => void;
   done: Promise<unknown>;
 }
 
-async function holdPeopleLinks(factId: string): Promise<Hold> {
+async function holdRows(takeLock: (tx: TxSql) => Promise<unknown>): Promise<Hold> {
   const releases: (() => void)[] = [];
   // oxlint-disable-next-line promise/avoid-new -- released by the test, from outside the transaction
   const held = new Promise<void>((resolve) => {
@@ -83,7 +85,7 @@ async function holdPeopleLinks(factId: string): Promise<Hold> {
   });
   const done = testSql().begin(async (tx) => {
     const me = one(await tx<{ pid: number }[]>`select pg_backend_pid() as pid`, 'backend');
-    await tx`select 1 from nett.memory_fact_people where fact_id = ${factId} for update`;
+    await takeLock(tx);
     for (const tell of lockedWith) tell(me.pid);
     await held;
   });
@@ -161,7 +163,9 @@ describe('proposals under concurrency', () => {
     });
 
     // Hold the old fact's people links: Remember waits there, after it has removed the old pre-fill.
-    const hold = await holdPeopleLinks(old.id);
+    const hold = await holdRows(
+      async (tx) => tx`select 1 from nett.memory_fact_people where fact_id = ${old.id} for update`,
+    );
     try {
       const remembered = outcome(
         asUser(o.user, async (ctx) => ai.rememberProposal(ctx, { proposalId: explained.proposalId }), {
@@ -188,6 +192,47 @@ describe('proposals under concurrency', () => {
     } finally {
       hold.release();
       await hold.done.catch(() => null);
+    }
+  });
+
+  it('pre-fills only the questions Remember locked', async () => {
+    const o = await owner('ai-race-late-question');
+    const before = await asUser(o.user, async (ctx) => anotherBill(ctx), { now: NOW });
+    const explained = await aiUseCases().explainQuestion(
+      testSql(),
+      explainCaller(webActor(o.user)),
+      scriptedModel(halfWithAma).ports,
+      { questionId: o.world.billQuestion, text: 'Ama owes me half', now: NOW },
+    );
+    await asUser(o.user, async (ctx) => ai.confirmProposal(ctx, { proposalId: explained.proposalId }), {
+      now: NOW,
+    });
+
+    // The wait proves Remember already read its question set. A new bill can commit during it.
+    const hold = await holdRows(
+      async (tx) => tx`select 1 from nett.transactions where id = ${before.id} for update`,
+    );
+    const remembered = outcome(
+      asUser(o.user, async (ctx) => ai.rememberProposal(ctx, { proposalId: explained.proposalId }), {
+        now: minutesLater(2),
+      }),
+    );
+    try {
+      await blockedBy(hold.pid);
+      const later = await asUser(o.user, async (ctx) => anotherBill(ctx, { minor: 700_000 }), {
+        now: minutesLater(3),
+      });
+      hold.release();
+      await expect(remembered).resolves.toBe('ok');
+      const filled = await testSql()<{ question_id: string }[]>`
+        select question_id from nett.ai_proposals
+        where owner_id = ${o.user.userId} and source = 'memory' and status = 'open'
+          and question_id in (${before.question}, ${later.question})`;
+      expect(filled.map((row) => row.question_id)).toStrictEqual([before.question]);
+    } finally {
+      hold.release();
+      await hold.done;
+      await remembered;
     }
   });
 

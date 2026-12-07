@@ -25,21 +25,22 @@ export async function lockQuestionsOf(ctx: Ctx, transactionIds: readonly string[
 
 /**
  * Locks the merchant's open payment questions in the engine's order: their payments, then the
- * questions. What Remember takes before it touches the merchant's facts and pre-fills.
+ * questions. Returns the question ids Remember may refresh after it writes the merchant's fact.
  */
-export async function lockMerchantQuestions(ctx: Ctx, merchantKey: string): Promise<void> {
+export async function lockMerchantQuestions(ctx: Ctx, merchantKey: string): Promise<string[]> {
   const rows = await ctx.tx<{ id: string; transaction_id: string; merchant: string }[]>`
     select q.id, q.transaction_id, t.merchant
     from nett.questions q join nett.transactions t on t.id = q.transaction_id
     where q.status = 'open' and q.kind = any(${[...EXPLAINABLE_KINDS]}::text[]) and t.merchant is not null`;
   const matching = rows.filter((r) => merchantIdentity(r.merchant)?.key === merchantKey);
-  if (matching.length === 0) return;
+  if (matching.length === 0) return [];
   await lockTransactions(
     ctx,
     matching.map((r) => r.transaction_id),
   );
-  await ctx.tx`
+  const locked = await ctx.tx<{ id: string }[]>`
     select id from nett.questions where id = any(${matching.map((r) => r.id)}::uuid[]) order by id for update`;
+  return locked.map((q) => q.id);
 }
 
 /**

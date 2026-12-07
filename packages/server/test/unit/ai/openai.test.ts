@@ -9,7 +9,13 @@ import { EXPLAIN_SETTINGS, MODEL_PRICES } from '../../../src/ai/config.ts';
 import { decodeExplanationOutput, EXPLANATION_SCHEMA } from '../../../src/ai/explain-schema.ts';
 import { callCost, failureOf, ModelCallError } from '../../../src/ai/model-call.ts';
 import { EXPLAIN_INSTRUCTIONS } from '../../../src/ai/explain-prompt.ts';
-import { ESTIMATED, OPENAI_RESPONSES_URL, openAiModel, openAiPorts } from '../../../src/ai/openai.ts';
+import {
+  ESTIMATED,
+  liveModelAllowed,
+  OPENAI_RESPONSES_URL,
+  openAiModel,
+  openAiPorts,
+} from '../../../src/ai/openai.ts';
 import type { ExplanationOutput, ExplanationRequest } from '../../../src/contracts-ai-model.ts';
 import { aiUnavailable, aiUnavailableReason, NettError } from '../../../src/errors.ts';
 
@@ -145,6 +151,7 @@ describe('the request', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]?.url).toBe(OPENAI_RESPONSES_URL);
     expect(seen[0]?.init.method).toBe('POST');
+    expect(seen[0]?.init.redirect).toBe('error');
     expect(new Headers(seen[0]?.init.headers).get('authorization')).toBe(`Bearer ${KEY}`);
   });
 
@@ -290,6 +297,58 @@ describe('failures', () => {
   });
 
   it.each([
+    'ECONNREFUSED',
+    'ENOTFOUND',
+    'EAI_AGAIN',
+    'UND_ERR_CONNECT_TIMEOUT',
+    'CERT_HAS_EXPIRED',
+    'DEPTH_ZERO_SELF_SIGNED_CERT',
+  ])('a Node fetch failure before sending (%s) costs nothing', async (code) => {
+    const { port } = model(async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('failed to connect'), { code }) });
+    });
+    const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+    expect(f.failure).toStrictEqual({ outcome: 'outage', errorCode: 'network', usage: null });
+  });
+
+  it.each([
+    new TypeError(
+      `error sending request for url (${OPENAI_RESPONSES_URL}): client error (Connect): dns error: lookup failed`,
+    ),
+    new TypeError('fetch failed', {
+      cause: new Error(
+        `error sending request for url (${OPENAI_RESPONSES_URL}): client error (Connect): tcp connect error: Connection refused`,
+      ),
+    }),
+  ])('a Deno fetch failure before sending (%s) costs nothing', async (fetchFailure) => {
+    const { port } = model(async () => {
+      throw fetchFailure;
+    });
+    const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+    expect(f.failure).toStrictEqual({ outcome: 'outage', errorCode: 'network', usage: null });
+  });
+
+  it('a failure while reading the response still estimates the cost', async () => {
+    const { port } = model(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(stream) {
+              stream.error(
+                new TypeError('fetch failed', {
+                  cause: Object.assign(new Error('connection closed'), { code: 'ECONNREFUSED' }),
+                }),
+              );
+            },
+          }),
+        ),
+    );
+    const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+    expect(f.failure).toMatchObject({ outcome: 'outage', errorCode: ESTIMATED.network });
+    expect(callCost(f.failure.usage)).toBeGreaterThan(0);
+  });
+
+  it.each([
     [
       'refusal',
       {
@@ -320,10 +379,53 @@ describe('failures', () => {
     },
   );
 
-  it('a body that is not JSON is invalid_output', async () => {
-    const { port } = model(async () => new Response('<html>busy</html>', { status: 200 }));
+  it.each([
+    ['not_json_estimated_cost', '{"status":"completed"'],
+    ['body_not_object_estimated_cost', '1'],
+    ['invalid_usage_estimated_cost', JSON.stringify({ ...completed(sampleOutput()), usage: undefined })],
+    [
+      'invalid_usage_estimated_cost',
+      JSON.stringify({ ...completed(sampleOutput()), usage: { input_tokens: 0, output_tokens: 0 } }),
+    ],
+    [
+      'invalid_usage_estimated_cost',
+      JSON.stringify({ ...completed(sampleOutput()), usage: { input_tokens: 100, output_tokens: -1 } }),
+    ],
+    ...[0, EXPLAIN_SETTINGS.maxOutputTokens + 1, 10_000_001].map(
+      (outputTokens) =>
+        [
+          'invalid_usage_estimated_cost',
+          JSON.stringify({
+            ...completed(sampleOutput()),
+            usage: { input_tokens: 100, output_tokens: outputTokens },
+          }),
+        ] as const,
+    ),
+    [
+      'invalid_usage_estimated_cost',
+      JSON.stringify({ ...completed(sampleOutput()), usage: { input_tokens: 1_050_001, output_tokens: 5 } }),
+    ],
+    [
+      'invalid_usage_estimated_cost',
+      JSON.stringify({
+        ...completed(sampleOutput()),
+        usage: { input_tokens: 1_048_001, output_tokens: 2000 },
+      }),
+    ],
+    [
+      'invalid_usage_estimated_cost',
+      JSON.stringify({
+        ...completed(sampleOutput()),
+        output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'sample refusal' }] }],
+        usage: { input_tokens: 100, output_tokens: 0 },
+      }),
+    ],
+  ] as const)('an HTTP 200 with unusable usage (%s) estimates cost', async (code, body) => {
+    const { port } = model(async () => new Response(body, { status: 200 }));
     const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
-    expect(f.failure).toStrictEqual({ outcome: 'invalid_output', errorCode: 'not_json', usage: null });
+    expect(f.failure).toMatchObject({ outcome: 'invalid_output', errorCode: code });
+    expect(f.failure.usage?.outputTokens).toBe(EXPLAIN_SETTINGS.maxOutputTokens);
+    expect(callCost(f.failure.usage)).toBeGreaterThan(0);
   });
 
   it('reads any other port rejection as the outcome the log keeps', () => {
@@ -351,9 +453,18 @@ describe('the category call and the ports', () => {
     expect(seen).toHaveLength(0);
   });
 
-  it('builds no ports without a key', () => {
+  it('builds no live ports without a key or with a draft disclosure', () => {
     expect(openAiPorts(null)).toBeNull();
     expect(openAiPorts('   ')).toBeNull();
-    expect(openAiPorts(KEY)).not.toBeNull();
+    expect(openAiPorts(KEY)).toBeNull();
+  });
+
+  it('requires an approved disclosure and verified pricing for the exact model', () => {
+    const known = EXPLAIN_SETTINGS.model;
+    const verified = { ...MODEL_PRICES, verified: true };
+    expect(liveModelAllowed(known, false, verified)).toBe(false);
+    expect(liveModelAllowed(known, true, MODEL_PRICES)).toBe(false);
+    expect(liveModelAllowed('unpriced-test-model', true, verified)).toBe(false);
+    expect(liveModelAllowed(known, true, verified)).toBe(true);
   });
 });

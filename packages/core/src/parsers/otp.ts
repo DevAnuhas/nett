@@ -29,11 +29,15 @@ export const OTP_SIGNAL_SOURCE = [
  * card 3-D Secure pages use all of these. Checked together with the OTP signal (a hit on either
  * drops the message).
  */
-export const CODE_SIGNAL_SOURCE = [
+export const EXPLICIT_CODE_SIGNAL_SOURCE = [
   String.raw`(authenti(cation|cate)|security|secure|login|log[\s-]?in|sign[\s-]?in|access|confirmation)[\s-]*(code|pin|password)`,
   String.raw`\bis\s+your\b[^.\n]{0,30}\b(code|pin|password)\b`,
   String.raw`(share|disclose|reveal|give)\s+(this|the|your)\s+(code|pin)\b`,
   String.raw`\btan\b\W{0,3}\d{4,8}\b`,
+].join('|');
+
+export const CODE_SIGNAL_SOURCE = [
+  EXPLICIT_CODE_SIGNAL_SOURCE,
   String.raw`\b(enter|use|type|key\s+in)\s+(the\s+)?(code\s+)?\d{4,8}\s+(to|as)\b`,
 ].join('|');
 

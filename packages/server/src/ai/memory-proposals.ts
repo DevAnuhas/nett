@@ -4,8 +4,7 @@
  * expiry: it lives while its question is open, and Confirm's stale check guards it.
  *
  * Made on writes only, never on reads:
- * - Remember saves a fact with a split: `proposeFromMemory(ctx, { factId })` for the matching
- *   questions already open;
+ * - Remember saves a fact with a split: pre-fill the matching questions already locked;
  * - a write changes a payment (engine/hooks.ts afterPosted): `refreshMemoryProposals` rebuilds the
  *   payment's open memory proposals (a new version) or removes one that no longer applies, so a
  *   proposal Confirm would refuse as stale is not offered again under the same version;
@@ -114,25 +113,27 @@ async function upsert(
     where id = ${existing.id}`;
 }
 
-/** The open classify questions, by id or all of them, with their payments. */
-async function openQuestions(ctx: Ctx, questionIds: readonly string[] | null): Promise<OpenQuestion[]> {
+/** The given classify questions that are still open, with their payments. */
+async function openQuestions(ctx: Ctx, questionIds: readonly string[]): Promise<OpenQuestion[]> {
   return ctx.tx<OpenQuestion[]>`
     select id, transaction_id from nett.questions
     where status = 'open' and transaction_id is not null and kind = any(${[...EXPLAINABLE_KINDS]}::text[])
-      and (${questionIds === null} or id = any(${[...(questionIds ?? [])]}::uuid[]))
+      and id = any(${[...questionIds]}::uuid[])
     order by id`;
 }
 
 /**
- * Makes or refreshes the memory proposals of open questions: those given, or every open question a
- * fact's merchant matches. A question whose payment no fact's split applies to loses its open memory
- * proposal. Returns how many open memory proposals the questions have afterwards.
+ * Makes or refreshes memory proposals on the given open questions, optionally only for one fact's
+ * merchant. A question whose payment no fact's split applies to loses its open memory proposal.
+ * Returns how many open memory proposals the questions have afterwards.
  */
 export async function proposeFromMemory(
   ctx: Ctx,
-  target: { questionIds: readonly string[] } | { factId: string },
+  target: { questionIds: readonly string[]; factId?: string },
 ): Promise<number> {
-  const questions = await openQuestions(ctx, 'questionIds' in target ? target.questionIds : null);
+  const { questionIds } = target;
+  if (questionIds.length === 0) return 0;
+  const questions = await openQuestions(ctx, questionIds);
   if (questions.length === 0) return 0;
   const places = await loadPlaces(ctx);
   const txns = await loadSnapshots(
@@ -144,13 +145,13 @@ export async function proposeFromMemory(
     questions.map((q) => [q.id, merchantIdentity(txns.get(q.transaction_id)?.merchant ?? null)?.key ?? null]),
   );
   const keys = [...new Set([...keyOf.values()].filter((k): k is string => k !== null))];
+  const factId = target.factId ?? null;
   const facts = await ctx.tx<SplitFact[]>`
     select id, merchant_key, split from nett.memory_facts
     where split is not null and merchant_key = any(${keys}::text[])
-      and (${'factId' in target ? target.factId : null}::uuid is null or id = ${'factId' in target ? target.factId : null}::uuid)`;
+      and (${factId}::uuid is null or id = ${factId}::uuid)`;
   const factFor = new Map(facts.map((f) => [f.merchant_key, f]));
-  const relevant =
-    'factId' in target ? questions.filter((q) => factFor.has(keyOf.get(q.id) ?? '')) : questions;
+  const relevant = factId === null ? questions : questions.filter((q) => factFor.has(keyOf.get(q.id) ?? ''));
   const existing = await ctx.tx<ExistingRow[]>`
     select id, question_id, memory_fact_id, drafts, subject_fingerprint from nett.ai_proposals
     where source = 'memory' and status = 'open' and question_id = any(${relevant.map((q) => q.id)}::uuid[])`;

@@ -5,6 +5,7 @@
  * rate, Confirm's order (the stored result first), `moved_on`, `stale`, the follow-up, what Confirm
  * writes and Undo takes back, each Undo refusal, and RLS. Every test makes its own owner.
  */
+import { COMBANK_SAMPLES } from '@nett/core/parsers/banks/combank/fixtures/sms.ts';
 import { afterAll, describe, expect, it } from 'vitest';
 import { confirmProposal } from '../../../src/ai/confirm.ts';
 import { undoProposal } from '../../../src/ai/undo.ts';
@@ -22,6 +23,7 @@ import {
   halfWithAma,
   minutesLater,
   NOW,
+  personRef,
   scriptedModel,
   seedWorld,
   aiUseCases,
@@ -209,6 +211,31 @@ describe('proposals', () => {
       ]);
     });
 
+    it('scrubs a stored person label when Answer sends the preceding follow-up', async () => {
+      const o = await owner('ai-answer-scrub');
+      const sampleNumber = '0012–3456–7890';
+      await asUser(o.user, async (ctx) => {
+        await ctx.tx`insert into nett.accounts (kind, name) values ('person', ${`Sample Tester ${sampleNumber}`})`;
+      });
+      const first = await explain(o, (request) => {
+        const ready = halfWithAma(request);
+        const share = { ...ready.shares[0]!, person: personRef(request, 'Sample Tester #') };
+        return { ...ready, shares: [share, share] };
+      });
+      expect(first.followUp?.question).toContain(sampleNumber);
+
+      const { ports, requests } = scriptedModel(halfWithAma);
+      const answer = 'Count their share once.';
+      await aiUseCases().answerProposal(testSql(), answerCaller(webActor(o.user)), ports, {
+        proposalId: first.proposalId,
+        text: answer,
+        now: minutesLater(1),
+      });
+      expect(requests[0]?.followUps).toStrictEqual([
+        { question: "Sample Tester # appears twice. How much was Sample Tester #'s share?", answer },
+      ]);
+    });
+
     it('expires 30 minutes after its last write: Confirm and Answer then say it is gone', async () => {
       const o = await owner('ai-expiry');
       const result = await explain(o);
@@ -286,6 +313,117 @@ describe('proposals', () => {
         'not_found',
       ]);
       expect(requests).toHaveLength(0);
+    });
+
+    it('uses generic descriptions for bank transfers in the subject and candidate window', async () => {
+      const o = await owner('ai-bank-reference');
+      await asUser(o.user, async (ctx) => {
+        await ctx.tx`
+          update nett.transactions set kind = 'transfer', source = 'sms', merchant = null, description = 'A9C7D2'
+          where id = ${o.world.bill}`;
+        await ctx.tx`
+          update nett.transactions set kind = 'transfer', source = 'statement', merchant = null, description = 'B2R5S8'
+          where id = ${o.world.amaIn}`;
+      });
+      const { ports, requests } = scriptedModel(halfWithAma);
+      await aiUseCases().explainQuestion(testSql(), explainCaller(webActor(o.user)), ports, {
+        questionId: o.world.billQuestion,
+        text: 'I split this payment with Ama.',
+        now: NOW,
+      });
+      expect(requests[0]?.payment).toMatchObject({ descriptor: 'Bank transfer', amount: '-4000.00' });
+      expect(requests[0]?.candidates).toContainEqual(
+        expect.objectContaining({
+          descriptor: 'Bank transfer',
+          amount: '1000.00',
+          date: '2026-11-27',
+        }),
+      );
+      expect(JSON.stringify(requests)).not.toMatch(/A9C7D2|B2R5S8/u);
+    });
+
+    it('rejects pasted bank alerts, codes and labeled account fields in Explain and Answer before inference', async () => {
+      const o = await owner('ai-bank-paste');
+      const first = await explain(o, (request) => ({
+        ...halfWithAma(request),
+        follow_up_question: 'What happened next?',
+      }));
+      const { ports, requests } = scriptedModel(halfWithAma);
+      const actor = webActor(o.user);
+      const bankInputs = [
+        'LKR 1,500.00 debited from AC **0001 for Funds Transfer CEFT TO *567 05/11/2026 09:00:12',
+        '000000 is your OTP for this sample payment',
+        'Use A/C*567 for that sample payment',
+        'Available balance: LKR 1200.00',
+        'Available balance: Rs. 1,200.00',
+        'Card: 5678',
+        COMBANK_SAMPLES.declined.replace('amount was', 'amount\nwas'),
+        `Ama paid me back. ${COMBANK_SAMPLES.credit}`,
+        `Here is a test payment. ${COMBANK_SAMPLES.declined}`,
+      ];
+      for (const text of bankInputs) {
+        // oxlint-disable-next-line no-await-in-loop -- every input is checked against both entry points
+        const rejected = await Promise.all([
+          refusalOf(
+            aiUseCases().explainQuestion(testSql(), explainCaller(actor), ports, {
+              questionId: o.world.billQuestion,
+              text,
+              now: minutesLater(1),
+            }),
+          ),
+          refusalOf(
+            aiUseCases().answerProposal(testSql(), answerCaller(actor), ports, {
+              proposalId: first.proposalId,
+              text,
+              now: minutesLater(1),
+            }),
+          ),
+        ]);
+        expect(rejected.map((item) => item.code)).toStrictEqual(['invalid_input', 'invalid_input']);
+      }
+      expect(requests).toHaveLength(0);
+      await expect(calls(o)).resolves.toHaveLength(1);
+      const answer = 'Use 1500 as my share and split the rest with Ama.';
+      await aiUseCases().answerProposal(testSql(), answerCaller(actor), ports, {
+        proposalId: first.proposalId,
+        text: answer,
+        now: minutesLater(2),
+      });
+      expect(requests[0]?.followUps[0]?.answer).toBe(answer);
+      await aiUseCases().explainQuestion(testSql(), explainCaller(actor), ports, {
+        questionId: o.world.billQuestion,
+        text: answer,
+        now: minutesLater(3),
+      });
+      expect(requests[1]?.explanation).toBe(answer);
+    });
+
+    it.each([
+      [`Earlier words. ${COMBANK_SAMPLES.credit}`, 'Sample note'],
+      ['Original sample words', 'Card: 5678'],
+      ['Original sample words', 'Available balance: Rs. 1,200.00'],
+    ])('rechecks all saved turns before Answer reserves a call', async (firstText, answerText) => {
+      const o = await owner('ai-saved-bank-field');
+      const first = await explain(o, halfWithAma);
+      await asUser(o.user, async (ctx) => {
+        await ctx.tx`update nett.ai_proposals
+          set turns = ${ctx.tx.json([
+            { text: firstText, answering: null },
+            { text: answerText, answering: null },
+          ])}
+          where id = ${first.proposalId}`;
+      });
+      const { ports, requests } = scriptedModel(halfWithAma);
+      const failure = await refusalOf(
+        aiUseCases().answerProposal(testSql(), answerCaller(webActor(o.user)), ports, {
+          proposalId: first.proposalId,
+          text: 'Ama paid 1500',
+          now: minutesLater(1),
+        }),
+      );
+      expect(failure.code).toBe('invalid_input');
+      expect(requests).toHaveLength(0);
+      await expect(calls(o)).resolves.toHaveLength(1);
     });
 
     it('answers off when the runtime has no model', async () => {

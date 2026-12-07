@@ -5,7 +5,9 @@
  * own owner; nothing here touches Nett's global AI state (the gate and the spend are seams).
  */
 import { afterAll, describe, expect, it } from 'vitest';
+import { EXPLAIN_SETTINGS } from '../../../src/ai/config.ts';
 import { openAiModel } from '../../../src/ai/openai.ts';
+import { reserveCall } from '../../../src/ai/rate.ts';
 import { createDb, one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
 import { ai, review } from '../../../src/index.ts';
@@ -104,7 +106,11 @@ describe('proposal edges', () => {
   it('refuses a payment filed in part, for Explain and for a remembered split', async () => {
     const o = await owner('ai-part-filed');
     const part = await asUser(o.user, async (ctx) => partFiledBill(ctx, o.world), { now: NOW });
-    const refused = await outcome(explain(o, part.question));
+    await expect(explain(o, part.question)).rejects.toMatchObject({
+      code: 'invalid_input',
+      message:
+        'Part of this payment is already filed, so Nett can’t work out the rest from your words. Choose an answer instead.',
+    });
     const done = await explain(o);
     await asUser(o.user, async (ctx) => ai.confirmProposal(ctx, { proposalId: done.proposalId }), {
       now: NOW,
@@ -115,7 +121,7 @@ describe('proposal edges', () => {
     const card = await asUser(o.user, async (ctx) => review.getQuestion(ctx, part.question), {
       readOnly: true,
     });
-    expect([refused, card.proposal]).toStrictEqual(['invalid_input', null]);
+    expect(card.proposal).toBeNull();
   });
 
   it('holds no connection while the model is called', async () => {
@@ -250,20 +256,51 @@ describe('proposal edges', () => {
     expect(uc.spend.toSorted((a, b) => b - a)[0]).toBe(calls[0]?.cost);
   });
 
+  it('books a billed response once after Start over removes the owner’s call row', async () => {
+    const o = await owner('ai-erased-in-flight');
+    const { ports } = scriptedModel(halfWithAma);
+    const uc = aiUseCases();
+    const removed = await outcome(
+      uc.explainQuestion(
+        testSql(),
+        explainCaller(webActor(o.user)),
+        {
+          model: {
+            ...ports.model,
+            async readExplanation(request, signal) {
+              const answer = await ports.model.readExplanation(request, signal);
+              // Only this synthetic owner’s call is removed, as Start over would remove it.
+              await testSql()`delete from nett.ai_calls where owner_id = ${o.user.userId}`;
+              return answer;
+            },
+          },
+        },
+        { questionId: o.world.billQuestion, text: WORDS, now: NOW },
+      ),
+    );
+    expect(removed).not.toBe('ok');
+    expect(uc.spend).toStrictEqual([3250]);
+  });
+
   it('settles a call’s row once, and only the owner’s', async () => {
     const o = await owner('ai-settle-once');
     const stranger = await owner('ai-settle-stranger');
-    await explain(o);
-    const call = one(
-      await testSql()<{ id: string }[]>`select id from nett.ai_calls where owner_id = ${o.user.userId}`,
-      'call',
-    );
-    const settle = async (user: TestUser) =>
+    const call = await asUser(o.user, async (ctx) => reserveCall(ctx, EXPLAIN_SETTINGS), { now: NOW });
+    const settle = async (user: TestUser, errorCode: string | null = null) =>
       asUser(user, async (ctx) => {
         const [row] = await ctx.tx<{ settled: boolean }[]>`
-          select nett.ai_settle_call(${call.id}, 'ok', 1, 0, 0, 0, null, null) as settled`;
+          select nett.ai_settle_call(${call}, 'ok', 1, 0, 0, 0, ${errorCode}, null) as settled`;
         return row?.settled;
       });
-    await expect(Promise.all([settle(o.user), settle(stranger.user)])).resolves.toStrictEqual([false, false]);
+    await expect(settle(stranger.user)).resolves.toBe(false);
+    const reserved = one(
+      await testSql()<{ outcome: string; error_code: string }[]>`
+        select outcome, error_code from nett.ai_calls where id = ${call} and owner_id = ${o.user.userId}`,
+      'call',
+    );
+    expect(reserved).toStrictEqual({ outcome: 'outage', error_code: 'in_flight' });
+    await expect(settle(o.user, 'in_flight')).rejects.toMatchObject({ code: '22023' });
+    await expect(settle(o.user)).resolves.toBe(true);
+    await expect(settle(o.user)).resolves.toBe(false);
   });
 });

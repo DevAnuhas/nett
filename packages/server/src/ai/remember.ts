@@ -66,7 +66,6 @@ async function factPeople(ctx: Ctx, ids: readonly string[]): Promise<string[]> {
   return wanted.toSorted();
 }
 
-/** The merchant's other split, replaced: the fact deleted with its links and open pre-fills. */
 /** The merchant's earlier splits (locked), replaced: each fact deleted with its links and open pre-fills. */
 async function replaceSplits(
   ctx: Ctx,
@@ -109,13 +108,17 @@ async function repeatOf(ctx: Ctx, row: ProposalRow): Promise<RememberResult | nu
 
 /**
  * The engine's lock order (locks.ts), before any proposal is touched: for a split, the merchant's
- * open payments and their questions, then the merchant's facts (returned: the splits to replace).
+ * open payments and their questions, then the merchant's facts.
  */
-async function lockMerchant(ctx: Ctx, peek: ProposalRow): Promise<MerchantSplit[]> {
+async function lockMerchant(
+  ctx: Ctx,
+  peek: ProposalRow,
+): Promise<{ questionIds: string[]; splits: MerchantSplit[] }> {
   const { offer, before } = rememberable(peek, ctx.now);
-  if (splitOf(offer, before) === null || offer.merchant === null) return [];
-  await lockMerchantQuestions(ctx, offer.merchant.key);
-  return merchantSplits(ctx, offer.merchant.key, null);
+  if (splitOf(offer, before) === null || offer.merchant === null) return { questionIds: [], splits: [] };
+  const questionIds = await lockMerchantQuestions(ctx, offer.merchant.key);
+  const splits = await merchantSplits(ctx, offer.merchant.key, null);
+  return { questionIds, splits };
 }
 
 /** Remember: once; a repeat returns the fact it made. */
@@ -124,7 +127,7 @@ export async function rememberProposal(ctx: Ctx, input: RememberProposalInput): 
   if (peek === null) throw proposalNotFound();
   const earlier = await repeatOf(ctx, peek);
   if (earlier !== null) return earlier;
-  const others = await lockMerchant(ctx, peek);
+  const { questionIds, splits } = await lockMerchant(ctx, peek);
   // Then the proposal itself, read again under its lock.
   const row = await proposalRow(ctx, peek.id, { lock: true });
   if (row === null) throw proposalNotFound();
@@ -137,7 +140,7 @@ export async function rememberProposal(ctx: Ctx, input: RememberProposalInput): 
     ...offer.people.map((p) => personId(p, before)),
     ...(split?.shares.map((s) => s.personId) ?? []),
   ]);
-  const replaced = split === null || offer.merchant === null ? null : await replaceSplits(ctx, others);
+  const replaced = split === null || offer.merchant === null ? null : await replaceSplits(ctx, splits);
   const sourceDate = sourceDateOf(row, ctx.now);
   const fact = one(
     await ctx.tx<{ id: string }[]>`
@@ -157,6 +160,6 @@ export async function rememberProposal(ctx: Ctx, input: RememberProposalInput): 
   await ctx.tx`
     update nett.ai_proposals set remembered_fact_id = ${fact.id}, remembered_at = ${ctx.now}, updated_at = ${ctx.now}
     where id = ${row.id}`;
-  if (split !== null) await proposeFromMemory(ctx, { factId: fact.id });
+  if (split !== null) await proposeFromMemory(ctx, { questionIds, factId: fact.id });
   return { ...(await memoryFact(ctx, fact.id)), replaced };
 }

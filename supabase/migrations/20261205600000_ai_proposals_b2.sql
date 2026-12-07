@@ -41,6 +41,9 @@ begin
   if auth.uid() is null then
     raise exception 'nett.ai_settle_call: no signed-in owner' using errcode = '42501';
   end if;
+  if p_error_code = 'in_flight' then
+    raise exception 'nett.ai_settle_call: a settled call cannot stay in flight' using errcode = '22023';
+  end if;
   update nett.ai_calls c
      set outcome = p_outcome, latency_ms = p_latency_ms, input_tokens = p_input_tokens,
          output_tokens = p_output_tokens, cost_micro_usd = p_cost_micro_usd, error_code = p_error_code,

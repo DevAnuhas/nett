@@ -5,6 +5,7 @@
  */
 import { addDays } from '@nett/core/ledger/dates.ts';
 import { normalizeMerchant } from '@nett/core/parsers/index.ts';
+import type { TxnKind, TxnSource } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { isOpenLine } from '../engine/lines.ts';
 import { moneySide } from '../engine/reclassify.ts';
@@ -32,9 +33,25 @@ export function questionGone(): NettError {
 interface CandidateRow {
   id: string;
   date: string;
-  descriptor: string;
+  merchant: string | null;
   description: string;
+  kind: TxnKind;
+  source: TxnSource;
   amount: unknown;
+}
+
+/** Transfer descriptions can be opaque bank references. Their amount and date are enough to propose a link. */
+export function descriptorForModel(payment: {
+  merchant: string | null;
+  description: string;
+  kind: TxnKind;
+  source: TxnSource;
+}): string {
+  if (payment.source === 'sms' || payment.source === 'statement') {
+    if (payment.kind === 'transfer') return 'Bank transfer';
+    if (payment.merchant === null) return 'Bank payment';
+  }
+  return payment.merchant ?? payment.description;
 }
 
 /**
@@ -49,7 +66,7 @@ export async function windowCandidates(
   const from = addDays(payment.date, -settings.windowDays);
   const to = addDays(payment.date, settings.windowDays);
   const rows = await ctx.tx<CandidateRow[]>`
-    select t.id, t.purchase_date::text as date, coalesce(t.merchant, t.description) as descriptor,
+    select t.id, t.purchase_date::text as date, t.kind, t.source, t.merchant,
            t.description, sum(l.amount_minor)::bigint as amount
     from nett.transactions t
     join nett.ledger_lines l on l.transaction_id = t.id
@@ -65,7 +82,7 @@ export async function windowCandidates(
     limit ${settings.windowMax}`;
   return rows.map((r) => ({
     transactionId: r.id,
-    descriptor: r.descriptor,
+    descriptor: descriptorForModel(r),
     description: r.description,
     amountMinor: toMinor(r.amount),
     date: r.date,

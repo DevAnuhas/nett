@@ -3,17 +3,16 @@
  * request, built from facts the use-case loaded, with request-local refs in place of every id. The
  * refs map back on the server only, and a ref the request did not send resolves to nothing. Pure.
  *
- * Exactly the request's fields leave Nett. Descriptors, names and facts are scrubbed (scrub.ts), and
- * the owner's own name is taken out of every descriptor (best effort: whole words of 3+ letters);
- * the person's words and their answers travel as written (they are theirs, and the disclosure says
- * so). The window and the facts are cut to EXPLAIN_SETTINGS here as well as in the query, so no
- * caller can send more.
+ * Exactly the request's fields leave Nett. Descriptors, labels, facts and follow-up prompts are
+ * scrubbed for numbers and the owner's display name. The person's words and their answers travel
+ * as written. The window and facts are cut to EXPLAIN_SETTINGS here as well as in the query.
  */
 import type { Currency, Minor } from '@nett/core/types.ts';
 import type { ExplanationRequest, ModelCategory, ModelPayment } from '../contracts-ai-model.ts';
 import { toModelAmount } from './amounts.ts';
 import { EXPLAIN_SETTINGS } from './config.ts';
-import { nameTokens, scrubDescriptor, scrubText, withoutName } from './scrub.ts';
+import { MAX_FOLLOW_UP } from './follow-ups.ts';
+import { nameTokens, scrubDescriptor, scrubText } from './scrub.ts';
 
 /** A place's name is at most 80 characters (accounts.name); a fact at most 280 (memory_facts.fact). */
 const MAX_NAME = 80;
@@ -44,8 +43,7 @@ export interface PayloadInput {
   /** Plain-words facts, newest first (never a person's original words). */
   facts: readonly string[];
   /**
-   * The owner's own display name, never sent: its words are scrubbed from every descriptor (a bank
-   * can print the account holder's name in a transfer's description).
+   * The owner's display name. Its words are scrubbed from all automatically supplied text.
    */
   ownerName: string | null;
 }
@@ -68,7 +66,7 @@ function modelPayment(
 ): ModelPayment {
   return {
     ref,
-    descriptor: withoutName(scrubDescriptor(facts.descriptor), sent.nameTokens),
+    descriptor: scrubDescriptor(facts.descriptor, sent.nameTokens),
     amount: toModelAmount(facts.amountMinor, sent.currency),
     date: facts.date,
   };
@@ -89,16 +87,21 @@ export function buildExplanationRequest(input: PayloadInput): {
   const sent = { currency: input.currency, nameTokens: nameTokens(input.ownerName) };
   const request: ExplanationRequest = {
     explanation: input.words,
-    followUps: input.followUps.map((f) => ({ question: f.question, answer: f.answer })),
+    followUps: input.followUps.map((f) => ({
+      question: scrubText(f.question, MAX_FOLLOW_UP, sent.nameTokens),
+      answer: f.answer,
+    })),
     payment: modelPayment(PAYMENT_REF, input.payment, sent),
     candidates: candidates.map(({ ref, item }) => modelPayment(ref, item, sent)),
-    people: people.map(({ ref, item }) => ({ ref, name: scrubText(item.name, MAX_NAME) })),
+    people: people.map(({ ref, item }) => ({ ref, name: scrubText(item.name, MAX_NAME, sent.nameTokens) })),
     categories: categories.map(({ ref, item }): ModelCategory => ({
       ref,
-      name: scrubText(item.name, MAX_NAME),
+      name: scrubText(item.name, MAX_NAME, sent.nameTokens),
       description: null,
     })),
-    facts: input.facts.slice(0, EXPLAIN_SETTINGS.maxFacts).map((f) => scrubText(f, MAX_FACT)),
+    facts: input.facts
+      .slice(0, EXPLAIN_SETTINGS.maxFacts)
+      .map((f) => scrubText(f, MAX_FACT, sent.nameTokens)),
     country: 'LK',
     currency: input.currency,
   };

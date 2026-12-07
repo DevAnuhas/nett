@@ -6,11 +6,13 @@
  * (`nett.ai_settings.cap_reenables_next_day`, default true): the spend cap is decided atomically
  * there, and the admin panel (phase D) changes it at run time.
  */
-import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
+import { AI_DISCLOSURE, AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 
 export interface AiPolicy {
   /** The disclosure version a consent must name for AI to run (`@nett/core/ai-disclosure.ts`). */
   readonly disclosureVersion: string;
+  /** The draft disclosure cannot enable a live model, even if the runtime has a key. */
+  readonly disclosureApproved: boolean;
   /**
    * Proposed: someone who signed up before AI (no consent recorded) runs AI only after the one-time
    * notice. False would let a person with no consent at all run AI; a consent to an older version
@@ -27,6 +29,7 @@ export interface AiPolicy {
 
 export const AI_POLICY: AiPolicy = {
   disclosureVersion: AI_DISCLOSURE_VERSION,
+  disclosureApproved: AI_DISCLOSURE.approved,
   existingPeopleNeedNotice: true,
   aiInDemo: false,
   explainsPerHour: 30,
@@ -82,11 +85,13 @@ export const EXPLAIN_SETTINGS: ExplainSettings = {
  */
 export interface ModelPrices {
   readonly version: string;
+  readonly verified: boolean;
   readonly perMillion: Readonly<Record<string, { input: number; output: number }>>;
 }
 
 export const MODEL_PRICES: ModelPrices = {
   version: 'draft-2026-12',
+  verified: false,
   perMillion: {
     'gpt-6-luna': { input: 1_250_000, output: 10_000_000 },
   },

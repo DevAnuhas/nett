@@ -38,6 +38,7 @@ import type { Prepared } from './explain-read.ts';
 import { interpret, writeAnswer, writeExplain } from './explain-write.ts';
 import type { Outcome } from './explain-write.ts';
 import { explainView } from './proposals.ts';
+import { containsPrivateBankText } from './scrub.ts';
 
 /** The person's words: 1 to `max` characters after trimming (§10.2), else `invalid_input`. */
 function words(text: unknown, max: number): string {
@@ -46,6 +47,12 @@ function words(text: unknown, max: number): string {
     throw new NettError(
       'invalid_input',
       `Write what happened in 1 to ${max.toLocaleString('en-US')} characters.`,
+    );
+  }
+  if (containsPrivateBankText(trimmed)) {
+    throw new NettError(
+      'invalid_input',
+      'Describe what happened in your own words. Leave out bank alerts, codes, account numbers and balances.',
     );
   }
   return trimmed;
@@ -106,38 +113,39 @@ async function callAndWrite(
 ): Promise<{ result: ExplainResult; detail: Record<string, unknown> }> {
   const { prepared, now, write } = job;
   const call = await callModel(prepared.ports, prepared.request, { deps, startedAt: now });
-  const spend = async (): Promise<void> => deps.recordSpend(sql, actor, costOf(call));
-  if (!call.ok) {
-    await settleAlone(sql, actor, call, prepared.callId);
-    await spend();
-    throw call.error;
-  }
-  const { answer } = call;
   const saved = await (async (): Promise<{ outcome: Outcome; written: { id: string; version: number } }> => {
     try {
-      const outcome = await interpret(prepared, answer.value);
-      const written = await withUser(
-        sql,
-        actor,
-        async (ctx) => {
-          await settleCall(ctx, prepared.callId, call);
-          return write(ctx, prepared, {
-            outcome,
-            callId: prepared.callId,
-            lifetimeMs: deps.settings.proposalLifetimeMs,
-          });
-        },
-        { now },
-      );
-      return { outcome, written };
-    } catch (error) {
-      // The call happened: it is settled and its spend recorded even when nothing was written.
-      await settleAlone(sql, actor, call, prepared.callId);
-      await spend();
-      throw error;
+      if (!call.ok) {
+        await settleAlone(sql, actor, call, prepared.callId);
+        throw call.error;
+      }
+      const { answer } = call;
+      try {
+        const outcome = await interpret(prepared, answer.value);
+        const written = await withUser(
+          sql,
+          actor,
+          async (ctx) => {
+            await settleCall(ctx, prepared.callId, call);
+            return write(ctx, prepared, {
+              outcome,
+              callId: prepared.callId,
+              lifetimeMs: deps.settings.proposalLifetimeMs,
+            });
+          },
+          { now },
+        );
+        return { outcome, written };
+      } catch (error) {
+        await settleAlone(sql, actor, call, prepared.callId);
+        throw error;
+      }
+    } finally {
+      // Start over can remove the owner’s call row while the provider answers. Spend is global
+      // and still belongs to this call, even when neither settlement can find an owner row.
+      await deps.recordSpend(sql, actor, costOf(call));
     }
   })();
-  await spend();
   const { written } = saved;
   const { interpretation } = saved.outcome;
   const result = explainView(

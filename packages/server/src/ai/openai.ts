@@ -1,13 +1,13 @@
 /**
  * The OpenAI adapter behind AiModelPort (docs/ai.md §4, §5.2, §9; D-117, D-122): the Responses API
  * with a strict JSON schema (Structured Outputs), through `fetch` only, so it runs in Node and Deno
- * alike. The key comes from each runtime's env module (ARCHITECTURE.md §8.7); with none there are no
- * ports (`openAiPorts(null)`), and the gate answers `off`.
+ * alike. A live port requires a key, an approved disclosure and a priced model. Otherwise the gate
+ * answers `off`.
  *
  * - `store: false`: OpenAI keeps no copy of the response for later retrieval.
  * - The caller's signal bounds the call (the use-case gives it about 15 s): an abort is `timeout`.
- * - A timeout or a network failure after the request went out records an estimated cost (it may
- *   still be billed); its `error_code` says the cost is an estimate (ESTIMATED).
+ * - A timeout or a network failure that might have reached OpenAI records an estimated cost;
+ *   its `error_code` says the cost is an estimate (ESTIMATED).
  * - An HTTP error, a network failure, a refusal, an incomplete answer or output that does not match
  *   the schema is `outage` for the person; the log tells `invalid_output` apart (model-call.ts).
  * - Usage is reported under the configured model's name, so the price table prices it.
@@ -24,8 +24,8 @@ import type {
   ModelUsage,
 } from '../contracts-ai-model.ts';
 import { NettError } from '../errors.ts';
-import { EXPLAIN_SETTINGS } from './config.ts';
-import type { ExplainSettings } from './config.ts';
+import { AI_POLICY, EXPLAIN_SETTINGS, MODEL_PRICES } from './config.ts';
+import type { ExplainSettings, ModelPrices } from './config.ts';
 import {
   decodeExplanationOutput,
   EXPLANATION_SCHEMA,
@@ -83,19 +83,24 @@ export function responsesBody(
   };
 }
 
-function tokens(value: unknown): number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+/** GPT-6 Luna's context limit. Larger reported counts cannot be usage for this request. */
+const MAX_CONTEXT_TOKENS = 1_050_000;
+
+function isTokenCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-/** What the call used, read from `usage` (absent counts as nothing used). */
-export function usageOf(body: Json, model: string, latencyMs: number): ModelUsage {
-  const usage = isJson(body.usage) ? body.usage : {};
-  return {
-    model,
-    inputTokens: tokens(usage.input_tokens),
-    outputTokens: tokens(usage.output_tokens),
-    latencyMs,
-  };
+/** A completed request has input tokens, including when some of them hit the cache. */
+function usageOf(
+  body: Json,
+  { model, maxOutputTokens }: Pick<ExplainSettings, 'model' | 'maxOutputTokens'>,
+  latencyMs: number,
+): ModelUsage | null {
+  if (!isJson(body.usage)) return null;
+  const { input_tokens: inputTokens, output_tokens: outputTokens } = body.usage;
+  if (!isTokenCount(inputTokens) || inputTokens === 0 || !isTokenCount(outputTokens)) return null;
+  if (outputTokens > maxOutputTokens || inputTokens + outputTokens > MAX_CONTEXT_TOKENS) return null;
+  return { model, inputTokens, outputTokens, latencyMs };
 }
 
 /** The one output_text of a completed response, or the failure that stands for it. */
@@ -143,13 +148,39 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
   );
 }
 
-/** The response body as an object (a body that is not JSON throws SyntaxError: `not_json`). */
-async function readJson(response: Response, usageAt: (body: Json) => ModelUsage): Promise<Json> {
-  const body: unknown = await response.json();
-  if (!isJson(body)) {
-    return fail({ outcome: 'invalid_output', errorCode: 'body_not_object', usage: usageAt({}) });
-  }
-  return body;
+/** DNS, socket connect and TLS verification failures raised before Node fetch can send the body. */
+const NODE_PRE_SEND = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'ERR_TLS_HANDSHAKE_TIMEOUT',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+]);
+
+/** Deno reports the connection phase in the message or, on newer versions, the error's cause. */
+const DENO_PRE_SEND =
+  /^(?:error sending request for url \([^)]+\): )?(?:client error \(Connect\)(?::|$)|error trying to connect:|dns error:|(?:tcp )?connect error:)/u;
+
+function failedBeforeSend(error: unknown): boolean {
+  if (!(error instanceof TypeError)) return false;
+  const cause: unknown = error.cause;
+  const code = isJson(cause) ? cause.code : undefined;
+  return (
+    (typeof code === 'string' && (NODE_PRE_SEND.has(code) || code.startsWith('CERT_'))) ||
+    DENO_PRE_SEND.test(error.message) ||
+    (cause instanceof Error && DENO_PRE_SEND.test(cause.message))
+  );
+}
+
+/** A successful HTTP response with invalid data can still have been billed. */
+function invalidWithEstimate(code: string, estimate: () => ModelUsage): never {
+  return fail({ outcome: 'invalid_output', errorCode: `${code}_estimated_cost`, usage: estimate() });
 }
 
 /** The error codes of a call whose cost is an estimate, not OpenAI's own count (`ai_calls.error_code`). */
@@ -185,31 +216,40 @@ async function readExplanation(
   const clock = options.clock ?? Date.now;
   const doFetch = options.fetch ?? fetch;
   const started = clock();
-  const usageAt = (body: Json): ModelUsage => usageOf(body, settings.model, clock() - started);
   const sent = JSON.stringify(responsesBody(request, settings));
   // Aborted before anything was sent: nothing was billed.
   if (signal.aborted) return fail({ outcome: 'timeout', errorCode: 'timeout', usage: null });
   const estimate = (): ModelUsage => estimatedUsage(sent, { settings, latencyMs: clock() - started });
+  let receivedHeaders = false;
   try {
     const response = await doFetch(OPENAI_RESPONSES_URL, {
       method: 'POST',
+      redirect: 'error',
       headers: { authorization: `Bearer ${options.apiKey}`, 'content-type': 'application/json' },
       body: sent,
       signal,
     });
+    receivedHeaders = true;
     if (!response.ok) {
       // Drain the body so the connection is released; its words are never logged.
       await response.body?.cancel().catch(() => null);
       return fail({ outcome: 'outage', errorCode: `http_${response.status}`, usage: null });
     }
-    const body = await readJson(response, usageAt);
-    const usage = usageAt(body);
-    return { value: parseOutput(outputText(body, usage), usage), usage };
+    const body: unknown = await response.json();
+    if (!isJson(body)) return invalidWithEstimate('body_not_object', estimate);
+    const usage = usageOf(body, settings, clock() - started);
+    if (usage === null) return invalidWithEstimate('invalid_usage', estimate);
+    if (usage.outputTokens === 0) return invalidWithEstimate('invalid_usage', estimate);
+    const text = outputText(body, usage);
+    return { value: parseOutput(text, usage), usage };
   } catch (error) {
     if (error instanceof ModelCallError) throw error;
-    // Once the request went out, a lost answer may still be billed: count the pessimistic estimate.
+    if (!receivedHeaders && failedBeforeSend(error)) {
+      fail({ outcome: 'outage', errorCode: 'network', usage: null });
+    }
+    // A lost answer may still be billed unless fetch can show the request never went out.
     if (isAbort(error, signal)) fail({ outcome: 'timeout', errorCode: ESTIMATED.timeout, usage: estimate() });
-    if (error instanceof SyntaxError) fail({ outcome: 'invalid_output', errorCode: 'not_json', usage: null });
+    if (receivedHeaders && error instanceof SyntaxError) return invalidWithEstimate('not_json', estimate);
     return fail({ outcome: 'outage', errorCode: ESTIMATED.network, usage: estimate() });
   }
 }
@@ -224,11 +264,17 @@ export function openAiModel(options: OpenAiOptions): AiModelPort {
   };
 }
 
-/** The ports a runtime passes to the AI use-cases: none without a key (the gate then says `off`). */
+/** The runtime gives the use-cases no live model port until the disclosure is approved. */
+export function liveModelAllowed(model: string, disclosureApproved: boolean, prices: ModelPrices): boolean {
+  return disclosureApproved && prices.verified && Object.hasOwn(prices.perMillion, model);
+}
+
 export function openAiPorts(
   apiKey: string | null,
   options: Omit<OpenAiOptions, 'apiKey'> = {},
 ): AiPorts | null {
+  const { model } = options.settings ?? EXPLAIN_SETTINGS;
+  if (!liveModelAllowed(model, AI_POLICY.disclosureApproved, MODEL_PRICES)) return null;
   if (apiKey === null || apiKey.trim() === '') return null;
   return { model: openAiModel({ ...options, apiKey: apiKey.trim() }) };
 }

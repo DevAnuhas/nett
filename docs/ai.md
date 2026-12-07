@@ -104,8 +104,8 @@ The scrubbed descriptor, the direction (out or in), country `LK`, the currency, 
 
 ### 4.2 The explanation call (`ExplanationRequest`)
 
-- the person's words as written, names included, and earlier follow-ups with their answers;
-- the payment: descriptor, signed amount, date;
+- the person's words as written, names included, and earlier follow-ups with their answers. Explain and Answer refuse recognisable bank alerts and codes, and bank identifiers or balances with a recognised field label;
+- the payment: cleaned descriptor, signed amount, date. Bank transfers and bank payments without a merchant use a generic description because their notes can be account or transfer references;
 - a **bounded window** of candidates, each with a ref, descriptor, signed amount and date. Proposed bounds: same currency; money in to the person's own places, plus cash; not void and not already linked; within 14 days either side of the payment; at most 30, nearest first;
 - the people list (names only);
 - the spending categories;
@@ -116,7 +116,7 @@ The scrubbed descriptor, the direction (out or in), country `LK`, the currency, 
 
 Account and card numbers, balances, raw SMS text, references, phone numbers, the person's name, email or user id, database ids, and history unrelated to the question.
 
-The person's name is taken out of descriptors as best it can be: each word of their display name (3 letters or more) wherever it stands whole (B2). A bank may print the account holder's name in a form of its own (initials, a shortened or differently spelt name), which no scrub can know, so such a form can reach the model inside a descriptor.
+Before sending, Nett scrubs payment descriptors, people and category labels, structured facts, and the follow-up questions it supplies. It removes known number formats and the whole words of the owner's display name that have at least three letters. Combining marks stay with their letters, including the vowel signs of Sinhala and Tamil names. Bank descriptions can still contain names that Nett cannot match to the owner's display name, such as initials or different spellings. The person's explanation and their own follow-up answers travel as written.
 
 ### 4.4 Untrusted input
 
@@ -362,7 +362,7 @@ Explain and Answer are not ordinary writes.
 - **Four parameters.** The actor and the action travel together in `AiCaller` because both belong to the caller, which also keeps the use-case within the repo's four-parameter limit (`max-params`).
 - **Audit details** are counts and enums only, never the text or names. Explain: `understood`, the follow-up kind, the number of drafts. Confirm: created and changed counts. Undo: `undone`.
 - **Rate (proposed):** at most 30 Explain and Answer calls an hour per person (`rate_limited` with `retryAfter`), so one person cannot spend the day's cap. B2 counts the person's `ai_calls` (failures included: each could cost) and reserves the call's row before the model is called, under a per-owner lock, so calls in flight count and calls made at once cannot pass together (D-122).
-- **Every model call** leaves exactly one `ai_calls` row (reserved before the call, settled after) and its spend (`nett.ai_record_spend`, its own short transaction after the call), whether it failed, the validator refused its answer, or the write was refused. A call sent but never answered (a timeout, a network failure) records a pessimistic estimated cost, marked as one in its `error_code`.
+- **Every model call** leaves exactly one `ai_calls` row (reserved before the call, settled after) and its spend (`nett.ai_record_spend`, its own short transaction after the call), whether it failed, the validator refused its answer, or the write was refused. A timeout or network failure that may have reached OpenAI, or an HTTP success with unusable token counts, records a pessimistic estimated cost, marked as one in its `error_code`. Definite DNS, connection and certificate failures before sending cost zero.
 
 ### 10.5 MCP and fixtures
 

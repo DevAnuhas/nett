@@ -11,6 +11,7 @@ import { loadQuestionRow } from '../engine/question-rows.ts';
 import { loadSnapshot, moneySide } from '../engine/reclassify.ts';
 import type { ExplainSettings } from './config.ts';
 import {
+  descriptorForModel,
   isExplainable,
   merchantIdentity,
   namedIn,
@@ -81,7 +82,7 @@ export async function loadExplainSubject(
   );
   const payment = {
     transactionId: txn.id,
-    descriptor: txn.merchant ?? txn.description,
+    descriptor: descriptorForModel(txn),
     description: txn.description,
     amountMinor: side.amount,
     date: txn.purchaseDate,

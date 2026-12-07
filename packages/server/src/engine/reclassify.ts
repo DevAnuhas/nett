@@ -7,7 +7,7 @@ import { counterLines } from '@nett/core/ledger/drafts.ts';
 import type { Counter } from '@nett/core/ledger/drafts.ts';
 import { counterFor, kindFor } from '@nett/core/reconcile/index.ts';
 import type { ClassifyingAction, ClassifySubject } from '@nett/core/rules/index.ts';
-import type { AccountKind, PlaceRef, SystemRole, TxnKind, TxnState } from '@nett/core/types.ts';
+import type { AccountKind, PlaceRef, SystemRole, TxnKind, TxnSource, TxnState } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { NettError } from '../errors.ts';
 import { isMoneyLine, replaceableLines } from './lines.ts';
@@ -29,6 +29,7 @@ export interface SnapshotLine {
 export interface TxnSnapshot {
   id: string;
   kind: TxnKind;
+  source: TxnSource;
   state: TxnState;
   merchant: string | null;
   description: string;
@@ -63,6 +64,7 @@ export async function loadSnapshots(
     {
       id: string;
       kind: TxnKind;
+      source: TxnSource;
       state: TxnState;
       merchant: string | null;
       description: string;
@@ -71,7 +73,7 @@ export async function loadSnapshots(
       purchase_date: Date;
     }[]
   >`
-    select id, kind, state, merchant, description, rule_id, project_id, purchase_date from nett.transactions where id = any(${valid}::uuid[])`;
+    select id, kind, source, state, merchant, description, rule_id, project_id, purchase_date from nett.transactions where id = any(${valid}::uuid[])`;
   const lines = await ctx.tx<
     {
       id: string;
@@ -89,6 +91,7 @@ export async function loadSnapshots(
     out.set(t.id, {
       id: t.id,
       kind: t.kind,
+      source: t.source,
       state: t.state,
       merchant: t.merchant,
       description: t.description,

@@ -16,6 +16,7 @@ import type { RequestRefs } from './payload.ts';
 import { askedNames, expired, isExpired, proposalNotFound, proposalRow, refused } from './proposals.ts';
 import type { ProposalRow, Turn } from './proposals.ts';
 import { reserveCall } from './rate.ts';
+import { containsPrivateBankText } from './scrub.ts';
 
 /** Everything the call and the write need, read at one moment. */
 export interface Prepared {
@@ -95,6 +96,12 @@ export async function prepareAnswer(
   }
   const turns: Turn[] = [...row.turns, { text: input.words, answering: row.follow_up }];
   const everything = turns.map((t) => t.text).join('\n');
+  if (turns.some((turn) => containsPrivateBankText(turn.text)) || containsPrivateBankText(everything)) {
+    throw new NettError(
+      'invalid_input',
+      'Start a new explanation in your own words and leave out bank alerts and account details.',
+    );
+  }
   const subject = await loadExplainSubject(
     ctx,
     { questionId: row.question_id, words: everything },
