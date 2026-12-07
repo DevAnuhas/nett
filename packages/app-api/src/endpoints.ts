@@ -536,8 +536,11 @@ const ACCESS_WRITES: Route[] = [
     body: 'none',
     name: 'unregister_push',
     noContent: true,
-    parse: (call) => param(call, 'token'),
-    run: async (ctx, token) => unregisterPushToken(ctx, token),
+    parse: (call) => ({
+      token: param(call, 'token'),
+      priorOnly: queryObject(call.query, { prior: 'bool' }).prior === true,
+    }),
+    run: async (ctx, { token, priorOnly }) => unregisterPushToken(ctx, token, priorOnly),
   }),
 ];
 
