@@ -23,6 +23,7 @@ const NONE: StartOverThingCounts = {
   investment: 0,
   cash_count: 0,
   alert: 0,
+  recurring_charge: 0,
 };
 
 /** Each item of a list as its text, the label and, under it, what it holds. */
@@ -45,6 +46,7 @@ describe('what Start over deletes and keeps', () => {
       question: 4,
       rule: 3,
       person: 2,
+      recurring_charge: 1,
     });
     render(<StartOverLists deletes={lines} />);
     expect(items('Deletes')).toStrictEqual([
@@ -55,6 +57,7 @@ describe('what Start over deletes and keeps', () => {
       'Your plan: savings, caps, shared bills, income, goals and projects',
       'Investments, their prices and cash counts',
       'Alerts already sent',
+      'Recurring charge decisions1 recurring charge decision',
     ]);
     expect(items('Keeps')).toStrictEqual(workspace.startOverList('kept'));
   });

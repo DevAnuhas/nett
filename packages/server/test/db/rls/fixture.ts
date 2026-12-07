@@ -209,4 +209,11 @@ export async function seedEverything(ctx: Ctx): Promise<void> {
   const ledger = await seedLedger(ctx, places, device);
   await seedPlanning(ctx, places);
   await seedAi(ctx, places, ledger);
+  await ctx.tx`insert into nett.recurring_charges (series_key, merchant_key, amount_minor, currency, cadence, evidence, status)
+    values (${fakeHash()}, 'SAMPLE HOSTING', 5000, 'LKR', 'monthly', ${ctx.tx.json([
+      { id: crypto.randomUUID(), date: '2026-09-01' },
+      { id: crypto.randomUUID(), date: '2026-10-01' },
+      { id: crypto.randomUUID(), date: '2026-11-01' },
+      { id: crypto.randomUUID(), date: '2026-12-01' },
+    ])}, 'dismissed')`;
 }

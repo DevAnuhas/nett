@@ -41,12 +41,13 @@
         "statement_rows": 33,
         "account_aliases": 9,
         "income_profiles": 1,
+        "recurring_charges": 1,
         "statement_imports": 4,
         "transaction_links": 3,
         "memory_fact_people": 0,
         "shared_bill_templates": 0
       },
-      "deletedTotal": 356
+      "deletedTotal": 357
     }
   }
 }

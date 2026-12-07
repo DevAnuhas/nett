@@ -1,0 +1,42 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/recurring",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "suggestions": [],
+      "confirmed": [
+        {
+          "seriesId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "merchant": "SAMPLE QUARTERLY HOSTING",
+          "amount": {
+            "minor": 120000,
+            "currency": "LKR",
+            "formatted": "Rs 1,200.00"
+          },
+          "cadence": "quarterly",
+          "evidence": [
+            {
+              "id": "<id:1>",
+              "date": "2026-02-15"
+            },
+            {
+              "id": "<id:2>",
+              "date": "2026-05-15"
+            },
+            {
+              "id": "<id:3>",
+              "date": "2026-08-15"
+            }
+          ],
+          "evidenceVersion": "7dfe6b89461115bf37cffd488fb471a3dd9dd358296ef630a286626f2181ccc7",
+          "nextExpected": null
+        }
+      ]
+    }
+  }
+}

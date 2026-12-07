@@ -202,6 +202,16 @@ public actor MockNettAPI: NettAPI {
     try await call("setPlan") { try $0.setPlan(input) }
   }
 
+  public func recurringCharges() async throws -> RecurringCharges {
+    try await call("recurringCharges") { _ in RecurringCharges(suggestions: [], confirmed: []) }
+  }
+
+  public func decideRecurringCharge(_ input: RecurringDecisionInput) async throws {
+    try await call("decideRecurringCharge") { _ in
+      throw APIError.conflict("The charges changed. Review the latest evidence.")
+    }
+  }
+
   public func spending(_ query: SpendingQuery) async throws -> SpendingReport {
     try await call("spending") { try $0.spending(query) }
   }

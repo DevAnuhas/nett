@@ -184,6 +184,14 @@ public struct LiveNettAPI: NettAPI {
     try await send(try .post("plan", json: input))
   }
 
+  public func recurringCharges() async throws -> RecurringCharges {
+    try await send(.get("recurring"))
+  }
+
+  public func decideRecurringCharge(_ input: RecurringDecisionInput) async throws {
+    try await sendExpectingNoContent(try .post("recurring", "decision", json: input))
+  }
+
   public func spending(_ query: SpendingQuery) async throws -> SpendingReport {
     try await send(.get("spending", query: Self.query(query)))
   }

@@ -165,6 +165,12 @@ public struct GuardedNettAPI: NettAPI {
   }
   public func plan() async throws -> PlanScreen { try await guarded { try await base.plan() } }
   public func setPlan(_ input: SetPlanInput) async throws -> PlanView { try await guarded { try await base.setPlan(input) } }
+  public func recurringCharges() async throws -> RecurringCharges {
+    try await guarded { try await base.recurringCharges() }
+  }
+  public func decideRecurringCharge(_ input: RecurringDecisionInput) async throws {
+    try await guarded { try await base.decideRecurringCharge(input) }
+  }
   public func spending(_ query: SpendingQuery) async throws -> SpendingReport {
     try await guarded { try await base.spending(query) }
   }

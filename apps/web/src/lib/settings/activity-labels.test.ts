@@ -109,10 +109,11 @@ describe('activity log labels', () => {
         'app.add_transaction',
         'app.update_profile',
         'app.refile_transaction',
+        'app.recurring_decision',
       ].filter((a) => !app.has(a)),
     ).toStrictEqual([]);
-    // Every write route, no more: the route table has 26 writes.
-    expect(appWrites()).toHaveLength(26);
+    // Every write route, no more: the route table has 27 writes.
+    expect(appWrites()).toHaveLength(27);
   });
 
   it('says the app’s actions in the web’s words, and Start over’s files staying, on both sides', () => {

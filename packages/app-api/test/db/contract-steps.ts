@@ -82,6 +82,14 @@ export function steps(heldStatementBase64: string): Step[] {
   return [
     { name: 'get-home', method: 'GET', path: '/v1/home', status: 200 },
     { name: 'get-merchant-logos', method: 'GET', path: '/v1/merchant-logos', status: 200 },
+    { name: 'get-recurring', method: 'GET', path: '/v1/recurring', status: 200 },
+    {
+      name: 'post-recurring-decision-missing',
+      method: 'POST',
+      path: '/v1/recurring/decision',
+      body: { seriesId: 'a'.repeat(64), evidenceVersion: 'b'.repeat(64), decision: 'confirmed' },
+      status: 409,
+    },
     {
       // The maximum, which holds the whole queue (17 open): a smaller page cuts between questions
       // that tie in order, so the option actions it records (and so its shape) vary per export.

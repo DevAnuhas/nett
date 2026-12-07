@@ -237,6 +237,16 @@ actor ScriptedAPI: NettAPI {
     return try await base.setPlan(input)
   }
 
+  func recurringCharges() async throws -> RecurringCharges {
+    try check("recurringCharges")
+    return try await base.recurringCharges()
+  }
+
+  func decideRecurringCharge(_ input: RecurringDecisionInput) async throws {
+    try check("decideRecurringCharge")
+    try await base.decideRecurringCharge(input)
+  }
+
   func spending(_ query: SpendingQuery) async throws -> SpendingReport {
     try check("spending")
     return try await base.spending(query)

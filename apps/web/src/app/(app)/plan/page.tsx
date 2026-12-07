@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { SectionSkeleton } from '@/components/home/section-skeleton';
 import { PlanContent } from '@/components/plan/plan-content';
+import { RecurringSection } from '@/components/plan/recurring-section';
 
 export const metadata: Metadata = { title: 'Plan' };
 
@@ -41,6 +42,9 @@ export default function PlanPage() {
       </header>
       <Suspense fallback={FALLBACK}>
         <PlanContent />
+      </Suspense>
+      <Suspense>
+        <RecurringSection />
       </Suspense>
     </div>
   );

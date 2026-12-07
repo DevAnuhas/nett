@@ -9,6 +9,7 @@ import { access, accounts, entries, planning, review } from '@nett/server';
 import { one } from '@nett/server/db.ts';
 import type { Ctx } from '@nett/server/db.ts';
 import { asUser, createTestUser } from '../../../server/test/db/helpers.ts';
+import { seedRecurringDecision } from '../../../server/test/support/recurring-fixture.ts';
 import { replay, scenarioLedger } from '../../../server/test/db/engine/scenario-kit.ts';
 import type { Ledger } from '../../../server/test/db/engine/scenario-kit.ts';
 
@@ -20,6 +21,12 @@ export const API_START = new Date('2026-12-01T10:00:00+05:30');
 export interface Seeded extends Ledger {
   /** Named ids (and other values) the tests and fixtures refer to, e.g. 'category:groceries'. */
   refs: Record<string, string>;
+}
+
+export async function seedContractOwner(): Promise<Seeded> {
+  const owner = await seedRichUser('app-contract');
+  await seedRecurringDecision(owner.user);
+  return owner;
 }
 
 async function idOf(query: Promise<readonly { id: string }[]>, what: string): Promise<string> {

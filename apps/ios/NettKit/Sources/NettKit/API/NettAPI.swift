@@ -31,6 +31,8 @@ public protocol NettAPI: Sendable {
   func settlePerson(_ input: SettlePersonInput) async throws -> TransactionDetail
   func plan() async throws -> PlanScreen
   func setPlan(_ input: SetPlanInput) async throws -> PlanView
+  func recurringCharges() async throws -> RecurringCharges
+  func decideRecurringCharge(_ input: RecurringDecisionInput) async throws
   func spending(_ query: SpendingQuery) async throws -> SpendingReport
   func devices() async throws -> [DeviceView]
   func bankSMSCapture() async throws -> BankSMSCapture
