@@ -28,6 +28,7 @@ const AUTHENTICATED_DEFINERS = new Set([
   // Operator-only aggregate reporting and settings. Both check the caller's membership.
   'admin_ai_snapshot',
   'admin_ai_settings',
+  'admin_capture_formats',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */

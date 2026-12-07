@@ -214,7 +214,8 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
       return json({ error: 'rate_limited' }, 429, { 'retry-after': '60' });
     }
 
-    if (isShortcutTestAlert(body.text)) {
+    const otp = isOtp(body.text);
+    if (!otp && isShortcutTestAlert(body.text)) {
       await audit(deps.sql, actor, { action: 'ingest.test', outcome: 'ok', detail: { via: 'shortcut' } });
       return json({ status: 'test' }, 202);
     }
@@ -236,7 +237,7 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
         },
         async (ctx) => {
           // An OTP is dropped here, audited as such: the text never reaches the use-case or the DB.
-          if (isOtp(body.text)) return OTP_DROPPED;
+          if (otp) return OTP_DROPPED;
           const problem = receivedAtProblem(body.receivedAt, now);
           if (problem !== null) throw new NettError('invalid_input', problem);
           return ingest(ctx, {

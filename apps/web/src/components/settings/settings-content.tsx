@@ -3,7 +3,7 @@ import { AiAndMemorySections } from './ai-and-memory-sections';
 import { AccountsSection } from './accounts-section';
 import { ActivitySection } from './activity-section';
 import { AgentsSection } from './agents-section';
-import { DevicesSection } from './devices-section';
+import { DeviceCaptureSections } from './device-capture-sections';
 import { NotificationAndPasskeySections } from './notification-and-passkey-sections';
 import { ProfileSection } from './profile-section';
 import { orFailed } from './section-failed';
@@ -23,9 +23,7 @@ export async function SettingsContent() {
       {orFailed(data.places, { id: 'accounts', title: 'Accounts' }, (places) => (
         <AccountsSection places={places} />
       ))}
-      {orFailed(data.devices, { id: 'devices', title: 'Devices' }, (devices) => (
-        <DevicesSection devices={devices} today={today} timeZone={timeZone} demo={demo} />
-      ))}
+      <DeviceCaptureSections data={data} demo={demo} />
       {orFailed(data.agents, { id: 'agents', title: 'Agents' }, (agents) => (
         <AgentsSection
           tokens={agents.tokens}

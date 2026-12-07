@@ -5,6 +5,7 @@
  * dropped unstored; OTPs first. The audit names bank sender ids only, never a contact.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { combank } from '@nett/core/parsers/banks/combank/index.ts';
 import { combankPurchaseSms } from '@nett/core/parsers/banks/combank/fixtures/sms.ts';
 import { SAMPATH_SAMPLES } from '@nett/core/parsers/banks/sampath/fixtures/sms.ts';
 import { createDevice } from '../../../src/access.ts';
@@ -131,6 +132,24 @@ describe('ingest: which texts are stored', () => {
       select detail->>'outcome' as outcome from nett.audit_log
       where owner_id = ${user.userId} and actor_id = ${deviceId} and detail->>'outcome' = 'otp'`;
     expect(rows.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('records only a fixed format shape for an unrecognised alert from a configured bank', async () => {
+    const text = 'Synthetic data: LKR 22.50 issued 2026-11-17 at SAMPLE CAFE.';
+    await expect(send(text, 'COMBANK')).resolves.toStrictEqual({ status: 202, body: { status: 'accepted' } });
+    const rows = await testSql()<{ status: string; parse: unknown }[]>`
+      select status, parse from nett.originals where owner_id = ${user.userId} and body = ${text}`;
+    expect([...rows]).toStrictEqual([
+      {
+        status: 'ignored',
+        parse: {
+          parser: 'combank',
+          version: combank.parserVersion,
+          result: 'unrecognised',
+          captureShape: 'amount_date',
+        },
+      },
+    ]);
   });
 
   it('drops the alert of a bank the user has no account at, by sender or by content', async () => {

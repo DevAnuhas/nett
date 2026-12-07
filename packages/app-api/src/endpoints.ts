@@ -9,7 +9,7 @@ import {
   effectiveSchemas,
   guessStatementMime,
 } from '@nett/mcp/tools.ts';
-import { access, accounts, entries, imports, planning, review, transactions } from '@nett/server';
+import { access, accounts, capture, entries, imports, planning, review, transactions } from '@nett/server';
 import { AppApiError, parseWith } from './errors.ts';
 import { registerPushToken, unregisterPushToken } from './push-tokens.ts';
 import { queryObject } from './query.ts';
@@ -111,6 +111,11 @@ const READS: Route[] = [
     pattern: '/v1/me',
     parse: noInput,
     run: async (ctx) => profileWithoutAi(await access.getProfile(ctx)),
+  }),
+  read({
+    pattern: '/v1/capture',
+    parse: noInput,
+    run: capture.bankSmsCapture,
   }),
   read({
     pattern: '/v1/accounts',
