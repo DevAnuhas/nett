@@ -2,6 +2,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { accounts, openAiPorts, review } from '@nett/server';
+import { AI_POLICY } from '@nett/server/ai/config.ts';
 import { checkAiGate } from '@nett/server/ai/gate.ts';
 import type { QuestionCard, ReviewQueue } from '@nett/server/contracts.ts';
 import { serverEnv } from '@/env';
@@ -15,11 +16,12 @@ export const QUEUE_LIMIT = 50;
 export const QUEUE_MAX = 200;
 
 export const loadCanExplain = cache(async (): Promise<boolean> => {
-  const ports = openAiPorts(serverEnv().OPENAI_API_KEY ?? null);
-  if (ports === null) return false;
+  if (!AI_POLICY.liveInferenceAuthorized) return false;
   const result = await load({
     name: 'questions.can_explain',
     real: async (ctx) => {
+      const ports = openAiPorts(serverEnv().OPENAI_API_KEY ?? null);
+      if (ports === null) return false;
       const gate = await checkAiGate(ctx, ports);
       return gate.enabled;
     },
