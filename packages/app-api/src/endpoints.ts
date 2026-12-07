@@ -57,6 +57,7 @@ import {
   homeView,
   institutionViews,
   openQuestion,
+  queueWithoutAi,
   planScreen,
   profileWithoutAi,
 } from './views.ts';
@@ -151,7 +152,7 @@ const READS: Route[] = [
   read({
     pattern: '/v1/questions',
     parse: (call) => parseWith(questionsQuery, queryObject(call.query, QUESTIONS_QUERY)),
-    run: async (ctx, q) => review.getReviewQueue(ctx, { limit: q.limit }),
+    run: async (ctx, q) => queueWithoutAi(await review.getReviewQueue(ctx, { limit: q.limit })),
   }),
   read({
     pattern: '/v1/questions/:id',

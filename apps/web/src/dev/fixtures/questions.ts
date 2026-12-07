@@ -1,6 +1,6 @@
 /** Open questions, one of each interesting kind. Synthetic only. */
 import type { QuestionOption } from '@nett/core/types.ts';
-import type { QuestionCard } from '@nett/server/contracts.ts';
+import type { QuestionCard, QuestionCardBase } from '@nett/server/contracts.ts';
 import { ACCOUNT_IDS, CATEGORY_IDS, PERSON_IDS, lkr } from './common';
 import { fixtureTransaction } from './transactions';
 
@@ -12,7 +12,8 @@ const OTHER: QuestionOption = {
 };
 
 function question(
-  partial: Pick<QuestionCard, 'id' | 'kind' | 'prompt' | 'options' | 'bestOptionId'> & Partial<QuestionCard>,
+  partial: Pick<QuestionCardBase, 'id' | 'kind' | 'prompt' | 'options' | 'bestOptionId'> &
+    Partial<QuestionCardBase>,
 ): QuestionCard {
   return {
     detail: null,
@@ -20,6 +21,10 @@ function question(
     urgent: false,
     transaction: null,
     createdAt: '2026-12-01T18:13:05+05:30',
+    // The AI fields (phase B): nothing pre-selected and no remembered split, until phase C shows them.
+    provenance: 'none',
+    preselectedOptionId: null,
+    proposal: null,
     ...partial,
   };
 }

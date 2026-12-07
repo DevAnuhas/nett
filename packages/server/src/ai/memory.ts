@@ -9,7 +9,10 @@
  *   actions are. One whose category or people no longer read as the person's category and people
  *   (it cannot pre-fill) is shown as no split.
  * - Changing or clearing a split, and deleting a fact, removes the fact's open pre-fills (memory
- *   proposals): they would show the old split. Phase B2 makes new ones on the next write.
+ *   proposals): they would show the old split. Remember (B2) makes new ones on its next write.
+ * - A merchant has at most one split. A stored split that no longer reads (shown as no split) never
+ *   blocks a new one: setting a split clears it first, so what the person sees is what holds. A
+ *   readable one blocks an edit, and the refusal names that fact; Remember replaces it (remember.ts).
  *
  * Every function runs in the caller's transaction, under RLS; callers audit them
  * (`app.update_memory_fact`, `app.delete_memory_fact`, `mcp.list_memory`, …), with the fact's id as
@@ -55,7 +58,7 @@ interface PlaceRow {
 }
 
 /** The ids a stored split names, or none when it is not a split (it then reads as none). */
-function splitOrNull(stored: unknown): RememberedSplitInput | null {
+export function splitOrNull(stored: unknown): RememberedSplitInput | null {
   if (stored === null) return null;
   try {
     return parseRememberedSplit(stored);
@@ -138,13 +141,18 @@ async function factRows(ctx: Ctx, factId: string | null): Promise<FactRow[]> {
     order by f.created_at desc, f.id desc`;
 }
 
+/** One fact as the contract shows it, or not_found. */
+export async function memoryFact(ctx: Ctx, factId: string): Promise<MemoryFact> {
+  return one(await viewFacts(ctx, await factRows(ctx, factId)), 'fact');
+}
+
 /** Every fact the person has, newest first. */
 export async function listMemory(ctx: Ctx): Promise<MemoryFact[]> {
   return viewFacts(ctx, await factRows(ctx, null));
 }
 
 /** The split's category and people are the person's own, of the right kind, and not archived. */
-async function checkSplitPlaces(ctx: Ctx, split: RememberedSplitInput): Promise<void> {
+export async function checkSplitPlaces(ctx: Ctx, split: RememberedSplitInput): Promise<void> {
   const places = await placesById(ctx, splitIds(split));
   const expect = (id: string, kind: AccountKind, what: string): PlaceRow => {
     const place = places.get(id);
@@ -157,10 +165,11 @@ async function checkSplitPlaces(ctx: Ctx, split: RememberedSplitInput): Promise<
   for (const s of split.shares) expect(s.personId, 'person', 'person');
 }
 
-function splitTaken(merchantLabel: string): NettError {
+function splitTaken(merchantLabel: string, blocking: { fact: string } | null): NettError {
+  const which = blocking === null ? '' : ` ("${blocking.fact}")`;
   return new NettError(
     'invalid_input',
-    `Nett already remembers a split for ${merchantLabel}. Change that one, or delete it first.`,
+    `Nett already remembers a split for ${merchantLabel}${which}. Change that one, or delete it first.`,
   );
 }
 
@@ -174,12 +183,49 @@ interface LockedFact {
   merchant_label: string | null;
 }
 
+/** Another fact's split for the same merchant: readable (as the list shows it) or not. */
+export interface MerchantSplit {
+  id: string;
+  fact: string;
+  readable: boolean;
+}
+
+/** The other facts holding a split for this merchant (at most one, by the unique index), locked. */
+export async function merchantSplits(
+  ctx: Ctx,
+  merchantKey: string,
+  exceptFactId: string | null,
+): Promise<MerchantSplit[]> {
+  const rows = await ctx.tx<{ id: string; fact: string; split: unknown }[]>`
+    select id, fact, split from nett.memory_facts
+    where merchant_key = ${merchantKey} and split is not null
+      and (${exceptFactId}::uuid is null or id <> ${exceptFactId}::uuid)
+    order by id for update`;
+  const splits = rows.map((r) => splitOrNull(r.split));
+  const places = await placesById(
+    ctx,
+    splits.flatMap((s) => splitIds(s)),
+  );
+  return rows.map((r, i) => ({
+    id: r.id,
+    fact: r.fact,
+    readable: viewSplit(splits[i] ?? null, places) !== null,
+  }));
+}
+
+/** Clears a split that no longer reads (shown as none) and its open pre-fills. */
+export async function clearUnreadableSplit(ctx: Ctx, factId: string): Promise<void> {
+  await ctx.tx`update nett.memory_facts set split = null, updated_at = ${ctx.now} where id = ${factId}`;
+  await ctx.tx`delete from nett.ai_proposals where memory_fact_id = ${factId} and status = 'open'`;
+}
+
 async function assertSplitFree(ctx: Ctx, factId: string, fact: LockedFact): Promise<void> {
-  const others = await ctx.tx<{ id: string }[]>`
-    select id from nett.memory_facts
-    where merchant_key = ${fact.merchant_key} and split is not null and id <> ${factId}
-    limit 1`;
-  if (others.length > 0) throw splitTaken(fact.merchant_label ?? '');
+  if (fact.merchant_key === null) return;
+  for (const other of await merchantSplits(ctx, fact.merchant_key, factId)) {
+    if (other.readable) throw splitTaken(fact.merchant_label ?? '', other);
+    // oxlint-disable-next-line no-await-in-loop -- at most one, by the unique index
+    await clearUnreadableSplit(ctx, other.id);
+  }
 }
 
 async function writeFact(
@@ -197,7 +243,7 @@ async function writeFact(
         updated_at = ${ctx.now}
       where id = ${factId}`;
   } catch (error) {
-    if (isUniqueViolation(error)) throw splitTaken(locked.merchant_label ?? '');
+    if (isUniqueViolation(error)) throw splitTaken(locked.merchant_label ?? '', null);
     throw error;
   }
 }
@@ -244,7 +290,7 @@ export async function updateMemoryFact(ctx: Ctx, input: UpdateMemoryFactInput): 
     }
     await ctx.tx`delete from nett.ai_proposals where memory_fact_id = ${factId} and status = 'open'`;
   }
-  return one(await viewFacts(ctx, await factRows(ctx, factId)), 'fact');
+  return memoryFact(ctx, factId);
 }
 
 /**
@@ -255,6 +301,8 @@ export async function updateMemoryFact(ctx: Ctx, input: UpdateMemoryFactInput): 
 export async function deleteMemoryFact(ctx: Ctx, input: DeleteMemoryFactInput): Promise<void> {
   if (!isUuid(input.factId)) return;
   const factId = input.factId.toLowerCase();
+  // The fact before its pre-fills: the lock order every AI write takes (locks.ts).
+  await ctx.tx`select id from nett.memory_facts where id = ${factId} for update`;
   await ctx.tx`delete from nett.ai_proposals where memory_fact_id = ${factId} and status = 'open'`;
   await ctx.tx`delete from nett.memory_facts where id = ${factId}`;
 }
