@@ -19,11 +19,15 @@ const AUTHENTICATED_DEFINERS = new Set([
   // AI (docs/ai.md §13.9): Nett's gate and spend, and whether the caller is an admin. Each reads
   // only Nett's own rows or auth.uid()'s admin row, and refuses a caller with no owner.
   'ai_gate',
-  'ai_record_spend',
   'is_admin',
   // AI (D-122): settles a model call's reserved ai_calls row, once, and only a row of auth.uid()'s
   // that is still in flight (the table stays add-only for the owner's role).
   'ai_settle_call',
+  'ai_reserve_budget',
+  'ai_explain_rate_anchor',
+  // Operator-only aggregate reporting and settings. Both check the caller's membership.
+  'admin_ai_snapshot',
+  'admin_ai_settings',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */
@@ -44,6 +48,7 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   'storage_sweeps',
   'admins',
   'ai_settings',
+  'ai_budget_reservations',
   'ai_spend_daily',
   'ai_daily_stats',
 ]);

@@ -24,7 +24,12 @@ import type {
 import type { Ctx } from '../db.ts';
 import { sourceOf } from '../engine/cash.ts';
 import type { Places } from '../engine/places.ts';
-import { classificationLines, fileExactly, loadSnapshots } from '../engine/reclassify.ts';
+import {
+  classificationLines,
+  fileExactly,
+  loadSnapshots,
+  recordCategoryCorrection,
+} from '../engine/reclassify.ts';
 import type { TxnSnapshot } from '../engine/reclassify.ts';
 import { insertDrafts, insertLinks } from '../engine/write.ts';
 import { NettError } from '../errors.ts';
@@ -111,6 +116,7 @@ async function writePayment(
   const [first] = owed;
   const action = paymentAction(payment, first === undefined ? null : personIdOf(first.person, created));
   await fileExactly(ctx, places, input.txn, { parts, kindAction: action });
+  if (classifiedVia(ctx) === 'answer') await recordCategoryCorrection(ctx, input.txn.id, action);
 }
 
 async function createPeople(ctx: Ctx, people: readonly NewPersonDraft[]): Promise<Record<string, string>> {

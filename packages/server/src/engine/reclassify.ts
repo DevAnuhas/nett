@@ -7,8 +7,16 @@ import { counterLines } from '@nett/core/ledger/drafts.ts';
 import type { Counter } from '@nett/core/ledger/drafts.ts';
 import { counterFor, kindFor } from '@nett/core/reconcile/index.ts';
 import type { ClassifyingAction, ClassifySubject } from '@nett/core/rules/index.ts';
-import type { AccountKind, PlaceRef, SystemRole, TxnKind, TxnSource, TxnState } from '@nett/core/types.ts';
-import type { Ctx } from '../db.ts';
+import type {
+  AccountKind,
+  ClassifiedVia,
+  PlaceRef,
+  SystemRole,
+  TxnKind,
+  TxnSource,
+  TxnState,
+} from '@nett/core/types.ts';
+import type { Actor, Ctx } from '../db.ts';
 import { NettError } from '../errors.ts';
 import { isMoneyLine, replaceableLines } from './lines.ts';
 import { MONEY_KINDS } from './places.ts';
@@ -151,10 +159,15 @@ export function subjectOf(txn: TxnSnapshot): ClassifySubject {
 }
 
 /** Checks the action's places are the user's and of the right kind (not_found / invalid_input). */
-export function validateAction(places: Places, action: ClassifyingAction, currency: string): void {
-  const expect = (id: string, kinds: readonly AccountKind[], what: string): void => {
+export function validateAction(
+  places: Places,
+  action: ClassifyingAction,
+  currency: string,
+  keepArchivedSplitPeople = false,
+): void {
+  const expect = (id: string, kinds: readonly AccountKind[], what: string, allowArchived = false): void => {
     const place = places.get(id);
-    if (!kinds.includes(place.kind) || place.archived) {
+    if (!kinds.includes(place.kind) || (place.archived && !allowArchived)) {
       throw new NettError('invalid_input', `${place.name} is not ${what}`);
     }
     if (MONEY_KINDS.has(place.kind) && place.currency?.trim() !== currency) {
@@ -172,7 +185,7 @@ export function validateAction(places: Places, action: ClassifyingAction, curren
     }
     case 'split': {
       expect(action.categoryId, ['expense'], 'a category');
-      for (const s of action.shares) expect(s.personId, ['person'], 'a person');
+      for (const s of action.shares) expect(s.personId, ['person'], 'a person', keepArchivedSplitPeople);
       if (action.myWeight < 0 || action.shares.some((s) => s.weight <= 0) || action.shares.length === 0) {
         throw new NettError('invalid_input', 'split weights must be positive');
       }
@@ -243,20 +256,50 @@ export async function reclassify(
   ctx: Ctx,
   places: Places,
   txn: TxnSnapshot,
-  opts: { action: ClassifyingAction; ruleId: string | null; confidence: number },
+  opts: {
+    action: ClassifyingAction;
+    ruleId: string | null;
+    confidence: number;
+    classifiedVia: ClassifiedVia;
+    /** D-075 keeps the stored participants when reapplying a shared-bill template. */
+    keepArchivedSplitPeople?: boolean;
+  },
 ): Promise<void> {
   const { action } = opts;
   if (txn.state === 'void') throw new NettError('conflict', 'this transaction is void');
   const side = moneySide(txn);
-  validateAction(places, action, side.currency);
+  validateAction(places, action, side.currency, opts.keepArchivedSplitPeople);
   if (action.type === 'transfer' && action.toAccountId === side.accountId) {
     throw new NettError('invalid_input', 'cannot transfer to the same place');
   }
   const total = await replaceCounter(ctx, places, txn, { counter: () => counterFor(action) });
   await ctx.tx`
     update nett.transactions set kind = ${kindAfter(txn.kind, action, total > 0)}, rule_id = ${opts.ruleId},
-      confidence = ${opts.confidence}
+      confidence = ${opts.confidence}, classified_via = ${opts.classifiedVia}
     where id = ${txn.id}`;
+  if (opts.classifiedVia === 'answer' || opts.classifiedVia === 'edit') {
+    await recordCategoryCorrection(ctx, txn.id, action);
+  }
+}
+
+export async function recordCategoryCorrection(
+  ctx: Ctx,
+  transactionId: string,
+  action: ClassifyingAction,
+): Promise<void> {
+  const categoryId = action.type === 'categorize' ? action.categoryId : null;
+  await ctx.tx`
+    update nett.ai_decisions d set corrected_at = ${ctx.now}
+    where d.transaction_id = ${transactionId} and d.corrected_at is null
+      and d.top_category_id is distinct from ${categoryId}::uuid
+      and (d.outcome = 'auto_filed' or (d.outcome = 'asked' and exists (
+        select 1 from nett.questions q where q.id = d.question_id and q.owner_id = d.owner_id
+          and q.provenance = 'suggested' and exists (
+            select 1 from jsonb_array_elements(q.options) as option(value)
+            where option.value->>'id' = q.preselected_option_id
+              and option.value->'action'->>'categoryId' = d.top_category_id::text
+          )
+      )))`;
 }
 
 /**
@@ -381,7 +424,8 @@ export async function recordAssetSale(ctx: Ctx, places: Places, txn: TxnSnapshot
     counter: () => ({ kind: 'place', place: { by: 'role', role: 'asset_sales' } }),
   });
   await ctx.tx`
-    update nett.transactions set kind = 'asset_sale', rule_id = null, confidence = 100 where id = ${txn.id}`;
+    update nett.transactions set kind = 'asset_sale', rule_id = null, confidence = 100, classified_via = 'unknown'
+    where id = ${txn.id}`;
 }
 
 /** Sends the classification back to Uncategorised / Unidentified (undoing a rule). */
@@ -398,7 +442,8 @@ export async function unclassify(
   });
   const kind =
     role === 'unidentified' && !KEEP_KINDS.has(txn.kind) ? 'transfer' : kindAfter(txn.kind, null, total > 0);
-  await ctx.tx`update nett.transactions set kind = ${kind}, rule_id = null, confidence = 30 where id = ${txn.id}`;
+  await ctx.tx`update nett.transactions set kind = ${kind}, rule_id = null, confidence = 30, classified_via = 'unknown'
+                where id = ${txn.id}`;
 }
 
 /**
@@ -422,5 +467,16 @@ export async function settlePart(
       return { kind: 'weighted', places: targets };
     },
   });
-  await ctx.tx`update nett.transactions set kind = 'settlement', confidence = 85 where id = ${txn.id}`;
+  await ctx.tx`update nett.transactions set kind = 'settlement', confidence = 85, classified_via = 'builtin'
+                where id = ${txn.id}`;
+}
+
+/** Both first-party clients use the web actor for a signed-in person. */
+export function classifiedByActor(
+  actor: Actor['type'],
+  humanAction: 'entry' | 'edit' | 'answer',
+): ClassifiedVia {
+  if (actor === 'web') return humanAction;
+  if (actor === 'oauth' || actor === 'agent_token') return 'agent';
+  return 'unknown';
 }

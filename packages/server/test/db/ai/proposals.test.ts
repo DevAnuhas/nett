@@ -180,9 +180,9 @@ describe('proposals', () => {
         now: NOW,
       });
       await expect(calls(o)).resolves.toStrictEqual([
-        { outcome: 'ok', error_code: null, input_tokens: 1000, cost_micro_usd: 3250 },
+        { outcome: 'ok', error_code: null, input_tokens: 1000, cost_micro_usd: 225 },
       ]);
-      expect(uc.spend).toStrictEqual([3250]);
+      expect(uc.spend).toStrictEqual([225]);
       await expect(auditRows(o, 'web.explain_question')).resolves.toStrictEqual([
         {
           outcome: 'ok',

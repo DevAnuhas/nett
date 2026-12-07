@@ -106,6 +106,7 @@ export interface PlannedMatch {
 
 export interface MatchClassification {
   action: ClassifyingAction;
+  classifiedVia: 'rule' | 'template' | 'history' | 'unknown' | 'builtin';
   ruleId: string | null;
   appliedRuleIds: string[];
   templateId: string | null;

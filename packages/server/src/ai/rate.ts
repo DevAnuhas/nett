@@ -25,13 +25,11 @@ function tryAgainIn(seconds: number): string {
 async function checkRate(ctx: Ctx, limit: number): Promise<void> {
   const since = new Date(ctx.now.getTime() - HOUR_MS);
   // The limit-th newest call in the hour: once it is an hour old, there is room again.
-  const rows = await ctx.tx<{ started_at: Date }[]>`
-    select started_at from nett.ai_calls
-    where kind = 'explanation' and started_at > ${since}
-    order by started_at desc
-    offset ${Math.max(0, limit - 1)} limit 1`;
-  const [blocking] = rows;
-  if (blocking === undefined) return;
+  const blocking = one(
+    await ctx.tx<{ started_at: Date | null }[]>`
+    select nett.ai_explain_rate_anchor(${since}, ${Math.max(0, limit - 1)}) as started_at`,
+  );
+  if (blocking.started_at === null) return;
   const retryAfter = Math.max(
     1,
     Math.ceil((blocking.started_at.getTime() + HOUR_MS - ctx.now.getTime()) / 1000),

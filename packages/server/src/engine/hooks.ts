@@ -6,6 +6,8 @@
  * hook rolls back the whole use-case transaction, so the ledger never records a posting planning did
  * not see.
  */
+import { preselectTrustedCategories } from '../ai/category-preselection.ts';
+import { enqueueCategoryJobs } from '../ai/category-queue.ts';
 import { refreshMemoryProposals } from '../ai/memory-proposals.ts';
 import type { Ctx } from '../db.ts';
 import { applySavingsDecision, onTransactionsPosted } from '../planning.ts';
@@ -18,6 +20,8 @@ export async function afterPosted(ctx: Ctx, transactionIds: readonly string[]): 
   await refreshGroupKeys(ctx, ids);
   await onTransactionsPosted(ctx, ids);
   await refreshMemoryProposals(ctx, ids);
+  await preselectTrustedCategories(ctx, ids);
+  await enqueueCategoryJobs(ctx, ids);
 }
 
 /** planning.applySavingsDecision for confirm_savings / skip_savings answers. */

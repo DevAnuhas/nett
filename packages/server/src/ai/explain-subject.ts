@@ -55,8 +55,8 @@ export function descriptorForModel(payment: {
 }
 
 /**
- * The window (§4.2): money into the person's own places (cash included) in the payment's currency,
- * not void and not linked, within the days either side, nearest first, at most the window's size.
+ * The window (§4.2): incoming payments in the same currency. Exclude balance anchors, other
+ * non-payment adjustments, own-account transfers and already linked payments before the limit.
  */
 export async function windowCandidates(
   ctx: Ctx,
@@ -72,8 +72,14 @@ export async function windowCandidates(
     join nett.ledger_lines l on l.transaction_id = t.id
     join nett.accounts a on a.id = l.account_id
     where t.id <> ${payment.id} and t.state <> 'void'
+      and t.kind in ('transfer', 'income', 'settlement')
       and a.kind in ('bank', 'credit_card', 'cash', 'wallet') and l.currency = ${payment.currency}
       and t.purchase_date between ${from}::date and ${to}::date
+      and not exists (select 1 from nett.ledger_lines outgoing
+                      join nett.accounts own on own.id = outgoing.account_id
+                      where outgoing.transaction_id = t.id
+                        and own.kind in ('bank', 'credit_card', 'cash', 'wallet', 'investment')
+                        and (outgoing.amount_minor < 0 or outgoing.currency <> ${payment.currency}))
       and not exists (select 1 from nett.transaction_links k
                       where k.from_transaction_id = t.id or k.to_transaction_id = t.id)
     group by t.id

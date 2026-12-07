@@ -218,6 +218,8 @@ export interface ExplainQuestionInput {
 
 export interface AnswerProposalInput {
   proposalId: string;
+  /** The version whose follow-up is being answered. A changed version refuses `moved_on`. */
+  version?: number;
   /** The answer to the follow-up, or more words, 1-1,000 characters after trimming. */
   text: string;
   now?: Date;

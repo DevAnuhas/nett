@@ -61,20 +61,23 @@ export async function upsertTemplate(ctx: Ctx, input: SharedBillTemplateInput): 
     my_category_account_id: category.id,
     my_weight: input.myWeight,
     active: input.active ?? true,
+    authored_by_owner: ctx.actor.type === 'web',
   };
   if (input.id !== undefined) {
     const rows = await ctx.tx<{ id: string }[]>`
       update nett.shared_bill_templates set name = ${values.name}, match_pattern = ${values.match_pattern},
         account_id = ${values.account_id}, my_category_account_id = ${values.my_category_account_id},
-        my_weight = ${values.my_weight}, shares = ${ctx.tx.json(shares)}, active = ${values.active}
+        my_weight = ${values.my_weight}, shares = ${ctx.tx.json(shares)}, active = ${values.active},
+        authored_by_owner = ${values.authored_by_owner}
       where id = ${input.id} returning id`;
     return one(rows, 'template');
   }
   return one(
     await ctx.tx<{ id: string }[]>`
-      insert into nett.shared_bill_templates (name, match_pattern, account_id, my_category_account_id, my_weight, shares, active)
+      insert into nett.shared_bill_templates (name, match_pattern, account_id, my_category_account_id, my_weight, shares,
+                                              active, authored_by_owner)
       values (${values.name}, ${values.match_pattern}, ${values.account_id}, ${values.my_category_account_id}, ${values.my_weight},
-              ${ctx.tx.json(shares)}, ${values.active})
+              ${ctx.tx.json(shares)}, ${values.active}, ${values.authored_by_owner})
       returning id`,
   );
 }

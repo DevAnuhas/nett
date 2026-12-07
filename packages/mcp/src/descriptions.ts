@@ -2,6 +2,7 @@
  * What an agent reads about Nett and each tool. Written so an agent with no other docs can use
  * every tool correctly: what it returns, units, when to use it, an example.
  */
+import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
 import type { ToolName } from './schemas.ts';
 
 export const SERVER_INSTRUCTIONS = `Nett is the user's exact personal-finance ledger (Sri Lankan banks first). It combines bank SMS alerts (fast, estimated) with bank statement exports (slow, the truth) in a double-entry ledger that is exact to the cent.
@@ -20,7 +21,7 @@ Typical flows
 - A statement file from the user: import_statement; if it is "held", explain heldReason.message.
 - An MMF price is stale (get_holdings priceStale): find today's unit price, send it with set_plan section holding_price.
 - What the user asked Nett to remember (a usual split with someone, what a merchant is): list_memory. Read it for context; changing or deleting a fact stays with the user, in Nett.
-- "Something else": when a payment question's options don't fit and the user tells you what happened ("Ama and Kamal sent 1,000 each, Nimal gave cash"), explain_question with their words. Nett's AI reads them into an exact preview; answer any follow-up with answer_proposal, show the user the preview, and confirm_proposal only when they agree. undo_proposal takes it back; remember_proposal keeps the split for next time, if the user wants. The words you send go to OpenAI, like the user's own (see explain_question).
+${AI_DISCLOSURE.approved ? '- "Something else": if AI is available and the user tells you what happened, use explain_question with their words. Send the displayed version with answer_proposal, show the exact preview, and use confirm_proposal only with the user’s agreement. undo_proposal takes it back. remember_proposal keeps the split when the user asks. Explain and Answer send those words to OpenAI (see explain_question).' : '- "Something else": the AI explanation tools are disabled while the disclosure is under review. Use the listed question options.'}
 
 Write tools need a read+write token. With a read-only token they fail with "permission denied": tell the user to create a read+write token in Nett (Settings, Agents) if they want you to make changes.`;
 
@@ -196,7 +197,8 @@ Example: {"section":"cap","categoryId":"<Eating out id>","capMinor":2500000}`,
     title: 'Work out a payment from words',
     description: `"Something else" for one payment question (kind categorize or transfer_or_spend, about money the user paid): Nett's AI reads what the user says happened into an exact preview of what Confirm would write. Nothing reaches the ledger until confirm_proposal.
 
-Privacy: the text you send goes to OpenAI exactly as written, names included, as the user's own words do when they type them in Nett, together with the payment's scrubbed descriptor, amount and date, nearby incoming payments, the user's people (names only), spending categories and remembered facts. Account and card numbers, balances, bank messages, references and phone numbers never leave Nett. Send only what the user told you.
+${AI_DISCLOSURE.approved ? `Privacy (disclosure ${AI_DISCLOSURE.version})\n${AI_DISCLOSURE.intro}\n${AI_DISCLOSURE.sentHeading}\n${AI_DISCLOSURE.sent.join('\n')}\n${AI_DISCLOSURE.neverSentHeading}\n${AI_DISCLOSURE.neverSent.join('\n')}\n${AI_DISCLOSURE.control}` : 'OpenAI calls remain disabled while the disclosure is under review.'}
+Send only what the user told you.
 Inputs: questionId (from get_review_queue), text (the user's words, 1-1,000 characters).
 Returns {proposalId, version, understood, followUp:{question, kind new_person|owes_or_gift|amounts|unclear}|null, preview:[drafts], remember:{fact, merchant, people, split}|null}.
 Drafts: {kind:"payment", total, myShare:{categoryId, categoryName, amount}|null, shares:[{person, amount, relation owes|gift|already_paid}]} · {kind:"repayment", transactionId, person, amount} (an incoming payment filed as the person paying back) · {kind:"cash", person, amount, direction} · {kind:"new_person", key, name} · {kind:"person_balance", person, change} (what the drafts do to who owes what). A draft kind you don't know: don't confirm.
@@ -206,7 +208,7 @@ Errors: ai_unavailable with a reason (off: AI is off for the user, or not consen
   answer_proposal: {
     title: 'Answer a follow-up',
     description: `Send the user's answer to a proposal's followUp (or more words about the payment). The text goes to OpenAI like explain_question's.
-Inputs: proposalId, text (1-1,000 characters).
+Inputs: proposalId, text (1-1,000 characters), and version (the version of the follow-up shown to the user).
 Returns the same shape as explain_question: the same proposalId with version one higher. Errors: conflict with refusal confirmed, undone or moved_on (another answer got there first: read it again), not_found when expired, ai_unavailable as for explain_question.`,
   },
   confirm_proposal: {

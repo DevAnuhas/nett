@@ -6,7 +6,7 @@ import { NettError } from '../errors.ts';
 import type { Places } from './places.ts';
 import { contextString, contextStrings } from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
-import { loadSnapshot, reclassify, recordAssetSale } from './reclassify.ts';
+import { classifiedByActor, loadSnapshot, reclassify, recordAssetSale } from './reclassify.ts';
 import type { TxnSnapshot } from './reclassify.ts';
 import { applySetupAction } from './answer-extras.ts';
 import type { ApplyResult } from './answer-extras.ts';
@@ -60,7 +60,12 @@ export async function applyAction(
   const { action } = answer;
   if (isClassifying(action)) {
     const txn = await subject(ctx, places, q);
-    await reclassify(ctx, places, txn, { action, ruleId: null, confidence: 100 });
+    await reclassify(ctx, places, txn, {
+      action,
+      ruleId: null,
+      confidence: 100,
+      classifiedVia: classifiedByActor(ctx.actor.type, 'answer'),
+    });
     return { transactionId: txn.id };
   }
   switch (action.type) {

@@ -18,8 +18,7 @@ const INTRO: Record<OnboardingStep, string> = {
     'The Nett shortcut sends each bank alert from your iPhone the moment it arrives, so spending shows up within seconds.',
   import:
     'Download a statement from internet banking and drop it here. Nett checks every row and verifies the balance to the cent.',
-  agent:
-    'Nett has no AI of its own. Your agent reads your ledger and answers questions through Nett’s MCP server.',
+  agent: 'Your agent can read your ledger and answer questions through Nett’s MCP server.',
 };
 
 export async function OnboardingContent({ searchParams }: { searchParams: Promise<Params> }) {

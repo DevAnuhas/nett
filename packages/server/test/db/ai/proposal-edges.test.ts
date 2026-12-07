@@ -10,7 +10,7 @@ import { openAiModel } from '../../../src/ai/openai.ts';
 import { reserveCall } from '../../../src/ai/rate.ts';
 import { createDb, one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
-import { ai, review } from '../../../src/index.ts';
+import { accounts, ai, review } from '../../../src/index.ts';
 import { asUser, createTestUser, deleteTestUsers, TEST_DATABASE_URL, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { codeOf } from '../platform/outcomes.ts';
@@ -102,6 +102,64 @@ describe('proposal edges', () => {
     const world = await asUser(user, async (ctx) => seedWorld(ctx), { now: NOW });
     return { user, world };
   }
+
+  it('never supplies a starting balance or a statement opening balance as a linking candidate', async () => {
+    const o = await owner('ai-balance-candidate');
+    await asUser(
+      o.user,
+      async (ctx) => {
+        const bank = await accounts.createAccount(ctx, {
+          kind: 'bank',
+          name: 'Sample bank',
+          currency: 'LKR',
+          startingBalanceMinor: 987_654,
+        });
+        const anchor = one(
+          await ctx.tx<{ id: string }[]>`
+        insert into nett.transactions (kind, state, source, purchase_date, description)
+        values ('opening_balance', 'confirmed', 'statement', '2026-11-29', 'Statement opening balance') returning id`,
+        );
+        await ctx.tx`insert into nett.ledger_lines (transaction_id, account_id, amount_minor, currency)
+        select ${anchor.id}::uuid, ${bank.id}::uuid, 765432, 'LKR'
+        union all select ${anchor.id}::uuid, id, -765432, 'LKR' from nett.accounts where system_role = 'opening_balances'`;
+      },
+      { now: NOW },
+    );
+    const { ports, requests } = scriptedModel(halfWithAma);
+    await aiUseCases().explainQuestion(testSql(), explainCaller(webActor(o.user)), ports, {
+      questionId: o.world.billQuestion,
+      text: WORDS,
+      now: NOW,
+    });
+    expect(
+      requests.flatMap((request) => request.candidates.map((candidate) => candidate.amount)),
+    ).toStrictEqual(['1000.00', '1000.00', '1000.00']);
+  });
+
+  it('refuses an answer to a previous proposal version before calling the model again', async () => {
+    const o = await owner('ai-old-follow-up');
+    const { ports, requests } = scriptedModel(halfWithAma);
+    const use = aiUseCases();
+    const actor = webActor(o.user);
+    const first = await use.explainQuestion(testSql(), explainCaller(actor), ports, {
+      questionId: o.world.billQuestion,
+      text: WORDS,
+      now: NOW,
+    });
+    const response = {
+      proposalId: first.proposalId,
+      version: first.version,
+      text: 'This is a shared payment',
+      now: NOW,
+    };
+    const second = await use.answerProposal(testSql(), answerCaller(actor), ports, response);
+    expect(second.version).toBe(first.version + 1);
+    await expect(use.answerProposal(testSql(), answerCaller(actor), ports, response)).rejects.toMatchObject({
+      code: 'conflict',
+      detail: { refusal: 'moved_on' },
+    });
+    expect(requests).toHaveLength(2);
+  });
 
   it('refuses a payment filed in part, for Explain and for a remembered split', async () => {
     const o = await owner('ai-part-filed');
@@ -279,7 +337,7 @@ describe('proposal edges', () => {
       ),
     );
     expect(removed).not.toBe('ok');
-    expect(uc.spend).toStrictEqual([3250]);
+    expect(uc.spend).toStrictEqual([225]);
   });
 
   it('settles a call’s row once, and only the owner’s', async () => {

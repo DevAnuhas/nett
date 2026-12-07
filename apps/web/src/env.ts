@@ -47,6 +47,7 @@ const serverSchema = publicSchema.extend({
   VAPID_PRIVATE_KEY: z.string().min(10).optional(),
   VAPID_SUBJECT: z.string().min(5).optional(),
   CRON_SECRET: z.string().min(24).optional(),
+  OPENAI_API_KEY: z.string().min(1).optional(),
   DEMO_USER_EMAIL: z.email().optional(),
   NETT_APP_URL: z.url().optional(),
   /** D-046: "on" only once custom SMTP and the code templates are configured and verified. */

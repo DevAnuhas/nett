@@ -30,10 +30,11 @@ export async function insertRule(ctx: Ctx, rule: NewRule): Promise<Rule> {
   const row = one(
     await ctx.tx<RuleDbRow[]>`
       insert into nett.rules (account_id, match_field, match_op, pattern, direction, amount_min_minor, amount_max_minor,
-                              action, created_via, source_question_id, source_group_key)
+                              action, created_via, authored_by_owner, source_question_id, source_group_key)
       values (${rule.accountId}, ${rule.matchField}, ${rule.matchOp}, ${rule.pattern}, ${rule.direction},
               ${rule.amountMinMinor ?? null}, ${rule.amountMaxMinor ?? null}, ${ctx.tx.json(jsonValue(rule.action))},
-              ${rule.createdVia}, ${rule.sourceQuestionId ?? null}, ${rule.sourceGroupKey ?? null})
+              ${rule.createdVia}, ${ctx.actor.type === 'web' && (rule.createdVia === 'answer' || rule.createdVia === 'manual')},
+              ${rule.sourceQuestionId ?? null}, ${rule.sourceGroupKey ?? null})
       returning id, account_id, match_field, match_op, pattern, direction, amount_min_minor, amount_max_minor, action, active, created_at`,
   );
   return ruleFromRow(row);
@@ -79,7 +80,7 @@ export async function applyRuleToWaiting(
   } else {
     for (const txn of matched) {
       // oxlint-disable-next-line no-await-in-loop -- each reclassification reads and rewrites its own lines
-      await reclassify(ctx, places, txn, { action, ruleId: rule.id, confidence: 95 });
+      await reclassify(ctx, places, txn, { action, ruleId: rule.id, confidence: 95, classifiedVia: 'rule' });
     }
   }
   const questionIds =

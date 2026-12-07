@@ -242,7 +242,13 @@ async function writeMatchClassifications(
     const txn = snapshots.get(id);
     if (!txn) continue;
     // oxlint-disable-next-line no-await-in-loop -- each reclassification rewrites its own lines
-    await reclassify(ctx, places, txn, { action: c.action, ruleId: c.ruleId, confidence: c.confidence });
+    await reclassify(ctx, places, txn, {
+      action: c.action,
+      ruleId: c.ruleId,
+      confidence: c.confidence,
+      classifiedVia: c.classifiedVia,
+      keepArchivedSplitPeople: c.templateId !== null,
+    });
     if (c.projectId !== null) {
       // oxlint-disable-next-line no-await-in-loop -- see above
       await ctx.tx`update nett.transactions set project_id = ${c.projectId} where id = ${id}`;

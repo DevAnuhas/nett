@@ -128,3 +128,5 @@ export function contextStrings(context: Record<string, unknown>, key: string): s
   const value = context[key];
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
+
+export { cardProposals } from '../ai/memory-cards.ts';

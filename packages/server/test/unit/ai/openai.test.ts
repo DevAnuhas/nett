@@ -1,11 +1,12 @@
 /**
  * The OpenAI adapter against a fake fetch (ai/openai.ts; docs/ai.md §5.2, §9): the request's shape
  * and its strict schema, every failure as the reason the person hears and the outcome the log keeps
- * (timeout, outage, invalid_output), usage priced by the versioned table, and the category call
- * unreachable until phase B3. No network, no key: the key here is a placeholder.
+ * (timeout, outage, invalid_output), and usage priced by the versioned tables. No network, no key: the key here is a placeholder.
  */
 import { describe, expect, it } from 'vitest';
-import { EXPLAIN_SETTINGS, MODEL_PRICES } from '../../../src/ai/config.ts';
+import { DECISION_PRICES, EXPLAIN_SETTINGS, MODEL_PRICES } from '../../../src/ai/config.ts';
+import { OPENAI_DECISIONS_URL } from '../../../src/ai/category-decision.ts';
+import { categoryPlan, categorySubject } from '../../../src/ai/category-policy.ts';
 import { decodeExplanationOutput, EXPLANATION_SCHEMA } from '../../../src/ai/explain-schema.ts';
 import { callCost, failureOf, ModelCallError } from '../../../src/ai/model-call.ts';
 import { EXPLAIN_INSTRUCTIONS } from '../../../src/ai/explain-prompt.ts';
@@ -17,7 +18,7 @@ import {
   openAiPorts,
 } from '../../../src/ai/openai.ts';
 import type { ExplanationOutput, ExplanationRequest } from '../../../src/contracts-ai-model.ts';
-import { aiUnavailable, aiUnavailableReason, NettError } from '../../../src/errors.ts';
+import { aiUnavailable, aiUnavailableReason } from '../../../src/errors.ts';
 
 const KEY = 'test-placeholder-key';
 
@@ -241,10 +242,19 @@ describe('the answer', () => {
       outputTokens: 1_000_000,
       latencyMs: 1,
     };
-    expect(callCost(usage)).toBe(price!.input + price!.output);
-    expect(callCost({ ...usage, inputTokens: 1, outputTokens: 0 })).toBe(Math.ceil(price!.input / 1_000_000));
-    expect(callCost({ ...usage, inputTokens: 0, outputTokens: 0 })).toBe(0);
-    expect(callCost(null)).toBe(0);
+    expect(callCost(usage)).toBe(price!.cacheWrite * 2 + (price!.output * 3) / 2);
+    expect(
+      callCost({
+        ...usage,
+        inputTokens: 2000,
+        outputTokens: 100,
+        cache: { readTokens: 800, writtenTokens: 200 },
+      }),
+    ).toBe(183);
+    expect(callCost({ ...usage, inputTokens: 1, outputTokens: 0 })).toBe(
+      Math.ceil(price!.cacheWrite / 1_000_000),
+    );
+    expect([callCost({ ...usage, inputTokens: 0, outputTokens: 0 }), callCost(null)]).toStrictEqual([0, 0]);
   });
 });
 
@@ -442,15 +452,91 @@ describe('failures', () => {
 });
 
 describe('the category call and the ports', () => {
-  it('refuses the category call loudly until phase B3', async () => {
-    const { port, seen } = model(async () => json({}));
-    const call = port.decideCategory(
-      { descriptor: 'SAMPLE', direction: 'out', country: 'LK', currency: 'LKR', categories: [] },
-      new AbortController().signal,
+  it('sends only scrubbed category context to Decisions and prices its token usage', async () => {
+    const subject = categorySubject({
+      descriptor: 'SAMPLE CAFE A/C*567',
+      currency: 'LKR',
+      direction: 'out',
+      ownerName: 'Sample Owner',
+      categories: [
+        { id: 'private-cafe-id', name: 'Food' },
+        { id: 'private-home-id', name: 'Sample Owner A/C 1234' },
+      ],
+    });
+    const { port, seen } = model(async () =>
+      json({
+        model: 'gpt-6-luna',
+        answers: [
+          { name: 'needs_owner', type: 'predicate', probability: 0.49 },
+          { name: 'business_known', type: 'predicate', probability: 0.6 },
+          {
+            name: 'category',
+            type: 'choice',
+            choice: 'c1',
+            probabilities: [
+              { value: 'c1', probability: 0.8 },
+              { value: 'c2', probability: 0.2 },
+            ],
+          },
+        ],
+        usage: {
+          input_tokens: 2000,
+          output_tokens: 0,
+          input_tokens_details: { cached_tokens: 800, cache_write_tokens: 200 },
+        },
+      }),
     );
-    await expect(call).rejects.toBeInstanceOf(NettError);
-    await expect(call).rejects.toMatchObject({ code: 'not_implemented' });
-    expect(seen).toHaveLength(0);
+    const decision = await port.decideCategory(subject.request, new AbortController().signal);
+    const sent = bodyText(seen[0]?.init);
+    expect([seen[0]?.url, /private-|Owner|1234|567/u.test(sent)]).toStrictEqual([
+      OPENAI_DECISIONS_URL,
+      false,
+    ]);
+    expect(JSON.parse(sent)).toMatchObject({
+      model: 'gpt-6-luna',
+      input: JSON.stringify({ descriptor: '# CAFE A/C #', direction: 'out', country: 'LK', currency: 'LKR' }),
+      questions: [
+        { name: 'needs_owner', type: 'predicate' },
+        { name: 'business_known', type: 'predicate' },
+        {
+          name: 'category',
+          type: 'choice',
+          choices: [
+            { value: 'c1', description: 'Food' },
+            { value: 'c2', description: '# A/C #' },
+          ],
+        },
+      ],
+    });
+    expect(callCost(decision.usage, DECISION_PRICES)).toBe(133);
+    expect(categoryPlan(decision.value, subject.categoryIds, null)).toStrictEqual({
+      categoryId: 'private-cafe-id',
+      scoreBps: 8000,
+      autoFile: true,
+    });
+    expect([
+      categoryPlan({ ...decision.value, needsOwnerBps: 5000 }, subject.categoryIds, null)?.autoFile,
+      categoryPlan({ ...decision.value, businessKnownBps: 5999 }, subject.categoryIds, null)?.autoFile,
+      categoryPlan(decision.value, subject.categoryIds, { type: 'categorize', categoryId: 'private-home-id' })
+        ?.autoFile,
+    ]).toStrictEqual([false, false, false]);
+  });
+
+  it('keeps a malformed Decisions answer out of the ledger and accounts for the request', async () => {
+    const { port } = model(async () =>
+      json({
+        answers: [{ name: 'needs_owner', type: 'refusal' }],
+        usage: { input_tokens: 2000, output_tokens: 0 },
+      }),
+    );
+    const malformed = await failure(
+      port.decideCategory(
+        { descriptor: 'SAMPLE', direction: 'out', country: 'LK', currency: 'LKR', categories: [] },
+        new AbortController().signal,
+      ),
+    );
+    expect(malformed.failure.errorCode).toBe('invalid_decision');
+    expect(callCost(malformed.failure.usage, DECISION_PRICES)).toBe(250);
   });
 
   it('builds no live ports without a key or with a draft disclosure', () => {
@@ -463,7 +549,7 @@ describe('the category call and the ports', () => {
     const known = EXPLAIN_SETTINGS.model;
     const verified = { ...MODEL_PRICES, verified: true };
     expect(liveModelAllowed(known, false, verified)).toBe(false);
-    expect(liveModelAllowed(known, true, MODEL_PRICES)).toBe(false);
+    expect(liveModelAllowed(known, true, { ...MODEL_PRICES, verified: false })).toBe(false);
     expect(liveModelAllowed('unpriced-test-model', true, verified)).toBe(false);
     expect(liveModelAllowed(known, true, verified)).toBe(true);
   });

@@ -7,13 +7,21 @@
  */
 import type { AiPorts, ExplanationRequest } from '../contracts-ai-model.ts';
 import type { Ctx } from '../db.ts';
-import { NettError } from '../errors.ts';
+import { aiUnavailable, NettError } from '../errors.ts';
 import type { ExplainDeps } from './explain-calls.ts';
 import { loadExplainSubject } from './explain-context.ts';
 import type { ExplainSubject } from './explain-context.ts';
 import { buildExplanationRequest } from './payload.ts';
 import type { RequestRefs } from './payload.ts';
-import { askedNames, expired, isExpired, proposalNotFound, proposalRow, refused } from './proposals.ts';
+import {
+  askedNames,
+  expired,
+  isExpired,
+  proposalNotFound,
+  proposalRow,
+  refused,
+  requireVersion,
+} from './proposals.ts';
 import type { ProposalRow, Turn } from './proposals.ts';
 import { reserveCall } from './rate.ts';
 import { containsPrivateBankText } from './scrub.ts';
@@ -37,12 +45,19 @@ export interface Prepared {
 /** The question asked when an answer came with no follow-up pending: more words. */
 export const MORE_WORDS = 'Anything else about this payment?';
 
+async function reserveExplanation(ctx: Ctx, deps: ExplainDeps): Promise<string> {
+  const id = await reserveCall(ctx, deps.settings);
+  const refusal = await deps.reserveBudget?.(ctx, id);
+  if (refusal === 'off' || refusal === 'cap') throw aiUnavailable(refusal);
+  return id;
+}
+
 function request(
   subject: ExplainSubject,
   turns: readonly Turn[],
 ): { request: ExplanationRequest; refs: RequestRefs } {
   const [first, ...answers] = turns;
-  return buildExplanationRequest({
+  const built = buildExplanationRequest({
     words: first?.text ?? '',
     followUps: answers.map((t) => ({ question: t.answering?.question ?? MORE_WORDS, answer: t.text })),
     currency: subject.currency,
@@ -53,6 +68,13 @@ function request(
     facts: subject.facts,
     ownerName: subject.ownerName,
   });
+  if (new TextEncoder().encode(JSON.stringify(built.request)).byteLength > 64 * 1024) {
+    throw new NettError(
+      'invalid_input',
+      'There is too much context to work this out. Choose an answer instead.',
+    );
+  }
+  return built;
 }
 
 /** Explain: the question's subject, the gate, the rate, and the request for the words. */
@@ -70,7 +92,7 @@ export async function prepareExplain(
   const turns: Turn[] = [{ text: input.words, answering: null }];
   const built = request(subject, turns);
   // Last: the reservation commits with this transaction, so a refusal above leaves no row.
-  const callId = await reserveCall(ctx, deps.settings);
+  const callId = await reserveExplanation(ctx, deps);
   return { ports, subject, ...built, turns, asked: [], proposal: null, callId };
 }
 
@@ -78,13 +100,14 @@ export async function prepareExplain(
 export async function prepareAnswer(
   ctx: Ctx,
   deps: ExplainDeps,
-  input: { ports: AiPorts | null; proposalId: string; words: string },
+  input: { ports: AiPorts | null; proposalId: string; words: string; version?: number | undefined },
 ): Promise<Prepared> {
   const row = await proposalRow(ctx, input.proposalId);
   if (row === null) throw proposalNotFound();
   if (row.status === 'confirmed') throw refused('confirmed');
   if (row.status === 'undone') throw refused('undone');
   if (isExpired(row, ctx.now)) throw expired();
+  if (input.version !== undefined && requireVersion(input.version) !== row.version) throw refused('moved_on');
   if (row.source !== 'explain') {
     throw new NettError(
       'invalid_input',
@@ -100,6 +123,7 @@ export async function prepareAnswer(
     throw new NettError(
       'invalid_input',
       'Start a new explanation in your own words and leave out bank alerts and account details.',
+      { input: 'bank_text' },
     );
   }
   const subject = await loadExplainSubject(
@@ -109,7 +133,7 @@ export async function prepareAnswer(
   );
   const ports = await deps.gate(ctx, input.ports);
   const built = request(subject, turns);
-  const callId = await reserveCall(ctx, deps.settings);
+  const callId = await reserveExplanation(ctx, deps);
   return {
     ports,
     subject,

@@ -2,6 +2,8 @@
  * Push dispatcher (ARCHITECTURE.md §8.4): pg_net calls it when a notification is inserted, pg_cron
  * every 5 minutes. `Authorization: Bearer <CRON_SECRET>`. Logic: packages/server/src/platform.
  */
+import { after } from 'next/server';
+import { openAiPorts } from '@nett/server/ai/openai.ts';
 import { createDispatchHandler } from '@nett/server/platform/routes.ts';
 import { serverEnv } from '@/env';
 import { getSql, keepAlive } from '@/lib/server/db';
@@ -15,6 +17,8 @@ export async function POST(request: Request): Promise<Response> {
     sql: getSql(),
     cronSecret: env.CRON_SECRET,
     sender: webPushSender(env),
+    aiPorts: openAiPorts(env.OPENAI_API_KEY ?? null),
+    afterResponse: after,
   });
   return keepAlive(dispatch(request));
 }
