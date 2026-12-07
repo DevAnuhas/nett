@@ -1,8 +1,10 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { audited, NettError } from '@nett/server';
 import { readAiAdmin } from '@nett/server/ai/admin.ts';
 import { AI_POLICY } from '@nett/server/ai/config.ts';
 import { AiAdminControls } from '@/components/settings/ai-admin-controls';
+import { Button } from '@/components/ui/button';
 import { getViewer } from '@/lib/data/viewer';
 import { getSql, keepAlive, WRITE_ACQUIRE_TIMEOUT_MS } from '@/lib/server/db';
 
@@ -41,9 +43,16 @@ export async function AdminContent() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-7">
-      <header>
+      <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Nett admin</h1>
-        <p className="text-sm text-muted-foreground">AI operations</p>
+        <nav aria-label="Capture operations" className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/admin/capture">Bank SMS formats</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/admin/merchant-logos">Merchant logos</Link>
+          </Button>
+        </nav>
       </header>
       <section aria-labelledby="ai-status" className="flex flex-col gap-3">
         <h2 id="ai-status" className="text-lg font-semibold">
@@ -158,9 +167,7 @@ export async function AdminContent() {
         <h2 id="admin-planned" className="text-lg font-semibold">
           Planned dashboards
         </h2>
-        <p className="text-sm text-muted-foreground">
-          Merchant logos, Capture health, unknown bank formats, message delivery and agent activity.
-        </p>
+        <p className="text-sm text-muted-foreground">Capture health, message delivery and agent activity.</p>
       </section>
     </div>
   );

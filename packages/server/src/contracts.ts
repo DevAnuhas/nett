@@ -724,3 +724,5 @@ export interface ImportStatusView {
     pendingCount: number;
   }[];
 }
+
+export type * from './contracts-capture.ts';

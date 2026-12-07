@@ -1,7 +1,7 @@
 /** Review queue and the lists the "something else" picker offers. */
 import 'server-only';
 import { cache } from 'react';
-import { accounts, openAiPorts, review } from '@nett/server';
+import { accounts, merchantLogos, openAiPorts, review } from '@nett/server';
 import { AI_POLICY } from '@nett/server/ai/config.ts';
 import { checkAiGate } from '@nett/server/ai/gate.ts';
 import type { QuestionCard, ReviewQueue } from '@nett/server/contracts.ts';
@@ -49,7 +49,17 @@ export const loadReviewQueue = cache(async (limit: number = QUEUE_LIMIT): Promis
 export const loadGroupedQueue = cache(async (limit: number = QUEUE_LIMIT): Promise<Loaded<ReviewQueue>> =>
   load({
     name: 'questions.groups',
-    real: async (ctx) => review.getReviewQueue(ctx, { limit }),
+    real: async (ctx) => {
+      const queue = await review.getReviewQueue(ctx, { limit });
+      const keys = queue.groups.flatMap((group) => group.sample[0]?.merchant ?? []);
+      const logos = await merchantLogos.publishedMerchantLogos(ctx, keys);
+      const groups = queue.groups.map((group) => {
+        const merchant = group.sample[0]?.merchant ?? '';
+        const logoId = Object.hasOwn(logos, merchant) ? logos[merchant] : undefined;
+        return logoId === undefined ? group : { ...group, logoId };
+      });
+      return { ...queue, groups };
+    },
     fixture: async (scenario) => {
       const f = await import('@/dev/fixtures');
       return scenario === 'empty' ? f.reviewQueueEmpty : f.reviewQueue;

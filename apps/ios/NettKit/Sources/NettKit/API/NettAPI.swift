@@ -17,6 +17,8 @@ public protocol NettAPI: Sendable {
   func addTransaction(_ input: AddTransactionInput) async throws -> TransactionDetail
   func editTransaction(id: String, _ input: EditTransactionInput) async throws -> TransactionDetail
   func reviewQueue(limit: Int?) async throws -> ReviewQueue
+  /// Published asset IDs keyed by the original stored merchant name from the review queue.
+  func merchantLogos(limit: Int?) async throws -> [String: String]
   func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult
   func answerGroup(_ input: AnswerGroupInput) async throws -> AnswerGroupResult
   func rules() async throws -> [RuleView]
@@ -31,6 +33,7 @@ public protocol NettAPI: Sendable {
   func setPlan(_ input: SetPlanInput) async throws -> PlanView
   func spending(_ query: SpendingQuery) async throws -> SpendingReport
   func devices() async throws -> [DeviceView]
+  func bankSMSCapture() async throws -> BankSMSCapture
   func createDevice(name: String) async throws -> CreatedDevice
   func revokeDevice(id: String) async throws
   func registerPushToken(_ input: PushTokenInput) async throws

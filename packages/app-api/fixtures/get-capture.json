@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/capture",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "devices": [
+        {
+          "id": "<device:created>",
+          "name": "iPhone 14 Pro",
+          "status": "awaiting_first_capture",
+          "lastCaptureAt": null,
+          "lastTestAt": null,
+          "unrecognisedCount": 0
+        },
+        {
+          "id": "<device:seed>",
+          "name": "Sample iPhone",
+          "status": "awaiting_first_capture",
+          "lastCaptureAt": null,
+          "lastTestAt": null,
+          "unrecognisedCount": 0
+        }
+      ],
+      "lastCaptureAt": null,
+      "lastTestAt": null
+    }
+  }
+}

@@ -45,6 +45,8 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['POST', '/v1/plan', 'app.set_plan'],
   ['GET', '/v1/spending', null],
   ['GET', '/v1/devices', null],
+  ['GET', '/v1/capture', null],
+  ['GET', '/v1/merchant-logos', null],
   ['POST', '/v1/devices', 'app.create_device'],
   ['DELETE', '/v1/devices/:id', 'app.revoke_device'],
   ['POST', '/v1/push-tokens', 'app.register_push'],

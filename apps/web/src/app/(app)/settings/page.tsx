@@ -20,6 +20,7 @@ const JUMPS = [
   { id: 'profile', label: 'Profile' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'devices', label: 'Devices' },
+  { id: 'capture', label: 'Nett Capture' },
   { id: 'agents', label: 'Agents' },
   { id: 'ai', label: 'AI' },
   { id: 'memory', label: 'What Nett remembers' },

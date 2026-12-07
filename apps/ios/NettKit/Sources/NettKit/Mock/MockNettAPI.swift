@@ -146,6 +146,10 @@ public actor MockNettAPI: NettAPI {
     try await call("reviewQueue") { try $0.reviewQueue(limit: MockState.limit(limit, default: 50, max: 200)) }
   }
 
+  public func merchantLogos(limit: Int?) async throws -> [String: String] {
+    try await call("merchantLogos") { _ in [:] }
+  }
+
   public func question(id: String) async throws -> QuestionCard {
     try await call("question") { try $0.question(id: id) }
   }
@@ -204,6 +208,18 @@ public actor MockNettAPI: NettAPI {
 
   public func devices() async throws -> [DeviceView] {
     try await call("devices") { $0.devices }
+  }
+
+  public func bankSMSCapture() async throws -> BankSMSCapture {
+    try await call("bankSMSCapture") { state in
+      let devices = state.devices.map { device in
+        let captured = device.smsCount > 0 ? device.lastUsedAt : nil
+        let status: CaptureDeviceStatus =
+          if device.revokedAt != nil { .revoked } else if captured != nil { .received } else { .awaitingFirstCapture }
+        return CaptureDeviceHealth(id: device.id, name: device.name, status: status, lastCaptureAt: captured)
+      }
+      return BankSMSCapture(devices: devices, lastCaptureAt: devices.compactMap(\.lastCaptureAt).max())
+    }
   }
 
   public func createDevice(name: String) async throws -> CreatedDevice {

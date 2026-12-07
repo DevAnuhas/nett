@@ -114,6 +114,11 @@ actor ScriptedAPI: NettAPI {
     return try await base.reviewQueue(limit: limit)
   }
 
+  func merchantLogos(limit: Int?) async throws -> [String: String] {
+    try check("merchantLogos")
+    return try await base.merchantLogos(limit: limit)
+  }
+
   func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult {
     try check("answerQuestion")
     return try await base.answerQuestion(id: id, answer)
@@ -240,6 +245,11 @@ actor ScriptedAPI: NettAPI {
   func devices() async throws -> [DeviceView] {
     try check("devices")
     return try await base.devices()
+  }
+
+  func bankSMSCapture() async throws -> BankSMSCapture {
+    try check("bankSMSCapture")
+    return try await base.bankSMSCapture()
   }
 
   func createDevice(name: String) async throws -> CreatedDevice {
