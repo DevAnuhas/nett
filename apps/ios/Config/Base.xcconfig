@@ -8,8 +8,9 @@ NETT_SUPABASE_URL = https:$(SLASH)$(SLASH)$(NETT_SUPABASE_HOST)
 NETT_APP_API_URL = $(NETT_SUPABASE_URL)/functions/v1/app
 NETT_INGEST_URL = $(NETT_SUPABASE_URL)/functions/v1/ingest
 NETT_WEB_URL = https:$(SLASH)$(SLASH)$(NETT_WEB_HOST)
-// pkce (works today) or token_hash (once custom SMTP lets the email template change), §3.2.
-NETT_EMAIL_LINK_MODE = pkce
+// Email sign-in has no mode and no switch (docs/ios/ARCHITECTURE.md §3.2): every build sends one
+// PKCE request to nett://auth/callback and handles both link shapes, before and after the Resend
+// cutover. The universal link's hosts, path, type and via are in Identity.xcconfig.
 // The Supabase publishable key: public by design (the web bundle carries it), committed on the
 // owner's call (DECISIONS-FOR-OWNER D13). Never a secret or service-role key here. An untracked
 // Config/Secrets.xcconfig (optional include below) can still override it, e.g. for another project.

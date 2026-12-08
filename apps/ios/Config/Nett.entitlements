@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- App entitlements (docs/ios/ARCHITECTURE.md §1). Values come from Config/Identity.xcconfig. -->
+<!--
+  App entitlements (docs/ios/ARCHITECTURE.md §1). Values come from Config/Identity.xcconfig.
+  Associated domains: both web hosts through the move to nettledger.com (owner, 4 Dec 2026).
+  applinks: the email's sign-in link opens the app on either host. webcredentials: passkeys,
+  whose relying party stays nett-ledger.vercel.app for good, so existing passkeys keep working.
+-->
 <plist version="1.0">
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>webcredentials:$(NETT_WEB_HOST)</string>
-		<string>applinks:$(NETT_WEB_HOST)</string>
+		<string>applinks:$(NETT_DOMAIN_HOST)</string>
+		<string>applinks:$(NETT_VERCEL_HOST)</string>
+		<string>webcredentials:$(NETT_DOMAIN_HOST)</string>
+		<string>webcredentials:$(NETT_VERCEL_HOST)</string>
 	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>

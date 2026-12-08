@@ -1,9 +1,9 @@
 import NettKit
 import SwiftUI
 
-/// The centre Add tab's sheet (docs/ios/ARCHITECTURE.md §10.1): Spend, Money in, Count cash,
-/// Receipt photo, Import statement. The forms push inside the sheet; Count cash and Import
-/// statement are sheets of their own (the router swaps this one for them).
+/// The Add sheet, opened by the + beside the tab bar (docs/ios/ARCHITECTURE.md §10.1): Spend,
+/// Money in, Count cash, Receipt photo, Import statement. The forms push inside the sheet; Count
+/// cash and Import statement are sheets of their own (the router swaps this one for them).
 struct AddSheet: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
@@ -102,16 +102,6 @@ private struct AddChoiceRow: View {
     .padding(.vertical, 4)
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
-  }
-}
-
-/// The Add sheet opened on the Spend form (the Home Screen quick action "Add a spend"): full height
-/// for the keypad, the medium height still a drag away, as when Spend is chosen from the + sheet.
-struct AddSpendSheet: View {
-  @State private var detent = PresentationDetent.large
-
-  var body: some View {
-    AddSheet(start: .spend).presentationDetents([.medium, .large], selection: $detent)
   }
 }
 

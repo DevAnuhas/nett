@@ -66,13 +66,15 @@ private struct TimelineList: View {
     .listStyle(.insetGrouped)
     .scrollContentBackground(.hidden)
     .overlay { overlay }
-    .searchable(text: $model.searchText, prompt: "Merchant or description")
+    // In the navigation bar, always: with the system tab bar hidden (UI3), iOS could otherwise
+    // dock the field at the bottom, where the app's own tab bar is.
+    .searchable(text: $model.searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Merchant or description")
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         TimelineFilterMenu(model: model) { choosesDates = true }
       }
     }
-    .sheet(isPresented: $choosesDates) { TimelineDatesSheet(model: model) }
+    .nettSheet(isPresented: $choosesDates) { TimelineDatesSheet(model: model) }
     .refreshable { await model.refresh() }
     .onChange(of: router.sheet) { old, new in
       // A sheet that may have written (detail, add, import) closed: show what changed.
@@ -263,7 +265,6 @@ private struct TimelineDatesSheet: View {
         .background(.bar)
       }
     }
-    .presentationDetents([.medium, .large])
   }
 }
 

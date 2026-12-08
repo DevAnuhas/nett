@@ -12,7 +12,7 @@ public struct HomeContent: Equatable, Sendable {
 
   public var home: HomeView
   public var today: LocalDate
-  public var greeting: String
+  public var greeting: GreetingText.Greeting
   public var hero: Hero
   public var accountGroups: [HomeAccountGroup]
   /// Nil when there is no cycle yet (the server sends no cycle spending).
@@ -25,7 +25,7 @@ public struct HomeContent: Equatable, Sendable {
     let safe = home.safeToSpend
     self.home = home
     self.today = today
-    greeting = GreetingText.greeting(now: now, timeZone: timeZone, displayName: home.profile.displayName)
+    greeting = GreetingText.parts(now: now, timeZone: timeZone, displayName: home.profile.displayName)
     hero =
       HeroText.hasBasis(safe, accounts: home.accounts)
       ? .figure(

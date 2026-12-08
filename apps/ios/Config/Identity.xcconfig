@@ -26,8 +26,36 @@ NETT_KEYCHAIN_GROUP_SUFFIX = $(NETT_BUNDLE_ID_PREFIX).shared
 // Custom URL scheme: nett://auth/callback (email sign-in), nett://open/... (deep links).
 NETT_URL_SCHEME = nett
 
-// The web app's host: passkeys (webcredentials) and universal links (applinks).
-NETT_WEB_HOST = nett-ledger.vercel.app
+// The web's hosts (owner, 4 Dec 2026). nettledger.com is Nett's domain: prepared here, not switched.
+// nett-ledger.vercel.app keeps serving through the move and stays the passkey relying party for
+// good: existing passkeys are bound to it, and the web reaches it from nettledger.com through
+// Related Origin Requests. The app never names a relying party itself (it uses the server's rpId).
+// Config/Nett.entitlements makes both associated domains (applinks + webcredentials), so sign-in
+// links on either host open the app and passkeys keep working. The web serves each host's
+// apple-app-site-association file.
+NETT_DOMAIN_HOST = nettledger.com
+NETT_VERCEL_HOST = nett-ledger.vercel.app
+
+// The web app the app opens (NettWebURL: guides, Start over). The Vercel host until the cutover.
+NETT_WEB_HOST = $(NETT_VERCEL_HOST)
+
+// The email's sign-in link, opened as a universal link (docs/ios/ARCHITECTURE.md §3.2):
+// https://<one of these hosts><path>?token_hash=...&type=<type>&via=<via>. Hosts are
+// space-separated, and every one must also be an applinks domain in Config/Nett.entitlements.
+// Emails sent before the cutover link to the Vercel host, so it stays listed. Only <type> signs
+// in: links for recovery, invite or email change are refused, with no session. Only a link with
+// via=<via> is the app's: the branded template adds it when the email was asked for with
+// redirect_to=nett://auth/callback (the web's apple-app-site-association claims only those);
+// without it the link was asked for on the web and is refused, with no session.
+NETT_SIGN_IN_LINK_HOSTS = $(NETT_DOMAIN_HOST) $(NETT_VERCEL_HOST)
+NETT_SIGN_IN_LINK_PATH = /auth/confirm
+NETT_SIGN_IN_LINK_TYPE = email
+NETT_SIGN_IN_LINK_VIA = app
+
+// The relying parties a passkey may be for: exactly the webcredentials domains in
+// Config/Nett.entitlements (review-30 L3). GoTrue names the relying party (today and for good
+// nett-ledger.vercel.app); the app refuses any other, so the RP-ID plan stays the app's choice.
+NETT_PASSKEY_RP_HOSTS = $(NETT_DOMAIN_HOST) $(NETT_VERCEL_HOST)
 
 // Supabase project host (auth, the app API, ingest).
 NETT_SUPABASE_HOST = qvyiwmqswyertmqhqugc.supabase.co

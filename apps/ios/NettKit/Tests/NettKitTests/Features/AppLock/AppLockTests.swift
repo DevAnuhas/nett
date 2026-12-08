@@ -76,58 +76,78 @@ struct AppLockPolicyTests {
     #expect(AppLockPolicy.showsPrivacyCover(settings: off, isActive: true, isLocked: true), "locked is always covered")
   }
 
-  @Test("defaults: on, asks again after 1 minute (owner, D2)")
+  @Test("defaults: off for someone new (owner, 4 Dec), on as the build before had it; 1 minute (D2)")
   func defaults() {
-    #expect(AppLockSettings.default == AppLockSettings(isEnabled: true, delay: .oneMinute))
+    #expect(AppLockSettings.newUser == AppLockSettings(isEnabled: false, delay: .oneMinute))
+    #expect(AppLockSettings.earlierDefault == AppLockSettings(isEnabled: true, delay: .oneMinute))
     #expect(AppLockDelay.default == .oneMinute)
     #expect(AppLockDelay.allCases.map(\.label) == ["Immediately", "After 1 minute", "After 15 minutes"])
   }
 
-  @Test("in force: nothing stored is the default (on); a stored choice wins")
-  func effectiveStored() {
-    #expect(AppLockPolicy.effective(stored: nil, method: .faceID) == AppLockSettings(isEnabled: true, delay: .oneMinute))
+  @Test("in force: the choice, with a passcode alone enough")
+  func effectiveChosen() {
     let off = AppLockSettings(isEnabled: false, delay: .fifteenMinutes)
-    #expect(AppLockPolicy.effective(stored: off, method: .faceID) == off)
+    #expect(AppLockPolicy.effective(off, method: .faceID) == off)
     let on = AppLockSettings(isEnabled: true, delay: .immediately)
-    #expect(AppLockPolicy.effective(stored: on, method: .touchID) == on)
-    #expect(AppLockPolicy.effective(stored: on, method: .passcode) == on, "a passcode alone is enough")
+    #expect(AppLockPolicy.effective(on, method: .touchID) == on)
+    #expect(AppLockPolicy.effective(on, method: .passcode) == on, "a passcode alone is enough")
   }
 
   @Test(
-    "in force: no passcode means off, whatever is stored, keeping the delay",
-    arguments: [nil, AppLockSettings(isEnabled: true, delay: .immediately), AppLockSettings(isEnabled: false)])
-  func effectiveNoPasscode(stored: AppLockSettings?) {
-    let inForce = AppLockPolicy.effective(stored: stored, method: .unavailable)
+    "in force: no passcode means off, whatever the choice, keeping the delay",
+    arguments: [AppLockSettings(isEnabled: true, delay: .immediately), AppLockSettings(isEnabled: false)])
+  func effectiveNoPasscode(chosen: AppLockSettings) {
+    let inForce = AppLockPolicy.effective(chosen, method: .unavailable)
     #expect(!inForce.isEnabled)
-    #expect(inForce.delay == (stored ?? .default).delay)
+    #expect(inForce.delay == chosen.delay)
     #expect(!AppLockPolicy.requiresUnlock(settings: inForce, backgroundedAt: nil, now: start))
   }
+
+  @Test("only Face ID, Touch ID and Optic ID count as biometric")
+  func biometric() {
+    #expect([DeviceOwnerMethod.faceID, .touchID, .opticID].allSatisfy { $0.isBiometric })
+    #expect(![DeviceOwnerMethod.passcode, .unavailable].contains { $0.isBiometric })
+  }
+}
+
+/// A person on this iPhone (synthetic ids).
+enum LockPeople {
+  static let owner = "a1000000-0000-4000-8000-0000000000a1"
+  static let other = "b2000000-0000-4000-8000-0000000000b2"
 }
 
 @Suite("App lock: the model")
 @MainActor
 struct AppLockModelTests {
+  /// Nett opening with `LockPeople.owner` signed in, after this build has run before: `stored` is
+  /// their choice (nil: none yet), and the gate has said who it is (as at every launch).
   func model(
     _ outcomes: [DeviceOwnerOutcome] = [], stored: AppLockSettings? = nil, method: DeviceOwnerMethod = .faceID
   ) -> (AppLockModel, FakeAuthenticator, TestClock, Preferences) {
     let preferences = Preferences.inMemory()
-    if let stored { preferences.set(stored, for: PreferenceKeys.appLock) }
+    preferences.set(AppLockMigration(unclaimed: nil), for: PreferenceKeys.appLockMigration)
+    preferences.set(LockPeople.owner, for: PreferenceKeys.appLockUser)
+    if let stored { preferences.set(stored, for: PreferenceKeys.appLock(userId: LockPeople.owner)) }
     let clock = TestClock()
     let auth = FakeAuthenticator(outcomes, method: method)
-    return (AppLockModel(preferences: preferences, authenticator: auth, now: clock.now), auth, clock, preferences)
+    let lock = AppLockModel(preferences: preferences, authenticator: auth, now: clock.now)
+    lock.userDidChange(to: LockPeople.owner, restored: true)
+    return (lock, auth, clock, preferences)
   }
 
-  @Test("on by default: a new install (nothing stored) is locked at launch, covered, and writes nothing")
-  func onByDefault() async {
+  func stored(_ preferences: Preferences, _ user: String = LockPeople.owner) -> AppLockSettings? {
+    preferences.value(PreferenceKeys.appLock(userId: user))
+  }
+
+  @Test("someone new to the lock: off, not locked, nothing asked, nothing written")
+  func newUserOff() {
     let (lock, auth, _, preferences) = model([.success])
-    #expect(lock.settings == AppLockSettings(isEnabled: true, delay: .oneMinute))
-    #expect(lock.isEnabled)
-    #expect(lock.isLocked)
-    #expect(lock.showsPrivacyCover(isActive: true))
-    #expect(preferences.value(PreferenceKeys.appLock) == nil, "the default is not stored as a choice")
-    await lock.unlock()
+    #expect(lock.settings == AppLockSettings(isEnabled: false, delay: .oneMinute))
+    #expect(!lock.isEnabled)
     #expect(!lock.isLocked)
-    #expect(auth.reasons == ["Unlock Nett"])
+    #expect(!lock.showsPrivacyCover(isActive: false))
+    #expect(stored(preferences) == nil, "the default is not stored as a choice")
+    #expect(auth.reasons.isEmpty)
   }
 
   @Test("a stored off is respected: not locked at launch, no cover")
@@ -149,11 +169,16 @@ struct AppLockModelTests {
     #expect(lock.didBecomeActive(), "Immediately asks again after a second away")
   }
 
-  @Test("a stored choice that no longer decodes counts as nothing stored: on")
+  @Test("a stored choice that no longer decodes counts as on: a lock is never dropped by a format change")
   func undecodable() {
     let store = InMemoryPreferenceStore()
-    store.set(Data("not json".utf8), forKey: PreferenceKeys.appLock.name)
-    let lock = AppLockModel(preferences: Preferences(store: store), authenticator: FakeAuthenticator())
+    let preferences = Preferences(store: store)
+    preferences.set(AppLockMigration(unclaimed: nil), for: PreferenceKeys.appLockMigration)
+    preferences.set(LockPeople.owner, for: PreferenceKeys.appLockUser)
+    store.set(Data("not json".utf8), forKey: PreferenceKeys.appLock(userId: LockPeople.owner).name)
+    let lock = AppLockModel(preferences: preferences, authenticator: FakeAuthenticator())
+    #expect(lock.isLocked, "covered from launch")
+    lock.userDidChange(to: LockPeople.owner, restored: true)
     #expect(lock.isEnabled)
     #expect(lock.isLocked)
   }
@@ -167,7 +192,7 @@ struct AppLockModelTests {
     #expect(!lock.isLocked)
     #expect(!lock.showsPrivacyCover(isActive: false))
     #expect(!lock.didBecomeActive())
-    #expect(preferences.value(PreferenceKeys.appLock) == stored, "the choice is kept for when a passcode is set")
+    #expect(self.stored(preferences) == stored, "the choice is kept for when a passcode is set")
     #expect(auth.reasons.isEmpty)
     #expect(lock.explanation == AppLockModel.noPasscodeExplanation)
   }
@@ -183,7 +208,7 @@ struct AppLockModelTests {
 
   @Test("a passcode removed while Nett was away (unlocked): not locked on return, never trapped")
   func passcodeRemovedWhileAway() async {
-    let (lock, auth, clock, _) = model([.success])
+    let (lock, auth, clock, _) = model([.success], stored: AppLockSettings(isEnabled: true))
     await lock.unlock()
     lock.didEnterBackground()
     auth.setMethod(.unavailable)
@@ -193,9 +218,9 @@ struct AppLockModelTests {
     #expect(!lock.showsPrivacyCover(isActive: false))
   }
 
-  @Test("a passcode set later brings the default back: locked on the next return after the delay")
+  @Test("a passcode set later brings the choice back: locked on the next return after the delay")
   func passcodeSetLater() {
-    let (lock, auth, clock, _) = model(method: .unavailable)
+    let (lock, auth, clock, _) = model(stored: AppLockSettings(isEnabled: true), method: .unavailable)
     #expect(!lock.isLocked)
     auth.setMethod(.faceID)
     #expect(lock.isEnabled)
@@ -276,7 +301,7 @@ struct AppLockModelTests {
     #expect(lock.message == nil)
     await lock.setEnabled(true)
     #expect(lock.settings.isEnabled)
-    #expect(preferences.value(PreferenceKeys.appLock)?.isEnabled == true)
+    #expect(stored(preferences)?.isEnabled == true)
     #expect(auth.reasons == ["Turn on the lock for Nett", "Turn on the lock for Nett"])
     #expect(!lock.isLocked, "turning it on does not lock the open app")
   }
@@ -302,7 +327,7 @@ struct AppLockModelTests {
     #expect(!lock.isEnabled)
     #expect(lock.message == "Set a passcode in the iPhone's Settings first.")
     #expect(auth.reasons.isEmpty)
-    #expect(preferences.value(PreferenceKeys.appLock) == stored)
+    #expect(self.stored(preferences) == stored)
   }
 
   @Test("without a passcode, turning it off asks nothing, says nothing and keeps the choice")
@@ -312,7 +337,7 @@ struct AppLockModelTests {
     await lock.setEnabled(false)
     #expect(auth.reasons.isEmpty)
     #expect(lock.message == nil)
-    #expect(preferences.value(PreferenceKeys.appLock) == stored)
+    #expect(self.stored(preferences) == stored)
   }
 
   @Test("a passcode removed while locked lets the owner in and turns the lock off")
@@ -321,7 +346,7 @@ struct AppLockModelTests {
     await lock.unlock()
     #expect(!lock.isLocked)
     #expect(!lock.settings.isEnabled)
-    #expect(preferences.value(PreferenceKeys.appLock)?.isEnabled == false)
+    #expect(stored(preferences)?.isEnabled == false)
   }
 
   @Test("the delay is saved without asking")
@@ -329,7 +354,7 @@ struct AppLockModelTests {
     let (lock, auth, _, preferences) = model()
     lock.setDelay(.fifteenMinutes)
     #expect(lock.settings.delay == .fifteenMinutes)
-    #expect(preferences.value(PreferenceKeys.appLock)?.delay == .fifteenMinutes)
+    #expect(stored(preferences)?.delay == .fifteenMinutes)
     #expect(auth.reasons.isEmpty)
   }
 
@@ -354,6 +379,17 @@ struct AppLockModelTests {
       #expect(LocalDeviceOwnerAuthenticator.outcome(for: .passcodeNotSet) == .unavailable)
       #expect(LocalDeviceOwnerAuthenticator.outcome(for: .authenticationFailed) == .failed)
       #expect(LocalDeviceOwnerAuthenticator.outcome(for: .biometryLockout) == .failed)
+    }
+
+    @Test("Face ID hardware with nothing enrolled, or not allowed for Nett, is the passcode; locked out is still Face ID")
+    func method() {
+      typealias Auth = LocalDeviceOwnerAuthenticator
+      #expect(Auth.method(biometryType: .faceID, refusal: nil) == .faceID)
+      #expect(Auth.method(biometryType: .touchID, refusal: nil) == .touchID)
+      #expect(Auth.method(biometryType: .faceID, refusal: .biometryNotEnrolled) == .passcode)
+      #expect(Auth.method(biometryType: .faceID, refusal: .biometryNotAvailable) == .passcode)
+      #expect(Auth.method(biometryType: .faceID, refusal: .biometryLockout) == .faceID)
+      #expect(Auth.method(biometryType: .none, refusal: nil) == .passcode)
     }
   }
 #endif

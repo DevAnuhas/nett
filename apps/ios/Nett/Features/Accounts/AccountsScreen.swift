@@ -83,7 +83,7 @@ private struct AccountsList: View {
         Button("Add account", systemImage: "plus") { addingAccount = true }
       }
     }
-    .sheet(isPresented: $addingAccount) {
+    .nettSheet(isPresented: $addingAccount) {
       AddAccountSheet { _ in Task { await model.load() } }
     }
     .task { await model.load() }

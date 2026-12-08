@@ -81,6 +81,8 @@ struct SwiftSource {
   /// it (`modifiers`), e.g. `Button { ... } label: { ... }` and `.buttonStyle(...).disabled(...)`.
   struct ButtonCall {
     let line: Int
+    /// Byte offset of `Button` in the file.
+    let offset: Int
     let call: String
     let modifiers: String
   }
@@ -91,8 +93,15 @@ struct SwiftSource {
       let callEnd = skipCall(from: match.upperBound)
       let chainEnd = skipModifiers(from: callEnd)
       return ButtonCall(
-        line: line(at: match.lowerBound), call: text(match.lowerBound..<callEnd), modifiers: text(callEnd..<chainEnd))
+        line: line(at: match.lowerBound), offset: match.lowerBound, call: text(match.lowerBound..<callEnd),
+        modifiers: text(callEnd..<chainEnd))
     }
+  }
+
+  /// The byte ranges of every call matching `pattern` with its arguments and closures, e.g. every
+  /// `.confirmationDialog(...) { ... }`: what is written inside it.
+  func spans(of pattern: String) -> [Range<Int>] {
+    matches(pattern).map { $0.lowerBound..<skipCall(from: $0.upperBound) }
   }
 
   /// The content of every `.swipeActions { ... }` (its arguments and closure).

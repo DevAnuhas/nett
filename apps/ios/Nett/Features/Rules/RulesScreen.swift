@@ -144,6 +144,7 @@ private struct ActiveRuleRow: View {
       Button(role: .destructive, action: undo) {
         WorkingLabel(RuleWording.confirmButton).frame(minHeight: 32)
       }
+      .actionTone(.destructive)
       .buttonStyle(.bordered)
       .buttonWork(.working(when: undoing))
     }

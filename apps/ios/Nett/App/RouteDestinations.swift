@@ -49,28 +49,29 @@ private struct TabOrSheetRedirect: View {
   }
 }
 
-/// Every sheet route mapped to its screen, with detents (screens may set their own inside).
+/// Every sheet route mapped to its screen. All open at full height (`nettSheet`, owner rule UI6);
+/// no screen sets detents of its own.
 struct SheetDestination: View {
   let route: AppRoute
 
   var body: some View {
     switch route {
     case .add:
-      AddSheet().presentationDetents([.medium, .large])
+      AddSheet()
     case .addSpend:
-      AddSpendSheet()
+      AddSheet(start: .spend)
     case .transaction(let id):
-      TransactionDetailSheet(id: id).presentationDetents([.medium, .large])
+      TransactionDetailSheet(id: id)
     case .addAccount:
-      AddAccountSheet().presentationDetents([.large])
+      AddAccountSheet()
     case .cashCount(let accountId):
-      CashCountSheet(accountId: accountId).presentationDetents([.large])
+      CashCountSheet(accountId: accountId)
     case .importFile:
-      ImportFileSheet().presentationDetents([.medium, .large])
+      ImportFileSheet()
     case .importFileFor(let accountId):
-      ImportFileSheet(accountId: accountId).presentationDetents([.medium, .large])
+      ImportFileSheet(accountId: accountId)
     case .importFileAt(let url):
-      ImportFileSheet(fileURL: url).presentationDetents([.medium, .large])
+      ImportFileSheet(fileURL: url)
     default:
       // Pushed and tab routes are never sheets (`Router.open`).
       EmptyView()
@@ -90,7 +91,7 @@ private struct RouterSheets: ViewModifier {
   @Environment(ShellContext.self) private var shell
 
   func body(content: Content) -> some View {
-    content.sheet(item: $router.sheet) { route in
+    content.nettSheet(item: $router.sheet) { route in
       SheetDestination(route: route)
         .shellEnvironment(shell)
         .undoSnackbarHost(shell.undo)

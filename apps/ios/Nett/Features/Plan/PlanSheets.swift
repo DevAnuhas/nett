@@ -254,6 +254,7 @@ private struct CapSheet: View {
             dismiss()
             Task { await removeCap(cap) }
           }
+          .actionTone(.destructive)
           .frame(minHeight: 44)
         } footer: {
           Text("You can undo this for a few seconds after.")
