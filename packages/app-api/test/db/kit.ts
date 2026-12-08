@@ -118,7 +118,9 @@ export async function readReply(res: Response): Promise<Reply> {
  * the handler verifies with (tokens are still signed by the local kit).
  */
 export async function appApi(
-  opts: { now?: () => Date; auth?: AppAuthConfig; features?: AppApiOptions['features'] } = {},
+  opts: Pick<AppApiOptions, 'now' | 'features' | 'onError' | 'removeOwnerFiles'> & {
+    auth?: AppAuthConfig;
+  } = {},
 ): Promise<Api> {
   const jwt = await jwtKit();
   let last = new Date();
@@ -132,6 +134,8 @@ export async function appApi(
     auth: opts.auth ?? jwt.auth,
     now,
     features: opts.features,
+    onError: opts.onError,
+    removeOwnerFiles: opts.removeOwnerFiles,
   });
   const signIn = async (user: TestUser, signInOpts: SignInOptions = {}): Promise<SignedIn> => {
     const sessionId = await startSession(user, { notAfter: signInOpts.notAfter });
@@ -281,4 +285,12 @@ export async function appAudit(user: TestUser): Promise<AuditRow[]> {
 export async function auditRows<T>(user: TestUser, pick: (row: AuditRow) => T): Promise<T[]> {
   const rows = await appAudit(user);
   return rows.map((row) => pick(row));
+}
+
+/** Each of the app's audit rows for the user as `[action, outcome, detail.error or '-']`. */
+export async function auditOutcomes(user: TestUser): Promise<string[][]> {
+  return auditRows(user, (row) => {
+    const { error } = row.detail;
+    return [row.action, row.outcome, typeof error === 'string' ? error : '-'];
+  });
 }

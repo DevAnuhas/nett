@@ -9,6 +9,11 @@ export const APP_LIMITS = {
   /** Per user, per clock minute. */
   requestsPerMinute: 120,
   writesPerMinute: 20,
+  /**
+   * Start over (POST /v1/workspace/reset), per user in the last hour, counting the web's resets
+   * too: each one wipes and rebuilds the whole workspace and walks the stored files.
+   */
+  resetsPerHour: 3,
 } as const;
 
 /** Limits of query parameters and path values. */

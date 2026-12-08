@@ -66,6 +66,9 @@
     "error-405-method-not-allowed",
     "error-413-payload-too-large",
     "error-429-rate-limited",
-    "error-503-unavailable"
+    "error-503-unavailable",
+    "get-workspace",
+    "patch-me-track-from",
+    "post-workspace-reset"
   ]
 }
