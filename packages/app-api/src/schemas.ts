@@ -6,12 +6,11 @@
 import { z } from 'zod';
 import { TXN_KINDS } from '@nett/core/types.ts';
 import { effectiveSchemas } from '@nett/mcp/tools.ts';
+import { uuid } from '@nett/mcp/uuid.ts';
 import { updateAccountSchema } from '@nett/server/planning/validate.ts';
 import { QUERY_LIMITS } from './limits.ts';
 import type { QuerySpec } from './query.ts';
 
-/** Ids are lower-case everywhere in nett; a client's upper-case UUID (Swift's `uuidString`) still finds the row. */
-const uuid = z.uuid().transform((value) => value.toLowerCase());
 const minor = z.number().int().refine(Number.isSafeInteger, 'safe integer');
 const weight = z.number().int().min(1);
 const shares = z

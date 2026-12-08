@@ -10,7 +10,7 @@
     "body": {
       "error": {
         "code": "unauthorized",
-        "message": "Sign in to nett first."
+        "message": "Sign in to Nett first."
       }
     }
   }
