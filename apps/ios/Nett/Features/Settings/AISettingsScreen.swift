@@ -32,9 +32,11 @@ struct AISettingsScreen: View {
       await gate.reloadProfile()
     }
     .onChange(of: gate.profile?.aiFields) { _, fresh in
-      guard let fresh else { return }
-      // The fields can first arrive while the screen is open.
-      if let model { model.replace(with: fresh) } else { Task { await makeModel() } }
+      guard fresh != nil else {
+        model = nil
+        return
+      }
+      Task { await makeModel() }
     }
   }
 
@@ -45,7 +47,9 @@ struct AISettingsScreen: View {
       model = nil
       return
     }
-    if model?.session != session {
+    if let model, model.session == session {
+      model.replace(with: fields)
+    } else {
       model = AISettingsModel(api: shell.services.api, fields: fields, isDemo: profile.isDemo, session: session)
     }
   }
@@ -69,7 +73,7 @@ struct AISettingsScreen: View {
             ProgressView().padding(.leading, 8)
           }
         }
-        if model.status == .needsAgreement, model.showsCurrentDisclosure {
+        if model.status == .needsAgreement, model.offersAgree {
           Button(AISettingsModel.readAndAgreeLabel) { model.showDisclosure() }
             .disabled(!model.canChange)
         }
@@ -125,7 +129,7 @@ struct AIDisclosureSheet: View {
   @Bindable var model: AISettingsModel
   let saved: (ProfileView) -> Void
 
-  private let disclosure = AIDisclosure.current
+  private var disclosure: AIDisclosure { model.disclosure }
 
   var body: some View {
     NavigationStack {

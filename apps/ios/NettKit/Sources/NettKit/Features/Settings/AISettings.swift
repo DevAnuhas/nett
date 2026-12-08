@@ -70,15 +70,20 @@ public final class AISettingsModel {
   /// Bumped after each saved change (the view's success haptic).
   public private(set) var saves = 0
   public let isDemo: Bool
+  public let disclosure: AIDisclosure
 
   private let api: any NettAPI
   public let session: SessionIdentity?
 
-  public init(api: any NettAPI, fields: AIProfileFields, isDemo: Bool, session: SessionIdentity? = nil) {
+  public init(
+    api: any NettAPI, fields: AIProfileFields, isDemo: Bool, session: SessionIdentity? = nil,
+    disclosure: AIDisclosure = .current
+  ) {
     self.api = api
     self.fields = fields
     self.isDemo = isDemo
     self.session = session
+    self.disclosure = disclosure
   }
 
   public var aiEnabled: Bool { fields.aiEnabled }
@@ -91,7 +96,7 @@ public final class AISettingsModel {
   public var needsAgreement: Bool { !fields.aiConsented }
 
   /// This build's disclosure is the server's current one.
-  public var showsCurrentDisclosure: Bool { fields.showsCurrentDisclosure() }
+  public var showsCurrentDisclosure: Bool { fields.showsCurrentDisclosure(builtIn: disclosure.version) }
 
   /// AI runs for this person: not the demo, on, and their consent counts.
   public var isRunning: Bool { !isDemo && aiEnabled && fields.aiConsented }
@@ -121,9 +126,10 @@ public final class AISettingsModel {
   /// The switch can be moved (never in the demo, never mid-save).
   public var canChange: Bool { !isDemo && phase == .idle }
 
-  /// The disclosure sheet offers Agree: their consent doesn't count, this build shows the current
-  /// disclosure, and it isn't the demo.
-  public var offersAgree: Bool { needsAgreement && showsCurrentDisclosure && !isDemo }
+  /// Only approved text for the current version can be agreed to.
+  public var offersAgree: Bool {
+    needsAgreement && !isDemo && disclosure.permitsAgreement(with: fields.aiDisclosureVersion)
+  }
 
   /// Replaces what is shown with the profile the shell has now (a pull to refresh, another device,
   /// the read when the screen appears). Never mid-save; while the disclosure is only open to read
@@ -139,10 +145,10 @@ public final class AISettingsModel {
   public func setEnabled(_ on: Bool) async -> ProfileView? {
     guard canChange, on != switchIsOn else { return nil }
     if on, needsAgreement {
-      if showsCurrentDisclosure {
+      if offersAgree {
         showDisclosure()
       } else {
-        problem = Self.updateNeeded
+        problem = showsCurrentDisclosure ? Self.unavailable : Self.updateNeeded
       }
       return nil
     }
@@ -161,7 +167,7 @@ public final class AISettingsModel {
   public func agree() async -> ProfileView? {
     guard phase == .disclosing, offersAgree else { return nil }
     return await save(
-      ProfilePatch(aiEnabled: true, aiConsent: .init(version: AIDisclosure.current.version)), while: .agreeing,
+      ProfilePatch(aiEnabled: true, aiConsent: .init(version: disclosure.version)), while: .agreeing,
       otherwise: .disclosing)
   }
 

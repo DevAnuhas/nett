@@ -31,7 +31,9 @@ public final class AINoticeModel {
   /// Whether the notice is due for these fields: on, not counted, this build's text current, not the
   /// demo, and not dismissed for this version. Pure.
   public static func isDue(_ fields: AIProfileFields?, isDemo: Bool, dismissedVersion: String?) -> Bool {
-    guard let fields, !isDemo, fields.aiEnabled, !fields.aiConsented, fields.showsCurrentDisclosure() else {
+    guard let fields, !isDemo, fields.aiEnabled, !fields.aiConsented,
+      AIDisclosure.current.permitsAgreement(with: fields.aiDisclosureVersion)
+    else {
       return false
     }
     return dismissedVersion != fields.aiDisclosureVersion
@@ -53,7 +55,7 @@ public final class AINoticeModel {
   /// notice's, so the same disclosure isn't shown twice in a row.
   public func open(_ profile: ProfileView) {
     guard sheet == nil, let fields = profile.aiFields, !profile.isDemo, !fields.aiConsented,
-      fields.showsCurrentDisclosure()
+      AIDisclosure.current.permitsAgreement(with: fields.aiDisclosureVersion)
     else { return }
     present(fields, for: profile)
   }

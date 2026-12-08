@@ -64,7 +64,11 @@ struct ContractTests {
       }
       #expect(APITest.apiPath(request) == fixture.request.path)
       #expect(request.url?.host() == apiTestBaseURL.host())
-      #expect(APITest.formQueryObject(request) == fixture.request.query)
+      // Keep the old server fixture as recorded. The new app opts into the profile extension.
+      let query = fixture.request.path == "/v1/me" && fixture.request.query.isEmpty
+        ? ["capability": "ai-settings-v1"]
+        : fixture.request.query
+      #expect(APITest.formQueryObject(request) == query)
       #expect(try APITest.body(request) == fixture.request.body)
       // Headers: the token of this attempt (a retry carries the refreshed one; a signed-out call
       // none), the client, JSON.
@@ -73,6 +77,13 @@ struct ContractTests {
       #expect(request.header("Accept") == "application/json")
       #expect(request.header("Content-Type") == (fixture.request.body == nil ? nil : "application/json"))
     }
+  }
+
+  @Test("the opted-in profile calls accept a legacy reply without offering AI controls", arguments: ["get-me", "patch-me"])
+  func legacyProfileFallback(_ name: String) async throws {
+    let run = try await Self.run(name)
+    let profile = try #require(try run.outcome.get() as? ProfileView)
+    #expect(profile.aiFields == nil)
   }
 
   @Test("the client makes of the recorded response what the method promises", arguments: ContractCases.names)

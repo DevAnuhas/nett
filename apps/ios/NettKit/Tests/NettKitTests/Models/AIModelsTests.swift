@@ -199,8 +199,9 @@ struct AIDisclosureTests {
     #expect(AIDisclosure.current == (try ModelFixture.decode(AIDisclosure.self, "ai-disclosure")))
   }
 
-  @Test("is draft words until the owner approves them")
-  func draft() {
-    #expect(!AIDisclosure.current.approved && AIDisclosure.current.version.hasSuffix("-draft"))
+  @Test("identifies the approved disclosure version")
+  func approvedVersion() {
+    #expect(AIDisclosure.current.approved)
+    #expect(AIDisclosure.current.version == "2026-12-09")
   }
 }
