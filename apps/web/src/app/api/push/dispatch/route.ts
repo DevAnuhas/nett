@@ -7,6 +7,7 @@ import { openAiPorts } from '@nett/server/ai/openai.ts';
 import { createDispatchHandler } from '@nett/server/platform/routes.ts';
 import { serverEnv } from '@/env';
 import { getSql, keepAlive } from '@/lib/server/db';
+import { sendConfiguredApnsCanary } from '../../_lib/apns-canary';
 import { webPushSender } from '../../_lib/push-sender';
 
 export const maxDuration = 60;
@@ -17,6 +18,7 @@ export async function POST(request: Request): Promise<Response> {
     sql: getSql(),
     cronSecret: env.CRON_SECRET,
     sender: webPushSender(env),
+    apnsCanary: async () => sendConfiguredApnsCanary(getSql(), env),
     aiPorts: openAiPorts(env.OPENAI_API_KEY ?? null),
     afterResponse: after,
   });

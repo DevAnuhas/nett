@@ -37,6 +37,11 @@ export interface PushSender {
   ) => Promise<SendResult>;
 }
 
+export interface ApnsCanaryReceipt {
+  status: 'accepted' | 'rejected' | 'uncertain' | 'unavailable' | 'disabled';
+  auditRecorded: boolean | null;
+}
+
 export interface DispatchSummary {
   owners: number;
   notifications: number;

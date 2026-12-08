@@ -3,8 +3,7 @@
  * (migration 20261204210000). The demo workspace is refused here, before any write, as the web's
  * claim_push_subscription refuses it. The table's guard trigger refuses an 11th token; its
  * take-over trigger moves the token only when the registration's sign-in is still live and
- * its binding is current. Nothing is sent from here:
- * apns.ts sends, behind NETT_APNS=on, once the dispatcher is wired (docs/ios/PUSH.md).
+ * its binding is current. Delivery is separate from registration (docs/ios/PUSH.md).
  */
 import { maybeOne, one } from '@nett/server/db.ts';
 import type { Ctx } from '@nett/server/db.ts';

@@ -2,9 +2,8 @@
  * The AI policy (docs/ai.md §15, D-117, D-121): the proposals still open for the owner, each in this
  * one place as config, so the owner's answer is a one-line change. Nothing else hard-codes them.
  *
- * The cap's next-day re-enable is the one proposal kept in the database instead
- * (`nett.ai_settings.cap_reenables_next_day`, default true): the spend cap is decided atomically
- * there, and the admin panel (phase D) changes it at run time.
+ * The global daily cap and its latched cutoff are enforced in the database. Reaching the cap
+ * requires an explicit admin action before AI can run again.
  */
 import { AI_DISCLOSURE, AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import type { AutoFileThresholds } from '../contracts-ai-model.ts';

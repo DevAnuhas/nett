@@ -336,6 +336,7 @@ Use-cases throw `NettError(code)` (`errors.ts`): `not_found`, `invalid_input`, `
 - Build `TxnDraft`s in core, `assertBalanced` before writing; the DB checks again at commit.
 - Never trust ids from input without reading them through RLS (a missing row is `not_found`, never a leak).
 - Keep every use-case in one transaction. External effects (push, storage upload) happen before (upload, idempotent path) or after commit (notifications go through the outbox).
+- The one manually armed APNs sandbox test first commits its attempt record. It then locks the exact development registration and current sign-in during a request bounded to ten seconds (D-125). The lock serializes send with sign-out and token takeover. Routine notifications still use the outbox.
 - A route handler that signs a browser in from posted data (`POST /auth/continue/session`, through `lib/auth/link-post.ts`) accepts only a same-site `Origin` (login CSRF), reads only a plain form of at most 16 KiB, treats a throw from Auth as a refusal and an outage (`AuthUnavailableError`) as "couldn't reach sign-in", writes the session cookies onto its own redirect, answers `no-store`, and never logs or redirects with a token. A session that sat in a URL never becomes the browser's: it is ended and replaced by one minted on the server.
 - No page answers differently for a secret it was handed without spending it through Supabase Auth (an oracle: a link's hash is `sha224(email + 6-digit code)`).
 
