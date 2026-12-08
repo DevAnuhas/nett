@@ -29,6 +29,7 @@ const AUTHENTICATED_DEFINERS = new Set([
   // that is still in flight (the table stays add-only for the owner's role).
   'ai_settle_call',
   'ai_reserve_budget',
+  'ai_lock_category_owner',
   'ai_explain_rate_anchor',
   // Operator-only aggregate reporting and settings. Both check the caller's membership.
   'admin_ai_snapshot',

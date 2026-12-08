@@ -44,3 +44,17 @@ begin
 end $$;
 revoke all on function nett.ai_reserve_budget(uuid, bigint, text) from public, anon;
 grant execute on function nett.ai_reserve_budget(uuid, bigint, text) to authenticated, service_role;
+
+-- Hard deletion locks Auth before cascading to the ledger and AI rows. The category
+-- worker takes the same parent lock before taking any payment or question lock.
+create function nett.ai_lock_category_owner() returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if (current_setting('request.jwt.claims', true)::jsonb ->> 'nett_actor') is distinct from 'system' then
+    return false;
+  end if;
+  perform 1 from auth.users u where u.id = auth.uid() for key share skip locked;
+  return found;
+end $$;
+revoke all on function nett.ai_lock_category_owner() from public, anon;
+grant execute on function nett.ai_lock_category_owner() to authenticated;

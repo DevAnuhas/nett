@@ -704,6 +704,23 @@ describe('the spend cap', () => {
     });
   });
 
+  it('yields to hard account deletion before locking a category payment or calling the model', async () => {
+    const user = await consentingUser('category-hard-delete', users);
+    const world = await asUser(user, async (ctx) => seedWorld(ctx), { now: NOW });
+    await asUser(user, async (ctx) => enqueueCategoryJobs(ctx, [world.bill], true), { now: NOW });
+    const lease = fixtureLease(await claimAiCategories(testSql(), NOW, 4), user);
+    const decideCategory = vi.fn<AiPorts['model']['decideCategory']>(PORTS.model.decideCategory);
+
+    const ownerGone = await testSql().begin(async (tx) => {
+      await tx`select 1 from auth.users where id = ${user.userId} for update`;
+      await runCategoryLease(testSql(), lease, { model: { ...PORTS.model, decideCategory } }, () => NOW);
+      const deleted = await tx`delete from auth.users where id = ${user.userId}`;
+      return deleted.count;
+    });
+    expect(ownerGone).toBe(1);
+    expect(decideCategory).not.toHaveBeenCalled();
+  });
+
   it('refuses a negative or absurd cost and a caller who is not signed in, writing nothing', async () => {
     const user = await consentingUser('spend-refused', users);
     const before = await today();

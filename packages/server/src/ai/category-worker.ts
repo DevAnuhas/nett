@@ -49,6 +49,11 @@ interface LockedCategoryJob {
   request_question_ids: string[];
 }
 
+async function lockCategoryOwner(ctx: Ctx): Promise<boolean> {
+  const [row] = await ctx.tx<{ locked: boolean }[]>`select nett.ai_lock_category_owner() as locked`;
+  return row?.locked === true;
+}
+
 async function lockLease(ctx: Ctx, lease: CategoryLease): Promise<LockedCategoryJob | null> {
   const [job] = await ctx.tx<LockedCategoryJob[]>`
     select call_id, request_question_ids from nett.ai_jobs
@@ -100,6 +105,7 @@ async function prepare(
   lease: CategoryLease,
   ports: AiPorts | null,
 ): Promise<PreparedCategory | null> {
+  if (!(await lockCategoryOwner(ctx))) return null;
   const places = await loadPlaces(ctx);
   const seen = await categoryPayments(ctx, scopeOf(lease), places);
   const ids = seen.map((payment) => payment.transaction.id);
@@ -286,6 +292,7 @@ export async function runCategoryLease(
     sql,
     actor,
     async (ctx) => {
+      if (!(await lockCategoryOwner(ctx))) return;
       if (call.ok) {
         await applyDecision(ctx, lease, prepared, call.answer.value);
         return;
