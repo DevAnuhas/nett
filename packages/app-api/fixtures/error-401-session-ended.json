@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/home",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Your session has ended. Sign in again."
+      }
+    }
+  }
+}

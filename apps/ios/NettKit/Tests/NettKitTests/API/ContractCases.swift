@@ -149,6 +149,7 @@ enum ContractCases {
       try await api.addTransaction(try f.body(AddTransactionInput.self))
     },
     "error-401-unauthorized": ContractCase { api, f in try await api.home(queueLimit: try f.queryInt("queueLimit")) },
+    "error-401-session-ended": ContractCase { api, f in try await api.home(queueLimit: try f.queryInt("queueLimit")) },
     "error-403-permission-denied": ContractCase { api, f in
       try await api.createDevice(name: try f.body(CreateDeviceInput.self).name)
     },

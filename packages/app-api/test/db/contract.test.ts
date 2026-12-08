@@ -18,7 +18,7 @@ import type { Fixture } from './contract-kit.ts';
 import { OVERSIZED, steps } from './contract-steps.ts';
 import type { Caller, Step } from './contract-steps.ts';
 import { readFixture, readIndex, writeFixture, writeIndex } from './fixture-files.ts';
-import { appApi, appApiDuringAuthOutage, groupMemberQuestion, tickingClock } from './kit.ts';
+import { appApi, appApiDuringAuthOutage, endSessions, groupMemberQuestion, tickingClock } from './kit.ts';
 import type { Api, Reply } from './kit.ts';
 import { API_START, seedRichUser } from './seed.ts';
 import type { Seeded } from './seed.ts';
@@ -142,12 +142,16 @@ describe('contract fixtures', () => {
     const owner = await seedRichUser('app-contract');
     const demo = await createTestUser('app-contract-demo');
     const burst = await createTestUser('app-contract-burst');
+    const ended = await createTestUser('app-contract-ended');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
     // Refile is switched off for the release; its fixtures describe the switched-on contract.
     const api = await appApi({ now: tickingClock(API_START), features: { refile: true } });
+    // Signed in once, then signed out everywhere: `call` keeps sending the token it minted.
+    await api.tokenFor(ended);
+    await endSessions(ended);
     run = {
       owner,
-      users: { owner: owner.user, demo, burst },
+      users: { owner: owner.user, demo, burst, ended },
       api,
       burstApi: await appApi({ now: () => BURST_MINUTE }),
       outageApi: await appApiDuringAuthOutage(),
@@ -161,7 +165,7 @@ describe('contract fixtures', () => {
   });
 
   afterAll(async () => {
-    await deleteTestUsers(run.owner.user, run.users.demo, run.users.burst);
+    await deleteTestUsers(run.owner.user, run.users.demo, run.users.burst, run.users.ended);
   });
 
   it('answers every fixture request with the fixture’s status and shape', async () => {

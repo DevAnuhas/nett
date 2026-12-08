@@ -17,7 +17,7 @@ import { field } from './kit.ts';
  * the owner while Supabase Auth's key set cannot be reached (the handler is configured as the
  * Edge Function does, `supabaseOAuth`, with a JWKS URL nothing answers).
  */
-export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage';
+export type Caller = 'owner' | 'none' | 'demo' | 'burst' | 'outage' | 'ended';
 
 export interface Step {
   name: string;
@@ -452,6 +452,8 @@ export function steps(heldStatementBase64: string): Step[] {
     },
     // Errors: one per status the app maps (APIError).
     { name: 'error-401-unauthorized', caller: 'none', method: 'GET', path: '/v1/home', status: 401 },
+    // A validly signed token whose session was signed out everywhere (D-090).
+    { name: 'error-401-session-ended', caller: 'ended', method: 'GET', path: '/v1/home', status: 401 },
     { name: 'error-404-not-found', method: 'GET', path: '/v1/transactions/<unknown>', status: 404 },
     {
       name: 'error-400-invalid-input',

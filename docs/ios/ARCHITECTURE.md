@@ -172,8 +172,10 @@ unlock). Email codes stay off, as on the web (D-046).
 - **Auth:** `Authorization: Bearer <Supabase access token>`. Verified like MCP OAuth tokens
   (`packages/mcp/src/auth.ts`): JWKS, issuer `<SUPABASE>/auth/v1`, audience `authenticated`, ES256 /
   RS256 / EdDSA only, `exp` + `sub` required. **Refused:** tokens with a `client_id` claim (an MCP
-  OAuth client is not the app), `is_anonymous: true`, a role other than `authenticated`. Failure ->
-  `401 {"error":{"code":"unauthorized",...}}`.
+  OAuth client is not the app), `is_anonymous: true`, a role other than `authenticated`, and a token
+  whose session has ended or that names none (`nett.session_is_active` on every request, D-090).
+  Failure -> `401 {"error":{"code":"unauthorized",...}}`. When the key set or the session check
+  can't answer: `503 unavailable` with `Retry-After`, never 401.
 - **Actor:** `{ type: 'web', userId: sub, id: <session_id claim>, label: 'nett for iPhone' }`. Every
   call runs through `withUser` (RLS, D-002/D-021). Mutations go through `audited` with action
   `app.<name>` (names below); reads are not audited (the web does not audit reads either).
