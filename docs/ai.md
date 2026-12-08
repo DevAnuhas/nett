@@ -469,7 +469,7 @@ One row per model call, with no content: `kind` (`category` | `explanation`), `m
 
 ## 15. Release decisions
 
-The 7 December delegated resolution in [D-124](DECISIONS.md#d-124-ai-release-conditions-then-capture-and-recurring-detection) records explicit consent, permanent demo exclusion, trusted human history, pre-selection, request and retention limits, admin boundaries and the manual cap latch. The current disclosure remains a draft for independent review against the actual request fields. The approved model is `gpt-6-luna` for both layers. Live inference and paid evaluation require separate authorization.
+The 7 December delegated resolution in [D-124](DECISIONS.md#d-124-ai-release-conditions-then-capture-and-recurring-detection) records explicit consent, permanent demo exclusion, trusted human history, pre-selection, request and retention limits, admin boundaries and the manual cap latch. The owner approved the exact disclosure wording on 9 December 2026 as consent version `2026-12-09`. The approved model is `gpt-6-luna` for both layers. Live inference and paid evaluation require separate authorization.
 
 OpenAI's published standard rates checked on 7 December 2026 are USD 0.10 for a million uncached input tokens. The Responses API charges USD 0.50 for a million output tokens. The Decisions API does not charge for output. Cache reads cost USD 0.01 and 30-minute cache writes cost USD 0.125 per million tokens. The normal processing tier, bounded request size, and versioned spend accounting are part of the release review. [GPT-6 Luna rates](https://developers.openai.com/api/docs/models/gpt-6-luna) · [Decisions API rates](https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability)
 

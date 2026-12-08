@@ -49,6 +49,7 @@ import {
   importBody,
   importsQuery,
   profilePatch,
+  profileWithAiPatch,
   pushTokenBody,
   questionsQuery,
   recurringDecisionBody,
@@ -114,6 +115,12 @@ function countIn(output: Record<string, unknown>, key: string): number {
   return Array.isArray(value) ? value.length : 0;
 }
 
+/** A versioned extension must be requested explicitly by the client. */
+function wantsAiSettings({ query }: Call): boolean {
+  const values = query.getAll('capability');
+  return values.length === 1 && values[0] === 'ai-settings-v1';
+}
+
 const READS: Route[] = [
   read({
     pattern: '/v1/home',
@@ -122,8 +129,11 @@ const READS: Route[] = [
   }),
   read({
     pattern: '/v1/me',
-    parse: noInput,
-    run: async (ctx) => profileWithoutAi(await access.getProfile(ctx)),
+    parse: wantsAiSettings,
+    run: async (ctx, withAi) => {
+      const profile = await access.getProfile(ctx);
+      return withAi ? profile : profileWithoutAi(profile);
+    },
   }),
   read({
     pattern: '/v1/capture',
@@ -461,8 +471,16 @@ const ACCESS_WRITES: Route[] = [
     method: 'PATCH',
     pattern: '/v1/me',
     name: 'update_profile',
-    parse: (call) => parseWith(profilePatch, bodyObject(call)),
-    run: async (ctx, patch) => profileWithoutAi(await access.updateProfile(ctx, patch)),
+    parse: (call) => {
+      const withAi = wantsAiSettings(call);
+      const body = bodyObject(call);
+      const patch = withAi ? parseWith(profileWithAiPatch, body) : parseWith(profilePatch, body);
+      return { withAi, patch };
+    },
+    run: async (ctx, { withAi, patch }) => {
+      const profile = await access.updateProfile(ctx, patch);
+      return withAi ? profile : profileWithoutAi(profile);
+    },
   }),
   write({
     method: 'POST',
