@@ -14,6 +14,11 @@ export NETT_APP_URL=http://localhost:3000
 loopback_pid=
 edge_pid=
 web_pid=
+endpoint_statuses=
+
+redact_sessions() {
+  sed -E 's/((access_token|refresh_token|token_hash|code)(=|%3[dD]))[[:alnum:]_.%+-]+/\1[redacted]/g; s/eyJ[[:alnum:]_-]+\.[[:alnum:]_-]+\.[[:alnum:]_-]+/[redacted-jwt]/g'
+}
 
 cleanup() {
   local status=$?
@@ -23,6 +28,14 @@ cleanup() {
     docker ps -a --filter "name=$project" --format '{{.Names}} {{.Status}}'
     # Startup/status output can carry ephemeral credentials. Keep only stages and health in CI logs.
     cat "$scratch/loopback.log" 2>/dev/null
+    if [[ -n $endpoint_statuses ]]; then
+      printf 'Last readiness statuses (web MCP ingest app): %s\n' "$endpoint_statuses"
+      for log in "$scratch/web.log" "$scratch/edge.log"; do
+        if [[ -f $log ]]; then
+          grep -iE 'error|not found|failed|unavailable|ready' "$log" | tail -n 12 | redact_sessions
+        fi
+      done
+    fi
   fi
   for pid in "$web_pid" "$edge_pid" "$loopback_pid"; do
     if [[ -n $pid ]]; then
@@ -46,11 +59,13 @@ trap 'exit 143' TERM
 # even if this runner image gains environment defaults later.
 unset OPENAI_API_KEY NETT_APNS APNS_PRIVATE_KEY APNS_TEAM_ID APNS_KEY_ID APNS_TOPIC
 unset SUPABASE_ACCESS_TOKEN SUPABASE_SECRET_KEY NETT_EMAIL_CODES E2E_EMAIL_CODES NETT_BUILD_PLACEHOLDER_ENV
+unset E2E_FUNCTIONS_URL
 
 echo 'Preparing bundles and the local stack'
 bun run bundle:functions
 git archive HEAD supabase | tar -x -C "$scratch"
-sed -i "s/\"project_id\": \"nett\"/\"project_id\": \"$project\"/" "$scratch/supabase/config.jsonc"
+sed -i -E "s/^( *\"project_id\": )\"[^\"]*\"/\1\"$project\"/" "$scratch/supabase/config.jsonc"
+grep -Fq "\"project_id\": \"$project\"" "$scratch/supabase/config.jsonc"
 for name in ingest mcp app; do
   cp "supabase/functions/$name/bundle.js" "$scratch/supabase/functions/$name/bundle.js"
 done
@@ -112,6 +127,7 @@ curl -fsS --max-time 5 --header "apikey: $publishable" "$api/auth/v1/health" >/d
 echo 'Kong reached the synthetic Auth service'
 
 supabase functions serve --network-id "$project" --workdir "$scratch" --env-file "$scratch/edge.env" \
+  --import-map "$scratch/supabase/functions/deno.json" \
   > "$scratch/edge.log" 2>&1 &
 edge_pid=$!
 
@@ -126,10 +142,8 @@ web_pid=$!
 
 http_status() { curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' "$@" || true; }
 ready() {
-  [[ $(http_status "$NETT_APP_URL/sign-in") == 200 &&
-    $(http_status --header "apikey: $publishable" "$api/functions/v1/mcp") == 401 &&
-    $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/ingest") == 401 &&
-    $(http_status --header "apikey: $publishable" "$api/functions/v1/app/v1/me") == 401 ]]
+  endpoint_statuses="$(http_status "$NETT_APP_URL/sign-in") $(http_status --header "apikey: $publishable" "$api/functions/v1/mcp") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/ingest") $(http_status --header "apikey: $publishable" "$api/functions/v1/app/v1/me")"
+  [[ $endpoint_statuses == '200 401 401 401' ]]
 }
 for _ in {1..45}; do
   if ready; then break; fi
@@ -148,11 +162,23 @@ while read -r id; do
       all((.NetworkSettings.Ports // {} | .[] | .[]?); .HostIp == "127.0.0.1")' >/dev/null
 done <<< "$stack_ids"
 
+echo '::group::Authenticated App API contracts and mixed-client cleanup'
+app_api_status=0
+bun scripts/ci/synthetic-app-api.ts > "$scratch/app-api.log" 2>&1 || app_api_status=$?
+redact_sessions < "$scratch/app-api.log"
+printf 'Authenticated App API probe exited %s\n' "$app_api_status"
+echo '::endgroup::'
+
+echo '::group::Synthetic browser journeys'
 journey_status=0
 PLAYWRIGHT_JSON_OUTPUT_FILE="$scratch/journeys.json" \
-  bun run e2e --reporter=list,json --trace off --output "$scratch/test-results" || journey_status=$?
+  bun run e2e --reporter=list,json --trace off --output "$scratch/test-results" \
+  > "$scratch/journeys.log" 2>&1 || journey_status=$?
+redact_sessions < "$scratch/journeys.log"
+echo '::endgroup::'
 [[ $(psql "$admin_db" -XAtq -v ON_ERROR_STOP=1 -c 'select count(*) from nett.ai_budget_reservations') == 0 ]]
 echo 'Zero paid AI reservations in the synthetic stack'
 if ((journey_status != 0)); then exit "$journey_status"; fi
 jq -e '.stats | {expected, skipped, unexpected, flaky} |
   select(.expected == 81 and .skipped == 7 and .unexpected == 0 and .flaky == 0)' "$scratch/journeys.json"
+exit "$app_api_status"

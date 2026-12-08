@@ -109,6 +109,7 @@ async def main(project):
         expose(project, "db", 54322, 5432, stop),
         expose(project, "kong", 54321, 8000, stop),
     )
+    await stop.wait()
 
 
 if __name__ == "__main__":
