@@ -9,6 +9,10 @@ scratch=$(mktemp -d "$RUNNER_TEMP/nett-journeys.XXXXXXXX")
 project=nett-journeys-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT
 db=supabase_db_$project
 edge_cache=supabase_edge_runtime_$project
+edge_cache_dir=/root/.cache/deno
+# The default Edge Runtime image in the pinned Supabase CLI 3.5.0.
+edge_image=public.ecr.aws/supabase/edge-runtime:v1.80.0
+edge_cache_container=$project-edge-cache
 api=http://127.0.0.1:54321
 export NETT_APP_URL=http://localhost:3000
 loopback_pid=
@@ -46,6 +50,7 @@ cleanup() {
   if [[ -f $scratch/supabase/config.jsonc ]]; then
     supabase stop --workdir "$scratch" --project-id "$project" --no-backup >/dev/null 2>&1
   fi
+  docker rm -f "$edge_cache_container" >/dev/null 2>&1
   docker volume rm "$edge_cache" >/dev/null 2>&1
   docker network rm "$project" >/dev/null 2>&1
   rm -r "$scratch"
@@ -70,20 +75,22 @@ for name in ingest mcp app; do
   cp "supabase/functions/$name/bundle.js" "$scratch/supabase/functions/$name/bundle.js"
 done
 
-# Resolve public, pinned dependencies before attaching the edge runtime to the internal network.
-export DENO_DIR=$scratch/deno
-(
-  cd "$scratch/supabase/functions"
-  deno cache --node-modules-dir=none --config=deno.json \
-    ingest/bundle.js mcp/bundle.js app/bundle.js
-)
-postgres_image=public.ecr.aws/supabase/postgres:17.12.0.006
-docker pull "$postgres_image" >/dev/null
+# Seed the cache with the same resolver used to serve the functions. Only the
+# dependency bootstrap can reach public registries. It receives no stack secrets.
+docker pull "$edge_image" >/dev/null
+edge_image_id=$(docker image inspect "$edge_image" --format '{{.Id}}')
 docker volume create --label "com.supabase.cli.project=$project" \
   --label "com.docker.compose.project=$project" "$edge_cache" >/dev/null
-docker run --rm --pull=never --network none --entrypoint /bin/sh \
-  -v "$DENO_DIR:/cache:ro" -v "$edge_cache:/edge" "$postgres_image" \
-  -c 'for store in npm remote; do if [ -d "/cache/$store" ]; then cp -R "/cache/$store" /edge/; fi; done'
+for cache_network in bridge none; do
+  printf 'Resolving locked Edge bundles on network %s\n' "$cache_network"
+  docker run --rm --name "$edge_cache_container" --pull=never --network "$cache_network" \
+    --env "DENO_DIR=$edge_cache_dir" --workdir /functions --entrypoint /bin/sh \
+    -v "$scratch/supabase/functions:/functions:ro" -v "$edge_cache:$edge_cache_dir" \
+    "$edge_image_id" -ec 'for name in ingest mcp app; do
+      edge-runtime bundle --entrypoint "$name/bundle.js" --output /dev/null --timeout 30
+    done'
+done
+echo 'Edge Runtime resolved all three bundles with no network access'
 
 printf '[]\n' > "$scratch/supabase/signing_keys.json"
 supabase gen signing-key --workdir "$scratch" > "$scratch/keygen.log" 2>&1
@@ -122,6 +129,7 @@ printf '::add-mask::%s\n' "$password"
 printf "alter role nett_app with login password '%s';\n" "$password" | psql "$admin_db" -Xq -v ON_ERROR_STOP=1
 printf '%s\n' "NETT_DB_URL=postgresql://nett_app:$password@db:5432/postgres" \
   "NETT_PUBLIC_SUPABASE_URL=$api" "NETT_MCP_URL=$api/functions/v1/mcp" "NETT_APP_URL=$NETT_APP_URL" \
+  "DENO_DIR=$edge_cache_dir" \
   > "$scratch/edge.env"
 curl -fsS --max-time 5 --header "apikey: $publishable" "$api/auth/v1/health" >/dev/null
 echo 'Kong reached the synthetic Auth service'
@@ -151,6 +159,9 @@ for _ in {1..45}; do
   sleep 2
 done
 ready
+docker container inspect "$edge_cache" | jq -e \
+  --arg image "$edge_image_id" --arg volume "$edge_cache" --arg destination "$edge_cache_dir" \
+  '.[0] | .Image == $image and any(.Mounts[]; .Name == $volume and .Destination == $destination)' >/dev/null
 echo 'Production web build and all three edge routes are ready'
 
 # Every container attached to the disposable stack must have only that network and any
