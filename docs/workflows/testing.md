@@ -41,6 +41,8 @@ bunx playwright install chromium webkit   # once
 E2E_SUPABASE_URL=http://127.0.0.1:54321 E2E_SUPABASE_SECRET_KEY=<local secret key> bun run e2e
 ```
 
+Inside the local stack, the functions reach Postgres at host `db`. The `supabase_db_<project>` container name doesn't resolve from the edge runtime. The env file is in [supabase/functions/README.md](../../supabase/functions/README.md).
+
 `E2E_BASE_URL` defaults to http://localhost:3000. Every setting the journeys read is in `e2e/support/env.ts` and `playwright.config.ts`; a test keeps the production workflow passing all of them.
 
 ## Before you push
