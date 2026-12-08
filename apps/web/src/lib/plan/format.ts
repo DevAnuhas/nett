@@ -37,6 +37,29 @@ export function savingsSentence(
   return `${amount}, from ${from} to ${to}.`;
 }
 
+/** 1 -> '1st', 22 -> '22nd', 13 -> '13th'. */
+export function ordinal(day: number): string {
+  if (day % 100 >= 11 && day % 100 <= 13) return `${day}th`;
+  return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`;
+}
+
+/** 15000 -> '15', 2500 -> '2.5', 1250 -> '1.25'. Integer maths, no floats. */
+export function formatMilli(milli: number): string {
+  const whole = Math.trunc(milli / 1000);
+  const frac = String(Math.abs(milli % 1000))
+    .padStart(3, '0')
+    .replace(/0+$/u, '');
+  return frac === '' ? String(whole) : `${whole}.${frac}`;
+}
+
+/** 'Rs 250,000.00, around the 25th, from SAMPLE EMPLOYER' / 'Amount varies'. */
+export function incomeLine(income: PlanView['incomeProfiles'][number]): string {
+  const amount = income.expected === null ? 'Amount varies' : formatMoney(income.expected);
+  const day = income.expectedDay === null ? '' : `, around the ${ordinal(income.expectedDay)}`;
+  const payer = income.payerPattern === null ? '' : `, from ${income.payerPattern}`;
+  return `${amount}${day}${payer}`;
+}
+
 /** 0-100 for a progress bar, from basis points. */
 export function progressFill(bps: number): number {
   return Math.min(100, Math.max(0, Math.floor(bps / 100)));

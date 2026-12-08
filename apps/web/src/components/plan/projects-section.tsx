@@ -1,6 +1,7 @@
 import type { PlanView } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { SectionHeader } from '@/components/nett/section-header';
+import { projectStatusSuffix } from '@/lib/plan/edit';
 import { ProjectForm } from './forms/project-form';
 import { PlanSheet } from './plan-sheet';
 
@@ -24,15 +25,21 @@ export function ProjectsSection({ projects }: { projects: PlanView['projects'] }
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {projects.map((p) => (
-            <li key={p.id} className="flex items-baseline justify-between gap-3 p-4">
-              <span className="flex flex-col">
+            <li key={p.id} className="flex flex-col gap-1 p-4">
+              <span className="flex items-baseline justify-between gap-3">
                 <span className="font-medium">{p.name}</span>
+                <Amount value={p.spent} />
+              </span>
+              <span className="flex items-center justify-between gap-3">
                 <span className="text-sm text-subtle">
                   {p.budget === null ? 'No budget' : 'Budget '}
                   {p.budget === null ? null : <Amount value={p.budget} size="sm" className="font-normal" />}
+                  {projectStatusSuffix(p.status)}
                 </span>
+                <PlanSheet trigger="Edit" label={`Edit ${p.name}`} title="Edit project" variant="ghost">
+                  <ProjectForm project={p} />
+                </PlanSheet>
               </span>
-              <Amount value={p.spent} />
             </li>
           ))}
         </ul>

@@ -228,6 +228,22 @@ export const rules: RuleView[] = [
     createdAt: '2026-11-30T21:10:00+05:30',
     undoneAt: null,
   },
+  {
+    id: '0b3f1c2e-000a-4000-8000-000000000004',
+    summary: 'Merchant is SAMPLE BAKERY → Eating out',
+    accountId: null,
+    matchField: 'merchant',
+    matchOp: 'equals',
+    pattern: 'SAMPLE BAKERY',
+    direction: 'debit',
+    action: { type: 'categorize', categoryId: CATEGORY_IDS.eatingOut },
+    hitCount: 2,
+    lastHitAt: '2026-10-21T08:40:00+05:30',
+    active: false,
+    createdVia: 'answer',
+    createdAt: '2026-09-14T18:00:00+05:30',
+    undoneAt: '2026-10-30T12:15:00+05:30',
+  },
 ];
 
 export function spendingBy(

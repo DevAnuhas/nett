@@ -33,7 +33,7 @@ describe('a decimal comma in the Plan forms', () => {
 
   it('refuses 2,5 as a goal quantity and says how to write it', async () => {
     const user = userEvent.setup();
-    render(<GoalForm />);
+    render(<GoalForm today="2026-12-04" />);
     await user.click(screen.getByRole('radio', { name: 'Price per unit' }));
     await user.type(screen.getByRole('textbox', { name: 'How many' }), '2,5');
     expect(screen.getByRole('alert').textContent).toBe(COMMA_REFUSAL);

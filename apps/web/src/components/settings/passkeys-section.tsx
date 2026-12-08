@@ -8,6 +8,7 @@ import { formatShortDate } from '@/lib/format/dates';
 import { sectionActions } from '@/lib/settings/demo';
 import { DemoNote } from './demo-note';
 import { PasskeyRemove } from './passkey-remove';
+import { PasskeyRename } from './passkey-rename';
 
 /** Sign in with Face ID, Touch ID or a security key instead of an email link. */
 interface PasskeysSectionProps {
@@ -18,7 +19,7 @@ interface PasskeysSectionProps {
 }
 
 export function PasskeysSection({ fixture, today, demo }: PasskeysSectionProps) {
-  const { items, error, pending, ready, add, remove } = usePasskeys(fixture);
+  const { items, error, pending, ready, add, rename, remove } = usePasskeys(fixture);
   // Until the list has loaded there is nothing to judge "empty" by.
   const actions = sectionActions(demo, items?.length ?? 1);
   return (
@@ -32,8 +33,8 @@ export function PasskeysSection({ fixture, today, demo }: PasskeysSectionProps) 
         <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {items.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 p-4">
-              <span className="flex flex-col">
-                <span className="font-medium">{p.name}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="font-medium break-words">{p.name}</span>
                 <span className="text-sm text-subtle">
                   Added {formatShortDate(p.createdAt.slice(0, 10), today)}
                   {p.lastUsedAt === null
@@ -41,7 +42,10 @@ export function PasskeysSection({ fixture, today, demo }: PasskeysSectionProps) 
                     : `, last used ${formatShortDate(p.lastUsedAt.slice(0, 10), today)}`}
                 </span>
               </span>
-              <PasskeyRemove id={p.id} name={p.name} onRemove={remove} />
+              <span className="flex shrink-0 flex-wrap justify-end gap-2">
+                <PasskeyRename id={p.id} name={p.name} onRename={rename} />
+                <PasskeyRemove id={p.id} name={p.name} onRemove={remove} />
+              </span>
             </li>
           ))}
         </ul>
