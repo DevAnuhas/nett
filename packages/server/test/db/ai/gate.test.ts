@@ -480,6 +480,30 @@ describe('the spend cap', () => {
     await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: false, disabled_reason: 'cap' });
   });
 
+  it('latches and settles the cap when a recipient is being deleted', async () => {
+    const owner = await consentingUser('cap-admin-deleting', users);
+    const other = await consentingUser('cap-admin-available', users);
+    await testSql()`insert into nett.admins (user_id) values (${owner.userId}), (${other.userId})`;
+    const before = await today();
+    const ceiling = 265_000;
+    await capAt(before.spent + ceiling);
+    const reservation = await reserveTestCategory(owner);
+    reservationIds.push(reservation.id);
+
+    const settled = await testSql().begin(async (tx) => {
+      await tx`select 1 from auth.users where id = ${owner.userId} for update`;
+      const result = await settleTestCategory(reservation, ceiling);
+      await tx`delete from auth.users where id = ${owner.userId}`;
+      return result;
+    });
+    expect(settled).toBe(true);
+    await expect(today()).resolves.toStrictEqual({ spent: before.spent + ceiling, calls: before.calls + 1 });
+    await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: false, disabled_reason: 'cap' });
+    const notifications = await testSql()`select title from nett.notifications
+      where owner_id = ${other.userId} and dedupe_key like 'ai-cap:%'`;
+    expect([...notifications]).toStrictEqual([{ title: 'Nett AI reached its cap' }]);
+  });
+
   it("leaves an admin's manual off in place when an admitted call settles", async () => {
     const user = await consentingUser('spend-manual', users);
     const { spent } = await today();

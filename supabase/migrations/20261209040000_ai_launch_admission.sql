@@ -58,3 +58,23 @@ begin
 end $$;
 revoke all on function nett.ai_lock_category_owner() from public, anon;
 grant execute on function nett.ai_lock_category_owner() to authenticated;
+
+-- Settling spend must not wait for a recipient whose Auth row is being deleted.
+create or replace function nett.ai_notify_cap()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.disabled_reason = 'cap' and old.disabled_reason is distinct from 'cap' then
+    with recipients as materialized (
+      select a.user_id
+      from nett.admins a join auth.users u on u.id = a.user_id
+      for key share of u skip locked
+    )
+    insert into nett.notifications (owner_id, kind, title, body, url, dedupe_key)
+    select r.user_id, 'alert', 'Nett AI reached its cap',
+           'AI is paused. Review the spend and re-enable it in the admin panel.', '/admin',
+           'ai-cap:' || extract(epoch from new.disabled_at)::text
+    from recipients r
+    on conflict (owner_id, dedupe_key) where dedupe_key is not null do nothing;
+  end if;
+  return new;
+end $$;
