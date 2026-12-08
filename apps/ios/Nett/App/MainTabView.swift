@@ -6,10 +6,8 @@ import UIKit
 /// More, and a separate circular + beside it that opens the Add sheet. The + is a button, not a
 /// tab: the tab that was showing stays selected, and is there again when the sheet closes.
 ///
-/// The four tabs are a system `TabView` (each tab its own `NavigationStack`, kept alive, `.task`
-/// again when re-shown). Its own tab bar is hidden; every stack shows NettKit's `MainTabBar` as a
-/// bottom safe-area bar, so scroll content stops above it and scrolls under it with the system's
-/// edge effect, and pushed screens keep it, as they kept the system bar.
+/// One system UIKit bar owns selection for the four live stacks. The bar is outside the stacks,
+/// so the native control stays mounted while an interaction changes the selected destination.
 struct MainTabView: View {
   @Environment(ShellContext.self) private var shell
   /// While the keyboard is up the bar steps aside, as the system tab bar did (it stayed at the
@@ -27,13 +25,19 @@ struct MainTabView: View {
         }
       }
     }
-    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomSafeArea = $0 }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
       keyboardShown = true
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
       keyboardShown = false
     }
+    .safeAreaBar(edge: .bottom) {
+      if !keyboardShown {
+        MainTabBar(router: router, questionsBadge: shell.questionsBadge)
+          .padding(.bottom, MainTabBarLayout.bottomPadding(safeAreaBottom: bottomSafeArea))
+      }
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomSafeArea = $0 }
     .routerSheets(router)
     .environment(\.questionsModel, shell.questions)
     .onChange(of: router.sheet) { _, sheet in
@@ -42,8 +46,7 @@ struct MainTabView: View {
     }
   }
 
-  /// One tab's own stack: its root, every pushed route mapped in one place, Undo above the bar,
-  /// the bar below. The system tab bar is hidden on the root and on every pushed screen.
+  /// Keep each tab's navigation path independent and keep Undo above the tab bar.
   private func stack(_ tab: Router.Tab) -> some View {
     NavigationStack(path: shell.router.path(for: tab)) {
       root(tab)
@@ -54,15 +57,6 @@ struct MainTabView: View {
     }
     .toolbarVisibility(.hidden, for: .tabBar)
     .undoSnackbarHost(shell.undo)
-    .safeAreaBar(edge: .bottom) {
-      if !keyboardShown {
-        MainTabBar(
-          selection: shell.router.tab, questionsBadge: shell.questionsBadge, colors: .app,
-          select: { shell.router.select($0) }, add: { shell.router.showAdd() }
-        )
-        .padding(.bottom, MainTabBarLayout.bottomPadding(safeAreaBottom: bottomSafeArea))
-      }
-    }
   }
 
   @ViewBuilder
@@ -74,12 +68,6 @@ struct MainTabView: View {
     case .more: MoreScreen()
     }
   }
-}
-
-extension MainTabBar.Colors {
-  /// The bar in the app's palette: the accent for the selected tab, the + and the badge.
-  static let app = MainTabBar.Colors(
-    accent: Color.palette.accent, onAccent: Color.palette.onAccent, item: Color.palette.textPrimary)
 }
 
 /// More: the web's MORE_ITEMS in order (apps/web/src/lib/nav.ts), as a native list.

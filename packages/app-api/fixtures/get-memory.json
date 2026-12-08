@@ -1,0 +1,69 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/memory",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "facts": [
+        {
+          "id": "<ai:fact>",
+          "fact": "Sample Hosting bills are split equally with Ama, Kamal and Nimal.",
+          "originalWords": "Two Sample Hosting shares already paid by transfer, another paid in cash.",
+          "merchant": {
+            "key": "SAMPLE HOSTING",
+            "label": "SAMPLE HOSTING"
+          },
+          "people": [
+            {
+              "personId": "<id:1>",
+              "name": "Sample Ama"
+            },
+            {
+              "personId": "<id:2>",
+              "name": "Sample Kamal"
+            },
+            {
+              "personId": "<id:3>",
+              "name": "Sample Nimal"
+            }
+          ],
+          "split": {
+            "category": {
+              "id": "<id:4>",
+              "name": "Subscriptions"
+            },
+            "myWeight": 1,
+            "shares": [
+              {
+                "personId": "<id:1>",
+                "name": "Sample Ama",
+                "weight": 1
+              },
+              {
+                "personId": "<id:2>",
+                "name": "Sample Kamal",
+                "weight": 1
+              },
+              {
+                "personId": "<id:3>",
+                "name": "Sample Nimal",
+                "weight": 1
+              }
+            ]
+          },
+          "source": {
+            "transactionId": "<id:5>",
+            "proposalId": "<ai:proposal>",
+            "date": "2026-11-28"
+          },
+          "createdAt": "2026-12-01T04:30:00.000Z",
+          "updatedAt": "2026-12-01T04:30:00.000Z"
+        }
+      ]
+    }
+  }
+}

@@ -14,7 +14,8 @@ import Testing
 actor GatedAPI: NettAPI {
   enum Method: Hashable, Sendable {
     case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question, explain, confirm
-    case updateMe, updateMemoryFact, deleteMemoryFact, memory
+    case updateMe, updateMemoryFact, deleteMemoryFact, memory, beforeRevokeDevice, revokeDevice, registerPushToken
+    case bankSMSCapture
   }
 
   let mock: MockNettAPI
@@ -143,7 +144,7 @@ actor GatedAPI: NettAPI {
     try await enter(.explain)
     return try await mock.explainQuestion(id: id, input)
   }
-  func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+  func answerProposal(id: String, _ input: AnswerProposalInput) async throws -> ExplainResult {
     try await mock.answerProposal(id: id, input)
   }
   func confirmProposal(id: String, version: Int) async throws -> ConfirmResult {
@@ -153,7 +154,7 @@ actor GatedAPI: NettAPI {
   func undoProposal(id: String, version: Int) async throws -> UndoProposalResult {
     try await mock.undoProposal(id: id, version: version)
   }
-  func rememberProposal(id: String) async throws -> MemoryFact { try await mock.rememberProposal(id: id) }
+  func rememberProposal(id: String) async throws -> RememberResult { try await mock.rememberProposal(id: id) }
   /// The list as it is when the call starts: a held read answers with it after the gate opens.
   func memory() async throws -> [MemoryFact] {
     let read = try await mock.memory()
@@ -183,11 +184,24 @@ actor GatedAPI: NettAPI {
   }
   func spending(_ query: SpendingQuery) async throws -> SpendingReport { try await mock.spending(query) }
   func devices() async throws -> [DeviceView] { try await mock.devices() }
-  func bankSMSCapture() async throws -> BankSMSCapture { try await mock.bankSMSCapture() }
+  func bankSMSCapture() async throws -> BankSMSCapture {
+    let health = try await mock.bankSMSCapture()
+    try await enter(.bankSMSCapture)
+    return health
+  }
   func createDevice(name: String) async throws -> CreatedDevice { try await mock.createDevice(name: name) }
-  func revokeDevice(id: String) async throws { try await mock.revokeDevice(id: id) }
-  func registerPushToken(_ input: PushTokenInput) async throws { try await mock.registerPushToken(input) }
-  func unregisterPushToken(_ token: String) async throws { try await mock.unregisterPushToken(token) }
+  func revokeDevice(id: String) async throws {
+    try await enter(.beforeRevokeDevice)
+    try await mock.revokeDevice(id: id)
+    try await enter(.revokeDevice)
+  }
+  func registerPushToken(_ input: PushTokenInput) async throws {
+    try await enter(.registerPushToken)
+    try await mock.registerPushToken(input)
+  }
+  func unregisterPushToken(_ token: String, prior: Bool) async throws {
+    try await mock.unregisterPushToken(token, prior: prior)
+  }
   func imports(limit: Int?) async throws -> ImportStatusView { try await mock.imports(limit: limit) }
   func agents() async throws -> AgentsView { try await mock.agents() }
   func createAgentToken(_ input: CreateAgentTokenInput) async throws -> CreatedSecret<AgentTokenView> {

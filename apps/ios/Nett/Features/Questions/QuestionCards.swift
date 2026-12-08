@@ -28,7 +28,7 @@ struct OptionButton: View {
       .multilineTextAlignment(.leading)
       .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.nettSecondary)
     .tint(isBestGuess ? Color.palette.accent : Color.palette.textPrimary)
     .accessibilityHint(QuestionChoices.optionHint(isBestGuess: isBestGuess, provenance: provenance))
   }
@@ -51,7 +51,7 @@ struct RememberedSplitPanel: View {
           .foregroundStyle(Color.palette.textPrimary)
           .frame(maxWidth: .infinity, minHeight: 32)
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.nettSecondary)
       .tint(Color.palette.accent)
     }
     .padding(12)
@@ -87,19 +87,22 @@ struct GroupCardView: View {
   let today: LocalDate
   let isPending: Bool
   let actions: QuestionActions
+  var merchantLogo: MerchantLogo? = nil
 
   var body: some View {
     let (choices, other) = QuestionChoices.groupChoices(group)
     VStack(alignment: .leading, spacing: 12) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(group.label)
-          .font(.headline)
-          .foregroundStyle(Color.palette.textPrimary)
-        Text(QuestionText.groupFacts(group, today: today))
-          .speakingAmounts(of: QuestionText.groupFacts(group, today: today))
-          .font(.subheadline)
-          .monospacedDigit()
-          .foregroundStyle(Color.palette.textMuted)
+      MerchantLogoHeader(asset: merchantLogo) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(group.label)
+            .font(.headline)
+            .foregroundStyle(Color.palette.textPrimary)
+          Text(QuestionText.groupFacts(group, today: today))
+            .speakingAmounts(of: QuestionText.groupFacts(group, today: today))
+            .font(.subheadline)
+            .monospacedDigit()
+            .foregroundStyle(Color.palette.textMuted)
+        }
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
@@ -107,13 +110,17 @@ struct GroupCardView: View {
         ForEach(choices) { option in
           OptionButton(
             title: QuestionText.fileGroup(group.count, as: option.label), hint: option.hint,
-            isBestGuess: option.id == group.bestOptionId
+            isBestGuess: option.id == group.bestOptionId,
+            provenance: QuestionChoices.groupProvenanceLabel(group, optionId: option.id)
           ) {
             actions.choose(group, option)
           }
         }
         if let other {
           SomethingElseButton(title: other.label) { actions.somethingElse(group) }
+        }
+        if let review = QuestionChoices.groupReviewTitle(group, disclosureApproved: AIDisclosure.current.approved) {
+          SomethingElseButton(title: review) { actions.reviewOnePayment(group) }
         }
       }
       .disabled(isPending)

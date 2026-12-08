@@ -101,7 +101,8 @@ struct ContractTests {
     let envelope = try #require(fixture.errorEnvelope, "\(name) has no error envelope")
     let statuses = [
       "invalid_input": 400, "unauthorized": 401, "permission_denied": 403, "not_found": 404,
-      "method_not_allowed": 405, "conflict": 409, "payload_too_large": 413, "unsupported": 422,
+      "method_not_allowed": 405, "conflict": 409, "ai_unavailable": 409,
+      "payload_too_large": 413, "unsupported": 422,
       "rate_limited": 429, "internal": 500, "unavailable": 503,
     ]
     #expect(statuses[envelope.code] == fixture.response.status)
@@ -118,7 +119,14 @@ struct ContractTests {
     case "unauthorized": return .unauthorized
     case "permission_denied": return .permissionDenied(message)
     case "not_found": return .notFound(message)
-    case "conflict": return .conflict(message)
+    case "conflict":
+      if let refusal = envelope.refusal {
+        return .proposalRefused(ProposalConflict(rawValue: refusal), message: message)
+      }
+      return .conflict(message)
+    case "ai_unavailable":
+      let reason = try #require(envelope.reason, "AI unavailable fixture must record its reason")
+      return .aiUnavailable(reason: AIUnavailableReason(rawValue: reason), message: message)
     case "payload_too_large": return .payloadTooLarge(message)
     case "unsupported": return .unsupported(message)
     case "rate_limited":

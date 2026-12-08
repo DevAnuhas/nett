@@ -17,6 +17,8 @@ public enum KeychainError: Error, Equatable, Sendable {
   case missingEntitlement
   /// The device has not been unlocked since it started (AfterFirstUnlock items are not readable yet).
   case interactionNotAllowed
+  /// The app has a confirmed deletion for this session's account.
+  case sessionDiscarded
   case unexpectedStatus(OSStatus)
 }
 

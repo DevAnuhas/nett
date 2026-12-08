@@ -4,6 +4,8 @@
  * `withUser`, writes in `audited('app.<name>')` with an audit target and count-only detail.
  */
 import type { AccountDeletionPorts } from '@nett/server/account-deletion.ts';
+import type { ExplainUseCases } from '@nett/server/ai/explain.ts';
+import type { AiPorts } from '@nett/server/contracts-ai-model.ts';
 import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
 import type { DemoSignIn } from '@nett/server/platform/demo-auth.ts';
 import { isUuid } from '@nett/server/platform/validate.ts';
@@ -50,6 +52,10 @@ export type AfterCommit = 'remove_owner_files';
 export interface OwnServices {
   /** Storage and Auth Admin for deleting an account; null without the function's secret key. */
   accountDeletion: Omit<AccountDeletionPorts, 'onStepError'> | null;
+  /** Bound at the runtime boundary. Without a model port, Explain and Answer report AI off. */
+  ai?: AiPorts | null;
+  /** Lets the DB contract tests exercise real proposals with the isolated test gate and spend seams. */
+  explanationUseCases?: ExplainUseCases;
 }
 
 /**

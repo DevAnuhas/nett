@@ -26,7 +26,7 @@ struct TextCaptureScreen: View {
       }
       let made = TextCaptureModel(
         api: shell.services.api, setup: shell.captureSetup, deviceStore: shell.services.deviceStore,
-        gate: shell.services.ingest, userId: userId, isDemo: shell.gate.isDemo)
+        gate: shell.services.ingest, userId: userId, isDemo: shell.gate.isDemo, sessions: shell.services.sessions)
       model = made
       // The device may still be on its way from the sign-in's setup.
       await shell.gate.waitForDeviceSetup()
@@ -45,6 +45,9 @@ struct TextCaptureList: View {
   var body: some View {
     List {
       deviceSection
+      if let capture = model.bankSMSHealth {
+        bankSMSSection(capture)
+      }
       guideSection
       Section {
         Label {
@@ -57,6 +60,7 @@ struct TextCaptureList: View {
       }
     }
     .scrollContentBackground(.hidden)
+    .disabled(shell.gate.isSigningOut)
     .refreshable { await model.load() }
     .sensoryFeedback(.success, trigger: model.successes)
     .confirmationDialog(TextCaptureModel.stopTitle, isPresented: $confirmStop, titleVisibility: .visible) {
@@ -64,6 +68,32 @@ struct TextCaptureList: View {
     } message: {
       Text(TextCaptureModel.stopMessage)
     }
+  }
+
+  private func bankSMSSection(_ capture: BankSMSCapture) -> some View {
+    Section("Bank SMS") {
+      if capture.devices.isEmpty {
+        Text("No phones are connected.").foregroundStyle(Color.palette.textMuted)
+      }
+      ForEach(capture.devices) { device in
+        VStack(alignment: .leading, spacing: 8) {
+          Text(device.name).font(.headline)
+          Text(device.status.label).foregroundStyle(Color.palette.textMuted)
+          LabeledContent("Last bank alert", value: healthDate(device.lastCaptureAt))
+          LabeledContent("Last connection test", value: healthDate(device.lastTestAt))
+          if device.unrecognisedCount > 0 {
+            LabeledContent("Bank alerts Nett couldn’t read", value: device.unrecognisedCount.formatted())
+          }
+        }
+      }
+      if model.bankSMSRefreshFailed {
+        Text("Couldn’t refresh Bank SMS status.").font(.footnote).foregroundStyle(Color.palette.textMuted)
+      }
+    }
+  }
+
+  private func healthDate(_ date: Date?) -> String {
+    date.map { SettingsDates(now: .now).dayAndTime($0) } ?? "—"
   }
 
   // MARK: This iPhone
@@ -161,7 +191,7 @@ struct TextCaptureList: View {
         Link(destination: AutomationGuide.shortcutURL(webURL: shell.services.config.webURL)) {
           Label("Get the Nett automation", systemImage: "square.and.arrow.down")
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
       }
       ForEach(AutomationGuide.iOS27) { step in GuideStepRow(step: step) }
       DisclosureGroup("On iOS 26?", isExpanded: $showIOS26) {

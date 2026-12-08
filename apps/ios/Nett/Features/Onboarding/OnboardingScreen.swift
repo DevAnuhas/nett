@@ -96,7 +96,7 @@ struct OnboardingScreen: View {
     Button(action: action) {
       Label(title, systemImage: systemImage).frame(maxWidth: .infinity)
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.nettSecondary)
     .controlSize(.large)
   }
 
@@ -109,7 +109,7 @@ struct OnboardingScreen: View {
       }
       .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.nettSecondary)
     .controlSize(.large)
   }
 

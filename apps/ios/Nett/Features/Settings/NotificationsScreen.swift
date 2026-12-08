@@ -90,7 +90,7 @@ private struct ThresholdSection: View {
       } label: {
         WorkingLabel("Save threshold").frame(maxWidth: .infinity)
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.nettSecondary)
       .buttonWork(.working(when: model.isSaving))
       .disabled(!model.hasChanges)
     } header: {

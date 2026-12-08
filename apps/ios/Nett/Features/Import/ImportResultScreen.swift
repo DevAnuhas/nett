@@ -27,7 +27,7 @@ struct ImportResultScreen: View {
         } description: {
           Text(ImportResultModel.notFoundText)
         } actions: {
-          Button("Back to Import") { dismiss() }.buttonStyle(.bordered)
+          Button("Back to Import") { dismiss() }.buttonStyle(.nettSecondary)
         }
       case .failed(let message)?:
         ContentUnavailableView {
@@ -35,7 +35,7 @@ struct ImportResultScreen: View {
         } description: {
           Text(message)
         } actions: {
-          Button("Try again") { Task { await model?.load() } }.buttonStyle(.bordered)
+          Button("Try again") { Task { await model?.load() } }.buttonStyle(.nettSecondary)
         }
       case .loading?, nil:
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -154,12 +154,12 @@ struct ImportResultContent: View {
         Button { onTransactions(accountId) } label: {
           Text("See the transactions").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .controlSize(.large)
       }
       if words.tone == .reconciled {
         Button(action: onRetry) { Text(words.retryLabel).frame(maxWidth: .infinity) }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .controlSize(.large)
       } else {
         PrimaryButton(words.retryLabel, action: onRetry)

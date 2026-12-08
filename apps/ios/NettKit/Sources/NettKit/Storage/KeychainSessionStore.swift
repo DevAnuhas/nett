@@ -30,6 +30,8 @@ public struct StoredDevice: Codable, Sendable, Equatable, CustomStringConvertibl
   public var userId: String
   /// The marketing model it was created with ("iPhone 14 Pro").
   public var name: String
+  /// A sent Stop may still revoke this device. Registration must replace it before using capture again.
+  var revocationRequested: Bool? = nil
 
   public init(deviceId: String, token: String, userId: String, name: String) {
     self.deviceId = deviceId
@@ -44,8 +46,8 @@ public struct StoredDevice: Codable, Sendable, Equatable, CustomStringConvertibl
   public var debugDescription: String { description }
 }
 
-/// `{ deviceId, token, userId, name }` as JSON: service `com.arnoandco.nett.device`, account
-/// `ingest`. Keychain items outlive an uninstall; `DeviceRegistration` decides what to do with one.
+/// The device and optional revocation marker as JSON in service `com.arnoandco.nett.device`,
+/// account `ingest`. Keychain items outlive an uninstall; `DeviceRegistration` decides how to reuse them.
 public struct DeviceTokenStore: Sendable {
   private let item: KeychainJSONItem<StoredDevice>
 

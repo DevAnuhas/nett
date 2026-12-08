@@ -1,5 +1,11 @@
 import Foundation
 
+/// The sign-in and pending link present when deletion was confirmed.
+public struct AccountDeletionContext: Sendable {
+  public let session: SessionIdentity
+  let pending: PendingPKCE?
+}
+
 /// What sign-out managed: local sign-out always happens; the server steps are best effort.
 public struct SignOutReport: Equatable, Sendable {
   /// This phone's ingest device was revoked on the server (true when there was none).
@@ -22,18 +28,21 @@ public struct SignOutReport: Equatable, Sendable {
 
 /// Sign out (docs/ios/ARCHITECTURE.md §3.3), in an order that works:
 ///
-/// 1. revoke this phone's device token (`DELETE /v1/devices/:id`), so texts stop flowing; it needs
-///    the session, so it runs first;
-/// 2. remove the push token (`DELETE /v1/push-tokens/:token`), same reason;
-/// 3. forget the session and revoke the refresh token (`/logout?scope=local`): `SessionManager`
-///    clears its Keychain item before it calls the network;
-/// 4. delete the device Keychain item (whether or not step 1 reached the server: the Save to nett
-///    intent must never send with it again);
-/// 5. forget an email link still on its way (its Keychain item), so it cannot sign anyone in later;
-/// 6. delete the widget snapshot (`WidgetSnapshotWriter.delete`, which reloads the widgets).
+/// 1. clear the pending email link captured at confirmation if it is still the same link;
+/// 2. remove the local device token and widget snapshot before waiting for remote revocation;
+/// 3. revoke the device and remove the push token using the initiating session;
+/// 4. forget that session;
+/// 5. revoke the old refresh token (`/logout?scope=local`) after local sign-out.
 ///
-/// Every step runs even when an earlier one failed; nothing here can leave the phone signed in.
+/// Server failures still allow local sign-out. Device cleanup applies to the initiating sign-in.
 public struct SignOutSequence: Sendable {
+  struct Prepared: Sendable {
+    let session: SessionIdentity
+    let pending: PendingPKCE?
+    let device: StoredDevice?
+    let pushToken: String?
+  }
+
   private let api: any NettAPI
   private let sessions: SessionManager
   private let deviceStore: DeviceTokenStore
@@ -55,24 +64,53 @@ public struct SignOutSequence: Sendable {
     self.snapshots = snapshots
   }
 
-  public func run() async -> SignOutReport {
-    let device = try? deviceStore.load()
-    var deviceRevoked = true
-    if let device {
-      do {
-        try await api.revokeDevice(id: device.deviceId)
-      } catch APIError.notFound {
-        // Already gone on the server: as good as revoked.
-      } catch {
-        deviceRevoked = false
-      }
+  func pendingEmail() async -> PendingPKCE? {
+    await pendingSignIn.active()
+  }
+
+  func prepare(userId: String, pending: PendingPKCE?) async -> Prepared? {
+    await sessions.beginSignOut(userId: userId) { session in
+      let stored = try? deviceStore.load()
+      let device = stored?.userId == session.userId ? stored : nil
+      try? deviceStore.clear()
+      try? snapshots.delete()
+      return Prepared(
+        session: session, pending: pending, device: device,
+        pushToken: PushRegistrar.takeTokenForRemoval(preferences: preferences))
     }
-    let pushRemoved = await PushRegistrar.unregister(api: api, preferences: preferences)
-    await sessions.signOut()
-    try? deviceStore.clear()
-    await pendingSignIn.clear()
-    try? snapshots.delete()
-    return SignOutReport(deviceRevoked: deviceRevoked, pushRemoved: pushRemoved)
+  }
+
+  func run(
+    _ plan: Prepared, setup: Task<Void, Never>?, capture: TextCaptureSetup
+  ) async -> (report: SignOutReport, revoke: @Sendable () async -> Void)? {
+    let session = plan.session
+    if let pending = plan.pending { await pendingSignIn.clear(ifMatching: pending) }
+    await setup?.value
+    let report = await SessionIdentity.$required.withValue(session) {
+      var deviceRevoked = true
+      if let device = plan.device {
+        do {
+          try await api.revokeDevice(id: device.deviceId)
+        } catch APIError.notFound {
+          // Already gone on the server.
+        } catch {
+          deviceRevoked = false
+        }
+      }
+      let pushRemoved = await PushRegistrar.remove(plan.pushToken, api: api)
+      return SignOutReport(deviceRevoked: deviceRevoked, pushRemoved: pushRemoved)
+    }
+    await capture.waitForRegistration(for: session)
+    guard let revoke = await sessions.finishSignOut(for: session, clear: {
+      if report.pushRemoved, preferences.value(PreferenceKeys.pendingPushRemoval) == plan.pushToken {
+        preferences.remove(PreferenceKeys.pendingPushRemoval)
+      }
+    }) else { return nil }
+    return (report, revoke)
+  }
+
+  func deletionContext(session: SessionIdentity) async -> AccountDeletionContext {
+    AccountDeletionContext(session: session, pending: await pendingEmail())
   }
 
   /// What sign-out clears on this iPhone, with nothing sent anywhere: for Delete account, whose
@@ -84,18 +122,14 @@ public struct SignOutSequence: Sendable {
   /// 3. forget the registered push token (gone on the server, so no removal is left to retry; a
   ///    removal another account's sign-out left pending stays);
   /// 4. forget an email link still on its way, and delete the widget snapshot.
-  public func signOutLocally() async {
-    await sessions.signOutLocally()
-    try? deviceStore.clear()
-    preferences.remove(PreferenceKeys.registeredPushToken)
-    await pendingSignIn.clear()
-    try? snapshots.delete()
-  }
-
-  /// After Delete account answered `deleted`: `signOutLocally`, and the account's own choices here
-  /// (lock, setup, text capture) go too: no one will ever sign in as it again.
-  public func afterAccountDeleted(userId: String) async {
-    await signOutLocally()
-    PreferenceKeys.removeAll(of: userId, from: preferences)
+  func finishAccountRemoval(_ context: AccountDeletionContext, confirmed: Bool) async -> Bool {
+    let ended = await sessions.finishAccountRemoval(for: context.session, confirmed: confirmed) {
+      try? deviceStore.clear()
+      preferences.remove(PreferenceKeys.registeredPushToken)
+      try? snapshots.delete()
+    }
+    guard let ended else { return false }
+    if let pending = context.pending { await pendingSignIn.clear(ifMatching: pending) }
+    return await sessions.hasEnded(ended)
   }
 }

@@ -50,9 +50,9 @@ extension MockState {
   static let expiredMessage = "This expired. Explain it again."
 
   /// The person's words, 1-1,000 characters after trimming.
-  private static func words(_ input: ExplainInput) throws(APIError) -> String {
-    let text = input.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard (1...1_000).contains(text.count) else {
+  private static func words(_ input: String) throws(APIError) -> String {
+    let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard (1...1_000).contains(text.utf16.count) else {
       throw .invalidInput("Write what happened, in up to 1,000 characters.")
     }
     return text
@@ -64,7 +64,7 @@ extension MockState {
 
   /// `POST /v1/questions/:id/explain`. A new Explain replaces the question's open proposal.
   mutating func explainQuestion(id: String, _ input: ExplainInput) throws(APIError) -> ExplainResult {
-    let text = try Self.words(input)
+    let text = try Self.words(input.text)
     guard let question = questions.first(where: { $0.card.id == id }) else {
       throw .notFound("This question is no longer open.")
     }
@@ -93,13 +93,16 @@ extension MockState {
   }
 
   /// `POST /v1/proposals/:id/answer`: the same proposal, one version on, the follow-up answered.
-  mutating func answerProposal(id: String, _ input: ExplainInput) throws(APIError) -> ExplainResult {
-    let text = try Self.words(input)
+  mutating func answerProposal(id: String, _ input: AnswerProposalInput) throws(APIError) -> ExplainResult {
+    let text = try Self.words(input.text)
     guard var stored = proposals[id] else { throw .notFound(Self.expiredMessage) }
     guard stored.status == .open else {
       throw stored.status == .confirmed
         ? .proposalRefused(.confirmed, message: "This is already confirmed.")
         : .proposalRefused(.undone, message: "This was undone. Explain it again.")
+    }
+    if let version = input.version, version != stored.result.version {
+      throw .proposalRefused(.movedOn, message: "This changed since you saw it. Look at it again before you confirm.")
     }
     try requireAI()
     guard let payment = stored.question.card.transaction else { throw .notFound(Self.expiredMessage) }
@@ -166,7 +169,7 @@ extension MockState {
   }
 
   /// `POST /v1/proposals/:id/remember`: after Confirm, once; a repeat returns the same fact.
-  mutating func rememberProposal(id: String) throws(APIError) -> MemoryFact {
+  mutating func rememberProposal(id: String) throws(APIError) -> RememberResult {
     guard var stored = proposals[id] else { throw .notFound(Self.expiredMessage) }
     switch stored.status {
     case .open: throw .proposalRefused(.notConfirmed, message: "Confirm it first.")
@@ -177,17 +180,21 @@ extension MockState {
       throw .proposalRefused(.nothingToRemember, message: "There’s nothing to remember from this.")
     }
     if let factId = stored.factId {
-      if let fact = memoryFacts.first(where: { $0.id == factId }) { return fact }
+      if let fact = memoryFacts.first(where: { $0.id == factId }) { return RememberResult(fact: fact) }
       throw .proposalRefused(.alreadyRemembered, message: "You deleted what Nett remembered from this.")
     }
     let fact = memoryFact(from: offer, proposalId: id, transactionId: stored.transactionId)
-    if let key = fact.merchant?.key, fact.split != nil {
-      memoryFacts.removeAll { $0.merchant?.key == key && $0.split != nil }
+    var replaced: RememberResult.Replacement?
+    if let key = fact.merchant?.key, fact.split != nil,
+      let index = memoryFacts.firstIndex(where: { $0.merchant?.key == key && $0.split != nil })
+    {
+      let previous = memoryFacts.remove(at: index)
+      replaced = .init(factId: previous.id, fact: previous.fact)
     }
     memoryFacts.insert(fact, at: 0)
     stored.factId = fact.id
     proposals[id] = stored
-    return fact
+    return RememberResult(fact: fact, replaced: replaced)
   }
 
   /// `PATCH /v1/memory/:id`.

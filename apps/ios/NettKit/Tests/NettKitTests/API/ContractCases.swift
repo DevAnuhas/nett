@@ -84,6 +84,27 @@ enum ContractCases {
     "get-merchant-logos": ContractCase(
       call: { api, f in try await api.merchantLogos(limit: try f.queryInt("limit")) }, wrapperKey: "logos"),
     "get-question": ContractCase { api, f in try await api.question(id: try f.segment(2)) },
+    "post-question-explain": ContractCase { api, f in
+      try await api.explainQuestion(id: try f.segment(2), try f.body(ExplainInput.self))
+    },
+    "post-proposal-answer": ContractCase { api, f in
+      try await api.answerProposal(id: try f.segment(2), try f.body(AnswerProposalInput.self))
+    },
+    "post-proposal-confirm": ContractCase { api, f in
+      try await api.confirmProposal(id: try f.segment(2), version: try f.body(ProposalVersionInput.self).version)
+    },
+    "post-proposal-remember": ContractCase { api, f in try await api.rememberProposal(id: try f.segment(2)) },
+    "get-memory": ContractCase(call: { api, _ in try await api.memory() }, wrapperKey: "facts"),
+    "patch-memory-fact": ContractCase { api, f in
+      try await api.updateMemoryFact(id: try f.segment(2), try f.body(MemoryFactPatch.self))
+    },
+    "delete-memory-fact": ContractCase { api, f in
+      try await api.deleteMemoryFact(id: try f.segment(2))
+      return nil
+    },
+    "post-proposal-undo": ContractCase { api, f in
+      try await api.undoProposal(id: try f.segment(2), version: try f.body(ProposalVersionInput.self).version)
+    },
     "post-question-answer": ContractCase { api, f in
       try await api.answerQuestion(id: try f.segment(2), try f.body(QuestionAnswer.self))
     },
@@ -192,6 +213,15 @@ enum ContractCases {
       call: { api, _ in try await api.me() },
       differentRequest: "the app never sends PUT: no NettAPI method can; the fixture pins the 405 envelope"),
     "error-409-conflict": ContractCase { api, f in try await api.createAccount(try f.body(CreateAccountInput.self)) },
+    "error-409-ai-off": ContractCase { api, f in
+      try await api.explainQuestion(id: try f.segment(2), try f.body(ExplainInput.self))
+    },
+    "error-409-proposal-version": ContractCase { api, f in
+      try await api.confirmProposal(id: try f.segment(2), version: try f.body(ProposalVersionInput.self).version)
+    },
+    "error-409-proposal-answer-version": ContractCase { api, f in
+      try await api.answerProposal(id: try f.segment(2), try f.body(AnswerProposalInput.self))
+    },
     "error-413-payload-too-large": ContractCase { api, f in
       try await api.addTransaction(try f.body(AddTransactionInput.self))
     },

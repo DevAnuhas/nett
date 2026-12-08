@@ -1,0 +1,174 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/questions/<ai:question>/explain",
+    "query": {},
+    "body": {
+      "text": "Two Sample Hosting shares already paid by transfer, another paid in cash."
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "proposalId": "<ai:proposal>",
+      "version": 1,
+      "understood": true,
+      "followUp": {
+        "question": "Was the last share paid in cash?",
+        "kind": "unclear"
+      },
+      "preview": [
+        {
+          "kind": "payment",
+          "transactionId": "<id:1>",
+          "date": "2026-11-28",
+          "description": "SAMPLE HOSTING",
+          "total": {
+            "minor": 400000,
+            "currency": "LKR",
+            "formatted": "Rs 4,000.00"
+          },
+          "myShare": {
+            "categoryId": "<id:2>",
+            "categoryName": "Subscriptions",
+            "amount": {
+              "minor": 100000,
+              "currency": "LKR",
+              "formatted": "Rs 1,000.00"
+            }
+          },
+          "shares": [
+            {
+              "person": {
+                "kind": "existing",
+                "personId": "<id:3>",
+                "name": "Sample Ama"
+              },
+              "amount": {
+                "minor": 100000,
+                "currency": "LKR",
+                "formatted": "Rs 1,000.00"
+              },
+              "relation": "already_paid"
+            },
+            {
+              "person": {
+                "kind": "existing",
+                "personId": "<id:4>",
+                "name": "Sample Kamal"
+              },
+              "amount": {
+                "minor": 100000,
+                "currency": "LKR",
+                "formatted": "Rs 1,000.00"
+              },
+              "relation": "already_paid"
+            },
+            {
+              "person": {
+                "kind": "existing",
+                "personId": "<id:5>",
+                "name": "Sample Nimal"
+              },
+              "amount": {
+                "minor": 100000,
+                "currency": "LKR",
+                "formatted": "Rs 1,000.00"
+              },
+              "relation": "already_paid"
+            }
+          ]
+        },
+        {
+          "kind": "repayment",
+          "transactionId": "<id:6>",
+          "date": "2026-11-27",
+          "description": "CEFT SAMPLE AMA",
+          "person": {
+            "kind": "existing",
+            "personId": "<id:3>",
+            "name": "Sample Ama"
+          },
+          "amount": {
+            "minor": 100000,
+            "currency": "LKR",
+            "formatted": "Rs 1,000.00"
+          }
+        },
+        {
+          "kind": "repayment",
+          "transactionId": "<id:7>",
+          "date": "2026-11-29",
+          "description": "CEFT SAMPLE KAMAL",
+          "person": {
+            "kind": "existing",
+            "personId": "<id:4>",
+            "name": "Sample Kamal"
+          },
+          "amount": {
+            "minor": 100000,
+            "currency": "LKR",
+            "formatted": "Rs 1,000.00"
+          }
+        },
+        {
+          "kind": "cash",
+          "date": "2026-11-28",
+          "person": {
+            "kind": "existing",
+            "personId": "<id:5>",
+            "name": "Sample Nimal"
+          },
+          "amount": {
+            "minor": 100000,
+            "currency": "LKR",
+            "formatted": "Rs 1,000.00"
+          },
+          "direction": "they_paid_me",
+          "accountId": "<id:8>",
+          "accountName": "Cash"
+        },
+        {
+          "kind": "person_balance",
+          "person": {
+            "kind": "existing",
+            "personId": "<id:3>",
+            "name": "Sample Ama"
+          },
+          "change": {
+            "minor": 0,
+            "currency": "LKR",
+            "formatted": "Rs 0.00"
+          }
+        },
+        {
+          "kind": "person_balance",
+          "person": {
+            "kind": "existing",
+            "personId": "<id:4>",
+            "name": "Sample Kamal"
+          },
+          "change": {
+            "minor": 0,
+            "currency": "LKR",
+            "formatted": "Rs 0.00"
+          }
+        },
+        {
+          "kind": "person_balance",
+          "person": {
+            "kind": "existing",
+            "personId": "<id:5>",
+            "name": "Sample Nimal"
+          },
+          "change": {
+            "minor": 0,
+            "currency": "LKR",
+            "formatted": "Rs 0.00"
+          }
+        }
+      ],
+      "remember": null
+    }
+  }
+}

@@ -110,10 +110,17 @@ describe('activity log labels', () => {
         'app.update_profile',
         'app.refile_transaction',
         'app.recurring_decision',
+        'app.explain_question',
+        'app.answer_proposal',
+        'app.confirm_proposal',
+        'app.undo_proposal',
+        'app.remember_proposal',
+        'app.update_memory_fact',
+        'app.delete_memory_fact',
       ].filter((a) => !app.has(a)),
     ).toStrictEqual([]);
-    // Every write route, no more: the route table has 27 writes.
-    expect(appWrites()).toHaveLength(27);
+    // The route table has 32 writes through the standard audit wrapper.
+    expect(appWrites()).toHaveLength(32);
   });
 
   it('says the app’s actions in the web’s words, and Start over’s files staying, on both sides', () => {

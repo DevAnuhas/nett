@@ -1,7 +1,7 @@
 /** The error envelope and the status of every code (docs/ios/ARCHITECTURE.md §4.1). */
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { NettError } from '@nett/server/errors.ts';
+import { aiUnavailable, NettError } from '@nett/server/errors.ts';
 import {
   API_ERROR_STATUS,
   AppApiError,
@@ -36,6 +36,7 @@ describe('the status of each code', () => {
       not_found: 404,
       method_not_allowed: 405,
       conflict: 409,
+      ai_unavailable: 409,
       payload_too_large: 413,
       unsupported: 422,
       rate_limited: 429,
@@ -46,6 +47,31 @@ describe('the status of each code', () => {
 });
 
 describe('errorResponse', () => {
+  it.each(['off', 'cap', 'outage', 'timeout'] as const)(
+    'gives the client the exact AI reason %s',
+    async (reason) => {
+      const error = aiUnavailable(reason);
+      const response = errorResponse(toApiError(error));
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toStrictEqual({
+        error: { code: 'ai_unavailable', message: error.message, reason },
+      });
+    },
+  );
+
+  it('gives proposal conflicts their refusal and excludes other error details', async () => {
+    const result = toApiError(
+      new NettError('conflict', 'The proposal moved on.', {
+        refusal: 'moved_on',
+        text: 'synthetic explanation',
+      }),
+    );
+    const response = errorResponse(result);
+    await expect(response.json()).resolves.toStrictEqual({
+      error: { code: 'conflict', message: 'The proposal moved on.', refusal: 'moved_on' },
+    });
+  });
+
   it('answers the envelope with its status, no-store and extra headers', async () => {
     const res = errorResponse({ code: 'rate_limited', message: 'Slow down.' }, { 'retry-after': '12' });
     expect(res.status).toBe(429);

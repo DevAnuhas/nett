@@ -43,6 +43,10 @@ struct ExplainModelTests {
     #expect(!model.canExplain && !model.isTooLong)
     model.text = String(repeating: "a", count: 1_001)
     #expect(!model.canExplain && model.isTooLong)
+    model.text = String(repeating: "🟢", count: 501)
+    #expect(!model.canExplain && model.isTooLong)
+    model.text = String(repeating: "🟢", count: 500)
+    #expect(model.canExplain && !model.isTooLong)
     model.text = "  Split it with my friend  "
     #expect(model.canExplain && ExplainModel.words(model.text) == "Split it with my friend")
     #expect(!(await api.calls.contains("explainQuestion")))
@@ -91,6 +95,29 @@ struct ExplainModelTests {
   }
 
   // MARK: Follow-ups
+
+  @Test("a stale Answer keeps both drafts and leaves the outdated follow-up")
+  func staleAnswer() async throws {
+    let (model, api, _) = try await model()
+    await api.scriptExplain(.followUpFirst)
+    let first = try #require(await explained(model, "Split the hosting bill"))
+    _ = try await api.answerProposal(
+      id: first.proposalId, AnswerProposalInput(text: "Answered elsewhere", version: first.version))
+
+    model.answerText = "They owe me their share"
+    model.answer()
+    await settle(model)
+
+    #expect(model.phase == .writing)
+    #expect(model.notice == ExplainModel.movedOn)
+    #expect(model.text == "Split the hosting bill\n\nThey owe me their share")
+    #expect(model.answerText == "They owe me their share")
+    #expect(model.canExplain && !model.canAnswer && !model.canConfirm)
+    await #expect(throws: APIError.proposalRefused(.movedOn, message: "This changed since you saw it. Look at it again before you confirm.")) {
+      try await api.answerProposal(
+        id: first.proposalId, AnswerProposalInput(text: "Still outdated", version: first.version))
+    }
+  }
 
   @Test("a follow-up blocks Confirm; Answer gives version 2, and Confirm sends 2")
   func followUpThenConfirm() async throws {
@@ -238,7 +265,7 @@ struct ExplainModelTests {
   func movedOn() async throws {
     let (model, api, _) = try await model()
     let result = try #require(await explained(model))
-    _ = try await api.answerProposal(id: result.proposalId, ExplainInput(text: "Answered on another device"))
+    _ = try await api.answerProposal(id: result.proposalId, AnswerProposalInput(text: "Answered on another device"))
     #expect(await model.confirm() == nil)
     #expect(model.phase == .writing && model.notice == ExplainModel.movedOn)
   }

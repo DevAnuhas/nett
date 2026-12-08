@@ -203,8 +203,8 @@ describe('nett_app runtime role', () => {
   it('wipes a demo workspace with ledger data, deferred checks included', async () => {
     const demo = await createTestUser('runtime-demo');
     try {
-      await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
       await asUser(demo, async (ctx) => seedEverything(ctx));
+      await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
       await expect(wipeDemoOwner(app, demo.userId)).resolves.toBeGreaterThan(10);
       const [left] = await testSql()<{ n: number }[]>`
         select count(*)::integer as n from nett.transactions where owner_id = ${demo.userId}`;

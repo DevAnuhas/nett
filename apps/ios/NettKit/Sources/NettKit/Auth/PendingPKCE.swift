@@ -89,6 +89,11 @@ public actor PendingPKCEStore {
     try? keychain.remove(account)
   }
 
+  /// A sign-out can only remove the message that was pending when its cleanup began.
+  func clear(ifMatching pending: PendingPKCE) {
+    if valid() == pending { clear() }
+  }
+
   private func valid() -> PendingPKCE? {
     let pending = memory ?? load()
     guard let pending else { return nil }

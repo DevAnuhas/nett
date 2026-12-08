@@ -1,5 +1,14 @@
 import Foundation
 
+/// Identifies one local sign-in across access-token refreshes. Contains no credentials.
+public struct SessionIdentity: Equatable, Sendable {
+  public let userId: String
+  fileprivate let generation: Int
+
+  /// A write started from a sheet stays bound to the sign-in that opened it.
+  @TaskLocal public static var required: SessionIdentity?
+}
+
 /// Holds the session and hands out valid access tokens (docs/ios/ARCHITECTURE.md §3.3):
 ///
 /// - refreshes when fewer than `refreshMargin` (60) seconds remain, one refresh at a time: every
@@ -20,6 +29,10 @@ public actor SessionManager {
   private var session: AuthSession?
   /// Bumped on every sign-in, sign-out and expiry, so a refresh started before it is discarded.
   private var generation = 0
+  private var lastEnded: SessionIdentity?
+  private var signingOut: SessionIdentity?
+  /// Prevents an already-issued sign-in response from reviving a deleted account in this process.
+  private var deletedUsers: Set<String> = []
   private var inFlight: (id: UUID, task: Task<Result<AuthSession, AuthError>, Never>)?
   private var observers: [UUID: AsyncStream<AuthState>.Continuation] = [:]
   private var published: AuthState
@@ -48,6 +61,15 @@ public actor SessionManager {
   /// The session as it is now (no refresh). For display; ask `validAccessToken()` for requests.
   public var currentSession: AuthSession? { session }
 
+  public var identity: SessionIdentity? {
+    session.map { SessionIdentity(userId: $0.userId, generation: generation) }
+  }
+
+  public func requestSession() async throws(AuthError) -> SessionIdentity? {
+    guard let identity, !deletedUsers.contains(identity.userId) else { throw .signedOut }
+    return identity
+  }
+
   /// The current state, then every change. Ends when the consumer stops iterating.
   public func states() -> AsyncStream<AuthState> {
     let (stream, continuation) = AsyncStream.makeStream(of: AuthState.self)
@@ -66,15 +88,21 @@ public actor SessionManager {
   /// current one while it has not expired). Throws `.signedOut` without a session,
   /// `.sessionExpired` when the refresh token was rejected, `.offline` etc. otherwise.
   public func validAccessToken() async throws(AuthError) -> String {
-    guard let current = session else { throw .signedOut }
+    try checkRequestSession()
+    guard let current = session, !deletedUsers.contains(current.userId) else { throw .signedOut }
     if !current.needsRefresh(at: now(), margin: refreshMargin) { return current.accessToken }
     return try await refreshed(from: current, allowStale: true).accessToken
   }
 
   /// Refresh now, whatever the expiry says: the app API answered 401 for the current token.
   public func forceRefresh() async throws(AuthError) -> String {
-    guard let current = session else { throw .signedOut }
+    try checkRequestSession()
+    guard let current = session, !deletedUsers.contains(current.userId) else { throw .signedOut }
     return try await refreshed(from: current, allowStale: false).accessToken
+  }
+
+  private func checkRequestSession() throws(AuthError) {
+    if let expected = SessionIdentity.required, identity != expected { throw .cancelled }
   }
 
   // MARK: Changing who is signed in
@@ -82,9 +110,12 @@ public actor SessionManager {
   /// Stores a new session (after an email link or a passkey). Nothing changes when the Keychain
   /// refuses it (a misconfigured entitlement should fail loudly, not sign in for one launch).
   public func signIn(_ new: AuthSession) throws(KeychainError) {
+    guard !deletedUsers.contains(new.userId) else { throw .sessionDiscarded }
     try store.save(new)
     generation += 1
     inFlight = nil
+    lastEnded = nil
+    signingOut = nil
     session = new
     publish()
   }
@@ -114,6 +145,76 @@ public actor SessionManager {
     forget()
   }
 
+  func markAccountDeleted(_ userId: String) {
+    deletedUsers.insert(userId)
+  }
+
+  /// A confirmed deletion covers every session for that account. A refused request covers only
+  /// its own sign-in. Either way, shared state is cleared before the next sign-in can start.
+  func finishAccountRemoval(
+    for expected: SessionIdentity, confirmed: Bool, clear: @Sendable () -> Void
+  ) -> SessionIdentity? {
+    guard let subject = identity ?? lastEnded,
+      subject == expected || confirmed && subject.userId == expected.userId
+    else { return nil }
+    clear()
+    if session != nil { forget() }
+    return subject
+  }
+
+  func hasEnded(_ expected: SessionIdentity) -> Bool {
+    session == nil && lastEnded == expected
+  }
+
+  /// A refresh may end this sign-in just before sign-out. Clear its local data before waiting on
+  /// any outstanding work, in the same turn that closes new local writes.
+  func beginSignOut<T: Sendable>(userId: String, prepare: @Sendable (SessionIdentity) -> T) -> T? {
+    guard !deletedUsers.contains(userId), let subject = identity ?? lastEnded, subject.userId == userId else { return nil }
+    signingOut = subject
+    return prepare(subject)
+  }
+
+  func publishIfCurrent(_ expected: SessionIdentity, _ publish: @Sendable () -> Void) {
+    _ = withActiveLocalSession(expected, publish)
+  }
+
+  func activeLocalSession(userId: String) -> SessionIdentity? {
+    guard let owner = identity, owner.userId == userId, allowsLocalWrites(owner) else { return nil }
+    return owner
+  }
+
+  func withActiveLocalSession<T: Sendable>(
+    _ expected: SessionIdentity, _ work: @Sendable () throws -> T
+  ) rethrows -> T? {
+    guard allowsLocalWrites(expected) else { return nil }
+    return try work()
+  }
+
+  private func allowsLocalWrites(_ expected: SessionIdentity) -> Bool {
+    identity == expected && signingOut != expected && !deletedUsers.contains(expected.userId)
+  }
+
+  func signOutLocally(ifCurrent expected: SessionIdentity, clear: @Sendable () -> Void) -> Bool {
+    guard identity == expected else { return false }
+    clear()
+    forget()
+    return true
+  }
+
+  /// Finish local sign-out even if the device revocation call ended this session. The returned
+  /// operation only revokes the captured session on the server and can run after the UI settles.
+  func finishSignOut(
+    for expected: SessionIdentity, clear: @Sendable () -> Void
+  ) -> (@Sendable () async -> Void)? {
+    guard !deletedUsers.contains(expected.userId), identity == expected || hasEnded(expected) else { return nil }
+    let current = session
+    clear()
+    if current != nil { forget() }
+    return { [refresher] in
+      if let current { try? await refresher.signOut(accessToken: current.accessToken) }
+    }
+  }
+
   /// Re-reads the store: another process may have refreshed, signed in or signed out.
   public func reload() {
     let stored: AuthSession?
@@ -123,6 +224,9 @@ public actor SessionManager {
       return  // unreadable for now (locked before first unlock): keep what we have
     }
     guard stored != session else { return }
+    if let stored, deletedUsers.contains(stored.userId) { return }
+    lastEnded = stored == nil ? identity : nil
+    signingOut = nil
     generation += 1
     inFlight = nil
     session = stored
@@ -189,6 +293,7 @@ public actor SessionManager {
     }
     switch result {
     case .success(let fresh):
+      guard fresh.userId == previous.userId else { return .failure(.invalidResponse) }
       session = fresh
       try? store.save(fresh)
       publish()
@@ -210,8 +315,10 @@ public actor SessionManager {
   }
 
   private func forget() {
+    if let identity { lastEnded = identity }
     generation += 1
     inFlight = nil
+    signingOut = nil
     session = nil
     try? store.clear()
     publish()

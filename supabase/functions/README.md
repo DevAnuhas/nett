@@ -63,3 +63,4 @@ The JSON API of the iPhone app (`docs/ios/ARCHITECTURE.md` §4, reference `docs/
 
 - Local: `GET http://127.0.0.1:54321/functions/v1/app/v1/me` with `Authorization: Bearer <access token>`. Requests reach the function as `/app/v1/...`.
 - Needs migration `20261204210000_app_api.sql` (`nett.app_rate`, `nett.apns_tokens`) before deploy.
+- Apply `20261207090000_apns_registration_session.sql` before deploying the session-bound push routes. Registration checks the initiating sign-in in the write and records its order as hashes without the owner ID. Recovered pending cleanup uses `DELETE /v1/push-tokens/:token?prior=true`, which only removes a previous sign-in's bindings. The default DELETE also removes the current sign-in's binding. Legacy writes during the migration affect unbound tokens only. APNs delivery is off.

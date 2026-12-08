@@ -23,7 +23,7 @@ private struct HomeModelHost: View {
       HomeList(model: model, questions: questions)
     } else {
       Color.palette.page.onAppear {
-        model = HomeModel(api: services.api, snapshots: .app(services))
+        model = HomeModel(api: services.api, snapshots: .app(services), sessions: services.sessions)
       }
     }
   }
@@ -115,7 +115,7 @@ private struct HomeList: View {
       } description: {
         Text(error.userMessage)
       } actions: {
-        Button("Try again") { Task { await refresh() } }.buttonStyle(.bordered)
+        Button("Try again") { Task { await refresh() } }.buttonStyle(.nettSecondary)
       }
     }
   }
@@ -148,7 +148,7 @@ private struct HomeList: View {
             .accessibilityHidden(true)
           Text(HeroText.noBasis).foregroundStyle(Color.palette.textMuted)
           Button("Add an account") { router.open(.addAccount) }
-            .buttonStyle(.bordered)
+            .buttonStyle(.nettSecondary)
             .tint(Color.palette.accent)
         case .figure(let today, let overBy, let subline, _):
           VStack(alignment: .leading, spacing: 4) {
@@ -202,7 +202,7 @@ private struct HomeList: View {
         if case .failed(let error) = questions.phase {
           VStack(alignment: .leading, spacing: 8) {
             Text(error.userMessage).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-            Button("Try again") { Task { await questions.load() } }.buttonStyle(.bordered)
+            Button("Try again") { Task { await questions.load() } }.buttonStyle(.nettSecondary)
           }
         } else {
           ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading questions")

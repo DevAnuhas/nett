@@ -60,7 +60,7 @@ private struct ImportHistoryList: View {
         Section {
           VStack(alignment: .leading, spacing: 8) {
             Text(message)
-            Button("Try again") { Task { await model.load() } }.buttonStyle(.bordered)
+            Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
           }
         }
         .listRowBackground(Color.palette.card)

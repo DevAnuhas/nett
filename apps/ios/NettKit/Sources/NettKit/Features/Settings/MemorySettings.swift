@@ -174,10 +174,10 @@ public final class MemoryEditModel {
   /// The words as sent: trimmed, 1-280 characters.
   public static func words(_ text: String) -> String? {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return (1...maxCharacters).contains(trimmed.count) ? trimmed : nil
+    return (1...maxCharacters).contains(trimmed.utf16.count) ? trimmed : nil
   }
 
-  public var isTooLong: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.maxCharacters }
+  public var isTooLong: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > Self.maxCharacters }
 
   public var isBusy: Bool { isSaving || isClearingSplit }
 

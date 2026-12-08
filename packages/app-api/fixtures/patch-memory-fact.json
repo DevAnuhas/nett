@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/memory/<ai:fact>",
+    "query": {},
+    "body": {
+      "fact": "Shared hosting",
+      "split": null
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "<ai:fact>",
+      "fact": "Shared hosting",
+      "originalWords": "Two Sample Hosting shares already paid by transfer, another paid in cash.",
+      "merchant": {
+        "key": "SAMPLE HOSTING",
+        "label": "SAMPLE HOSTING"
+      },
+      "people": [
+        {
+          "personId": "<id:1>",
+          "name": "Sample Ama"
+        },
+        {
+          "personId": "<id:2>",
+          "name": "Sample Kamal"
+        },
+        {
+          "personId": "<id:3>",
+          "name": "Sample Nimal"
+        }
+      ],
+      "split": null,
+      "source": {
+        "transactionId": "<id:4>",
+        "proposalId": "<ai:proposal>",
+        "date": "2026-11-28"
+      },
+      "createdAt": "2026-12-01T04:30:00.000Z",
+      "updatedAt": "2026-12-01T04:30:00.000Z"
+    }
+  }
+}

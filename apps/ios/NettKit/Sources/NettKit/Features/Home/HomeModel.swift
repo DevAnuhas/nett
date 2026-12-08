@@ -67,11 +67,16 @@ public final class HomeModel {
 
   private let api: any NettAPI
   private let snapshots: WidgetSnapshotWriter?
+  private let sessions: SessionManager?
   private let now: @Sendable () -> Date
 
-  public init(api: any NettAPI, snapshots: WidgetSnapshotWriter? = nil, now: @escaping @Sendable () -> Date = { .now }) {
+  public init(
+    api: any NettAPI, snapshots: WidgetSnapshotWriter? = nil, sessions: SessionManager? = nil,
+    now: @escaping @Sendable () -> Date = { .now }
+  ) {
     self.api = api
     self.snapshots = snapshots
+    self.sessions = sessions
     self.now = now
   }
 
@@ -83,13 +88,21 @@ public final class HomeModel {
     defer { isRefreshing = false }
     if content == nil { phase = .loading }
     do {
-      let home = try await api.home(queueLimit: Self.queueLimit)
+      let session = await sessions?.identity ?? SessionIdentity.required
+      let home = try await SessionIdentity.$required.withValue(session) { try await api.home(queueLimit: Self.queueLimit) }
       let at = now()
       content = HomeContent(home: home, now: at)
       phase = .loaded
       refreshError = nil
       // The widget keeps its last figure if this write fails; the next load writes again.
-      try? snapshots?.save(WidgetSnapshot(home: home, openQuestions: home.queue.openCount, updatedAt: at))
+      if let snapshots {
+        let snapshot = WidgetSnapshot(home: home, openQuestions: home.queue.openCount, updatedAt: at)
+        if let sessions {
+          if let session { await sessions.publishIfCurrent(session) { try? snapshots.save(snapshot) } }
+        } else {
+          try? snapshots.save(snapshot)
+        }
+      }
     } catch {
       let apiError = (error as? APIError) ?? .server(String(describing: error))
       if content == nil {

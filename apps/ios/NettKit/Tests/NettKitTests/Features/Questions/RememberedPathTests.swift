@@ -67,7 +67,7 @@ struct RememberedPathTests {
   func movedOn() async throws {
     let api = MockNettAPI()
     let (_, remembered, model) = try await opened(api)
-    _ = try await api.answerProposal(id: remembered.proposalId, ExplainInput(text: "Answered on another device"))
+    _ = try await api.answerProposal(id: remembered.proposalId, AnswerProposalInput(text: "Answered on another device"))
     #expect(await model.confirm() == nil)
     #expect(model.phase == .writing && model.notice == ExplainModel.rememberedMovedOn)
     #expect(model.source == .words && model.heading == ExplainModel.prompt, "now it's the person's words")
@@ -109,7 +109,7 @@ struct RememberedPathTests {
     let (card, _, _) = try await opened(api)
     let model = ExplainModel(api: api, questionId: card.id)
     let result = try #require(await workedOut(model, "Split it with Ama"))
-    _ = try await api.answerProposal(id: result.proposalId, ExplainInput(text: "Answered on another device"))
+    _ = try await api.answerProposal(id: result.proposalId, AnswerProposalInput(text: "Answered on another device"))
     #expect(await model.confirm() == nil)
     #expect(model.notice == ExplainModel.movedOn && !model.closesByButtonOnly && model.close() == .nothing)
   }
@@ -120,7 +120,7 @@ struct RememberedPathTests {
     let (_, _, model) = try await opened(api)
     model.rewrite()
     let result = try #require(await workedOut(model, "Split it with Ama"))
-    _ = try await api.answerProposal(id: result.proposalId, ExplainInput(text: "Answered on another device"))
+    _ = try await api.answerProposal(id: result.proposalId, AnswerProposalInput(text: "Answered on another device"))
     #expect(await model.confirm() == nil)
     #expect(model.notice == ExplainModel.movedOn, "the preview came from words, so its words apply")
     #expect(!model.isOutOfDate && !model.closesByButtonOnly)
@@ -155,7 +155,7 @@ struct RememberedPathTests {
   func refusedThenFiledFromWords() async throws {
     let api = MockNettAPI()
     let (_, remembered, model) = try await opened(api)
-    _ = try await api.answerProposal(id: remembered.proposalId, ExplainInput(text: "Answered on another device"))
+    _ = try await api.answerProposal(id: remembered.proposalId, AnswerProposalInput(text: "Answered on another device"))
     #expect(await model.confirm() == nil)
     _ = try #require(await workedOut(model, "Split it with Ama"))
     let confirmed = try #require(await model.confirm())

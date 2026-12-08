@@ -41,6 +41,13 @@ struct QuestionActions {
     flow.picker = .group(group)
   }
 
+  func reviewOnePayment(_ group: QuestionGroup) {
+    Task {
+      guard let target = await model.reviewOnePayment(group), flow.picker == nil else { return }
+      flow.picker = target
+    }
+  }
+
   // MARK: One at a time
 
   func choose(_ question: QuestionCard, _ option: QuestionOption) {

@@ -39,8 +39,8 @@ extension LiveNettAPI {
       Endpoint(method: .patch, segments: segments, query: Query(), body: try LiveNettAPI.encode(body))
     }
 
-    static func delete(_ segments: String...) -> Endpoint {
-      Endpoint(method: .delete, segments: segments, query: Query(), body: nil)
+    static func delete(_ segments: String..., query: Query = Query()) -> Endpoint {
+      Endpoint(method: .delete, segments: segments, query: query, body: nil)
     }
 
     /// The same call, waiting up to `seconds` of silence for its answer (URLSession honours a

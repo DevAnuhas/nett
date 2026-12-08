@@ -15,7 +15,7 @@ struct AIAPITests {
     request.httpBody.map { String(decoding: $0, as: UTF8.self) }
   }
 
-  @Test("Explain and Answer send the words, and wait up to 45 s for the model's answer")
+  @Test("Explain sends text and Answer sends the displayed version, both with a 45 s timeout")
   func explainAndAnswer() async throws {
     let explain = try await LiveNettAPIRequestTests.request(reply: Self.explained) {
       _ = try await $0.explainQuestion(id: "q1000000-0000-4000-8000-000000000001", ExplainInput(text: "Split with Ama"))
@@ -25,12 +25,20 @@ struct AIAPITests {
     #expect(Self.body(explain) == #"{"text":"Split with Ama"}"#)
     #expect(explain.timeoutInterval == 45)
     let answer = try await LiveNettAPIRequestTests.request(reply: Self.explained) {
-      _ = try await $0.answerProposal(id: Self.id, ExplainInput(text: "She owes it"))
+      _ = try await $0.answerProposal(id: Self.id, AnswerProposalInput(text: "She owes it", version: 3))
     }
     #expect(answer.httpMethod == "POST" && APITest.apiPath(answer) == "/v1/proposals/\(Self.id)/answer")
-    #expect(Self.body(answer) == #"{"text":"She owes it"}"#)
+    #expect(try APITest.body(answer) == APITest.json(#"{"text":"She owes it","version":3}"#))
     #expect(answer.timeoutInterval == 45)
     #expect(LiveNettAPI.explainTimeout > 38, "above the sign-in checks, the write count and the endpoint's bound")
+  }
+
+  @Test("a versionless Answer keeps the earlier request shape")
+  func legacyAnswer() async throws {
+    let request = try await LiveNettAPIRequestTests.request(reply: Self.explained) {
+      _ = try await $0.answerProposal(id: Self.id, AnswerProposalInput(text: "She owes it"))
+    }
+    #expect(Self.body(request) == #"{"text":"She owes it"}"#)
   }
 
   @Test("Confirm always sends the version the preview showed; Undo the confirmed one; Remember nothing")
@@ -51,6 +59,22 @@ struct AIAPITests {
     let remember = try await LiveNettAPIRequestTests.request { _ = try await $0.rememberProposal(id: Self.id) }
     #expect(remember.httpMethod == "POST" && APITest.apiPath(remember) == "/v1/proposals/\(Self.id)/remember")
     #expect(remember.httpBody == nil)
+  }
+
+  @Test("Remember decodes the saved fact and the previous split it replaced")
+  func decodesReplacement() async throws {
+    let (api, _) = APITest.api(answering: .json(200, #"""
+      {
+        "id":"f1","fact":"Sample Hosting bills are split with Ama.","originalWords":"Split Hosting with Ama",
+        "merchant":null,"people":[],"split":null,"source":{"transactionId":null,"proposalId":"p1","date":"2026-11-28"},
+        "createdAt":"2026-11-30T04:30:00.000Z","updatedAt":"2026-11-30T04:30:00.000Z",
+        "replaced":{"factId":"previous","fact":"Sample Hosting bills are split with Kamal."}
+      }
+      """#))
+    let saved = try await api.rememberProposal(id: Self.id)
+    #expect(saved.fact.id == "f1")
+    #expect(saved.fact.source.proposalId == "p1")
+    #expect(saved.replaced == .init(factId: "previous", fact: "Sample Hosting bills are split with Kamal."))
   }
 
   @Test("memory: the list unwraps its facts; an edit sends null to clear the split; delete answers 204")

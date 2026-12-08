@@ -119,6 +119,26 @@ struct HomeModelTests {
     await model.load()
     #expect(reloads.value == 1)
   }
+
+  @Test("an older Home reply cannot restore the widget during or after sign-out", arguments: [false, true])
+  func oldWidgetReply(_ replacement: Bool) async throws {
+    let directory = Today.temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let writer = WidgetSnapshotWriter(directory: directory, reload: {})
+    let clock = TestClock()
+    let (_, sessions, _, _) = Shell.auth([], clock: clock)
+    let api = GatedAPI()
+    await api.hold(.home)
+    let model = HomeModel(api: api, snapshots: writer, sessions: sessions, now: { SampleData.now })
+    let read = Task { await model.load() }
+    await api.arrived(.home)
+    _ = await sessions.beginSignOut(userId: Shell.userId) { $0 }
+    if replacement { try await sessions.signIn(Shell.session(userId: Shell.otherUser, clock: clock)) }
+    await api.release(.home)
+    await read.value
+
+    #expect(writer.read() == nil)
+  }
 }
 
 @Suite("Home: content from one read")

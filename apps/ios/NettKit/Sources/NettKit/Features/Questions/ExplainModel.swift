@@ -79,7 +79,7 @@ public final class ExplainModel {
   private let api: any NettAPI
   private let questionId: String
   private var task: Task<Void, Never>?
-  /// The preview an Answer was asked from: a failed or cancelled Answer goes back to it.
+  /// The preview an Answer was asked from, for cancellation or a retryable failure.
   private var askedFrom: ExplainResult?
   /// What Confirm wrote has been handed back to the screen (once only).
   private var handedBack = false
@@ -111,13 +111,13 @@ public final class ExplainModel {
   /// The words as sent: trimmed, 1-1,000 characters.
   public static func words(_ text: String) -> String? {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return (1...maxCharacters).contains(trimmed.count) ? trimmed : nil
+    return (1...maxCharacters).contains(trimmed.utf16.count) ? trimmed : nil
   }
 
   public var canExplain: Bool { phase == .writing && Self.words(text) != nil }
 
   /// Over the limit: why Work it out is off.
-  public var isTooLong: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.maxCharacters }
+  public var isTooLong: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > Self.maxCharacters }
 
   public var canAnswer: Bool {
     guard case .proposal(let result) = phase, result.followUp != nil else { return false }
@@ -245,7 +245,8 @@ public final class ExplainModel {
   public func answer() {
     guard canAnswer, case .proposal(let result) = phase, let words = Self.words(answerText) else { return }
     askedFrom = result
-    ask { [api] in try await api.answerProposal(id: result.proposalId, ExplainInput(text: words)) }
+    let input = AnswerProposalInput(text: words, version: result.version)
+    ask { [api] in try await api.answerProposal(id: result.proposalId, input) }
   }
 
   /// Cancel while working: back where it was asked from (the words, or the follow-up), nothing kept.
@@ -292,13 +293,19 @@ public final class ExplainModel {
     phase = .proposal(result)
   }
 
-  /// The AI's refusals and every failure keep what was written: the notice says why, a failed Answer
-  /// goes back to its follow-up with the reply, and the question's normal options are still there.
+  /// Retryable failures keep the follow-up. A changed proposal returns both drafts to the editor.
   private func failed(_ error: any Error) {
     task = nil
     let previous = askedFrom
     askedFrom = nil
-    if !(error is CancellationError) { notice = QuestionsModel.apiError(error).userMessage }
+    let apiError = QuestionsModel.apiError(error)
+    if previous != nil, case .proposalRefused(.movedOn, _) = apiError {
+      text += text.isEmpty ? answerText : "\n\n" + answerText
+      notice = Self.movedOn
+      phase = .writing
+      return
+    }
+    if !(error is CancellationError) { notice = apiError.userMessage }
     phase = previous.map { .proposal($0) } ?? .writing
   }
 
@@ -370,7 +377,9 @@ public final class ExplainModel {
     notice = nil
     phase = .remembering(confirmed, offer: offer)
     do {
-      remembered = try await api.rememberProposal(id: confirmed.proposalId)
+      let result = try await api.rememberProposal(id: confirmed.proposalId)
+      remembered = result.fact
+      if let replaced = result.replaced { notice = "Replaced “\(replaced.fact)”." }
       phase = .confirmed(confirmed, offer: nil)
     } catch {
       notice = QuestionsModel.apiError(error).userMessage

@@ -77,7 +77,7 @@ apps/ios/
       Mock/                      MockNettAPI + SampleData (previews, UI work, tests)
       App/Navigation/            Router + AppRoute (tabs, stacks, sheets)
       Institutions/              Monogram, InstitutionMark (logo or monogram, one rule for banks and wallets), InstitutionTile
-      Design/                    shared components: buttons, ActionTone, LabeledFieldRow, MainTabBar
+      Design/                    shared components: buttons, ActionTone, LabeledFieldRow, MainTabBarLayout
       Features/<Feature>/        @Observable view models, one folder per feature
     Tests/NettKitTests/          Swift Testing suites + Fixtures/
   Shortcut/                      the iOS 27 automation shortcut source (signed later by the owner)
@@ -715,13 +715,12 @@ bottom edge with a visible gap (icon only, accessible name "Add"). The + is a bu
 opens the Add sheet (`router.showAdd()`), is never selected, and closing the sheet leaves the tab
 that was showing. The tabs are `Router.Tab` (NettKit `App/Navigation/Router.swift`, with `AppRoute`;
 exactly four cases); each is a `NavigationStack` in a system `TabView` whose own tab bar is hidden
-(`.toolbarVisibility(.hidden, for: .tabBar)` on every stack, root and pushed screen). Every stack
-shows NettKit's `MainTabBar` as a bottom `.safeAreaBar` (interactive Liquid Glass pill and circle,
-geometry in `MainTabBarLayout`, tested at 320–440 pt), so content stops above it and pushed screens
-keep it. It steps aside while the keyboard is up (as the system bar sat under the keyboard), keeps a
-12 pt gap on an iPhone with no home indicator, and keeps its text at the default size with the Large
-Content Viewer beyond, like the system tab bar. Why not iOS 26's search-role tab (a detached
-circle): it stays a selectable tab, may search, and VoiceOver calls it a fifth tab. The Add sheet
+(`.toolbarVisibility(.hidden, for: .tabBar)` on every stack, root and pushed screen). The app mounts
+a standalone UIKit `UITabBar` once in the tab view's bottom `.safeAreaBar`. UIKit owns selection,
+the badge and accessibility for the four items. Its delegate sends selections to the router,
+and router changes from deep links select the corresponding item. The Add button sits next to the
+bar in its own glass circle. The row steps aside while the keyboard is up and keeps 12 pt of
+clearance on an iPhone with no home indicator. The Add sheet
 offers what the web's add sheet offers (read the web component): spend, money in, cash count,
 receipt photo, import statement. **More** is a native `List` in web order: Import, Spending, People,
 Plan, Rules, Settings (SF Symbols), each pushing its screen. Accounts have no tab, as on the web:
@@ -847,6 +846,34 @@ update never unlocks anyone.
   load; `.sensoryFeedback(.success, ...)` on success; a button's loading = `WorkingLabel` +
   `.buttonWork(_:)` (same size in every state); a screen's loading = `ProgressView` or
   `.redacted(reason: .placeholder)` over sample rows.
+
+**Control proportions.** `ControlSpacing` rounds a progression around 8 pt using φ (about 1.618)
+to 3, 5, 8, 13 and 21 pt. Primary actions use 13 pt vertical and 21 pt horizontal insets and
+system headline type. Secondary actions use 8 and 13 pt insets, a system subheadline, and the
+existing card surface and border. Destructive secondary labels, symbols and spinners use the
+palette's danger colour. Pressing an action strengthens its outline while keeping the label and
+surface colours.
+Both keep a 44 pt minimum tap target and grow for wrapping text. `WorkingLabel` reserves its
+icon slot and text frame while working or done. Its symbol and text share a baseline and an
+8 pt gap. Passive `StatusTag` labels use system caption type, 5 and 8 pt insets and a small
+rounded rectangle. Interactive filters use the secondary action style. Navigation and system
+controls keep their native typography and interaction.
+
+**Native tab verification.** In a Debug launch, pass `--nett-tab-preview` to open the real
+tab hierarchy against synthetic local data. The regression baseline is `7f746f25` and the
+earlier system reference is `8fcaaada`. To use the same preview launch on either source pin,
+apply only the candidate's `NettApp.swift` diff from `7f746f25` in its disposable checkout.
+The system reference includes an Add tab. Compare only the four shared destinations with that
+reference. Use the same device size, build configuration and appearance for the comparison.
+Record a tap, then start on the selected tab and drag across two neighbors without lifting.
+Check whether the highlight follows the touch and settles on the destination on release.
+Repeat in the opposite direction and with Reduce Motion on. Tap the selected tab from a detail
+view and confirm that it returns to the root.
+Return to a previously scrolled or pushed tab, open and dismiss Add, and open a Timeline or
+Questions deep link while the mock is active. Check the Questions badge, keyboard, compact
+and Home-button safe areas, VoiceOver tab announcements and Add's button announcement.
+Capture light, dark, compact width and an accessibility text size once the app is running.
+The Mac suite checks router state and wiring. The gesture and visuals need an iOS runtime.
 
 ## 11. Web additions (the web thread owns them)
 
