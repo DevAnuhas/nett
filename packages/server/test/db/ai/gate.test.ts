@@ -8,12 +8,12 @@
  * no other file may assert an enabled gate: files run in parallel against one database, so they
  * would race these tests. Tests in a file run one at a time, in random order.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import { AI_POLICY } from '../../../src/ai/config.ts';
 import { checkAiGate, requireAiGate } from '../../../src/ai/gate.ts';
 import type { AiPorts } from '../../../src/contracts-ai-model.ts';
-import { access, ai, aiUnavailableReason, createDb } from '../../../src/index.ts';
+import { access, ai, aiUnavailableReason, createDb, workspace } from '../../../src/index.ts';
 import type { Sql } from '../../../src/index.ts';
 import { asUser, createTestUser, deleteTestUsers, TEST_DATABASE_URL, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -25,13 +25,16 @@ import {
   enqueueCategoryJobs,
   finalizePriorDay,
   fixtureLease,
+  LAUNCH_SMOKE_ID,
   moveReservationBeforeMidnight,
+  pruneFixtureReservation,
   readAiAdmin,
   removeFixtureReservations,
   reservationResult,
   reserveTestCategory,
   reserveTestExplanation,
   runCategoryLease,
+  runAiLaunchSmoke,
   settleTestCategory,
   writeAiAdmin,
 } from './category-gate-kit.ts';
@@ -53,6 +56,7 @@ const HEADROOM = 1_000_000_000;
 
 interface SettingsRow {
   global_enabled: boolean;
+  launch_smoke_admitted: boolean;
   disabled_reason: string | null;
   disabled_at: Date | null;
   daily_cap_micro_usd: number;
@@ -74,7 +78,7 @@ interface Snapshot {
 
 async function snapshot(): Promise<Snapshot> {
   const [row] = await testSql()<SettingsRow[]>`
-    select global_enabled, disabled_reason, disabled_at, daily_cap_micro_usd, cap_reenables_next_day,
+    select global_enabled, launch_smoke_admitted, disabled_reason, disabled_at, daily_cap_micro_usd, cap_reenables_next_day,
            updated_at, updated_by
     from nett.ai_settings where id`;
   if (row === undefined) throw new Error('nett.ai_settings has no row');
@@ -87,6 +91,7 @@ async function restore(snap: Snapshot): Promise<void> {
   await testSql().begin(async (tx) => {
     await tx`
       update nett.ai_settings set global_enabled = ${s.global_enabled}, disabled_reason = ${s.disabled_reason},
+        launch_smoke_admitted = ${s.launch_smoke_admitted},
         disabled_at = ${s.disabled_at}, daily_cap_micro_usd = ${s.daily_cap_micro_usd},
         cap_reenables_next_day = ${s.cap_reenables_next_day}, updated_at = ${s.updated_at},
         updated_by = ${s.updated_by}
@@ -242,6 +247,63 @@ describe('the AI gate', () => {
     await deleteTestUsers(...users);
   });
 
+  it('admits at most one synthetic smoke across consenting owners and books it against the cap', async () => {
+    const owner = await consentingUser('launch-smoke-owner', users);
+    const duplicate = await consentingUser('launch-smoke-duplicate', users);
+    const readExplanation = vi.fn<AiPorts['model']['readExplanation']>().mockResolvedValue({
+      value: {
+        understood: true,
+        category: 'c1',
+        my_share: '500.00',
+        shares: [],
+        link_transaction_ids: [],
+        new_cash_entries: [],
+        remember: null,
+        follow_up_question: null,
+      },
+      usage: { model: 'gpt-6-luna', inputTokens: 100, outputTokens: 50, latencyMs: 4 },
+    });
+    const ports: AiPorts = { model: { ...PORTS.model, readExplanation } };
+    const before = await today();
+    try {
+      const results = await Promise.allSettled(
+        [owner, duplicate].map(async ({ userId }) => runAiLaunchSmoke(testSql(), userId, ports)),
+      );
+      const success = results.find((result) => result.status === 'fulfilled');
+      const resets = await Promise.all(
+        [owner, duplicate].map(async (member) =>
+          asUser(member, async (ctx) => workspace.resetWorkspace(ctx, { trackFrom: '2026-11-01' }), {
+            now: NOW,
+          }),
+        ),
+      );
+      await pruneFixtureReservation(LAUNCH_SMOKE_ID);
+      const replay = await outcomeOf(runAiLaunchSmoke(testSql(), duplicate.userId, ports));
+      const after = await today();
+      expect(results.map(({ status }) => status).toSorted()).toStrictEqual(['fulfilled', 'rejected']);
+      expect({
+        removedCalls: resets.map(({ deleted }) => Number(deleted.ai_calls)).toSorted((a, b) => a - b),
+        replay,
+      }).toStrictEqual({ removedCalls: [0, 1], replay: '23505' });
+      expect(readExplanation.mock.calls.map(([payload]) => payload)).toMatchObject([
+        { payment: { descriptor: 'SAMPLE CAFE' }, people: [], candidates: [], facts: [] },
+      ]);
+      expect(success?.value).toMatchObject({
+        status: 'accepted',
+        model: 'gpt-6-luna',
+        inputTokens: 100,
+        outputTokens: 50,
+        costMicroUsd: 38,
+      });
+      expect({ spent: after.spent - before.spent, calls: after.calls - before.calls }).toStrictEqual({
+        spent: 38,
+        calls: 1,
+      });
+    } finally {
+      await removeFixtureReservations([LAUNCH_SMOKE_ID], [owner, duplicate]);
+    }
+  });
+
   it('runs AI for a person who consented, while Nett is on and under its cap', async () => {
     const user = await consentingUser('gate-on', users);
     await expect(gate(user)).resolves.toStrictEqual({ enabled: true });
@@ -252,6 +314,21 @@ describe('the AI gate', () => {
     const user = await consentingUser('gate-switch', users);
     await asUser(user, async (ctx) => access.updateProfile(ctx, { aiEnabled: false }));
     await expect(gate(user)).resolves.toStrictEqual({ enabled: false, reason: 'off', cause: 'switch' });
+  });
+
+  it('refuses budget admission during an opt-out even if the earlier gate passed', async () => {
+    const user = await consentingUser('gate-inflight-off', users);
+    const before = await gate(user);
+    const during = await asUser(user, async (ctx) => {
+      await access.updateProfile(ctx, { aiEnabled: false });
+      return reserveTestCategory(user);
+    });
+    const after = await reserveTestCategory(user);
+    try {
+      expect([before, during.refusal, after.refusal]).toStrictEqual([{ enabled: true }, 'off', 'off']);
+    } finally {
+      await removeFixtureReservations([during.id, after.id], [user]);
+    }
   });
 
   it('is off for someone who never consented, and for a consent to an older disclosure', async () => {
@@ -386,6 +463,45 @@ describe('the spend cap', () => {
     await expect(settleTestCategory(reservation, 250)).resolves.toBe(true);
     await expect(today()).resolves.toStrictEqual({ spent: before.spent + 250, calls: before.calls + 1 });
     await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: true, disabled_reason: null });
+  });
+
+  it('books the entire admitted ceiling for an ambiguous gateway failure', async () => {
+    const user = await consentingUser('spend-ambiguous-http', users);
+    const before = await today();
+    const ceiling = 265_000;
+    await capAt(before.spent + ceiling);
+    const reservation = await reserveTestCategory(user);
+    reservationIds.push(reservation.id);
+    await asUser(user, async (ctx) => {
+      await ctx.tx`select nett.ai_settle_call(${reservation.id}, 'outage', 20, 40, 0, 10,
+        'http_503_estimated_cost', null)`;
+    });
+    await expect(today()).resolves.toStrictEqual({ spent: before.spent + ceiling, calls: before.calls + 1 });
+    await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: false, disabled_reason: 'cap' });
+  });
+
+  it('latches and settles the cap when a recipient is being deleted', async () => {
+    const owner = await consentingUser('cap-admin-deleting', users);
+    const other = await consentingUser('cap-admin-available', users);
+    await testSql()`insert into nett.admins (user_id) values (${owner.userId}), (${other.userId})`;
+    const before = await today();
+    const ceiling = 265_000;
+    await capAt(before.spent + ceiling);
+    const reservation = await reserveTestCategory(owner);
+    reservationIds.push(reservation.id);
+
+    const settled = await testSql().begin(async (tx) => {
+      await tx`select 1 from auth.users where id = ${owner.userId} for update`;
+      const result = await settleTestCategory(reservation, ceiling);
+      await tx`delete from auth.users where id = ${owner.userId}`;
+      return result;
+    });
+    expect(settled).toBe(true);
+    await expect(today()).resolves.toStrictEqual({ spent: before.spent + ceiling, calls: before.calls + 1 });
+    await expect(globalSettings()).resolves.toStrictEqual({ global_enabled: false, disabled_reason: 'cap' });
+    const notifications = await testSql()`select title from nett.notifications
+      where owner_id = ${other.userId} and dedupe_key like 'ai-cap:%'`;
+    expect([...notifications]).toStrictEqual([{ title: 'Nett AI reached its cap' }]);
   });
 
   it("leaves an admin's manual off in place when an admitted call settles", async () => {
@@ -610,6 +726,23 @@ describe('the spend cap', () => {
       outcome: 'auto_filed',
       top_category_id: world.subscriptions,
     });
+  });
+
+  it('yields to hard account deletion before locking a category payment or calling the model', async () => {
+    const user = await consentingUser('category-hard-delete', users);
+    const world = await asUser(user, async (ctx) => seedWorld(ctx), { now: NOW });
+    await asUser(user, async (ctx) => enqueueCategoryJobs(ctx, [world.bill], true), { now: NOW });
+    const lease = fixtureLease(await claimAiCategories(testSql(), NOW, 4), user);
+    const decideCategory = vi.fn<AiPorts['model']['decideCategory']>(PORTS.model.decideCategory);
+
+    const ownerGone = await testSql().begin(async (tx) => {
+      await tx`select 1 from auth.users where id = ${user.userId} for update`;
+      await runCategoryLease(testSql(), lease, { model: { ...PORTS.model, decideCategory } }, () => NOW);
+      const deleted = await tx`delete from auth.users where id = ${user.userId}`;
+      return deleted.count;
+    });
+    expect(ownerGone).toBe(1);
+    expect(decideCategory).not.toHaveBeenCalled();
   });
 
   it('refuses a negative or absurd cost and a caller who is not signed in, writing nothing', async () => {

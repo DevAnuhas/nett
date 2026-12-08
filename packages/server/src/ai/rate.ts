@@ -52,14 +52,16 @@ export async function reserveCall(
   ctx: Ctx,
   settings: Pick<ExplainSettings, 'model' | 'promptVersion'>,
   limit: number = AI_POLICY.explainsPerHour,
+  callId = crypto.randomUUID(),
 ): Promise<string> {
   await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${`nett.ai_rate:${ctx.userId}`}, 0))`;
   await checkRate(ctx, limit);
   const row = one(
     await ctx.tx<{ id: string }[]>`
-      insert into nett.ai_calls (kind, model, prompt_version, price_version, started_at, latency_ms, outcome, error_code)
-      values ('explanation', ${settings.model}, ${settings.promptVersion}, ${MODEL_PRICES.version}, ${ctx.now}, 0,
-              'outage', ${IN_FLIGHT})
+      insert into nett.ai_calls (id, kind, model, prompt_version, price_version, started_at, latency_ms,
+                                 outcome, error_code)
+      values (${callId}, 'explanation', ${settings.model}, ${settings.promptVersion}, ${MODEL_PRICES.version},
+              ${ctx.now}, 0, 'outage', ${IN_FLIGHT})
       returning id`,
     'call',
   );
