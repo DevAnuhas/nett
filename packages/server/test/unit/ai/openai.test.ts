@@ -146,6 +146,15 @@ async function sentBody(): Promise<unknown> {
 }
 
 describe('the request', () => {
+  it.each([
+    ['gpt-6-luna-2026-12-01', 'gpt-6-luna-2026-12-01'],
+    ['unrelated response field', undefined],
+  ])('keeps only recognized provider model metadata from %s', async (reported, expected) => {
+    const { port } = model(async () => json({ ...completed(sampleOutput()), model: reported }));
+    const { usage } = await port.readExplanation(sampleRequest(), new AbortController().signal);
+    expect([usage.model, usage.providerModel]).toStrictEqual([EXPLAIN_SETTINGS.model, expected]);
+  });
+
   it('posts once to the Responses API with the key as a bearer token', async () => {
     const { port, seen } = model(async () => json(completed(sampleOutput())));
     await port.readExplanation(sampleRequest(), new AbortController().signal);
@@ -289,13 +298,22 @@ describe('failures', () => {
     ]);
   });
 
-  it.each([500, 502, 503, 429, 401, 400])('an answer with status %i is outage', async (status) => {
+  it.each([429, 401, 400])('a rejected request with status %i has no estimated usage', async (status) => {
     const { port } = model(async () => json({ error: { message: 'sample words never logged' } }, status));
     const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
     expect(f.reason).toBe('outage');
-    // OpenAI answered with an error: nothing is billed, nothing is estimated.
     expect(f.failure).toStrictEqual({ outcome: 'outage', errorCode: `http_${status}`, usage: null });
   });
+
+  it.each([408, 499, 500, 502, 503, 504])(
+    'an ambiguous HTTP %i retains its reservation ceiling',
+    async (status) => {
+      const { port } = model(async () => json({ error: { message: 'sample words never logged' } }, status));
+      const f = await failure(port.readExplanation(sampleRequest(), new AbortController().signal));
+      expect(f.failure).toMatchObject({ outcome: 'outage', errorCode: `http_${status}_estimated_cost` });
+      expect(callCost(f.failure.usage)).toBeGreaterThan(0);
+    },
+  );
 
   it('a network failure is outage, with a pessimistic cost estimate', async () => {
     const { port } = model(async () => {
@@ -539,10 +557,10 @@ describe('the category call and the ports', () => {
     expect(callCost(malformed.failure.usage, DECISION_PRICES)).toBe(250);
   });
 
-  it('builds no live ports before provider qualification even with a key', () => {
+  it('requires a configured key for the authorized model ports', () => {
     expect(openAiPorts(null)).toBeNull();
     expect(openAiPorts('   ')).toBeNull();
-    expect(openAiPorts(KEY)).toBeNull();
+    expect(openAiPorts(KEY)).not.toBeNull();
   });
 
   it('requires an approved disclosure and verified pricing for the exact model', () => {

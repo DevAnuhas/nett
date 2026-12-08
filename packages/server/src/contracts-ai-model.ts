@@ -131,6 +131,8 @@ export interface ExplanationOutput {
 /** What a model call cost, for the AI log and the spend cap. No content. */
 export interface ModelUsage {
   model: string;
+  /** OpenAI's reported model, when it identifies the configured model or one of its snapshots. */
+  providerModel?: string;
   inputTokens: number;
   outputTokens: number;
   latencyMs: number;

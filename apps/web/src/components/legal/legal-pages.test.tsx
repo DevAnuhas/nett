@@ -135,7 +135,7 @@ describe('legal pages (drafts)', () => {
     }).toStrictEqual({
       resend: false,
       aiDisclosure: true,
-      aiOff: true,
+      aiOff: false,
       mailer: true,
       technical: true,
       nothingKept: false,

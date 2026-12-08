@@ -32,7 +32,7 @@ export interface AiPolicy {
 export const AI_POLICY: AiPolicy = {
   disclosureVersion: AI_DISCLOSURE_VERSION,
   disclosureApproved: AI_DISCLOSURE.approved,
-  liveInferenceAuthorized: false,
+  liveInferenceAuthorized: true,
   existingPeopleNeedNotice: true,
   aiInDemo: false,
   explainsPerHour: 30,

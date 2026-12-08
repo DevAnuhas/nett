@@ -48,6 +48,7 @@ const serverSchema = publicSchema.extend({
   VAPID_SUBJECT: z.string().min(5).optional(),
   CRON_SECRET: z.string().min(24).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
+  NETT_AI_SMOKE_OWNER_ID: z.string().optional(),
   VERCEL_ENV: z.string().optional(),
   NETT_APNS: z.string().optional(),
   APNS_TEAM_ID: z.string().optional(),

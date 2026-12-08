@@ -6,7 +6,7 @@
  *
  * - `store: false`: OpenAI keeps no copy of the response for later retrieval.
  * - The caller's signal bounds the call (the use-case gives it about 15 s): an abort is `timeout`.
- * - A timeout or a network failure that might have reached OpenAI records an estimated cost;
+ * - A timeout, network failure or ambiguous HTTP response can record an estimated cost;
  *   its `error_code` says the cost is an estimate (ESTIMATED).
  * - An HTTP error, a network failure, a refusal, an incomplete answer or output that does not match
  *   the schema is `outage` for the person; the log tells `invalid_output` apart (model-call.ts).
@@ -101,13 +101,27 @@ function usageOf(
   const { input_tokens: inputTokens, output_tokens: outputTokens } = body.usage;
   if (!isTokenCount(inputTokens) || inputTokens === 0 || !isTokenCount(outputTokens)) return null;
   if (outputTokens > maxOutputTokens || inputTokens + outputTokens > MAX_CONTEXT_TOKENS) return null;
+  const reported = body.model;
+  const providerModel =
+    typeof reported === 'string' &&
+    (reported === model ||
+      (reported.startsWith(`${model}-`) && /^\d{4}-\d{2}-\d{2}$/u.test(reported.slice(model.length + 1))))
+      ? reported
+      : undefined;
+  const usage = {
+    model,
+    inputTokens,
+    outputTokens,
+    latencyMs,
+    ...(providerModel === undefined ? {} : { providerModel }),
+  };
   const details = body.usage.input_tokens_details;
-  if (!isJson(details)) return { model, inputTokens, outputTokens, latencyMs };
+  if (!isJson(details)) return usage;
   const { cached_tokens: readTokens, cache_write_tokens: writtenTokens } = details;
   if (!isTokenCount(readTokens) || !isTokenCount(writtenTokens) || readTokens + writtenTokens > inputTokens) {
-    return { model, inputTokens, outputTokens, latencyMs };
+    return usage;
   }
-  return { model, inputTokens, outputTokens, latencyMs, cache: { readTokens, writtenTokens } };
+  return { ...usage, cache: { readTokens, writtenTokens } };
 }
 
 /** The one output_text of a completed response, or the failure that stands for it. */
@@ -198,8 +212,7 @@ const BYTES_PER_TOKEN = 3;
 
 /**
  * What a call that was sent but never answered may have cost, pessimistically: its input as the
- * request's size in bytes over BYTES_PER_TOKEN, and every output token it was allowed. HTTP errors
- * are not estimated: OpenAI answered, and an error is not billed.
+ * request's size in bytes over BYTES_PER_TOKEN, and every output token it was allowed.
  */
 export function estimatedUsage(
   sent: string,
@@ -246,7 +259,13 @@ async function send<T>(
     if (!response.ok) {
       // Drain the body so the connection is released; its words are never logged.
       await response.body?.cancel().catch(() => null);
-      return fail({ outcome: 'outage', errorCode: `http_${response.status}`, usage: null });
+      const { status } = response;
+      const uncertain = status >= 500 || status === 408 || status === 499;
+      return fail({
+        outcome: 'outage',
+        errorCode: `http_${status}${uncertain ? '_estimated_cost' : ''}`,
+        usage: uncertain ? estimate() : null,
+      });
     }
     const body: unknown = await response.json();
     if (!isJson(body)) return invalidWithEstimate('body_not_object', estimate);

@@ -134,7 +134,7 @@ describe('the AI policy (AI_POLICY)', () => {
     expect(AI_POLICY).toStrictEqual({
       disclosureVersion: AI_DISCLOSURE_VERSION,
       disclosureApproved: true,
-      liveInferenceAuthorized: false,
+      liveInferenceAuthorized: true,
       existingPeopleNeedNotice: true,
       aiInDemo: false,
       explainsPerHour: 30,

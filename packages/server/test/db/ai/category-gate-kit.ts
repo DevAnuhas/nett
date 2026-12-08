@@ -10,6 +10,7 @@ import { asUser, supabaseAdminSql } from '../helpers.ts';
 export { readAiAdmin, writeAiAdmin } from '../../../src/ai/admin.ts';
 export { enqueueCategoryJobs } from '../../../src/ai/category-queue.ts';
 export { runCategoryLease } from '../../../src/ai/category-worker.ts';
+export { LAUNCH_SMOKE_ID, runAiLaunchSmoke } from '../../../src/ai/launch-smoke.ts';
 export { claimAiCategories } from '../../../src/system.ts';
 
 export interface TestReservation {
@@ -42,6 +43,17 @@ export async function moveReservationBeforeMidnight(id: string): Promise<void> {
       day = (now() at time zone 'Asia/Colombo')::date - 1,
       created_at = now() - interval '2 hours'
       where call_id = ${id}`;
+  } finally {
+    await admin.end({ timeout: 5 });
+  }
+}
+
+export async function pruneFixtureReservation(id: string): Promise<void> {
+  const admin = supabaseAdminSql();
+  try {
+    await admin`update nett.ai_budget_reservations
+      set settled_at = now() - interval '31 days' where call_id = ${id}`;
+    await finalizeAbandonedAiBudget(admin, new Date());
   } finally {
     await admin.end({ timeout: 5 });
   }

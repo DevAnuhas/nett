@@ -309,7 +309,7 @@ describe('proposal edges', () => {
     expect(reasons).toStrictEqual(['ai_unavailable', 'ai_unavailable']);
     expect(calls.map((c) => [c.outcome, c.error_code, c.cost > 0])).toStrictEqual([
       ['timeout', 'timeout_estimated_cost', true],
-      ['outage', 'http_503', false],
+      ['outage', 'http_503_estimated_cost', true],
     ]);
     expect(uc.spend.toSorted((a, b) => b - a)[0]).toBe(calls[0]?.cost);
   });

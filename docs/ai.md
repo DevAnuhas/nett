@@ -473,4 +473,13 @@ The 7 December delegated resolution in [D-124](DECISIONS.md#d-124-ai-release-con
 
 OpenAI's published standard rates checked on 7 December 2026 are USD 0.10 for a million uncached input tokens. The Responses API charges USD 0.50 for a million output tokens. The Decisions API does not charge for output. Cache reads cost USD 0.01 and 30-minute cache writes cost USD 0.125 per million tokens. The normal processing tier, bounded request size, and versioned spend accounting are part of the release review. [GPT-6 Luna rates](https://developers.openai.com/api/docs/models/gpt-6-luna) · [Decisions API rates](https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability)
 
+### Launch verification
+
+1. Qualify the configured model and both endpoint permissions in the production project. The cron-authenticated `POST /api/cron/ai-model` checks model visibility from both runtimes with their own keys.
+2. Keep the database switch off while deploying the activation release and running its production journeys. Check the USD 5 daily ceiling and latched cutoff before clearing that rollout hold. A cap latch needs its own review and stays off across midnight.
+3. The one authorized synthetic launch check uses a current, explicitly consenting account. To arm it, set `NETT_AI_SMOKE_OWNER_ID` for that account in the Vercel Production deployment. Send one cron-authenticated `POST /api/cron/ai-smoke`. It sends a fixed sample to Responses, reserves regular global budget and consumes the permanent launch marker in the same transaction. The receipt records model, token counts and cost. This check adds no ledger entry.
+4. Save the response and budget receipt and remove the arming setting. Treat an ambiguous request as consumed and inspect the reservation. Do not re-arm or resend the launch check. It exercises Responses. Decisions remains a separate endpoint.
+
+Admission locks and rechecks the person's active consent. In-flight calls can settle after an opt-out. Ambiguous gateway failures keep their reserved ceiling, the same as lost or timed-out requests.
+
 The approved next batches have separate contracts for [Nett Capture and merchant logos](capture.md) and [recurring charges](recurring.md).
