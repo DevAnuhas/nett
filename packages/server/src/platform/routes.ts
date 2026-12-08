@@ -19,7 +19,7 @@ import { NettError } from '../errors.ts';
 import { runTick } from './cron.ts';
 import type { TickDeps } from './cron.ts';
 import { dispatchAtAiDeadlines, dispatchNotifications } from './dispatch.ts';
-import type { PushSender } from './dispatch.ts';
+import type { ApnsCanaryReceipt, PushSender } from './dispatch.ts';
 import type { StorageSweepResult } from './storage-sweep.ts';
 import {
   BodyTooLargeError,
@@ -118,6 +118,7 @@ export function createDispatchHandler(deps: {
   cronSecret: string | undefined;
   sender: PushSender | null;
   aiPorts?: AiPorts | null;
+  apnsCanary?: () => Promise<ApnsCanaryReceipt>;
   /** Keeps authenticated dispatcher work alive after sending the immediate response. */
   afterResponse?: (work: () => Promise<void>) => void;
   now?: () => Date;
@@ -128,6 +129,15 @@ export function createDispatchHandler(deps: {
     if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { allow: 'POST' });
     const denied = await checkCronSecret(req, deps.cronSecret);
     if (denied !== null) return denied;
+    if (new URL(req.url).searchParams.get('apns-canary') === '1') {
+      const receipt = (await deps
+        .apnsCanary?.()
+        .catch((): ApnsCanaryReceipt => ({ status: 'unavailable', auditRecorded: null }))) ?? {
+        status: 'disabled',
+        auditRecorded: null,
+      };
+      return json(receipt, receipt.status === 'accepted' ? 200 : 503);
+    }
     const { sender, afterResponse } = deps;
     const ports = deps.aiPorts ?? null;
     const send = async (push: PushSender, ownerIds = deps.ownerIds) =>

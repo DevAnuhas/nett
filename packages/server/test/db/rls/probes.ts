@@ -13,6 +13,8 @@ const AUTHENTICATED_DEFINERS = new Set([
   'my_email',
   'claim_push_subscription',
   'unregister_apns_token',
+  'claim_apns_canary',
+  'lock_apns_canary_target',
   'revoke_owner_apns_tokens',
   'lock_access_revocation',
   // Start over: counts and wipes only auth.uid()'s rows (statement rows are immutable to

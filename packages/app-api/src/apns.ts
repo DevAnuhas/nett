@@ -1,7 +1,6 @@
 /**
- * Apple Push Notification service for the iPhone app (docs/ios/ARCHITECTURE.md §8): prepared, off.
- * Nothing calls this yet; docs/ios/PUSH.md has the small dispatcher change that would, the env
- * vars and the Apple portal steps. Runtime-agnostic (Web Crypto + an injected fetch).
+ * Apple Push Notification service for the iPhone app (docs/ios/PUSH.md).
+ * Runtime-agnostic (Web Crypto + an injected fetch).
  *
  * - Provider token: an ES256 JWT `{ alg, kid: APNS_KEY_ID }.{ iss: APNS_TEAM_ID, iat }` signed with
  *   the .p8 key, reused for under 50 minutes (Apple: valid 60, refresh at most every 20).

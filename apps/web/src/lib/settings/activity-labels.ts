@@ -140,6 +140,8 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['admin.logo_review', 'You reviewed a merchant logo'],
   ['web.recurring_decision', 'You reviewed a recurring charge'],
   ['app.recurring_decision', 'You reviewed a recurring charge'],
+  ['system.apns_canary_claim', 'Nett started your iPhone notification test'],
+  ['system.apns_canary_result', 'Nett recorded the iPhone notification test result'],
   ['ingest.sms', 'Phone sent a bank SMS'],
   ['ingest.test', 'Phone sent a test alert'],
   ...prefixed('mcp', AGENT),

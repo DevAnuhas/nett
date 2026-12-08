@@ -1470,3 +1470,11 @@ Accepted on 7 December 2026 through delegated orchestration, applying the 4 Dece
 - Recurring detection follows the [recurring contract](recurring.md). Evidence must support a subscription or fixed recurring charge. Irregular, consumable top-ups are excluded.
 
 The reviewed disclosure copy, production inference and TestFlight distribution each have their own release authorization. No new paid calls were approved in this decision.
+
+## D-125 One manual APNs sandbox test holds its binding during delivery
+
+The owner can opt one development-signed iPhone into a single test through the Production web dispatcher. The APNs key is Sandbox and Topic Specific. The request must be authenticated and armed for the exact owner, registration, and sign-in. It sends fixed text to Apple's sandbox and has zero expiration.
+
+The attempt commits first for replay protection. The sender rechecks the live binding and holds its existing owner, token, and sign-in locks while the HTTP/2 request runs for at most ten seconds. This is a narrow exception to external IO after commit. It serializes the test with sign-out and token takeover without changing routine outbox delivery. Apple acceptance and recording the result are separate. Neither a rejection nor an uncertain result deletes the registration or retries the test.
+
+See [architecture §7.3](ARCHITECTURE.md#73-writing-rules-for-use-cases) and the [iPhone push runbook](ios/PUSH.md).
