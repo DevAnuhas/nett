@@ -2,6 +2,7 @@
 import type { QuestionKind, QuestionOption } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import type { QuestionCard } from '../contracts.ts';
+import { NettError } from '../errors.ts';
 import type { Places } from './places.ts';
 import { isUuid, toInstant, toMinorOrNull } from './rows.ts';
 import { loadListItems } from './views.ts';
@@ -37,6 +38,35 @@ export async function loadQuestionRow(
     [id],
   );
   return rows[0] ?? null;
+}
+
+/**
+ * Locks transactions in id order (`for no key update`: what a plain UPDATE of them takes anyway).
+ * Every writer that touches a transaction and then its questions (SMS join, statement import,
+ * Undo, edits) takes the transaction first, so whoever locks a question must too (review-24).
+ */
+export async function lockTransactions(ctx: Ctx, ids: readonly (string | null)[]): Promise<Set<string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))].toSorted();
+  if (wanted.length === 0) return new Set();
+  const rows = await ctx.tx<{ id: string }[]>`
+    select id from nett.transactions where id = any(${wanted}::uuid[]) order by id for no key update`;
+  return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * A question to answer: its transaction locked first, then the question itself (`for update`).
+ * Null when the user has no such question; `conflict` when it moved to another transaction while
+ * this waited (it never does today; this keeps the order honest if it ever does).
+ */
+export async function lockQuestionForAnswer(ctx: Ctx, id: string): Promise<QuestionDbRow | null> {
+  const peek = await loadQuestionRow(ctx, id);
+  if (peek === null) return null;
+  await lockTransactions(ctx, [peek.transaction_id]);
+  const row = await loadQuestionRow(ctx, id, { lock: true });
+  if (row !== null && row.transaction_id !== peek.transaction_id) {
+    throw new NettError('conflict', 'this question changed while it was being answered: read it again');
+  }
+  return row;
 }
 
 export async function questionCards(

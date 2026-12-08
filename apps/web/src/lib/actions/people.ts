@@ -4,22 +4,40 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { inputSchemas } from '@nett/mcp/schemas.ts';
 import { accounts, entries } from '@nett/server';
-import type { AccountSummary, TransactionDetail } from '@nett/server/contracts.ts';
+import type { AccountSummary, TransactionDetail, UndoTicket } from '@nett/server/contracts.ts';
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
+import { explainFutureDate } from '@/lib/entries/refusals';
+import { FIXTURE_VERSION } from '@/lib/entries/undo';
 import { uiError } from '@/lib/ui-error';
 
-export async function settlePersonAction(input: unknown): Promise<ActionResult<TransactionDetail>> {
+/** A settlement just recorded, and what its Undo needs. */
+export interface Settled {
+  detail: TransactionDetail;
+  undo: UndoTicket;
+}
+
+export async function settlePersonAction(input: unknown): Promise<ActionResult<Settled>> {
   const parsed = inputSchemas.settle_person.safeParse(input);
   if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
   const result = await mutate({
     action: 'settle_person',
-    real: async (ctx) => entries.settlePerson(ctx, parsed.data),
+    real: async (ctx) => {
+      const detail = await entries.settlePerson(ctx, parsed.data);
+      const version = await entries.entryVersion(ctx, detail.id, 'settle');
+      return { detail, undo: { transactionId: detail.id, flow: 'settle' as const, version } };
+    },
     fixture: async () => {
       const f = await import('@/dev/fixtures');
-      return f.fixtureDetail(f.transactions[3]?.id ?? '');
+      const detail = f.fixtureDetail(f.transactions[3]?.id ?? '');
+      return {
+        detail,
+        undo: { transactionId: detail.id, flow: 'settle' as const, version: FIXTURE_VERSION },
+      };
     },
-    target: (r) => ({ type: 'transaction', id: r.id }),
+    target: (r) => ({ type: 'transaction', id: r.detail.id }),
+    // The iPhone app's alert title for a refused write on these screens.
+    explain: explainFutureDate("That didn't work"),
   });
   if (result.ok) refresh();
   return result;

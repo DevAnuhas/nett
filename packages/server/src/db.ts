@@ -287,6 +287,49 @@ export interface AuditedCall<T> extends WithUserOptions {
   detail?: Record<string, unknown>;
   /** Detail derived from the result (e.g. what ingest did with an SMS), merged over `detail`. */
   resultDetail?: (result: T) => Record<string, unknown>;
+  /**
+   * Run the whole transaction once more, after a short jittered pause, when Postgres aborted it as
+   * a deadlock or serialization failure (`isTransientConflict`). Only for use-cases that are safe
+   * to repeat (ingest: idempotent by fingerprint and same-text dedupe). Never more than once; the
+   * audit row then says `retried: 1`.
+   */
+  retryTransientOnce?: boolean;
+}
+
+/** Postgres deadlock_detected (40P01) or serialization_failure (40001): rolled back whole. */
+export function isTransientConflict(error: unknown): boolean {
+  const code = stringProp(error, 'code');
+  return code === '40P01' || code === '40001';
+}
+
+/** The pause before the one retry: 50-250 ms, jittered so the two sides of a deadlock part. */
+async function transientRetryPause(): Promise<void> {
+  const ms = 50 + Math.floor(Math.random() * 200);
+  // oxlint-disable-next-line promise/avoid-new -- a plain delay: no promise API offers one in every runtime
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * withUser, run once more after a transient conflict when the call allows it. `attempt.retried`
+ * says whether the retry ran, whatever the outcome, for the audit row.
+ */
+async function withUserRetrying<T>(
+  sql: Sql,
+  actor: Actor,
+  fn: (ctx: Ctx) => Promise<T>,
+  opts: { call: AuditedCall<T>; attempt: { retried: number } },
+): Promise<T> {
+  const { call, attempt } = opts;
+  try {
+    return await withUser(sql, actor, fn, call);
+  } catch (error) {
+    if (call.retryTransientOnce !== true || !isTransientConflict(error)) throw error;
+    await transientRetryPause();
+    attempt.retried = 1;
+    return withUser(sql, actor, fn, call);
+  }
 }
 
 /**
@@ -299,29 +342,34 @@ export async function audited<T>(
   call: AuditedCall<T>,
   fn: (ctx: Ctx) => Promise<T>,
 ): Promise<T> {
+  const attempt = { retried: 0 };
   try {
-    const result = await withUser(sql, actor, fn, call);
+    const result = await withUserRetrying(sql, actor, fn, { call, attempt });
+    const { retried } = attempt;
     const target = call.target?.(result);
+    const detail =
+      call.resultDetail === undefined ? call.detail : { ...call.detail, ...call.resultDetail(result) };
     await audit(sql, actor, {
       action: call.action,
       outcome: 'ok',
       targetType: target?.type,
       targetId: target?.id,
-      detail:
-        call.resultDetail === undefined ? call.detail : { ...call.detail, ...call.resultDetail(result) },
+      detail: retried === 0 ? detail : { ...detail, retried },
     });
     return result;
   } catch (error) {
+    const { retried } = attempt;
     // Best effort, and never waiting longer than the call itself was willing to; after a busy pool,
     // only briefly (errorAuditWait). (The ok row above waits as long as it takes: its use-case has
     // committed, and failing now would report a write that happened as one that did not.)
+    const detail = { ...call.detail, error: errorCode(error) };
     await audit(
       sql,
       actor,
       {
         action: call.action,
         outcome: isPermissionError(error) ? 'denied' : 'error',
-        detail: { ...call.detail, error: errorCode(error) },
+        detail: retried === 0 ? detail : { ...detail, retried },
       },
       { acquireTimeoutMs: errorAuditWait(error, call.acquireTimeoutMs) },
     ).catch(() => null);
