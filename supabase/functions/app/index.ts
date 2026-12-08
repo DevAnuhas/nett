@@ -3,7 +3,7 @@
  * audit and every endpoint live in packages/app-api (createAppApiHandler), tested in Node.
  * Served at /functions/v1/app; requests arrive as /app/v1/...
  */
-import { createDb, createSupabaseBlobStore, registerBlobStore } from '@nett/server';
+import { createDb, createSupabaseBlobStore, openAiPorts, registerBlobStore } from '@nett/server';
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 import { removeOwnerObjects } from '@nett/server/platform/demo-storage.ts';
 import { supabaseOAuth } from '@nett/mcp/auth.ts';
@@ -23,6 +23,7 @@ Deno.serve(
   createAppApiHandler({
     sql: createDb(env.NETT_DB_URL, { max: 2 }),
     auth: supabaseOAuth(`${publicUrl}/auth/v1`, jwksUrl),
+    ai: openAiPorts(env.OPENAI_API_KEY),
     onError: (error) => {
       // Never the request: only what failed. The function's one log line (the platform collects stderr).
       // oxlint-disable-next-line no-console -- the one log sink of this function
