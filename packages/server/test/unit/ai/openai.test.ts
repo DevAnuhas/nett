@@ -539,7 +539,7 @@ describe('the category call and the ports', () => {
     expect(callCost(malformed.failure.usage, DECISION_PRICES)).toBe(250);
   });
 
-  it('builds no live ports without a key or with a draft disclosure', () => {
+  it('builds no live ports before provider qualification even with a key', () => {
     expect(openAiPorts(null)).toBeNull();
     expect(openAiPorts('   ')).toBeNull();
     expect(openAiPorts(KEY)).toBeNull();

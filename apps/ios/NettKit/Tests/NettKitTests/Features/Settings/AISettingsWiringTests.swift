@@ -13,6 +13,6 @@ struct AISettingsWiringTests {
       try SwiftSource.files(in: ["Nett"]).first { $0.path == "Nett/Features/Settings/AISettingsScreen.swift" })
     // Comments may be blanked out by SwiftSource: allow anything short between the two calls.
     #expect(screen.matches(#"\.task\(id: gate\.profile\?\.userId\) \{\s*await makeModel\(\)[\s\S]{0,160}?await gate\.reloadProfile\(\)"#).count == 1)
-    #expect(screen.matches(#"if let model \{ model\.replace\(with: fresh\) \} else \{ Task \{ await makeModel\(\) \} \}"#).count == 1)
+    #expect(screen.matches(#"guard fresh != nil else \{\s*model = nil\s*return\s*\}\s*Task \{ await makeModel\(\) \}"#).count == 1)
   }
 }

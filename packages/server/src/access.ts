@@ -174,6 +174,9 @@ export async function updateProfile(ctx: Ctx, patch: ProfilePatch): Promise<Prof
   // The switch, and consent to the current disclosure only, stamped with the request's time.
   const ai = aiSettingsPatch(patch, AI_POLICY.disclosureVersion);
   const consenting = ai.consentVersion !== undefined;
+  if (consenting && !AI_POLICY.disclosureApproved) {
+    throw new NettError('invalid_input', 'This explanation of how Nett uses AI is still in draft.');
+  }
   // The demo is one workspace shared by every visitor, and AI is off there (D-117): an AI change
   // never lands on it. The update's own `where` holds that; refused, nothing in the patch is written.
   const changesAi = ai.aiEnabled !== undefined || consenting;

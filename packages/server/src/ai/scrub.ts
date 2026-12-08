@@ -91,7 +91,7 @@ const LABELED_CARD = new RegExp(
   'giu',
 );
 const PRINTED_BALANCE = new RegExp(
-  String.raw`(\b(?:available|current|opening|closing|ledger|outstanding)\s+balance\s*[:=])\s*(?:(?:[A-Z]{3}|Rs\.?)\s*)?[-+]?${DIGIT}(?:[.,\p{White_Space}\p{Default_Ignorable_Code_Point}]*${DIGIT})*`,
+  String.raw`(\b(?:(?:available|current|opening|closing|ledger|outstanding)\s+)?balance\s*[:=])\s*(?:(?:[A-Z]{3}|Rs\.?)\s*)?[-+]?${DIGIT}(?:[.,\p{White_Space}\p{Default_Ignorable_Code_Point}]*${DIGIT})*`,
   'giu',
 );
 const BANK_FIELDS = [

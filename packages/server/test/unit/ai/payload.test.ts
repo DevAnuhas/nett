@@ -58,6 +58,7 @@ describe('the descriptor scrubber', () => {
     ['CEFT TO SAMPLE NAME 02', 'CEFT TO SAMPLE NAME 02'],
     ['Card: 5678', 'Card: #'],
     ['Available balance: Rs. 1,200.00', 'Available balance: #'],
+    ['Balance: Rs. 1,200.00', 'Balance: #'],
     ['Available balance:\u200E Rs. 1,200.00', 'Available balance: #'],
     ['Available bal\uFEFFance: Rs. 1,200.00', 'Available balance: #'],
     ['Available balance\u0085: Rs. 1,200.00', 'Available balance : #'],

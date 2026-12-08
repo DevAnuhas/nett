@@ -11,6 +11,7 @@ import home from '../../packages/app-api/fixtures/get-home.json' with { type: 'j
 import me from '../../packages/app-api/fixtures/get-me.json' with { type: 'json' };
 import questions from '../../packages/app-api/fixtures/get-questions.json' with { type: 'json' };
 import transactions from '../../packages/app-api/fixtures/get-transactions.json' with { type: 'json' };
+import { AI_DISCLOSURE_VERSION } from '../../packages/core/src/ai-disclosure.ts';
 import { createDb, withUser } from '../../packages/server/src/db.ts';
 
 const api = 'http://127.0.0.1:54321';
@@ -87,6 +88,32 @@ async function main(): Promise<void> {
     );
     assert.equal(signedIn.userId, user.id);
     assert.equal(signedIn.email, user.email);
+    await call(old.accessToken, '/ops/ai-model', { method: 'POST', status: 401 });
+    const provider = await fetch(`${e2eEnv.functionsUrl}/app/ops/ai-model`, {
+      method: 'POST',
+      headers: { apikey: e2eEnv.secretKey },
+      signal: AbortSignal.timeout(15_000),
+    });
+    assert.equal(provider.status, 503, 'Synthetic project key reaches the provider preflight');
+    assert.deepEqual(await provider.json(), { modelAccessible: false });
+
+    const aiProfile = '/v1/me?capability=ai-settings-v1';
+    const beforeConsent = await json(old.accessToken, aiProfile);
+    assert.equal(beforeConsent.aiDisclosureVersion, AI_DISCLOSURE_VERSION);
+    assert.equal(beforeConsent.aiConsented, false);
+    assert.equal(beforeConsent.aiConsent, null);
+    const patch = { aiEnabled: true, aiConsent: { version: AI_DISCLOSURE_VERSION } };
+    await call(old.accessToken, '/v1/me', { method: 'PATCH', body: patch, status: 400 });
+    const agreement = await call(old.accessToken, aiProfile, { method: 'PATCH', body: patch });
+    const consented: unknown = await agreement.json();
+    assert.ok(isObject(consented));
+    assert.equal(consented.aiConsented, true);
+    assert.ok(isObject(consented.aiConsent));
+    assert.equal(consented.aiConsent.version, AI_DISCLOSURE_VERSION);
+    await call(old.accessToken, aiProfile, { method: 'PATCH', body: { aiEnabled: false } });
+    const disabled = await json(old.accessToken, aiProfile);
+    assert.equal(disabled.aiEnabled, false);
+    sameFields(await json(old.accessToken, '/v1/me'), me.response.body, 'Legacy profile after consent');
 
     const added = await json(old.accessToken, '/v1/transactions', {
       amount: { minor: 85_000, currency: 'LKR' },
