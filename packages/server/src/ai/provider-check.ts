@@ -1,5 +1,5 @@
 import { CATEGORY_SETTINGS, EXPLAIN_SETTINGS } from './config.ts';
-import { bearerToken, timingSafeEqualText } from '../platform/tokens.ts';
+import { timingSafeEqualText } from '../platform/tokens.ts';
 import { json } from '../platform/http.ts';
 
 /** An operator check of model access. This sends no prompt and creates no inference. */
@@ -27,12 +27,12 @@ export async function checkOpenAiModel(apiKey: string | null, send = fetch): Pro
 /** The Edge adapter shares this check only with callers holding its server-side project key. */
 export async function edgeModelCheck(
   request: Request,
-  config: { storageKey: string | null; apiKey: string | null },
+  config: { projectKey: string | null; apiKey: string | null },
   send = fetch,
 ): Promise<Response> {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { allow: 'POST' });
-  const token = bearerToken(request.headers.get('authorization')) ?? '';
-  if (config.storageKey === null || !(await timingSafeEqualText(token, config.storageKey))) {
+  const token = request.headers.get('apikey') ?? '';
+  if (config.projectKey === null || !(await timingSafeEqualText(token, config.projectKey))) {
     return json({ error: 'unauthorized' }, 401);
   }
   const modelAccessible = await checkOpenAiModel(config.apiKey, send);

@@ -10,7 +10,7 @@ async function checkEdge(projectUrl: string, projectKey: string): Promise<boolea
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { authorization: `Bearer ${projectKey}`, apikey: projectKey },
+      headers: { apikey: projectKey },
       redirect: 'error',
       signal: AbortSignal.timeout(8000),
     });

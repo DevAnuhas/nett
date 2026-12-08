@@ -89,6 +89,13 @@ async function main(): Promise<void> {
     assert.equal(signedIn.userId, user.id);
     assert.equal(signedIn.email, user.email);
     await call(old.accessToken, '/ops/ai-model', { method: 'POST', status: 401 });
+    const provider = await fetch(`${e2eEnv.functionsUrl}/app/ops/ai-model`, {
+      method: 'POST',
+      headers: { apikey: e2eEnv.secretKey },
+      signal: AbortSignal.timeout(15_000),
+    });
+    assert.equal(provider.status, 503, 'Synthetic project key reaches the provider preflight');
+    assert.deepEqual(await provider.json(), { modelAccessible: false });
 
     const aiProfile = '/v1/me?capability=ai-settings-v1';
     const beforeConsent = await json(old.accessToken, aiProfile);

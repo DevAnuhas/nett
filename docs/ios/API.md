@@ -80,6 +80,12 @@ audit action.
 | `GET /v1/me`   | —                                                                                                                                                                                                     | `ProfileView` | —                    |
 | `PATCH /v1/me` | at least one of `displayName` (≤ 80, null clears), `pushThresholdMajor` (0-100,000,000), `digestHour` (0-23), `cashCheckWeekday` (0-6), `trackFrom` (below), `onboarding` (below); other keys are 400 | `ProfileView` | `app.update_profile` |
 
+Both methods accept the explicit extension `?capability=ai-settings-v1`. It returns the legacy
+profile plus `aiEnabled`, `aiConsent`, `aiConsented` and `aiDisclosureVersion`. With this query, PATCH
+also accepts a boolean `aiEnabled` and `aiConsent: { version }`. The server stamps an agreement to the
+current approved version. Clients using the original routes receive the original profile and PATCH
+schema. The iPhone hides the AI controls if it receives the legacy profile from an older server.
+
 `HomeView` is read in one transaction: `getSafeToSpend`, `getBalances`, `getHoldings` (the same
 `holdings` as `GET /v1/plan`, so Home shows an investment place at its value, not its cost: D-038),
 `getReviewQueue({ limit })`, the profile, and `cycleSpending` =

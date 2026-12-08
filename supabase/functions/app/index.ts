@@ -53,7 +53,7 @@ const app = createAppApiHandler({
 
 Deno.serve(async (request) => {
   if (new URL(request.url).pathname === '/app/ops/ai-model') {
-    return edgeModelCheck(request, { storageKey: env.storageKey, apiKey: env.OPENAI_API_KEY });
+    return edgeModelCheck(request, { projectKey: env.modelCheckKey, apiKey: env.OPENAI_API_KEY });
   }
   return app(request);
 });
