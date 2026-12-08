@@ -35,8 +35,10 @@ extension LiveNettAPI {
       Endpoint(method: .post, segments: segments, query: Query(), body: try LiveNettAPI.encode(body))
     }
 
-    static func patch(_ segments: String..., json body: some Encodable) throws(APIError) -> Endpoint {
-      Endpoint(method: .patch, segments: segments, query: Query(), body: try LiveNettAPI.encode(body))
+    static func patch(
+      _ segments: String..., query: Query = Query(), json body: some Encodable
+    ) throws(APIError) -> Endpoint {
+      Endpoint(method: .patch, segments: segments, query: query, body: try LiveNettAPI.encode(body))
     }
 
     static func delete(_ segments: String..., query: Query = Query()) -> Endpoint {

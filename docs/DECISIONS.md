@@ -1471,6 +1471,8 @@ Accepted on 7 December 2026 through delegated orchestration, applying the 4 Dece
 
 The reviewed disclosure copy, production inference and TestFlight distribution each have their own release authorization. No new paid calls were approved in this decision.
 
+On 9 December 2026 the owner approved the exact **How Nett uses AI** wording from `a04a4ac4` for web, iPhone, Privacy and MCP. Its consent version is `2026-12-09`. Individual consent still requires an explicit agreement to that version. The iPhone requests `capability=ai-settings-v1` on GET and PATCH `/v1/me`. Clients without that capability keep the existing response and strict PATCH schema.
+
 ## D-125 One manual APNs sandbox test holds its binding during delivery
 
 The owner can opt one development-signed iPhone into a single test through the Production web dispatcher. The APNs key is Sandbox and Topic Specific. The request must be authenticated and armed for the exact owner, registration, and sign-in. It sends fixed text to Apple's sandbox and has zero expiration.

@@ -289,6 +289,27 @@ struct AISettingsTests {
     #expect(model.needsAgreement && model.showsCurrentDisclosure && !model.needsUpdate && model.offersAgree)
   }
 
+  @Test("matching draft text cannot send agreement, and Off remains available")
+  func draftCannotBeAgreed() async throws {
+    let approved = AIDisclosure.current
+    let draft = AIDisclosure(
+      version: approved.version, approved: false, title: approved.title, intro: approved.intro,
+      sentHeading: approved.sentHeading, sent: approved.sent, neverSentHeading: approved.neverSentHeading,
+      neverSent: approved.neverSent, control: approved.control)
+    let api = MockNettAPI()
+    let fields = try #require(try await api.me().aiFields)
+    let model = AISettingsModel(api: api, fields: fields, isDemo: false, disclosure: draft)
+    #expect(model.showsCurrentDisclosure && !model.offersAgree)
+    model.showDisclosure()
+    #expect(await model.agree() == nil)
+    #expect(try await api.me().aiConsent == nil)
+    model.closeDisclosure()
+    #expect(await model.setEnabled(false)?.aiEnabled == false)
+    #expect(await model.setEnabled(true) == nil)
+    #expect(!model.isDisclosing)
+    #expect(try await api.me().aiEnabled == false)
+  }
+
   @Test("a lost Agree that never landed, from on-but-not-agreed: read again, the reason stays, the sheet stays")
   func lostAgreeFromOnNotLanded() async throws {
     let api = ScriptedAPI()

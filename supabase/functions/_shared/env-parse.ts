@@ -20,6 +20,8 @@ export interface FunctionEnv {
   SUPABASE_URL: string;
   /** Secret API key for Storage (`supabase secrets set`), else the legacy service key. Null: no storage. */
   storageKey: string | null;
+  /** The default service credential injected by the project, for the model metadata probe. */
+  modelCheckKey: string | null;
   /** Public URL of the web app (links in tool results). */
   NETT_APP_URL: string | null;
   /** Public URL of this MCP function; default `<public Supabase URL>/functions/v1/mcp`. */
@@ -46,6 +48,18 @@ export interface ParsedFunctionEnv {
 
 /** What env.ts logs when DEMO_USER_EMAIL is set but is not an address. */
 export const DEMO_EMAIL_INVALID_WARNING = 'DEMO_USER_EMAIL is not a valid address; the demo is off';
+
+function defaultProjectKey(source: string | null): string | null {
+  if (source === null) return null;
+  try {
+    const keys: unknown = JSON.parse(source);
+    if (typeof keys !== 'object' || keys === null || Array.isArray(keys)) return null;
+    const key: unknown = Reflect.get(keys, 'default');
+    return typeof key === 'string' && key.trim() !== '' ? key.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 function isUrl(value: string): boolean {
   try {
@@ -103,10 +117,12 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     return null;
   }
 
+  const storageKey = read('SUPABASE_SECRET_KEY') ?? read('SUPABASE_SERVICE_ROLE_KEY');
   const env: FunctionEnv = {
     NETT_DB_URL: requireVar('NETT_DB_URL', isRuntimeRoleUrl),
     SUPABASE_URL: requireVar('SUPABASE_URL', isUrl),
-    storageKey: read('SUPABASE_SECRET_KEY') ?? read('SUPABASE_SERVICE_ROLE_KEY'),
+    storageKey,
+    modelCheckKey: defaultProjectKey(read('SUPABASE_SECRET_KEYS')) ?? storageKey,
     NETT_APP_URL: optionalUrl('NETT_APP_URL'),
     NETT_MCP_URL: optionalUrl('NETT_MCP_URL'),
     NETT_PUBLIC_SUPABASE_URL: optionalUrl('NETT_PUBLIC_SUPABASE_URL'),

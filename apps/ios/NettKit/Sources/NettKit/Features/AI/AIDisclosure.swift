@@ -18,9 +18,14 @@ public struct AIDisclosure: Codable, Hashable, Sendable {
   /// The switch, in one sentence.
   public let control: String
 
+  /// A user can agree only to approved text matching the server's current version.
+  func permitsAgreement(with serverVersion: String) -> Bool {
+    approved && version == serverVersion
+  }
+
   public static let current = AIDisclosure(
-    version: "2026-12-07-draft",
-    approved: false,
+    version: "2026-12-09",
+    approved: true,
     title: "How Nett uses AI",
     intro:
       "Nett uses OpenAI to automatically file payments it is confident about and asks you about the rest. When you choose Something else, it turns what you write into a proposal. AI cannot edit the recorded amount of a payment or set a balance. New entries, splits and links from your explanation are applied only after you confirm them. A connected agent with write access can confirm a proposal on your behalf.",

@@ -30,11 +30,7 @@ import type {
 } from '@nett/server';
 import { QUERY_LIMITS } from './limits.ts';
 
-/**
- * /v1/me's body until the iPhone side's AI wrapper adds the switch and consent to its models, its
- * fixtures and this route (docs/ai.md §10.1, D-121), as the 409 ai_unavailable mapping waits for
- * it. The profile use-cases already carry them, for the web.
- */
+/** The frozen /v1/me body for clients without the AI settings capability. */
 export function profileWithoutAi(profile: ProfileView): Omit<ProfileView, keyof AiProfileFields> {
   const {
     aiEnabled: _aiEnabled,

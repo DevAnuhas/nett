@@ -95,10 +95,11 @@ describe('legal pages (drafts)', () => {
     render(<PrivacyPage />);
     const today = claims();
     expect({
-      // Resend isn't live (sign-in email is Supabase Auth's built-in mailer), and AI questions
-      // haven't shipped: neither is named until it is.
+      // Sign-in email is still Supabase Auth's built-in mailer. The approved disclosure
+      // is visible even when inference has not been enabled.
       resend: pageText().includes('Resend'),
-      openAi: pageText().includes('OpenAI'),
+      aiDisclosure: section('who-else').includes('What Nett sends to OpenAI'),
+      aiOff: section('who-else').includes('AI features are currently off.'),
       mailer: section('who-else').includes('Supabase Auth’s built-in email service'),
       // IP address and user agent are processed (Auth, Vercel, Supabase logs).
       technical: ['IP address', 'user agent'].every((t) => section('what').includes(t)),
@@ -133,7 +134,8 @@ describe('legal pages (drafts)', () => {
       tokensWhole: section('security').includes('Phone and agent tokens are never stored whole'),
     }).toStrictEqual({
       resend: false,
-      openAi: false,
+      aiDisclosure: true,
+      aiOff: true,
       mailer: true,
       technical: true,
       nothingKept: false,

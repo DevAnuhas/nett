@@ -1,4 +1,5 @@
 import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
+import { AI_POLICY } from '@nett/server/ai/config.ts';
 import { AiDisclosureCopy } from '@/components/legal/ai-disclosure-copy';
 import { LegalSection } from '@/components/legal/legal-section';
 import { Placeholder } from '@/components/legal/placeholder';
@@ -26,7 +27,12 @@ export function PrivacySharing() {
         </ul>
         {/* Not named until it sends. Before sign-in email moves to Resend (United States) with Nett's
             own domain, name Resend here and under Outside Sri Lanka, with what it handles and for how long. */}
-        {AI_DISCLOSURE.approved ? <AiDisclosureCopy /> : null}
+        {AI_DISCLOSURE.approved ? (
+          <>
+            {AI_POLICY.liveInferenceAuthorized ? null : <p>AI features are currently off.</p>}
+            <AiDisclosureCopy />
+          </>
+        ) : null}
         <p>
           When you connect an agent or app (Settings › Agents), it reads or changes your ledger as you
           allowed. You choose it, and its own terms apply. You can revoke it at any time.

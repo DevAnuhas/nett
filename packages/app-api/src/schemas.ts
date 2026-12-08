@@ -129,16 +129,24 @@ const trackFrom = z.string().regex(ISO_DATE_FORMAT);
  * PATCH /v1/me: the settings and setup flags the app edits, with the web's limits
  * (updateProfileAction); access.updateProfile validates them again.
  */
-export const profilePatch = z
-  .strictObject({
-    displayName: z.string().trim().max(80).nullable().optional(),
-    pushThresholdMajor: z.number().int().min(0).max(100_000_000).optional(),
-    digestHour: z.number().int().min(0).max(23).optional(),
-    cashCheckWeekday: z.number().int().min(0).max(6).optional(),
-    trackFrom: trackFrom.optional(),
-    onboarding: onboardingPatch.optional(),
+const profilePatchBody = z.strictObject({
+  displayName: z.string().trim().max(80).nullable().optional(),
+  pushThresholdMajor: z.number().int().min(0).max(100_000_000).optional(),
+  digestHour: z.number().int().min(0).max(23).optional(),
+  cashCheckWeekday: z.number().int().min(0).max(6).optional(),
+  trackFrom: trackFrom.optional(),
+  onboarding: onboardingPatch.optional(),
+});
+
+export const profilePatch = profilePatchBody.refine(changesSomething, 'nothing to change');
+
+/** Strict opt-in extension. The original profile route still rejects these keys. */
+export const profileWithAiPatch = profilePatchBody
+  .extend({
+    aiEnabled: z.boolean().optional(),
+    aiConsent: z.strictObject({ version: z.string().min(1).max(64) }).optional(),
   })
-  .refine((v) => changesSomething(v), 'nothing to change');
+  .refine(changesSomething, 'nothing to change');
 
 /**
  * POST /v1/workspace/reset: the first day Nett counts afterwards, and what the person typed

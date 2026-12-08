@@ -26,6 +26,13 @@ public struct LiveNettAPI: NettAPI {
 
   // MARK: Home, profile
 
+  /// Existing clients omit this opt-in and keep the legacy profile contract.
+  private static let aiSettingsProfileQuery: Query = {
+    var query = Query()
+    query.add("capability", "ai-settings-v1")
+    return query
+  }()
+
   public func home(queueLimit: Int?) async throws -> HomeView {
     var query = Query()
     query.add("queueLimit", queueLimit)
@@ -33,11 +40,11 @@ public struct LiveNettAPI: NettAPI {
   }
 
   public func me() async throws -> ProfileView {
-    try await send(.get("me"))
+    try await send(.get("me", query: Self.aiSettingsProfileQuery))
   }
 
   public func updateMe(_ patch: ProfilePatch) async throws -> ProfileView {
-    try await send(try .patch("me", json: patch))
+    try await send(try .patch("me", query: Self.aiSettingsProfileQuery, json: patch))
   }
 
   // MARK: Places

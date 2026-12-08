@@ -1,8 +1,15 @@
 /** Per-test users and browsers: each journey gets fresh ones and is rid of them afterwards (never shared state). */
 import { test as base } from '@playwright/test';
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { userTracker } from './admin.ts';
 import type { E2eUser } from './admin.ts';
+
+async function declineAiNotice(page: Page): Promise<void> {
+  const notice = page.getByRole('dialog', { name: 'How Nett uses AI', exact: true });
+  await page.addLocatorHandler(notice, async () => {
+    await notice.getByRole('button', { name: 'Not now', exact: true }).click();
+  });
+}
 
 interface JourneyFixtures {
   makeUser: (label: string) => Promise<E2eUser>;
@@ -15,6 +22,13 @@ interface JourneyFixtures {
 }
 
 export const test = base.extend<JourneyFixtures>({
+  // These journeys exercise the non-AI flows. Decline through the real UI whenever the
+  // consent notice appears, including on new tabs and independent sign-ins.
+  context: async ({ context }, use) => {
+    context.on('page', declineAiNotice);
+    await use(context);
+    context.off('page', declineAiNotice);
+  },
   makeUser: async ({}, use) => {
     const users = userTracker();
     await use(users.make);
@@ -24,6 +38,7 @@ export const test = base.extend<JourneyFixtures>({
     const opened: BrowserContext[] = [];
     await use(async () => {
       const context = await browser.newContext();
+      context.on('page', declineAiNotice);
       opened.push(context);
       return context;
     });

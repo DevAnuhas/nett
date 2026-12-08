@@ -20,7 +20,9 @@ public enum ExplainAvailability: Equatable, Sendable {
     if profile?.isDemo == true { return .demo }
     guard let fields = profile?.aiFields else { return .available }
     if !fields.aiEnabled { return .switchedOff }
-    if !fields.aiConsented { return fields.showsCurrentDisclosure() ? .needsAgreement : .needsUpdate }
+    if !fields.aiConsented {
+      return AIDisclosure.current.permitsAgreement(with: fields.aiDisclosureVersion) ? .needsAgreement : .needsUpdate
+    }
     return .available
   }
 

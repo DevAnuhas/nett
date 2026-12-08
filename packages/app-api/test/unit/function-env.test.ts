@@ -22,6 +22,16 @@ function reading(vars: Readonly<Record<string, string>>): (name: string) => stri
 }
 
 describe('the Edge Functions environment', () => {
+  it('uses the injected default project key for the metadata check and keeps storage separate', () => {
+    const { env } = parseFunctionEnv(
+      reading({
+        ...REQUIRED,
+        SUPABASE_SECRET_KEYS: JSON.stringify({ default: 'synthetic-project-key', other: 'other-key' }),
+      }),
+    );
+    expect([env.modelCheckKey, env.storageKey]).toStrictEqual(['synthetic-project-key', 'sample-secret-key']);
+  });
+
   it('reads a valid demo email', () => {
     const parsed = parseFunctionEnv(reading({ ...REQUIRED, DEMO_USER_EMAIL: 'demo@example.test' }));
     expect(parsed.env.DEMO_USER_EMAIL).toBe('demo@example.test');

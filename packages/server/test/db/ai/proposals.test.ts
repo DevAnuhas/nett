@@ -356,6 +356,7 @@ describe('proposals', () => {
         'Use A/C*567 for that sample payment',
         'Available balance: LKR 1200.00',
         'Available balance: Rs. 1,200.00',
+        'I paid for lunch. Balance: Rs. 1,200.00',
         'Card: 5678',
         COMBANK_SAMPLES.declined.replace('amount was', 'amount\nwas'),
         `Ama paid me back. ${COMBANK_SAMPLES.credit}`,

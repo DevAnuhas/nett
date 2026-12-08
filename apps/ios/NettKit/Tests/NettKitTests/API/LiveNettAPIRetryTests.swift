@@ -154,6 +154,10 @@ struct LiveNettAPIRetryTests {
     await reply.open()
     await APITest.expectCancellation { try await write.value }
     #expect(transport.requests.count == 1)
+    if !deleting {
+      let request = try #require(transport.requests.first)
+      #expect(APITest.formQueryObject(request) == ["capability": "ai-settings-v1"])
+    }
     #expect(await sessions.currentSession == replacement)
   }
 
