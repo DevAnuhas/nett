@@ -1,34 +1,38 @@
 'use client';
 import { CircleCheck } from 'lucide-react';
-import { createContext, use, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, use, useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronLink } from '@/components/nett/chevron-link';
 import { undoFeedback } from '@/lib/questions/answer-feedback';
 
-/** Reports what an undo did, in the server's numbers: how many payments went back to Questions. */
-const UndoReport = createContext<(revertedCount: number) => void>(() => {
-  // Outside the Rules list there is nowhere to show it.
-});
+/**
+ * Reports what an undo did, in the server's numbers (how many payments went back to Questions), and
+ * returns the result row, for the confirmation to focus once it closes.
+ */
+type ReportUndo = (revertedCount: number) => HTMLElement | null;
 
-export function useUndoReport(): (revertedCount: number) => void {
+// Outside the Rules list there is nowhere to show it.
+const UndoReport = createContext<ReportUndo>(() => null);
+
+export function useUndoReport(): ReportUndo {
   return use(UndoReport);
 }
 
 /**
  * The Rules list with the iPhone app's result row above it: after an undo, "Rule removed. 3
  * transactions are back in Questions." and, when any went back, "Go to Questions". The row is a
- * polite live region that is always there, so the result is announced, and it takes focus: the
- * undone rule's own button has left the list by then.
+ * polite live region that is always there, so the result is announced. It takes focus once the
+ * ConfirmSheet has closed (the report returns it for that), because the undone rule's own button
+ * leaves the list. Focusing it any earlier loses: the open sheet's focus trap takes focus back, and
+ * its close would return focus to that button while the list refresh is still on its way.
  */
 export function UndoResultArea({ children }: { children: ReactNode }) {
   const [reverted, setReverted] = useState<{ count: number } | null>(null);
   const row = useRef<HTMLOutputElement>(null);
   const report = useCallback((count: number) => {
     setReverted({ count });
+    return row.current;
   }, []);
-  useEffect(() => {
-    if (reverted !== null) row.current?.focus();
-  }, [reverted]);
   return (
     <UndoReport value={report}>
       <output

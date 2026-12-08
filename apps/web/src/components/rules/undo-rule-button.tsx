@@ -27,8 +27,13 @@ export function UndoRuleButton({ ruleId, summary, hitCount }: UndoRuleButtonProp
   }, []);
   const handleConfirm = useCallback(async () => {
     const result = await undoRuleAction(ruleId);
-    if (result.ok) report(result.data.revertedTransactionIds.length);
-    else problemToast(result.error);
+    if (!result.ok) {
+      // The rule stays, so focus goes back to its button.
+      problemToast(result.error);
+      return null;
+    }
+    // This button leaves the list with the rule: the result row takes focus once the sheet closes.
+    return report(result.data.revertedTransactionIds.length);
   }, [report, ruleId]);
   return (
     <>
