@@ -12,14 +12,8 @@
     "body": {
       "proposalId": "<ai:proposal>",
       "undone": true,
-      "voided": [
-        "<id:1>"
-      ],
-      "restored": [
-        "<id:2>",
-        "<id:3>",
-        "<id:4>"
-      ],
+      "voided": ["<id:1>"],
+      "restored": ["<id:2>", "<id:3>", "<id:4>"],
       "archivedPeople": []
     }
   }
