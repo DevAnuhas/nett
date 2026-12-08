@@ -185,7 +185,7 @@ export async function appApi(
 }
 
 /** Exercise the real proposal code without using project-wide gate settings or budget reservations. */
-export function appApiWithScriptedAi(opts: Pick<AppApiOptions, 'ai' | 'now'>): Promise<Api> {
+export async function appApiWithScriptedAi(opts: Pick<AppApiOptions, 'ai' | 'now'>): Promise<Api> {
   return appApi({ ...opts, explanationUseCases: aiUseCases() });
 }
 
