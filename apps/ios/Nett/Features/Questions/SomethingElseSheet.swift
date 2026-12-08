@@ -140,7 +140,7 @@ struct SomethingElseSheet: View {
         VStack(alignment: .leading, spacing: 8) {
           Text("Lists did not load").font(.headline)
           Text(error.userMessage).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-          Button("Try again") { Task { await loadLists() } }.buttonStyle(.bordered)
+          Button("Try again") { Task { await loadLists() } }.buttonStyle(.nettSecondary)
         }
       }
     case .loaded(let data):

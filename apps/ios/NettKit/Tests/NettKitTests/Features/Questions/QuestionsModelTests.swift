@@ -47,6 +47,63 @@ struct QuestionsModelTests {
 
   // MARK: Groups
 
+  @Test("group AI data is optional and its provenance leaves the group filing action alone")
+  func groupAIIsAdditive() throws {
+    let original = try #require(SampleData.reviewQueue.groups.first)
+    func roundTrip(_ group: QuestionGroup) throws -> QuestionGroup {
+      try JSONDecoder.nett.decode(QuestionGroup.self, from: JSONEncoder.nett.encode(group))
+    }
+    let legacy = try roundTrip(original)
+    #expect(legacy.ai == nil)
+    #expect(QuestionChoices.groupReviewTitle(legacy, disclosureApproved: false) == nil)
+    #expect(QuestionChoices.groupReviewTitle(legacy, disclosureApproved: true) == "Review one payment")
+
+    let option = try best(legacy)
+    var group = legacy
+    group.ai = QuestionAIFields(provenance: .suggested, preselectedOptionId: option.id, proposal: nil)
+    let decoded = try roundTrip(group)
+    #expect(decoded.ai == group.ai)
+    #expect(QuestionChoices.groupProvenanceLabel(decoded, optionId: option.id) == "Suggested")
+    #expect(QuestionChoices.groupProvenanceLabel(decoded, optionId: "stale-option") == nil)
+    #expect(QuestionChoices.groupAnswer(decoded, option: option) == QuestionChoices.groupAnswer(legacy, option: option))
+  }
+
+  @Test("reviewing one grouped payment fetches the representative and sends no group answer")
+  func reviewRepresentative() async throws {
+    let (model, api) = await loaded()
+    let group = try #require(model.groups.first)
+    let target = try #require(await model.reviewOnePayment(group))
+    guard case .question(let card) = target.subject else {
+      Issue.record("the review must address one payment")
+      return
+    }
+    #expect(card.id == group.representativeQuestionId)
+    #expect(!target.alwaysRule)
+    #expect(model.groups.contains(group))
+    #expect(await api.calls.filter { $0 == .question }.count == 1)
+    #expect(await api.groupInputs.isEmpty)
+  }
+
+  @Test("a grouped remembered split opens the fresh preview for one payment only")
+  func reviewGroupMemory() async throws {
+    let (model, api) = await loaded()
+    var group = try #require(model.groups.first)
+    let remembered = try await api.mock.rememberSplit(forQuestion: group.representativeQuestionId)
+    group.ai = QuestionAIFields(provenance: .none, preselectedOptionId: nil, proposal: remembered)
+    #expect(QuestionChoices.groupReviewTitle(group, disclosureApproved: false) == "Review remembered split")
+
+    let target = try #require(await model.reviewOnePayment(group))
+    let prefill = try #require(target.prefill)
+    #expect(prefill == remembered)
+    let explanation = ExplainModel(api: api, questionId: group.representativeQuestionId, remembered: prefill)
+    #expect(explanation.canConfirm)
+    #expect(await api.calls.filter { $0 == .confirm }.isEmpty, "opening the sheet makes no write")
+
+    let result = try #require(await explanation.confirm())
+    #expect(result.proposalId == remembered.proposalId)
+    #expect(await api.groupInputs.isEmpty)
+  }
+
   @Test("one tap: the card goes at once, the action is sent as custom, and the snackbar offers Undo")
   func answerGroup() async throws {
     let (model, api) = await loaded()

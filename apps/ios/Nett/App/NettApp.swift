@@ -15,6 +15,18 @@ struct NettApp: App {
         ShellRoot(shell: shell, appDelegate: appDelegate)
       case .setupNeeded(let problem):
         SetupNeededView(problem: problem)
+      #if DEBUG
+        case .tabPreview(let shell):
+          MainTabView().shellEnvironment(shell)
+            .task {
+              await shell.signInForPreview()
+              shell.syncQuestions()
+              await shell.questions?.load()
+            }
+            .onOpenURL { url in
+              if let link = DeepLink(url: url, scheme: shell.services.config.urlScheme) { shell.router.follow(link) }
+            }
+      #endif
       }
     }
   }
@@ -24,9 +36,17 @@ struct NettApp: App {
 enum Launch {
   case ready(ShellContext)
   case setupNeeded(SetupProblem)
+  #if DEBUG
+    case tabPreview(ShellContext)
+  #endif
 
   @MainActor
   static func resolve(bundle: Bundle = .main) -> Launch {
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("--nett-tab-preview") {
+        return .tabPreview(.preview())
+      }
+    #endif
     do {
       let config = try NettConfig.fromBundle(bundle)
       guard config.isComplete else { return .setupNeeded(.missingPublishableKey) }

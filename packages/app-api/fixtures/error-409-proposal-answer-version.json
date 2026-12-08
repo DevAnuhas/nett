@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/proposals/<ai:proposal>/answer",
+    "query": {},
+    "body": {
+      "text": "This reply is for the earlier preview.",
+      "version": 1
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "conflict",
+        "message": "This changed since you saw it. Look at it again before you confirm.",
+        "refusal": "moved_on"
+      }
+    }
+  }
+}

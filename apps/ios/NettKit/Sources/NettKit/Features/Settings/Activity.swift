@@ -44,6 +44,11 @@ public enum ActivityLabels {
       "attach_receipt": "Agent attached a receipt",
       "settle_person": "Agent recorded a settlement",
       "set_plan": "Agent changed your plan",
+      "explain_question": "Agent asked Nett to work out a payment from words it sent",
+      "answer_proposal": "Agent answered Nett’s question about a payment",
+      "confirm_proposal": "Agent confirmed what Nett worked out",
+      "undo_proposal": "Agent undid what Nett worked out",
+      "remember_proposal": "Agent asked Nett to remember something about a payment",
     ]
     let scheduled: [String: String] = [
       "digest": "Evening digest sent",
@@ -104,6 +109,19 @@ public enum ActivityLabels {
       "reset_workspace": "You started over",
       "demo_sign_in": "Signed in to the demo",
     ]
+    let explanationAndMemory = [
+      "explain_question": "You asked Nett to work out a payment from your words",
+      "answer_proposal": "You answered Nett’s question about a payment",
+      "confirm_proposal": "You confirmed what Nett worked out",
+      "undo_proposal": "You undid what Nett worked out",
+      "remember_proposal": "You asked Nett to remember something about a payment",
+      "update_memory_fact": "You changed something Nett remembers",
+      "delete_memory_fact": "You deleted something Nett remembers",
+    ]
+    for (name, label) in explanationAndMemory {
+      all["web.\(name)"] = label
+      all["app.\(name)"] = label
+    }
     for (prefix, table) in [("mcp", agent), ("cron", scheduled), ("web", you), ("app", app)] {
       for (name, label) in table { all["\(prefix).\(name)"] = label }
     }

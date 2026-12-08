@@ -20,6 +20,8 @@ private struct QuestionsList: View {
 
   @Environment(UndoCenter.self) private var undo
   @Environment(Router.self) private var router
+  @Environment(AppServices.self) private var services
+  @Environment(\.recurringCharges) private var recurring
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var flow = QuestionFlow()
   @State private var located: QuestionFocus?
@@ -42,8 +44,8 @@ private struct QuestionsList: View {
       .animation(reduceMotion ? nil : .snappy, value: model.groups.map(\.key))
       .animation(reduceMotion ? nil : .snappy, value: model.singles.map(\.id))
       .navigationTitle("Questions")
-      .refreshable { await model.load() }
-      .task { await model.load() }
+      .refreshable { await refreshQuestions() }
+      .task { await refreshQuestions() }
       .task(id: focus) { await reveal(focus, proxy: proxy) }
       .questionFlows(actions)
     }
@@ -59,7 +61,7 @@ private struct QuestionsList: View {
           } description: {
             Text(error.userMessage)
           } actions: {
-            Button("Try again") { Task { await model.load() } }.buttonStyle(.bordered)
+            Button("Try again") { Task { await refreshQuestions() } }.buttonStyle(.nettSecondary)
           }
         }
       default:
@@ -113,14 +115,21 @@ private struct QuestionsList: View {
       }
       ForEach(model.groups) { group in
         Section {
-          GroupCardView(group: group, today: today, isPending: model.isPending(group.key), actions: actions)
+          GroupCardView(
+            group: group, today: today, isPending: model.isPending(group.key), actions: actions,
+            merchantLogo: MerchantLogo(
+              merchant: group.sample.first?.merchant, logos: model.merchantLogos, webURL: services.config.webURL))
         }
         .id(group.key)
         .listRowBackground(rowBackground(highlighted: highlighted == group.key))
       }
     }
 
-    if model.isAllAnswered {
+    if let recurring, !recurring.suggestions.isEmpty {
+      RecurringQuestionsSection(model: recurring, today: today)
+    }
+
+    if model.isAllAnswered && recurring?.suggestions.isEmpty != false {
       Section {
         ContentUnavailableView {
           Label(QuestionText.allAnsweredTitle, systemImage: "checkmark.circle")
@@ -138,6 +147,16 @@ private struct QuestionsList: View {
         if model.showsGroupSection { Text(QuestionText.singlesTitle) }
       }
     }
+  }
+
+  private func refreshQuestions() async {
+    async let recurringRefresh: Void = recurring?.load() ?? ()
+    let owner = await services.sessions.identity
+    await SessionIdentity.$required.withValue(owner) { await model.load() }
+    if let owner, !Task.isCancelled {
+      await model.loadMerchantLogos(sessions: services.sessions, owner: owner)
+    }
+    await recurringRefresh
   }
 
   /// "Teach nett: 3 of 9 merchants" with a thin bar; it stays at all taught after the last group.

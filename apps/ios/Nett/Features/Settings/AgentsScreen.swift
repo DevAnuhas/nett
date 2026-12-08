@@ -126,16 +126,8 @@ private struct AccessRow: View {
 
   var body: some View {
     HStack {
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 8) {
-          Text(name).foregroundStyle(Color.palette.textPrimary)
-          Text(scope.label)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(Color.palette.raised, in: .capsule)
-            .foregroundStyle(Color.palette.textMuted)
-        }
+      VStack(alignment: .leading, spacing: ControlSpacing.extraSmall) {
+        StatusTaggedTitle(title: name, status: scope.label)
         Text(line).font(.footnote).foregroundStyle(Color.palette.textMuted)
       }
       Spacer()
@@ -234,7 +226,7 @@ struct CopyRow: View {
       } label: {
         Label(copied > 0 ? "Copied" : "Copy", systemImage: copied > 0 ? "checkmark" : "doc.on.doc")
       }
-      .buttonStyle(.bordered)
+      .buttonStyle(.nettSecondary)
       .accessibilityLabel(copyLabel)
     }
     .padding(.vertical, 4)

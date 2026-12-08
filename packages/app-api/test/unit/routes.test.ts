@@ -4,9 +4,52 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ROUTES } from '../../src/endpoints.ts';
+import { AppApiError } from '../../src/errors.ts';
 import { apiPath, matchRoute } from '../../src/routes.ts';
 
 const ID = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
+
+function prepare(method: 'POST' | 'PATCH', path: string, body: unknown): unknown {
+  const match = matchRoute(ROUTES, method, path);
+  if (match.kind !== 'route') throw new Error(`Missing route ${method} ${path}`);
+  const call = { params: match.params, query: new URLSearchParams(), body };
+  if (match.route.own !== null) return match.route.own(call);
+  return match.route.prepare(call, {
+    report: (error) => {
+      throw error;
+    },
+    services: { countStartOverThings: null },
+  });
+}
+
+describe('app AI route input', () => {
+  it.each([{}, { version: 0 }, { version: 1.5 }, { version: 1, preview: [] }])(
+    'refuses an invalid Confirm input %o',
+    (body) => {
+      expect(() => prepare('POST', `/v1/proposals/${ID}/confirm`, body)).toThrow(AppApiError);
+    },
+  );
+
+  it('requires the version for Undo and accepts the confirmed version', () => {
+    const path = `/v1/proposals/${ID}/undo`;
+    expect(() => prepare('POST', path, {})).toThrow(AppApiError);
+    expect(prepare('POST', path, { version: 2 })).toBeTypeOf('function');
+  });
+
+  it('preserves a clear-split patch and refuses an empty or unknown patch', () => {
+    const path = `/v1/memory/${ID}`;
+    expect(prepare('PATCH', path, { split: null })).toBeTypeOf('function');
+    expect(() => prepare('PATCH', path, {})).toThrow(AppApiError);
+    expect(() => prepare('PATCH', path, { fact: 'Shared hosting', source: 'other' })).toThrow(AppApiError);
+  });
+
+  it('checks the trimmed explanation using the same UTF-16 bound as the client', () => {
+    const path = `/v1/questions/${ID}/explain`;
+    expect(() => prepare('POST', path, { text: '   ' })).toThrow(AppApiError);
+    expect(prepare('POST', path, { text: ` ${'🟢'.repeat(500)} ` })).toBeTypeOf('function');
+    expect(() => prepare('POST', path, { text: '🟢'.repeat(501) })).toThrow(AppApiError);
+  });
+});
 
 /** §4.2 plus the web-parity endpoints (docs/ios/API.md), with the audit action of each write. */
 const CONTRACT: readonly [string, string, string | null][] = [
@@ -32,6 +75,14 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['POST', '/v1/questions/:id/answer', 'app.resolve_question'],
   ['POST', '/v1/questions/:id/dismiss', 'app.dismiss_question'],
   ['POST', '/v1/question-groups/answer', 'app.resolve_group'],
+  ['POST', '/v1/questions/:id/explain', 'app.explain_question'],
+  ['POST', '/v1/proposals/:id/answer', 'app.answer_proposal'],
+  ['POST', '/v1/proposals/:id/confirm', 'app.confirm_proposal'],
+  ['POST', '/v1/proposals/:id/undo', 'app.undo_proposal'],
+  ['POST', '/v1/proposals/:id/remember', 'app.remember_proposal'],
+  ['GET', '/v1/memory', null],
+  ['PATCH', '/v1/memory/:id', 'app.update_memory_fact'],
+  ['DELETE', '/v1/memory/:id', 'app.delete_memory_fact'],
   ['GET', '/v1/rules', null],
   ['POST', '/v1/rules/:id/undo', 'app.undo_rule'],
   ['GET', '/v1/imports', null],
@@ -74,10 +125,16 @@ describe('the route table', () => {
     expect(table.toSorted()).toStrictEqual(contract.toSorted());
   });
 
-  it("runs only Delete account outside the handler's transaction, counted as a write and auditing itself", () => {
+  it("runs deletion and model calls outside the handler's transaction with their own audit", () => {
     const own = ROUTES.filter((r) => r.kind === 'own');
-    expect(own.map((r) => [`${r.method} ${r.pattern}`, r.action, r.own === null])).toStrictEqual([
+    expect(
+      own
+        .map((r) => [`${r.method} ${r.pattern}`, r.action, r.own === null] as const)
+        .toSorted(([left], [right]) => left.localeCompare(right)),
+    ).toStrictEqual([
       ['POST /v1/account/delete', 'account.delete', false],
+      ['POST /v1/proposals/:id/answer', 'app.answer_proposal', false],
+      ['POST /v1/questions/:id/explain', 'app.explain_question', false],
     ]);
     expect(ROUTES.filter((r) => r.kind !== 'own').every((r) => r.own === null)).toBe(true);
   });
@@ -118,6 +175,7 @@ describe('the route table', () => {
     const empty = ROUTES.filter((r) => r.status === 204).map((r) => `${r.method} ${r.pattern}`);
     expect(empty.toSorted()).toStrictEqual(
       [
+        'DELETE /v1/memory/:id',
         'DELETE /v1/devices/:id',
         'POST /v1/push-tokens',
         'DELETE /v1/push-tokens/:token',

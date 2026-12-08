@@ -528,7 +528,7 @@ struct PasskeyOfferTests {
   @Test("a 401 refreshes the session once and retries")
   func refreshOnce() async throws {
     let (client, sessions, transport, _) = Shell.auth(
-      [.json(401, #"{"code":"bad_jwt"}"#), .json(200, GoTrueSamples.session(access: "access-2", refresh: "refresh-2")),
+      [.json(401, #"{"code":"bad_jwt"}"#), .json(200, GoTrueSamples.session(access: "access-2", refresh: "refresh-2", user: Shell.userId)),
        .json(200, Shell.passkeyListJSON)],
       clock: clock)
     let items = try await PasskeyAccount(client: client, sessions: sessions).list()

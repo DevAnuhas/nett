@@ -3,9 +3,15 @@ import Observation
 
 /// Hands out a valid access token for app API calls (`SessionManager` in the app).
 public protocol AccessTokenProviding: Sendable {
+  /// A request's owning sign-in. A fixed token provider has no session to bind.
+  func requestSession() async throws(AuthError) -> SessionIdentity?
   func validAccessToken() async throws(AuthError) -> String
   /// After an app API 401: refresh once and return the new token.
   func forceRefresh() async throws(AuthError) -> String
+}
+
+extension AccessTokenProviding {
+  public func requestSession() async throws(AuthError) -> SessionIdentity? { nil }
 }
 
 extension SessionManager: AccessTokenProviding {}
@@ -74,7 +80,7 @@ public final class AppServices {
       ingest: IngestGate(
         client: IngestClient(url: config.ingestURL, transport: URLSessionTransport(timeouts: .short))),
       deviceStore: deviceStore,
-      registrar: registrar(store: deviceStore, api: api),
+      registrar: registrar(store: deviceStore, api: api, sessions: sessions),
       appGroupURL: AppGroup.containerURL(identifier: config.appGroup)
     )
   }
@@ -101,14 +107,14 @@ public final class AppServices {
       pendingSignIn: pending,
       ingest: IngestGate(client: IngestClient(url: config.ingestURL, transport: offline)),
       deviceStore: deviceStore,
-      registrar: registrar(store: deviceStore, api: api),
+      registrar: registrar(store: deviceStore, api: api, sessions: sessions),
       appGroupURL: nil
     )
   }
 
-  private static func registrar(store: DeviceTokenStore, api: any NettAPI) -> DeviceRegistrar {
+  private static func registrar(store: DeviceTokenStore, api: any NettAPI, sessions: SessionManager) -> DeviceRegistrar {
     DeviceRegistrar(
-      store: store,
+      store: store, sessions: sessions,
       listDevices: { try await api.devices().map { ServerDevice(id: $0.id, revoked: $0.revokedAt != nil) } },
       createDevice: { name in
         let created = try await api.createDevice(name: name)

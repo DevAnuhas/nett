@@ -21,6 +21,18 @@ extension LiveNettAPI {
   /// status is retried.
   func perform(_ endpoint: Endpoint) async throws -> Data {
     let request = try urlRequest(for: endpoint)
+    let owner: SessionIdentity?
+    do {
+      if let required = SessionIdentity.required { owner = required } else { owner = try await tokens.requestSession() }
+    } catch {
+      throw Self.failure(for: error)
+    }
+    return try await SessionIdentity.$required.withValue(owner) {
+      try await performAuthenticated(request)
+    }
+  }
+
+  private func performAuthenticated(_ request: URLRequest) async throws -> Data {
     let token = try await currentToken()
     let (data, response) = try await exchange(request, token: token)
     guard response.statusCode == 401 else { return try Self.successBody(data, response) }

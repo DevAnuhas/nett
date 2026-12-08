@@ -12,6 +12,9 @@ import type { TestUser } from '../helpers.ts';
 const AUTHENTICATED_DEFINERS = new Set([
   'my_email',
   'claim_push_subscription',
+  'unregister_apns_token',
+  'revoke_owner_apns_tokens',
+  'lock_access_revocation',
   // Start over: counts and wipes only auth.uid()'s rows (statement rows are immutable to
   // authenticated, so the wipe needs the definer), and refuses the demo workspace.
   'my_workspace_counts',
@@ -48,6 +51,7 @@ const COPY_FILTER: Record<string, string> = {
 export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   'auth_email_sends',
   'storage_sweeps',
+  'apns_registration_fences',
   'admins',
   'ai_settings',
   'ai_budget_reservations',

@@ -28,8 +28,8 @@ replays every request through the handler and fails when a response's shape drif
   the query string as strings (`{}` when none); `body` is the JSON body or `null`.
 - `response.headers` appears only when the app reads one: `retry-after` (429) and `allow` (405).
   A 204 has `"body": null`.
-- `index.json` lists the files in the order they were recorded. **Order matters**: the calls share
-  one ledger (the transaction `post-transaction` adds is the one `patch-transaction` edits and
+- `index.json` lists the files in the order they were recorded. The main steps share a ledger,
+  so their order matters (the transaction `post-transaction` adds is the one `patch-transaction` edits and
   `post-transaction-void` voids; the rule `post-question-group-answer` saves is the one
   `post-rule-undo` undoes; the project `post-plan-project` creates is the one
   `patch-transaction-project` tags and `get-transactions-by-project` and `get-spending-projects`
@@ -59,9 +59,16 @@ replays every request through the handler and fails when a response's shape drif
 transactions, then each one's `questionId` (`groupMemberQuestion` in `test/db/kit.ts`). A paging
 cursor is opaque: a response shows it as its placeholder only where a later request sends it.
 
+The AI fixtures have a separate seeded owner. `<ai:question>` is the Sample Hosting bill's
+question. `<ai:proposal>` comes from Explain and `<ai:fact>` from Remember. Two scripted responses
+exercise Explain and Answer with the displayed version. An older Answer version returns
+`moved_on` without another model call. The AI fixture handlers use the server tests' isolated
+gate and spend dependencies, with no model port for the AI-off case. The legacy Questions, Home
+and profile fixtures keep their existing shapes.
+
 ## Errors
 
-One fixture per status the app maps: 400, 401, 403, 404, 405, 409, 413, 429 and 503.
+The fixtures cover the statuses the app maps: 400, 401, 403, 404, 405, 409, 413, 429 and 503.
 `error-503-unavailable` is a real outage, not a test hook: the handler is configured as the Edge
 Function configures it (`supabaseOAuth`), with a key set URL nothing answers, so verifying the
 token fails for a reason that is not the token's (B-003: 503 with `Retry-After: 5`, as MCP answers

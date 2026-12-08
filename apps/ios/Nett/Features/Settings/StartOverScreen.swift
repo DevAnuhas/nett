@@ -44,7 +44,7 @@ struct StartOverScreen: View {
         } label: {
           WorkingLabel("Try again", systemImage: "arrow.clockwise")
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .buttonWork(.working(when: model.isLoading))
       }
     } else {
@@ -185,7 +185,7 @@ private struct StartOverConfirmSheet: View {
             WorkingLabel(StartOverModel.confirmTitle, systemImage: "trash").frame(maxWidth: .infinity)
           }
           .actionTone(.destructive)
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isResetting))
           .disabled(!model.canConfirm)

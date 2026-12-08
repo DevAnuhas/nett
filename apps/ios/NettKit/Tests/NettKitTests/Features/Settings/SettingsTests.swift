@@ -167,6 +167,26 @@ struct NotificationsTests {
     #expect(preferences.value(PreferenceKeys.registeredPushToken) == nil)
   }
 
+  @Test("a late APNs registration reply preserves the next sign-in's local token")
+  func latePushRegistration() async throws {
+    let clock = TestClock()
+    let (_, sessions, _, _) = Shell.auth([], clock: clock)
+    let api = GatedAPI()
+    let preferences = Preferences.inMemory()
+    let registrar = PushRegistrar(api: api, preferences: preferences, environment: .development, sessions: sessions)
+    await api.hold(.registerPushToken)
+    let registering = Task { await registrar.register(deviceToken: Data(repeating: 0xab, count: 32), deviceId: nil) }
+    await api.arrived(.registerPushToken)
+    await sessions.signOutLocally()
+    try await sessions.signIn(Shell.session(userId: Shell.otherUser, clock: clock))
+    let next = String(repeating: "cd", count: 32)
+    preferences.set(next, for: PreferenceKeys.registeredPushToken)
+    await api.release(.registerPushToken)
+
+    #expect(!(await registering.value))
+    #expect(preferences.value(PreferenceKeys.registeredPushToken) == next)
+  }
+
   @Test("the demo refuses push: nothing is remembered; unregister without a token does nothing")
   func demo() async {
     let api = MockNettAPI()
@@ -207,6 +227,64 @@ struct NotificationsTests {
     preferences.set(PushRegistrar.hex(token), for: PreferenceKeys.pendingPushRemoval)
     #expect(await registrar.register(deviceToken: token, deviceId: nil))
     #expect(await api.calls.suffix(2) == ["unregisterPushToken", "registerPushToken"])
+    #expect(preferences.value(PreferenceKeys.pendingPushRemoval) == nil)
+    #expect(preferences.value(PreferenceKeys.registeredPushToken) == PushRegistrar.hex(token))
+  }
+
+  @Test("recovered push cleanup uses prior mode and explicit sign-out keeps the default DELETE")
+  func pushRemovalModes() async throws {
+    let transport = RecordingTransport([.empty(204), .empty(204)])
+    let api = APITest.api(transport)
+    let preferences = Preferences.inMemory()
+    let registrar = PushRegistrar(api: api, preferences: preferences, environment: .development)
+    let token = String(repeating: "ab", count: 32)
+    preferences.set(token, for: PreferenceKeys.pendingPushRemoval)
+    #expect(await registrar.removePending())
+    preferences.set(token, for: PreferenceKeys.registeredPushToken)
+    #expect(await PushRegistrar.unregister(api: api, preferences: preferences))
+
+    let requests = transport.requests
+    #expect(requests.map(\.httpMethod) == ["DELETE", "DELETE"])
+    #expect(requests.map { APITest.apiPath($0) } == Array(repeating: "/v1/push-tokens/\(token)", count: 2))
+    #expect(requests.first?.queryItems == [URLQueryItem(name: "prior", value: "true")])
+    #expect(requests.last?.queryItems.isEmpty == true)
+  }
+
+  @Test("ready-state cleanup and an APNs callback share the pending removal before POST")
+  func pushCleanupSerializesWithRegistration() async throws {
+    let arrived = TestGate()
+    let release = TestGate()
+    let deletes = Counter()
+    let transport = RecordingTransport { request in
+      if request.httpMethod == "DELETE", deletes.next() == 1 {
+        await arrived.open()
+        await release.wait()
+      }
+      return .empty(204)
+    }
+    let (_, sessions, _, _) = Shell.auth([], clock: TestClock())
+    let preferences = Preferences.inMemory()
+    let registrar = PushRegistrar(
+      api: APITest.api(transport, tokens: sessions), preferences: preferences, environment: .development,
+      sessions: sessions)
+    let token = Data(repeating: 0xab, count: 32)
+    preferences.set(PushRegistrar.hex(token), for: PreferenceKeys.pendingPushRemoval)
+
+    let ready = Task { await registrar.removePending() }
+    await arrived.wait()
+    let callbackStarted = TestGate()
+    let callback = Task {
+      await callbackStarted.open()
+      return await registrar.register(deviceToken: token, deviceId: nil)
+    }
+    await callbackStarted.wait()
+    await Task.yield()
+    await release.open()
+
+    #expect(await ready.value)
+    #expect(await callback.value)
+    #expect(transport.requests.map(\.httpMethod) == ["DELETE", "POST"])
+    #expect(transport.requests.first?.queryItems == [URLQueryItem(name: "prior", value: "true")])
     #expect(preferences.value(PreferenceKeys.pendingPushRemoval) == nil)
     #expect(preferences.value(PreferenceKeys.registeredPushToken) == PushRegistrar.hex(token))
   }

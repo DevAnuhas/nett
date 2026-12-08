@@ -69,6 +69,8 @@ public final class QuestionsModel {
   private var readsStarted = 0
   private var newestApplied = 0
   private var lastLimit = QuestionsModel.limit
+  private var merchantLogoRead = 0
+  public private(set) var merchantLogos: [String: String] = [:]
 
   /// An open question a link opened that the queue does not list (a group's member, or a single
   /// beyond the page): shown first among the singles until it is answered.
@@ -146,6 +148,23 @@ public final class QuestionsModel {
     }
   }
 
+  /// Only Questions opts into this read. Neither an older app API nor a missing logo affects the queue.
+  public func loadMerchantLogos(sessions: SessionManager, owner: SessionIdentity) async {
+    merchantLogoRead += 1
+    let read = merchantLogoRead
+    guard !groups.isEmpty, await sessions.activeLocalSession(userId: owner.userId) == owner
+    else {
+      if merchantLogoRead == read { merchantLogos = [:] }
+      return
+    }
+    let limit = lastLimit
+    let logos = try? await SessionIdentity.$required.withValue(owner) { try await api.merchantLogos(limit: limit) }
+    guard await sessions.activeLocalSession(userId: owner.userId) == owner,
+      merchantLogoRead == read, !Task.isCancelled
+    else { return }
+    merchantLogos = logos ?? [:]
+  }
+
   private func apply(_ read: ReviewQueue, answersBefore: Int) {
     queue = read
     phase = .loaded
@@ -187,6 +206,26 @@ public final class QuestionsModel {
   }
 
   // MARK: - Answering a group
+
+  /// Opens the current representative as one question. The group preview never files the other members.
+  public func reviewOnePayment(_ group: QuestionGroup) async -> PickerTarget? {
+    guard pending.insert(group.key).inserted else { return nil }
+    defer { pending.remove(group.key) }
+    do {
+      let question = try await api.question(id: group.representativeQuestionId)
+      if let offered = group.ai?.proposal, let fresh = QuestionChoices.usableRemembered(question),
+        offered.proposalId == fresh.proposalId
+      {
+        return .remembered(question)
+      }
+      return .question(question)
+    } catch is CancellationError {
+      return nil
+    } catch {
+      await fail(with: error)
+      return nil
+    }
+  }
 
   /// One tap files the whole group under `option` and saves the rule. Nil when it failed (see
   /// `problem`), the option cannot file a group, or an answer is already in flight.

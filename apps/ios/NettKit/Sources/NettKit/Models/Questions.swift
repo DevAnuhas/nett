@@ -98,6 +98,8 @@ public struct QuestionGroup: Codable, Hashable, Sendable, Identifiable {
   public var bestOptionId: String
   /// The member whose options are shown; send as `AnswerGroupInput.questionId` with an option answer.
   public var representativeQuestionId: String
+  /// Provenance and a possible preview for the representative payment alone.
+  public var ai: QuestionAIFields?
   /// Up to 3 members, newest first.
   public var sample: [TransactionListItem]
 
@@ -105,7 +107,8 @@ public struct QuestionGroup: Codable, Hashable, Sendable, Identifiable {
 
   public init(
     key: String, label: String, kind: QuestionKind, count: Int, total: Money, firstDate: String, lastDate: String,
-    options: [QuestionOption], bestOptionId: String, representativeQuestionId: String, sample: [TransactionListItem]
+    options: [QuestionOption], bestOptionId: String, representativeQuestionId: String, sample: [TransactionListItem],
+    ai: QuestionAIFields? = nil
   ) {
     self.key = key
     self.label = label
@@ -118,6 +121,7 @@ public struct QuestionGroup: Codable, Hashable, Sendable, Identifiable {
     self.bestOptionId = bestOptionId
     self.representativeQuestionId = representativeQuestionId
     self.sample = sample
+    self.ai = ai
   }
 
   public var bestOption: QuestionOption? { options.first { $0.id == bestOptionId } }

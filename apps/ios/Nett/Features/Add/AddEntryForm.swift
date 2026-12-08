@@ -46,7 +46,7 @@ private struct AddEntryFormContent: View {
       } description: {
         Text(message)
       } actions: {
-        Button("Try again") { Task { await model.load() } }.buttonStyle(.bordered)
+        Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
       }
     case .ready:
       form

@@ -23,22 +23,25 @@ struct PrimaryButton: View {
   var systemImage: String?
   var work: ButtonWork
   var fillsWidth: Bool
+  var sizingTitle: String?
   let action: () -> Void
 
   init(
     _ title: String, systemImage: String? = nil, work: ButtonWork = .idle, fillsWidth: Bool = true,
+    sizingTitle: String? = nil,
     action: @escaping () -> Void
   ) {
     self.title = title
     self.systemImage = systemImage
     self.work = work
     self.fillsWidth = fillsWidth
+    self.sizingTitle = sizingTitle
     self.action = action
   }
 
   var body: some View {
     Button(action: action) {
-      WorkingLabel(title, systemImage: systemImage)
+      WorkingLabel(title, systemImage: systemImage, sizingTitle: sizingTitle)
         .frame(maxWidth: fillsWidth ? .infinity : nil)
     }
     .buttonStyle(.nettPrimary)

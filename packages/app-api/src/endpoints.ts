@@ -77,6 +77,7 @@ import {
 import { WORKSPACE_ROUTES } from './workspace.ts';
 // oxlint-disable-next-line import/max-dependencies -- the route table takes each endpoint module once
 import { ACCOUNT_ROUTES } from './account.ts';
+import { AI_ROUTES } from './ai.ts';
 import { DEMO_ROUTES } from './demo.ts';
 
 /** The `:id` (or `:token`) path parameter; the router guarantees it exists. */
@@ -535,8 +536,11 @@ const ACCESS_WRITES: Route[] = [
     body: 'none',
     name: 'unregister_push',
     noContent: true,
-    parse: (call) => param(call, 'token'),
-    run: async (ctx, token) => unregisterPushToken(ctx, token),
+    parse: (call) => ({
+      token: param(call, 'token'),
+      priorOnly: queryObject(call.query, { prior: 'bool' }).prior === true,
+    }),
+    run: async (ctx, { token, priorOnly }) => unregisterPushToken(ctx, token, priorOnly),
   }),
 ];
 
@@ -549,4 +553,5 @@ export const ROUTES: readonly Route[] = [
   ...WORKSPACE_ROUTES,
   ...ACCOUNT_ROUTES,
   ...DEMO_ROUTES,
+  ...AI_ROUTES,
 ];

@@ -34,8 +34,9 @@ describe('demo wipe', () => {
   beforeAll(async () => {
     demo = await createTestUser('demo-wipe');
     bystander = await createTestUser('demo-bystander');
-    await testSql()`update nett.profiles set is_demo = true, digest_hour = 7 where owner_id = ${demo.userId}`;
+    // Seed existing access rows before marking this workspace as demo. A demo cannot register a new APNs token.
     await asUser(demo, async (ctx) => seedEverything(ctx));
+    await testSql()`update nett.profiles set is_demo = true, digest_hour = 7 where owner_id = ${demo.userId}`;
     await asUser(bystander, async (ctx) => seedEverything(ctx));
   });
 

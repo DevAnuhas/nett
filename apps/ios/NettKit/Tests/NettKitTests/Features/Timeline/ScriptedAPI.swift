@@ -168,7 +168,7 @@ actor ScriptedAPI: NettAPI {
     try check("explainQuestion")
     return try await base.explainQuestion(id: id, input)
   }
-  func answerProposal(id: String, _ input: ExplainInput) async throws -> ExplainResult {
+  func answerProposal(id: String, _ input: AnswerProposalInput) async throws -> ExplainResult {
     try check("answerProposal")
     return try await base.answerProposal(id: id, input)
   }
@@ -180,7 +180,7 @@ actor ScriptedAPI: NettAPI {
     try check("undoProposal")
     return try await base.undoProposal(id: id, version: version)
   }
-  func rememberProposal(id: String) async throws -> MemoryFact {
+  func rememberProposal(id: String) async throws -> RememberResult {
     try check("rememberProposal")
     return try await base.rememberProposal(id: id)
   }
@@ -277,9 +277,9 @@ actor ScriptedAPI: NettAPI {
     try await base.registerPushToken(input)
   }
 
-  func unregisterPushToken(_ token: String) async throws {
+  func unregisterPushToken(_ token: String, prior: Bool) async throws {
     try check("unregisterPushToken")
-    try await base.unregisterPushToken(token)
+    try await base.unregisterPushToken(token, prior: prior)
   }
 
   func imports(limit: Int?) async throws -> ImportStatusView {

@@ -38,7 +38,7 @@
  */
 import { DELETE_ACCOUNT_PHRASE, isDeleteAccountConfirmation } from '@nett/core/typed-phrase.ts';
 import type { Actor, Ctx, Sql } from './db.ts';
-import { audit, audited, maybeOne, withinDeadline } from './db.ts';
+import { audit, audited, maybeOne, one, withinDeadline } from './db.ts';
 import { withinTime } from './deadline.ts';
 import type { DeleteAccountResult, RevokedAccess } from './contracts.ts';
 import { NettError } from './errors.ts';
@@ -132,6 +132,7 @@ async function revokeAccess(ctx: Ctx, confirmation: unknown): Promise<RevokedAcc
     throw new NettError('invalid_input', `Type ${DELETE_ACCOUNT_PHRASE} to confirm.`);
   }
   await assertNotDemo(ctx);
+  await ctx.tx`select nett.lock_access_revocation()`;
   const devices = await ctx.tx`
     update nett.devices set revoked_at = ${ctx.now} where revoked_at is null returning id`;
   const agentTokens = await ctx.tx`
@@ -139,13 +140,16 @@ async function revokeAccess(ctx: Ctx, confirmation: unknown): Promise<RevokedAcc
   const oauthGrants = await ctx.tx`
     update nett.oauth_grants set revoked_at = ${ctx.now} where revoked_at is null returning id`;
   const pushSubscriptions = await ctx.tx`delete from nett.push_subscriptions returning id`;
-  const apnsTokens = await ctx.tx`delete from nett.apns_tokens returning id`;
+  const apnsTokens = one(
+    await ctx.tx<{ revoked: number }[]>`
+    select nett.revoke_owner_apns_tokens() as revoked`,
+  );
   return {
     devices: devices.count,
     agentTokens: agentTokens.count,
     oauthGrants: oauthGrants.count,
     pushSubscriptions: pushSubscriptions.count,
-    apnsTokens: apnsTokens.count,
+    apnsTokens: apnsTokens.revoked,
   };
 }
 

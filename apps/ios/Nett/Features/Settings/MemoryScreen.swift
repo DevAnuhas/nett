@@ -108,14 +108,14 @@ private struct MemoryFactRow: View {
       .accessibilityElement(children: .combine)
       HStack(spacing: 12) {
         Button("Edit", systemImage: "pencil", action: edit)
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .frame(minHeight: 44)
         // The spinner takes the icon's place: the button keeps its size (owner rule).
         Button(role: .destructive, action: forget) {
           WorkingLabel("Forget", systemImage: "trash")
         }
         .actionTone(.destructive)
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .buttonWork(.working(when: busy))
         .disabled(busy)
         .frame(minHeight: 44)

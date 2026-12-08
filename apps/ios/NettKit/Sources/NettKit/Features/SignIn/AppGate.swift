@@ -21,7 +21,7 @@ public final class AppGateModel {
   public private(set) var phase: Phase = .starting
   public private(set) var userId: String?
   public private(set) var email: String?
-  /// Nil until loaded, or when it could not be (offline): the tabs still open.
+  /// Nil until the first read succeeds. A failed refresh keeps the most recent profile.
   public private(set) var profile: ProfileView?
   public private(set) var profileError: String?
   public private(set) var onboarding: OnboardingModel?
@@ -48,9 +48,12 @@ public final class AppGateModel {
   private let isLocked: @MainActor () -> Bool
   /// The app lock: told who is signed in, and asked whether setup offers it.
   private let lock: AppLockModel
-  private var deviceTask: Task<Void, Never>?
+  private var deviceTask: (userId: String, task: Task<Void, Never>)?
   private var deviceSetupUser: String?
   private var passkeyOfferPending = false
+  private var endingAccount: SessionIdentity?
+  // Remember confirmed deletion for the rest of this process, including late UI callbacks.
+  private var deletedSubjects: Set<String> = []
   /// A sign-in link that arrived before the session was known, or while the app lock was up.
   private var keptSignInLink: URL?
 
@@ -92,20 +95,8 @@ public final class AppGateModel {
   public func apply(_ state: AuthState) async {
     switch state {
     case .signedOut:
-      lock.userDidChange(to: nil, restored: phase == .starting)
-      userId = nil
-      email = nil
-      // A profile read still on its way belongs to who was signed in: it must not come back.
-      profileSaves += 1
-      profile = nil
-      profileError = nil
-      onboarding = nil
-      isOfferingLock = false
-      passkeyOfferPending = false
-      deviceSetupUser = nil
-      passkeyOffer.hide()
-      phase = .signedOut
-      await completeKeptSignInLink()
+      // Explicit sign-out owns this transition, including when an API refresh has already failed.
+      if !isSigningOut { await showSignedOut() }
     case .signedIn(let id, let address):
       keptSignInLink = nil  // a link never switches accounts
       email = address
@@ -128,6 +119,23 @@ public final class AppGateModel {
       startDeviceSetup()
       await sendLocalOnboarding()
     }
+  }
+
+  private func showSignedOut() async {
+    if phase != .signedOut { signIn.reset() }
+    lock.userDidChange(to: nil, restored: phase == .starting)
+    userId = nil
+    email = nil
+    profileSaves += 1
+    profile = nil
+    profileError = nil
+    onboarding = nil
+    isOfferingLock = false
+    passkeyOfferPending = false
+    deviceSetupUser = nil
+    passkeyOffer.hide()
+    phase = .signedOut
+    await completeKeptSignInLink()
   }
 
   // MARK: Links
@@ -165,20 +173,20 @@ public final class AppGateModel {
 
   // MARK: Profile
 
-  /// Bumped by every saved profile (`update(profile:)`): a read that started before a save finished
-  /// is older than what is shown, so it is dropped (a pull to refresh racing the AI switch, say).
+  /// Orders reads, saves and account changes so an overtaken response cannot replace the profile.
   private var profileSaves = 0
 
-  private func loadProfile() async {
+  private func loadProfile(keepingCurrentOnFailure: Bool = false) async {
+    profileSaves += 1
     let seen = profileSaves
     do {
       let read = try await fetchProfile()
-      guard seen == profileSaves else { return }
+      guard seen == profileSaves, read.userId == userId else { return }
       profile = read
       profileError = nil
     } catch {
       guard seen == profileSaves else { return }
-      profile = nil
+      if !keepingCurrentOnFailure { profile = nil }
       profileError = APIError.userMessage(for: error)
     }
   }
@@ -186,8 +194,8 @@ public final class AppGateModel {
   /// Pull to refresh in Settings, or after setup created something.
   public func reloadProfile() async {
     guard let id = userId else { return }
-    await loadProfile()
-    guard userId == id, let profile else { return }
+    await loadProfile(keepingCurrentOnFailure: true)
+    guard userId == id, let profile, profileError == nil else { return }
     onboarding?.update(profile: profile)
     startDeviceSetup()
   }
@@ -205,13 +213,30 @@ public final class AppGateModel {
 
   /// Writes the setup flags (and the first step's first day) to the server (`PATCH /v1/me`); the
   /// profile it returns becomes the gate's.
-  private var writeOnboarding: OnboardingModel.WriteFlags {
-    let update = updateProfile
+  private func writeOnboarding(userId: String) -> OnboardingModel.WriteFlags {
     return { [weak self] patch in
-      let fresh = try await update(patch)
-      await self?.update(profile: fresh)
-      return fresh
+      guard let self else { throw CancellationError() }
+      return try await self.saveOnboarding(patch, userId: userId)
     }
+  }
+
+  private func saveOnboarding(_ patch: ProfilePatch, userId: String) async throws -> ProfileView {
+    guard let session = await activeSession(), session.userId == userId else { throw CancellationError() }
+    let fresh = try await SessionIdentity.$required.withValue(session) { try await updateProfile(patch) }
+    guard fresh.userId == userId, await activeSession() == session else { throw CancellationError() }
+    update(profile: fresh)
+    return fresh
+  }
+
+  private func makeOnboarding(for profile: ProfileView) -> OnboardingModel {
+    let owner = profile.userId
+    return OnboardingModel(
+      profile: profile, preferences: preferences, write: writeOnboarding(userId: owner),
+      canSave: { [weak self] in self?.maySaveSetup(for: owner) == true })
+  }
+
+  private func maySaveSetup(for owner: String) -> Bool {
+    userId == owner && !deletedSubjects.contains(owner)
   }
 
   /// Setup progress kept on this iPhone after a failed write goes to the server now; once there,
@@ -220,7 +245,7 @@ public final class AppGateModel {
     guard let profile, !profile.isDemo else { return }
     let local = OnboardingModel.progress(for: profile, preferences: preferences).local
     guard let patch = local.profilePatch(against: profile),
-      let fresh = try? await writeOnboarding(patch), fresh.userId == profile.userId
+      let fresh = try? await saveOnboarding(patch, userId: profile.userId), maySaveSetup(for: fresh.userId)
     else { return }
     preferences.set(local.remaining(after: fresh), for: PreferenceKeys.onboarding(userId: fresh.userId))
   }
@@ -232,7 +257,7 @@ public final class AppGateModel {
     }
     isOfferingLock = lock.takeOffer(isDemo: profile.isDemo)
     if OnboardingModel.progress(for: profile, preferences: preferences).shouldOffer(isDemo: profile.isDemo) {
-      onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
+      onboarding = makeOnboarding(for: profile)
       phase = .onboarding
     } else {
       onboarding = nil
@@ -276,47 +301,73 @@ public final class AppGateModel {
   /// "Finish setting up nett" in Settings.
   /// Shows setup again at once, and tells the server (so the web offers it again too).
   public func reopenOnboarding() async {
-    guard let profile, canReopenOnboarding else { return }
+    guard let profile, canReopenOnboarding, maySaveSetup(for: profile.userId) else { return }
     OnboardingModel.reopen(userId: profile.userId, preferences: preferences)
-    onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
+    onboarding = makeOnboarding(for: profile)
     phase = .onboarding
     // A failed write is fine: this iPhone shows setup, and the web keeps its own choice.
-    _ = try? await writeOnboarding(ProfilePatch(onboarding: OnboardingPatch(dismissed: false)))
+    _ = try? await saveOnboarding(ProfilePatch(onboarding: OnboardingPatch(dismissed: false)), userId: profile.userId)
   }
 
   // MARK: Delete account
 
-  /// Delete account answered `deleted` for `id` (the person signed in when it was sent: by now a
-  /// refused call may have signed this phone out already). This iPhone lets go of the account
-  /// without a call (`SignOutSequence.afterAccountDeleted`), after any device setup in flight so it
-  /// cannot store a device afterwards, and the signed-out screen says the account is deleted.
-  /// Leaving the tabs clears the rest, as any sign-out does (the shell's phase change: open
-  /// screens, Undo offers, Questions, remote notifications).
-  public func accountWasDeleted(userId id: String, filesLeft: Bool) async {
-    await deviceTask?.value
-    await signOutSequence.afterAccountDeleted(userId: id)
-    signIn.reset()
-    signOutNotice = nil
-    deletedAccount = DeletedAccount(filesLeft: filesLeft)
-    await apply(.signedOut)
+  public func activeSession() async -> SessionIdentity? {
+    guard let identity = try? await sessions.requestSession(),
+      identity.userId == userId, !isSigningOut, identity != endingAccount, !deletedSubjects.contains(identity.userId)
+    else { return nil }
+    return identity
+  }
+
+  public func closeNotice(_ notice: AINoticeModel) async {
+    let active = await activeSession()
+    let owner: String? =
+      if let active, active == notice.session, active != endingAccount, !deletedSubjects.contains(active.userId) {
+        active.userId
+      } else {
+        nil
+      }
+    notice.closed(userId: owner)
+  }
+
+  public func updateAIProfile(_ fresh: ProfileView, session: SessionIdentity?) async {
+    guard let session, await activeSession() == session else { return }
+    update(profile: fresh)
   }
 
   /// Said on sign-in when Delete account was refused for an ended session (draft copy).
   public static let mayBeDeletedMessage =
     "You’re signed out. Your account was deleted or is being deleted; signing in again will show whether it still exists."
 
-  /// Delete account was refused for an ended session (401). After an answer lost on its way back,
-  /// that is the account having gone with every session, but it is not known: the session could
-  /// have ended another way. So this iPhone signs out with nothing sent anywhere
-  /// (`SignOutSequence.signOutLocally`), keeps the account's choices in case it still exists, and
-  /// sign-in says what probably happened.
-  public func accountMayBeDeleted() async {
-    await deviceTask?.value
-    await signOutSequence.signOutLocally()
-    signIn.reset()
-    deletedAccount = nil
-    signOutNotice = Self.mayBeDeletedMessage
-    await apply(.signedOut)
+  public func deletionContext(session: SessionIdentity) async -> AccountDeletionContext? {
+    guard await activeSession() == session else { return nil }
+    let context = await signOutSequence.deletionContext(session: session)
+    return await activeSession() == session ? context : nil
+  }
+
+  /// An answer can arrive after its sign-in has ended. Confirmed deletion applies to the account
+  /// and every local sign-in to it. An ambiguous result applies to the initiating sign-in.
+  public func accountDeletionEnded(_ end: DeleteAccountEnd, context: AccountDeletionContext) async {
+    let session = context.session
+    let confirmed: Bool = if case .deleted = end { true } else { false }
+    if userId == session.userId { endingAccount = session }
+    if confirmed { deletedSubjects.insert(session.userId) }
+    defer { if endingAccount == session { endingAccount = nil } }
+    if confirmed { await sessions.markAccountDeleted(session.userId) }
+    if let deviceTask, deviceTask.userId == session.userId { await deviceTask.task.value }
+    if confirmed { PreferenceKeys.removeAll(of: session.userId, from: preferences) }
+    guard await signOutSequence.finishAccountRemoval(context, confirmed: confirmed),
+      userId == nil || userId == session.userId,
+      phase != .signedOut || !signIn.hasActiveAttempt
+    else { return }
+    switch end {
+    case .deleted(let filesLeft):
+      deletedAccount = DeletedAccount(filesLeft: filesLeft)
+      signOutNotice = nil
+    case .signedOut:
+      deletedAccount = nil
+      signOutNotice = Self.mayBeDeletedMessage
+    }
+    await showSignedOut()
   }
 
   /// "Back to sign in" on the deleted screen.
@@ -341,7 +392,7 @@ public final class AppGateModel {
       phase = .ready
       return
     }
-    onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
+    onboarding = makeOnboarding(for: profile)
     phase = .onboarding
   }
 
@@ -359,39 +410,55 @@ public final class AppGateModel {
     guard let userId, let profile, deviceSetupUser != userId else { return }
     deviceSetupUser = userId
     let capture = capture
-    let previous = deviceTask
+    let previous = deviceTask?.task
     let isDemo = profile.isDemo
-    deviceTask = Task {
+    deviceTask = (userId, Task {
       await previous?.value
       await capture.ensureIfWanted(userId: userId, isDemo: isDemo)
-    }
+    })
   }
 
   /// Waits for this sign-in's device setup (tests; sign-out waits for it too).
   public func waitForDeviceSetup() async {
-    await deviceTask?.value
+    await deviceTask?.task.value
   }
 
   // MARK: Sign out
 
   /// The `SessionGuard` signed this phone out (a refused session): sign-in says why.
-  public func sessionEnded() {
+  @discardableResult
+  public func sessionEnded() -> Bool {
+    guard !isSigningOut, deletedAccount == nil, signOutNotice != Self.mayBeDeletedMessage else { return false }
     signOutNotice = SessionGuard.endedMessage
-    signIn.reset()
+    return true
   }
 
-  /// "Sign out" after its confirmation. Waits for a device setup in flight first, so the device it
-  /// stores is the one revoked.
+  /// "Sign out" after its confirmation. Stops local forwarding immediately, then lets any
+  /// outstanding setup finish cleanup before ending its session.
   public func signOut() async {
-    guard !isSigningOut, userId != nil else { return }
+    let revoke = await finishSignOut()
+    // A refusal may have published signed-out while the explicit sequence owned the transition.
+    if !isSigningOut, phase != .signedOut, await sessions.state == .signedOut, phase != .signedOut {
+      await showSignedOut()
+    }
+    await revoke?()
+  }
+
+  private func finishSignOut() async -> (@Sendable () async -> Void)? {
+    guard !isSigningOut, let owner = userId, !deletedSubjects.contains(owner) else { return nil }
     isSigningOut = true
     defer { isSigningOut = false }
-    await deviceTask?.value
-    let report = await signOutSequence.run()
-    signIn.reset()
-    signOutNotice = report.notice
-    // The session manager publishes .signedOut; apply it now too, so the screen never waits on it.
-    await apply(.signedOut)
+    let setup = deviceTask?.userId == owner ? deviceTask?.task : nil
+    let pending = await signOutSequence.pendingEmail()
+    guard let plan = await signOutSequence.prepare(userId: owner, pending: pending), userId == owner else { return nil }
+    let session = plan.session
+    guard let completion = await signOutSequence.run(plan, setup: setup, capture: capture) else { return nil }
+    if await sessions.hasEnded(session), userId == nil || userId == session.userId,
+      deletedAccount == nil, signOutNotice != Self.mayBeDeletedMessage
+    {
+      signOutNotice = completion.report.notice
+    }
+    return completion.revoke
   }
 }
 

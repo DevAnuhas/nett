@@ -473,13 +473,24 @@ public struct RememberedSplitProposal: Codable, Hashable, Sendable {
   public var isConfirmable: Bool { !preview.isEmpty && preview.allSatisfy(\.isKnown) }
 }
 
-/// `POST /v1/questions/:id/explain` and `POST /v1/proposals/:id/answer`: the person's words,
-/// 1-1,000 characters after trimming.
+/// `POST /v1/questions/:id/explain`: the person's words, 1-1,000 characters after trimming.
 public struct ExplainInput: Codable, Hashable, Sendable {
   public var text: String
 
   public init(text: String) {
     self.text = text
+  }
+}
+
+/// `POST /v1/proposals/:id/answer`. The app includes the version whose follow-up it shows.
+public struct AnswerProposalInput: Codable, Hashable, Sendable {
+  public let text: String
+  /// Older callers can omit this field.
+  public let version: Int?
+
+  public init(text: String, version: Int? = nil) {
+    self.text = text
+    self.version = version
   }
 }
 

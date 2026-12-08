@@ -10,6 +10,7 @@ import SwiftUI
 struct DeleteAccountScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var model: DeleteAccountModel?
+  @State private var session: SessionIdentity?
   @State private var confirming = false
 
   var body: some View {
@@ -23,8 +24,12 @@ struct DeleteAccountScreen: View {
     .navigationTitle("Delete account")
     .background(Color.palette.page)
     .task {
-      if model == nil { model = DeleteAccountModel(api: shell.services.api) }
-      await model?.load()
+      guard let owner = await shell.gate.activeSession() else { return }
+      if model == nil {
+        session = owner
+        model = DeleteAccountModel(api: shell.services.api)
+      }
+      if let model { await load(model) }
     }
   }
 
@@ -38,11 +43,11 @@ struct DeleteAccountScreen: View {
         Text(error)
       } actions: {
         Button {
-          Task { await model.load() }
+          Task { await load(model) }
         } label: {
           WorkingLabel("Try again", systemImage: "arrow.clockwise")
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .buttonWork(.working(when: model.isLoading))
       }
     } else {
@@ -84,20 +89,20 @@ struct DeleteAccountScreen: View {
     }
     .listStyle(.insetGrouped)
     .scrollContentBackground(.hidden)
-    .refreshable { await model.load() }
+    .refreshable { await load(model) }
     .nettSheet(isPresented: $confirming, onDismiss: { model.cancel() }) {
-      DeleteAccountConfirmSheet(model: model, userId: shell.gate.userId) { userId, end in
+      DeleteAccountConfirmSheet(model: model, session: session) { context, end in
         confirming = false
         // Not tied to this screen: leaving the tabs closes it on the way.
-        Task {
-          switch end {
-          case .deleted(let filesLeft): await shell.gate.accountWasDeleted(userId: userId, filesLeft: filesLeft)
-          case .signedOut: await shell.gate.accountMayBeDeleted()
-          }
-        }
+        Task { await shell.gate.accountDeletionEnded(end, context: context) }
       }
       .privacyCover(shell.lock)
     }
+  }
+
+  private func load(_ model: DeleteAccountModel) async {
+    guard let session else { return }
+    await SessionIdentity.$required.withValue(session) { await model.load() }
   }
 }
 
@@ -109,8 +114,9 @@ struct DeleteAccountScreen: View {
 private struct DeleteAccountConfirmSheet: View {
   @Bindable var model: DeleteAccountModel
   /// Who was signed in when the sheet opened: the account the deletion is for.
-  let userId: String?
-  let ended: (_ userId: String, _ end: DeleteAccountEnd) -> Void
+  let session: SessionIdentity?
+  let ended: (_ context: AccountDeletionContext, _ end: DeleteAccountEnd) -> Void
+  @Environment(ShellContext.self) private var shell
   @Environment(\.dismiss) private var dismiss
   @FocusState private var typing: Bool
 
@@ -149,13 +155,14 @@ private struct DeleteAccountConfirmSheet: View {
           Button(role: .destructive) {
             confirm()
           } label: {
-            WorkingLabel(model.confirmLabel, systemImage: "trash").frame(maxWidth: .infinity)
+            WorkingLabel(model.confirmLabel, systemImage: "trash", sizingTitle: DeleteAccountModel.confirmTitle)
+              .frame(maxWidth: .infinity)
           }
           .actionTone(.destructive)
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isDeleting))
-          .disabled(!model.canConfirm || userId == nil)
+          .disabled(!model.canConfirm || session == nil)
         }
       }
       .scrollContentBackground(.hidden)
@@ -175,13 +182,15 @@ private struct DeleteAccountConfirmSheet: View {
   }
 
   private func confirm() {
-    guard let userId else { return }
+    guard let session else { return }
     Task {
+      guard let context = await shell.gate.deletionContext(session: session) else { return }
       // A deletion can take a minute: if Nett goes to the background meanwhile, iOS gives it time
       // to hear the answer instead of suspending the request.
-      if let end = await BackgroundTime.run(named: "Delete account", { await model.delete() }) {
-        ended(userId, end)
+      let result = await SessionIdentity.$required.withValue(session) {
+        await BackgroundTime.run(named: "Delete account", { await model.delete() })
       }
+      if let result { ended(context, result) }
     }
   }
 }

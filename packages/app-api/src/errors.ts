@@ -5,7 +5,9 @@
  * anything unknown is `internal` with a generic message, never internals.
  */
 import type { z } from 'zod';
-import { NettError } from '@nett/server/errors.ts';
+import type { ProposalConflict } from '@nett/server/contracts-ai.ts';
+import { aiUnavailableReason, NettError } from '@nett/server/errors.ts';
+import type { AiUnavailableReason } from '@nett/server/errors.ts';
 import { json } from '@nett/server/platform/http.ts';
 
 export const API_ERROR_STATUS = {
@@ -15,6 +17,7 @@ export const API_ERROR_STATUS = {
   not_found: 404,
   method_not_allowed: 405,
   conflict: 409,
+  ai_unavailable: 409,
   payload_too_large: 413,
   unsupported: 422,
   rate_limited: 429,
@@ -33,6 +36,8 @@ export interface ApiError {
   message: string;
   /** Seconds until a refused call can succeed (429): sent as `Retry-After`. */
   retryAfter?: number;
+  reason?: AiUnavailableReason;
+  refusal?: ProposalConflict;
 }
 
 export const UNAVAILABLE_MESSAGE = 'Nett could not check your sign-in just now. Try again in a few seconds.';
@@ -55,7 +60,8 @@ export class AppApiError extends Error {
 export function errorResponse(error: ApiError, headers: Record<string, string> = {}): Response {
   const retry: Record<string, string> =
     error.retryAfter === undefined ? {} : { 'retry-after': String(error.retryAfter) };
-  return json({ error: { code: error.code, message: error.message } }, API_ERROR_STATUS[error.code], {
+  const { retryAfter: _retryAfter, ...body } = error;
+  return json({ error: body }, API_ERROR_STATUS[error.code], {
     ...retry,
     ...headers,
   });
@@ -76,8 +82,7 @@ const NETT_CODES: Record<NettError['code'], ApiErrorCode> = {
   unsupported: 'unsupported',
   rate_limited: 'rate_limited',
   not_implemented: 'internal',
-  // 409, never 5xx (docs/ai.md §9). Nothing raises it yet; the AI routes' own code and reason come with them.
-  ai_unavailable: 'conflict',
+  ai_unavailable: 'ai_unavailable',
 };
 
 /**
@@ -94,6 +99,23 @@ function nettRetryAfter(error: NettError): { retryAfter?: number } {
  * through (except not_implemented), with the wait a refusal gives; database refusals get plain
  * wording; anything else is internal.
  */
+const PROPOSAL_CONFLICTS: readonly ProposalConflict[] = [
+  'moved_on',
+  'follow_up_pending',
+  'stale',
+  'confirmed',
+  'not_confirmed',
+  'undone',
+  'nothing_to_remember',
+  'already_remembered',
+  'statement',
+  'bank_message',
+  'linked',
+  'counted_since',
+  'changed',
+  'already_void',
+];
+
 export function toApiError(error: unknown): ApiError {
   if (error instanceof AppApiError) {
     const retry = error.retryAfter === undefined ? {} : { retryAfter: error.retryAfter };
@@ -102,7 +124,17 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof NettError) {
     const code = NETT_CODES[error.code];
     if (code === 'internal') return { code, message: INTERNAL_MESSAGE };
-    return { code, message: error.message, ...nettRetryAfter(error) };
+    if (code === 'ai_unavailable') {
+      return { code, message: error.message, reason: aiUnavailableReason(error) ?? 'outage' };
+    }
+    const refusal =
+      code === 'conflict' ? PROPOSAL_CONFLICTS.find((item) => item === error.detail?.refusal) : undefined;
+    return {
+      code,
+      message: error.message,
+      ...nettRetryAfter(error),
+      ...(refusal === undefined ? {} : { refusal }),
+    };
   }
   const state = sqlState(error);
   if (state === '42501' || state === '25006') {

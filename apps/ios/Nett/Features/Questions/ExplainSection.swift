@@ -8,14 +8,30 @@ import SwiftUI
 /// there. Words and layout are proposed for the owner (DECISIONS-FOR-OWNER, "Proposed in the build").
 struct ExplainSection: View {
   @Bindable var model: ExplainModel
+  @Environment(ShellContext.self) private var shell
+  /// "Read and agree": the notice's disclosure, over this sheet ("Not now" is remembered as the
+  /// notice's, so it isn't shown again right after).
+  @State private var agreement: AINoticeModel?
+
+  /// Whether the words box is offered (the person's AI state; the server decides the rest).
+  private var availability: ExplainAvailability { ExplainAvailability.of(shell.gate.profile) }
 
   private var today: LocalDate { LocalDate(containing: .now, in: .current) }
+
+  private var heading: String {
+    if model.phase == .writing, availability.message != nil { return ExplainAvailability.unavailableHeading }
+    return model.heading
+  }
 
   var body: some View {
     Section {
       switch model.phase {
       case .writing:
-        writing
+        if let message = availability.message {
+          unavailable(message)
+        } else {
+          writing
+        }
       case .working:
         working
       case .proposal(let result), .confirming(let result), .unconfirmed(let result):
@@ -25,16 +41,57 @@ struct ExplainSection: View {
       case .confirmed(_, nil):
         Text(model.source.filedMessage).foregroundStyle(Color.palette.textPrimary)
       }
-      if let notice = model.notice {
+      if let notice = availability.shownNotice(model.notice) {
         Label(notice, systemImage: "info.circle").font(.callout).foregroundStyle(Color.palette.textMuted)
       }
     } header: {
-      // "From what Nett remembers" over a remembered split's preview, else the prompt to write.
-      Text(model.heading).textCase(nil)
+      // "From what Nett remembers" over a remembered split's preview, the prompt to write, or, with
+      // no box to write in, what the section is about.
+      Text(heading).textCase(nil)
+    }
+    // The profile may be days old: read it again (the gate drops a read a save overtook).
+    .task { await shell.gate.reloadProfile() }
+    // On the Section, not the reason's row: a successful Agree removes that row.
+    .nettSheet(
+      isPresented: Binding(
+        get: { agreement?.isPresented == true },
+        set: { shown in if !shown { agreement?.sheet?.closeDisclosure() } }),
+      onDismiss: {
+        if let shown = agreement { Task { await shell.gate.closeNotice(shown) } }
+        agreement = nil
+      }
+    ) {
+      if let agreement, let sheet = agreement.sheet {
+        AIDisclosureSheet(model: sheet) { saved in
+          Task { await shell.gate.updateAIProfile(saved, session: agreement.session) }
+        }
+          .privacyCover(shell.lock)
+      }
     }
   }
 
   // MARK: Steps
+
+  /// AI won't run for this person: why, and "Read and agree" when the reason is consent. The
+  /// question's own answers below still work.
+  private func unavailable(_ message: String) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(message).foregroundStyle(Color.palette.textPrimary)
+      if availability.offersAgreement {
+        Button(AISettingsModel.readAndAgreeLabel) { Task { await startAgreement() } }
+          .buttonStyle(.bordered)
+      }
+    }
+  }
+
+  private func startAgreement() async {
+    guard let session = await shell.gate.activeSession(), let profile = shell.gate.profile,
+      session.userId == profile.userId, agreement == nil
+    else { return }
+    let notice = AINoticeModel(api: shell.services.api, preferences: shell.preferences, session: session)
+    notice.open(profile)
+    if notice.isPresented { agreement = notice }
+  }
 
   private var writing: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -59,7 +116,7 @@ struct ExplainSection: View {
         Text(ExplainModel.workingLabel).foregroundStyle(Color.palette.textPrimary)
         Spacer()
         Button(ExplainModel.cancelLabel) { model.cancel() }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
       }
       .accessibilityElement(children: .combine)
     }
@@ -96,7 +153,7 @@ struct ExplainSection: View {
         } label: {
           WorkingLabel(ExplainModel.answerLabel).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .disabled(!model.canAnswer)
       } else {
         if result.followUp == nil, !result.isConfirmable {
@@ -126,14 +183,14 @@ struct ExplainSection: View {
         } label: {
           WorkingLabel(ExplainModel.rememberLabel, systemImage: "brain").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .buttonWork(.working(when: model.isRemembering))
         Button {
           model.declineRemember()
         } label: {
           Text(ExplainModel.notNowLabel).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
         .disabled(model.isRemembering)
       }
     }

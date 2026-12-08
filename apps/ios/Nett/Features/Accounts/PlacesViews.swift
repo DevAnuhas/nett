@@ -131,7 +131,7 @@ struct PlacesLoadFailed: View {
       Text(error.userMessage)
     } actions: {
       Button("Try again") { Task { await retry() } }
-        .buttonStyle(.bordered)
+        .buttonStyle(.nettSecondary)
     }
   }
 }

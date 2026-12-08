@@ -258,6 +258,33 @@ curl -s -X POST "$NETT_APP_API/v1/question-groups/answer" -H "authorization: Bea
   -d '{"groupKey":"m:debit:SAMPLE CAFE","questionId":"<representativeQuestionId>","answer":{"optionId":"a"}}'
 ```
 
+### AI questions and memory
+
+See [AI questions and memory §10](../ai.md#10-app-api-routes-and-mcp-tools) for the shared contract.
+
+| Call                              | Request                                                    | Response                                                    |
+| --------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------- |
+| `POST /v1/questions/:id/explain`  | `{ text }`, 1–1,000 characters after trimming              | `ExplainResult`                                             |
+| `POST /v1/proposals/:id/answer`   | `{ text, version? }`, with the displayed version on iOS    | Updated `ExplainResult` with a higher version               |
+| `POST /v1/proposals/:id/confirm`  | `{ version }`, the preview's version                       | `ConfirmResult`                                             |
+| `POST /v1/proposals/:id/undo`     | `{ version }`, the Confirm result's undo version           | `UndoResult`                                                |
+| `POST /v1/proposals/:id/remember` | —                                                          | `RememberResult`, the saved fact with a nullable `replaced` |
+| `GET /v1/memory`                  | —                                                          | `{ facts: MemoryFact[] }`, newest first                     |
+| `PATCH /v1/memory/:id`            | `fact`, `split` or both. A null split clears the pre-fill. | `MemoryFact`                                                |
+| `DELETE /v1/memory/:id`           | —                                                          | 204, including an already removed or unavailable fact       |
+
+Explain and Answer audit themselves with `app.explain_question` and `app.answer_proposal`. They
+call their model port outside the handler's transaction. With no model port configured they
+return 409 `ai_unavailable` with `error.reason: "off"`. Other unavailable reasons are `cap`,
+`outage` and `timeout`. Proposal conflicts can carry `error.refusal`. A stale Answer refuses
+with `moved_on` before asking the model. The app returns both drafts to the editor and keeps
+the normal filing options available.
+
+The native decoder accepts optional card provenance, preselection and remembered proposals, and
+optional `ai` on groups. Group AI fields belong to the representative payment only. Questions,
+question detail and Home keep their legacy projections until the reviewed rollout permits those
+fields. Confirm sends the version of the validated preview the user saw.
+
 ### Statements and receipts (base64 files, `via: 'web'`)
 
 | Call                  | Request                                                                                                                                                                         | →                                                                            | Audit                  |

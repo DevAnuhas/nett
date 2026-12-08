@@ -44,7 +44,7 @@ struct RememberedPreviewSourceTests {
       return
     }
     // Another device answers the remembered proposal, so the version this one shows is behind.
-    _ = try await api.answerProposal(id: shown.proposalId, ExplainInput(text: "Answered on another device"))
+    _ = try await api.answerProposal(id: shown.proposalId, AnswerProposalInput(text: "Answered on another device"))
     #expect(await model.confirm() == nil)
     #expect(model.phase == .writing)
     _ = try #require(await workedOut(model, "Split it with Ama"), "a fresh preview from the words")

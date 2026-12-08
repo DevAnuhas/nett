@@ -6,9 +6,13 @@
  * invented (docs/bank-formats.md style).
  */
 import { access, accounts, entries, planning, review } from '@nett/server';
+import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import { one } from '@nett/server/db.ts';
 import type { Ctx } from '@nett/server/db.ts';
+import { acceptanceAnswer, NOW, scriptedModel, seedWorld } from '../../../server/test/db/ai/proposal-kit.ts';
+import type { World } from '../../../server/test/db/ai/proposal-kit.ts';
 import { asUser, createTestUser } from '../../../server/test/db/helpers.ts';
+import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { seedRecurringDecision } from '../../../server/test/support/recurring-fixture.ts';
 import { replay, scenarioLedger } from '../../../server/test/db/engine/scenario-kit.ts';
 import type { Ledger } from '../../../server/test/db/engine/scenario-kit.ts';
@@ -17,6 +21,29 @@ import type { Ledger } from '../../../server/test/db/engine/scenario-kit.ts';
 export const SEED_NOW = new Date('2026-12-01T09:00:00+05:30');
 /** Where the API clock starts for seeded users (ticking a minute per request from here). */
 export const API_START = new Date('2026-12-01T10:00:00+05:30');
+
+/** A consented user with the synthetic Sample Hosting bill and scripted answers. */
+export async function seedAiUser(
+  user: TestUser,
+  opts: { followUp?: boolean } = {},
+): Promise<{ world: World; start: Date } & ReturnType<typeof scriptedModel>> {
+  const world = await asUser(
+    user,
+    async (ctx) => {
+      await access.updateProfile(ctx, { aiConsent: { version: AI_DISCLOSURE_VERSION } });
+      return seedWorld(ctx);
+    },
+    { now: NOW },
+  );
+  const model = scriptedModel((request) => {
+    const answer = acceptanceAnswer(request);
+    if (opts.followUp === true && request.followUps.length === 0) {
+      return { ...answer, follow_up_question: 'Was the last share paid in cash?' };
+    }
+    return answer;
+  });
+  return { world, start: NOW, ...model };
+}
 
 export interface Seeded extends Ledger {
   /** Named ids (and other values) the tests and fixtures refer to, e.g. 'category:groceries'. */

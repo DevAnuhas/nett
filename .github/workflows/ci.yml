@@ -155,3 +155,38 @@ jobs:
         run: bun run build
       - name: Budget (180 s)
         run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 180
+
+  synthetic-journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - name: Install the pinned Supabase CLI
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          asset=supabase_3.5.0_linux_amd64.tar.gz
+          curl --fail --silent --show-error --location \
+            "https://github.com/supabase/cli/releases/download/v3.5.0/$asset" -o "$asset"
+          echo "bde26c74b368a8f564e931fd2094c1549405ed62e047e42238eb8e38a9fa869c  $asset" | sha256sum --check
+          mkdir nett-ci-bin
+          tar -xzf "$asset" -C nett-ci-bin supabase
+          echo "$RUNNER_TEMP/nett-ci-bin" >> "$GITHUB_PATH"
+      - name: Restore Playwright browsers
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+      - name: Install Chromium and WebKit
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: bunx playwright install --with-deps chromium webkit
+      - name: Install browser system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: bunx playwright install-deps chromium webkit
+      - name: Production build and both browser projects against an isolated synthetic stack
+        run: bash scripts/ci/synthetic-journeys.sh

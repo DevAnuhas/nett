@@ -77,7 +77,7 @@ private struct TransactionDetailContent: View {
         } description: {
           Text(message)
         } actions: {
-          Button("Try again") { Task { await model.load() } }.buttonStyle(.bordered)
+          Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
         }
       case .loaded:
         if let detail = model.detail { list(detail) }
