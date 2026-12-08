@@ -18,9 +18,17 @@ import {
   signedInUser,
 } from './session.ts';
 import type { SessionCheck } from './session.ts';
+import {
+  oauthClientClaims,
+  personClaims,
+  SIGN_IN_EMAIL,
+  SIGN_IN_SESSION_ID,
+  SIGN_IN_USER_ID,
+} from '../../../../../packages/server/test/support/sign-in-tokens.ts';
 
-const CLAIMS = { sub: 'user-1', email: 'someone@example.com', session_id: 'session-1' };
-const USER = { userId: 'user-1', email: 'someone@example.com', sessionId: 'session-1' };
+/** A person's sign-in as Auth mints it (what the token must be is pinned in session-oauth.test.ts). */
+const CLAIMS = personClaims();
+const USER = { userId: SIGN_IN_USER_ID, email: SIGN_IN_EMAIL, sessionId: SIGN_IN_SESSION_ID };
 
 function checker(answer: boolean | Error) {
   const asked: string[] = [];
@@ -44,7 +52,7 @@ describe('sessionCheck', () => {
       kind: 'active',
       user: USER,
     });
-    expect(live.asked).toStrictEqual(['session-1']);
+    expect(live.asked).toStrictEqual([SIGN_IN_SESSION_ID]);
   });
 
   it('is signed out for a token whose session was ended (a link tapped, Sign out)', async () => {
@@ -78,10 +86,24 @@ describe('sessionCheck', () => {
   });
 
   it.each([
-    ['no session id', { sub: 'user-1' }],
-    ['an empty session id', { sub: 'user-1', session_id: '' }],
-    ['no user', { session_id: 'session-1' }],
+    ['no session id', personClaims({ session_id: undefined })],
+    ['an empty session id', personClaims({ session_id: '' })],
+    ['no user', personClaims({ sub: undefined })],
   ])('is signed out for a token with %s, without asking', async (_label, claims) => {
+    const never = checker(true);
+    await expect(sessionCheck(verified(claims), never.isActive)).resolves.toStrictEqual({
+      kind: 'signed-out',
+    });
+    expect(never.asked).toStrictEqual([]);
+  });
+
+  it.each([
+    ['an MCP client’s OAuth access token', oauthClientClaims()],
+    ['an anonymous user’s session', personClaims({ is_anonymous: true })],
+    ['the service role', personClaims({ role: 'service_role' })],
+    ['another audience', personClaims({ aud: 'anon' })],
+    ['a user id that is not a UUID', personClaims({ sub: 'user-1' })],
+  ])('is signed out for %s, without asking the database (D-111)', async (_label, claims) => {
     const never = checker(true);
     await expect(sessionCheck(verified(claims), never.isActive)).resolves.toStrictEqual({
       kind: 'signed-out',
@@ -91,7 +113,7 @@ describe('sessionCheck', () => {
 
   it('reads a missing email as none', async () => {
     await expect(
-      sessionCheck(verified({ sub: 'user-1', session_id: 'session-1' }), checker(true).isActive),
+      sessionCheck(verified(personClaims({ email: undefined })), checker(true).isActive),
     ).resolves.toStrictEqual({ kind: 'active', user: { ...USER, email: null } });
   });
 });
@@ -166,7 +188,7 @@ describe('checkSessionAtRequest', () => {
   it('at request time, verifies the token, then asks whether its session is live', async () => {
     const s = steps(now);
     await expect(checkSessionAtRequest(s)).resolves.toStrictEqual({ kind: 'active', user: USER });
-    expect(s.ran).toStrictEqual(['claims', 'isActive:session-1']);
+    expect(s.ran).toStrictEqual(['claims', `isActive:${SIGN_IN_SESSION_ID}`]);
   });
 
   it("waits for Next's connection() itself: never in a prefetch, never inside a cache (D-060)", () => {

@@ -1,8 +1,10 @@
 /**
  * Resolves the signed-in user for server code. The JWT is verified (getClaims checks the JWKS
- * signature), and its session must still exist (nett.session_is_active, D-046 hardened): an access
- * token outlives its session by up to an hour, so a token from an ended session (an email link's,
- * after the tap; any, after Sign out) would otherwise keep working.
+ * signature), it must be a person's own sign-in (signInClaims, D-111: never an MCP client's OAuth
+ * access token, which Auth signs with the same keys and backs with a live session), and its session
+ * must still exist (nett.session_is_active, D-046 hardened): an access token outlives its session by
+ * up to an hour, so a token from an ended session (an email link's, after the tap; any, after Sign
+ * out) would otherwise keep working.
  *
  * Fail closed, never destructively: when the check cannot be made, nobody is signed in, but the
  * answer is "unknown", not "ended". /auth/session-ended signs out a session it is told has ended,
@@ -20,6 +22,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { cache } from 'react';
 import type { Actor } from '@nett/server';
+import { signInClaims } from '@nett/server/platform/sign-in-claims.ts';
 import { sessionIsActive } from '@nett/server/system.ts';
 import { isAuthOutage } from '@/lib/auth/auth-outage';
 import { createSupabaseServer } from '@/lib/supabase/server';
@@ -35,7 +38,10 @@ export interface SessionUser {
 export type SessionCheck =
   /** A verified token whose session still exists. */
   | { kind: 'active'; user: SessionUser }
-  /** No token, a token Auth refuses or that names no session, or a session that has ended. */
+  /**
+   * No token, a token Auth refuses, one that is not a person's own sign-in (an OAuth client's, an
+   * anonymous user's) or names no session, or a session that has ended.
+   */
   | { kind: 'signed-out' }
   /** Auth or the database could not answer: sign nobody in, and end nothing. */
   | { kind: 'unknown' };
@@ -49,7 +55,10 @@ export interface VerifiedClaims {
   error: unknown;
 }
 
-/** Whether the verified token's session still exists, asked only when the token names one. */
+/**
+ * Whether the verified token is a person's own sign-in whose session still exists. The database is
+ * asked only for such a token, and only when it names a session.
+ */
 export async function sessionCheck(
   verified: VerifiedClaims,
   isActive: (sessionId: string) => Promise<boolean>,
@@ -58,18 +67,16 @@ export async function sessionCheck(
     return isAuthOutage(verified.error) ? UNKNOWN : SIGNED_OUT;
   }
   if (verified.data === null) return SIGNED_OUT;
-  const { sub, email, session_id: sessionId } = verified.data.claims;
-  if (typeof sub !== 'string' || typeof sessionId !== 'string' || sessionId === '') return SIGNED_OUT;
+  const signIn = signInClaims(verified.data.claims);
+  if (!signIn.ok || signIn.sessionId === undefined) return SIGNED_OUT;
+  const { userId, email, sessionId } = signIn;
   try {
     if (!(await isActive(sessionId))) return SIGNED_OUT;
   } catch (error) {
     logServerError('session.check', error);
     return UNKNOWN;
   }
-  return {
-    kind: 'active',
-    user: { userId: sub, email: typeof email === 'string' ? email : null, sessionId },
-  };
+  return { kind: 'active', user: { userId, email, sessionId } };
 }
 
 /** The signed-in user, only for a session known to be live (fail closed). */

@@ -2,7 +2,11 @@
  * Runs before every page request: refreshes the Supabase session cookies (the @supabase/ssr
  * pattern) and sends signed-out visitors to /sign-in early. This is an optimistic check only;
  * every page and action re-verifies the session (lib/server/session.ts) before touching data.
+ * Signed in means what the session check means by it, short of the database: a verified token that
+ * is a person's own sign-in (signInClaims, D-111), so an MCP client's OAuth token is signed out
+ * here too.
  */
+import { signInClaims } from '@nett/server/platform/sign-in-claims.ts';
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
@@ -38,7 +42,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // getClaims verifies the JWT (JWKS) and refreshes an expired session through setAll above.
   const { data } = await supabase.auth.getClaims();
-  const signedIn = typeof data?.claims.sub === 'string';
+  const signedIn = data !== null && signInClaims(data.claims).ok;
   const { pathname, search } = request.nextUrl;
 
   if (!signedIn && !isPublicPath(pathname)) {

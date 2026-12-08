@@ -10,13 +10,15 @@
  *   minted on the server, whose tokens were never in any URL, is written onto the redirect.
  * - Login CSRF through the page itself: anyone can send someone a /auth/continue link carrying a
  *   session for an account of their own, and the tap comes from this site. The page shows whose
- *   account it is (lib/auth/link-account.ts), and only a session an email link made minutes ago
- *   (`amr` otp), for the user Auth reports, and not the demo workspace (anyone can hold a fresh demo
- *   session) is accepted. A refused session is ended too.
+ *   account it is (lib/auth/link-account.ts), and only a person's own sign-in (never an MCP
+ *   client's OAuth token, which Auth's /user also answers for: D-111) that an email link made
+ *   minutes ago (`amr` otp), for the user Auth reports, and not the demo workspace (anyone can hold
+ *   a fresh demo session) is accepted. A refused session is ended too.
  * - Then the passkey offer for the fresh session, and on to a safe `next`. Tokens are never logged.
  * - Anything missing or refused: /sign-in?error=link-spent (keeping `next`), which says what to do.
  */
 import 'server-only';
+import { signInClaims } from '@nett/server/platform/sign-in-claims.ts';
 import type { NextRequest, NextResponse } from 'next/server';
 import { freshEmailSignIn, unverifiedClaims } from './link-account.ts';
 import { MAX_TOKEN_LENGTH } from './link-arrival.ts';
@@ -43,10 +45,14 @@ export interface LinkSignIn {
   startSession: (user: LinkUser, jar: SessionCookieJar) => Promise<string | null>;
 }
 
-/** The verified token's session came from an email link minutes ago, for the user Auth reported. */
+/**
+ * The verified token is a person's own sign-in (signInClaims), whose session came from an email link
+ * minutes ago, for the user Auth reported.
+ */
 function fromRecentEmailLink(verifiedToken: string, user: LinkUser, now: Date): boolean {
   const claims = unverifiedClaims(verifiedToken);
-  return claims !== null && claims.sub === user.id && freshEmailSignIn(claims, now);
+  if (claims === null || !signInClaims(claims).ok) return false;
+  return claims.sub === user.id && freshEmailSignIn(claims, now);
 }
 
 function token(value: string | null): string | null {
