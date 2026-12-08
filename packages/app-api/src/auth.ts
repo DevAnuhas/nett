@@ -27,8 +27,19 @@ export const APP_ACTOR_LABEL = 'Nett for iPhone';
 
 export const ALGORITHMS = ['ES256', 'RS256', 'EdDSA'] as const;
 
+/**
+ * A verified token as the app API uses it: the actor every call runs and is audited as, and, as its
+ * own field, the session the liveness check asks about (D-090). The actor's `id` carries the same
+ * session id today, for the audit log, but nothing reads the session from there.
+ */
+export interface AppSignIn {
+  actor: Actor;
+  /** The token's `session_id` when it looks like one (signInClaims); none is signed out. */
+  sessionId: string | undefined;
+}
+
 export type AppAuthResult =
-  | { ok: true; actor: Actor }
+  | ({ ok: true } & AppSignIn)
   | { ok: false; kind: 'unauthorized'; message: string }
   | { ok: false; kind: 'unavailable'; cause: KeySetUnavailableError };
 
@@ -123,13 +134,17 @@ async function verify(config: AppAuthConfig, token: string): Promise<Verified> {
 }
 
 /**
- * Checks the verified claims are a signed-in nett user's own session (signInClaims). The session id,
- * when it looks like one, becomes the audit actor id.
+ * Checks the verified claims are a signed-in nett user's own session (signInClaims): the app's
+ * actor and the session to check, or the refusal in words. The session id, when it looks like one,
+ * is also the audit actor id.
  */
-export function actorFromClaims(payload: JWTPayload): Actor | string {
+export function appSignIn(payload: JWTPayload): AppSignIn | string {
   const signIn = signInClaims(payload);
   if (!signIn.ok) return signIn.refusal === 'invalid' ? AUTH_MESSAGES.invalid : AUTH_MESSAGES.notApp;
-  return { type: 'web', userId: signIn.userId, id: signIn.sessionId, label: APP_ACTOR_LABEL };
+  return {
+    actor: { type: 'web', userId: signIn.userId, id: signIn.sessionId, label: APP_ACTOR_LABEL },
+    sessionId: signIn.sessionId,
+  };
 }
 
 /** Authenticates the `Authorization` header of an app API request. */
@@ -143,6 +158,6 @@ export async function authenticateApp(header: string | null, config: AppAuthConf
       ? refuse(AUTH_MESSAGES.invalid)
       : { ok: false, kind: 'unavailable', cause: verified.outage };
   }
-  const actor = actorFromClaims(verified.payload);
-  return typeof actor === 'string' ? refuse(actor) : { ok: true, actor };
+  const signIn = appSignIn(verified.payload);
+  return typeof signIn === 'string' ? refuse(signIn) : { ok: true, ...signIn };
 }
