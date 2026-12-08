@@ -18,11 +18,12 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
+import { cache } from 'react';
 import type { Actor } from '@nett/server';
 import { sessionIsActive } from '@nett/server/system.ts';
 import { isAuthOutage } from '@/lib/auth/auth-outage';
 import { createSupabaseServer } from '@/lib/supabase/server';
-import { getSql, keepAlive } from './db.ts';
+import { getReadSql, keepAlive, READ_ACQUIRE_TIMEOUT_MS, withinDeadline } from './db.ts';
 import { logServerError } from './log.ts';
 
 export interface SessionUser {
@@ -86,7 +87,12 @@ export function sessionEndedStep(check: SessionCheck): 'home' | 'sign-out' {
 }
 
 async function sessionStillActive(sessionId: string): Promise<boolean> {
-  return keepAlive(sessionIsActive(getSql(), sessionId));
+  // A busy pool answers "unknown" (the page's error state) in seconds, not after 300 s, and the
+  // withdrawn query never runs later on a connection the waiting requests need.
+  return withinDeadline(
+    async (signal) => keepAlive(sessionIsActive(getReadSql(), sessionId, { signal })),
+    READ_ACQUIRE_TIMEOUT_MS,
+  );
 }
 
 /** The steps of a session check, in the order getSessionCheck keeps them (tests pass their own). */
@@ -115,9 +121,14 @@ export const requestSessionSteps: SessionCheckSteps = {
   isActive: sessionStillActive,
 };
 
-export async function getSessionCheck(): Promise<SessionCheck> {
-  return checkSessionAtRequest(requestSessionSteps);
-}
+/**
+ * Once per request: the shell (the passkey offer), the page and every section share one check, so a
+ * page render asks the database once, not once per caller. (React's cache is per server request;
+ * Route Handlers and Server Actions run it each time they call it.)
+ */
+export const getSessionCheck = cache(async (): Promise<SessionCheck> =>
+  checkSessionAtRequest(requestSessionSteps),
+);
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   return signedInUser(await getSessionCheck());

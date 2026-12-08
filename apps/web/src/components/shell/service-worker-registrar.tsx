@@ -2,23 +2,42 @@
 import { useEffect } from 'react';
 import { isProduction } from '@/env';
 
+/** The parts of a registration the registrar uses. */
+export interface WorkerRegistrationLike {
+  active: unknown;
+  update: () => Promise<unknown>;
+}
+
+/** The part of navigator.serviceWorker the registrar uses (tests pass their own). */
+export interface WorkerContainerLike {
+  register: (url: string, options: RegistrationOptions) => Promise<WorkerRegistrationLike>;
+}
+
 /**
- * Registers /sw.js in production builds only: in development a caching worker would serve stale
- * bundles. Registration failure is harmless (the app works without it), so it is ignored.
+ * Registers /sw.js and, on a device that already runs a worker, asks for its update at once (D-062).
+ * The browser's own check after a page load is not enough: Chromium holds it back while the page
+ * keeps making requests (prefetches, soft navigations), so an app in use kept a replaced worker for
+ * 20 s and more, and that worker answered every full page load meanwhile. Asked here, the new worker
+ * took over within a second. Failures are harmless (the app works without a worker), so they are
+ * ignored.
  */
-async function registerWorker(): Promise<void> {
+export async function registerWorker(container: WorkerContainerLike): Promise<void> {
   try {
-    await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
+    const registration = await container.register('/sw.js', { scope: '/', updateViaCache: 'none' });
+    // A first registration is installing the worker already: asking again would fetch it twice.
+    if (registration.active !== null) await registration.update();
   } catch {
-    // No worker: no offline page and no push on this device. Everything else still works.
+    // No worker, or no update now (offline): the browser checks again on a later page load. Without
+    // a worker there is no offline page and no push on this device; everything else still works.
   }
 }
 
+/** Registers /sw.js in production builds only: in development a caching worker would serve stale bundles. */
 export function ServiceWorkerRegistrar() {
   useEffect(() => {
     if (!isProduction() || !('serviceWorker' in navigator)) return;
     // oxlint-disable-next-line no-void -- fire-and-forget; registerWorker catches every failure itself
-    void registerWorker();
+    void registerWorker(navigator.serviceWorker);
   }, []);
   return null;
 }
