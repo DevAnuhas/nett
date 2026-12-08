@@ -15,8 +15,10 @@ public enum APIError: Error, Equatable, Sendable {
   case unsupported(String)
   /// 413.
   case payloadTooLarge(String)
-  /// 429, with the `Retry-After` seconds when the server sent them.
-  case rateLimited(retryAfter: Int?)
+  /// 429, with the `Retry-After` seconds when the server sent them and its message, which says
+  /// which limit and when in words (Start over: "You started over 4 times in the last hour. Try
+  /// again in 20 minutes."). Empty when no server words came (a bare 429, GoTrue's limit).
+  case rateLimited(retryAfter: Int?, message: String = "")
   /// 500 or anything unexpected from the server.
   case server(String)
   /// The app's server can't be reached as a whole, which is not a missing record: the function is
@@ -40,7 +42,7 @@ public enum APIError: Error, Equatable, Sendable {
     case "conflict": self = .conflict(message)
     case "unsupported": self = .unsupported(message)
     case "payload_too_large": self = .payloadTooLarge(message)
-    case "rate_limited": self = .rateLimited(retryAfter: retryAfter)
+    case "rate_limited": self = .rateLimited(retryAfter: retryAfter, message: message)
     case "unavailable": self = .serviceUnavailable
     default: self = .server(message)
     }
@@ -64,11 +66,8 @@ public enum APIError: Error, Equatable, Sendable {
       return Self.prefer(message, or: "Nett can't read that yet.")
     case .payloadTooLarge(let message):
       return Self.prefer(message, or: "That file is too big. Files can be up to 5 MB.")
-    case .rateLimited(let retryAfter):
-      guard let seconds = retryAfter, seconds > 0 else { return "Too many requests at once. Try again in a minute." }
-      if seconds < 60 { return "Too many requests at once. Try again in \(seconds) \(seconds == 1 ? "second" : "seconds")." }
-      let minutes = (seconds + 59) / 60
-      return "Too many requests at once. Try again in \(minutes) \(minutes == 1 ? "minute" : "minutes")."
+    case .rateLimited(let retryAfter, let message):
+      return Self.prefer(message, or: Self.tooManyRequests(retryAfter: retryAfter))
     case .server:
       return "Something went wrong on Nett's side. Your data is safe; try again in a moment."
     case .serviceUnavailable:
@@ -86,6 +85,14 @@ public enum APIError: Error, Equatable, Sendable {
     case .offline, .rateLimited, .server, .serviceUnavailable: true
     default: false
     }
+  }
+
+  /// A limit's wait in words, when the server sent none of its own.
+  private static func tooManyRequests(retryAfter: Int?) -> String {
+    guard let seconds = retryAfter, seconds > 0 else { return "Too many requests at once. Try again in a minute." }
+    if seconds < 60 { return "Too many requests at once. Try again in \(seconds) \(seconds == 1 ? "second" : "seconds")." }
+    let minutes = (seconds + 59) / 60
+    return "Too many requests at once. Try again in \(minutes) \(minutes == 1 ? "minute" : "minutes")."
   }
 
   private static func prefer(_ message: String, or fallback: String) -> String {

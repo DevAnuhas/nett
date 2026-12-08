@@ -10,6 +10,8 @@ struct OnboardingScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var path: [AppRoute] = []
   @State private var accounts: [AccountSummary]?
+  /// The first step's first day Nett counts (the web's onboarding shows its TrackFromForm there).
+  @State private var trackFrom: TrackFromModel?
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -34,6 +36,10 @@ struct OnboardingScreen: View {
     }
     .routerSheets(shell.router)
     .task(id: model.step) { await loadStep() }
+    .task { makeTrackFrom() }
+    .onChange(of: shell.gate.profile) { _, fresh in
+      if let fresh { trackFrom?.replace(with: fresh) }
+    }
     .onChange(of: shell.router.sheet) { _, sheet in
       // An account was added or a statement imported: the server's flags may have moved.
       if sheet == nil { Task { await refresh() } }
@@ -59,6 +65,9 @@ struct OnboardingScreen: View {
     switch model.step {
     case .accounts:
       VStack(alignment: .leading, spacing: 12) {
+        if let trackFrom {
+          TrackFromCard(model: trackFrom) { saved in shell.gate.update(profile: saved) }
+        }
         if let accounts {
           ForEach(accounts) { account in
             Label(account.name, systemImage: "checkmark.circle.fill")
@@ -122,6 +131,12 @@ struct OnboardingScreen: View {
   }
 
   // MARK: Data
+
+  private func makeTrackFrom() {
+    guard trackFrom == nil, let profile = shell.gate.profile else { return }
+    let api = shell.services.api
+    trackFrom = TrackFromModel(profile: profile, now: .now, countsSuggestedWhenUnset: true) { try await api.updateMe($0) }
+  }
 
   private func loadStep() async {
     if model.step == .accounts, accounts == nil { await loadAccounts() }

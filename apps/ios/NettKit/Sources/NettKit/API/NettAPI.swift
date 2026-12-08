@@ -53,4 +53,7 @@ public protocol NettAPI: Sendable {
   // Change category saves a rule (owner, 4 Dec): what it would do, then do it.
   func refilePreview(id: String, categoryId: String) async throws -> RefilePreview
   func refile(id: String, categoryId: String) async throws -> RefileResult
+  // Start over natively (owner, D9): what it deletes and keeps, then the web's reset.
+  func workspace() async throws -> WorkspaceView
+  func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult
 }

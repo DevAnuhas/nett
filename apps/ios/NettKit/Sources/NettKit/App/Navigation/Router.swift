@@ -44,6 +44,10 @@ public enum AppRoute: Hashable, Sendable {
   case agents
   case activityLog
   case notifications
+  /// Settings → Tracking from: the first day Nett counts.
+  case trackFrom
+  /// Settings → Start over.
+  case startOver
 
   /// How `open` treats the route.
   public enum Kind: Sendable { case tab, sheet, push }
@@ -54,7 +58,7 @@ public enum AppRoute: Hashable, Sendable {
     case .add, .transaction, .addAccount, .cashCount, .importFile, .importFileFor, .importFileAt: .sheet
     case .addSpend: .sheet
     case .timelineFiltered, .account, .accounts, .importList, .importResult, .spending, .people, .person, .plan, .rules, .settings,
-      .textCapture, .passkeys, .devices, .agents, .activityLog, .notifications:
+      .textCapture, .passkeys, .devices, .agents, .activityLog, .notifications, .trackFrom, .startOver:
       .push
     }
   }

@@ -232,6 +232,14 @@ public actor MockNettAPI: NettAPI {
     try await call("dismissQuestion") { try $0.dismissQuestion(id: id) }
   }
 
+  public func workspace() async throws -> WorkspaceView {
+    try await call("workspace") { $0.workspace() }
+  }
+
+  public func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult {
+    try await call("resetWorkspace") { try $0.resetWorkspace(input) }
+  }
+
   // MARK: - Plumbing
 
   /// Logs the call, waits the latency, throws an injected failure, then runs `body` on the state.

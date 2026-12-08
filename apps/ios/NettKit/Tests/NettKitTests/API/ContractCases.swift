@@ -26,6 +26,7 @@ enum ContractCases {
     "get-me": ContractCase { api, _ in try await api.me() },
     "patch-me": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
     "patch-me-onboarding": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
+    "patch-me-track-from": ContractCase { api, f in try await api.updateMe(try f.body(ProfilePatch.self)) },
 
     // Places
     "get-accounts": ContractCase { api, _ in try await api.accounts() },
@@ -143,6 +144,12 @@ enum ContractCases {
     "get-audit-before": ContractCase(
       call: { api, f in try await api.audit(limit: try f.queryInt("limit"), before: try f.queryInt64("before")) },
       wrapperKey: "entries"),
+
+    // Start over
+    "get-workspace": ContractCase { api, _ in try await api.workspace() },
+    "post-workspace-reset": ContractCase { api, f in
+      try await api.resetWorkspace(try f.body(ResetWorkspaceInput.self))
+    },
 
     // Errors: the same calls, answered with the server's error envelopes.
     "error-400-invalid-input": ContractCase { api, f in

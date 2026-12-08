@@ -173,7 +173,7 @@ public final class AppGateModel {
     guard let id = userId else { return }
     await loadProfile()
     guard userId == id, let profile else { return }
-    onboarding?.update(server: profile.onboarding)
+    onboarding?.update(profile: profile)
     startDeviceSetup()
   }
 
@@ -181,17 +181,17 @@ public final class AppGateModel {
   public func update(profile fresh: ProfileView) {
     guard fresh.userId == userId else { return }
     profile = fresh
-    onboarding?.update(server: fresh.onboarding)
+    onboarding?.update(profile: fresh)
   }
 
   // MARK: Onboarding
 
-  /// Writes the setup flags to the server (`PATCH /v1/me` `onboarding`); the profile it returns
-  /// becomes the gate's.
+  /// Writes the setup flags (and the first step's first day) to the server (`PATCH /v1/me`); the
+  /// profile it returns becomes the gate's.
   private var writeOnboarding: OnboardingModel.WriteFlags {
     let update = updateProfile
     return { [weak self] patch in
-      let fresh = try await update(ProfilePatch(onboarding: patch))
+      let fresh = try await update(patch)
       await self?.update(profile: fresh)
       return fresh
     }
@@ -202,10 +202,10 @@ public final class AppGateModel {
   private func sendLocalOnboarding() async {
     guard let profile, !profile.isDemo else { return }
     let local = OnboardingModel.progress(for: profile, preferences: preferences).local
-    guard let patch = local.patch(against: profile.onboarding),
+    guard let patch = local.profilePatch(against: profile),
       let fresh = try? await writeOnboarding(patch), fresh.userId == profile.userId
     else { return }
-    preferences.set(local.remaining(after: fresh.onboarding), for: PreferenceKeys.onboarding(userId: fresh.userId))
+    preferences.set(local.remaining(after: fresh), for: PreferenceKeys.onboarding(userId: fresh.userId))
   }
 
   private func decidePhase() {
@@ -264,7 +264,28 @@ public final class AppGateModel {
     onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
     phase = .onboarding
     // A failed write is fine: this iPhone shows setup, and the web keeps its own choice.
-    _ = try? await writeOnboarding(OnboardingPatch(dismissed: false))
+    _ = try? await writeOnboarding(ProfilePatch(onboarding: OnboardingPatch(dismissed: false)))
+  }
+
+  // MARK: Start over
+
+  /// Start over finished on the server: the ledger is wiped, setup is reset and the first day is
+  /// set. What this iPhone kept of the old setup goes, the profile is read again, and setup starts
+  /// again, as the web goes to /onboarding after it. The session, this iPhone's device token (the
+  /// server keeps devices), the lock and push stay as they are. Offline, the tabs show; Settings
+  /// offers setup once the profile loads.
+  public func workspaceWasReset() async {
+    guard let id = userId, phase == .ready || phase == .onboarding else { return }
+    preferences.remove(PreferenceKeys.onboarding(userId: id))
+    onboarding = nil
+    await loadProfile()
+    guard userId == id else { return }
+    guard let profile, !profile.isDemo else {
+      phase = .ready
+      return
+    }
+    onboarding = OnboardingModel(profile: profile, preferences: preferences, write: writeOnboarding)
+    phase = .onboarding
   }
 
   // MARK: Passkey offer

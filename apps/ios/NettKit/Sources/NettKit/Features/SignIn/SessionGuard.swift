@@ -110,6 +110,10 @@ public struct GuardedNettAPI: NettAPI {
   public func refile(id: String, categoryId: String) async throws -> RefileResult {
     try await guarded { try await base.refile(id: id, categoryId: categoryId) }
   }
+  public func workspace() async throws -> WorkspaceView { try await guarded { try await base.workspace() } }
+  public func resetWorkspace(_ input: ResetWorkspaceInput) async throws -> ResetWorkspaceResult {
+    try await guarded { try await base.resetWorkspace(input) }
+  }
   public func importStatement(_ input: StatementUpload) async throws -> ImportResult {
     try await guarded { try await base.importStatement(input) }
   }

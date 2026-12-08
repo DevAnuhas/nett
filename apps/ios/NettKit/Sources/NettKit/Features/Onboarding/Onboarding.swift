@@ -73,16 +73,21 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable, Identifiabl
 }
 
 /// Setup progress this iPhone has that the server may not have yet. Continue and "Finish setup
-/// later" are written to the server (`PATCH /v1/me` `onboarding`), so setup finished on the phone
-/// is finished on the web; they are kept here too, per account, only until the server has them
-/// (offline, they are sent again with the next profile read).
+/// later" are written to the server (`PATCH /v1/me` `onboarding`, and on the first step the first
+/// day Nett counts), so setup finished on the phone is finished on the web; they are kept here too,
+/// per account, only until the server has them (offline, they are sent again with the next profile
+/// read).
 public struct OnboardingLocalState: Codable, Equatable, Sendable {
   public var continued: Set<OnboardingStep>
   public var dismissed: Bool
+  /// The first day Nett counts that the first step's Continue saved (the first of that month), while
+  /// the server has no day yet. Absent in what older builds stored.
+  public var trackFrom: String?
 
-  public init(continued: Set<OnboardingStep> = [], dismissed: Bool = false) {
+  public init(continued: Set<OnboardingStep> = [], dismissed: Bool = false, trackFrom: String? = nil) {
     self.continued = continued
     self.dismissed = dismissed
+    self.trackFrom = trackFrom
   }
 
   /// The patch that gives the server what only this iPhone has; nil when it has it all.
@@ -98,7 +103,25 @@ public struct OnboardingLocalState: Codable, Equatable, Sendable {
   /// What is still only here once the server reports `server`.
   public func remaining(after server: OnboardingState) -> OnboardingLocalState {
     OnboardingLocalState(
-      continued: continued.filter { !$0.isDone(on: server.continued) }, dismissed: dismissed && !server.dismissed)
+      continued: continued.filter { !$0.isDone(on: server.continued) }, dismissed: dismissed && !server.dismissed,
+      trackFrom: trackFrom)
+  }
+
+  /// The `PATCH /v1/me` that gives the server what only this iPhone has, the first day included
+  /// while the server has none; nil when it has it all.
+  public func profilePatch(against profile: ProfileView) -> ProfilePatch? {
+    let flags = patch(against: profile.onboarding)
+    let day = profile.trackFrom == nil ? trackFrom : nil
+    guard flags != nil || day != nil else { return nil }
+    return ProfilePatch(trackFrom: day, onboarding: flags)
+  }
+
+  /// What is still only here once the server reports `profile`: a first day is kept only while the
+  /// server has none.
+  public func remaining(after profile: ProfileView) -> OnboardingLocalState {
+    var rest = remaining(after: profile.onboarding)
+    if profile.trackFrom != nil { rest.trackFrom = nil }
+    return rest
   }
 }
 
@@ -135,29 +158,46 @@ public struct OnboardingProgress: Equatable, Sendable {
 
 /// The setup flow: which step shows, Continue, Skip, Finish, Finish setup later. Each choice moves
 /// on at once and is written to the server (`write`); the local copy covers a failed write.
+///
+/// The first step also sets the first day Nett counts, as the web's does: its picker saves a day
+/// on its own (`TrackFromModel`), and Continue or "Finish setup later" there saves the first of this
+/// month when no day is set yet (the web's `OnboardingFooter` `trackFromDefault`).
 @MainActor
 @Observable
 public final class OnboardingModel {
-  /// `PATCH /v1/me` with `onboarding` (the app's `api.updateMe`); nil in previews.
-  public typealias WriteFlags = @Sendable (OnboardingPatch) async throws -> ProfileView
+  /// `PATCH /v1/me` with `onboarding` and, on the first step, `trackFrom` (the app's
+  /// `api.updateMe`); nil in previews.
+  public typealias WriteFlags = @Sendable (ProfilePatch) async throws -> ProfileView
 
   public private(set) var step: OnboardingStep
   public private(set) var progress: OnboardingProgress
   /// Set when the owner leaves setup (Finish or later): the shell shows the tabs.
   public private(set) var isFinished = false
+  /// The first day Nett counts, as the server has it (nil: none chosen yet).
+  public private(set) var trackFrom: String?
+  /// Today in the owner's time zone.
+  public let today: LocalDate
 
   private let preferences: Preferences
   private let userId: String
   private let write: WriteFlags?
 
-  public init(profile: ProfileView, preferences: Preferences, write: WriteFlags? = nil) {
+  public init(profile: ProfileView, preferences: Preferences, now: Date = Date(), write: WriteFlags? = nil) {
     self.preferences = preferences
     self.write = write
     userId = profile.userId
+    trackFrom = profile.trackFrom
+    today = LocalDate(containing: now, in: TimeZone(identifier: profile.timeZone) ?? .current)
     let local = preferences.value(PreferenceKeys.onboarding(userId: profile.userId)) ?? OnboardingLocalState()
     let progress = OnboardingProgress(server: profile.onboarding, local: local)
     self.progress = progress
     step = progress.currentStep
+  }
+
+  /// What leaving the first step saves as the first day Nett counts: the first of this month, while
+  /// no day is set (nil on the other steps, as on the web).
+  public var trackFromToSave: String? {
+    step == .accounts && trackFrom == nil ? today.firstOfMonth.description : nil
   }
 
   public var stepNumber: Int { (OnboardingStep.allCases.firstIndex(of: step) ?? 0) + 1 }
@@ -177,8 +217,10 @@ public final class OnboardingModel {
   /// Marks this step done and moves on; on the last step, Finish leaves setup. Written to the
   /// server after moving on.
   public func continueStep() async {
+    let start = trackFromToSave
     var local = progress.local
     local.continued.insert(step)
+    if let start { local.trackFrom = start }
     var patch = OnboardingPatch()
     step.set(true, in: &patch)
     if let next = step.next {
@@ -192,7 +234,7 @@ public final class OnboardingModel {
       save(local)
       isFinished = true
     }
-    await send(patch)
+    await send(ProfilePatch(trackFrom: start, onboarding: patch))
   }
 
   /// Moves on without marking the step done.
@@ -202,11 +244,13 @@ public final class OnboardingModel {
 
   /// "Finish setup later": leaves setup, here and on the web, until Settings opens it again.
   public func finishLater() async {
+    let start = trackFromToSave
     var local = progress.local
     local.dismissed = true
+    if let start { local.trackFrom = start }
     save(local)
     isFinished = true
-    await send(OnboardingPatch(dismissed: true))
+    await send(ProfilePatch(trackFrom: start, onboarding: OnboardingPatch(dismissed: true)))
   }
 
   /// The profile came back from the server (after a pull, a write or a step that created
@@ -215,11 +259,19 @@ public final class OnboardingModel {
     save(progress.local.remaining(after: server), server: server)
   }
 
-  private func send(_ patch: OnboardingPatch) async {
+  /// A fresher profile: its setup flags and its first day (the first step's picker saved one, or
+  /// Continue did).
+  public func update(profile: ProfileView) {
+    guard profile.userId == userId else { return }
+    trackFrom = profile.trackFrom
+    save(progress.local.remaining(after: profile), server: profile.onboarding)
+  }
+
+  private func send(_ patch: ProfilePatch) async {
     guard let write else { return }
     // A failed write keeps the local copy: the gate sends it again with the next profile read.
     guard let profile = try? await write(patch) else { return }
-    update(server: profile.onboarding)
+    update(profile: profile)
   }
 
   private func save(_ local: OnboardingLocalState, server: OnboardingState? = nil) {
