@@ -1,0 +1,554 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/accounts/<account:combank>",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "account": {
+        "id": "<account:combank>",
+        "kind": "bank",
+        "name": "ComBank savings",
+        "currency": "LKR",
+        "bankCode": "combank",
+        "numberMasked": null,
+        "systemRole": null,
+        "isSpendable": true,
+        "icon": null,
+        "archived": false,
+        "balances": [
+          {
+            "minor": 23852268,
+            "currency": "LKR",
+            "formatted": "Rs 238,522.68"
+          }
+        ],
+        "verification": {
+          "verifiedAsOf": "2026-11-30",
+          "verifiedBalance": {
+            "minor": 24138768,
+            "currency": "LKR",
+            "formatted": "Rs 241,387.68"
+          },
+          "pendingCount": 2,
+          "estimatedSince": "2026-11-12",
+          "balanceKnown": true
+        },
+        "lastCountedOn": null,
+        "valueAsOf": null
+      },
+      "recent": {
+        "items": [
+          {
+            "id": "<id:1>",
+            "kind": "interest",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-30",
+            "postedDate": "2026-11-30",
+            "occurredAt": null,
+            "description": "INTEREST",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": 15235,
+              "currency": "LKR",
+              "formatted": "Rs 152.35"
+            },
+            "counterpartLabel": "Interest",
+            "projectId": null,
+            "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:2>",
+            "kind": "tax",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-30",
+            "postedDate": "2026-11-30",
+            "occurredAt": null,
+            "description": "ADVANCE INCOME TAX",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -762,
+              "currency": "LKR",
+              "formatted": "−Rs 7.62"
+            },
+            "counterpartLabel": "Tax",
+            "projectId": null,
+            "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:3>",
+            "kind": "purchase",
+            "state": "estimated",
+            "source": "sms",
+            "purchaseDate": "2026-11-29",
+            "postedDate": null,
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "SAMPLE CAFE COLOMBO 05 LK",
+            "merchant": "SAMPLE CAFE",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -99000,
+              "currency": "LKR",
+              "formatted": "−Rs 990.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:4>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-26",
+            "postedDate": "2026-11-27",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "SAMPLE SUPERMARKET NUGEGODA COLK",
+            "merchant": "SAMPLE SUPERMARKET",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -986040,
+              "currency": "LKR",
+              "formatted": "−Rs 9,860.40"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:5>",
+            "kind": "income",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-25",
+            "postedDate": "2026-11-25",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "DIGITAL BANKING DIVISION",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": 25000000,
+              "currency": "LKR",
+              "formatted": "Rs 250,000.00"
+            },
+            "counterpartLabel": "Salary",
+            "projectId": null,
+            "confidence": 100,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:6>",
+            "kind": "fee",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-23",
+            "postedDate": "2026-11-23",
+            "occurredAt": null,
+            "description": "ATM CHGS OTHERBANK OLD ROAD R",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -3000,
+              "currency": "LKR",
+              "formatted": "−Rs 30.00"
+            },
+            "counterpartLabel": "Bank fees",
+            "projectId": null,
+            "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:7>",
+            "kind": "transfer",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-23",
+            "postedDate": "2026-11-23",
+            "occurredAt": null,
+            "description": "K PERERA",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -1500000,
+              "currency": "LKR",
+              "formatted": "−Rs 15,000.00"
+            },
+            "counterpartLabel": "Unidentified money",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:8>",
+            "kind": "atm_withdrawal",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-22",
+            "postedDate": "2026-11-23",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "ATM OTHERBANK OLD ROAD R LK",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -500000,
+              "currency": "LKR",
+              "formatted": "−Rs 5,000.00"
+            },
+            "counterpartLabel": "To Cash",
+            "projectId": null,
+            "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:9>",
+            "kind": "settlement",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-20",
+            "postedDate": "2026-11-21",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "DIGITAL BANKING DIVISION",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": 100000,
+              "currency": "LKR",
+              "formatted": "Rs 1,000.00"
+            },
+            "counterpartLabel": "Unidentified money",
+            "projectId": null,
+            "confidence": 85,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:10>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-19",
+            "postedDate": "2026-11-19",
+            "occurredAt": null,
+            "description": "PURCHASE SAMPLE BAKERY",
+            "merchant": "SAMPLE BAKERY",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -64000,
+              "currency": "LKR",
+              "formatted": "−Rs 640.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:11>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-17",
+            "postedDate": "2026-11-18",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "SAMPLE CAFE COLOMBO 05 LK",
+            "merchant": "SAMPLE CAFE",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -85000,
+              "currency": "LKR",
+              "formatted": "−Rs 850.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:12>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-16",
+            "postedDate": "2026-11-18",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "EXAMPLEHOST.COM* AB12CD +100****0000 US",
+            "merchant": "EXAMPLEHOST.COM",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -121540,
+              "currency": "LKR",
+              "formatted": "−Rs 1,215.40"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": {
+              "minor": 350,
+              "currency": "USD",
+              "formatted": "$3.50"
+            }
+          },
+          {
+            "id": "<id:13>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-15",
+            "postedDate": "2026-11-16",
+            "occurredAt": null,
+            "description": "PURCHASE SAMPLE TELCO PLC",
+            "merchant": "SAMPLE TELCO PLC",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -400000,
+              "currency": "LKR",
+              "formatted": "−Rs 4,000.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:14>",
+            "kind": "refund",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-14",
+            "postedDate": "2026-11-14",
+            "occurredAt": null,
+            "description": "RETURN SAV SAMPLE FASHION",
+            "merchant": "SAMPLE FASHION",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": 780000,
+              "currency": "LKR",
+              "formatted": "Rs 7,800.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:15>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-13",
+            "postedDate": "2026-11-17",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "SAMPLE RIDES COLOMBO 07 LK",
+            "merchant": "SAMPLE RIDES",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -146000,
+              "currency": "LKR",
+              "formatted": "−Rs 1,460.00"
+            },
+            "counterpartLabel": "Transport",
+            "projectId": null,
+            "confidence": 95,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:16>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-12",
+            "postedDate": "2026-11-14",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "PAYPAL *SAMPLEGAMES 4029357733 GB",
+            "merchant": "SAMPLEGAMES",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -299000,
+              "currency": "LKR",
+              "formatted": "−Rs 2,990.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:17>",
+            "kind": "purchase",
+            "state": "needs_review",
+            "source": "sms",
+            "purchaseDate": "2026-11-12",
+            "postedDate": null,
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "SAMPLE BOOKSHOP COLOMBO 03 LK",
+            "merchant": "SAMPLE BOOKSHOP",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -187500,
+              "currency": "LKR",
+              "formatted": "−Rs 1,875.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          },
+          {
+            "id": "<id:18>",
+            "kind": "fee",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-10",
+            "postedDate": "2026-11-10",
+            "occurredAt": null,
+            "description": "IB CEFT CHGS 100000000001",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -2500,
+              "currency": "LKR",
+              "formatted": "−Rs 25.00"
+            },
+            "counterpartLabel": "Bank fees",
+            "projectId": null,
+            "confidence": 90,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:19>",
+            "kind": "transfer",
+            "state": "confirmed",
+            "source": "statement",
+            "purchaseDate": "2026-11-10",
+            "postedDate": "2026-11-10",
+            "occurredAt": null,
+            "description": "100000000001",
+            "merchant": null,
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -5000000,
+              "currency": "LKR",
+              "formatted": "−Rs 50,000.00"
+            },
+            "counterpartLabel": "To Sampath savings",
+            "projectId": null,
+            "confidence": 95,
+            "hasOpenQuestion": false,
+            "original": null
+          },
+          {
+            "id": "<id:20>",
+            "kind": "purchase",
+            "state": "confirmed",
+            "source": "sms",
+            "purchaseDate": "2026-11-08",
+            "postedDate": "2026-11-10",
+            "occurredAt": "2026-12-01T04:30:00.000Z",
+            "description": "SAMPLE FASHION MAHARAGAMA LK",
+            "merchant": "SAMPLE FASHION",
+            "account": {
+              "id": "<account:combank>",
+              "name": "ComBank savings"
+            },
+            "amount": {
+              "minor": -780000,
+              "currency": "LKR",
+              "formatted": "−Rs 7,800.00"
+            },
+            "counterpartLabel": "Uncategorised",
+            "projectId": null,
+            "confidence": 30,
+            "hasOpenQuestion": true,
+            "original": null
+          }
+        ],
+        "nextCursor": "eyJkIjoiMjAyNi0xMS0wOCIsImMiOiIyMDI2LTEyLTA0IDA0OjM4OjI1LjY4MjU3NiswMCIsImkiOiI3MGY2ZWYwYS01Y2YyLTRjOWItOTg1Yi02MTA1ODUzMTAyNDEifQ"
+      }
+    }
+  }
+}

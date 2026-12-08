@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/me",
+    "query": {},
+    "body": {
+      "digestHour": 8
+    }
+  },
+  "response": {
+    "status": 429,
+    "headers": {
+      "retry-after": "60"
+    },
+    "body": {
+      "error": {
+        "code": "rate_limited",
+        "message": "Too many requests. Try again in 60 seconds."
+      }
+    }
+  }
+}

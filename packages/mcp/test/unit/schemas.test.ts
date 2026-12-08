@@ -46,6 +46,18 @@ describe('tool input contracts', () => {
     expect(accepted).toStrictEqual([]);
   });
 
+  it('lower-cases an upper-case UUID, so it finds the same row (review-20)', () => {
+    const id = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
+    expect(
+      effectiveSchemas.add_transaction.parse({
+        amount: { minor: 1200, currency: 'LKR' },
+        direction: 'out',
+        description: 'Sample kiosk',
+        categoryId: id.toUpperCase(),
+      }).categoryId,
+    ).toBe(id);
+  });
+
   it('defaults optional paging and grouping inputs', () => {
     expect(effectiveSchemas.list_transactions.parse({})).toStrictEqual({ limit: 50 });
     expect(effectiveSchemas.get_spending.parse({})).toStrictEqual({

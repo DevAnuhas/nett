@@ -1,0 +1,216 @@
+/**
+ * Calling the app API as the iPhone app would, against the test database: a local JWKS stands in
+ * for Supabase Auth, every request goes through the real handler as `/app/v1/...` (what the Edge
+ * runtime passes). Synthetic data only.
+ *
+ * Clocks: by default every request is a minute after the previous one, so a file's own writes never
+ * meet the 20-writes-a-minute limit by accident (rate.test.ts freezes the clock on purpose).
+ */
+import { supabaseOAuth } from '@nett/mcp/auth.ts';
+import type { AppAuthConfig } from '../../src/auth.ts';
+import { createAppApiHandler } from '../../src/handler.ts';
+import type { AppApiOptions } from '../../src/handler.ts';
+import { testSql } from '../../../server/test/db/helpers.ts';
+import type { TestUser } from '../../../server/test/db/helpers.ts';
+import { ISSUER, jwtKit } from '../unit/jwt-kit.ts';
+import type { JwtKit } from '../unit/jwt-kit.ts';
+
+export interface Reply {
+  status: number;
+  body: unknown;
+  headers: Headers;
+}
+
+export interface CallOptions {
+  query?: Record<string, string>;
+  body?: unknown;
+  /** Raw body text (sent as is, with `contentType`). */
+  raw?: string;
+  contentType?: string | null;
+  headers?: Record<string, string>;
+}
+
+export interface Api {
+  jwt: JwtKit;
+  handler: (req: Request) => Promise<Response>;
+  /** Calls `method path` as `user` (null: no Authorization header). */
+  call: (user: TestUser | null, method: string, path: string, opts?: CallOptions) => Promise<Reply>;
+  /** The request clock's current value (the last request's `now`). */
+  clock: () => Date;
+}
+
+const MINUTE_MS = 60_000;
+
+/** A clock that moves one minute (and a second) on every read, from `start`. */
+export function tickingClock(start: Date): () => Date {
+  let t = start.getTime();
+  return () => {
+    t += MINUTE_MS + 1000;
+    return new Date(t);
+  };
+}
+
+export function buildRequest(
+  token: string | null,
+  method: string,
+  path: string,
+  opts: CallOptions = {},
+): Request {
+  const url = new URL(`http://localhost/app${path}`);
+  for (const [key, value] of Object.entries(opts.query ?? {})) url.searchParams.set(key, value);
+  const headers = new Headers({ 'x-nett-client': 'ios/1.0 (1)', ...opts.headers });
+  if (token !== null) headers.set('authorization', `Bearer ${token}`);
+  let body: string | undefined;
+  if (opts.raw !== undefined) body = opts.raw;
+  else if (opts.body !== undefined) body = JSON.stringify(opts.body);
+  const contentType = opts.contentType === undefined ? 'application/json' : opts.contentType;
+  if (body !== undefined && contentType !== null) headers.set('content-type', contentType);
+  return new Request(url, { method, headers, body });
+}
+
+export async function readReply(res: Response): Promise<Reply> {
+  const raw = await res.text();
+  return {
+    status: res.status,
+    body: raw === '' ? null : (JSON.parse(raw) as unknown),
+    headers: res.headers,
+  };
+}
+
+/**
+ * The handler as the Edge Function builds it, with a local key set; `auth` replaces the key set
+ * the handler verifies with (tokens are still signed by the local kit).
+ */
+export async function appApi(
+  opts: { now?: () => Date; auth?: AppAuthConfig; features?: AppApiOptions['features'] } = {},
+): Promise<Api> {
+  const jwt = await jwtKit();
+  let last = new Date();
+  const source = opts.now ?? tickingClock(new Date());
+  const now = () => {
+    last = source();
+    return last;
+  };
+  const handler = createAppApiHandler({
+    sql: testSql(),
+    auth: opts.auth ?? jwt.auth,
+    now,
+    features: opts.features,
+  });
+  const tokens = new Map<string, string>();
+  const tokenFor = async (user: TestUser): Promise<string> => {
+    const cached = tokens.get(user.userId);
+    if (cached !== undefined) return cached;
+    const token = await jwt.token(user.userId, { email: user.email }, { expiresIn: '1h' });
+    tokens.set(user.userId, token);
+    return token;
+  };
+  return {
+    jwt,
+    handler,
+    clock: () => last,
+    call: async (user, method, path, callOpts = {}) => {
+      const token = user === null ? null : await tokenFor(user);
+      return readReply(await handler(buildRequest(token, method, path, callOpts)));
+    },
+  };
+}
+
+/** Supabase Auth's key set during an outage: nothing listens on port 1. */
+const UNREACHABLE_JWKS = 'http://127.0.0.1:1/auth/v1/.well-known/jwks.json';
+
+/**
+ * The handler configured as the Edge Function configures it (`supabaseOAuth`) while Supabase
+ * Auth's key set cannot be reached: an authenticated call is a 500, never a 401 (B-003).
+ */
+export async function appApiDuringAuthOutage(): Promise<Api> {
+  return appApi({ auth: supabaseOAuth(ISSUER, UNREACHABLE_JWKS) });
+}
+
+/** The `error.code` of an error reply ('' when the body is not the envelope). */
+export function errorCode(reply: Reply): string {
+  const error: unknown =
+    typeof reply.body === 'object' && reply.body !== null ? Reflect.get(reply.body, 'error') : null;
+  const code: unknown = typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : null;
+  return typeof code === 'string' ? code : '';
+}
+
+/** A field of an object reply body (undefined when absent). */
+export function field(reply: unknown, ...path: (string | number)[]): unknown {
+  let value: unknown =
+    typeof reply === 'object' && reply !== null && 'status' in reply && 'headers' in reply
+      ? Reflect.get(reply, 'body')
+      : reply;
+  for (const key of path) {
+    if (typeof value !== 'object' || value === null) return undefined;
+    value = Reflect.get(value, key);
+  }
+  return value;
+}
+
+/** `field` that must be a string. */
+export function text(reply: unknown, ...path: (string | number)[]): string {
+  const value = field(reply, ...path);
+  if (typeof value !== 'string') {
+    throw new TypeError(`expected a string at ${path.join('.')}, got ${typeof value}`);
+  }
+  return value;
+}
+
+/** `field` that must be a list (an empty list when it is not one). */
+export function items(reply: unknown, ...path: (string | number)[]): unknown[] {
+  const value = field(reply, ...path);
+  return Array.isArray(value) ? value : [];
+}
+
+/**
+ * An open question of the group labelled `label` that is NOT its representative, found as the app
+ * can: the group's sample transactions, then each one's open `questionId`. The queue never lists
+ * such a member on its own; a `?q=<id>` link can still name it.
+ */
+export async function groupMemberQuestion(api: Api, user: TestUser, label: string): Promise<string> {
+  const queue = await api.call(user, 'GET', '/v1/questions', { query: { limit: '200' } });
+  const group = items(queue, 'groups').find((g) => field(g, 'label') === label);
+  if (group === undefined) throw new Error(`no group ${label}`);
+  const representative = text(group, 'representativeQuestionId');
+  const details = await Promise.all(
+    items(group, 'sample').map(async (txn) => api.call(user, 'GET', `/v1/transactions/${text(txn, 'id')}`)),
+  );
+  const member = details
+    .map((detail) => field(detail, 'questionId'))
+    .find((id): id is string => typeof id === 'string' && id !== representative);
+  if (member === undefined) throw new Error(`group ${label} has no member besides its representative`);
+  return member;
+}
+
+/** The keys of an object value, sorted (none for anything else). */
+export function keysOf(value: unknown): string[] {
+  return typeof value === 'object' && value !== null ? Object.keys(value).toSorted() : [];
+}
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+export const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
+
+export interface AuditRow {
+  action: string;
+  outcome: string;
+  actor_type: string;
+  actor_label: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  detail: Record<string, unknown>;
+}
+
+/** The user's audit rows written by the app (label 'nett for iPhone'), oldest first. */
+export async function appAudit(user: TestUser): Promise<AuditRow[]> {
+  const rows = await testSql()<AuditRow[]>`
+    select action, outcome, actor_type::text, actor_label, target_type, target_id, detail
+    from nett.audit_log where owner_id = ${user.userId} and actor_label = 'nett for iPhone' order by id`;
+  return [...rows];
+}
+
+/** Each of the app's audit rows for the user (oldest first), as `pick` sees it. */
+export async function auditRows<T>(user: TestUser, pick: (row: AuditRow) => T): Promise<T[]> {
+  const rows = await appAudit(user);
+  return rows.map((row) => pick(row));
+}

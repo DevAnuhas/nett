@@ -1,0 +1,788 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/home",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "safeToSpend": {
+        "today": {
+          "minor": 381841,
+          "currency": "LKR",
+          "formatted": "Rs 3,818.41"
+        },
+        "overBy": null,
+        "cycle": {
+          "id": "<id:1>",
+          "startsOn": "2026-11-25",
+          "endsOn": "2026-12-24",
+          "daysLeft": 24,
+          "income": {
+            "minor": 25000000,
+            "currency": "LKR",
+            "formatted": "Rs 250,000.00"
+          },
+          "savings": {
+            "proposed": {
+              "minor": 0,
+              "currency": "LKR",
+              "formatted": "Rs 0.00"
+            },
+            "status": "none"
+          },
+          "reserved": {
+            "minor": 1500000,
+            "currency": "LKR",
+            "formatted": "Rs 15,000.00"
+          },
+          "spentPersonal": {
+            "minor": 1685802,
+            "currency": "LKR",
+            "formatted": "Rs 16,858.02"
+          },
+          "spentToday": {
+            "minor": 550000,
+            "currency": "LKR",
+            "formatted": "Rs 5,500.00"
+          },
+          "remaining": {
+            "minor": 21814198,
+            "currency": "LKR",
+            "formatted": "Rs 218,141.98"
+          }
+        },
+        "provisional": false,
+        "spendableBalance": {
+          "minor": 30967948,
+          "currency": "LKR",
+          "formatted": "Rs 309,679.48"
+        },
+        "explanation": "Rs 9,318.41 a day until 24 Dec: Rs 218,141.98 left of this cycle after savings and set-asides, over 24 days."
+      },
+      "accounts": [
+        {
+          "id": "<account:combank>",
+          "kind": "bank",
+          "name": "ComBank savings",
+          "currency": "LKR",
+          "bankCode": "combank",
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 23852268,
+              "currency": "LKR",
+              "formatted": "Rs 238,522.68"
+            }
+          ],
+          "verification": {
+            "verifiedAsOf": "2026-11-30",
+            "verifiedBalance": {
+              "minor": 24138768,
+              "currency": "LKR",
+              "formatted": "Rs 241,387.68"
+            },
+            "pendingCount": 2,
+            "estimatedSince": "2026-11-12",
+            "balanceKnown": true
+          },
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<id:2>",
+          "kind": "wallet",
+          "name": "PAYPAL",
+          "currency": "LKR",
+          "bankCode": null,
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": false,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 0,
+              "currency": "LKR",
+              "formatted": "Rs 0.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<account:sampath>",
+          "kind": "bank",
+          "name": "Sampath savings",
+          "currency": "LKR",
+          "bankCode": "sampath",
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 5665680,
+              "currency": "LKR",
+              "formatted": "Rs 56,656.80"
+            }
+          ],
+          "verification": {
+            "verifiedAsOf": "2026-11-30",
+            "verifiedBalance": {
+              "minor": 5665680,
+              "currency": "LKR",
+              "formatted": "Rs 56,656.80"
+            },
+            "pendingCount": 0,
+            "estimatedSince": null,
+            "balanceKnown": true
+          },
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<id:3>",
+          "kind": "investment",
+          "name": "Sample gold coin",
+          "currency": "LKR",
+          "bankCode": null,
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": false,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 0,
+              "currency": "LKR",
+              "formatted": "Rs 0.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": null,
+          "valueAsOf": "2026-11-30"
+        },
+        {
+          "id": "<account:wallet>",
+          "kind": "wallet",
+          "name": "Sample wallet",
+          "currency": "LKR",
+          "bankCode": "paypal",
+          "numberMasked": null,
+          "systemRole": null,
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 1000000,
+              "currency": "LKR",
+              "formatted": "Rs 10,000.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": null,
+          "valueAsOf": null
+        },
+        {
+          "id": "<account:cash>",
+          "kind": "cash",
+          "name": "Cash",
+          "currency": "LKR",
+          "bankCode": null,
+          "numberMasked": null,
+          "systemRole": "cash_wallet",
+          "isSpendable": true,
+          "icon": null,
+          "archived": false,
+          "balances": [
+            {
+              "minor": 450000,
+              "currency": "LKR",
+              "formatted": "Rs 4,500.00"
+            }
+          ],
+          "verification": null,
+          "lastCountedOn": "2026-12-01",
+          "valueAsOf": null
+        }
+      ],
+      "holdings": [
+        {
+          "id": "<id:4>",
+          "accountId": "<id:3>",
+          "kind": "manual_asset",
+          "name": "Sample gold coin",
+          "value": {
+            "minor": 12500000,
+            "currency": "LKR",
+            "formatted": "Rs 125,000.00"
+          },
+          "costBasis": {
+            "minor": 0,
+            "currency": "LKR",
+            "formatted": "Rs 0.00"
+          },
+          "gain": {
+            "minor": 12500000,
+            "currency": "LKR",
+            "formatted": "Rs 125,000.00"
+          },
+          "priceAsOf": "2026-11-30",
+          "priceStale": false,
+          "maturityDate": null,
+          "daysToMaturity": null,
+          "detail": "Valued at Rs 125,000.00 on 30 Nov 2026"
+        }
+      ],
+      "queue": {
+        "groups": [
+          {
+            "key": "m:debit:SAMPLE SUPERMARKET",
+            "label": "SAMPLE SUPERMARKET",
+            "kind": "categorize",
+            "count": 2,
+            "total": {
+              "minor": 1631115,
+              "currency": "LKR",
+              "formatted": "Rs 16,311.15"
+            },
+            "firstDate": "2026-11-02",
+            "lastDate": "2026-11-26",
+            "options": [
+              {
+                "id": "a",
+                "hint": "Looks like a supermarket",
+                "label": "Groceries",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:groceries>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "b",
+                "label": "Eating out",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:eating-out>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "c",
+                "label": "Transport",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:transport>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "other",
+                "label": "Something else",
+                "action": {
+                  "type": "something_else"
+                },
+                "rulable": false
+              }
+            ],
+            "bestOptionId": "a",
+            "representativeQuestionId": "<id:5>",
+            "sample": [
+              {
+                "id": "<id:6>",
+                "kind": "purchase",
+                "state": "confirmed",
+                "source": "sms",
+                "purchaseDate": "2026-11-26",
+                "postedDate": "2026-11-27",
+                "occurredAt": "2026-12-01T04:30:00.000Z",
+                "description": "SAMPLE SUPERMARKET NUGEGODA COLK",
+                "merchant": "SAMPLE SUPERMARKET",
+                "account": {
+                  "id": "<account:combank>",
+                  "name": "ComBank savings"
+                },
+                "amount": {
+                  "minor": -986040,
+                  "currency": "LKR",
+                  "formatted": "−Rs 9,860.40"
+                },
+                "counterpartLabel": "Uncategorised",
+                "projectId": null,
+                "confidence": 30,
+                "hasOpenQuestion": true,
+                "original": null
+              },
+              {
+                "id": "<id:7>",
+                "kind": "purchase",
+                "state": "confirmed",
+                "source": "sms",
+                "purchaseDate": "2026-11-02",
+                "postedDate": "2026-11-03",
+                "occurredAt": "2026-12-01T04:30:00.000Z",
+                "description": "SAMPLE SUPERMARKET NUGEGODA COLK",
+                "merchant": "SAMPLE SUPERMARKET",
+                "account": {
+                  "id": "<account:combank>",
+                  "name": "ComBank savings"
+                },
+                "amount": {
+                  "minor": -645075,
+                  "currency": "LKR",
+                  "formatted": "−Rs 6,450.75"
+                },
+                "counterpartLabel": "Uncategorised",
+                "projectId": null,
+                "confidence": 30,
+                "hasOpenQuestion": true,
+                "original": null
+              }
+            ]
+          }
+        ],
+        "singles": [
+          {
+            "id": "<id:8>",
+            "kind": "never_posted",
+            "prompt": "Rs 1,875.00 at SAMPLE BOOKSHOP on 12 Nov never showed up on the ComBank savings statement. What happened?",
+            "detail": null,
+            "options": [
+              {
+                "id": "a",
+                "label": "It was cancelled",
+                "action": {
+                  "type": "void",
+                  "reason": "cancelled"
+                },
+                "rulable": false
+              },
+              {
+                "id": "b",
+                "label": "It's still pending",
+                "action": {
+                  "type": "keep"
+                },
+                "rulable": false
+              },
+              {
+                "id": "other",
+                "label": "Something else",
+                "action": {
+                  "type": "something_else"
+                },
+                "rulable": false
+              }
+            ],
+            "bestOptionId": "a",
+            "amount": {
+              "minor": 187500,
+              "currency": "LKR",
+              "formatted": "Rs 1,875.00"
+            },
+            "urgent": true,
+            "transaction": {
+              "id": "<id:9>",
+              "kind": "purchase",
+              "state": "needs_review",
+              "source": "sms",
+              "purchaseDate": "2026-11-12",
+              "postedDate": null,
+              "occurredAt": "2026-12-01T04:30:00.000Z",
+              "description": "SAMPLE BOOKSHOP COLOMBO 03 LK",
+              "merchant": "SAMPLE BOOKSHOP",
+              "account": {
+                "id": "<account:combank>",
+                "name": "ComBank savings"
+              },
+              "amount": {
+                "minor": -187500,
+                "currency": "LKR",
+                "formatted": "−Rs 1,875.00"
+              },
+              "counterpartLabel": "Uncategorised",
+              "projectId": null,
+              "confidence": 30,
+              "hasOpenQuestion": true,
+              "original": null
+            },
+            "createdAt": "2026-12-01T04:30:00.000Z"
+          },
+          {
+            "id": "<id:10>",
+            "kind": "transfer_or_spend",
+            "prompt": "Rs 15,000.00 to K PERERA on 23 Nov. What was it?",
+            "detail": null,
+            "options": [
+              {
+                "id": "a",
+                "label": "Groceries",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:groceries>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "b",
+                "label": "Eating out",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:eating-out>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "c",
+                "label": "Transfer to Sampath savings",
+                "action": {
+                  "type": "transfer",
+                  "toAccountId": "<account:sampath>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "other",
+                "label": "Something else",
+                "action": {
+                  "type": "something_else"
+                },
+                "rulable": false
+              }
+            ],
+            "bestOptionId": "a",
+            "amount": {
+              "minor": 1500000,
+              "currency": "LKR",
+              "formatted": "Rs 15,000.00"
+            },
+            "urgent": true,
+            "transaction": {
+              "id": "<id:11>",
+              "kind": "transfer",
+              "state": "confirmed",
+              "source": "statement",
+              "purchaseDate": "2026-11-23",
+              "postedDate": "2026-11-23",
+              "occurredAt": null,
+              "description": "K PERERA",
+              "merchant": null,
+              "account": {
+                "id": "<account:combank>",
+                "name": "ComBank savings"
+              },
+              "amount": {
+                "minor": -1500000,
+                "currency": "LKR",
+                "formatted": "−Rs 15,000.00"
+              },
+              "counterpartLabel": "Unidentified money",
+              "projectId": null,
+              "confidence": 30,
+              "hasOpenQuestion": true,
+              "original": null
+            },
+            "createdAt": "2026-12-01T04:30:00.000Z"
+          },
+          {
+            "id": "<id:12>",
+            "kind": "categorize",
+            "prompt": "Rs 2,315.50 at SAMPLE NIGHT MART STR on 8 Nov. What was it?",
+            "detail": null,
+            "options": [
+              {
+                "id": "a",
+                "label": "Groceries",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:groceries>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "b",
+                "label": "Eating out",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:eating-out>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "c",
+                "label": "Transport",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:transport>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "other",
+                "label": "Something else",
+                "action": {
+                  "type": "something_else"
+                },
+                "rulable": false
+              }
+            ],
+            "bestOptionId": "a",
+            "amount": {
+              "minor": 231550,
+              "currency": "LKR",
+              "formatted": "Rs 2,315.50"
+            },
+            "urgent": false,
+            "transaction": {
+              "id": "<id:13>",
+              "kind": "purchase",
+              "state": "confirmed",
+              "source": "sms",
+              "purchaseDate": "2026-11-08",
+              "postedDate": "2026-11-09",
+              "occurredAt": "2026-12-01T04:30:00.000Z",
+              "description": "SAMPLE NIGHT MART STRCOLOMBO 01 LK",
+              "merchant": "SAMPLE NIGHT MART STR",
+              "account": {
+                "id": "<account:combank>",
+                "name": "ComBank savings"
+              },
+              "amount": {
+                "minor": -231550,
+                "currency": "LKR",
+                "formatted": "−Rs 2,315.50"
+              },
+              "counterpartLabel": "Uncategorised",
+              "projectId": null,
+              "confidence": 30,
+              "hasOpenQuestion": true,
+              "original": null
+            },
+            "createdAt": "2026-12-01T04:30:00.000Z"
+          },
+          {
+            "id": "<id:14>",
+            "kind": "categorize",
+            "prompt": "Rs 7,800.00 at SAMPLE FASHION on 8 Nov. What was it?",
+            "detail": null,
+            "options": [
+              {
+                "id": "a",
+                "label": "Groceries",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:groceries>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "b",
+                "label": "Eating out",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:eating-out>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "c",
+                "label": "Transport",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:transport>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "other",
+                "label": "Something else",
+                "action": {
+                  "type": "something_else"
+                },
+                "rulable": false
+              }
+            ],
+            "bestOptionId": "a",
+            "amount": {
+              "minor": 780000,
+              "currency": "LKR",
+              "formatted": "Rs 7,800.00"
+            },
+            "urgent": false,
+            "transaction": {
+              "id": "<id:15>",
+              "kind": "purchase",
+              "state": "confirmed",
+              "source": "sms",
+              "purchaseDate": "2026-11-08",
+              "postedDate": "2026-11-10",
+              "occurredAt": "2026-12-01T04:30:00.000Z",
+              "description": "SAMPLE FASHION MAHARAGAMA LK",
+              "merchant": "SAMPLE FASHION",
+              "account": {
+                "id": "<account:combank>",
+                "name": "ComBank savings"
+              },
+              "amount": {
+                "minor": -780000,
+                "currency": "LKR",
+                "formatted": "−Rs 7,800.00"
+              },
+              "counterpartLabel": "Uncategorised",
+              "projectId": null,
+              "confidence": 30,
+              "hasOpenQuestion": true,
+              "original": null
+            },
+            "createdAt": "2026-12-01T04:30:00.000Z"
+          },
+          {
+            "id": "<id:16>",
+            "kind": "categorize",
+            "prompt": "Rs 300.00 at PAYPAL on 12 Nov. What was it?",
+            "detail": null,
+            "options": [
+              {
+                "id": "a",
+                "label": "Groceries",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:groceries>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "b",
+                "label": "Eating out",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:eating-out>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "c",
+                "label": "Transport",
+                "action": {
+                  "type": "categorize",
+                  "categoryId": "<category:transport>"
+                },
+                "rulable": true
+              },
+              {
+                "id": "other",
+                "label": "Something else",
+                "action": {
+                  "type": "something_else"
+                },
+                "rulable": false
+              }
+            ],
+            "bestOptionId": "a",
+            "amount": {
+              "minor": 30000,
+              "currency": "LKR",
+              "formatted": "Rs 300.00"
+            },
+            "urgent": false,
+            "transaction": {
+              "id": "<id:17>",
+              "kind": "purchase",
+              "state": "confirmed",
+              "source": "sms",
+              "purchaseDate": "2026-11-12",
+              "postedDate": "2026-11-12",
+              "occurredAt": "2026-12-01T04:30:00.000Z",
+              "description": "PAYPAL 12345678",
+              "merchant": "PAYPAL",
+              "account": {
+                "id": "<account:sampath>",
+                "name": "Sampath savings"
+              },
+              "amount": {
+                "minor": -30000,
+                "currency": "LKR",
+                "formatted": "−Rs 300.00"
+              },
+              "counterpartLabel": "Uncategorised",
+              "projectId": null,
+              "confidence": 30,
+              "hasOpenQuestion": true,
+              "original": null
+            },
+            "createdAt": "2026-12-01T04:30:00.000Z"
+          }
+        ],
+        "progress": {
+          "taught": 0,
+          "total": 2
+        }
+      },
+      "cycleSpending": {
+        "from": "2026-11-25",
+        "to": "2026-12-01",
+        "currency": "LKR",
+        "total": {
+          "minor": 1685802,
+          "currency": "LKR",
+          "formatted": "Rs 16,858.02"
+        },
+        "groups": [
+          {
+            "key": "<id:18>",
+            "label": "Uncategorised",
+            "total": {
+              "minor": 1135040,
+              "currency": "LKR",
+              "formatted": "Rs 11,350.40"
+            },
+            "count": 3,
+            "cap": null,
+            "capUsedBps": null
+          },
+          {
+            "key": "<id:19>",
+            "label": "Cash, untracked",
+            "total": {
+              "minor": 550000,
+              "currency": "LKR",
+              "formatted": "Rs 5,500.00"
+            },
+            "count": 1,
+            "cap": null,
+            "capUsedBps": null
+          },
+          {
+            "key": "<id:20>",
+            "label": "Tax",
+            "total": {
+              "minor": 762,
+              "currency": "LKR",
+              "formatted": "Rs 7.62"
+            },
+            "count": 1,
+            "cap": null,
+            "capUsedBps": null
+          }
+        ]
+      },
+      "profile": {
+        "displayName": null,
+        "baseCurrency": "LKR",
+        "timeZone": "Asia/Colombo",
+        "isDemo": false
+      }
+    }
+  }
+}

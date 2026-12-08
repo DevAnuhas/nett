@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/transactions",
+    "query": {},
+    "body": {
+      "amount": {
+        "minor": 85000,
+        "currency": "LKR"
+      },
+      "direction": "out",
+      "description": "<oversized>"
+    }
+  },
+  "response": {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "payload_too_large",
+        "message": "The request body is too large."
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/accounts",
+    "query": {},
+    "body": {
+      "kind": "bank",
+      "name": "ComBank savings",
+      "currency": "LKR",
+      "bankCode": "combank"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "conflict",
+        "message": "You already have a bank place called ComBank savings"
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/imports/<import:reconciled>",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "importId": "<import:reconciled>",
+      "status": "reconciled",
+      "account": {
+        "id": "<account:sampath>",
+        "name": "Sampath savings"
+      },
+      "bankCode": "sampath",
+      "format": "sampath-xlsx-v1",
+      "periodStart": "2026-11-01",
+      "periodEnd": "2026-11-30",
+      "opening": {
+        "minor": 1825000,
+        "currency": "LKR",
+        "formatted": "Rs 18,250.00"
+      },
+      "closing": {
+        "minor": 5665680,
+        "currency": "LKR",
+        "formatted": "Rs 56,656.80"
+      },
+      "ledgerClosing": {
+        "minor": 5665680,
+        "currency": "LKR",
+        "formatted": "Rs 56,656.80"
+      },
+      "difference": {
+        "minor": 0,
+        "currency": "LKR",
+        "formatted": "Rs 0.00"
+      },
+      "selfCheck": {
+        "ok": true,
+        "rowsChecked": 11
+      },
+      "heldReason": null,
+      "summary": {
+        "rows": 11,
+        "created": 4,
+        "feeLines": 2,
+        "feesSplit": 0,
+        "fxReplaced": 0,
+        "beforeStart": 0,
+        "refundsLinked": 1,
+        "openingAdjusted": true,
+        "questionsRaised": 0,
+        "transfersPaired": 1,
+        "matchedEstimates": 6,
+        "skippedDuplicates": 0,
+        "flaggedNeverPosted": 0
+      },
+      "verifiedAsOf": "2026-11-30",
+      "createdAt": "2026-12-01T04:30:00.000Z"
+    }
+  }
+}

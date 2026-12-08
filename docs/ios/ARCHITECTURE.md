@@ -1,0 +1,664 @@
+# nett for iPhone: architecture (the iOS contract)
+
+This file pins every contract the iPhone app, its extensions and its server API build against. It
+extends `docs/ARCHITECTURE.md` (read that first: money, ledger, questions, ingest, D-numbers). Code
+that disagrees with this file is a bug in one or the other: fix the code, or change this file and
+the code in the same commit, with a line in §16 (iOS decisions).
+
+The web app stays the desktop experience. On the iPhone, nett is a native SwiftUI app that feels
+first-party: system components, SF Pro and SF Symbols, Liquid Glass from the system, no custom
+design system.
+
+**What is decided and what is not.** §1–§9 and §11–§14 are foundations (identifiers as
+placeholders, API, auth, storage, SMS capture, tests). The owner decided on 4 Dec 2026: the dark
+palette ("Deep forest"), the navigation (the web's phone navigation, natively), **full web parity in
+the first TestFlight build**, a Face ID / Touch ID lock as a user choice in Settings, and the Safe to
+spend widget on the Home Screen and Lock Screen in the first build. Every other product or design
+choice is a question in `docs/ios/DECISIONS-FOR-OWNER.md`; where a builder needs an answer to
+proceed, it implements the recommendation and marks it **proposed** there.
+
+---
+
+## 1. Identifiers
+
+| What                  | Value                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| Team                  | Arno & Co. LLC, `DEVELOPMENT_TEAM = FMS4W53T57`                                                     |
+| App bundle id         | `com.arnoandco.nett`                                                                                |
+| Widget extension      | `com.arnoandco.nett.widgets`                                                                        |
+| Share extension       | `com.arnoandco.nett.share`                                                                          |
+| App Group             | `group.com.arnoandco.nett`                                                                          |
+| Keychain access group | `$(AppIdentifierPrefix)com.arnoandco.nett.shared` (= `FMS4W53T57.com.arnoandco.nett.shared`)        |
+| URL scheme            | `nett` (`nett://auth/callback`, `nett://open/...`)                                                  |
+| Associated domains    | `webcredentials:nett-ledger.vercel.app`, `applinks:nett-ledger.vercel.app`                          |
+| Push                  | `aps-environment = development` in the file (Xcode export switches it to production for TestFlight) |
+| Deployment target     | iOS 26.0 (Liquid Glass APIs; built with the iOS 27.2 SDK, Xcode 27.2)                               |
+| Swift                 | Swift 6 language mode, strict concurrency, zero warnings                                            |
+| Display name          | `nett`                                                                                              |
+| Supabase project      | `https://qvyiwmqswyertmqhqugc.supabase.co`                                                          |
+| App API base          | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/app`                                         |
+| Ingest                | `https://qvyiwmqswyertmqhqugc.supabase.co/functions/v1/ingest` (existing, §8.2 of the main doc)     |
+
+Configuration lives in `apps/ios/Config/*.xcconfig` and reaches code through `Info.plist` keys
+`NettSupabaseURL`, `NettSupabasePublishableKey` (public by design: it is in the web bundle),
+`NettAppAPIURL`, `NettIngestURL`, `NettWebURL` (`https://nett-ledger.vercel.app`), `NettEmailLinkMode`
+(`pkce` or `token_hash`, §3.2). Nothing secret is ever in the app bundle.
+
+## 2. Repository layout and ownership
+
+```
+apps/ios/
+  Nett.xcodeproj                 hand-made, objectVersion 77, file-system-synchronized groups (no generator)
+  Config/                        xcconfigs (Base, Debug, Release), Info.plist keys
+  Nett/                          app target (synchronized group)
+    App/                         NettApp, RootView, AppModel, app lock, deep links
+    Features/<Feature>/          SwiftUI screens (Home, Questions, Timeline, Accounts, Add, People,
+                                 Plan, Rules, Settings, SignIn, Capture)
+    Components/                  MoneyText, UndoSnackbar, FreshnessLabel, InstitutionLogo, ...
+    Intents/                     SaveToNettIntent, TestSaveToNettIntent, AppShortcuts
+    Resources/                   Assets.xcassets (AppIcon, AccentColor, Institutions/), Nett.entitlements
+  Shared/                        sources compiled into the app AND the widget extension (CountCashIntent, deep-link URLs)
+  NettWidgets/                   widget extension (Safe to spend: Home + Lock Screen; Count cash button)
+  NettShare/                     share extension (CSV/XLSX statements -> import result)
+  NettKit/                       Swift package: all logic, `swift test` on macOS (no simulator)
+    Sources/NettKit/
+      Models/                    Codable DTOs mirroring packages/server/src/contracts.ts
+      Money/                     Money, MoneyFormatter (== core formatMoney), AmountInput (keypad)
+      API/                       NettAPI protocol, Endpoint, APIError, LiveNettAPI (URLSession)
+      Auth/                      GoTrue client: PKCE, magic link, token_hash, refresh, passkey JSON; SessionManager
+      Storage/                   KeychainStore, SharedSnapshotStore (App Group)
+      SMS/                       SMSFilter + SMSPatterns (generated from shortcut/manifest.json)
+      Ingest/                    IngestClient (device token, test alert)
+      Device/                    DeviceModelName (machine id -> "iPhone 14 Pro")
+      Mock/                      MockNettAPI + SampleData (previews, UI work, tests)
+      Features/<Feature>/        @Observable view models, one folder per feature
+    Tests/NettKitTests/          Swift Testing suites + Fixtures/
+  Shortcut/                      the iOS 27 automation shortcut source (signed later by the owner)
+  scripts/                       bun scripts: export fixtures (money vectors, SMS corpus), copy logos, icons
+  build/                         DerivedData and products (gitignored)
+packages/app-api/                @nett/app-api: the versioned app API (runtime-agnostic, Node + Deno)
+supabase/functions/app/          thin Deno adapter for @nett/app-api
+supabase/migrations/<ts>_app_*   additive: app API rate limit, APNs tokens
+apps/web/public/.well-known/apple-app-site-association   additive (needs the proxy exemption, §11)
+docs/ios/                        this file, SETUP.md, API fixtures notes
+.github/workflows/ios.yml        swift test + unsigned build on a macOS runner
+```
+
+Builders edit only the paths their brief names. The orchestrator owns this file, `Nett.xcodeproj`
+after the foundation lands, `NettKit/Package.swift`, and the merge.
+
+## 3. Sign-in and sessions
+
+All auth talks to Supabase Auth (GoTrue) directly over HTTPS with `apikey: <publishable key>`,
+`Content-Type: application/json;charset=UTF-8` and `X-Supabase-Api-Version: 2024-01-01` (as auth-js
+sends it; it makes error bodies carry a string `code`); there is no supabase-swift dependency. Endpoints (`<SUPABASE>/auth/v1`):
+
+| Purpose                   | Call                                                                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Passkey options           | `POST /passkeys/authentication/options` `{}` -> `{ challenge_id, options: PublicKeyCredentialRequestOptionsJSON }`                                                                                     |
+| Passkey verify            | `POST /passkeys/authentication/verify` `{ challenge_id, credential: AuthenticationResponseJSON }` -> session                                                                                           |
+| Add a passkey (signed in) | `POST /passkeys/registration/options` `{}` (Bearer) -> `{ challenge_id, options: CreationOptionsJSON }`; `POST /passkeys/registration/verify` `{ challenge_id, credential: RegistrationResponseJSON }` |
+| List / rename / delete    | `GET /passkeys`, `PATCH /passkeys/:id { friendly_name }`, `DELETE /passkeys/:id` (Bearer)                                                                                                              |
+| Email link (PKCE)         | `POST /otp?redirect_to=nett://auth/callback` `{ email, create_user: true, code_challenge, code_challenge_method: "s256" }`                                                                             |
+| Exchange code             | `POST /token?grant_type=pkce` `{ auth_code, code_verifier }` -> session                                                                                                                                |
+| Email link (token hash)   | `POST /otp?redirect_to=https://nett-ledger.vercel.app/auth/app/confirm` `{ email, create_user: true }`; then `POST /verify` `{ type: "magiclink", token_hash }` -> session                             |
+| Refresh                   | `POST /token?grant_type=refresh_token` `{ refresh_token }`                                                                                                                                             |
+| Sign out                  | `POST /logout?scope=local` (Bearer)                                                                                                                                                                    |
+
+Credential JSON follows WebAuthn Level 3 `toJSON()` (what auth-js sends): base64url fields
+`id`, `rawId`, `response.{clientDataJSON, authenticatorData, signature, userHandle}` (assertion) or
+`response.{clientDataJSON, attestationObject}` (registration), `type: "public-key"`,
+`clientExtensionResults: {}`, `authenticatorAttachment: "platform"`.
+
+### 3.1 Passkeys (primary)
+
+`ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: "nett-ledger.vercel.app")`.
+The RP id is the production host (D-020), so passkeys the owner made on the web in Safari (synced by
+iCloud Keychain) work in the app on day one. iOS reports `clientDataJSON.origin =
+https://nett-ledger.vercel.app` for an associated-domain app, which GoTrue's `rp_origins` already
+lists. Sign-in offers the passkey sheet on a button tap and through AutoFill-assisted requests on the
+email field (`performAutoFillAssistedRequests`); a background AutoFill failure stays quiet (#24).
+After an email sign-in, the app offers to add a passkey once ("Not now" remembered 30 days), never
+in the demo.
+
+### 3.2 Email link
+
+Production cannot change its email templates (free tier with the built-in mailer, D-046), so the
+email's link is Supabase's own `…/auth/v1/verify?token=…&redirect_to=…`. A server redirect from
+Safari does not reliably open a universal link, so the app has two modes (`NettEmailLinkMode`):
+
+- **`pkce` (default, works today).** `redirect_to = nett://auth/callback`. The link verifies in
+  Safari, which hands `nett://auth/callback?code=…` to the app ("Open in nett?"); the app exchanges
+  the code with its PKCE verifier (kept in memory + Keychain for 15 minutes). A code arriving without
+  a matching verifier is refused with "Open the link on the iPhone that asked for it". Requires
+  `nett://auth/callback` in the hosted project's Redirect URLs (owner step, SETUP.md).
+- **`token_hash` (once custom SMTP lets the template change).** The template links straight to
+  `https://nett-ledger.vercel.app/auth/app/confirm?token_hash={{ .TokenHash }}&type=magiclink`
+  when `{{ .RedirectTo }}` is that URL; the universal link opens the app (not Safari) and the app
+  calls `POST /verify`. SETUP.md carries the exact template.
+
+The app handles both URL shapes whatever the mode. Email codes stay off, as on the web (D-046).
+
+### 3.3 Session storage
+
+- Session = `{ accessToken, refreshToken, expiresAt (unix s), userId, email }`, JSON in the Keychain:
+  service `com.arnoandco.nett.session`, account `supabase`, access group above,
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (never synced, never restored to another
+  phone). The share extension and widgets read it through the shared access group.
+- `SessionManager` (actor) hands out a valid access token: refreshes when < 60 s remain, one refresh
+  in flight at a time, and signs out locally when the refresh token is rejected (400/401).
+- **Sign out** (Settings, `.confirmationDialog`, destructive): revokes this phone's device token
+  (`DELETE /v1/devices/:id`, so texts stop flowing), calls `/logout?scope=local`, deletes both
+  Keychain items and the App Group snapshot, reloads widgets.
+- **App lock** (Settings, off by default): Face ID / Touch ID / passcode through
+  `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` when the app returns after 60 s or more in the
+  background, and at launch. A privacy cover hides content in the app switcher whenever lock is on.
+
+## 4. App API (`/functions/v1/app/v1/...`)
+
+### 4.1 Rules
+
+- **Auth:** `Authorization: Bearer <Supabase access token>`. Verified like MCP OAuth tokens
+  (`packages/mcp/src/auth.ts`): JWKS, issuer `<SUPABASE>/auth/v1`, audience `authenticated`, ES256 /
+  RS256 / EdDSA only, `exp` + `sub` required. **Refused:** tokens with a `client_id` claim (an MCP
+  OAuth client is not the app), `is_anonymous: true`, a role other than `authenticated`. Failure ->
+  `401 {"error":{"code":"unauthorized",...}}`.
+- **Actor:** `{ type: 'web', userId: sub, id: <session_id claim>, label: 'nett for iPhone' }`. Every
+  call runs through `withUser` (RLS, D-002/D-021). Mutations go through `audited` with action
+  `app.<name>` (names below); reads are not audited (the web does not audit reads either).
+- **Same behaviour as MCP:** inputs are validated with `@nett/mcp`'s `effectiveSchemas` where a tool
+  exists, and handlers call the same `@nett/server` use-cases (reusing `TOOLS[...].run` where the
+  semantics are identical). Differences are listed per endpoint (e.g. `source: 'manual'`).
+- **Versioning:** path `/v1/`. Additive changes only (new fields, new endpoints). A breaking change is
+  `/v2/`. The client sends `X-Nett-Client: ios/<CFBundleShortVersionString> (<CFBundleVersion>)`.
+- **JSON:** camelCase keys exactly as `contracts.ts`; dates `YYYY-MM-DD`; instants ISO 8601. Every
+  Money is `{ minor, currency, formatted }` (`withFormattedMoney`); the app formats with its own
+  `MoneyFormatter` (proven equal to `formatMoney`) and ignores `formatted` except in tests.
+- **Errors:** `{ "error": { "code": string, "message": string } }`. Status: `invalid_input` 400,
+  `unauthorized` 401, `permission_denied` 403, `not_found` 404, `method_not_allowed` 405, `conflict`
+  409, `payload_too_large` 413, `unsupported` 422, `rate_limited` 429 (+ `Retry-After` seconds),
+  anything else `internal` 500 with a generic message (never internals).
+- **Limits:** body <= 7,500,000 bytes (base64 files), JSON elsewhere <= 64 KB; per user 120 requests a
+  minute and 20 writes a minute, atomic in Postgres (new table `nett.app_rate`, like
+  `nett.ingest_rate`). Demo users: everything the web refuses in the demo is refused here too
+  (devices, push tokens).
+- **CORS:** none (native client only). `OPTIONS` -> 405.
+
+### 4.2 Endpoints
+
+Types are `contracts.ts` names unless defined in §4.3. `?` = optional.
+
+| Method + path                     | Request                                                                                    | Response                                                 | Server                                                         | Audit                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ |
+| `GET /v1/home`                    | `?queueLimit` (default 6, max 20)                                                          | `HomeView`                                               | safe to spend, places, holdings, queue, cycleSpending, profile | —                        |
+| `GET /v1/me`                      | —                                                                                          | `ProfileView` (+ `trackFrom?`)                           | `access.getProfile`                                            | —                        |
+| `PATCH /v1/me`                    | `ProfilePatch` (display name, push threshold, digest hour, cash-check day + `onboarding?`) | `ProfileView`                                            | `access.updateProfile`                                         | `app.update_profile`     |
+| `GET /v1/accounts`                | —                                                                                          | `AccountsView`                                           | = MCP `get_balances` + `systemRole` (named lists)              | —                        |
+| `POST /v1/accounts`               | `CreateAccountInput`                                                                       | `AccountSummary`                                         | `accounts.createAccount`                                       | `app.create_account`     |
+| `GET /v1/accounts/:id`            | —                                                                                          | `AccountDetail`                                          | balances + `listTransactions({accountId, limit: 20})`          | —                        |
+| `GET /v1/institutions`            | —                                                                                          | `{ institutions: InstitutionView[] }`                    | `INSTITUTIONS` + `institutionSupport`                          | —                        |
+| `GET /v1/transactions`            | query = `TransactionFilter` (`state`/`kind` comma lists)                                   | `Page<TransactionListItem>`                              | = MCP `list_transactions`                                      | —                        |
+| `GET /v1/transactions/:id`        | —                                                                                          | `TransactionDetail`                                      | `transactions.getTransaction`                                  | —                        |
+| `POST /v1/transactions`           | `AddTransactionInput` (source forced `manual`)                                             | `TransactionDetail`                                      | `entries.addTransaction`                                       | `app.add_transaction`    |
+| `PATCH /v1/transactions/:id`      | `EditTransactionInput` minus `transactionId`                                               | `TransactionDetail`                                      | `entries.editTransaction`                                      | `app.edit_transaction`   |
+| `GET /v1/questions`               | `?limit` (default 50, max 200)                                                             | `ReviewQueue`                                            | = MCP `get_review_queue`                                       | —                        |
+| `GET /v1/questions/:id`           | —                                                                                          | `QuestionCard`                                           | `review.getQuestion`; open questions only, else 404            | —                        |
+| `POST /v1/questions/:id/answer`   | `QuestionAnswer` (`optionId` xor `custom`, `saveAsRule?`)                                  | `AnswerQuestionResult`                                   | = MCP `resolve_question`                                       | `app.resolve_question`   |
+| `POST /v1/question-groups/answer` | `AnswerGroupInput`                                                                         | `AnswerGroupResult`                                      | = MCP `resolve_group`                                          | `app.resolve_group`      |
+| `GET /v1/rules`                   | —                                                                                          | `{ rules: RuleView[] }`                                  | `review.listRules`                                             | —                        |
+| `POST /v1/rules/:id/undo`         | —                                                                                          | `UndoRuleResult`                                         | = MCP `undo_rule`                                              | `app.undo_rule`          |
+| `POST /v1/imports`                | `{ fileName, mimeType?, contentBase64, accountId? }`                                       | `ImportResult`                                           | = MCP `import_statement` (via `web`)                           | `app.import_statement`   |
+| `GET /v1/imports/:id`             | —                                                                                          | `ImportResult`                                           | `imports.getImport`                                            | —                        |
+| `POST /v1/receipts`               | `{ fileName?, mimeType, contentBase64, transactionId?, accountId?, extracted? }`           | `AttachReceiptResult`                                    | `entries.attachReceipt` (via `web`)                            | `app.attach_receipt`     |
+| `POST /v1/cash-counts`            | `RecordCashCountInput`                                                                     | `CashCountResult`                                        | = MCP `record_cash_count`                                      | `app.record_cash_count`  |
+| `GET /v1/people`                  | —                                                                                          | `{ people: PersonBalance[] }`                            | = MCP `get_people_balances`                                    | —                        |
+| `POST /v1/people/settle`          | `SettlePersonInput`                                                                        | `TransactionDetail`                                      | = MCP `settle_person`                                          | `app.settle_person`      |
+| `GET /v1/plan`                    | —                                                                                          | `PlanScreen`                                             | `getPlan`, `getSafeToSpend`, `getGoals`, `getHoldings`         | —                        |
+| `POST /v1/plan`                   | `SetPlanInput`                                                                             | `PlanView`                                               | = MCP `set_plan`                                               | `app.set_plan`           |
+| `GET /v1/spending`                | query = `SpendingQuery`                                                                    | `SpendingReport`                                         | = MCP `get_spending`                                           | —                        |
+| `GET /v1/devices`                 | —                                                                                          | `{ devices: DeviceView[] }`                              | `access.listDevices`                                           | —                        |
+| `POST /v1/devices`                | `{ name }` (1-60 chars)                                                                    | `CreatedDevice`                                          | `access.createDevice`                                          | `app.create_device`      |
+| `DELETE /v1/devices/:id`          | —                                                                                          | `204`                                                    | `access.revokeDevice`                                          | `app.revoke_device`      |
+| `POST /v1/push-tokens`            | `PushTokenInput`                                                                           | `204`                                                    | new: `nett.apns_tokens` upsert                                 | `app.register_push`      |
+| `GET /v1/imports`                 | `?limit` (default 20, max 100; the use-case returns at most 50)                            | `ImportStatusView`                                       | = MCP `get_import_status`                                      | —                        |
+| `GET /v1/agents`                  | —                                                                                          | `{ tokens: AgentTokenView[], grants: OAuthGrantView[] }` | `listAgentTokens`, `listOAuthGrants`                           | —                        |
+| `POST /v1/agent-tokens`           | `{ name, scope, expiresInDays? }`                                                          | `CreatedSecret<AgentTokenView>`                          | `access.createAgentToken`                                      | `app.create_agent_token` |
+| `DELETE /v1/agent-tokens/:id`     | —                                                                                          | `204`                                                    | `access.revokeAgentToken`                                      | `app.revoke_agent_token` |
+| `DELETE /v1/oauth-grants/:id`     | —                                                                                          | `204`                                                    | `access.revokeOAuthGrant`                                      | `app.revoke_grant`       |
+| `GET /v1/audit`                   | `?limit&before=<audit id>`                                                                 | `{ entries: AuditEntryView[] }`                          | `access.listAudit`                                             | —                        |
+| `PATCH /v1/accounts/:id`          | `Partial<{ name, icon, isSpendable, numberMasked, bankCode }>`                             | `AccountSummary`                                         | `accounts.updateAccount`                                       | `app.update_account`     |
+| `POST /v1/accounts/:id/archive`   | —                                                                                          | `204`                                                    | `accounts.archiveAccount`                                      | `app.archive_account`    |
+| `POST /v1/accounts/:id/aliases`   | `{ kind, value }`                                                                          | `204`                                                    | `accounts.addAlias`                                            | `app.add_alias`          |
+| `POST /v1/transactions/:id/void`  | `{ reason }`                                                                               | `204`                                                    | `entries.voidTransaction` (if implemented)                     | `app.void_transaction`   |
+| `POST /v1/questions/:id/dismiss`  | —                                                                                          | `204`                                                    | `review.dismissQuestion` (if implemented)                      | `app.dismiss_question`   |
+| `DELETE /v1/push-tokens/:token`   | —                                                                                          | `204`                                                    | delete own row                                                 | `app.unregister_push`    |
+
+Files: decoded size <= 5,250,000 bytes (as MCP). Statement mime from the extension when absent
+(`guessStatementMime`). Receipts: `image/jpeg`, `image/png`, `image/heic`; the app re-encodes to JPEG
+<= 2 MB.
+
+### 4.3 App-only shapes
+
+```ts
+interface HomeView {
+  safeToSpend: SafeToSpend;
+  accounts: AccountSummary[]; // getBalances: the app splits Everyday / Savings & investments
+  holdings: HoldingView[]; // goals.getHoldings: investment places shown at their value (D-038)
+  queue: ReviewQueue; // getReviewQueue({ limit: queueLimit })
+  cycleSpending: SpendingReport | null; // getSpending({ groupBy: 'category' }) for the current cycle
+  profile: { displayName: string | null; baseCurrency: string; timeZone: string; isDemo: boolean };
+}
+interface AccountsView {
+  // MCP get_balances, plus systemRole on the named lists (app only; the MCP tool is unchanged)
+  accounts: AccountSummary[];
+  categories: NamedPlace[];
+  incomeSources: NamedPlace[];
+  people: NamedPlace[];
+}
+interface NamedPlace {
+  id: string;
+  name: string;
+  // SystemRole (core/types.ts) or null for the owner's own. Pickers hide 'uncategorised',
+  // 'unidentified' and 'cash_untracked', as the web does (apps/web/src/lib/data/picker.ts).
+  systemRole: string | null;
+}
+interface AccountDetail {
+  account: AccountSummary;
+  recent: Page<TransactionListItem>;
+}
+interface InstitutionView {
+  code: string;
+  name: string;
+  shortCode: string;
+  kind: 'bank' | 'wallet';
+  aliases: string[];
+  logo: string | null; // file name; the app bundles the same files by code
+  support: 'sms_and_statements' | 'statements' | 'manual';
+}
+interface PlanScreen {
+  plan: PlanView;
+  safeToSpend: SafeToSpend;
+  goals: GoalView[];
+  holdings: HoldingView[];
+}
+interface CreatedDevice {
+  item: DeviceView;
+  token: string;
+} // token shown to the app once
+interface PushTokenInput {
+  token: string; // APNs device token, hex, 64-200 chars
+  environment: 'development' | 'production';
+  deviceId?: string; // this phone's ingest device, for the Settings row
+}
+```
+
+### 4.4 Contract fixtures
+
+`packages/app-api/fixtures/<name>.json` (owned by the API; the server is the source of truth), one
+per endpoint call, generated from real handler responses with ids replaced by placeholders. Swift
+tests read them from the repo at test time (path relative to `#filePath`), so there is one copy:
+
+```json
+{ "request": { "method": "POST", "path": "/v1/questions/<uuid>/answer", "query": {}, "body": { ... } },
+  "response": { "status": 200, "body": { ... } } }
+```
+
+- **Swift** (`swift test`): the client builds exactly `request` for the matching call; `response.body`
+  decodes into the model; error fixtures map to the right `APIError`.
+- **TypeScript** (`packages/app-api/test/db/contract.test.ts`, `bun run test:db`): seeds a user,
+  substitutes `<uuid>` placeholders with real ids, sends each `request` through the real handler and
+  checks the real response has the same **shape** as `response.body` (same keys recursively, same
+  JSON types, Money stays Money). Drift either side fails a test.
+
+## 5. Ingest from the phone (SMS capture)
+
+- **Device token.** On the first sign-in on an install the app creates one device
+  (`POST /v1/devices`, name = marketing model, e.g. `iPhone 14 Pro`, from the machine id) and keeps
+  `{ deviceId, token, userId, name }` in the Keychain: service `com.arnoandco.nett.device`, account
+  `ingest`, `AfterFirstUnlockThisDeviceOnly`, shared access group. Keychain items outlive an uninstall,
+  so on launch: an item for the same user whose `deviceId` is still listed and not revoked is reused;
+  one for another user, or revoked, is deleted and replaced. Never two devices per install. Settings
+  shows it (name, last heard, texts saved) with "Stop saving texts" (revoke, confirmation dialog).
+- **Save to nett** (`SaveToNettIntent`, App Intent in the app target, `openAppWhenRun = false`):
+  parameters `message: String` (required, "Message"), `sender: String?` ("Sender"). It runs
+  `SMSFilter.decide(text)`; anything but `.send` returns without a request (result dialog "Not a bank
+  alert, nothing sent" / "One-time code, nothing sent", no notification). `.send` -> `POST ingest`
+  `{ text, sender, received_at }` with the device token; `received_at` = now in ISO 8601 with offset.
+  Responses: 202 accepted / 200 duplicate / 202 dropped / 202 test -> success; 401 -> "This iPhone is
+  no longer connected. Open nett to reconnect."; 429 -> "Too many texts at once, try later". The
+  intent never shows ledger data (the device token is write-only).
+- **Test it** (Settings -> Text capture, and the onboarding): runs the same intent code path with
+  `SHORTCUT_TEST_ALERT` (packages/core/src/parsers/shortcut.ts); the server answers `202 test`, marks the
+  device heard and stores nothing. The screen then shows "Connected" with the time.
+- **AppShortcutsProvider:** phrases "Save to \(.applicationName)", "Send text to \(.applicationName)";
+  short title "Save to nett", SF Symbol `message.badge.filled.fill`.
+- **The iOS 27 automation.** An automation is a shortcut whose first step is a trigger. The app ships
+  `apps/ios/Shortcut/nett-automation.shortcut.plist` (unsigned source; the owner signs it): trigger
+  "When I receive a message where Message contains ' '" then "Save to nett" with Message = the
+  trigger's Message content and Sender = its Sender. The in-app guide walks: Shortcuts -> Library ->
+  nett -> Edit -> the ">" on the first line -> Automation on, Confirm Before Run off, with SwiftUI-drawn
+  illustrations of each screen.
+
+### 5.1 On-device filter
+
+`SMSFilter` runs the shipped shortcut's decision (`shortcutDecision`, D-047) with the exact
+`shortcut/manifest.json` patterns through `NSRegularExpression` (ICU, as the Shortcut does):
+
+1. `visible` = text with `patterns.invisible` removed; `checked` = `visible` with `patterns.footer` removed.
+2. `patterns.otp` matches `visible` -> `.stopOTP`, unless `patterns.moneyAlert` matches `visible` and
+   `patterns.codeLeft` does not match `checked`.
+3. `patterns.alert` does not match `visible` -> `.stopNotAlert`. Otherwise `.send`.
+
+`SMSPatterns.swift` is generated from `shortcut/manifest.json` by `apps/ios/scripts/export-fixtures.ts`.
+Swift tests prove (a) the generated constants equal the manifest (read from the repo at test time),
+and (b) the filter's decision equals `shortcutDecision` on the whole exported corpus
+(`Fixtures/sms/corpus.json`: every fixture, scenario and generated text from
+`packages/core/test/parsers/shortcut-corpus.ts`). The server's `isOtp` stays the backstop.
+
+## 6. App Group and widgets
+
+`group.com.arnoandco.nett` container:
+
+| File                 | Writer       | Readers | Content                                                                           |
+| -------------------- | ------------ | ------- | --------------------------------------------------------------------------------- |
+| `snapshot-v1.json`   | app          | widgets | `WidgetSnapshot` (below); written after every Home load and on sign-out (deleted) |
+| `pending-route.json` | widget/share | app     | `{ route: "cash-count"                                                            | "questions" | "import/<id>", at }` handed to the app |
+
+```swift
+struct WidgetSnapshot: Codable, Sendable, Equatable {
+  var version: Int = 1
+  var updatedAt: Date
+  var safeToday: Money        // SafeToSpend.today
+  var overBy: Money?
+  var daysLeft: Int?          // cycle days left
+  var provisional: Bool
+  var openQuestions: Int      // groups + singles
+  var cashLastCountedOn: String?
+}
+```
+
+Widgets: **Safe to spend** (`systemSmall`, `systemMedium`, `accessoryRectangular`,
+`accessoryInline`, `accessoryCircular`), amount `.privacySensitive()` (redacted on a locked screen),
+"Updated <relative time>", stale state after 6 hours. **Count cash** is an interactive `Button(intent:
+CountCashIntent())` in `systemMedium`; `CountCashIntent` (in `apps/ios/Shared/`) opens the app on the
+cash-count sheet (`openAppWhenRun = true`, sets the pending route). Widgets never call the network.
+
+## 7. Share extension (statements)
+
+Accepts `public.comma-separated-values-text`, `org.openxmlformats.spreadsheetml.sheet`,
+`com.microsoft.excel.xls`, `public.plain-text` files (max 1). Reads the session from the shared
+Keychain (refreshing through `SessionManager`); signed out -> "Open nett and sign in first". Shows the
+file name and an "Import statement" button (the outcome, per the trust rules), then the result
+screen shared with the app (`ImportResultView`): "Reconciled to the cent" (green check, verified to
+<date>, counts) or "Held: <difference> doesn't add up" with the held reason's message, the numbers,
+and "Open in nett". The app also imports through `.fileImporter` (Add -> Import statement) and
+`onOpenURL` for files opened in nett from Files or Mail (`CFBundleDocumentTypes` for the same types,
+`LSSupportsOpeningDocumentsInPlace = NO`).
+
+## 8. Push notifications (prepared, off)
+
+- **App:** asks for permission only from Settings -> Notifications ("Allow notifications" button, never
+  on launch). On a token, `POST /v1/push-tokens`; on sign-out, `DELETE`. Payload handling: tap
+  opens `userInfo.url` when it is an in-app path (`/questions?q=<id>`, `/timeline?t=<id>`).
+- **Server:** migration `nett.apns_tokens (owner_id, token, environment, device_id, created_at,
+  last_seen_at)` with RLS like `push_subscriptions` (max 10 per user); `@nett/app-api/src/apns.ts`:
+  provider JWT (ES256, `APNS_KEY_ID`, `APNS_TEAM_ID`, `.p8` in `APNS_PRIVATE_KEY`), payload builder
+  (title, body without SMS text or account numbers, `url`, `thread-id`), HTTP/2 POST to
+  `api.push.apple.com` / `api.sandbox.push.apple.com`, 410 -> delete token. Everything is behind
+  `NETT_APNS=on`; off, the endpoints still store tokens and nothing is sent. Hooking it into the
+  outbox dispatcher (`packages/server/src/platform/dispatch.ts`, main thread) is a separate small PR
+  described in `docs/ios/PUSH.md`.
+- Threshold: Settings edits `profiles.push_threshold_major` (`PATCH /v1/me`).
+
+## 9. NettKit public interface (pinned)
+
+```swift
+public protocol NettAPI: Sendable {
+  func home(queueLimit: Int?) async throws -> HomeView
+  func me() async throws -> ProfileView
+  func updateMe(_ patch: ProfilePatch) async throws -> ProfileView
+  func accounts() async throws -> AccountsView
+  func account(id: String) async throws -> AccountDetail
+  func createAccount(_ input: CreateAccountInput) async throws -> AccountSummary
+  func institutions() async throws -> [InstitutionView]
+  func transactions(_ filter: TransactionFilter) async throws -> Page<TransactionListItem>
+  func transaction(id: String) async throws -> TransactionDetail
+  func addTransaction(_ input: AddTransactionInput) async throws -> TransactionDetail
+  func editTransaction(id: String, _ input: EditTransactionInput) async throws -> TransactionDetail
+  func reviewQueue(limit: Int?) async throws -> ReviewQueue
+  func answerQuestion(id: String, _ answer: QuestionAnswer) async throws -> AnswerQuestionResult
+  func answerGroup(_ input: AnswerGroupInput) async throws -> AnswerGroupResult
+  func rules() async throws -> [RuleView]
+  func undoRule(id: String) async throws -> UndoRuleResult
+  func importStatement(_ input: StatementUpload) async throws -> ImportResult
+  func importResult(id: String) async throws -> ImportResult
+  func attachReceipt(_ input: ReceiptUpload) async throws -> AttachReceiptResult
+  func recordCashCount(_ input: RecordCashCountInput) async throws -> CashCountResult
+  func people() async throws -> [PersonBalance]
+  func settlePerson(_ input: SettlePersonInput) async throws -> TransactionDetail
+  func plan() async throws -> PlanScreen
+  func setPlan(_ input: SetPlanInput) async throws -> PlanView
+  func spending(_ query: SpendingQuery) async throws -> SpendingReport
+  func devices() async throws -> [DeviceView]
+  func createDevice(name: String) async throws -> CreatedDevice
+  func revokeDevice(id: String) async throws
+  func registerPushToken(_ input: PushTokenInput) async throws
+  func unregisterPushToken(_ token: String) async throws
+  // Full parity additions (owner, 4 Dec)
+  func imports(limit: Int?) async throws -> ImportStatusView
+  func agents() async throws -> AgentsView
+  func createAgentToken(_ input: CreateAgentTokenInput) async throws -> CreatedSecret<AgentTokenView>
+  func revokeAgentToken(id: String) async throws
+  func revokeOAuthGrant(id: String) async throws
+  func audit(limit: Int?, before: Int?) async throws -> [AuditEntryView]
+  func updateAccount(id: String, _ input: UpdateAccountInput) async throws -> AccountSummary
+  func archiveAccount(id: String) async throws
+  func addAlias(accountId: String, _ alias: AccountAliasInput) async throws
+  func voidTransaction(id: String, reason: String) async throws
+  func dismissQuestion(id: String) async throws
+}
+
+public enum APIError: Error, Equatable, Sendable {
+  case unauthorized, notFound(String), invalidInput(String), permissionDenied(String),
+       conflict(String), unsupported(String), payloadTooLarge(String),
+       rateLimited(retryAfter: Int?), server(String), offline, decoding(String)
+}
+```
+
+Models mirror `contracts.ts` and `contracts-groups.ts` field for field (`Codable`, `Sendable`,
+`Hashable`, `Identifiable` where there is an `id`). String unions become `enum ...: String, Codable`
+with an `unknown` fallback case that decodes any new value (additive server changes must not break
+old apps). `RuleAction`, `OptionAction`, `QuestionAnswer`, `SetPlanInput`, `HeldReason`, `EvidenceView`
+are enums with associated values and hand-written coding keyed on `type` / `kind` / `section`.
+`Money` is `{ minor: Int64, currency: String }` (`formatted` decoded and ignored). No `Double` anywhere
+near money; `AmountInput` turns keypad digits into minor units with integer maths only.
+
+`MockNettAPI` implements `NettAPI` over `SampleData` (synthetic merchants and names only, like
+`docs/bank-formats.md`) with latency and failure injection; previews and UI tests use it.
+
+## 10. The app (full parity, first TestFlight build)
+
+Decided by the owner (4 Dec): navigation, scope (everything), Face ID lock as a choice, widgets,
+palette. Screen-level details below that he has not decided are recommendations; builders implement
+them and list each one as **proposed** in `DECISIONS-FOR-OWNER.md` (section "Proposed in the build").
+
+### 10.1 Navigation (owner's decision: the web's phone navigation, natively)
+
+Mirrors `apps/web/src/lib/nav.ts` (`TAB_START`, `TAB_END`, `MORE_ITEMS`). A `TabView` with five items:
+**Home** (`house`), **Timeline** (`list.bullet.rectangle`), a centre **Add** (`plus.circle.fill`,
+accessibility label "Add"), **Questions** (`questionmark.bubble`, badge = groups + singles, counted
+like the web), **More** (`ellipsis.circle`). Each content tab is a `NavigationStack`. Selecting
+**Add** never shows a page: it presents the Add sheet and the previous tab stays selected (a selection
+binding that intercepts the Add value). The Add sheet offers what the web's add sheet offers (read
+the web component): spend, money in, cash count, receipt photo, import statement. **More** is a native
+`List` in web order: Import, Spending, People, Plan, Rules, Settings (SF Symbols), each pushing its
+screen. Accounts have no tab, as on the web: Home's account rows open Account detail, and Settings →
+Accounts adds and edits them. Onboarding (web `/onboarding`) runs after the first sign-in while the
+profile's onboarding is not dismissed. Deep links: `nett://open/questions?q=<id>`,
+`nett://open/timeline?t=<id>`, `nett://open/cash-count`, `nett://open/import/<id>`,
+`nett://open/setup/text-capture`.
+
+### 10.2 Screens
+
+- **Sign in:** wordmark, one line of purpose, "Sign in with a passkey" (`.borderedProminent`), email
+  field with "Email me a sign-in link", "Link sent to <email>" state with "Open Mail" and resend
+  countdown. Errors in words (rate limits per D-046 wording).
+- **Home:** large title greeting; hero card "Safe to spend today" (`.largeTitle`, monospaced digits),
+  subline "Rs 18,400 left this cycle · 12 days" (whole rupees, D-039) or the provisional explanation;
+  over budget shows "Over by Rs …" in `.red` text (not a tinted surface). Sections: **Everyday**
+  (bank, card, cash, wallet), **Savings & investments**, each row = logo, name, balance, freshness
+  ("Verified to 28 Nov", "Counted 3 days ago", amber after 7 days, D-040); balance unknown shows
+  movement with "SMS movement since …". **Questions** card stack (top group first, "File 12 as
+  Groceries" buttons). **This cycle** (spent, remaining, top categories with caps). `.refreshable`.
+- **Questions:** "Teach nett: 3 of 9 merchants" header with `ProgressView(value:)`; groups as cards
+  ("SAMPLE CAFE · 12 times · Rs 14,200 · Sep–Nov", options as buttons naming the outcome, best guess
+  first, prominent); singles in a "One at a time" section. Swipe: leading = best guess, trailing =
+  "Something else" (sheet with category/person/transfer pickers). Context menu: every option, "View
+  transactions". Answer -> success haptic, row animates out, `UndoSnackbar` "Filed 12 as Groceries ·
+  Saved as a rule · Undo" (Undo = `undoRule`, 8 s).
+- **Timeline:** `List` with sections by purchase day ("Today", "Yesterday", "Mon 1 Dec"), `.searchable`
+  (merchant/description), toolbar `Menu` filters (account `Picker`, state: All/Estimated/Confirmed/
+  Needs review, kind). Row: merchant/description, counterpart label, amount (money out "−Rs 850.00" in primary
+  text, never red; money in "+Rs …" in `.green`), state glyph (estimated = `clock.badge.questionmark`). Infinite scroll by cursor. Tap -> detail sheet (`.presentationDetents([.medium, .large])`):
+  header amount, state with plain explanation, evidence cards (SMS text in a message bubble, statement
+  row as a key-value table, receipt photo `AsyncImage` from the signed URL), ledger lines table (place,
+  amount, cleared state), links, rule ("Filed by rule … · Undo"), "Change category" (edit).
+- **Accounts:** grouped `List` by kind; row -> **Account detail** (balance, verification, aliases,
+  recent transactions, "Import statement"); "Add account" sheet: kind `Picker`, **bank picker**
+  (`.searchable` list, rows "logo, full name, short code, support badge" with VoiceOver label "<name>,
+  <short code>, <badge>"), name, currency, card last 4 / account suffix aliases, optional starting
+  balance (keypad). **Cash count** sheet: numeric keypad (`AmountKeypad`), expected vs counted live,
+  "Record Rs 4,500.00 counted" (outcome-named), result with the gap explained.
+- **Add:** Spend / Money in form (amount keypad, description, place `Picker` defaulting to Cash,
+  category `Picker`, date, person/split optional) -> "Add Rs 850.00 spend"; **Receipt** with
+  `PhotosPicker` or camera (`UIImagePickerController` wrapper), preview, optional total/merchant,
+  "Attach receipt"; **Import statement** via `.fileImporter` -> result screen.
+- **People:** list with "owes you" / "you owe", detail with settle sheet ("Record Rs 2,000 from Ama").
+- **Plan:** payday split (savings mode, value, from/to), reserved, caps (per category, progress), goals
+  (progress, projected date sentence), holdings (value, gain, stale price), each editable in a `Form`.
+- **Rules:** list with summary, hit count, last hit; swipe "Undo rule" with a confirmation that states
+  how many payments go back to Questions; undone rules in a separate section.
+- **Settings:** Account (email, passkeys list with add/rename/delete), **Text capture** (this iPhone's
+  device row, Test it, set up the automation guide), Face ID lock toggle, Notifications (permission
+  button, threshold `Stepper`/field), Track from (read-only when the server sends `trackFrom`), Rules,
+  "Start over" (opens the web confirmation flow in `SFSafariViewController`; never a one-tap action),
+  Sign out (destructive confirmation), About (version, build).
+
+### 10.3 Design rules
+
+- System components first (`List`, `Form`, `Picker`, `Menu`, `.sheet` with detents,
+  `.confirmationDialog`, `.swipeActions`, `.contextMenu`, `.searchable`, `ShareLink`, `PhotosPicker`).
+  No custom fonts, no custom backgrounds, no hard-coded colours except the accent.
+- Colours come only from semantic colour sets in the asset catalog (`Palette/*` + `AccentColor`),
+  read through `Shared/Palette.swift`. **Dark ("Deep forest", owner's choice):** Page `#070C0A`,
+  Card `#0E1512`, Raised `#141D19`, Border `#1E2923`, TextPrimary `#E8EFEA`, TextMuted `#A9B6AE`,
+  Accent `#86E3A8`, OnAccent `#06130C` (text on mint). **Light: system** (grouped backgrounds,
+  label colours). The light-mode accent is still open (placeholder `#1F8A4C`). No colour literals in
+  views. The accent is the tint, never a tinted surface.
+- The owner's trust rules (his words, from the web): the label says the outcome; anything that writes
+  shows a preview or offers Undo for at least 8 s; anything irreversible needs a confirmation sheet
+  stating the consequence with destructive styling; one primary button per screen; pressed, loading
+  and done states; nothing fires on load or on one ambiguous tap; links and row actions look tappable
+  (chevron or accent). `docs/ios/ACTIONS.md` lists every action in the app with its label, preview or
+  Undo, and confirmation, like the web's `docs/ACTIONS.md`.
+- Every amount: `MoneyText(money)` -> `Text(formatted).monospacedDigit()`, accessibility label spoken
+  in words ("minus 850 rupees").
+- Dynamic Type everywhere (no fixed font sizes; `@ScaledMetric` for icon sizes), VoiceOver labels and
+  values on every custom row, `accessibilityAction`s mirroring swipe actions, Reduce Motion honoured.
+- Trust: every button names its outcome; reversible writes -> `UndoSnackbar`; irreversible ->
+  `.confirmationDialog` / sheet stating the consequence with `role: .destructive`; nothing fires on
+  load; `.sensoryFeedback(.success, ...)` on success; loading = `ProgressView` or `.redacted(reason:
+  .placeholder)` over sample rows.
+
+## 11. Web additions (additive, need main-thread approval)
+
+- `apps/web/public/.well-known/apple-app-site-association` (no extension):
+  ```json
+  {
+    "applinks": {
+      "details": [
+        {
+          "appIDs": ["FMS4W53T57.com.arnoandco.nett"],
+          "components": [{ "/": "/auth/app/*", "comment": "email sign-in for the iPhone app" }]
+        }
+      ]
+    },
+    "webcredentials": { "apps": ["FMS4W53T57.com.arnoandco.nett"] }
+  }
+  ```
+- It is only served if the proxy skips `.well-known/` (today `apps/web/src/proxy.ts` would redirect
+  Apple's signed-out fetch to `/sign-in`) and `next.config.ts` sends `Content-Type: application/json`
+  for it. Both are one-line changes in main-thread files: a separate small PR.
+- `/auth/app/confirm` web fallback (when the app is not installed) is a follow-up for the main thread.
+
+## 12. Testing
+
+- `cd apps/ios/NettKit && swift test` (macOS, no simulator): models against fixtures, money vectors
+  exported from `formatMoney`, `AmountInput`, request building per endpoint, error mapping, PKCE
+  (RFC 7636 vector), GoTrue JSON, passkey JSON (base64url), session refresh races, Keychain store
+  (in-memory backend + a real-Keychain test skipped only where the Keychain is unavailable), SMS
+  filter vs corpus + manifest sync, snapshot store, device naming, every view model (with
+  `MockNettAPI`). Target: well over 100 meaningful tests. Same hygiene as the TS suite: no shared
+  mutable state, any order.
+- `packages/app-api/test/unit` (`bun run test`) and `packages/app-api/test/db` (`bun run test:db`,
+  isolated Postgres via `scripts/test-db.sh <port>`): auth (refused token kinds), routing, limits,
+  every endpoint, RLS isolation between two users, contract fixtures (§4.4).
+- `xcodebuild -project apps/ios/Nett.xcodeproj -scheme Nett -destination 'generic/platform=iOS'
+  -derivedDataPath apps/ios/build/DerivedData CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+  build` with zero warnings.
+- CI: `.github/workflows/ios.yml` on `macos-26`: `swift test` + the unsigned build (+ fixture export
+  `--check`).
+
+## 13. Disk discipline (this Mac has ~20 GB free)
+
+DerivedData only under `apps/ios/build/` (gitignored), index store off, deleted after each session
+of work. Check `df -h /` before every `xcodebuild`; below 15 GB free, stop and report.
+
+## 14. Out of scope tonight
+
+Signing, provisioning, App Store Connect, simulator runtimes, deploying the function or migrations,
+merging. SwiftUI screenshots.
+
+## 15. Builders (tonight)
+
+| Builder                                                                                                    | Owns                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| backend                                                                                                    | `packages/app-api/**` (incl. `fixtures/`), `supabase/functions/app/**`, new `supabase/migrations/*_app_*.sql`, one-line additions to root `package.json` scripts, `vitest.config.ts` projects, `scripts/bundle-functions.sh`, `supabase/config.jsonc` functions block; the AASA file and the web PR of §11 |
+| foundation                                                                                                 | `apps/ios/Nett.xcodeproj`, `Config/`, target skeletons, `Resources/` (icon, accent), `NettKit/Package.swift`, `Models/`, `Money/`, `API/NettAPI.swift` + `APIError`, `Mock/`, fixtures for models and money                                                                                                |
+| kit                                                                                                        | `API/LiveNettAPI*` (live client, endpoints), `Networking/`, `Auth/`, `Storage/`, `SMS/`, `Ingest/`, `Device/`, `scripts/export-fixtures.ts`, Swift contract tests over `packages/app-api/fixtures`                                                                                                         |
+| live-api                                                                                                   | `API/LiveNettAPI*`, Swift contract tests over `packages/app-api/fixtures`                                                                                                                                                                                                                                  |
+| shell                                                                                                      | `Nett/App/` (root, tabs, More, deep links, app lock), `Components/`, `Features/{SignIn,Onboarding,Settings,Capture}`, `Nett/Intents/`, `Shortcut/`, push client                                                                                                                                            |
+| ui-today                                                                                                   | `Features/{Home,Questions}`, `NettWidgets/` (Safe to spend + snapshot writer)                                                                                                                                                                                                                              |
+| ui-money                                                                                                   | `Features/{Timeline,Add,Import}`, `NettShare/`                                                                                                                                                                                                                                                             |
+| ui-places                                                                                                  | `Features/{Accounts,People,Plan,Spending,Rules}`                                                                                                                                                                                                                                                           |
+| (each ui builder also owns `NettKit/Sources/NettKit/Features/<its features>/` view models and their tests) |                                                                                                                                                                                                                                                                                                            |
+
+## 16. iOS decisions
+
+- **I-001 No supabase-swift.** GoTrue is ~10 HTTP calls; a hand-written client keeps the dependency
+  count at zero and the PKCE/passkey JSON under our tests.
+- **I-002 Bundle ids `com.arnoandco.nett*`.** Chosen in the Arno & Co. LLC team (FMS4W53T57) as the
+  owner asked; the App Group and Keychain group follow it.
+- **I-003 Email link = PKCE + `nett://` today.** Templates cannot change on the free tier (D-046),
+  so the link cannot point at our domain; a custom-scheme redirect is reliable and PKCE makes an
+  intercepted code useless. The `token_hash` universal link is built and switched on by config once
+  custom SMTP lands.
+- **I-004 The app API reuses MCP's schemas and handlers.** Same validation, same use-cases, same
+  numbers as the agent sees; reads are not audited (like the web), writes are (`app.*`).
+- **I-005 Actor type `web` for the app.** Adding an actor type would change `core/types.ts` and a DB
+  check (main thread). The audit label `nett for iPhone` and `app.*` actions tell the app apart.
+- **I-006 Deployment target iOS 26.0.** Liquid Glass and current SwiftUI APIs; the owner's iPhone 14
+  Pro runs iOS 27. iOS 27-only APIs need `if #available`.
+- **I-007 Hand-made Xcode project with synchronized folders.** No XcodeGen/Tuist: the project is
+  committed and needs no generator; new files appear without editing the project.
+- **I-009 Product and design choices wait for the owner.** The owner asked (4 Dec) that tab
+  structure, first screens, widgets, Face ID lock, notifications, name, bundle id and icon variants
+  be decided by him. Each is a question with options and a recommendation in
+  `DECISIONS-FOR-OWNER.md`; identifiers in the project are placeholders set in one xcconfig.
+- **I-010 Owner decisions, 4 Dec 2026.** Palette "Deep forest" (dark) + system light; the web's
+  phone navigation (Home, Timeline, centre Add, Questions, More); full parity in the first
+  TestFlight build; Face ID / Touch ID lock as a user choice; Safe to spend widget on the Home Screen
+  and Lock Screen in the first build. Answers from Anik overnight are provisional and listed for the
+  owner's morning review.
+- **I-008 Widgets read a snapshot, never the network.** No session use outside the app and the share
+  extension; the Lock Screen value is `privacySensitive`.
