@@ -607,14 +607,10 @@ and "Open in Nett". The app also imports through `.fileImporter` (Add -> Import 
 - **App:** asks for permission only from Settings -> Notifications ("Allow notifications" button, never
   on launch). On a token, `POST /v1/push-tokens`; on sign-out, `DELETE`. Payload handling: tap
   opens `userInfo.url` when it is an in-app path (`/questions?q=<id>`, `/timeline?t=<id>`).
-- **Server:** migration `nett.apns_tokens (owner_id, token, environment, device_id, created_at,
-  last_seen_at)` with RLS like `push_subscriptions` (max 10 per user); `@nett/app-api/src/apns.ts`:
-  provider JWT (ES256, `APNS_KEY_ID`, `APNS_TEAM_ID`, `.p8` in `APNS_PRIVATE_KEY`), payload builder
-  (title, body without SMS text or account numbers, `url`, `thread-id`), HTTP/2 POST to
-  `api.push.apple.com` / `api.sandbox.push.apple.com`, 410 -> delete token. Everything is behind
-  `NETT_APNS=on`; off, the endpoints still store tokens and nothing is sent. Hooking it into the
-  outbox dispatcher (`packages/server/src/platform/dispatch.ts`, main thread) is a separate small PR
-  described in `docs/ios/PUSH.md`.
+- **Server:** `nett.apns_tokens` uses owner RLS and binds registrations to live sign-ins. The
+  server's sandbox HTTP/2 dispatcher can send one requested test to one opted-in development
+  binding. Routine outbox dispatch continues to deliver web push. The sender setup and canary
+  gates are in [Push to the iPhone app](PUSH.md).
 - Threshold: Settings edits `profiles.push_threshold_major` (`PATCH /v1/me`).
 
 ## 9. NettKit public interface (pinned)

@@ -19,6 +19,7 @@
       "name": "web",
       "version": "0.1.0",
       "dependencies": {
+        "@nett/app-api": "workspace:*",
         "@nett/core": "workspace:*",
         "@nett/mcp": "workspace:*",
         "@nett/server": "workspace:*",
