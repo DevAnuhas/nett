@@ -1,0 +1,151 @@
+{
+  "agents": {
+    "tokens": [
+      {
+        "id": "k1000000-0000-4000-8000-000000000001",
+        "name": "Laptop agent",
+        "scope": "read",
+        "tokenPrefix": "nett_at_ab12",
+        "createdAt": "2026-11-01T08:00:00.000Z",
+        "lastUsedAt": "2026-12-02T21:13:05.120Z",
+        "expiresAt": null,
+        "revokedAt": null
+      }
+    ],
+    "grants": [
+      {
+        "id": "o1000000-0000-4000-8000-000000000001",
+        "clientId": "sample-client",
+        "clientName": "Sample Assistant",
+        "scope": "read_write",
+        "createdAt": "2026-11-05T08:00:00.000Z",
+        "lastUsedAt": null,
+        "revokedAt": null
+      }
+    ]
+  },
+  "createdToken": {
+    "item": {
+      "id": "k1000000-0000-4000-8000-000000000002",
+      "name": "Weekend script",
+      "scope": "read_write",
+      "tokenPrefix": "nett_at_cd34",
+      "createdAt": "2026-12-03T08:00:00.000Z",
+      "lastUsedAt": null,
+      "expiresAt": "2027-01-02T08:00:00.000Z",
+      "revokedAt": null
+    },
+    "token": "nett_at_cd34_SYNTHETIC_SECRET_0000"
+  },
+  "createdDevice": {
+    "item": {
+      "id": "d1000000-0000-4000-8000-000000000001",
+      "name": "iPhone 14 Pro",
+      "tokenPrefix": "nett_dv_ef56",
+      "createdAt": "2026-12-03T08:00:00.000Z",
+      "lastUsedAt": null,
+      "revokedAt": null,
+      "smsCount": 0
+    },
+    "token": "nett_dv_ef56_SYNTHETIC_SECRET_0000"
+  },
+  "audit": [
+    {
+      "id": 9001,
+      "at": "2026-12-03T08:01:00.000Z",
+      "actorType": "web",
+      "actorLabel": "Nett for iPhone",
+      "action": "app.resolve_question",
+      "targetType": "question",
+      "targetId": "q1000000-0000-4000-8000-000000000001",
+      "outcome": "ok"
+    },
+    {
+      "id": 9000,
+      "at": "2026-12-03T08:00:00.000Z",
+      "actorType": "robot",
+      "actorLabel": null,
+      "action": "app.something_new",
+      "targetType": null,
+      "targetId": null,
+      "outcome": "throttled"
+    }
+  ],
+  "importStatus": {
+    "trackFrom": "2026-11-01",
+    "imports": [
+      {
+        "importId": "i1000000-0000-4000-8000-000000000001",
+        "status": "reconciled",
+        "account": { "id": "a1000000-0000-4000-8000-000000000001", "name": "ComBank debit" },
+        "bankCode": "combank",
+        "format": "combank-csv-v1",
+        "periodStart": "2026-11-01",
+        "periodEnd": "2026-11-28",
+        "opening": { "minor": 1200000, "currency": "LKR", "formatted": "Rs 12,000.00" },
+        "closing": { "minor": 15000000, "currency": "LKR", "formatted": "Rs 150,000.00" },
+        "ledgerClosing": { "minor": 15000000, "currency": "LKR", "formatted": "Rs 150,000.00" },
+        "difference": { "minor": 0, "currency": "LKR", "formatted": "Rs 0.00" },
+        "selfCheck": { "ok": true, "rowsChecked": 61 },
+        "heldReason": null,
+        "summary": {
+          "rows": 61,
+          "skippedDuplicates": 2,
+          "beforeStart": 0,
+          "matchedEstimates": 48,
+          "created": 11,
+          "feesSplit": 0,
+          "feeLines": 3,
+          "transfersPaired": 2,
+          "refundsLinked": 1,
+          "fxReplaced": 1,
+          "flaggedNeverPosted": 0,
+          "questionsRaised": 4,
+          "openingAdjusted": false
+        },
+        "verifiedAsOf": "2026-11-28",
+        "createdAt": "2026-12-02T10:00:00.000Z"
+      },
+      {
+        "importId": null,
+        "status": "duplicate_file",
+        "account": null,
+        "bankCode": null,
+        "format": null,
+        "periodStart": null,
+        "periodEnd": null,
+        "opening": null,
+        "closing": null,
+        "ledgerClosing": null,
+        "difference": null,
+        "selfCheck": {
+          "ok": false,
+          "rowsChecked": 12,
+          "failure": {
+            "kind": "row_balance",
+            "seq": 12,
+            "txnDate": "2026-11-12",
+            "description": "eCom PAYPAL                    12345678",
+            "expected": { "minor": 9985000, "currency": "LKR" },
+            "printed": { "minor": 9995000, "currency": "LKR" },
+            "difference": { "minor": 10000, "currency": "LKR" }
+          }
+        },
+        "heldReason": null,
+        "summary": null,
+        "verifiedAsOf": null,
+        "createdAt": "2026-12-02T10:05:00.000Z",
+        "previousImportId": "i1000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "accounts": [
+      {
+        "id": "a1000000-0000-4000-8000-000000000001",
+        "name": "ComBank debit",
+        "verifiedAsOf": "2026-11-28",
+        "estimatedSince": "2026-11-29",
+        "pendingCount": 7
+      }
+    ]
+  }
+}

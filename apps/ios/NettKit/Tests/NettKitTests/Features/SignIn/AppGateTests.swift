@@ -1,0 +1,493 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import NettKit
+
+/// Serves one profile (or an error), counts the asks, and takes onboarding patches as the server
+/// does (merged in; `failWrites` makes them fail as offline).
+final class ProfileSource: Sendable {
+  private let state: Mutex<(profile: ProfileView?, error: APIError?, calls: Int, patches: [OnboardingPatch], failWrites: Bool)>
+
+  init(_ profile: ProfileView?, error: APIError? = nil) {
+    state = Mutex((profile, error, 0, [], false))
+  }
+
+  func set(_ profile: ProfileView) { state.withLock { $0.profile = profile; $0.error = nil } }
+  var calls: Int { state.withLock { $0.calls } }
+  var patches: [OnboardingPatch] { state.withLock { $0.patches } }
+  var profile: ProfileView? { state.withLock { $0.profile } }
+  func failWrites(_ fail: Bool) { state.withLock { $0.failWrites = fail } }
+
+  func update(_ patch: ProfilePatch) throws -> ProfileView {
+    try state.withLock { state in
+      if state.failWrites { throw APIError.offline }
+      guard var profile = state.profile, let onboarding = patch.onboarding else { throw APIError.invalidInput("x") }
+      state.patches.append(onboarding)
+      func merge(_ value: Bool?, _ done: inout Bool, _ continued: inout Bool) {
+        guard let value else { return }
+        continued = value
+        done = value
+      }
+      merge(onboarding.accountsDone, &profile.onboarding.accountsDone, &profile.onboarding.continued.accountsDone)
+      merge(onboarding.shortcutDone, &profile.onboarding.shortcutDone, &profile.onboarding.continued.shortcutDone)
+      merge(
+        onboarding.firstImportDone, &profile.onboarding.firstImportDone, &profile.onboarding.continued.firstImportDone)
+      merge(onboarding.agentDone, &profile.onboarding.agentDone, &profile.onboarding.continued.agentDone)
+      if let dismissed = onboarding.dismissed { profile.onboarding.dismissed = dismissed }
+      state.profile = profile
+      return profile
+    }
+  }
+
+  func fetch() async throws -> ProfileView {
+    let (profile, error) = state.withLock { state in
+      state.calls += 1
+      return (state.profile, state.error)
+    }
+    if let error { throw error }
+    guard let profile else { throw APIError.offline }
+    return profile
+  }
+}
+
+@Suite("Shell: the gate between sign-in, setup and the tabs")
+@MainActor
+struct AppGateTests {
+  let clock = TestClock()
+
+  /// The app lock as the gate sees it; a test lifts it.
+  @MainActor final class Lock {
+    var isLocked: Bool
+    init(_ isLocked: Bool) { self.isLocked = isLocked }
+  }
+
+  struct Harness {
+    let gate: AppGateModel
+    let api: MockNettAPI
+    let sessions: SessionManager
+    let deviceStore: DeviceTokenStore
+    let preferences: Preferences
+    let source: ProfileSource
+    let widgetReloads: Counter
+    let transport: RecordingTransport
+    let lock: Lock
+    let pending: PendingPKCEStore
+  }
+
+  func harness(
+    profile: ProfileView? = Shell.profile(), error: APIError? = nil, signedIn: Bool = true,
+    replies: [RecordingTransport.Reply] = [], canMakePasskeys: Bool = true, mode: EmailLinkMode = .pkce,
+    locked: Bool = false,
+    appGroupURL: URL? = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  ) -> Harness {
+    let (client, sessions, transport, _) = Shell.auth(replies, signedIn: signedIn, clock: clock)
+    let lock = Lock(locked)
+    let api = MockNettAPI(now: clock.date)
+    let preferences = Preferences.inMemory()
+    let deviceStore = Shell.deviceStore()
+    let source = ProfileSource(profile, error: error)
+    let reloads = Counter()
+    let pending = PendingPKCEStore(keychain: InMemoryKeychain(), now: clock.now)
+    let signIn = SignInModel(
+      service: SignInService(client: client, sessions: sessions, pending: pending, mode: mode), mode: mode,
+      now: clock.now)
+    let gate = AppGateModel(
+      sessions: sessions, fetchProfile: { try await source.fetch() }, updateProfile: { try source.update($0) },
+      signIn: signIn,
+      passkeyOffer: PasskeyOfferModel(
+        account: PasskeyAccount(client: client, sessions: sessions), preferences: preferences, now: clock.now),
+      capture: TextCaptureSetup(
+        registrar: Shell.registrar(api: api, store: deviceStore), preferences: preferences, deviceName: "iPhone 14 Pro"),
+      preferences: preferences,
+      signOut: SignOutSequence(
+        api: api, sessions: sessions, deviceStore: deviceStore, pendingSignIn: pending, preferences: preferences,
+        snapshots: WidgetSnapshotWriter(directory: appGroupURL, reload: { _ = reloads.next() })),
+      canMakePasskeys: { canMakePasskeys }, isLocked: { lock.isLocked })
+    return Harness(
+      gate: gate, api: api, sessions: sessions, deviceStore: deviceStore, preferences: preferences, source: source,
+      widgetReloads: reloads, transport: transport, lock: lock, pending: pending)
+  }
+
+  @Test("signed out shows sign-in")
+  func signedOut() async {
+    let h = harness(signedIn: false)
+    #expect(h.gate.phase == .starting)
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.phase == .signedOut)
+  }
+
+  @Test("signed in with setup still to do: onboarding, at the first step not continued")
+  func onboarding() async {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.phase == .onboarding)
+    #expect(h.gate.onboarding?.step == .accounts)
+    #expect(h.gate.profile?.userId == Shell.userId)
+  }
+
+  @Test("signed in with setup dismissed, done, or in the demo: the tabs")
+  func ready() async {
+    var dismissed = Shell.freshOnboarding
+    dismissed.dismissed = true
+    for profile in [Shell.profile(onboarding: dismissed), SampleData.startingProfile, Shell.profile(isDemo: true)] {
+      let h = harness(profile: profile)
+      await h.gate.apply(await h.sessions.state)
+      #expect(h.gate.phase == .ready)
+      #expect(h.gate.onboarding == nil)
+    }
+  }
+
+  @Test("setup left for later is written to the server, so the web stops offering it too")
+  func laterIsWritten() async {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.onboarding?.finishLater()
+    h.gate.leaveOnboarding()
+    #expect(h.gate.phase == .ready)
+    #expect(h.source.patches == [OnboardingPatch(dismissed: true)])
+    #expect(h.source.profile?.onboarding.dismissed == true)
+    #expect(h.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState(), "nothing left only here")
+    #expect(h.gate.canReopenOnboarding)
+
+    await h.gate.reopenOnboarding()
+    #expect(h.gate.phase == .onboarding)
+    #expect(h.source.patches.last == OnboardingPatch(dismissed: false))
+    #expect(h.source.profile?.onboarding.dismissed == false)
+  }
+
+  @Test("offline, setup progress stays on this iPhone and goes to the server with the next profile read")
+  func offlineProgressSentLater() async {
+    let h = harness()
+    h.source.failWrites(true)
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.onboarding?.continueStep()
+    await h.gate.onboarding?.finishLater()
+    h.gate.leaveOnboarding()
+    let kept = h.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId))
+    #expect(kept == OnboardingLocalState(continued: [.accounts], dismissed: true))
+
+    let again = harness()
+    again.preferences.set(kept ?? OnboardingLocalState(), for: PreferenceKeys.onboarding(userId: Shell.userId))
+    await again.gate.apply(await again.sessions.state)
+    #expect(again.gate.phase == .ready, "left for later here")
+    #expect(again.source.patches == [OnboardingPatch(accountsDone: true, dismissed: true)])
+    #expect(again.preferences.value(PreferenceKeys.onboarding(userId: Shell.userId)) == OnboardingLocalState())
+  }
+
+  @Test("offline profile: the tabs open anyway and say why later; no device is made")
+  func offlineProfile() async throws {
+    let h = harness(profile: nil, error: .offline)
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.phase == .ready)
+    #expect(h.gate.profile == nil)
+    #expect(h.gate.profileError == APIError.offline.userMessage)
+    await h.gate.waitForDeviceSetup()
+    #expect(try h.deviceStore.load() == nil)
+    #expect(!(await h.api.calls.contains("createDevice")))
+  }
+
+  @Test("after sign-in this iPhone gets its device, once, named by its model")
+  func deviceSetup() async throws {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.waitForDeviceSetup()
+    let stored = try #require(try h.deviceStore.load())
+    #expect(stored.userId == Shell.userId)
+    #expect(stored.name == "iPhone 14 Pro")
+    await h.gate.reloadProfile()
+    await h.gate.waitForDeviceSetup()
+    #expect(await h.api.calls.filter { $0 == "createDevice" }.count == 1)
+  }
+
+  @Test("no device in the demo, or once text capture was stopped here")
+  func noDevice() async throws {
+    let demo = harness(profile: Shell.profile(isDemo: true))
+    await demo.gate.apply(await demo.sessions.state)
+    await demo.gate.waitForDeviceSetup()
+    #expect(try demo.deviceStore.load() == nil)
+
+    let stopped = harness()
+    stopped.preferences.set(true, for: PreferenceKeys.captureStopped(userId: Shell.userId))
+    await stopped.gate.apply(await stopped.sessions.state)
+    await stopped.gate.waitForDeviceSetup()
+    #expect(try stopped.deviceStore.load() == nil)
+  }
+
+  @Test("a token refresh for the same person changes nothing")
+  func sameUser() async {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.apply(.signedIn(userId: Shell.userId, email: "new@example.invalid"))
+    #expect(h.source.calls == 1)
+    #expect(h.gate.email == "new@example.invalid")
+  }
+
+  @Test("an email sign-in offers a passkey once the profile is known; not in the demo")
+  func passkeyOffer() async {
+    let options = [RecordingTransport.Reply.json(200), .json(200, GoTrueSamples.session())]
+    let h = harness(signedIn: false, replies: options)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendLink()
+    #expect(await h.gate.handle(url: URL(string: "nett://auth/callback?code=abc-123")!))
+    #expect(h.gate.passkeyOffer.phase == .hidden, "not before the profile is known")
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.passkeyOffer.phase == .offer)
+
+    let demo = harness(profile: Shell.profile(isDemo: true), signedIn: false, replies: options)
+    await demo.gate.apply(await demo.sessions.state)
+    demo.gate.signIn.email = "person@example.com"
+    await demo.gate.signIn.sendLink()
+    _ = await demo.gate.handle(url: URL(string: "nett://auth/callback?code=abc-123")!)
+    await demo.gate.apply(await demo.sessions.state)
+    #expect(demo.gate.passkeyOffer.phase == .hidden)
+  }
+
+  // MARK: Sign-in links (any app can open one)
+
+  static let codeLink = URL(string: "nett://auth/callback?code=abc-123")!
+  static let hashLink = URL(string: "https://nett-ledger.vercel.app/auth/app/confirm?token_hash=h1&type=magiclink")!
+
+  @Test("signed in, a sign-in link of either shape is dropped: no request, the session unchanged")
+  func linkWhileSignedIn() async {
+    for mode in [EmailLinkMode.pkce, .tokenHash] {
+      let h = harness(replies: [.json(200, GoTrueSamples.session(email: "attacker@example.com"))], mode: mode)
+      await h.gate.apply(await h.sessions.state)
+      let before = await h.sessions.currentSession
+      #expect(await h.gate.handle(url: Self.hashLink), "a sign-in link is never routed as a deep link")
+      #expect(await h.gate.handle(url: Self.codeLink))
+      #expect(h.transport.requests.isEmpty)
+      #expect(await h.sessions.currentSession == before)
+      #expect(h.gate.signIn.linkError == nil)
+    }
+  }
+
+  @Test("while the app lock is up a link never completes; once unlocked it does, signed out only")
+  func linkWhileLocked() async {
+    let h = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], locked: true)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendLink()
+    #expect(await h.gate.handle(url: Self.codeLink))
+    #expect(h.transport.requests.count == 1, "only the email went out")
+    #expect(await h.sessions.state == .signedOut)
+    await h.gate.completeKeptSignInLink()
+    #expect(await h.sessions.state == .signedOut, "still locked")
+
+    h.lock.isLocked = false
+    await h.gate.completeKeptSignInLink()
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+    await h.gate.completeKeptSignInLink()
+    #expect(h.transport.requests.count == 2, "a kept link completes once")
+  }
+
+  @Test("a link that arrives while locked and signed in is dropped, even if the session ends first")
+  func lockedSignedInLinkDropped() async {
+    let h = harness(replies: [.json(200, GoTrueSamples.session())], locked: true)
+    await h.gate.apply(await h.sessions.state)
+    #expect(await h.gate.handle(url: Self.codeLink))
+    await h.gate.apply(.signedOut)
+    h.lock.isLocked = false
+    await h.gate.completeKeptSignInLink()
+    #expect(h.transport.requests.isEmpty)
+  }
+
+  @Test("a link before the session is known waits for it: dropped when signed in, completed when not")
+  func linkAtLaunch() async {
+    let signedIn = harness(replies: [.json(200, GoTrueSamples.session())])
+    #expect(signedIn.gate.phase == .starting)
+    #expect(await signedIn.gate.handle(url: Self.codeLink))
+    await signedIn.gate.apply(await signedIn.sessions.state)
+    #expect(signedIn.transport.requests.isEmpty)
+
+    let signedOut = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())])
+    signedOut.gate.signIn.email = "person@example.com"
+    await signedOut.gate.signIn.sendLink()
+    #expect(signedOut.gate.phase == .starting)
+    #expect(await signedOut.gate.handle(url: Self.codeLink))
+    #expect(await signedOut.sessions.state == .signedOut, "kept until the session is known")
+    await signedOut.gate.apply(await signedOut.sessions.state)
+    #expect(await signedOut.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+  }
+
+  @Test("PKCE mode: a token-hash link is refused before any request")
+  func tokenHashLinkInPKCEMode() async {
+    let h = harness(signedIn: false, replies: [.json(200)])
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendLink()
+    #expect(await h.gate.handle(url: Self.hashLink))
+    #expect(h.transport.requests.count == 1, "only the email went out")
+    #expect(h.gate.signIn.linkError == AuthError.linkFromAnotherDevice.message)
+    #expect(await h.sessions.state == .signedOut)
+  }
+
+  @Test("token-hash mode: a link that signs in another address is signed out at once and refused")
+  func tokenHashEmailMismatch() async throws {
+    let attacker = GoTrueSamples.session(access: "attacker-access", email: "attacker@example.com")
+    let h = harness(signedIn: false, replies: [.json(200), .json(200, attacker), .json(204)], mode: .tokenHash)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendLink()
+    #expect(await h.gate.handle(url: Self.hashLink))
+    #expect(await h.sessions.state == .signedOut)
+    #expect(h.gate.signIn.linkError == AuthError.linkFromAnotherDevice.message)
+    let logout = try #require(h.transport.requests.last)
+    #expect(logout.url?.path().hasSuffix("/logout") == true)
+    #expect(logout.value(forHTTPHeaderField: "Authorization") == "Bearer attacker-access")
+  }
+
+  @Test("token-hash mode: this iPhone's own link signs in")
+  func tokenHashOwnLink() async {
+    let h = harness(signedIn: false, replies: [.json(200), .json(200, GoTrueSamples.session())], mode: .tokenHash)
+    await h.gate.apply(await h.sessions.state)
+    h.gate.signIn.email = "person@example.com"
+    await h.gate.signIn.sendLink()
+    #expect(await h.gate.handle(url: Self.hashLink))
+    #expect(await h.sessions.state == .signedIn(userId: GoTrueSamples.userId, email: "person@example.com"))
+  }
+
+  @Test("a passkey sign-in never offers one")
+  func noOfferAfterPasskey() async {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    #expect(h.gate.passkeyOffer.phase == .hidden)
+  }
+
+  @Test("sign out: revoke the device, forget the session and the device item, reload widgets, show sign-in")
+  func signOut() async throws {
+    let h = harness(replies: [.json(204)])
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.waitForDeviceSetup()
+    let device = try #require(try h.deviceStore.load())
+    await h.pending.save(EmailLinkRequest(email: "person@example.com", mode: .pkce, pkce: PKCE(verifier: "v")))
+    await h.gate.signOut()
+    #expect(h.gate.phase == .signedOut)
+    #expect(h.gate.signOutNotice == nil)
+    #expect(await h.sessions.state == .signedOut)
+    #expect(try h.deviceStore.load() == nil)
+    await #expect(throws: AuthError.linkFromAnotherDevice, "an email link on its way is forgotten") {
+      try await h.pending.current()
+    }
+    #expect(h.widgetReloads.next() == 2, "reloaded once by sign-out")
+    let devices = try await h.api.devices()
+    #expect(devices.first { $0.id == device.deviceId }?.revokedAt != nil)
+  }
+
+  @Test("sign out offline still signs out, and says the iPhone may still be listed")
+  func signOutOffline() async throws {
+    let h = harness(replies: [.json(204)])
+    await h.gate.apply(await h.sessions.state)
+    await h.gate.waitForDeviceSetup()
+    await h.api.failNext(with: .offline)
+    await h.gate.signOut()
+    #expect(h.gate.phase == .signedOut)
+    #expect(try h.deviceStore.load() == nil)
+    #expect(h.gate.signOutNotice?.contains("remove it under Devices") == true)
+  }
+
+  @Test("a session ended by the guard says so on sign-in")
+  func sessionEnded() async {
+    let h = harness()
+    await h.gate.apply(await h.sessions.state)
+    h.gate.sessionEnded()
+    await h.gate.apply(.signedOut)
+    #expect(h.gate.phase == .signedOut)
+    #expect(h.gate.signOutNotice == "Your session ended. Sign in again.")
+    await h.gate.apply(.signedIn(userId: Shell.userId, email: nil))
+    #expect(h.gate.signOutNotice == nil)
+  }
+
+  @Test("run() follows the session manager's states")
+  func run() async {
+    let h = harness(signedIn: false)
+    let task = Task { await h.gate.run() }
+    defer { task.cancel() }
+    while h.gate.phase == .starting { await Task.yield() }
+    #expect(h.gate.phase == .signedOut)
+    try? await h.sessions.signIn(Shell.session(clock: clock))
+    while h.gate.phase == .signedOut || h.gate.phase == .loading { await Task.yield() }
+    #expect(h.gate.phase == .onboarding)
+  }
+}
+
+@Suite("Shell: the session guard")
+@MainActor
+struct SessionGuardTests {
+  let clock = TestClock()
+
+  @Test("only a refused session ends it")
+  func decision() {
+    #expect(SessionGuard.endsSession(APIError.unauthorized))
+    #expect(!SessionGuard.endsSession(APIError.offline))
+    // The server missing or unreachable (not deployed, a gateway error, an Auth outage) is never a sign-out.
+    #expect(!SessionGuard.endsSession(APIError.serviceUnavailable))
+    #expect(!SessionGuard.endsSession(APIError.permissionDenied("demo")))
+    #expect(!SessionGuard.endsSession(CancellationError()))
+    #expect(!SessionGuard.endsSession(AuthError.unauthorized))
+  }
+
+  func setup(appGroupURL: URL? = nil) -> (SessionGuard, SessionManager, Counter, Counter) {
+    let (_, sessions, _, _) = Shell.auth([.json(204)], clock: clock)
+    let reloads = Counter()
+    let directory = appGroupURL ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let sessionGuard = SessionGuard(
+      sessions: sessions, snapshots: WidgetSnapshotWriter(directory: directory, reload: { _ = reloads.next() }))
+    let ended = Counter()
+    sessionGuard.onEnded = { _ = ended.next() }
+    return (sessionGuard, sessions, reloads, ended)
+  }
+
+  @Test("a 401 for the person still signed in signs out locally, drops the snapshot, keeps the device")
+  func ends() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try SharedFileStore<JSONValue>(directory: directory, fileName: SharedFileName.snapshot).write(.object([:]))
+    let (sessionGuard, sessions, reloads, ended) = setup(appGroupURL: directory)
+    #expect(await sessionGuard.check(APIError.unauthorized, startedAs: Shell.userId))
+    #expect(await sessions.state == .signedOut)
+    #expect(SharedFileStore<JSONValue>(directory: directory, fileName: SharedFileName.snapshot).read() == nil)
+    #expect(reloads.next() == 2)
+    #expect(ended.next() == 2)
+  }
+
+  @Test("a 401 from before someone else signed in, or when signed out already, is ignored")
+  func ignored() async {
+    let (sessionGuard, sessions, _, ended) = setup()
+    #expect(!(await sessionGuard.check(APIError.unauthorized, startedAs: Shell.otherUser)))
+    #expect(!(await sessionGuard.check(APIError.unauthorized, startedAs: nil)))
+    #expect(!(await sessionGuard.check(APIError.offline, startedAs: Shell.userId)))
+    #expect(await sessions.state != .signedOut)
+    await sessions.signOut()
+    #expect(!(await sessionGuard.check(APIError.unauthorized, startedAs: Shell.userId)))
+    #expect(ended.next() == 1, "never ended")
+  }
+
+  @Test("the guarded API passes results and errors through, and ends the session on a 401")
+  func guardedAPI() async throws {
+    let (sessionGuard, sessions, _, ended) = setup()
+    let mock = MockNettAPI(now: clock.date)
+    let api = GuardedNettAPI(base: mock, sessions: sessions, guard: sessionGuard)
+    #expect(try await api.me().userId == SampleData.startingProfile.userId)
+
+    await mock.failNext(with: .offline)
+    await #expect(throws: APIError.offline) { try await api.rules() }
+    #expect(await sessions.state != .signedOut)
+
+    await mock.failNext(with: .unauthorized)
+    await #expect(throws: APIError.unauthorized) { try await api.home(queueLimit: nil) }
+    #expect(await sessions.state == .signedOut)
+    #expect(ended.next() == 2)
+  }
+
+  @Test("services guarded by it keep everything but the API")
+  func guardedServices() {
+    let services = AppServices.preview(api: MockNettAPI())
+    let sessionGuard = SessionGuard(sessions: services.sessions, snapshots: WidgetSnapshotWriter(directory: nil, reload: {}))
+    let guarded = services.guarded(by: sessionGuard)
+    #expect(guarded.api is GuardedNettAPI)
+    #expect(guarded.sessions === services.sessions)
+    #expect(guarded.config == services.config)
+  }
+}

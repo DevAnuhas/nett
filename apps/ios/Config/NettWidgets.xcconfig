@@ -1,0 +1,10 @@
+// NettWidgets.xcconfig: the WidgetKit extension (Safe to spend, Count cash).
+PRODUCT_NAME = $(TARGET_NAME)
+PRODUCT_BUNDLE_IDENTIFIER = $(NETT_BUNDLE_ID_PREFIX).widgets
+INFOPLIST_FILE = Config/NettWidgets-Info.plist
+CODE_SIGN_ENTITLEMENTS = Config/NettWidgets.entitlements
+// AccentColor lives in Shared/Palette.xcassets, which this target compiles too.
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+SKIP_INSTALL = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
+INFOPLIST_KEY_CFBundleDisplayName = $(NETT_DISPLAY_NAME)

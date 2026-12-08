@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Share extension Info.plist keys (merged with the generated ones). Same Nett* keys as the app.
+  Activation: exactly one shared item carrying exactly one attachment that is a CSV, XLSX, XLS or
+  plain-text file (docs/ios/ARCHITECTURE.md §7).
+-->
+<plist version="1.0">
+<dict>
+	<key>NettSupabaseURL</key>
+	<string>$(NETT_SUPABASE_URL)</string>
+	<key>NettSupabasePublishableKey</key>
+	<string>$(NETT_SUPABASE_PUBLISHABLE_KEY)</string>
+	<key>NettAppAPIURL</key>
+	<string>$(NETT_APP_API_URL)</string>
+	<key>NettIngestURL</key>
+	<string>$(NETT_INGEST_URL)</string>
+	<key>NettWebURL</key>
+	<string>$(NETT_WEB_URL)</string>
+	<key>NettEmailLinkMode</key>
+	<string>$(NETT_EMAIL_LINK_MODE)</string>
+	<key>NettAppGroup</key>
+	<string>$(NETT_APP_GROUP)</string>
+	<key>NettKeychainGroup</key>
+	<string>$(DEVELOPMENT_TEAM).$(NETT_KEYCHAIN_GROUP_SUFFIX)</string>
+	<key>NettURLScheme</key>
+	<string>$(NETT_URL_SCHEME)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>NSExtensionActivationRule</key>
+			<string>SUBQUERY (
+    extensionItems,
+    $extensionItem,
+    $extensionItem.attachments.@count == 1
+    AND SUBQUERY (
+        $extensionItem.attachments,
+        $attachment,
+        ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.comma-separated-values-text"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.openxmlformats.spreadsheetml.sheet"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.microsoft.excel.xls"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
+    ).@count == 1
+).@count == 1</string>
+		</dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.share-services</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
+	</dict>
+</dict>
+</plist>

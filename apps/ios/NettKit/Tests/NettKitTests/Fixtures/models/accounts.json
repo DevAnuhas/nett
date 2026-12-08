@@ -1,0 +1,84 @@
+{
+  "accounts": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "kind": "crypto_wallet",
+      "name": "Sample coins",
+      "currency": "USD",
+      "bankCode": null,
+      "numberMasked": null,
+      "systemRole": "brand_new_role",
+      "isSpendable": false,
+      "icon": null,
+      "archived": false,
+      "balances": [],
+      "verification": null,
+      "lastCountedOn": null,
+      "valueAsOf": null
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "kind": "credit_card",
+      "name": "ComBank credit",
+      "currency": "LKR",
+      "bankCode": "combank",
+      "numberMasked": "8000000001",
+      "systemRole": null,
+      "isSpendable": true,
+      "icon": null,
+      "archived": false,
+      "balances": [
+        {
+          "minor": -4567800,
+          "currency": "LKR",
+          "formatted": "−Rs 45,678.00"
+        },
+        {
+          "minor": -1299,
+          "currency": "USD",
+          "formatted": "−$12.99"
+        }
+      ],
+      "verification": {
+        "verifiedAsOf": null,
+        "verifiedBalance": null,
+        "pendingCount": 23,
+        "estimatedSince": "2026-11-01",
+        "balanceKnown": false
+      },
+      "lastCountedOn": null,
+      "valueAsOf": null
+    }
+  ],
+  "categories": [
+    {
+      "id": "b1000000-0000-4000-8000-000000000001",
+      "name": "Groceries",
+      "systemRole": null
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000002",
+      "name": "Uncategorised",
+      "systemRole": "uncategorised"
+    }
+  ],
+  "incomeSources": [
+    {
+      "id": "b1000000-0000-4000-8000-000000000010",
+      "name": "Salary",
+      "systemRole": null
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000011",
+      "name": "Interest",
+      "systemRole": "interest"
+    }
+  ],
+  "people": [
+    {
+      "id": "p1000000-0000-4000-8000-000000000001",
+      "name": "Ama",
+      "systemRole": null
+    }
+  ]
+}
