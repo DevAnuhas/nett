@@ -4,7 +4,8 @@ import SwiftUI
 /// Add a bank account, credit card or wallet (web `components/onboarding/add-account.tsx`): the
 /// kind, the bank or wallet from a searchable picker, a name, card ending and account number (or a
 /// wallet's currency), and an optional starting balance. Refusals are the web's; the button names
-/// the outcome ("Add Everyday account"). The form is the preview (trust rule 2).
+/// the outcome ("Add Everyday account"). The form is the preview (trust rule 2). The number pads
+/// get Next and Done above them (`keyboardFieldBar`), and the button stays above the keyboard.
 struct AddAccountSheet: View {
   @Environment(AppServices.self) private var services
   private let kind: AddAccountForm.Kind
@@ -27,7 +28,13 @@ private struct AddAccountForm_: View {
   @State private var problem: String?
   @State private var added = 0
   @State private var error: APIError?
+  @FocusState private var focus: Field?
   let onAdded: ((AccountSummary) -> Void)?
+
+  /// The form's text fields, top to bottom (the keyboard's Next walks them in this order).
+  private enum Field: Hashable {
+    case name, cardEnding, accountNumber
+  }
 
   init(api: any NettAPI, kind: AddAccountForm.Kind, onAdded: ((AccountSummary) -> Void)?) {
     _model = State(initialValue: AddAccountModel(api: api, kind: kind))
@@ -47,6 +54,7 @@ private struct AddAccountForm_: View {
           let copy = InstitutionSearch.copy(model.form.kind.institutionKind)
           NavigationLink {
             InstitutionPicker(kind: model.form.kind.institutionKind, options: model.options, selection: $model.form.bankCode)
+              .onAppear(perform: putKeyboardAway)
           } label: {
             HStack(spacing: 12) {
               if let chosen = model.chosen {
@@ -66,6 +74,7 @@ private struct AddAccountForm_: View {
         }
         Section("Account name") {
           TextField("Account name", text: $model.form.name, prompt: Text(model.form.kind.namePlaceholder))
+            .focused($focus, equals: .name)
         }
         if model.form.kind == .wallet {
           Section {
@@ -75,23 +84,36 @@ private struct AddAccountForm_: View {
             }
           }
         } else {
+          // Each number has its own visible label and its own helper (owner, 9 Dec 2026: once
+          // filled, the two fields could not be told apart). One section each, so each helper sits
+          // under its own field.
           Section {
-            TextField("Card ending", text: $model.form.cardLast4, prompt: Text("Card ending"))
-              .keyboardType(.numberPad)
-              .accessibilityIdentifier("add-account-card-ending")
-            TextField("Account number", text: $model.form.accountNumber, prompt: Text("Account number"))
-              .keyboardType(.numberPad)
-              .accessibilityIdentifier("add-account-number")
+            LabeledFieldRow("Card ending") {
+              TextField("Card ending", text: $model.form.cardLast4, prompt: Text("4 digits"))
+                .keyboardType(.numberPad)
+                .focused($focus, equals: .cardEnding)
+                .accessibilityIdentifier("add-account-card-ending")
+            }
           } header: {
-            Text("How texts and statements find it")
+            Text("Matching texts and statements")
           } footer: {
-            Text("Card ending: the 4 digits bank SMS show. Account number: from a statement; matches statement files.")
+            Text("The last 4 digits bank texts show.")
+          }
+          Section {
+            LabeledFieldRow("Account number") {
+              TextField("Account number", text: $model.form.accountNumber, prompt: Text("6 to 20 digits"))
+                .keyboardType(.numberPad)
+                .focused($focus, equals: .accountNumber)
+                .accessibilityIdentifier("add-account-number")
+            }
+          } footer: {
+            Text("As printed on your statements.")
           }
         }
         Section {
           PlacesAmountRow(
             title: model.form.kind.balanceTitle, input: balanceBinding, hint: model.form.kind.balanceHint,
-            emptyText: "None")
+            emptyText: "None", onOpen: putKeyboardAway)
           .accessibilityIdentifier("add-account-starting-balance")
         } footer: {
           Text(model.form.kind.balanceHint)
@@ -102,6 +124,7 @@ private struct AddAccountForm_: View {
           Task { await submit() }
         }
       }
+      .keyboardFieldBar($focus, order: fields)
       .navigationTitle("Add account")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -111,6 +134,19 @@ private struct AddAccountForm_: View {
       .sensoryFeedback(.success, trigger: added)
       .task { await model.load() }
     }
+  }
+
+  /// The text fields shown for this kind: a wallet has no numbers.
+  private var fields: [Field] {
+    model.form.kind == .wallet ? [.name] : [.name, .cardEnding, .accountNumber]
+  }
+
+  /// Run as the bank picker or the starting balance's keypad page opens, before the form is
+  /// covered: the number pad leaves with the form, instead of riding over the next page and coming
+  /// back on top of the form (and over its button) on the way back (owner, 9 Dec 2026). The bar
+  /// also clears focus when the form disappears, for any other way out.
+  private func putKeyboardAway() {
+    focus = nil
   }
 
   private var kindBinding: Binding<AddAccountForm.Kind> {
@@ -144,10 +180,11 @@ private struct AddAccountForm_: View {
   }
 }
 
-/// The native bank or wallet picker (D-050, ARCHITECTURE §10): a searchable list whose rows are
-/// "logo, full name, short code, support badge", read by VoiceOver as "<name>, <short code>,
-/// <badge>". Search matches the start of any word of the name, short code or an alias, exactly
-/// like the web. No default bank: nothing is chosen until a row is tapped.
+/// The native bank or wallet picker (D-050, ARCHITECTURE §10): a searchable list whose rows are the
+/// logo and the full name, read by VoiceOver as the name. No catalog code and no support level
+/// (owner, 9 Dec 2026: every bank, card and wallet gets the same features). Search still matches
+/// the start of any word of the name, short code or an alias, exactly like the web. No default
+/// bank: nothing is chosen until a row is tapped.
 struct InstitutionPicker: View {
   let kind: InstitutionKind
   let options: [InstitutionView]
@@ -172,12 +209,7 @@ struct InstitutionPicker: View {
         } label: {
           HStack(spacing: 12) {
             InstitutionLogo(code: institution.code, name: institution.name, shortCode: institution.shortCode)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(institution.name).foregroundStyle(Color.palette.textPrimary)
-              Text("\(institution.shortCode) · \(InstitutionSearch.badge(institution.support))")
-                .font(.subheadline)
-                .foregroundStyle(Color.palette.textMuted)
-            }
+            Text(institution.name).foregroundStyle(Color.palette.textPrimary)
             Spacer()
             if selection == institution.code {
               Image(systemName: "checkmark").foregroundStyle(Color.palette.accent).accessibilityHidden(true)
@@ -187,7 +219,7 @@ struct InstitutionPicker: View {
           .contentShape(.rect)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(InstitutionSearch.accessibilityLabel(institution))
+        .accessibilityLabel(institution.name)
         .accessibilityAddTraits(selection == institution.code ? [.isButton, .isSelected] : .isButton)
       }
     }

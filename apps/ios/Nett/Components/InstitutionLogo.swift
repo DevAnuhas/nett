@@ -37,10 +37,15 @@ struct InstitutionLogo: View {
 }
 
 extension InstitutionTile.Colors {
-  /// Logos sit on a white plate in both appearances: they are drawn for a white background (the
-  /// plate is the tile, not text on the accent).
+  /// Every tile's colours, in one place (owner, 9 Dec 2026: one tile for logos, monograms and the
+  /// cash glyph, light and dark; interim until the web owner's catalog-wide tile rule, so change
+  /// them here). The plate is white in both appearances because logos are drawn for white (it is
+  /// the tile, not text on the accent). Letters and glyphs sit on that light plate, so their ink is
+  /// the light appearance's text colour (iOS `label`, black: 21:1 on white), fixed in dark mode
+  /// too. The hairline is the palette's border. `InstitutionMarkTests` mirrors these values.
   static let app = InstitutionTile.Colors(
-    plate: Color.white, monogramFill: Color.palette.raised, monogramText: Color.palette.textPrimary,
+    plate: Color.white,
+    ink: Color(uiColor: UIColor.label.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))),
     border: Color.palette.border)
 }
 

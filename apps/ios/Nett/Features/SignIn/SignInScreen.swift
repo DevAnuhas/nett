@@ -13,8 +13,8 @@ struct SignInScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.authorizationController) private var authorizationController
   @Environment(\.openURL) private var openURL
-  @FocusState private var emailFocused: Bool
-  @FocusState private var codeFocused: Bool
+  private enum Field: Hashable { case email, code }
+  @FocusState private var focus: Field?
   @State private var autoFill: Task<Void, Never>?
   /// What the code field shows: the model keeps only six digits, and the field is set back to that
   /// (a binding that refuses a change would leave the refused text on screen).
@@ -42,6 +42,8 @@ struct SignInScreen: View {
       .frame(maxWidth: .infinity)
     }
     .scrollDismissesKeyboard(.interactively)
+    // The code field is a number pad, which has no return key: Done puts it away.
+    .keyboardFieldBar($focus, order: model.stage == .enterEmail ? [.email] : [.code])
     .background(Color.palette.page)
     .overlay {
       if model.isCompletingLink {
@@ -128,7 +130,7 @@ struct SignInScreen: View {
       .textInputAutocapitalization(.never)
       .autocorrectionDisabled()
       .submitLabel(.send)
-      .focused($emailFocused)
+      .focused($focus, equals: .email)
       .onSubmit(sendEmail)
       .padding(.horizontal, 14)
       .frame(minHeight: 48)
@@ -244,7 +246,7 @@ struct SignInScreen: View {
         .keyboardType(.numberPad)
         .font(.title2.monospacedDigit())
         .multilineTextAlignment(.center)
-        .focused($codeFocused)
+        .focused($focus, equals: .code)
         .padding(.horizontal, 14)
         .frame(minHeight: 56)
         .background(Color.palette.card, in: .rect(cornerRadius: 12))
@@ -268,7 +270,7 @@ struct SignInScreen: View {
       if model.showsVerifyButton {
         TimelineView(.periodic(from: .now, by: 1)) { context in
           Button {
-            codeFocused = false
+            focus = nil
             Task { await model.verifyCode() }
           } label: {
             WorkingLabel(model.verifyLabel, systemImage: "arrow.right.circle", sizingTitle: SignInModel.verifyingTitle)
@@ -298,7 +300,7 @@ struct SignInScreen: View {
   // MARK: Actions
 
   private func sendEmail() {
-    emailFocused = false
+    focus = nil
     Task { await model.sendEmail() }
   }
 

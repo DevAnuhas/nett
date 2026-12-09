@@ -6,7 +6,7 @@ import Testing
 @Suite("Accounts: bank and wallet picker search (D-050)")
 struct InstitutionSearchTests {
   private func option(_ code: String, _ name: String, _ shortCode: String, _ aliases: [String] = []) -> InstitutionView {
-    InstitutionView(code: code, name: name, shortCode: shortCode, kind: .bank, aliases: aliases, logo: nil, support: .manual)
+    InstitutionView(code: code, name: name, shortCode: shortCode, kind: .bank, aliases: aliases, logo: nil)
   }
 
   private var banks: [InstitutionView] {
@@ -111,14 +111,38 @@ struct InstitutionSearchTests {
     }
   }
 
-  @Test("badges never overclaim; VoiceOver reads name, short code, badge")
-  func badges() {
-    #expect(InstitutionSearch.badge(.smsAndStatements) == "SMS + statements")
-    #expect(InstitutionSearch.badge(.statements) == "Statements")
-    #expect(InstitutionSearch.badge(.manual) == "Manual")
-    #expect(InstitutionSearch.badge(.unknown("everything")) == "Manual")
-    let combank = SampleData.institutions.first { $0.code == "combank" }!
-    #expect(InstitutionSearch.accessibilityLabel(combank) == "Commercial Bank of Ceylon, COMBANK, SMS + statements")
+  /// Owner, 9 Dec 2026: rows read "AMANA · Manual" and "COMBANK · SMS + statements". Catalog codes
+  /// are not for people, and every bank, card and wallet now gets the same features, so no screen
+  /// shows a support level. The short code still feeds the monogram and the search (above).
+  @Test("no screen shows a support level, and the picker's rows show the name, never the short code")
+  func rowsShowTheNameOnly() throws {
+    for file in try SwiftSource.files(in: ["Nett"]) {
+      let reads = file.matches(#"\.support\b|\bInstitutionSupport\b"#)
+      #expect(reads.isEmpty, "\(file.path): line \(reads.map { file.line(at: $0.lowerBound) }) shows a support level")
+    }
+    let sheet = try #require(
+      try SwiftSource.files(in: ["Nett/Features/Accounts"]).first { $0.path.hasSuffix("/AddAccountSheet.swift") })
+    let picker = try #require(sheet.structs.first { $0.name == "InstitutionPicker" }, "InstitutionPicker is gone")
+    let logos = sheet.spans(of: #"(?<![A-Za-z0-9_.])InstitutionLogo(?=\s*\()"#)
+    for code in sheet.matches(#"\bshortCode\b"#) where picker.span.contains(code.lowerBound) {
+      #expect(
+        logos.contains { $0.contains(code.lowerBound) },
+        "AddAccountSheet.swift:\(sheet.line(at: code.lowerBound)): the picker shows a short code outside the logo's monogram")
+    }
+    #expect(sheet.text(picker.span).contains(".accessibilityLabel(institution.name)"), "VoiceOver reads the name only")
+  }
+
+  @Test("InstitutionView decodes with or without the retired support field")
+  func supportRetired() throws {
+    let base = #"{"code":"samplebank","name":"Sample Bank","shortCode":"SMPL","kind":"bank","aliases":["sample"],"logo":null"#
+    let withSupport = try JSONDecoder.nett.decode(InstitutionView.self, from: Data((base + #","support":"sms_and_statements"}"#).utf8))
+    let without = try JSONDecoder.nett.decode(InstitutionView.self, from: Data((base + "}").utf8))
+    let unknown = try JSONDecoder.nett.decode(InstitutionView.self, from: Data((base + #","support":"everything"}"#).utf8))
+    for decoded in [withSupport, without, unknown] {
+      #expect(decoded.code == "samplebank" && decoded.name == "Sample Bank" && decoded.aliases == ["sample"])
+    }
+    #expect(without.support == nil)
+    #expect(InstitutionSearch.filter([withSupport, without], query: "smpl").count == 2)
   }
 
   @Test("the picker's words for banks and wallets")

@@ -11,9 +11,9 @@ import SwiftUI
 public enum InstitutionMark: Equatable, Sendable {
   /// The provider's logo, by its asset name.
   case logo(assetName: String)
-  /// Letters on a plain tile ("BOC", "FRIMI" → "FR").
+  /// Letters on the tile, at most 3 (`Monogram`: "BOC", "FRIMI" → "FR").
   case monogram(String)
-  /// An SF Symbol on the plain tile, for a place that is not a provider's (the cash wallet).
+  /// An SF Symbol on the tile, for a place that is not a provider's (the cash wallet).
   case symbol(String)
 
   /// The cash wallet's glyph (the web draws lucide's Banknote).
@@ -37,23 +37,25 @@ public enum InstitutionMark: Equatable, Sendable {
   public static func assetName(for code: String) -> String { "Institutions/\(code)" }
 }
 
-/// A bank's or wallet's mark on one rounded tile, as on the web: the logo on a plate (logos are
-/// drawn for white, so the plate is white in dark mode too), its aspect ratio kept, or the
-/// monogram. Decorative: rows say the name beside it, so VoiceOver skips the tile.
+/// A bank's or wallet's mark on one rounded tile, the same tile for every mark in both appearances
+/// (owner, 9 Dec 2026: logos sat on white plates and monograms on a dark tile): a plate with a
+/// hairline, and on it the logo (its aspect ratio kept), the monogram's letters or the glyph, both
+/// in one fixed ink. Logos are drawn for white, so the app's plate is white in dark mode too; the
+/// colours are the caller's (`InstitutionTile.Colors.app` in the app), in one place, because the web
+/// owner is still defining one rule for the whole catalog. Decorative: rows say the name beside it,
+/// so VoiceOver skips the tile.
 public struct InstitutionTile: View {
   public struct Colors: Sendable {
-    /// Behind a logo.
+    /// Under every mark: a logo, letters or a glyph.
     public let plate: Color
-    /// The monogram's tile and its letters.
-    public let monogramFill: Color
-    public let monogramText: Color
-    /// The hairline around either.
+    /// The monogram's letters and the glyph.
+    public let ink: Color
+    /// The hairline around the plate.
     public let border: Color
 
-    public init(plate: Color, monogramFill: Color, monogramText: Color, border: Color) {
+    public init(plate: Color, ink: Color, border: Color) {
       self.plate = plate
-      self.monogramFill = monogramFill
-      self.monogramText = monogramText
+      self.ink = ink
       self.border = border
     }
   }
@@ -82,27 +84,33 @@ public struct InstitutionTile: View {
           .resizable()
           .scaledToFit()
           .padding(size * Self.logoInset)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(colors.plate, in: .rect(cornerRadius: size * Self.cornerRadius))
       case .monogram(let text):
-        plain(Text(text).font(.system(size: size * 0.38, weight: .semibold, design: .rounded)))
+        // One line, whatever the letters: shrunk to fit the plate rather than wrapped or cut.
+        Text(text)
+          .font(.system(size: size * Self.letterSize, weight: .semibold, design: .rounded))
+          .lineLimit(1)
+          .minimumScaleFactor(Self.minimumLetterScale)
+          .foregroundStyle(colors.ink)
+          .padding(.horizontal, size * Self.letterInset)
       case .symbol(let name):
-        plain(Image(systemName: name).font(.system(size: size * Self.symbolSize, weight: .medium)))
+        Image(systemName: name)
+          .font(.system(size: size * Self.symbolSize, weight: .medium))
+          .foregroundStyle(colors.ink)
       }
     }
     .frame(width: size, height: size)
+    .background(colors.plate, in: .rect(cornerRadius: size * Self.cornerRadius))
     .overlay(RoundedRectangle(cornerRadius: size * Self.cornerRadius).strokeBorder(colors.border, lineWidth: 0.5))
     .accessibilityHidden(true)
   }
 
-  /// Letters or a glyph in the text colour on the plain tile.
-  private func plain(_ mark: some View) -> some View {
-    mark
-      .foregroundStyle(colors.monogramText)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(colors.monogramFill, in: .rect(cornerRadius: size * Self.cornerRadius))
-  }
-
+  /// The letters' point size, as a share of the tile.
+  static let letterSize: CGFloat = 0.38
+  /// The smallest the letters shrink to. The tile and its letters scale together with the text
+  /// size, so the shrink depends on the letters only: three wide ones ("WWM") need about 0.8.
+  static let minimumLetterScale: CGFloat = 0.5
+  /// The margin either side of the letters, as a share of the tile, so they never touch the hairline.
+  static let letterInset: CGFloat = 0.1
   /// A glyph's point size, as a share of the tile (the web: a 20 px icon on a 40 px tile).
   static let symbolSize: CGFloat = 0.5
   /// The plate's margin around a logo, as a share of the tile.

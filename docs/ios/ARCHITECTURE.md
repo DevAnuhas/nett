@@ -393,7 +393,7 @@ interface InstitutionView {
   kind: 'bank' | 'wallet';
   aliases: string[];
   logo: string | null; // file name; the app bundles the same files by code
-  support: 'sms_and_statements' | 'statements' | 'manual';
+  support?: 'sms_and_statements' | 'statements' | 'manual'; // retired 9 Dec 2026: the app ignores it
 }
 interface PlanScreen {
   plan: PlanView;
@@ -794,8 +794,8 @@ update never unlocks anyone.
   amount, cleared state), links, rule ("Filed by rule … · Undo"), "Change category" (edit).
 - **Accounts:** grouped `List` by kind; row -> **Account detail** (balance, verification, aliases,
   recent transactions, "Import statement"); "Add account" sheet: kind `Picker`, **bank picker**
-  (`.searchable` list, rows "logo, full name, short code, support badge" with VoiceOver label "<name>,
-  <short code>, <badge>"), name, currency, card last 4 / account suffix aliases, optional starting
+  (`.searchable` list, rows "logo, full name" with VoiceOver label "<name>"; search still matches
+  the short code and aliases; no codes or support levels shown, 9 Dec 2026), name, currency, card last 4 / account suffix aliases, optional starting
   balance (keypad). **Cash count** sheet: numeric keypad (`AmountKeypad`), expected vs counted live,
   "Record Rs 4,500.00 counted" (outcome-named), result with the gap explained.
 - **Add:** Spend / Money in form (amount keypad, description, place `Picker` defaulting to Cash,

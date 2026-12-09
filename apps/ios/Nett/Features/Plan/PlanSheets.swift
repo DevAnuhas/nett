@@ -23,38 +23,52 @@ struct PlanSheetView: View {
   }
 }
 
-/// The frame every Plan form shares: a `Form`, the refusal and the primary button at the bottom,
-/// Cancel, saving with progress, a success haptic and a VoiceOver announcement.
+/// The text fields of the Plan's forms. A form binds each field it shows to the focus `PlanForm`
+/// hands its content, and lists them in `fields`.
+private enum PlanField: Hashable {
+  case name, payer, percent, unit, quantity, deposit, price, pattern
+}
+
+/// The frame every Plan form shares: a `Form`, the refusal and the primary button at the bottom
+/// (above the keyboard), the keyboard's Next and Done, Cancel, saving with progress, a success
+/// haptic and a VoiceOver announcement.
 private struct PlanForm<Content: View>: View {
   let title: String
   let primaryLabel: String
   let savedMessage: String
   let model: PlanModel
+  /// The form's text fields as shown, in the order the keyboard's Next walks them.
+  let fields: [PlanField]
   let validate: () -> Result<SetPlanInput, PlacesProblem>
-  @ViewBuilder let content: () -> Content
+  /// The form's sections, given the focus to bind their text fields to.
+  @ViewBuilder let content: (FocusState<PlanField?>.Binding) -> Content
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var focus: PlanField?
   @State private var problem: String?
   @State private var saved = 0
   @State private var error: APIError?
 
   init(
-    title: String, primaryLabel: String, savedMessage: String, model: PlanModel,
-    validate: @escaping () -> Result<SetPlanInput, PlacesProblem>, @ViewBuilder content: @escaping () -> Content
+    title: String, primaryLabel: String, savedMessage: String, model: PlanModel, fields: [PlanField] = [],
+    validate: @escaping () -> Result<SetPlanInput, PlacesProblem>,
+    @ViewBuilder content: @escaping (FocusState<PlanField?>.Binding) -> Content
   ) {
     self.title = title
     self.primaryLabel = primaryLabel
     self.savedMessage = savedMessage
     self.model = model
+    self.fields = fields
     self.validate = validate
     self.content = content
   }
 
   var body: some View {
     NavigationStack {
-      PaletteForm { content() }
+      PaletteForm { content($focus) }
         .safeAreaInset(edge: .bottom) {
           PlacesSheetFooter(problem: problem, title: primaryLabel, working: model.isSaving) { Task { await submit() } }
         }
+        .keyboardFieldBar($focus, order: fields)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -113,8 +127,8 @@ private struct SavingsSheet: View {
   var body: some View {
     PlanForm(
       title: "Savings on payday", primaryLabel: draft.primaryLabel, savedMessage: SavingsDraft.savedMessage, model: model,
-      validate: { draft.validate() }
-    ) {
+      fields: draft.mode == .percent ? [.percent] : [], validate: { draft.validate() }
+    ) { focus in
       Section {
         Picker("Savings on payday", selection: $draft.mode) {
           Text("None").tag(SavingsMode.none)
@@ -135,6 +149,7 @@ private struct SavingsSheet: View {
               .keyboardType(.decimalPad)
               .multilineTextAlignment(.trailing)
               .monospacedDigit()
+              .focused(focus, equals: .percent)
             Text("%")
           }
         }
@@ -162,7 +177,7 @@ private struct ReservedSheet: View {
     PlanForm(
       title: "Reserved each cycle", primaryLabel: draft.primaryLabel, savedMessage: ReservedDraft.savedMessage,
       model: model, validate: { draft.validate() }
-    ) {
+    ) { _ in
       Section {
         PlacesAmountRow(title: "Reserved each cycle", input: $draft.amount, emptyText: "Nothing")
       } footer: {
@@ -184,10 +199,11 @@ private struct IncomeSheet: View {
   var body: some View {
     PlanForm(
       title: draft.accountId == nil ? "Add income" : "Income", primaryLabel: draft.primaryLabel,
-      savedMessage: draft.savedMessage, model: model, validate: { draft.validate() }
-    ) {
+      savedMessage: draft.savedMessage, model: model, fields: [.name, .payer], validate: { draft.validate() }
+    ) { focus in
       Section("Name") {
         TextField("Name", text: $draft.name, prompt: Text("Salary"))
+          .focused(focus, equals: .name)
       }
       Section {
         Toggle("Salary", isOn: $draft.isSalary)
@@ -198,13 +214,15 @@ private struct IncomeSheet: View {
         TextField("Payer on the statement", text: $draft.payerPattern, prompt: Text("SAMPLE EMPLOYER"))
           .textInputAutocapitalization(.characters)
           .autocorrectionDisabled()
+          .focused(focus, equals: .payer)
       } header: {
         Text("Payer on the statement")
       } footer: {
         Text("Optional. Part of the statement description, so Nett knows it when it lands.")
       }
       Section {
-        PlacesAmountRow(title: "Expected amount", input: $draft.expected, emptyText: "Varies")
+        PlacesAmountRow(
+          title: "Expected amount", input: $draft.expected, emptyText: "Varies", onOpen: { focus.wrappedValue = nil })
         Picker("Expected day", selection: $draft.expectedDay) {
           Text("Varies").tag(Int?.none)
           ForEach(1...31, id: \.self) { Text("The \(PlacesFormat.ordinal($0))").tag(Optional($0)) }
@@ -233,7 +251,7 @@ private struct CapSheet: View {
     PlanForm(
       title: cap.map { "Cap for \($0.name)" } ?? "Add a cap", primaryLabel: draft.primaryLabel(categoryName: name),
       savedMessage: CapDraft.savedMessage, model: model, validate: { draft.validate() }
-    ) {
+    ) { _ in
       Section {
         if let cap {
           LabeledContent("Category", value: cap.name)
@@ -277,10 +295,12 @@ private struct GoalSheet: View {
   var body: some View {
     PlanForm(
       title: draft.id == nil ? "Add a goal" : "Edit goal", primaryLabel: draft.primaryLabel, savedMessage: draft.savedMessage,
-      model: model, validate: { draft.validate() }
-    ) {
+      model: model, fields: draft.mode == .fixed ? [.name, .deposit] : [.name, .unit, .quantity, .deposit],
+      validate: { draft.validate() }
+    ) { focus in
       Section("Goal name") {
         TextField("Goal name", text: $draft.name, prompt: Text("Land in Kandy"))
+          .focused(focus, equals: .name)
       }
       Section {
         Picker("Target", selection: $draft.mode) {
@@ -289,12 +309,14 @@ private struct GoalSheet: View {
         }
         .pickerStyle(.segmented)
         if draft.mode == .fixed {
-          PlacesAmountRow(title: "Target amount", input: $draft.target)
+          PlacesAmountRow(title: "Target amount", input: $draft.target, onOpen: { focus.wrappedValue = nil })
         } else {
           TextField("Unit", text: $draft.unitLabel, prompt: Text("Unit, like perch"))
+            .focused(focus, equals: .unit)
           TextField("How many", text: $draft.quantityText, prompt: Text("How many, like 15"))
             .keyboardType(.decimalPad)
-          PlacesAmountRow(title: "Price per unit", input: $draft.unitPrice)
+            .focused(focus, equals: .quantity)
+          PlacesAmountRow(title: "Price per unit", input: $draft.unitPrice, onOpen: { focus.wrappedValue = nil })
         }
       } header: {
         Text("Target")
@@ -312,6 +334,7 @@ private struct GoalSheet: View {
             TextField("Optional", text: $draft.depositText)
               .keyboardType(.decimalPad)
               .multilineTextAlignment(.trailing)
+              .focused(focus, equals: .deposit)
             Text("%")
           }
         }
@@ -347,14 +370,15 @@ private struct PriceSheet: View {
   var body: some View {
     PlanForm(
       title: "Price for \(holding.name)", primaryLabel: draft.primaryLabel, savedMessage: PriceDraft.savedMessage,
-      model: model, validate: { draft.validate(today: model.today) }
-    ) {
+      model: model, fields: [.price], validate: { draft.validate(today: model.today) }
+    ) { focus in
       Section {
         TextField(
           "Price per unit, in rupees", text: $draft.text,
           prompt: Text(DecimalText.localized("35.4554", decimalSeparator: draft.decimalSeparator)))
           .keyboardType(.decimalPad)
           .monospacedDigit()
+          .focused(focus, equals: .price)
       } header: {
         Text("Price per unit, in rupees")
       } footer: {
@@ -376,17 +400,19 @@ private struct ProjectSheet: View {
   var body: some View {
     PlanForm(
       title: draft.id == nil ? "Add a project" : "Edit project", primaryLabel: draft.primaryLabel,
-      savedMessage: draft.savedMessage, model: model, validate: { draft.validate() }
-    ) {
+      savedMessage: draft.savedMessage, model: model, fields: [.name], validate: { draft.validate() }
+    ) { focus in
       Section {
         TextField("Project name", text: $draft.name, prompt: Text("Roof repair"))
+          .focused(focus, equals: .name)
       } header: {
         Text("Project name")
       } footer: {
         Text("Its spending is tracked apart from your daily money.")
       }
       Section {
-        PlacesAmountRow(title: "Budget (optional)", input: $draft.budget, emptyText: "No budget")
+        PlacesAmountRow(
+          title: "Budget (optional)", input: $draft.budget, emptyText: "No budget", onOpen: { focus.wrappedValue = nil })
         if draft.id != nil {
           Picker("Status", selection: $draft.status) {
             Text("Active").tag(ProjectStatus.active)
@@ -412,15 +438,17 @@ private struct SharedBillSheet: View {
     let people = model.people
     PlanForm(
       title: draft.id == nil ? "Add a shared bill" : "Edit shared bill", primaryLabel: draft.primaryLabel,
-      savedMessage: draft.savedMessage, model: model, validate: { draft.validate(people: people) }
-    ) {
+      savedMessage: draft.savedMessage, model: model, fields: [.name, .pattern], validate: { draft.validate(people: people) }
+    ) { focus in
       Section("Name") {
         TextField("Name", text: $draft.name, prompt: Text("Home internet"))
+          .focused(focus, equals: .name)
       }
       Section {
         TextField("Matches description containing", text: $draft.pattern, prompt: Text("SAMPLE TELCO"))
           .textInputAutocapitalization(.characters)
           .autocorrectionDisabled()
+          .focused(focus, equals: .pattern)
       } header: {
         Text("Matches description containing")
       } footer: {

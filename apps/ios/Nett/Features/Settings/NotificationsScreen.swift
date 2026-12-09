@@ -8,6 +8,8 @@ struct NotificationsScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.openURL) private var openURL
   @State private var model: NotificationsModel?
+  /// The threshold's number pad has no return key: Done above it puts it away.
+  @FocusState private var focus: ThresholdSection.Field?
 
   var body: some View {
     Group {
@@ -41,9 +43,10 @@ struct NotificationsScreen: View {
       } footer: {
         Text("\(model.explanation) Alerts reach this iPhone once Nett turns them on for the app.")
       }
-      ThresholdSection(model: model) { saved in shell.gate.update(profile: saved) }
+      ThresholdSection(model: model, focus: $focus) { saved in shell.gate.update(profile: saved) }
     }
     .scrollContentBackground(.hidden)
+    .keyboardFieldBar($focus, order: [.threshold])
   }
 
   @ViewBuilder private func permissionRow(_ model: NotificationsModel) -> some View {
@@ -72,7 +75,13 @@ struct NotificationsScreen: View {
 
 /// "Alert me at once from" (whole rupees) and its own save.
 private struct ThresholdSection: View {
+  /// The section's one text field, bound to the screen's focus (the screen draws the keyboard bar).
+  enum Field: Hashable {
+    case threshold
+  }
+
   @Bindable var model: NotificationsModel
+  let focus: FocusState<Field?>.Binding
   let saved: (ProfileView) -> Void
 
   var body: some View {
@@ -83,6 +92,7 @@ private struct ThresholdSection: View {
         TextField("5,000", text: $model.thresholdText)
           .keyboardType(.numberPad)
           .monospacedDigit()
+          .focused(focus, equals: .threshold)
           .accessibilityLabel(NotificationsModel.thresholdLabel)
       }
       Button {

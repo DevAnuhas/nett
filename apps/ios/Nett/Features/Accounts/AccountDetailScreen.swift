@@ -236,13 +236,13 @@ private struct HeaderFigure: View {
         ForEach(balances, id: \.currency) { MoneyText(money: $0).font(.largeTitle.weight(.semibold)) }
         if estimated { Text("Includes estimates").font(.footnote).foregroundStyle(Color.palette.textMuted) }
       }
-    case .movement(let movements, let since):
+    case .movement, .nothingTracked:
+      // As on Home: a movement is not a balance, so the figure says the balance is unknown and the
+      // movement is the fact under it (owner, 9 Dec 2026).
       VStack(alignment: .leading, spacing: 2) {
-        ForEach(movements, id: \.currency) { MoneyText(money: $0, sign: .always).font(.title2.weight(.semibold)) }
-        Text("Movement \(since)").font(.subheadline).foregroundStyle(Color.palette.textMuted)
+        Text(PlaceFigure.unknownBalanceLabel).font(.title2.weight(.semibold)).foregroundStyle(Color.palette.textMuted)
+        UnknownBalanceNote(figure: figure)
       }
-    case .nothingTracked:
-      Text("Nothing tracked yet").font(.title3).foregroundStyle(Color.palette.textMuted)
     }
   }
 }
@@ -341,7 +341,8 @@ private struct AccountEditSheet: View {
   }
 }
 
-/// Adding how SMS and statements name a place: card ending, account ending, number, or payee.
+/// Adding how SMS and statements name a place: card ending, account ending, number, or payee. The
+/// endings open a number pad, so the keyboard gets Done above it (`keyboardFieldBar`).
 private struct AddAliasSheet: View {
   let kinds: [AliasKind]
   let add: (AccountAliasInput) async throws(APIError) -> String
@@ -351,6 +352,12 @@ private struct AddAliasSheet: View {
   @State private var saving = false
   @State private var added = 0
   @State private var error: APIError?
+  @FocusState private var focus: Field?
+
+  /// The sheet's one text field.
+  private enum Field: Hashable {
+    case value
+  }
 
   init(kinds: [AliasKind], add: @escaping (AccountAliasInput) async throws(APIError) -> String) {
     self.kinds = kinds
@@ -371,6 +378,7 @@ private struct AddAliasSheet: View {
             .keyboardType(form.kind == .payeePattern || form.kind == .accountNumber ? .default : .numberPad)
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()
+            .focused($focus, equals: .value)
         } header: {
           Text(AliasForm.label(form.kind))
         } footer: {
@@ -380,6 +388,7 @@ private struct AddAliasSheet: View {
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: form.primaryLabel, working: saving) { Task { await submit() } }
       }
+      .keyboardFieldBar($focus, order: [.value])
       .navigationTitle("Add alias")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

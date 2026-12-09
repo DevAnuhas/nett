@@ -39,7 +39,8 @@ struct InstitutionMarkTests {
   @Test("custom, unknown and logo-less providers fall back to the monogram, as on the web")
   func monogramFallback() {
     let none: (String) -> Bool = { _ in false }
-    #expect(InstitutionMark.resolve(code: "unknownwallet", name: "Sample Pay", shortCode: "SPAY", hasLogo: none) == .monogram("SPAY"))
+    #expect(InstitutionMark.resolve(code: "unknownwallet", name: "Sample Pay", shortCode: "SPY", hasLogo: none) == .monogram("SPY"))
+    #expect(InstitutionMark.resolve(code: "unknownwallet", name: "Sample Pay", shortCode: "SPAY", hasLogo: none) == .monogram("SP"))
     #expect(InstitutionMark.resolve(code: nil, name: "My Sample Wallet", shortCode: nil, hasLogo: none) == .monogram("MSW"))
     #expect(InstitutionMark.resolve(code: "", name: "Cash", shortCode: nil) { _ in true } == .monogram("C"))
   }
@@ -109,9 +110,15 @@ struct InstitutionMarkTests {
     return (Image(nsImage: image), image.size)
   }
 
-  static let colors = InstitutionTile.Colors(
-    plate: Color(rgb: 0xFFFFFF), monogramFill: Color(rgb: 0x141D19), monogramText: Color(rgb: 0xE8EFEA),
-    border: Color(rgb: 0x1E2923))
+  /// The app's colours (`InstitutionTile.Colors.app`, Nett/Components/InstitutionLogo.swift): a white
+  /// plate, the light appearance's text colour as the ink (iOS `label`, black) and the dark border.
+  static let plate: UInt32 = 0xFFFFFF
+  static let ink: UInt32 = 0x000000
+  static let border: UInt32 = 0x1E2923
+  static let colors = InstitutionTile.Colors(plate: Color(rgb: plate), ink: Color(rgb: ink), border: Color(rgb: border))
+
+  /// Behind the tile in each appearance (the palette's card).
+  static func page(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(rgb: 0x0E1512) : Color(rgb: 0xFFFFFF) }
 
   @Test("PayPal's and Genie's tiles draw their logo on the plate, aspect ratio kept, light and dark", arguments: ["paypal", "genie"])
   func walletTiles(_ code: String) throws {
@@ -138,37 +145,122 @@ struct InstitutionMarkTests {
         #expect(abs(width / height - size.width / size.height) < 0.35, "\(code): \(width)×\(height) vs \(size)")
       }
       try RenderArchive.save(
-        tile.padding(8).background(scheme == .dark ? Color(rgb: 0x0E1512) : Color(rgb: 0xFFFFFF)),
+        tile.padding(8).background(Self.page(scheme)),
         name: "wallet-\(code)-\(scheme == .dark ? "dark" : "light")", scheme: scheme)
     }
   }
 
-  @Test("the cash glyph is drawn in the tile's text colour on the plain tile, the same size as any tile")
+  // MARK: One tile for every mark (owner, 9 Dec 2026)
+
+  /// Logos sat on white plates and monograms on a dark tile; now every mark has the same plate and
+  /// hairline in both appearances, and letters and glyphs share one ink.
+  @Test("a logo, a monogram and the cash glyph sit on the same white plate inside the same hairline, light and dark")
+  func oneTile() throws {
+    let (logo, _) = try Self.logoImage("paypal")
+    let contents: [(String, InstitutionTile.Content)] = [("logo", .logo(logo)), ("monogram", .monogram("PAB")), ("glyph", .symbol("banknote"))]
+    for (name, content) in contents {
+      for scheme in [ColorScheme.light, .dark] {
+        let image = try Rendered(InstitutionTile(content, colors: Self.colors), scheme: scheme)
+        #expect(image.size == CGSize(width: 32, height: 32), "\(name) \(scheme)")
+        #expect(image.color(atPoint: 16, 1.5) == Self.plate, "\(name) \(scheme): the plate")
+        #expect(image.color(atPoint: 1.5, 16) == Self.plate, "\(name) \(scheme): the plate")
+        let edge = try #require(image.color(atPoint: 16, 0.1), "\(name) \(scheme): no hairline")
+        #expect(Rendered.close(edge, Self.border, tolerance: 8), "\(name) \(scheme): the hairline is \(hex(edge))")
+      }
+    }
+  }
+
+  @Test("the letters' and glyph's ink passes WCAG AA on the plate")
+  func inkContrast() {
+    #expect(WCAG.contrast(Self.ink, Self.plate) >= 4.5)
+  }
+
+  @Test("the cash glyph is drawn in the ink on the plate, the same size as any tile")
   func cashTile() throws {
     for scheme in [ColorScheme.light, .dark] {
       let tile = InstitutionTile(.symbol("banknote"), colors: Self.colors)
       let image = try Rendered(tile, scheme: scheme)
       #expect(image.size == CGSize(width: 32, height: 32))
-      #expect(image.contains(0xE8EFEA, tolerance: 40), "no glyph")
-      #expect(image.color(atPoint: 16, 3) == 0x141D19, "the plain tile behind it")
-      #expect(!image.contains(0xFFFFFF, tolerance: 4), "a logo plate where there is no logo")
+      #expect(image.contains(Self.ink, tolerance: 40), "no glyph")
+      #expect(image.color(atPoint: 16, 3) == Self.plate, "the plate behind it")
       try RenderArchive.save(
-        tile.padding(8).background(scheme == .dark ? Color(rgb: 0x0E1512) : Color(rgb: 0xFFFFFF)),
+        tile.padding(8).background(Self.page(scheme)),
         name: "wallet-cash-\(scheme == .dark ? "dark" : "light")", scheme: scheme)
     }
   }
 
-  @Test("FriMi, with no logo, draws its monogram on the plain tile")
+  @Test("FriMi's monogram, when it has no logo, is drawn in the ink on the plate")
   func monogramTile() throws {
     let text = Monogram.text(name: "FriMi", shortCode: "FRIMI")
     for scheme in [ColorScheme.light, .dark] {
       let tile = InstitutionTile(.monogram(text), colors: Self.colors)
       let image = try Rendered(tile, scheme: scheme)
-      #expect(image.contains(0xE8EFEA, tolerance: 40), "no letters")
-      #expect(!image.contains(0xFFFFFF, tolerance: 4), "a logo plate where there is no logo")
+      #expect(image.contains(Self.ink, tolerance: 40), "no letters")
+      #expect(image.color(atPoint: 16, 3) == Self.plate, "the plate behind them")
       try RenderArchive.save(
-        tile.padding(8).background(scheme == .dark ? Color(rgb: 0x0E1512) : Color(rgb: 0xFFFFFF)),
+        tile.padding(8).background(Self.page(scheme)),
         name: "wallet-frimi-\(scheme == .dark ? "dark" : "light")", scheme: scheme)
+    }
+  }
+
+  // MARK: Monograms on one line (owner, 9 Dec 2026: "DFCC" drew "DFC" over "C")
+
+  /// The bounds of the ink in `rect`, sampled every quarter point, and the rows that have any. Only
+  /// the letters' solid pixels count: their soft edges are lighter, and the hairline (#1E2923) is
+  /// further from the ink than the tolerance, so its rounded corners never pass for letters.
+  static func inkBounds(_ image: Rendered, in rect: CGRect) -> (box: CGRect, rows: [CGFloat])? {
+    var (minX, minY, maxX, maxY) = (CGFloat.infinity, CGFloat.infinity, -CGFloat.infinity, -CGFloat.infinity)
+    var rows: [CGFloat] = []
+    for y in stride(from: rect.minY, to: rect.maxY, by: 0.25) {
+      var inRow = false
+      for x in stride(from: rect.minX, to: rect.maxX, by: 0.25) {
+        guard let color = image.color(atPoint: x, y), Rendered.close(color, ink, tolerance: 24) else { continue }
+        (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y))
+        inRow = true
+      }
+      if inRow { rows.append(y) }
+    }
+    guard !rows.isEmpty else { return nil }
+    return (CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY), rows)
+  }
+
+  /// The same letters at the tile's letter size with all the room they want: one line, whole.
+  static func freeLetters(_ text: String) -> some View {
+    Text(text)
+      .font(.system(size: 32 * InstitutionTile.letterSize, weight: .semibold, design: .rounded))
+      .foregroundStyle(Color(rgb: ink))
+      .fixedSize()
+      .padding(8)
+      .background(Color(rgb: plate))
+  }
+
+  @Test(
+    "a 3-letter monogram is drawn on one line inside a 32 pt tile, shrunk rather than wrapped or cut",
+    arguments: ["PAB", "MST", "WWM"])
+  func singleLine(_ text: String) throws {
+    for scheme in [ColorScheme.light, .dark] {
+      let tile = InstitutionTile(.monogram(text), colors: Self.colors)
+      let image = try Rendered(tile, scheme: scheme)
+      #expect(image.size == CGSize(width: 32, height: 32))
+      let letters = try #require(Self.inkBounds(image, in: CGRect(x: 0.5, y: 0.5, width: 31, height: 31)), "\(text): no letters")
+      // One line: the rows with ink are one band, no taller than the letters' size (two lines are
+      // more than twice that).
+      let gaps = zip(letters.rows, letters.rows.dropFirst()).map { $1 - $0 }
+      #expect(gaps.allSatisfy { $0 <= 0.5 }, "\(text) \(scheme): the letters are on more than one line")
+      #expect(letters.box.height <= 32 * InstitutionTile.letterSize, "\(text) \(scheme): \(letters.box.height) pt tall")
+      // Inside the plate, clear of the hairline.
+      #expect(letters.box.minX >= 2 && letters.box.maxX <= 30, "\(text) \(scheme): \(letters.box) touches the edge")
+      #expect(letters.box.minY >= 2 && letters.box.maxY <= 30, "\(text) \(scheme): \(letters.box) touches the edge")
+      // Whole: the same shape as the letters drawn with all the room they want (a cut word ends in
+      // "…" and is a different shape; a wrapped one is much taller for its width).
+      let free = try Rendered(Self.freeLetters(text), scheme: scheme)
+      let whole = try #require(
+        Self.inkBounds(free, in: CGRect(origin: .zero, size: free.size)), "\(text): no free letters")
+      let ratio = (letters.box.width / letters.box.height) / (whole.box.width / whole.box.height)
+      #expect(abs(ratio - 1) < 0.15, "\(text) \(scheme): \(letters.box.size) in the tile vs \(whole.box.size) free")
+      try RenderArchive.save(
+        tile.padding(8).background(Self.page(scheme)),
+        name: "monogram-\(text.lowercased())-\(scheme == .dark ? "dark" : "light")", scheme: scheme)
     }
   }
 }

@@ -145,10 +145,15 @@ struct PlacesAmountRow: View {
   var hint: String?
   /// Shown when nothing is typed, e.g. "None" or "Rs 0.00".
   var emptyText: String?
+  /// Runs as the keypad page opens, before the form is covered. A form with text fields clears
+  /// their focus here, so the system keyboard leaves with the form instead of covering the keypad
+  /// and coming back over the form on the way back (owner, 9 Dec 2026).
+  var onOpen: (() -> Void)?
 
   var body: some View {
     NavigationLink {
       PlacesAmountPage(title: title, input: $input, hint: hint)
+        .onAppear(perform: onOpen)
     } label: {
       LabeledContent(title) {
         if input.isEmpty, let emptyText {
