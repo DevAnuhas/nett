@@ -25,14 +25,20 @@ export function sandboxOutboxSender(env: ServerEnv, fetch: Fetch): ApnsOutboxSen
     bindingId: env.APNS_OUTBOX_BINDING_ID,
     sessionId: env.APNS_OUTBOX_SESSION_ID,
   });
-  if (!binding.success) return null;
+  const start = z.iso.datetime().safeParse(env.APNS_OUTBOX_ACTIVE_FROM);
+  if (!binding.success || !start.success) return null;
+  const activeFrom = new Date(start.data);
+  if (Number.isNaN(activeFrom.getTime())) return null;
   const config = sandboxConfig(env);
   if (config === null) return null;
   const tokens = providerTokens(config);
   return {
     binding: binding.data,
+    activeFrom,
     send: async (token, alert, options) => {
-      const providerToken = await tokens.current(new Date());
+      // A signing failure occurs before any send. Let the existing sweep try again after cooldown.
+      const providerToken = await tokens.current(new Date()).catch(() => null);
+      if (providerToken === null) return { status: 'retry' };
       const result = await sendApns(
         async (url, init) => {
           const headers = new Headers(init.headers);

@@ -151,11 +151,12 @@ async function claim(
   sql: Sql,
   actor: Actor,
   now: Date,
-  { hasWeb, hasApns }: { hasWeb: boolean; hasApns: boolean },
+  { hasWeb, apnsStart }: { hasWeb: boolean; apnsStart: Date | null },
 ): Promise<{
   toSend: NotificationRow[];
   subs: SubscriptionRow[];
   leaseEnd: Date;
+  delivered: number;
   expired: number;
   unsent: number;
 }> {
@@ -169,11 +170,12 @@ async function claim(
           with picked as (
             select n.id from nett.notifications n
             where n.sent_at is null and (n.claimed_until is null or n.claimed_until < ${now})
+              and (${hasWeb}::boolean or n.apns_result = 'accepted' or n.created_at >= ${apnsStart}::timestamptz)
               and (n.kind <> 'question'
                 or n.created_at <= ${new Date(now.getTime() - CATEGORY_PUSH_WAIT_MS)}
                 or not nett.ai_question_pending(n.dedupe_key))
             order by n.created_at, n.id
-            limit ${hasApns ? DISPATCH_LIMITS.sendConcurrency : DISPATCH_LIMITS.maxPerOwner}
+            limit ${apnsStart === null ? DISPATCH_LIMITS.maxPerOwner : DISPATCH_LIMITS.sendConcurrency}
             for update skip locked
           )
           update nett.notifications n set claimed_until = ${leaseEnd}
@@ -186,18 +188,22 @@ async function claim(
           select id, endpoint, p256dh, auth from nett.push_subscriptions order by id`),
           ]
         : [];
-      const expired = claimed.filter(
+      const delivered = claimed.filter((row) => row.apns_result === 'accepted');
+      const pending = claimed.filter((row) => row.apns_result !== 'accepted');
+      const expired = pending.filter(
         (r) => now.getTime() - r.created_at.getTime() > DISPATCH_LIMITS.maxAgeMs,
       );
-      const live = claimed.filter((r) => !expired.includes(r));
-      const hasTarget = hasApns || subs.length > 0;
+      const live = pending.filter((r) => !expired.includes(r));
+      const hasTarget = apnsStart !== null || subs.length > 0;
       const unsendable = hasTarget ? [] : live;
-      await settleUnsent(tx, expired, 'expired', now);
-      await settleUnsent(tx, unsendable, 'no_subscriptions', now);
+      await settleClaimed(tx, delivered, null, { now, leaseEnd });
+      await settleClaimed(tx, expired, 'expired', { now, leaseEnd });
+      await settleClaimed(tx, unsendable, 'no_subscriptions', { now, leaseEnd });
       return {
         toSend: hasTarget ? live : [],
         subs,
         leaseEnd,
+        delivered: delivered.length,
         expired: expired.length,
         unsent: unsendable.length,
       };
@@ -206,17 +212,17 @@ async function claim(
   );
 }
 
-async function settleUnsent(
+async function settleClaimed(
   tx: TxSql,
   rows: readonly NotificationRow[],
-  error: 'expired' | 'no_subscriptions',
-  now: Date,
+  error: 'expired' | 'no_subscriptions' | null,
+  { now, leaseEnd }: { now: Date; leaseEnd: Date },
 ): Promise<void> {
   if (rows.length === 0) return;
   const ids = rows.map((r) => r.id);
   await tx`
     update nett.notifications set sent_at = ${now}, error = ${error}, claimed_until = null
-    where id = any(${ids}::uuid[])`;
+    where id = any(${ids}::uuid[]) and sent_at is null and claimed_until = ${leaseEnd}`;
 }
 
 function pushOptions(row: NotificationRow): Parameters<PushSender['send']>[2] {
@@ -316,34 +322,41 @@ async function dispatchOwner(
     toSend,
     subs: claimedSubs,
     leaseEnd,
+    delivered,
     expired,
     unsent,
-  } = await claim(sql, actor, now, { hasWeb: sender !== null, hasApns: native !== null });
+  } = await claim(sql, actor, now, { hasWeb: sender !== null, apnsStart: native?.activeFrom ?? null });
   const totals: Totals = {
-    notifications: toSend.length + expired + unsent,
-    sent: 0,
+    notifications: toSend.length + delivered + expired + unsent,
+    sent: delivered,
     failed: 0,
     expired,
     pruned: 0,
   };
   let subs = claimedSubs;
   for (const row of toSend) {
-    if (subs.length === 0 && native === null) {
+    const target = native !== null && row.created_at >= native.activeFrom ? native : null;
+    if (subs.length === 0 && target === null) {
       // Every subscription died on an earlier row: settle the rest unsent.
       // oxlint-disable-next-line no-await-in-loop -- rows go out in order
-      await withUser(sql, actor, async ({ tx }) => settleUnsent(tx, [row], 'no_subscriptions', now), { now });
+      await withUser(
+        sql,
+        actor,
+        async ({ tx }) => settleClaimed(tx, [row], 'no_subscriptions', { now, leaseEnd }),
+        { now },
+      );
       continue;
     }
-    const sendNative = native !== null && row.apns_result === null;
+    const sendNative = target !== null && row.apns_result === null;
     let apnsResult: Promise<ApnsOutboxResult> | ApnsOutboxResult | null = null;
     if (sendNative) {
-      apnsResult = deliverOutboxApns(sql, actor, native, {
+      apnsResult = deliverOutboxApns(sql, actor, target, {
         alert: row,
         now,
         options: pushOptions(row),
         lease: { endsAt: leaseEnd, maxAgeMs: DISPATCH_LIMITS.maxAgeMs, retryMs: DISPATCH_LIMITS.leaseMs },
       });
-    } else if (native !== null && row.apns_result !== null) {
+    } else if (target !== null && row.apns_result !== null) {
       apnsResult = { status: row.apns_result };
     }
     // oxlint-disable-next-line no-await-in-loop -- rows go out in order

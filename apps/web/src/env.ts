@@ -61,6 +61,7 @@ const serverSchema = publicSchema.extend({
   APNS_OUTBOX_OWNER_ID: z.string().optional(),
   APNS_OUTBOX_BINDING_ID: z.string().optional(),
   APNS_OUTBOX_SESSION_ID: z.string().optional(),
+  APNS_OUTBOX_ACTIVE_FROM: z.string().optional(),
   DEMO_USER_EMAIL: z.email().optional(),
   NETT_APP_URL: z.url().optional(),
   /** D-046: "on" only once custom SMTP and the code templates are configured and verified. */

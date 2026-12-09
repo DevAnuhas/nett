@@ -18,6 +18,7 @@ function production() {
     APNS_OUTBOX_OWNER_ID: crypto.randomUUID(),
     APNS_OUTBOX_BINDING_ID: crypto.randomUUID(),
     APNS_OUTBOX_SESSION_ID: crypto.randomUUID(),
+    APNS_OUTBOX_ACTIVE_FROM: '2026-12-09T04:00:00.000Z',
   });
 }
 
@@ -43,11 +44,31 @@ describe('configured sandbox outbox', () => {
     { NETT_APNS: 'on' },
     { VERCEL_ENV: 'preview' },
     { APNS_OUTBOX_SESSION_ID: undefined },
+    { APNS_OUTBOX_ACTIVE_FROM: undefined },
+    { APNS_OUTBOX_ACTIVE_FROM: '2026-12-09' },
     { APNS_TOPIC: 'org.example.wrong' },
     { APNS_PRIVATE_KEY: undefined },
   ])('fails closed for %o', (patch) => {
     const fetch = vi.fn<Fetch>();
     expect(sandboxOutboxSender({ ...production(), ...patch }, fetch)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('retains the alert for retry when the configured key cannot sign', async () => {
+    const fetch = vi.fn<Fetch>();
+    const sender = sandboxOutboxSender(production(), fetch);
+    const request = sender?.send(
+      'ab'.repeat(32),
+      {
+        id: crypto.randomUUID(),
+        kind: 'digest',
+        title: 'Sample digest',
+        body: 'Two questions.',
+        url: '/questions',
+      },
+      { urgency: 'normal' },
+    );
+    await expect(request).resolves.toStrictEqual({ status: 'retry' });
     expect(fetch).not.toHaveBeenCalled();
   });
 

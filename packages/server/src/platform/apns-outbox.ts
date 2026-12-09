@@ -18,6 +18,7 @@ export type ApnsOutboxResult = { status: ApnsTerminal } | { status: 'retry'; ret
 
 export interface ApnsOutboxSender {
   binding: ApnsCanaryBinding;
+  activeFrom: Date;
   send: (
     token: string,
     alert: ApnsOutboxAlert,
@@ -56,7 +57,7 @@ export async function deliverOutboxApns(
     now: Date;
   },
 ): Promise<ApnsOutboxResult> {
-  const { binding } = sender;
+  const { binding, activeFrom } = sender;
   if (actor.type !== 'system' || actor.userId !== binding.ownerId) return { status: 'unavailable' };
   const marked = await withUser(
     sql,
@@ -65,7 +66,7 @@ export async function deliverOutboxApns(
       tx<{ id: string }[]>`
       update nett.notifications set apns_result = 'uncertain'
       where id = ${alert.id} and sent_at is null and claimed_until = ${lease.endsAt}
-        and claimed_until > clock_timestamp() and apns_result is null
+        and claimed_until > clock_timestamp() and apns_result is null and created_at >= ${activeFrom}
       returning id`,
   );
   if (marked.length === 0) return { status: 'unavailable' };
@@ -78,12 +79,10 @@ export async function deliverOutboxApns(
       select nett.lock_apns_canary_target(${binding.bindingId}, ${binding.sessionId}) as token
     `,
     );
-    const [outbox] = await tx<{ id: string }[]>`
-      select id from nett.notifications
+    const [outbox] = await tx<{ created_at: Date }[]>`
+      select created_at from nett.notifications
       where id = ${alert.id} and sent_at is null and claimed_until = ${lease.endsAt}
-        and claimed_until > clock_timestamp() and apns_result = 'uncertain'
-        and created_at >= greatest(clock_timestamp(), ${now}::timestamptz)
-          - ${lease.maxAgeMs} * interval '1 millisecond'
+        and apns_result = 'uncertain' and created_at >= ${activeFrom}
       for update`;
     if (outbox === undefined) return { status: 'unavailable' };
     if (token === null) {
@@ -92,12 +91,11 @@ export async function deliverOutboxApns(
     }
     const [current] = await tx<
       {
-        at: Date;
         apns_retry_after: Date | null;
         last_seen_at: Date;
       }[]
     >`
-      select greatest(clock_timestamp(), ${now}::timestamptz) as at, apns_retry_after, last_seen_at
+      select apns_retry_after, last_seen_at
       from nett.apns_tokens where id = ${binding.bindingId} and environment = 'development'
         and sign_in_session_id = ${binding.sessionId} and token = ${token}
       for update`;
@@ -105,7 +103,16 @@ export async function deliverOutboxApns(
       await finishApns(tx, alert.id, 'unavailable');
       return { status: 'unavailable' };
     }
-    const { at, apns_retry_after: retryAfter, last_seen_at: lastSeenAt } = current;
+    // A row can wait on FOR UPDATE after its WHERE predicate passed. Read time after all locks.
+    const { at } = one(
+      await tx<{ at: Date }[]>`
+      select greatest(clock_timestamp(), ${now}::timestamptz) as at`,
+    );
+    if (at >= lease.endsAt || at.getTime() - outbox.created_at.getTime() > lease.maxAgeMs) {
+      await finishApns(tx, alert.id, 'unavailable');
+      return { status: 'unavailable' };
+    }
+    const { apns_retry_after: retryAfter, last_seen_at: lastSeenAt } = current;
     if (retryAfter !== null && retryAfter > at) {
       await finishApns(tx, alert.id, null);
       return { status: 'retry', retryAt: retryAfter };

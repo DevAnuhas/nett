@@ -1497,6 +1497,6 @@ pushed screen can scroll their last content fully into view. See the
 
 The owner authorized routine alerts for the opted-in development iPhone on 9 December 2026. The web runtime pins the approved owner, registration and sign-in. The development entitlement and the Sandbox, Topic Specific key for `com.arnoandco.nett` define the transport.
 
-Reuse the notification kinds, payload rules, scheduling and one-day outbox lifetime. The dispatcher commits the APNs attempt before provider I/O and revalidates its outbox lease, exact registration and live sign-in before sending. It holds the existing owner and token fence for the bounded send. Only a known retry response reopens the attempt. First-success settlement and the same outbox serve both web push and native APNs.
+Reuse the notification kinds, payload rules, scheduling and one-day outbox lifetime. The activation instant admits new alerts to APNs while web uses its existing eligibility. The dispatcher commits the APNs attempt before provider I/O and revalidates its outbox lease, exact registration and live sign-in before sending. It holds the existing owner and token fence for the bounded send. A known retry response or a pre-send signing failure reopens the attempt. First-success settlement and the same outbox serve both web push and native APNs.
 
 See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.

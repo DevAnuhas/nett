@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+// oxlint-disable-next-line import/no-namespace -- inject one transaction rollback in the delivery test
+import * as db from '../../../src/db.ts';
 import { one } from '../../../src/db.ts';
 import { enqueueNotification } from '../../../src/notify.ts';
-import type { ApnsOutboxSender } from '../../../src/platform/apns-outbox.ts';
+import { deliverOutboxApns } from '../../../src/platform/apns-outbox.ts';
+import type { ApnsOutboxAlert, ApnsOutboxSender } from '../../../src/platform/apns-outbox.ts';
 import { DISPATCH_LIMITS, dispatchNotifications } from '../../../src/platform/dispatch.ts';
 import type { PushSender } from '../../../src/platform/dispatch.ts';
 import { createDispatchHandler } from '../../../src/platform/routes.ts';
@@ -31,7 +34,7 @@ async function bind(user: TestUser, environment = 'development') {
   `,
     ),
   );
-  return { binding: { ownerId: user.userId, bindingId: id, sessionId }, token };
+  return { binding: { ownerId: user.userId, bindingId: id, sessionId }, token, activeFrom: new Date() };
 }
 
 async function enqueue(user: TestUser, title: string, now = new Date()): Promise<void> {
@@ -72,7 +75,7 @@ async function bindingCount(user: TestUser): Promise<number> {
 describe('sandbox APNs outbox', () => {
   it('sends an existing row to web and the opted-in iPhone once across concurrent dispatches', async () => {
     await withAccount('outbox-web-apns', async (user) => {
-      const { binding, token } = await bind(user);
+      const { binding, token, activeFrom } = await bind(user);
       await enqueue(user, 'Sample digest');
       await asUser(
         user,
@@ -87,7 +90,7 @@ describe('sandbox APNs outbox', () => {
         sql: testSql(),
         cronSecret: SECRET,
         sender: { send: web },
-        apnsOutbox: { binding, send: apns },
+        apnsOutbox: { binding, activeFrom, send: apns },
         ownerIds: [user.userId],
       });
       const request = () =>
@@ -134,10 +137,10 @@ describe('sandbox APNs outbox', () => {
     },
   ])('refuses a $label registration before the transport', async ({ label, prepare, remaining }) => {
     await withAccount(`outbox-${label}`, async (user) => {
-      const { binding } = await prepare(user);
+      const { binding, activeFrom } = await prepare(user);
       await enqueue(user, 'Sample inactive binding');
       const send = vi.fn<ApnsOutboxSender['send']>(async () => ({ status: 'accepted' }));
-      const result = await dispatchNotifications(testSql(), null, { apns: { binding, send } });
+      const result = await dispatchNotifications(testSql(), null, { apns: { binding, activeFrom, send } });
       expect(result.sent).toBe(0);
       expect(send).not.toHaveBeenCalled();
       await expect(outbox(user)).resolves.toMatchObject([{ apns_result: 'unavailable', sent: true }]);
@@ -147,13 +150,13 @@ describe('sandbox APNs outbox', () => {
 
   it('retries a known provider response on a later sweep and defers other alerts for the same binding', async () => {
     await withAccount('outbox-provider-retry', async (user) => {
-      const { binding } = await bind(user);
+      const { binding, activeFrom } = await bind(user);
       const now = new Date();
       await enqueue(user, 'A rate limited', now);
       await enqueue(user, 'B during cooldown', now);
       const send = vi.fn<ApnsOutboxSender['send']>(async () => ({ status: 'accepted' }));
       send.mockResolvedValueOnce({ status: 'retry' });
-      const apns = { binding, send };
+      const apns = { binding, activeFrom, send };
       await dispatchNotifications(testSql(), null, { apns, now });
       expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.anything(), expect.anything());
       await expect(outbox(user)).resolves.toMatchObject([
@@ -176,7 +179,7 @@ describe('sandbox APNs outbox', () => {
 
   it('retires a current 410 binding while holding the token fence, and preserves a newer refresh', async () => {
     await withAccount('outbox-retire', async (user) => {
-      const { binding, token } = await bind(user);
+      const { binding, token, activeFrom } = await bind(user);
       const send = vi.fn<ApnsOutboxSender['send']>(async () => {
         const { free } = one(
           await testSql()<{ free: boolean }[]>`
@@ -186,7 +189,7 @@ describe('sandbox APNs outbox', () => {
         return { status: 'retired', invalidatedAt: Date.now() };
       });
       send.mockResolvedValueOnce({ status: 'retired', invalidatedAt: 1 });
-      const options = { apns: { binding, send } };
+      const options = { apns: { binding, activeFrom, send } };
       await enqueue(user, 'A stale invalidation');
       await dispatchNotifications(testSql(), null, options);
       await expect(bindingCount(user)).resolves.toBe(1);
@@ -203,7 +206,7 @@ describe('sandbox APNs outbox', () => {
 
   it('keeps a committed ambiguous result through web retries and uses the existing queue expiry', async () => {
     await withAccount('outbox-ambiguous', async (user) => {
-      const { binding } = await bind(user);
+      const { binding, activeFrom } = await bind(user);
       await enqueue(user, 'A expired', new Date(Date.now() - DISPATCH_LIMITS.maxAgeMs - 60_000));
       await enqueue(user, 'B uncertain');
       await asUser(
@@ -218,7 +221,7 @@ describe('sandbox APNs outbox', () => {
         .fn<PushSender['send']>()
         .mockResolvedValueOnce({ ok: false, statusCode: 503, message: 'synthetic outage' })
         .mockResolvedValue({ ok: true });
-      const options = { apns: { binding, send }, ownerIds: [user.userId] };
+      const options = { apns: { binding, activeFrom, send }, ownerIds: [user.userId] };
       await dispatchNotifications(testSql(), { send: web }, options);
       await dispatchNotifications(testSql(), { send: web }, options);
       expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.anything(), expect.anything());
@@ -227,6 +230,149 @@ describe('sandbox APNs outbox', () => {
         { apns_result: null, sent: true },
         { apns_result: 'uncertain', sent: true },
       ]);
+    });
+  });
+
+  it.each([
+    { mode: 'armed', configured: (sender: ApnsOutboxSender) => sender },
+    { mode: 'disarmed', configured: () => null },
+  ])('settles an accepted APNs alert on lease recovery while $mode', async ({ configured }) => {
+    await withAccount('outbox-accepted-recovery', async (user) => {
+      const target = await bind(user);
+      await enqueue(user, 'Accepted before settlement');
+      const now = new Date();
+      await asUser(user, async ({ tx }) => {
+        await tx`
+          insert into nett.push_subscriptions (endpoint, p256dh, auth)
+          values ('https://fcm.googleapis.com/fcm/send/' || ${crypto.randomUUID()}, 'synthetic', 'synthetic')
+        `;
+        await tx`update nett.notifications set apns_result = 'accepted',
+          claimed_until = ${new Date(now.getTime() - 1000)}`;
+      });
+      const send = vi.fn<PushSender['send']>(async () => ({ ok: true }));
+      const native = vi.fn<ApnsOutboxSender['send']>(async () => ({ status: 'accepted' }));
+      const result = await dispatchNotifications(
+        testSql(),
+        { send },
+        {
+          ownerIds: [user.userId],
+          now,
+          apns: configured({ ...target, send: native }),
+        },
+      );
+      expect(result).toMatchObject({ sent: 1, failed: 0, errors: 0 });
+      expect(send).not.toHaveBeenCalled();
+      expect(native).not.toHaveBeenCalled();
+      await expect(outbox(user)).resolves.toMatchObject([{ apns_result: 'accepted', sent: true }]);
+    });
+  });
+
+  it('gives APNs only alerts created after activation while web retains older eligible alerts', async () => {
+    await withAccount('outbox-activation', async (user) => {
+      const target = await bind(user);
+      await enqueue(user, 'A before approval', new Date(target.activeFrom.getTime() - 1000));
+      await enqueue(user, 'B after approval');
+      await asUser(
+        user,
+        async ({ tx }) => tx`
+        insert into nett.push_subscriptions (endpoint, p256dh, auth)
+        values ('https://fcm.googleapis.com/fcm/send/' || ${crypto.randomUUID()}, 'synthetic', 'synthetic')
+      `,
+      );
+      const send = vi.fn<ApnsOutboxSender['send']>(async () => ({ status: 'accepted' }));
+      const web = vi.fn<PushSender['send']>(async () => ({ ok: true }));
+      const apns = { ...target, send };
+      await dispatchNotifications(testSql(), { send: web }, { apns, ownerIds: [user.userId] });
+      expect(send).toHaveBeenCalledExactlyOnceWith(
+        target.token,
+        expect.objectContaining({ title: 'B after approval' }),
+        expect.anything(),
+      );
+      expect(web).toHaveBeenCalledTimes(2);
+      await expect(outbox(user)).resolves.toMatchObject([
+        { apns_result: null, sent: true },
+        { apns_result: 'accepted', sent: true },
+      ]);
+    });
+  });
+
+  it('retains the committed attempt if the transaction containing the provider response rolls back', async () => {
+    await withAccount('outbox-rollback', async (user) => {
+      const target = await bind(user);
+      await enqueue(user, 'Committed send attempt');
+      const now = new Date();
+      const endsAt = new Date(now.getTime() + DISPATCH_LIMITS.leaseMs);
+      const alert = await asUser(user, async ({ tx }) =>
+        one(
+          await tx<ApnsOutboxAlert[]>`
+        update nett.notifications set claimed_until = ${endsAt} returning id, kind, title, body, url
+      `,
+        ),
+      );
+      const send = vi.fn<ApnsOutboxSender['send']>(async () => ({ status: 'accepted' }));
+      const native = { ...target, send };
+      const { withUser } = db;
+      const spy = vi
+        .spyOn(db, 'withUser')
+        .mockImplementationOnce(withUser)
+        .mockImplementationOnce(async (sql, actor, run, opts) =>
+          withUser(
+            sql,
+            actor,
+            async (ctx) => {
+              await run(ctx);
+              throw new Error('synthetic rollback after provider acceptance');
+            },
+            opts,
+          ),
+        );
+      try {
+        await expect(
+          deliverOutboxApns(testSql(), { type: 'system', userId: user.userId }, native, {
+            alert,
+            now,
+            options: { urgency: 'normal' },
+            lease: { endsAt, maxAgeMs: DISPATCH_LIMITS.maxAgeMs, retryMs: DISPATCH_LIMITS.leaseMs },
+          }),
+        ).resolves.toStrictEqual({ status: 'uncertain' });
+      } finally {
+        spy.mockRestore();
+      }
+      await expect(outbox(user)).resolves.toMatchObject([{ apns_result: 'uncertain', sent: false }]);
+      await dispatchNotifications(testSql(), null, { apns: native, now: new Date(endsAt.getTime() + 1000) });
+      expect(send).toHaveBeenCalledExactlyOnceWith(target.token, alert, { urgency: 'normal' });
+      await expect(outbox(user)).resolves.toMatchObject([{ apns_result: 'uncertain', sent: true }]);
+    });
+  });
+
+  it('refuses transport when the clock reaches the lease deadline after claiming the attempt', async () => {
+    await withAccount('outbox-deadline', async (user) => {
+      const target = await bind(user);
+      await enqueue(user, 'Lease expired');
+      const endsAt = new Date(Date.now() + DISPATCH_LIMITS.leaseMs);
+      const alert = await asUser(user, async ({ tx }) =>
+        one(
+          await tx<ApnsOutboxAlert[]>`
+        update nett.notifications set claimed_until = ${endsAt} returning id, kind, title, body, url
+      `,
+        ),
+      );
+      const send = vi.fn<ApnsOutboxSender['send']>(async () => ({ status: 'accepted' }));
+      await expect(
+        deliverOutboxApns(
+          testSql(),
+          { type: 'system', userId: user.userId },
+          { ...target, send },
+          {
+            alert,
+            now: endsAt,
+            options: { urgency: 'normal' },
+            lease: { endsAt, maxAgeMs: DISPATCH_LIMITS.maxAgeMs, retryMs: DISPATCH_LIMITS.leaseMs },
+          },
+        ),
+      ).resolves.toStrictEqual({ status: 'unavailable' });
+      expect(send).not.toHaveBeenCalled();
+      await expect(outbox(user)).resolves.toMatchObject([{ apns_result: 'unavailable', sent: false }]);
     });
   });
 });
