@@ -9,6 +9,7 @@ import { HeldResult } from './held-result';
 
 const ACCOUNT = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample savings' };
 const ACCOUNTS = [ACCOUNT];
+const SEVERAL = [ACCOUNT, { id: '00000000-0000-4000-8000-000000000002', name: 'Sample current' }];
 
 function statementFile(): File {
   return new File(['Date,Narration,Debit,Credit,Balance\n'], 'sample-bank-nov.csv', { type: 'text/csv' });
@@ -63,11 +64,10 @@ describe('<ChooseAccount> (a file that names no account: ask, never guess)', () 
 
   it('chooses none of several accounts for the person: nothing is sent until they pick one', async () => {
     const importAction = vi.fn<(data: FormData) => Promise<ActionResult<ImportStep>>>();
-    const several = [ACCOUNT, { id: '00000000-0000-4000-8000-000000000002', name: 'Sample current' }];
     render(
       <ChooseAccount
         file={statementFile()}
-        accounts={several}
+        accounts={SEVERAL}
         onCancel={vi.fn<() => void>()}
         importAction={importAction}
       />,
