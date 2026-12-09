@@ -81,7 +81,7 @@ export function SettleUpSheet({ personId, name, standing, accounts, today: pageT
   return (
     <>
       <Button variant="outline" size="sm" wrap onClick={handleOpen} disabled={!ready} aria-busy={!ready}>
-        Settle up with {name}
+        {`Settle up with ${name}`}
       </Button>
       <ResponsiveSheet
         open={open}

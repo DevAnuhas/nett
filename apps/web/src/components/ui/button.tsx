@@ -79,8 +79,15 @@ function Button({
       className={cn(buttonVariants({ variant, size, wrap, className }))}
       {...props}
     >
-      {/* A wrapping label may break at any space but the one after "Rs": amounts stay whole. */}
-      {wrap === true && !asChild && typeof children === 'string' ? <MoneyProse text={children} /> : children}
+      {/* A wrapping plain-text label is one run of text (a flex button would lay its pieces side by
+          side), breaks at any space but the one after "Rs", and breaks a word longer than the button. */}
+      {wrap === true && !asChild && typeof children === 'string' ? (
+        <span className="min-w-0 break-words">
+          <MoneyProse text={children} />
+        </span>
+      ) : (
+        children
+      )}
     </Comp>
   );
 }

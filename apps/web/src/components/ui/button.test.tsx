@@ -65,4 +65,16 @@ describe('<Button wrap>', () => {
       screen.getByRole('button', { name: 'Settle up with Ama' }).querySelector('.whitespace-nowrap'),
     ).toBeNull();
   });
+
+  it('lays a wrapping plain-text label out as one line of text, not pieces side by side', () => {
+    // A flex button made "Record", the amount and "from …" separate items: they sat apart with gaps
+    // and, too wide together, ran out of both sides of the button instead of wrapping.
+    const LONG_NAME = 'Record Rs 12,345,678.90 from Wickramasinghearachchige';
+    render(<Button wrap>{LONG_NAME}</Button>);
+    const button = screen.getByRole('button', { name: LONG_NAME });
+    expect(button.childElementCount).toBe(1);
+    const label = button.firstElementChild;
+    expect(label?.textContent).toBe(LONG_NAME);
+    expect(label?.className.split(' ')).toStrictEqual(expect.arrayContaining(['min-w-0', 'break-words']));
+  });
 });

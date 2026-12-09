@@ -39,4 +39,25 @@ describe('<Segmented>', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'This cycle' }));
     expect(onValueChange).not.toHaveBeenCalled();
   });
+
+  it('moves a segment to a second row, and wraps its label, rather than run out of the control', () => {
+    // "Wickramasinghearachchige paid me" beside "I paid Wickramasinghearachchige" ran off a 320 px
+    // sheet: segments never shrink below their label, and the track could not wrap.
+    render(
+      <Segmented label="Who paid" value="they_paid_me" onValueChange={vi.fn<(value: string) => void>()}>
+        <SegmentedItem value="they_paid_me">Wickramasinghearachchige paid me</SegmentedItem>
+        <SegmentedItem value="i_paid_them">I paid Wickramasinghearachchige</SegmentedItem>
+      </Segmented>,
+    );
+    const track = screen.getByRole('radiogroup', { name: 'Who paid' }).className.split(' ');
+    expect(track).toContain('flex-wrap');
+    const segment = screen
+      .getByRole('radio', { name: 'I paid Wickramasinghearachchige' })
+      .className.split(' ');
+    expect(segment).toStrictEqual(
+      expect.arrayContaining(['min-w-fit', 'whitespace-normal', 'h-auto', 'min-h-11', 'break-words']),
+    );
+    expect(segment).not.toContain('whitespace-nowrap');
+    expect(segment).not.toContain('h-11');
+  });
 });
