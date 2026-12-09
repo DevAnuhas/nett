@@ -210,11 +210,12 @@ export async function settleHeldMessages(
  * already has an SMS (one moved here a moment ago included), or another payment that fits as
  * exactly, keeps the message from moving. Each move is audited (`message.moved`).
  *
- * Locks (D-070): the kept payment is locked as the SMS join locks its posting and read again under
- * the lock, so a void that won the race leaves nothing to move to. A message moves only under its
- * account's posting lock, which the answer took before its payment's (`lockSettledAccounts`); it
- * is never waited for here, after the payment's lock: when another request holds it, the message
- * is held again instead.
+ * Locks (D-070): a message moves only under its account's posting lock, which the answer took
+ * before its payment's (`lockSettledAccounts`); it is never waited for here, after the payment's
+ * lock: when another request holds it, the message is held again instead. Only once one account
+ * lock is held is the kept payment locked, as the SMS join locks its posting, and read again under
+ * the lock, so a void that won the race leaves nothing to move to; an SMS holding the posting lock
+ * and the kept payment is never waited for without the posting lock.
  */
 async function moveToKept(
   ctx: Ctx,
@@ -223,11 +224,17 @@ async function moveToKept(
 ): Promise<Set<string>> {
   const moved = new Set<string>();
   if (!isUuid(from.keptId)) return moved;
-  await ctx.tx`select id from nett.transactions where id = ${from.keptId} for no key update`;
+  let keptLocked = false;
   for (const message of messages) {
     const accountId: unknown = message.parse.accountId;
     // oxlint-disable-next-line no-await-in-loop -- one account's lock at a time, never waited for
     if (typeof accountId !== 'string' || !(await tryLockPlace(ctx, 'import', accountId))) continue;
+    if (!keptLocked) {
+      // Only now, holding an account lock: an SMS takes its posting lock before its candidates.
+      // oxlint-disable-next-line no-await-in-loop -- once, before the first move
+      await ctx.tx`select id from nett.transactions where id = ${from.keptId} for no key update`;
+      keptLocked = true;
+    }
     // Read for each message: one moved before it has made the kept payment's SMS seen.
     // oxlint-disable-next-line no-await-in-loop -- each message sees the moves before it
     const kept = await readRecorded(ctx, accountId, [from.keptId]);
