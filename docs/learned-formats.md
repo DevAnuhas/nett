@@ -34,9 +34,9 @@ Pinned by type in `packages/server/src/contracts-formats.ts` (`StatementLayoutRe
 - What stays: labels (`Opening Balance`, `Debit`), and the descriptions of those 8 rows, which can contain merchants and names (`TRANSFER TO K PERERA`). The disclosure says so.
 - The container (`csv`, `xlsx`, `pdf_text`). Nothing else: no file name, no account, no bank chosen by the person, no history.
 
-### 2.2 PDF statements with a text layer
+### 2.2 PDF statements with a text layer (PR 3)
 
-The same request as §2.1, built from the PDF's text layer (§7). **Digits are masked exactly as in a spreadsheet**, so a text PDF sends no more than a CSV does. This is stricter than Q108's draft, which proposed sending PDF pages as images.
+The same request as §2.1, built from the PDF's text layer (§7). **Digits are masked exactly as in a spreadsheet**, so a text PDF sends no more than a CSV does, and the drafted disclosure already covers it. This is stricter than Q108's draft, which proposed sending PDF pages as images. Not in PR 1: it needs a PDF reader in both runtimes (§7), which comes with photos in PR 3.
 
 ### 2.3 SMS (`SmsTemplateRequest`, PR 2)
 
@@ -166,6 +166,8 @@ No new path around any of them. Learning is `ai_calls.kind = 'format'`.
 | PDF with a text layer | `unpdf` (PDF.js built for serverless runtimes, no `node:*`, no worker): text items with positions, grouped into rows and cut into cells at the header's columns | yes        | yes (npm specifier, as `postgres`) |
 | Scanned PDF, photo    | not readable without OCR; no OCR runs in both runtimes within the function limits (PR 3, §2.4)                                                                  | —          | —                                  |
 | Legacy `.xls`         | refused, as today                                                                                                                                               | —          | —                                  |
+
+`core/formats/read.ts` is where the PDF reader joins; today a PDF is refused there, so a PDF of an unknown bank fails exactly as before.
 
 Learning runs where the web runs (Node): it needs the model and the person's answers in one place. The MCP and app API import paths read saved templates (deterministic) in both runtimes; learning from them is a later, additive route (the iPhone contract in PR 1's body).
 
