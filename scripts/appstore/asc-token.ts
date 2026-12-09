@@ -31,7 +31,7 @@ function encodeJson(value: unknown): string {
 }
 
 /** The DER bytes inside a PKCS #8 PEM (`-----BEGIN PRIVATE KEY-----`), whitespace and CRs ignored. */
-export function pemToPkcs8(pem: string): Uint8Array {
+export function pemToPkcs8(pem: string): Uint8Array<ArrayBuffer> {
   const match = /-----BEGIN PRIVATE KEY-----(?<body>[\s\S]+?)-----END PRIVATE KEY-----/u.exec(pem);
   const body = match?.groups?.body?.replaceAll(/\s+/gu, '');
   if (body === undefined || body === '' || !/^[A-Za-z0-9+/]+=*$/u.test(body)) {
