@@ -1,22 +1,29 @@
 /**
- * Safe to spend today (ARCHITECTURE.md §5.8). Integer minor units throughout; every division
- * truncates toward zero.
+ * Safe to spend today (ARCHITECTURE.md §5.8, D-129). The owner's rule: last payday's income, less
+ * the upcoming bills and the savings target, spread over the days to the next payday; nothing
+ * until a payday is seen; only money in accounts marked as spending money counts. Integer minor
+ * units throughout; every division truncates toward zero.
  *
- *   pool        = cycle.income − savings(confirmed or proposed) − plan.reserved
- *   spent       = personal spending with purchase date in [cycle.starts_on, yesterday]
- *   daysLeft    = cycle.ends_on − today + 1   (≥ 1)
- *   dailyBudget = trunc((pool − spent) / daysLeft)
- *   today       = max(0, min(dailyBudget − spentToday, spendableBalance))
- *   overBy      = dailyBudget − spentToday < 0 ? its absolute value : null
+ *   incomeLeft  = income − savings − reserved − upcomingBills − spent before today
+ *   balanceLeft = spending money at the start of today − upcomingBills
+ *   available   = min(incomeLeft, balanceLeft)   (incomeLeft alone while no spending account's
+ *                 balance is known: unknown is not zero)
+ *   daysLeft    = nextPayday − today            (≥ 1; 1 once payday is late)
+ *   dailyBudget = whole(available / daysLeft)
+ *   today       = max(0, whole(dailyBudget − spentToday))
+ *   overBy      = spentToday − dailyBudget when that is positive (and something was available)
  *
- * No cycle yet → provisional: max(0, trunc(spendableBalance / 30)).
+ * whole() cuts down toward zero to whole currency units (truncateToWholeMajor): the figure is a
+ * share of an estimate, so cents would be false precision, and every client gets the same number.
+ *
+ * Bills already paid are in "spent", never in upcomingBills (bills.ts), so nothing counts twice.
+ * Both sides are taken at the start of today, so today's spending comes off today's share once.
+ * No payday seen → no number at all (state 'no_payday').
  */
-import { formatMoney } from '../money.ts';
+import { formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
 import type { AccountKind, Currency, Minor } from '../types.ts';
-import { daysBetween, PlanningError } from './dates.ts';
+import { addDays, daysBetween, PlanningError } from './dates.ts';
 import { formatDayMonth } from './format.ts';
-
-export const PROVISIONAL_DAYS = 30;
 
 /** Integer division rounding toward zero. */
 export function truncDiv(numerator: Minor, denominator: number): Minor {
@@ -27,12 +34,23 @@ export function truncDiv(numerator: Minor, denominator: number): Minor {
   return q === 0 ? 0 : q;
 }
 
+export const SAFE_TO_SPEND_STATES = [
+  'no_payday',
+  'normal',
+  'limited_by_balance',
+  'over_today',
+  'used_up',
+  'payday_late',
+] as const;
+export type SafeToSpendState = (typeof SAFE_TO_SPEND_STATES)[number];
+
 export interface SafeToSpendCycle {
   startsOn: string;
   endsOn: string;
   incomeMinor: Minor;
   /** Confirmed or proposed savings for the cycle (0 when skipped or none). */
   savingsMinor: Minor;
+  /** The plan's set-asides ("Reserved each cycle"). */
   reservedMinor: Minor;
 }
 
@@ -42,116 +60,192 @@ export interface SafeToSpendInput {
   /** Personal spending with purchase date in [cycle.starts_on, yesterday]. */
   spentBeforeTodayMinor: Minor;
   spentTodayMinor: Minor;
-  spendableBalanceMinor: Minor;
+  /** Spending money at the start of today (spendingMoneyAtStartOfDay); null while unknown. */
+  spendingMoneyMinor: Minor | null;
+  /** Confirmed recurring charges still to pay before the next payday (billsTotal). */
+  upcomingBillsMinor: Minor;
+  /** The cycle's currency: its exponent sets what a whole unit is. */
+  currency: Currency;
+  /** The person has added a bank account, card or wallet (every workspace starts with only cash). */
+  hasAccounts: boolean;
 }
 
-export interface SafeToSpendResult {
-  provisional: boolean;
+export interface NoPayday {
+  state: 'no_payday';
+  /** Whether to ask for an account: never ask someone who has one (D-129). */
+  hasAccounts: boolean;
+}
+
+export interface CycleSafeToSpend {
+  state: Exclude<SafeToSpendState, 'no_payday'>;
+  endsOn: string;
+  /** Today up to the next payday; 1 once payday is late. */
+  daysLeft: number;
+  /** income − savings − reserved − upcoming bills − spent before today. */
+  incomeLeftMinor: Minor;
+  /** Spending money at the start of today − upcoming bills; null while no spending balance is known. */
+  balanceLeftMinor: Minor | null;
+  /** min(incomeLeft, balanceLeft): what the days to payday share. */
+  availableMinor: Minor;
+  /** available / daysLeft, cut down to whole units: today's share before today's spending. */
+  dailyBudgetMinor: Minor;
+  /** The hero number: never negative, in whole units. */
   todayMinor: Minor;
   overByMinor: Minor | null;
-  dailyBudgetMinor: Minor;
-  /** Cycle-only figures (null when provisional). */
-  poolMinor: Minor | null;
-  /** Spent this cycle including today. */
-  spentMinor: Minor | null;
-  /** pool − spent (including today). */
-  remainingMinor: Minor | null;
-  daysLeft: number | null;
-  /** The budget allowed more today than the spendable accounts hold. */
+  /** Spent this cycle, today included. */
+  spentMinor: Minor;
+  /** available − spent today: what is left of this cycle now. */
+  remainingMinor: Minor;
+  upcomingBillsMinor: Minor;
+  /** The spending accounts, not the pay, set the number. */
   limitedByBalance: boolean;
+}
+
+export type SafeToSpendResult = NoPayday | CycleSafeToSpend;
+
+/** The day the next cycle is expected to start: the day after this one ends, or tomorrow once that has passed. */
+export function nextPaydayFor(cycle: { endsOn: string }, today: string): string {
+  const expected = addDays(cycle.endsOn, 1);
+  return expected > today ? expected : addDays(today, 1);
+}
+
+function stateOf(
+  r: Pick<CycleSafeToSpend, 'availableMinor' | 'limitedByBalance'>,
+  leftToday: Minor,
+  late: boolean,
+): CycleSafeToSpend['state'] {
+  if (r.availableMinor <= 0) return 'used_up';
+  if (leftToday < 0) return 'over_today';
+  if (late) return 'payday_late';
+  return r.limitedByBalance ? 'limited_by_balance' : 'normal';
 }
 
 export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   const { cycle } = input;
-  if (cycle === null) {
-    const daily = truncDiv(input.spendableBalanceMinor, PROVISIONAL_DAYS);
-    return {
-      provisional: true,
-      poolMinor: null,
-      spentMinor: null,
-      remainingMinor: null,
-      daysLeft: null,
-      dailyBudgetMinor: daily,
-      todayMinor: Math.max(0, daily),
-      overByMinor: null,
-      limitedByBalance: false,
-    };
-  }
-  const poolMinor = cycle.incomeMinor - cycle.savingsMinor - cycle.reservedMinor;
-  const daysLeft = Math.max(1, daysBetween(input.today, cycle.endsOn) + 1);
-  const dailyBudgetMinor = truncDiv(poolMinor - input.spentBeforeTodayMinor, daysLeft);
+  if (cycle === null) return { state: 'no_payday', hasAccounts: input.hasAccounts };
+  const bills = input.upcomingBillsMinor;
+  const incomeLeftMinor =
+    cycle.incomeMinor - cycle.savingsMinor - cycle.reservedMinor - bills - input.spentBeforeTodayMinor;
+  const balanceLeftMinor = input.spendingMoneyMinor === null ? null : input.spendingMoneyMinor - bills;
+  const limitedByBalance = balanceLeftMinor !== null && balanceLeftMinor < incomeLeftMinor;
+  const availableMinor = balanceLeftMinor !== null && limitedByBalance ? balanceLeftMinor : incomeLeftMinor;
+  const daysLeft = daysBetween(input.today, nextPaydayFor(cycle, input.today));
+  const whole = (minor: Minor) => truncateToWholeMajor({ minor, currency: input.currency }).minor;
+  const dailyBudgetMinor = whole(truncDiv(availableMinor, daysLeft));
   const leftToday = dailyBudgetMinor - input.spentTodayMinor;
-  const spentMinor = input.spentBeforeTodayMinor + input.spentTodayMinor;
+  const state = stateOf({ availableMinor, limitedByBalance }, leftToday, input.today > cycle.endsOn);
   return {
-    provisional: false,
-    poolMinor,
-    spentMinor,
-    remainingMinor: poolMinor - spentMinor,
+    state,
+    endsOn: cycle.endsOn,
     daysLeft,
+    incomeLeftMinor,
+    balanceLeftMinor,
+    availableMinor,
     dailyBudgetMinor,
-    todayMinor: Math.max(0, Math.min(leftToday, input.spendableBalanceMinor)),
-    overByMinor: leftToday < 0 ? -leftToday : null,
-    limitedByBalance: leftToday > 0 && leftToday > input.spendableBalanceMinor,
+    todayMinor: state === 'used_up' ? 0 : Math.max(0, whole(leftToday)),
+    overByMinor: state === 'over_today' ? -leftToday : null,
+    spentMinor: input.spentBeforeTodayMinor + input.spentTodayMinor,
+    remainingMinor: availableMinor - input.spentTodayMinor,
+    upcomingBillsMinor: bills,
+    limitedByBalance,
   };
 }
 
 export interface SpendablePlace {
   kind: AccountKind;
+  /** Marked as spending money (the account's "Counts toward Safe to spend" switch). */
   isSpendable: boolean;
   /** False for a place known only from SMS: its balance is movement from zero, not money held. */
   balanceKnown: boolean;
   balanceMinor: Minor;
+  /** This place's lines in today's personal spending (money out is negative). */
+  movedTodayMinor: Minor;
 }
 
-/**
- * Σ balances of spendable bank/cash/wallet places minus what is owed on credit cards (a card in
- * credit adds nothing: it is not cash you can move). A place whose balance is not known adds
- * nothing either: its SMS movement says nothing about what it holds. A card's SMS purchases are
- * debt even before its first statement, so they are still subtracted (that can only lower the
- * number, never inflate it).
- */
-export function spendableBalance(places: readonly SpendablePlace[]): Minor {
+function counts(p: SpendablePlace): boolean {
+  return p.balanceKnown && p.isSpendable && (p.kind === 'bank' || p.kind === 'cash' || p.kind === 'wallet');
+}
+
+function spendingMoney(places: readonly SpendablePlace[], balance: (p: SpendablePlace) => Minor): Minor {
   let total = 0;
   for (const p of places) {
-    if (p.kind === 'credit_card') {
-      total -= Math.max(0, -p.balanceMinor);
-    } else if (
-      p.balanceKnown &&
-      p.isSpendable &&
-      (p.kind === 'bank' || p.kind === 'cash' || p.kind === 'wallet')
-    ) {
-      total += p.balanceMinor;
-    }
+    if (p.kind === 'credit_card') total -= Math.max(0, -balance(p));
+    else if (counts(p)) total += balance(p);
   }
   return total;
 }
 
-export interface ExplainContext {
-  currency: Currency;
-  endsOn: string | null;
-  /** The cycle's end has passed and no new income has opened the next one. */
-  overdue: boolean;
-  spendableMinor: Minor;
+/**
+ * Σ balances of spending-money bank/cash/wallet places minus what is owed on credit cards, now (a
+ * card in credit adds nothing: it is not cash you can move). A place whose balance is not known
+ * adds nothing either: its SMS movement says nothing about what it holds. A card's SMS purchases are
+ * debt even before its first statement, so they are still subtracted (that can only lower the
+ * number, never inflate it). Accounts not marked as spending money, savings among them, are out.
+ */
+export function spendableBalance(places: readonly SpendablePlace[]): Minor {
+  return spendingMoney(places, (p) => p.balanceMinor);
 }
 
-/** One plain sentence for the Safe to spend card. */
-export function explainSafeToSpend(r: SafeToSpendResult, ctx: ExplainContext): string {
-  const fmt = (minor: Minor) => formatMoney({ minor, currency: ctx.currency });
-  if (r.provisional || r.remainingMinor === null || r.daysLeft === null || ctx.endsOn === null) {
-    return `No recent payday seen, so this is your spendable ${fmt(Math.max(0, ctx.spendableMinor))} spread over ${PROVISIONAL_DAYS} days.`;
-  }
-  if (r.remainingMinor < 0 && r.dailyBudgetMinor <= 0) {
-    return `This cycle’s money is used up: you are ${fmt(-r.remainingMinor)} past it until the next payday.`;
-  }
-  if (r.overByMinor !== null) {
-    return `You are ${fmt(r.overByMinor)} over today’s ${fmt(r.dailyBudgetMinor)}; the rest of the cycle shrinks to cover it.`;
-  }
+/**
+ * The same sum as each place stood at the start of today (today's spending put back), or null while
+ * no spending-money bank account or wallet has a known balance: then what the person holds is
+ * unknown, not zero (the cash wallet alone reads 0 until it is counted, so it does not anchor it).
+ */
+export function spendingMoneyAtStartOfDay(places: readonly SpendablePlace[]): Minor | null {
+  if (!places.some((p) => counts(p) && p.kind !== 'cash')) return null;
+  return spendingMoney(places, (p) => p.balanceMinor - p.movedTodayMinor);
+}
+
+const NO_PAYDAY_EXPLANATION =
+  'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.';
+const NO_ACCOUNTS_EXPLANATION =
+  'Add the account your pay lands in: once Nett sees a payday, it shares that pay, less bills and savings, over the days to the next one.';
+
+/** Exact amounts (what was spent, held or is due) and whole ones (the shares Safe to spend gives). */
+interface Formats {
+  exact: (minor: Minor) => string;
+  whole: (minor: Minor) => string;
+}
+
+function explainUsedUp(r: CycleSafeToSpend, fmt: Formats): string {
+  const short = -r.availableMinor;
   if (r.limitedByBalance) {
-    return `Your budget allows more today, but your spendable accounts hold only ${fmt(Math.max(0, ctx.spendableMinor))}.`;
+    return short > 0
+      ? `Your spending accounts are used up: ${fmt.exact(short)} short after bills and card debts until the next payday.`
+      : 'Your spending accounts are used up until the next payday.';
   }
-  if (ctx.overdue) {
-    return `Payday is late: ${fmt(r.remainingMinor)} is left of the last cycle, so that is today’s limit until money comes in.`;
-  }
+  return short > 0
+    ? `This cycle’s money is used up: you are ${fmt.exact(short)} past it until the next payday.`
+    : 'This cycle’s money is used up until the next payday.';
+}
+
+function explainShare(r: CycleSafeToSpend, fmt: Formats): string {
   const days = r.daysLeft === 1 ? '1 day' : `${r.daysLeft} days`;
-  return `${fmt(r.dailyBudgetMinor)} a day until ${formatDayMonth(ctx.endsOn)}: ${fmt(r.remainingMinor)} left of this cycle after savings and set-asides, over ${days}.`;
+  const head = `${fmt.whole(r.dailyBudgetMinor)} a day until ${formatDayMonth(r.endsOn)}`;
+  if (r.state === 'limited_by_balance') {
+    return `${head}: your spending accounts hold ${fmt.exact(r.availableMinor)} after bills, less than this pay leaves, over ${days}.`;
+  }
+  const after =
+    r.upcomingBillsMinor > 0
+      ? `savings, set-asides and ${fmt.exact(r.upcomingBillsMinor)} of bills`
+      : 'savings and set-asides';
+  return `${head}: ${fmt.exact(r.availableMinor)} left after ${after}, over ${days}.`;
+}
+
+/** One plain sentence for the Safe to spend card, per state (draft words for the owner, D-129). */
+export function explainSafeToSpend(r: SafeToSpendResult, currency: Currency): string {
+  if (r.state === 'no_payday') return r.hasAccounts ? NO_PAYDAY_EXPLANATION : NO_ACCOUNTS_EXPLANATION;
+  const fmt: Formats = {
+    exact: (minor) => formatMoney({ minor, currency }),
+    // The shares are whole already (truncateToWholeMajor), so this only drops the ".00".
+    whole: (minor) => formatMoneyWhole({ minor, currency }),
+  };
+  if (r.state === 'used_up') return explainUsedUp(r, fmt);
+  if (r.state === 'over_today') {
+    return `You are ${fmt.exact(r.overByMinor ?? 0)} over today’s ${fmt.whole(r.dailyBudgetMinor)}; the rest of the cycle shrinks to cover it.`;
+  }
+  if (r.state === 'payday_late') {
+    return `Payday is late: ${fmt.whole(r.dailyBudgetMinor)} is left of the last cycle, so that is today’s limit until money comes in.`;
+  }
+  return explainShare(r, fmt);
 }

@@ -55,6 +55,22 @@ const CADENCES: readonly Cadence[] = [
   },
 ];
 
+function cadenceOf(label: ChargeCadence): Cadence {
+  const cadence = CADENCES.find((c) => c.label === label);
+  if (cadence === undefined) throw new RangeError(`unknown cadence: ${label}`);
+  return cadence;
+}
+
+/** The date one cadence on from `date` (a month step keeps the day, clamped to a shorter month). */
+export function followingDate(date: string, cadence: ChargeCadence): string {
+  return cadenceOf(cadence).expected(date, 1);
+}
+
+/** How many days a charge may sit from its expected date and still be that charge (as detection allows). */
+export function cadenceToleranceDays(cadence: ChargeCadence): number {
+  return cadenceOf(cadence).toleranceDays;
+}
+
 const CONSUMABLE =
   /\b(?:top[\p{White_Space}\p{Pd}]*ups?|recharges?|reloads?|airtime|prepaid|stored[\s-]+value|wallet[\s-]+loads?)\b/iu;
 

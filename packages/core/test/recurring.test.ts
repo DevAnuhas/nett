@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectRecurringCharges } from '../src/recurring.ts';
+import { cadenceToleranceDays, detectRecurringCharges, followingDate } from '../src/recurring.ts';
 import type { ChargeObservation } from '../src/recurring.ts';
 
 function observations(dates: readonly string[], description = 'Sample hosting'): ChargeObservation[] {
@@ -62,5 +62,25 @@ describe('recurring statement evidence', () => {
     expect(
       [irregular, currency, repriced, repeated].map((list) => detectRecurringCharges(list, today)),
     ).toStrictEqual([[], [], [], []]);
+  });
+});
+
+describe('cadence steps', () => {
+  it('steps one cadence on from a date', () => {
+    expect(followingDate('2026-12-03', 'weekly')).toBe('2026-12-10');
+    expect(followingDate('2026-12-15', 'monthly')).toBe('2027-01-15');
+    expect(followingDate('2026-11-15', 'quarterly')).toBe('2027-02-15');
+    expect(followingDate('2026-12-15', 'yearly')).toBe('2027-12-15');
+  });
+
+  it('clamps a monthly step to a shorter month', () => {
+    expect(followingDate('2027-01-31', 'monthly')).toBe('2027-02-28');
+  });
+
+  it('gives the days a charge may sit from its expected date, as detection allows', () => {
+    expect(cadenceToleranceDays('weekly')).toBe(1);
+    expect(cadenceToleranceDays('monthly')).toBe(2);
+    expect(cadenceToleranceDays('quarterly')).toBe(2);
+    expect(cadenceToleranceDays('yearly')).toBe(3);
   });
 });

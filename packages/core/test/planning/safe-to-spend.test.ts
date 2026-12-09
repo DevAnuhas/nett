@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { assert, integer, property, record } from 'fast-check';
+import { assert, boolean, integer, property, record } from 'fast-check';
 import {
   computeSafeToSpend,
   explainSafeToSpend,
-  PROVISIONAL_DAYS,
+  nextPaydayFor,
   spendableBalance,
+  spendingMoneyAtStartOfDay,
   truncDiv,
 } from '../../src/planning/index.ts';
-import type { SafeToSpendInput } from '../../src/planning/index.ts';
+import type {
+  CycleSafeToSpend,
+  SafeToSpendInput,
+  SafeToSpendResult,
+  SpendablePlace,
+} from '../../src/planning/index.ts';
 
+/** Cycle 25 Nov - 24 Dec (next payday 25 Dec): pay Rs 250,000, savings Rs 50,000, set aside Rs 40,000. */
 const cycle = {
   startsOn: '2026-11-25',
   endsOn: '2026-12-24',
@@ -23,50 +30,72 @@ function input(over: Partial<SafeToSpendInput> = {}): SafeToSpendInput {
     cycle,
     spentBeforeTodayMinor: 2_000_000,
     spentTodayMinor: 0,
-    spendableBalanceMinor: 50_000_000,
+    spendingMoneyMinor: 50_000_000,
+    upcomingBillsMinor: 0,
+    currency: 'LKR',
+    hasAccounts: true,
     ...over,
   };
 }
+
+function withCycle(r: SafeToSpendResult): CycleSafeToSpend {
+  if (r.state === 'no_payday') throw new Error('expected a cycle result');
+  return r;
+}
+
+const run = (over: Partial<SafeToSpendInput> = {}) => withCycle(computeSafeToSpend(input(over)));
+const explain = (over: Partial<SafeToSpendInput> = {}) =>
+  explainSafeToSpend(computeSafeToSpend(input(over)), 'LKR');
 
 interface Sample {
   income: number;
   savings: number;
   reserved: number;
+  bills: number;
   before: number;
   today: number;
-  spendable: number;
+  money: number;
+  known: boolean;
   day: number;
 }
 
-/** The §5.8 invariants, checked for one random sample (cycle 25 Nov - 24 Dec, today in December). */
+/** The §5.8 invariants for one random sample (cycle 25 Nov - 24 Dec, today in December). */
 function invariantsHold(v: Sample): boolean {
-  const r = computeSafeToSpend({
-    today: `2026-12-${String(v.day).padStart(2, '0')}`,
-    cycle: { ...cycle, incomeMinor: v.income, savingsMinor: v.savings, reservedMinor: v.reserved },
-    spentBeforeTodayMinor: v.before,
-    spentTodayMinor: v.today,
-    spendableBalanceMinor: v.spendable,
-  });
-  const pool = v.income - v.savings - v.reserved;
-  const left = pool - v.before;
-  const daysLeft = r.daysLeft ?? 0;
-  const overshoot = r.dailyBudgetMinor - v.today;
-  const overByRight =
-    overshoot < 0 ? r.overByMinor === -overshoot && r.todayMinor === 0 : r.overByMinor === null;
-  return (
-    r.poolMinor === pool &&
-    r.todayMinor >= 0 &&
-    r.todayMinor <= Math.max(0, v.spendable) &&
-    daysLeft >= 1 &&
-    Math.abs(r.dailyBudgetMinor * daysLeft) <= Math.abs(left) &&
-    Math.abs(left - r.dailyBudgetMinor * daysLeft) < daysLeft &&
-    overByRight &&
-    r.remainingMinor === pool - v.before - v.today
+  const r = withCycle(
+    computeSafeToSpend({
+      today: `2026-12-${String(v.day).padStart(2, '0')}`,
+      cycle: { ...cycle, incomeMinor: v.income, savingsMinor: v.savings, reservedMinor: v.reserved },
+      spentBeforeTodayMinor: v.before,
+      spentTodayMinor: v.today,
+      spendingMoneyMinor: v.known ? v.money : null,
+      upcomingBillsMinor: v.bills,
+      currency: 'LKR',
+      hasAccounts: true,
+    }),
   );
-}
-
-function todayAfter(spentTodayMinor: number): number {
-  return computeSafeToSpend(input({ spentTodayMinor })).todayMinor;
+  const incomeLeft = v.income - v.savings - v.reserved - v.bills - v.before;
+  const balanceLeft = v.known ? v.money - v.bills : null;
+  const available = balanceLeft === null ? incomeLeft : Math.min(incomeLeft, balanceLeft);
+  const days = r.daysLeft;
+  const overRight =
+    r.state === 'over_today'
+      ? r.overByMinor === v.today - r.dailyBudgetMinor && r.todayMinor === 0
+      : r.overByMinor === null;
+  return (
+    r.incomeLeftMinor === incomeLeft &&
+    r.balanceLeftMinor === balanceLeft &&
+    r.availableMinor === available &&
+    days >= 1 &&
+    Math.abs(r.dailyBudgetMinor * days) <= Math.abs(available) &&
+    Math.abs(available - r.dailyBudgetMinor * days) < days * 100 &&
+    r.dailyBudgetMinor % 100 === 0 &&
+    r.todayMinor % 100 === 0 &&
+    r.todayMinor >= 0 &&
+    r.todayMinor <= Math.max(0, available) &&
+    overRight &&
+    r.remainingMinor === available - v.today &&
+    (available > 0 || (r.state === 'used_up' && r.todayMinor === 0))
+  );
 }
 
 describe('truncDiv', () => {
@@ -77,63 +106,180 @@ describe('truncDiv', () => {
   });
 });
 
-describe('computeSafeToSpend with a cycle', () => {
-  it('follows ARCHITECTURE.md §5.8 exactly', () => {
-    // pool = 250,000 - 50,000 - 40,000 = 160,000; spent = 20,000; daysLeft = 24 - 2 + 1 = 23
-    // dailyBudget = floor(14,000,000 / 23) = 608,695 (Rs 6,086.95)
-    const r = computeSafeToSpend(input({ spentTodayMinor: 100_000 }));
-    expect(r).toStrictEqual({
-      provisional: false,
-      poolMinor: 16_000_000,
-      spentMinor: 2_100_000,
-      remainingMinor: 13_900_000,
+describe('nextPaydayFor', () => {
+  it('is the day after the cycle ends', () => {
+    expect(nextPaydayFor(cycle, '2026-12-02')).toBe('2026-12-25');
+    expect(nextPaydayFor(cycle, '2026-12-24')).toBe('2026-12-25');
+  });
+  it('is tomorrow once payday is late, so the days left are one', () => {
+    expect(nextPaydayFor(cycle, '2026-12-27')).toBe('2026-12-28');
+  });
+});
+
+describe('computeSafeToSpend without a payday', () => {
+  it('has no number at all: no 30-day share of the balance', () => {
+    expect(computeSafeToSpend(input({ cycle: null }))).toStrictEqual({
+      state: 'no_payday',
+      hasAccounts: true,
+    });
+    expect(computeSafeToSpend(input({ cycle: null, spendingMoneyMinor: 999_000_000 }))).toStrictEqual({
+      state: 'no_payday',
+      hasAccounts: true,
+    });
+  });
+  it('says whether the person has added any account yet', () => {
+    expect(computeSafeToSpend(input({ cycle: null, hasAccounts: false }))).toStrictEqual({
+      state: 'no_payday',
+      hasAccounts: false,
+    });
+  });
+});
+
+describe('computeSafeToSpend with a payday', () => {
+  it('spreads the pay, less savings, set-asides, bills and spending, over the days to payday', () => {
+    // income left = 250,000 - 50,000 - 40,000 - 12,000 - 20,000 = 128,000; 23 days (2-24 Dec)
+    expect(run({ upcomingBillsMinor: 1_200_000, spentTodayMinor: 100_000 })).toStrictEqual({
+      state: 'normal',
+      endsOn: '2026-12-24',
       daysLeft: 23,
-      dailyBudgetMinor: 608_695,
-      todayMinor: 508_695,
+      incomeLeftMinor: 12_800_000,
+      balanceLeftMinor: 48_800_000,
+      availableMinor: 12_800_000,
+      dailyBudgetMinor: 556_500,
+      todayMinor: 456_500,
       overByMinor: null,
+      spentMinor: 2_100_000,
+      remainingMinor: 12_700_000,
+      upcomingBillsMinor: 1_200_000,
       limitedByBalance: false,
     });
   });
 
-  it('is never more than the spendable balance', () => {
-    const r = computeSafeToSpend(input({ spendableBalanceMinor: 12_345 }));
-    expect(r.todayMinor).toBe(12_345);
-    expect(r.limitedByBalance).toBe(true);
+  it('takes the smaller of the two: the spending accounts when they hold less', () => {
+    const r = run({ spendingMoneyMinor: 3_000_000, upcomingBillsMinor: 1_200_000 });
+    expect([r.state, r.availableMinor, r.dailyBudgetMinor, r.limitedByBalance]).toStrictEqual([
+      'limited_by_balance',
+      1_800_000,
+      78_200,
+      true,
+    ]);
   });
 
-  it('is zero (never negative) with a negative spendable balance', () => {
-    expect(computeSafeToSpend(input({ spendableBalanceMinor: -500 })).todayMinor).toBe(0);
+  it('takes the smaller of the two: what is left of the pay when the accounts hold more', () => {
+    const r = run({ spendingMoneyMinor: 14_000_001 });
+    expect([r.state, r.availableMinor, r.limitedByBalance]).toStrictEqual(['normal', 14_000_000, false]);
   });
 
-  it('reports overBy when today’s spending passes the daily budget', () => {
-    const r = computeSafeToSpend(input({ spentTodayMinor: 700_000 }));
-    expect(r.todayMinor).toBe(0);
-    expect(r.overByMinor).toBe(700_000 - 608_695);
+  it('is not limited by the balance when both come to the same', () => {
+    expect(run({ spendingMoneyMinor: 14_000_000 }).state).toBe('normal');
   });
 
-  it('has no overBy when spending exactly equals the budget', () => {
-    const r = computeSafeToSpend(input({ spentTodayMinor: 608_695 }));
-    expect(r.todayMinor).toBe(0);
-    expect(r.overByMinor).toBeNull();
+  it('cuts the daily share down to whole rupees, never up to the nearest', () => {
+    // 140,000.00 over 23 days = 6,086.9565... -> Rs 6,086 (not Rs 6,087)
+    expect(run().dailyBudgetMinor).toBe(608_600);
   });
 
-  it('keeps daysLeft at 1 on the last day and after the cycle ends', () => {
-    expect(computeSafeToSpend(input({ today: '2026-12-24' })).daysLeft).toBe(1);
-    expect(computeSafeToSpend(input({ today: '2026-12-30' })).daysLeft).toBe(1);
+  it('keeps a daily share that comes out whole exactly', () => {
+    expect(run({ spentBeforeTodayMinor: 2_200_000 }).dailyBudgetMinor).toBe(600_000);
+  });
+
+  it('cuts the same way in another currency’s units', () => {
+    const r = run({
+      cycle: { ...cycle, incomeMinor: 25_000_000, savingsMinor: 0, reservedMinor: 0 },
+      spentBeforeTodayMinor: 0,
+      spendingMoneyMinor: 99_999_999,
+      currency: 'KWD',
+    });
+    // 25,000.000 over 23 days = 1,086.956... -> KWD 1,086.000
+    expect(r.dailyBudgetMinor).toBe(1_086_000);
+    expect(run({ currency: 'JPY' }).dailyBudgetMinor).toBe(608_695);
+  });
+
+  it('takes today’s spending off today’s share only, and shows what is left in whole rupees', () => {
+    expect(run({ spentTodayMinor: 8600 }).todayMinor).toBe(600_000);
+    expect(run({ spentTodayMinor: 85_050 }).todayMinor).toBe(523_500);
+    expect(run({ spentTodayMinor: 85_050 }).dailyBudgetMinor).toBe(608_600);
+  });
+
+  it('reports overBy when today’s spending passes today’s share', () => {
+    const r = run({ spentTodayMinor: 700_000 });
+    expect([r.state, r.todayMinor, r.overByMinor, r.remainingMinor]).toStrictEqual([
+      'over_today',
+      0,
+      91_400,
+      13_300_000,
+    ]);
+  });
+
+  it('has no overBy when spending exactly equals today’s share', () => {
+    const r = run({ spentTodayMinor: 608_600 });
+    expect([r.state, r.todayMinor, r.overByMinor]).toStrictEqual(['normal', 0, null]);
+  });
+
+  it('is used up when this pay is spent, and the negative remainder truncates toward zero', () => {
+    // income left = 250,000 - 50,000 - 40,000 - 161,000 = -1,000.00; over 23 days -> -43.47 -> -43
+    const r = run({ spentBeforeTodayMinor: 16_100_000 });
+    expect([r.state, r.availableMinor, r.dailyBudgetMinor, r.todayMinor, r.overByMinor]).toStrictEqual([
+      'used_up',
+      -100_000,
+      -4300,
+      0,
+      null,
+    ]);
+  });
+
+  it('is used up when the bills due before payday take all the spending money', () => {
+    const r = run({ spendingMoneyMinor: 500_000, upcomingBillsMinor: 1_200_000 });
+    expect([r.state, r.balanceLeftMinor, r.todayMinor, r.limitedByBalance]).toStrictEqual([
+      'used_up',
+      -700_000,
+      0,
+      true,
+    ]);
+  });
+
+  it('is used up at exactly zero', () => {
+    expect(run({ spentBeforeTodayMinor: 16_000_000 }).state).toBe('used_up');
+  });
+
+  it('is used up when cards owe more than the spending accounts hold', () => {
+    expect(run({ spendingMoneyMinor: -250_000 }).state).toBe('used_up');
+  });
+
+  it('uses the pay alone while no spending account’s balance is known (not zero, unknown)', () => {
+    const r = run({ spendingMoneyMinor: null, upcomingBillsMinor: 1_200_000 });
+    expect([r.state, r.balanceLeftMinor, r.availableMinor, r.limitedByBalance]).toStrictEqual([
+      'normal',
+      null,
+      12_800_000,
+      false,
+    ]);
+  });
+
+  it('never counts a bill already paid twice: a paid bill is only in spending', () => {
+    // The server leaves paid bills out of upcomingBills (bills.ts); spending already has them.
+    const paid = run({ spentBeforeTodayMinor: 2_000_000 + 1_200_000, upcomingBillsMinor: 0 });
+    const due = run({ spentBeforeTodayMinor: 2_000_000, upcomingBillsMinor: 1_200_000 });
+    expect([paid.incomeLeftMinor, due.incomeLeftMinor]).toStrictEqual([12_800_000, 12_800_000]);
   });
 
   it('counts the first day of the cycle fully', () => {
-    const r = computeSafeToSpend(input({ today: '2026-11-25', spentBeforeTodayMinor: 0 }));
-    expect(r.daysLeft).toBe(30);
-    expect(r.dailyBudgetMinor).toBe(533_333);
+    const r = run({ today: '2026-11-25', spentBeforeTodayMinor: 0 });
+    expect([r.daysLeft, r.dailyBudgetMinor]).toStrictEqual([30, 533_300]);
   });
 
-  it('floors a negative remainder toward zero and reports it as overBy', () => {
-    // pool - spent = -1,000.00 over 23 days -> -4,347.82... -> -4,347 (toward zero)
-    const r = computeSafeToSpend(input({ spentBeforeTodayMinor: 16_100_000 }));
-    expect(r.dailyBudgetMinor).toBe(-4347);
-    expect(r.todayMinor).toBe(0);
-    expect(r.overByMinor).toBe(4347);
+  it('has one day left on the cycle’s last day', () => {
+    const r = run({ today: '2026-12-24' });
+    expect([r.state, r.daysLeft, r.dailyBudgetMinor]).toStrictEqual(['normal', 1, 14_000_000]);
+  });
+
+  it('makes what is left today’s limit while payday is late', () => {
+    const r = run({ today: '2026-12-27' });
+    expect([r.state, r.daysLeft, r.todayMinor]).toStrictEqual(['payday_late', 1, 14_000_000]);
+  });
+
+  it('says over today rather than late when a late payday’s money is overspent today', () => {
+    expect(run({ today: '2026-12-27', spentTodayMinor: 14_000_100 }).state).toBe('over_today');
   });
 
   it('holds its invariants for any inputs', () => {
@@ -145,9 +291,11 @@ describe('computeSafeToSpend with a cycle', () => {
           income: positive,
           savings: positive,
           reserved: positive,
+          bills: positive,
           before: minor,
-          today: minor,
-          spendable: minor,
+          today: positive,
+          money: minor,
+          known: boolean(),
           day: integer({ min: 1, max: 31 }),
         }),
         invariantsHold,
@@ -158,139 +306,184 @@ describe('computeSafeToSpend with a cycle', () => {
   it('never rises when more is spent today', () => {
     assert(
       property(integer({ min: 0, max: 50_000_000 }), integer({ min: 0, max: 50_000_000 }), (a, b) => {
-        expect(todayAfter(Math.max(a, b))).toBeLessThanOrEqual(todayAfter(Math.min(a, b)));
+        expect(run({ spentTodayMinor: Math.max(a, b) }).todayMinor).toBeLessThanOrEqual(
+          run({ spentTodayMinor: Math.min(a, b) }).todayMinor,
+        );
+      }),
+    );
+  });
+
+  it('never rises when more bills are due', () => {
+    assert(
+      property(integer({ min: 0, max: 50_000_000 }), integer({ min: 0, max: 50_000_000 }), (a, b) => {
+        expect(run({ upcomingBillsMinor: Math.max(a, b) }).todayMinor).toBeLessThanOrEqual(
+          run({ upcomingBillsMinor: Math.min(a, b) }).todayMinor,
+        );
       }),
     );
   });
 });
 
-describe('computeSafeToSpend without a cycle (provisional)', () => {
-  it('spreads the spendable balance over 30 days', () => {
-    const r = computeSafeToSpend(input({ cycle: null, spendableBalanceMinor: 3_000_099 }));
-    expect(PROVISIONAL_DAYS).toBe(30);
-    expect(r).toStrictEqual({
-      provisional: true,
-      poolMinor: null,
-      spentMinor: null,
-      remainingMinor: null,
-      daysLeft: null,
-      dailyBudgetMinor: 100_003,
-      todayMinor: 100_003,
-      overByMinor: null,
-      limitedByBalance: false,
-    });
-  });
-  it('is zero for a negative balance', () => {
-    expect(computeSafeToSpend(input({ cycle: null, spendableBalanceMinor: -3_000_000 })).todayMinor).toBe(0);
-  });
-});
+function place(over: Partial<SpendablePlace>): SpendablePlace {
+  return {
+    kind: 'bank',
+    isSpendable: true,
+    balanceKnown: true,
+    balanceMinor: 0,
+    movedTodayMinor: 0,
+    ...over,
+  };
+}
 
 describe('spendableBalance', () => {
-  it('adds spendable money places and subtracts what is owed on cards', () => {
+  it('adds spending-money places and subtracts what is owed on cards; savings are left out', () => {
     expect(
       spendableBalance([
-        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 10_000_000 },
-        { kind: 'bank', isSpendable: false, balanceKnown: true, balanceMinor: 50_000_000 },
-        { kind: 'cash', isSpendable: true, balanceKnown: true, balanceMinor: 500_000 },
-        { kind: 'wallet', isSpendable: true, balanceKnown: true, balanceMinor: 0 },
-        { kind: 'credit_card', isSpendable: false, balanceKnown: true, balanceMinor: -2_500_000 },
-        { kind: 'credit_card', isSpendable: true, balanceKnown: true, balanceMinor: 100_000 },
-        { kind: 'investment', isSpendable: true, balanceKnown: true, balanceMinor: 99_000_000 },
-        { kind: 'person', isSpendable: true, balanceKnown: true, balanceMinor: 99_000_000 },
+        place({ balanceMinor: 10_000_000 }),
+        place({ isSpendable: false, balanceMinor: 50_000_000 }),
+        place({ kind: 'cash', balanceMinor: 500_000 }),
+        place({ kind: 'wallet', balanceMinor: 0 }),
+        place({ kind: 'credit_card', isSpendable: false, balanceMinor: -2_500_000 }),
+        place({ kind: 'credit_card', balanceMinor: 100_000 }),
+        place({ kind: 'investment', balanceMinor: 99_000_000 }),
+        place({ kind: 'person', balanceMinor: 99_000_000 }),
       ]),
     ).toBe(10_000_000 + 500_000 - 2_500_000);
   });
   it('can go negative when cards owe more than the accounts hold', () => {
     expect(
       spendableBalance([
-        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 100 },
-        { kind: 'credit_card', isSpendable: false, balanceKnown: true, balanceMinor: -300 },
+        place({ balanceMinor: 100 }),
+        place({ kind: 'credit_card', isSpendable: false, balanceMinor: -300 }),
       ]),
     ).toBe(-200);
   });
   it('leaves out a money place whose balance is not known (SMS movement only), however large', () => {
     expect(
       spendableBalance([
-        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 6_000_000 },
-        { kind: 'bank', isSpendable: true, balanceKnown: false, balanceMinor: 20_854_976 },
-        { kind: 'bank', isSpendable: true, balanceKnown: false, balanceMinor: -5_297_749 },
+        place({ balanceMinor: 6_000_000 }),
+        place({ balanceKnown: false, balanceMinor: 20_854_976 }),
+        place({ balanceKnown: false, balanceMinor: -5_297_749 }),
       ]),
     ).toBe(6_000_000);
   });
   it('still subtracts what a card owes even when the card has no statement yet', () => {
     expect(
       spendableBalance([
-        { kind: 'bank', isSpendable: true, balanceKnown: true, balanceMinor: 6_000_000 },
-        { kind: 'credit_card', isSpendable: false, balanceKnown: false, balanceMinor: -1_000_000 },
+        place({ balanceMinor: 6_000_000 }),
+        place({ kind: 'credit_card', isSpendable: false, balanceKnown: false, balanceMinor: -1_000_000 }),
       ]),
     ).toBe(5_000_000);
   });
 });
 
-describe('explainSafeToSpend', () => {
-  it('explains a normal day', () => {
-    const r = computeSafeToSpend(input());
+describe('spendingMoneyAtStartOfDay', () => {
+  it('puts back today’s spending, so it comes off today’s share only once', () => {
     expect(
-      explainSafeToSpend(r, {
-        currency: 'LKR',
-        endsOn: '2026-12-24',
-        overdue: false,
-        spendableMinor: 50_000_000,
-      }),
-    ).toBe(
-      'Rs 6,086.95 a day until 24 Dec: Rs 140,000.00 left of this cycle after savings and set-asides, over 23 days.',
+      spendingMoneyAtStartOfDay([
+        place({ balanceMinor: 9_000_000, movedTodayMinor: -1_000_000 }),
+        place({
+          kind: 'credit_card',
+          isSpendable: false,
+          balanceMinor: -2_000_000,
+          movedTodayMinor: -500_000,
+        }),
+      ]),
+    ).toBe(10_000_000 - 1_500_000);
+  });
+  it('follows the same rules as the balance now: savings and unknown balances stay out', () => {
+    expect(
+      spendingMoneyAtStartOfDay([
+        place({ balanceMinor: 1_000_000 }),
+        place({ isSpendable: false, balanceMinor: 5_000_000, movedTodayMinor: -300_000 }),
+        place({ balanceKnown: false, balanceMinor: -400_000, movedTodayMinor: -400_000 }),
+      ]),
+    ).toBe(1_000_000);
+  });
+  it('is unknown (null) while no spending bank account or wallet has a known balance', () => {
+    expect(
+      spendingMoneyAtStartOfDay([
+        place({ balanceKnown: false, balanceMinor: 3_000_000 }),
+        place({ kind: 'cash', balanceMinor: 50_000 }),
+        place({ kind: 'credit_card', isSpendable: false, balanceKnown: false, balanceMinor: -100_000 }),
+        place({ isSpendable: false, balanceMinor: 9_000_000 }),
+      ]),
+    ).toBeNull();
+    expect(spendingMoneyAtStartOfDay([])).toBeNull();
+  });
+  it('is known once one spending wallet has a known balance', () => {
+    expect(
+      spendingMoneyAtStartOfDay([
+        place({ kind: 'wallet', balanceMinor: 70_000 }),
+        place({ kind: 'cash', balanceMinor: 50_000 }),
+      ]),
+    ).toBe(120_000);
+  });
+  it('counts a card that was in credit before today’s purchase as owing nothing', () => {
+    expect(
+      spendingMoneyAtStartOfDay([
+        place({ balanceMinor: 1_000_000 }),
+        place({ kind: 'credit_card', isSpendable: false, balanceMinor: -200_000, movedTodayMinor: -300_000 }),
+      ]),
+    ).toBe(1_000_000);
+  });
+});
+
+describe('explainSafeToSpend', () => {
+  it('says why there is no number before the first payday, never asking for an account the person has', () => {
+    expect(explainSafeToSpend({ state: 'no_payday', hasAccounts: true }, 'LKR')).toBe(
+      'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.',
+    );
+  });
+  it('asks for an account only when there is none', () => {
+    expect(explainSafeToSpend({ state: 'no_payday', hasAccounts: false }, 'LKR')).toBe(
+      'Add the account your pay lands in: once Nett sees a payday, it shares that pay, less bills and savings, over the days to the next one.',
+    );
+  });
+  it('explains a normal day', () => {
+    expect(explain()).toBe(
+      'Rs 6,086 a day until 24 Dec: Rs 140,000.00 left after savings and set-asides, over 23 days.',
+    );
+  });
+  it('names the bills when some are due', () => {
+    expect(explain({ upcomingBillsMinor: 1_200_000 })).toBe(
+      'Rs 5,565 a day until 24 Dec: Rs 128,000.00 left after savings, set-asides and Rs 12,000.00 of bills, over 23 days.',
+    );
+  });
+  it('says one day, not one days', () => {
+    expect(explain({ today: '2026-12-24' })).toBe(
+      'Rs 140,000 a day until 24 Dec: Rs 140,000.00 left after savings and set-asides, over 1 day.',
+    );
+  });
+  it('explains a number held to the spending accounts', () => {
+    expect(explain({ spendingMoneyMinor: 3_000_000, upcomingBillsMinor: 1_200_000 })).toBe(
+      'Rs 782 a day until 24 Dec: your spending accounts hold Rs 18,000.00 after bills, less than this pay leaves, over 23 days.',
     );
   });
   it('explains an overspent day', () => {
-    const r = computeSafeToSpend(input({ spentTodayMinor: 700_000 }));
-    expect(
-      explainSafeToSpend(r, {
-        currency: 'LKR',
-        endsOn: '2026-12-24',
-        overdue: false,
-        spendableMinor: 50_000_000,
-      }),
-    ).toBe('You are Rs 913.05 over today’s Rs 6,086.95; the rest of the cycle shrinks to cover it.');
-  });
-  it('explains a late payday', () => {
-    const r = computeSafeToSpend(input({ today: '2026-12-27' }));
-    expect(
-      explainSafeToSpend(r, {
-        currency: 'LKR',
-        endsOn: '2026-12-24',
-        overdue: true,
-        spendableMinor: 50_000_000,
-      }),
-    ).toBe(
-      'Payday is late: Rs 140,000.00 is left of the last cycle, so that is today’s limit until money comes in.',
+    expect(explain({ spentTodayMinor: 700_000 })).toBe(
+      'You are Rs 914.00 over today’s Rs 6,086; the rest of the cycle shrinks to cover it.',
     );
   });
-  it('explains the provisional number', () => {
-    const r = computeSafeToSpend(input({ cycle: null, spendableBalanceMinor: 3_000_099 }));
-    expect(
-      explainSafeToSpend(r, { currency: 'LKR', endsOn: null, overdue: false, spendableMinor: 3_000_099 }),
-    ).toBe('No recent payday seen, so this is your spendable Rs 30,000.99 spread over 30 days.');
+  it('explains a used-up pay', () => {
+    expect(explain({ spentBeforeTodayMinor: 16_100_000 })).toBe(
+      'This cycle’s money is used up: you are Rs 1,000.00 past it until the next payday.',
+    );
+    expect(explain({ spentBeforeTodayMinor: 16_000_000 })).toBe(
+      'This cycle’s money is used up until the next payday.',
+    );
   });
-  it('explains a used-up cycle', () => {
-    const r = computeSafeToSpend(input({ spentBeforeTodayMinor: 16_100_000 }));
-    expect(
-      explainSafeToSpend(r, {
-        currency: 'LKR',
-        endsOn: '2026-12-24',
-        overdue: false,
-        spendableMinor: 50_000_000,
-      }),
-    ).toBe('This cycle’s money is used up: you are Rs 1,000.00 past it until the next payday.');
+  it('explains spending accounts that the bills and cards use up', () => {
+    expect(explain({ spendingMoneyMinor: 500_000, upcomingBillsMinor: 1_200_000 })).toBe(
+      'Your spending accounts are used up: Rs 7,000.00 short after bills and card debts until the next payday.',
+    );
+    expect(explain({ spendingMoneyMinor: 1_200_000, upcomingBillsMinor: 1_200_000 })).toBe(
+      'Your spending accounts are used up until the next payday.',
+    );
   });
-  it('explains a number held down by empty accounts', () => {
-    const r = computeSafeToSpend(input({ spendableBalanceMinor: 10_000 }));
-    expect(
-      explainSafeToSpend(r, {
-        currency: 'LKR',
-        endsOn: '2026-12-24',
-        overdue: false,
-        spendableMinor: 10_000,
-      }),
-    ).toBe('Your budget allows more today, but your spendable accounts hold only Rs 100.00.');
+  it('explains a late payday', () => {
+    expect(explain({ today: '2026-12-27' })).toBe(
+      'Payday is late: Rs 140,000 is left of the last cycle, so that is today’s limit until money comes in.',
+    );
   });
 });
