@@ -32,7 +32,7 @@ enum UXAuditSource {
   }
 }
 
-@Suite("UX audit D2: an empty state is a section of its list, never drawn over it")
+@Suite("UX audit, 9 Dec 2026: an empty state is a section of its list, never drawn over it")
 struct EmptyStateScanTests {
   @Test(
     "People and Rules draw their empty state in the list; the overlay is only for the first read",
@@ -61,7 +61,7 @@ struct EmptyStateScanTests {
   }
 }
 
-@Suite("UX audit D3: Settle up is a labelled form titled by the button that opened it")
+@Suite("UX audit, 9 Dec 2026: Settle up is a labelled form titled by the button that opened it")
 struct SettleSheetScanTests {
   @Test("the sheet is a form, its place picker and note show their labels, and its title is the form's")
   func form() throws {
@@ -78,7 +78,7 @@ struct SettleSheetScanTests {
   }
 }
 
-@Suite("UX audit D5, D7, D31, D32, D35: Questions")
+@Suite("UX audit, 9 Dec 2026: Questions")
 struct QuestionsScanTests {
   static let folder = "Nett/Features/Questions"
 
@@ -140,7 +140,7 @@ struct QuestionsScanTests {
   }
 }
 
-@Suite("UX audit D17, D18: Plan's buttons")
+@Suite("UX audit, 9 Dec 2026: Plan's buttons")
 struct PlanButtonsScanTests {
   @Test("moving money into savings is never styled destructive; the decision is one row")
   func savingsDecision() throws {
@@ -173,7 +173,7 @@ struct PlanButtonsScanTests {
   }
 }
 
-@Suite("UX audit D8, D16, D22, D30: failures and loading say so")
+@Suite("UX audit, 9 Dec 2026: failures and loading say so")
 struct LoadingStatesScanTests {
   @Test("Change category offers Try again after a failed check")
   func refileRetry() throws {

@@ -4,8 +4,8 @@ import SwiftUI
 
 /// "Sign in faster next time: add a passkey", once after an email sign-in (§3.1; the web's
 /// PasskeyPrompt as a sheet). "Not now" is remembered on this iPhone for 30 days. On the page colour
-/// like every other sheet, its buttons full width, "Add a passkey" with Settings' icon (UX audit
-/// D38).
+/// like every other sheet, its buttons full width, "Add a passkey" with Settings' icon (UX audit,
+/// 9 Dec 2026).
 struct PasskeyOfferSheet: View {
   let model: PasskeyOfferModel
   @Environment(\.authorizationController) private var authorizationController

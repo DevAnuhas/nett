@@ -141,8 +141,8 @@ public final class AccountDetailModel {
   public var canImportStatement: Bool { account.map { [.bank, .creditCard].contains($0.kind) } ?? false }
 
   /// The header's own "Import a statement to see the balance" link: only where the screen's primary
-  /// button isn't already "Import statement", so the screen never offers the import twice (UX audit
-  /// D29).
+  /// button isn't already "Import statement", so the screen never offers the import twice (UX audit,
+  /// 9 Dec 2026).
   public var offersHeaderImport: Bool { offersImport && !canImportStatement }
 
   public var isCashPlace: Bool { account?.kind == .cash }

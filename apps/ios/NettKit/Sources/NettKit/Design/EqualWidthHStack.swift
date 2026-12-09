@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// Its ideal width is what the widest child needs, times the number of children: inside a
 /// `ViewThatFits` it is chosen only when every child gets its whole one-line width from an equal
-/// share, so no label is cut or shrunk (UX audit D15: "Statem…" at large text or on a narrow phone).
+/// share, so no label is cut or shrunk (UX audit, 9 Dec 2026: "Statem…" at large text or on a narrow phone).
 /// Given a width, it fills it and splits it equally.
 public struct EqualWidthHStack: Layout {
   let spacing: CGFloat

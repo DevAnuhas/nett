@@ -66,7 +66,7 @@ struct SettingsScreen: View {
     } else if let error = gate.profileError {
       Section("Profile") {
         Text(error).foregroundStyle(Color.palette.textMuted)
-        // Shows it is trying, and takes one tap at a time (UX audit D28).
+        // Shows it is trying, and takes one tap at a time (UX audit, 9 Dec 2026).
         RetryButton { await gate.reloadProfile() }
       }
     } else {
@@ -171,7 +171,7 @@ struct SettingsScreen: View {
   private var startOverSection: some View {
     Section {
       NavigationLink(value: AppRoute.startOver) {
-        // The same red as Sign out, title and icon (UX audit D33: two reds on one screen).
+        // The same red as Sign out, title and icon (UX audit, 9 Dec 2026: two reds on one screen).
         Label("Start over", systemImage: "arrow.counterclockwise")
           .actionTone(.destructive)
       }
@@ -278,7 +278,7 @@ private struct AppLockRows: View {
     Toggle(
       isOn: Binding(get: { lock.isEnabled }, set: { on in Task { await lock.setEnabled(on) } })
     ) {
-      // The method's own glyph: a lock for a passcode, never Face ID's (UX audit D33).
+      // The method's own glyph: a lock for a passcode, never Face ID's (UX audit, 9 Dec 2026).
       Label("Lock with \(lock.method.name)", systemImage: AppLockOfferText.symbol(lock.method))
     }
     .disabled(lock.isAuthenticating || lock.method == .unavailable)

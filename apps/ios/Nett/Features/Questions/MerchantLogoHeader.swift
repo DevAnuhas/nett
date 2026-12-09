@@ -6,7 +6,7 @@ private let merchantLogoTransport = URLSessionTransport(timeouts: .short)
 
 /// A group card's heading with the merchant's logo before it. Once the card knows it has a logo,
 /// its slot is kept while the image downloads, so the title doesn't jump sideways when it lands
-/// (UX audit D35); a logo that can't be read gives the slot back. The logo grows with the text.
+/// (UX audit, 9 Dec 2026); a logo that can't be read gives the slot back. The logo grows with the text.
 struct MerchantLogoHeader<Content: View>: View {
   let asset: MerchantLogo?
   @ViewBuilder let content: () -> Content

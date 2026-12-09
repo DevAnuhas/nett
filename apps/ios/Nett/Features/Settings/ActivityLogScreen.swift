@@ -41,7 +41,7 @@ struct ActivityLogScreen: View {
       if let error = model.error {
         Section {
           Text(error).foregroundStyle(Color.palette.danger)
-          // Shows it is trying, and takes one tap at a time (UX audit D28).
+          // Shows it is trying, and takes one tap at a time (UX audit, 9 Dec 2026).
           RetryButton {
             if model.hasLoaded { await model.loadMore() } else { await model.load() }
           }

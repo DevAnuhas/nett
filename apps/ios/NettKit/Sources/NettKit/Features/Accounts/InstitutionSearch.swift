@@ -21,7 +21,7 @@ public enum InstitutionSearch {
     public func none(_ query: String) -> String { "No \(noun) matches “\(query)”." }
 
     /// The picker's title when its list couldn't be read: `Couldn't load the banks` (proposed,
-    /// UX audit D13).
+    /// UX audit, 9 Dec 2026).
     public var loadFailed: String { "Couldn't load the \(noun)s" }
   }
 

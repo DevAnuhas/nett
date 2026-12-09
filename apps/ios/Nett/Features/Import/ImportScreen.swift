@@ -103,7 +103,7 @@ private struct ImportHistoryList: View {
 }
 
 /// A statement place: its name and how far it is verified. The two chips share a line while they
-/// fit and stack when they don't (UX audit D25).
+/// fit and stack when they don't (UX audit, 9 Dec 2026).
 private struct VerifiedAccountRow: View {
   let account: ImportHistoryModel.AccountRow
 
@@ -142,7 +142,7 @@ private struct VerifiedAccountRow: View {
 
 /// One import: the place and the statement's period, its outcome, and a chevron when it opens the
 /// result. The outcome goes under the place at accessibility text sizes, so neither is squeezed
-/// (UX audit D25).
+/// (UX audit, 9 Dec 2026).
 private struct ImportHistoryRow: View {
   let row: ImportHistoryModel.Row
   let opens: Bool

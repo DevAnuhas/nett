@@ -3,7 +3,7 @@ import NettKit
 import SwiftUI
 
 /// Settings → Passkeys (the web's PasskeysSection): list, rename, remove (confirmed), add. Rename and
-/// Remove are visible buttons on each row, mirrored by swipe, menu and VoiceOver (UX audit D11).
+/// Remove are visible buttons on each row, mirrored by swipe, menu and VoiceOver (UX audit, 9 Dec 2026).
 struct PasskeysScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.authorizationController) private var authorizationController
@@ -11,7 +11,7 @@ struct PasskeysScreen: View {
   @State private var removing: PasskeyInfo?
   @State private var renaming: PasskeyInfo?
   @State private var newName = ""
-  /// After a removal: the next passkey, else the heading (owner, 4 Dec 2026; UX audit D34).
+  /// After a removal: the next passkey, else the heading (owner, 4 Dec 2026; UX audit, 9 Dec 2026).
   @AccessibilityFocusState private var focus: RemovalFocus<String>?
 
   var body: some View {

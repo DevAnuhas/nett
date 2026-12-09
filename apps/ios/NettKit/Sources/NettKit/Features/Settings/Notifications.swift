@@ -202,7 +202,7 @@ public final class NotificationsModel {
 
   public static let thresholdLabel = "Alert me at once from"
   public static let thresholdHint = "Smaller questions wait for the evening digest."
-  /// Whatever the base currency (UX audit D37: it said "rupees" to everyone). Proposed.
+  /// Whatever the base currency (UX audit, 9 Dec 2026: it said "rupees" to everyone). Proposed.
   public static let invalidThreshold = "The alert threshold is a whole number, like 10,000."
   public static let maxThreshold = 100_000_000
   /// The field's placeholder: the default threshold (D4: Rs 10,000), grouped as the field shows it.

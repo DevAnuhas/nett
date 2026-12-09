@@ -55,7 +55,7 @@ public final class SignInModel {
   public private(set) var isEnteringDemo = false
   /// A sign-in is under way: an email going out, a code being checked, a passkey, a link being
   /// finished or the demo opening. Every other way in waits until it ends, so two sign-ins never
-  /// run at once (UX audit D24: "Email me a sign-in link" could start while the demo was opening).
+  /// run at once (UX audit, 9 Dec 2026: "Email me a sign-in link" could start while the demo was opening).
   public var isBusy: Bool {
     isSending || isVerifying || isPasskeyPending || isCompletingLink || isEnteringDemo
   }

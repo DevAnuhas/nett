@@ -21,7 +21,7 @@ struct AccountDeletedScreen: View {
             .foregroundStyle(Color.palette.textPrimary)
         }
         // Muted words, and the link in the accent: the muted style is on the three texts only, so
-        // the link doesn't inherit it and read as grey text (UX audit D33).
+        // the link doesn't inherit it and read as grey text (UX audit, 9 Dec 2026).
         VStack(alignment: .leading, spacing: 12) {
           Group {
             Text(deleted.whatWent)

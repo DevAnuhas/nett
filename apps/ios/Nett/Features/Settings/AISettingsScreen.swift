@@ -17,7 +17,7 @@ struct AISettingsScreen: View {
         content(model)
       } else if gate.profile != nil {
         // Settings shows the row only when the app API sends the switch; a stray link lands here.
-        // A centred notice with Try again, not bare text edge to edge (UX audit D28).
+        // A centred notice with Try again, not bare text edge to edge (UX audit, 9 Dec 2026).
         LoadFailedView(title: AISettingsModel.sectionTitle, systemImage: "sparkles", message: AISettingsModel.unavailable) {
           await gate.reloadProfile()
         }
@@ -157,7 +157,7 @@ struct AIDisclosureSheet: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         // "Not now" declines, in the leading cancel slot; once agreed the sheet is for reading, and
-        // "Done" closes it from the trailing side (UX audit D38: it sat in the cancel slot).
+        // "Done" closes it from the trailing side (UX audit, 9 Dec 2026: it sat in the cancel slot).
         if model.offersAgree {
           ToolbarItem(placement: .cancellationAction) {
             Button(AISettingsModel.notNowLabel) { model.closeDisclosure() }

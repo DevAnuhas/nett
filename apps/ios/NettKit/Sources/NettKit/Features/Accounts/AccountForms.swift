@@ -200,7 +200,7 @@ public struct AliasForm: Hashable, Sendable {
     }
   }
 
-  /// The field's placeholder beside its label (UX audit D10: the label was only a section header,
+  /// The field's placeholder beside its label (UX audit, 9 Dec 2026: the label was only a section header,
   /// and the field showed it again as its placeholder). Proposed.
   public static func prompt(_ kind: AliasKind) -> String {
     switch kind {

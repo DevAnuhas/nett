@@ -75,7 +75,7 @@ private struct AddAccountForm_: View {
           if let error = model.loadError { Text(error.userMessage).foregroundStyle(Color.palette.danger) }
         }
         Section {
-          // The label stays beside the field (owner's editable-row rule; UX audit D10: the name had
+          // The label stays beside the field (owner's editable-row rule; UX audit, 9 Dec 2026: the name had
           // only a section header).
           LabeledFieldRow("Account name") {
             TextField("Account name", text: $model.form.name, prompt: Text(model.form.kind.namePlaceholder))
@@ -191,7 +191,7 @@ private struct AddAccountForm_: View {
 /// (owner, 9 Dec 2026: every bank, card and wallet gets the same features). Search still matches
 /// the start of any word of the name, short code or an alias, exactly like the web. No default
 /// bank: nothing is chosen until a row is tapped. While the list is empty it says why: loading, or
-/// the reason it couldn't load with Try again (UX audit D13: it spun for good after a failure).
+/// the reason it couldn't load with Try again (UX audit, 9 Dec 2026: it spun for good after a failure).
 struct InstitutionPicker: View {
   let kind: InstitutionKind
   let options: [InstitutionView]

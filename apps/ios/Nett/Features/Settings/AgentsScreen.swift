@@ -5,7 +5,7 @@ import UIKit
 
 /// Settings → Agents and tokens (the web's AgentsSection): the MCP URL, agent tokens (create with
 /// name, scope and expiry; the token shown once; revoke confirmed) and connected apps (disconnect
-/// confirmed). Revoke and Disconnect are visible buttons on their rows (UX audit D11).
+/// confirmed). Revoke and Disconnect are visible buttons on their rows (UX audit, 9 Dec 2026).
 struct AgentsScreen: View {
   @Environment(ShellContext.self) private var shell
   @State private var model: AgentsModel?
@@ -58,7 +58,7 @@ struct AgentsScreen: View {
               .removableRow("Revoke", busy: model.revoking.contains(token.id)) { revokingToken = token }
           }
         } header: {
-          // Only over tokens, as on the web (UX audit D38: it stood over nothing).
+          // Only over tokens, as on the web (UX audit, 9 Dec 2026: it stood over nothing).
           if model.showsTokensHeading {
             Text("Agent tokens").accessibilityFocused($focus, equals: .tokensHeading)
           }
@@ -138,7 +138,7 @@ private struct AccessRow: View {
 }
 
 /// The new token, once: copy it now. "Hide the token" says what it does, and asks first when the
-/// token was never copied: it can't be shown again (UX audit D12; it read "Done").
+/// token was never copied: it can't be shown again (UX audit, 9 Dec 2026; it read "Done").
 private struct CreatedTokenSection: View {
   let model: AgentsModel
   let created: CreatedSecret<AgentTokenView>
@@ -175,8 +175,8 @@ private struct CreatedTokenSection: View {
   }
 }
 
-/// Name, what it can do, when it stops; "Create token". The name has its label beside it (UX audit
-/// D10), and its return key reads Done: it is the section's only text field.
+/// Name, what it can do, when it stops; "Create token". The name has its label beside it (UX audit,
+/// 9 Dec 2026), and its return key reads Done: it is the section's only text field.
 private struct CreateTokenSection: View {
   @Bindable var model: AgentsModel
   let focus: AccessibilityFocusState<AgentsModel.Focus?>.Binding
@@ -224,7 +224,7 @@ private struct CreateTokenSection: View {
 
 /// A value with a copy button (the web's CopyField). Secrets are selectable, never logged. "Copy"
 /// reads "Copied" for two seconds after a copy, then reads "Copy" again, and VoiceOver hears the
-/// state too (UX audit D38: it stayed "Copied" for good).
+/// state too (UX audit, 9 Dec 2026: it stayed "Copied" for good).
 struct CopyRow: View {
   let label: String
   let value: String

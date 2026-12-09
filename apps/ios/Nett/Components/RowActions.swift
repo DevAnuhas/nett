@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A row's own buttons (Edit and Forget, Rename and Remove): side by side while each fits at its
 /// whole width, one under the other when they don't (large text, long labels), so no label breaks
-/// inside a word (UX audit D25).
+/// inside a word (UX audit, 9 Dec 2026).
 struct RowActions<Content: View>: View {
   @ViewBuilder let content: Content
 
@@ -17,10 +17,10 @@ struct RowActions<Content: View>: View {
 
 extension View {
   /// A row with one destructive action ("Revoke", "Disconnect"): the row, then the action as a
-  /// visible button (row actions look tappable, trust rule 7; UX audit D11), mirrored by swipe,
+  /// visible button (row actions look tappable, trust rule 7; UX audit, 9 Dec 2026), mirrored by swipe,
   /// menu and VoiceOver. While it works the spinner takes the icon's place and the button keeps its
   /// size (trust rule 5; it used to be swapped for a bare spinner). At accessibility text sizes the
-  /// button goes under the row (D25). Put VoiceOver's focus and label on the row before this.
+  /// button goes under the row (UX audit, 9 Dec 2026). Put VoiceOver's focus and label on the row before this.
   func removableRow(
     _ label: String, systemImage: String = "xmark.circle", busy: Bool, action: @escaping () -> Void
   ) -> some View {

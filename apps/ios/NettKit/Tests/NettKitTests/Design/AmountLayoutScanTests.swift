@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// Owner, 9 Dec 2026: "amounts must never wrap", everywhere; UX audit D1: rows built as
+/// Owner, 9 Dec 2026: "amounts must never wrap", everywhere; UX audit, 9 Dec 2026: rows built as
 /// `HStack { VStack(name…); Spacer; amount }` share their width three ways, so titles wrapped at a
 /// third of the row ("Vegetables at / the market") with a gap before the amount. A name beside an
 /// amount is `NameAmountRow`; a sentence with amounts in it is `AmountSentence`; a lone amount is

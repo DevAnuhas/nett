@@ -3,7 +3,7 @@ import Testing
 
 @testable import NettKit
 
-/// UX audit D24: each sign-in button was disabled only while its own work ran, so tapping "Email me
+/// UX audit, 9 Dec 2026: each sign-in button was disabled only while its own work ran, so tapping "Email me
 /// a sign-in link" while "Sign in with a passkey" (or the demo) was running started both. One
 /// sign-in now runs at a time: the others wait, here and on screen (`isBusy`).
 @Suite("Sign in: one sign-in at a time")

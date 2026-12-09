@@ -3,7 +3,7 @@ import Testing
 
 @testable import NettKit
 
-/// UX audit D13: the bank picker spun for good after a failed read, and Edit account showed the
+/// UX audit, 9 Dec 2026: the bank picker spun for good after a failed read, and Edit account showed the
 /// catalogue's code ("combank") as the bank's name. The list now ends in its reason with Try again,
 /// and a row never shows a code.
 @Suite("Accounts: the bank and wallet list says when it couldn't load")
@@ -93,7 +93,7 @@ struct InstitutionListTests {
 @Suite("Accounts: the account screen offers an import once")
 @MainActor
 struct AccountImportOfferTests {
-  @Test("a bank known only from SMS: the primary is Import statement, so the header has no import link (D29)")
+  @Test("a bank known only from SMS: the primary is Import statement, so the header has no import link (UX audit, 9 Dec 2026)")
   func smsOnlyBank() async {
     let model = AccountDetailModel(accountId: SampleData.Ids.sampath, api: MockNettAPI(), today: PlacesFormat.sampleToday)
     await model.load()
@@ -112,7 +112,7 @@ struct AccountImportOfferTests {
 
 @Suite("Accounts: an alias field has its own placeholder beside its label")
 struct AliasPromptTests {
-  @Test("every kind has a placeholder, never the label again (D10)")
+  @Test("every kind has a placeholder, never the label again (UX audit, 9 Dec 2026)")
   func prompts() {
     for kind in [AliasKind.cardLast4, .accountSuffix, .accountNumber, .payeePattern] {
       #expect(!AliasForm.prompt(kind).isEmpty)

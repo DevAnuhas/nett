@@ -55,7 +55,7 @@ private struct ReceiptFormContent: View {
         preview
         // The picker's label closure is @Sendable: decide its words here.
         let pickTitle = model.photo == nil ? "Choose a photo" : "Choose another"
-        // Side by side while both fit, stacked at large text (UX audit D25).
+        // Side by side while both fit, stacked at large text (UX audit, 9 Dec 2026).
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 12) { photoButtons(pickTitle) }
           VStack(spacing: 8) { photoButtons(pickTitle) }
@@ -74,7 +74,7 @@ private struct ReceiptFormContent: View {
       .listRowBackground(Color.clear)
 
       Section {
-        // The label beside the field: the placeholder alone said only "Optional" (UX audit D10).
+        // The label beside the field: the placeholder alone said only "Optional" (UX audit, 9 Dec 2026).
         LabeledFieldRow("Merchant", text: $model.merchant, prompt: "Optional")
           .submitLabel(.done)
         LocalDayPicker(title: "Date", day: $model.date, latest: model.today)

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Where the bank and wallet list is, for a picker whose list is still empty (UX audit D13): a
+/// Where the bank and wallet list is, for a picker whose list is still empty (UX audit, 9 Dec 2026): a
 /// spinner while the first read runs, the reason and Try again once it failed. Before, a failed
 /// read left the picker spinning for good and Edit showed the catalogue's code ("combank").
 public enum InstitutionListState: Equatable, Sendable {
@@ -59,7 +59,7 @@ public final class InstitutionList {
 
   /// What a bank or wallet row says for `code`: its name once it is known, "Loading…" while the list
   /// loads, that the list couldn't load once it failed, else the chooser's words. Never the
-  /// catalogue's code (UX audit D13). `name` is the name known without the list (the account's own
+  /// catalogue's code (UX audit, 9 Dec 2026). `name` is the name known without the list (the account's own
   /// screen may have read it already). Pure.
   public static func rowValue(code: String?, name: String?, state: InstitutionListState, kind: InstitutionKind) -> String {
     let copy = InstitutionSearch.copy(kind)

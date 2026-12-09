@@ -87,7 +87,7 @@ struct MemoryScreen: View {
 
 /// A fact: its words, where it came from, and the split it fills in; Edit and Forget as visible
 /// buttons (row actions look tappable), mirrored by swipe, menu and VoiceOver. The buttons stack
-/// when they can't share a line (`RowActions`; UX audit D25).
+/// when they can't share a line (`RowActions`; UX audit, 9 Dec 2026).
 private struct MemoryFactRow: View {
   let fact: MemoryFact
   let today: LocalDate

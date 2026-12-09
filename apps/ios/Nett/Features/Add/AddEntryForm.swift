@@ -56,7 +56,7 @@ private struct AddEntryFormContent: View {
       .listRowBackground(Color.clear)
 
       Section {
-        // The label beside the field, not only a placeholder (UX audit D10).
+        // The label beside the field, not only a placeholder (UX audit, 9 Dec 2026).
         LabeledFieldRow("What for") {
           TextField("What for", text: $model.description, prompt: Text(isSpend ? "Lunch" : "Salary"))
             .textInputAutocapitalization(.sentences)

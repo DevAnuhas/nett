@@ -123,7 +123,7 @@ private struct AccountDetail: View {
       }
       .padding(.vertical, 4)
       .accessibilityElement(children: .combine)
-      // Not where the screen's primary is already "Import statement" (UX audit D29: offered twice).
+      // Not where the screen's primary is already "Import statement" (UX audit, 9 Dec 2026: offered twice).
       if model.offersHeaderImport {
         PlacesRowButton {
           router.open(.importFileFor(accountId: account.id))
@@ -252,8 +252,8 @@ private struct HeaderFigure: View {
 
 /// Editing a place: name, number shown, bank or wallet, counts toward Safe to spend. The form is
 /// the preview of what is saved (trust rule 2). Each field has its label beside it, and the name's
-/// return key moves on to the number (UX audit D10). The bank row names the bank, or says it is
-/// loading or couldn't load, never the catalogue's code (D13).
+/// return key moves on to the number (UX audit, 9 Dec 2026). The bank row names the bank, or says it is
+/// loading or couldn't load, never the catalogue's code (UX audit, 9 Dec 2026).
 private struct AccountEditSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var form: AccountEditForm
@@ -407,7 +407,7 @@ private struct AddAliasSheet: View {
           }
         }
         Section {
-          // The label beside the field, not over it as a header (UX audit D10).
+          // The label beside the field, not over it as a header (UX audit, 9 Dec 2026).
           LabeledFieldRow(AliasForm.label(form.kind)) {
             TextField(AliasForm.label(form.kind), text: $form.value, prompt: Text(AliasForm.prompt(form.kind)))
               .keyboardType(form.kind == .payeePattern || form.kind == .accountNumber ? .default : .numberPad)

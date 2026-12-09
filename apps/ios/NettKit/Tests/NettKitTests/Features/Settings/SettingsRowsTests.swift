@@ -3,7 +3,7 @@ import Testing
 
 @testable import NettKit
 
-/// UX audit D12 and D38 on Agents and tokens: "Done" hid a token that can't be shown again with no
+/// UX audit, 9 Dec 2026 and D38 on Agents and tokens: "Done" hid a token that can't be shown again with no
 /// warning, and "Agent tokens" headed an empty list.
 @Suite("Settings: a new agent token is hidden on purpose, and its heading only heads tokens")
 @MainActor
@@ -107,7 +107,7 @@ struct AgentsCreatedTokenTests {
   }
 }
 
-/// UX audit D11 and D34 on Passkeys: Rename and Remove are visible buttons, each showing its own
+/// UX audit, 9 Dec 2026 and D34 on Passkeys: Rename and Remove are visible buttons, each showing its own
 /// work, and VoiceOver focus goes to the next passkey after a removal, else the list's heading.
 @Suite("Settings: passkey rows")
 @MainActor
@@ -146,7 +146,7 @@ struct PasskeyRowsTests {
   }
 }
 
-/// UX audit D37: the urgent-alert threshold said "rupees" whatever the currency, showed the saved
+/// UX audit, 9 Dec 2026: the urgent-alert threshold said "rupees" whatever the currency, showed the saved
 /// value ungrouped ("10000"), and its placeholder wasn't the default.
 @Suite("Settings: the alert threshold's words")
 @MainActor
@@ -168,7 +168,7 @@ struct ThresholdWordsTests {
   }
 }
 
-/// UX audit D37: Text capture's dash and token wording, and the memory editor's bare "Save".
+/// UX audit, 9 Dec 2026: Text capture's dash and token wording, and the memory editor's bare "Save".
 @Suite("Settings: words that say what they mean")
 @MainActor
 struct SettingsWordsTests {

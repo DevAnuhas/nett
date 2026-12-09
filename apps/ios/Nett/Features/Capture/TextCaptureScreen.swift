@@ -202,7 +202,7 @@ struct TextCaptureList: View {
 }
 
 /// One guide line beside its drawing; at accessibility text sizes the drawing goes above the words,
-/// so they keep the row's width (UX audit D26: the drawing grows with the text and squeezed the
+/// so they keep the row's width (UX audit, 9 Dec 2026: the drawing grows with the text and squeezed the
 /// words into a column a few words wide).
 private struct GuideStepRow: View {
   let step: AutomationGuideStep

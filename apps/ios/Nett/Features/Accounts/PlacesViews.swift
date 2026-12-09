@@ -92,7 +92,7 @@ struct PlacesRowButton<Label: View>: View {
 }
 
 /// The bottom bar of a form sheet: the refusal (if any) above the primary button. VoiceOver hears a
-/// new refusal as it appears (UX audit D34: "Add a name" showed in the footer and was never said).
+/// new refusal as it appears (UX audit, 9 Dec 2026: "Add a name" showed in the footer and was never said).
 struct PlacesSheetFooter: View {
   let problem: String?
   let title: String
@@ -228,7 +228,7 @@ struct PlacesTransactionRow: View {
 }
 
 /// "Show older" under a short list of transactions: loads the next page, with a spinner over the
-/// title while it does, so the row never reflows (trust rule 5; UX audit D20).
+/// title while it does, so the row never reflows (trust rule 5; UX audit, 9 Dec 2026).
 struct PlacesShowOlderButton: View {
   let loading: Bool
   let load: () async throws(APIError) -> Void

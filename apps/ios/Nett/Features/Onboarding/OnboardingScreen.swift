@@ -9,7 +9,7 @@ struct OnboardingScreen: View {
   let model: OnboardingModel
   @Environment(ShellContext.self) private var shell
   @State private var path: [AppRoute] = []
-  /// The first step's accounts; a failed read says so with Try again (UX audit D14).
+  /// The first step's accounts; a failed read says so with Try again (UX audit, 9 Dec 2026).
   @State private var accounts: SetupAccountsModel?
   /// The first step's first day Nett counts (the web's onboarding shows its TrackFromForm there).
   @State private var trackFrom: TrackFromModel?
@@ -117,7 +117,7 @@ struct OnboardingScreen: View {
       }
       .controlSize(.large)
       if !model.isLastStep {
-        // A 44 pt tall target across the bar, not just the words (UX audit D27).
+        // A 44 pt tall target across the bar, not just the words (UX audit, 9 Dec 2026).
         Button {
           model.skipStep()
         } label: {
@@ -154,7 +154,7 @@ struct OnboardingScreen: View {
 }
 
 /// The accounts already added, ticked. While the first read runs, a spinner that says so; when it
-/// fails, the reason and Try again (never an endless spinner, UX audit D14). A later failure keeps
+/// fails, the reason and Try again (never an endless spinner, UX audit, 9 Dec 2026). A later failure keeps
 /// the list and says it under it.
 private struct SetupAccountsList: View {
   let model: SetupAccountsModel
@@ -186,7 +186,7 @@ private struct SetupAccountsList: View {
 /// The four steps as tappable segments: any step can be opened; finished ones are ticked. Each
 /// step's name is shown whole on one line in an equal share of the row, or, when any name would
 /// not fit (large text, a narrow phone), the bars alone: the header just below already says "Step
-/// 2 of 4" and the step's name (UX audit D15: names were cut and shrunk, "Statem…").
+/// 2 of 4" and the step's name (UX audit, 9 Dec 2026: names were cut and shrunk, "Statem…").
 private struct OnboardingStepper: View {
   let model: OnboardingModel
 

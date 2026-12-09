@@ -3,7 +3,7 @@ import Observation
 
 /// Setup's first step: the accounts already added (the cash wallet aside, it is always there).
 ///
-/// A failed read ends in its reason with Try again, never an endless spinner (UX audit D14: the
+/// A failed read ends in its reason with Try again, never an endless spinner (UX audit, 9 Dec 2026: the
 /// step used to swallow the failure and spin for good). A later failure keeps the list shown and
 /// says so under it.
 @Observable

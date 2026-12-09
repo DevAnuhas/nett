@@ -37,7 +37,7 @@ public final class ProfileFormModel {
   }
 
   /// The web's 24 options, in this iPhone's clock: "8:00 PM", or "20:00" where the iPhone shows
-  /// 24-hour time (UX audit D37: they were fixed 12-hour text).
+  /// 24-hour time (UX audit, 9 Dec 2026: they were fixed 12-hour text).
   public static var hours: [(value: Int, label: String)] { hourOptions(locale: .autoupdatingCurrent) }
 
   /// The 24 options as `locale` writes an hour on the clock.

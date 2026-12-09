@@ -16,7 +16,7 @@ struct NotificationsScreen: View {
       if let model {
         content(model)
       } else if let error = shell.gate.profileError {
-        // Try again, not a dead end (UX audit D28).
+        // Try again, not a dead end (UX audit, 9 Dec 2026).
         LoadFailedView(title: "Couldn't load your settings", systemImage: "bell.slash", message: error) {
           await shell.gate.reloadProfile()
         }
@@ -77,7 +77,7 @@ struct NotificationsScreen: View {
 }
 
 /// "Alert me at once from" (whole units of the base currency) and its own save. The label sits
-/// beside the field, the currency inside it (UX audit D10).
+/// beside the field, the currency inside it (UX audit, 9 Dec 2026).
 private struct ThresholdSection: View {
   /// The section's one text field, bound to the screen's focus (the screen draws the keyboard bar).
   enum Field: Hashable {

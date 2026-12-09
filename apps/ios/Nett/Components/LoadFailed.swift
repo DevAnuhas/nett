@@ -3,7 +3,7 @@ import SwiftUI
 
 /// "Try again" after a read failed: secondary, with a spinner in its icon's place while the read
 /// runs and disabled meanwhile, so repeated taps don't start repeated reads and the button never
-/// changes size (trust rule 5; UX audit D28). The working state is the button's own and lasts
+/// changes size (trust rule 5; UX audit, 9 Dec 2026). The working state is the button's own and lasts
 /// exactly as long as `retry`.
 struct RetryButton: View {
   let retry: @MainActor () async -> Void
@@ -27,7 +27,7 @@ struct RetryButton: View {
 }
 
 /// What a screen, a sheet or a picker shows when its read failed: what couldn't load, the reason,
-/// and Try again. Never an endless spinner, never a dead end (UX audit D13, D14, D28).
+/// and Try again. Never an endless spinner, never a dead end (UX audit, 9 Dec 2026).
 struct LoadFailedView: View {
   let title: String
   var systemImage = "exclamationmark.triangle"

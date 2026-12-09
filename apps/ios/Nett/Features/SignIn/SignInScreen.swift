@@ -9,7 +9,7 @@ import SwiftUI
 /// is the same before and after the Resend cutover. Under every step, as the web shows it under its
 /// form: "Explore the demo" (D8). The web's wording where the web says it
 /// (apps/web/src/components/auth/**). One sign-in at a time: while one runs every other way in is
-/// disabled, and "Signing you in" takes every tap (`SignInModel.isBusy`; UX audit D24).
+/// disabled, and "Signing you in" takes every tap (`SignInModel.isBusy`; UX audit, 9 Dec 2026).
 struct SignInScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.authorizationController) private var authorizationController
@@ -129,7 +129,7 @@ struct SignInScreen: View {
   }
 
   /// The email field with its refusal and timed notice under it. The visible "Email" is for the eye:
-  /// the field says it to VoiceOver, once (UX audit D34: it was read twice).
+  /// the field says it to VoiceOver, once (UX audit, 9 Dec 2026: it was read twice).
   @ViewBuilder private var emailField: some View {
     Text("Email").font(.subheadline.weight(.medium)).foregroundStyle(Color.palette.textPrimary)
       .accessibilityHidden(true)

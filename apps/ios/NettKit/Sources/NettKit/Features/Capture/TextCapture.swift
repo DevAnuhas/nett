@@ -118,7 +118,7 @@ public final class TextCaptureModel {
     self.now = now
   }
 
-  /// Proposed (UX audit D37: "Its token can only send texts" spoke of a token no one sees).
+  /// Proposed (UX audit, 9 Dec 2026: "Its token can only send texts" spoke of a token no one sees).
   public static let intro = "This iPhone sends each bank alert to Nett the moment it arrives. It can only send texts to Nett: it can never read your ledger."
   /// A Bank SMS date that hasn't happened yet ("Last bank alert: Not yet"; it was a dash). Proposed.
   public static let notYet = "Not yet"

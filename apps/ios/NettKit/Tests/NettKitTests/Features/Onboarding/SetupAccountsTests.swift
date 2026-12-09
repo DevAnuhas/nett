@@ -3,7 +3,7 @@ import Testing
 
 @testable import NettKit
 
-/// UX audit D14: setup's first step swallowed a failed read of the accounts and spun for good, with
+/// UX audit, 9 Dec 2026: setup's first step swallowed a failed read of the accounts and spun for good, with
 /// no error and no way to try again.
 @Suite("Onboarding: the accounts step ends in a list or a reason, never an endless spinner")
 @MainActor

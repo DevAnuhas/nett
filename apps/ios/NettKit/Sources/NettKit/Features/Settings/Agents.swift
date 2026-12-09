@@ -102,11 +102,11 @@ public final class AgentsModel {
   public static let maxName = 60
   public static let shownOnce = "Shown once: Nett keeps only a fingerprint of it."
   public static let copyWarning = "Copy it now. Anyone with this token can use your ledger as your agent."
-  /// The button under a new token: it says what it does, since the token can't come back (UX audit
-  /// D12; it read "Done"). Proposed.
+  /// The button under a new token: it says what it does, since the token can't come back (UX audit,
+  /// 9 Dec 2026; it read "Done"). Proposed.
   public static let hideLabel = "Hide the token"
   /// The scope picker's note (the web's words said how it is built: "runs in a read-only database
-  /// transaction"). Proposed, UX audit D37.
+  /// transaction"). Proposed, UX audit, 9 Dec 2026.
   public static let createNote = "A token lets your own AI agent use Nett as you. Read only can look but never change anything."
   /// A copied token leaves the clipboard after this long (the security review: 2 minutes).
   public static let secretClipboardSeconds: TimeInterval = 120
@@ -115,7 +115,7 @@ public final class AgentsModel {
   public var canCreate: Bool { !isDemo }
   public var demoNote: String? { isDemo && tokens.isEmpty ? "Not available in the demo." : nil }
 
-  /// "Agent tokens" heads its list only while there is one, as on the web (UX audit D38: it stood
+  /// "Agent tokens" heads its list only while there is one, as on the web (UX audit, 9 Dec 2026: it stood
   /// over nothing).
   public var showsTokensHeading: Bool { !tokens.isEmpty }
 
@@ -184,7 +184,7 @@ public final class AgentsModel {
   /// Hiding a token that was never copied loses it for good: ask first (trust rule 3).
   public var hideNeedsConfirmation: Bool { created != nil && !copiedCreated }
 
-  /// The confirmation before hiding a token that was never copied (proposed, UX audit D12).
+  /// The confirmation before hiding a token that was never copied (proposed, UX audit, 9 Dec 2026).
   public enum HideConfirm {
     public static let title = "Hide the token?"
     public static let message = "It can't be shown again. Copy it first if your agent still needs it."

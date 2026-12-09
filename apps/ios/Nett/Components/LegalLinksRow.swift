@@ -26,7 +26,7 @@ struct LegalLinksRow: View {
           Text(link.label)
           Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
         }
-        // A 44 pt tall target, the whole label wide (UX audit D27).
+        // A 44 pt tall target, the whole label wide (UX audit, 9 Dec 2026).
         .frame(minHeight: ControlSpacing.minimumTarget)
         .contentShape(.rect)
       }

@@ -2,13 +2,13 @@ import Foundation
 import Testing
 
 /// Structural rules from the UX audit (9 Dec 2026), kept by scanning the app's view code:
-/// - D36: chevrons were drawn four ways; a row that opens something now draws `RowChevron`, the
+/// - chevrons were drawn four ways; a row that opens something now draws `RowChevron`, the
 ///   system's own.
-/// - D20: spinners were hand-built into button labels, so rows reflowed and buttons vanished while
+/// - spinners were hand-built into button labels, so rows reflowed and buttons vanished while
 ///   working; work shows through `WorkingLabel` and `.buttonWork`.
-/// - D28: "Try again" buttons showed no working state and took repeated taps; they are
+/// - "Try again" buttons showed no working state and took repeated taps; they are
 ///   `RetryButton` (or a `WorkingLabel`).
-/// - D10: fields labelled only by a placeholder or a section header; the audited forms put each
+/// - fields labelled only by a placeholder or a section header; the audited forms put each
 ///   label beside its field (`LabeledFieldRow`).
 /// - The audit's keyboard follow-up: the audited forms chain their text fields (`chainedField`).
 @Suite("Design: rows draw one chevron, buttons show work one way, fields keep their labels")
@@ -113,7 +113,7 @@ struct RowSourceScanTests {
     #expect(!text.contains(".focused("), "\(view): focus goes through chainedField")
   }
 
-  @Test("Settings draws its destructive rows in one red, and the lock row in its method's glyph (D33)")
+  @Test("Settings draws its destructive rows in one red, and the lock row in its method's glyph (UX audit, 9 Dec 2026)")
   func settingsVisuals() throws {
     let source = try Self.source("Nett/Features/Settings/SettingsScreen.swift")
     for match in source.matches(#"palette\.danger\)"#) {

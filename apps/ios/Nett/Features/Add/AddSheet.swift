@@ -90,7 +90,7 @@ private struct AddChoiceRow: View {
       }
       if opensSheet {
         Spacer()
-        // The system's chevron, as on the navigation links beside it (UX audit D36).
+        // The system's chevron, as on the navigation links beside it (UX audit, 9 Dec 2026).
         RowChevron()
       }
     }

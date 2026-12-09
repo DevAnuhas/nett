@@ -14,7 +14,7 @@ public final class PasskeysModel {
   public private(set) var renaming: Set<String> = []
   public private(set) var removing: Set<String> = []
   /// Where VoiceOver focus goes after a removal: the next passkey, else the list's heading (owner,
-  /// 4 Dec 2026; UX audit D34: it went back to the top).
+  /// 4 Dec 2026; UX audit, 9 Dec 2026: it went back to the top).
   public private(set) var focusAfterRemove: FocusRequest<RemovalFocus<String>>?
   public private(set) var error: String?
   /// Bumped after each successful write (the view's success haptic).

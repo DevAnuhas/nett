@@ -3,7 +3,7 @@ import Testing
 
 @testable import NettKit
 
-/// UX audit D15: setup's step names sat in four equal segments with `minimumScaleFactor`, so at
+/// UX audit, 9 Dec 2026: setup's step names sat in four equal segments with `minimumScaleFactor`, so at
 /// large text or on a narrow phone they were cut ("Statem…"). `EqualWidthHStack` asks for the widest
 /// child's width in every share, so a `ViewThatFits` drops the names before any is cut.
 ///
