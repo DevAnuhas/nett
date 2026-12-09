@@ -1,6 +1,6 @@
 # The MCP server on mcp.nettsavings.com
 
-`apps/mcp` serves Nett's MCP tools from `https://mcp.nettsavings.com/mcp`, built with xmcp (owner decision, 10 Dec 2026). It replaces nothing yet: the Supabase function `mcp` keeps running until the new host passes the same tests and the owner agrees to switch. Decisions and reasons: D-156, D-157.
+`apps/mcp` serves Nett's MCP tools from `https://mcp.nettsavings.com/mcp`, built with xmcp (owner decision, 10 Dec 2026). That is Nett's MCP address: once the new host passes the same tests as the Supabase function `mcp`, it is the only address Nett shows, and the function is retired. Decisions and reasons: D-156, D-157.
 
 ## 1. What moves and what does not
 
@@ -62,8 +62,11 @@ Every point is checked by the parity suite (§4) against both hosts:
 - Env is read in one module (`apps/mcp/src/env.ts`) and validated at start, like the other runtimes.
 - **Deploys go through the release gate,** like the web app. Pushes to `main` build the `mcp` project, but production domains are not assigned automatically: a deployment reaches `mcp.nettsavings.com` only when it is promoted after the gate.
 
-## 6. The switch
+## 6. Going live
 
-1. Parity green (§4), the owner agrees.
-2. Settings › Agents and the website's MCP guide show `https://mcp.nettsavings.com/mcp`.
-3. The Supabase function keeps answering for clients already set up with its URL. It is retired only in a later release, with notice in the guide. It never redirects: MCP clients do not reliably follow a redirect on POST.
+Parity is a gate for the build, not a decision for anyone:
+
+1. The parity suite (§4) is green in CI against both hosts.
+2. The deployment passes the smoke run in §4 and is promoted to `mcp.nettsavings.com` through the release gate.
+3. In the same release, Settings › Agents, the website's MCP guide and every other place Nett names an MCP address show `https://mcp.nettsavings.com/mcp` only.
+4. The Supabase function `mcp` is retired in the next release: it leaves the deploy list and is deleted from the project. There are no active users to give notice to. It never redirects, because MCP clients do not reliably follow a redirect on POST.

@@ -1673,7 +1673,7 @@ Engineering calls inside it:
 
 - **Raw arguments reach `callTool`.** Today every call, invalid input included, writes an audit row. If xmcp validates input before the tool runs, an invalid call would leave no trace, so the new host intercepts `tools/call` before that validation.
 - **Metadata at the RFC 9728 path for a resource with a path** (`/.well-known/oauth-protected-resource/mcp`), and at the root too. The challenge names it, so clients find it either way.
-- **No redirect from the old URL.** MCP clients do not reliably follow a redirect on POST, so the Supabase function keeps answering until it is retired with notice.
+- **`mcp.nettsavings.com` is the address, decided.** Parity is a gate the build must pass before it goes live, not a choice made later. Once live, it is the only address Nett shows, and the Supabase function is retired in the next release, with no redirect: MCP clients do not reliably follow one on POST, and there are no active users to move.
 
 ## D-157 Vercel builds each app only for its own changes, and production waits for the gate
 
