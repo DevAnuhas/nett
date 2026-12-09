@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 /** Plan's Safe to spend row (D-129): each amount in its explanation stays on one line. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SafeToSpend } from '@nett/server/contracts.ts';
-import { wholeRuns } from '@/lib/testing/whole-runs';
+import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
 import { SafeToSpendRow } from './safe-to-spend-row';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
@@ -33,11 +33,6 @@ function safe(): SafeToSpend {
   };
 }
 
-/** The span whose whole text is `text` (an amount inside it is its own run). */
-function spanWithText(text: string): HTMLElement {
-  return screen.getByText((_, el) => el !== null && el.tagName === 'SPAN' && el.textContent === text);
-}
-
 describe('<SafeToSpendRow>', () => {
   afterEach(() => {
     cleanup();
@@ -45,6 +40,6 @@ describe('<SafeToSpendRow>', () => {
 
   it('keeps every amount in the explanation whole, while its words wrap', () => {
     render(<SafeToSpendRow safe={safe()} today="2026-12-02" />);
-    expect(wholeRuns(spanWithText(EXPLAIN))).toStrictEqual(['Rs 6,086', 'Rs 140,000.00']);
+    expect(wholeRuns(byWholeText('SPAN', EXPLAIN))).toStrictEqual(['Rs 6,086', 'Rs 140,000.00']);
   });
 });
