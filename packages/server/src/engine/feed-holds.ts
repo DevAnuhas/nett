@@ -4,8 +4,9 @@ import type { Money } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import type { HeldBankMessage } from '../contracts.ts';
 import { loadProfile } from './places.ts';
-import { sameName } from './feed-duplicates.ts';
-import { jsonValue, toInstant, toMinor } from './rows.ts';
+import { joinFits, readFeed } from './feed-duplicates.ts';
+import type { FeedLine } from './feed-duplicates.ts';
+import { jsonValue, toInstant } from './rows.ts';
 import { insertEvidence } from './write.ts';
 
 /** How long a held message stays in the queue: the longest feed capture window. */
@@ -57,16 +58,6 @@ export async function listHeldBankMessages(
   }));
 }
 
-interface Recorded {
-  id: string;
-  amount_minor: unknown;
-  currency: string;
-  purchase_date: string;
-  /** Null for a feed posting that came without a description: it has no name to match. */
-  description: string | null;
-  sms_seen: boolean;
-}
-
 interface Held {
   id: string;
   parse: Record<string, unknown>;
@@ -79,10 +70,13 @@ interface HeldFacts {
   merchant: string | null;
 }
 
-/** A held message's facts, or null for one held before its merchant was kept (it stays held). */
+/**
+ * A held message's facts, or null for one held before its merchant was kept (it stays held): a
+ * missing merchant is undefined, which is neither null nor a name.
+ */
 function heldFacts(parse: Record<string, unknown>): HeldFacts | null {
   const facts: unknown = parse.held;
-  if (typeof facts !== 'object' || facts === null || !Object.hasOwn(facts, 'merchant')) return null;
+  if (typeof facts !== 'object' || facts === null) return null;
   const amount: unknown = Reflect.get(facts, 'amount');
   const date: unknown = Reflect.get(facts, 'date');
   const merchant: unknown = Reflect.get(facts, 'merchant');
@@ -91,23 +85,14 @@ function heldFacts(parse: Record<string, unknown>): HeldFacts | null {
   return { amount, date, merchant };
 }
 
-/** The SMS join's own test: the same signed amount, currency and day, and its merchant if it names one. */
-function fits(facts: HeldFacts, payment: Recorded): boolean {
-  return (
-    toMinor(payment.amount_minor) === facts.amount.minor &&
-    payment.currency === facts.amount.currency &&
-    payment.purchase_date === facts.date &&
-    (facts.merchant === null || sameName(facts.merchant, payment.description))
-  );
-}
-
 /**
- * Once a feed posting or link, or a manual add, records a payment on the account, a message held
- * over that account that the payment passes the SMS join's test for joins it as its SMS evidence
- * and leaves the review queue. Messages are taken oldest first among those that fit; each takes
- * the one new payment it fits, never one that already has SMS evidence, and a message two new
- * payments could each be stays held. Settlements and receipts never settle a message. Runs under
- * the account's posting lock, which SMS ingest takes too.
+ * Once a feed posting or link, or a manual add, records payments on the account, a message held
+ * over that account joins one of them as its SMS evidence and leaves the review queue when the SMS
+ * join would take it now: exactly one payment passes the join's exact test among the same
+ * candidates the join reads (the account's feed postings in the window without SMS evidence) and
+ * the new payments, and that one is new. Messages are taken oldest first; a payment one message
+ * took is no longer a candidate for the next. Settlements and receipts never settle a message.
+ * Runs under the account's posting lock, which SMS ingest takes too.
  */
 export async function settleHeldMessages(
   ctx: Ctx,
@@ -121,29 +106,64 @@ export async function settleHeldMessages(
       and parse->>'accountId' = ${accountId} and parse->'held' is not null
     order by received_at, id`;
   if (held.length === 0) return [];
-  const recorded = await ctx.tx<Recorded[]>`
-    select t.id, l.amount_minor, l.currency, t.purchase_date,
+  // SMS evidence from any account counts here, stricter than the join's same-account rule: a new
+  // payment that already carries an SMS of its own is never given a second one.
+  const recorded = await ctx.tx<FeedLine[]>`
+    select t.id as transaction_id, l.amount_minor, l.currency,
            case when e.feed_created and t.merchant is null then null else t.description end as description,
+           t.merchant, t.purchase_date, l.cleared_on,
            exists (select 1 from nett.evidence ev where ev.transaction_id = t.id and ev.role = 'sms') as sms_seen
     from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id and l.account_id = ${accountId}
     left join nett.bank_feed_events e on e.transaction_id = t.id
     where t.id = any(${[...transactionIds]}::uuid[]) and t.state <> 'void'
     order by t.id, l.id`;
-  const open = new Map(recorded.filter((r) => !r.sms_seen).map((r) => [r.id, r]));
+  const fresh = new Set(recorded.map((row) => row.transaction_id));
+  const claimed = new Set(recorded.filter((row) => row.sms_seen).map((row) => row.transaction_id));
   const settled: string[] = [];
   for (const message of held) {
     const facts = heldFacts(message.parse);
-    const same = facts === null ? [] : [...open.values()].filter((payment) => fits(facts, payment));
-    const [only] = same;
-    if (same.length !== 1 || only === undefined) continue;
-    open.delete(only.id);
+    if (facts === null) continue;
+    const movement = { accountId, date: facts.date, amount: facts.amount, description: facts.merchant };
+    // oxlint-disable-next-line no-await-in-loop -- the join's own candidates, read for each message in turn
+    const posted = await readFeed(ctx, movement);
+    const candidates = new Map<string, FeedLine>();
+    for (const row of [...posted, ...recorded]) {
+      if (!row.sms_seen && !claimed.has(row.transaction_id)) candidates.set(row.transaction_id, row);
+    }
+    const fits = [...candidates.values()].filter((row) => joinFits(row, movement));
+    const [only] = fits;
+    if (fits.length !== 1 || only === undefined || !fresh.has(only.transaction_id)) continue;
+    claimed.add(only.transaction_id);
     // oxlint-disable-next-line no-await-in-loop -- each message claims its payment before the next looks
-    await insertEvidence(ctx, [{ transactionId: only.id, role: 'sms', originalId: message.id }]);
+    await insertEvidence(ctx, [{ transactionId: only.transaction_id, role: 'sms', originalId: message.id }]);
     const { error: _error, ...parse } = message.parse;
     // oxlint-disable-next-line no-await-in-loop -- see above
     await ctx.tx`update nett.originals set status = 'parsed',
-      parse = ${ctx.tx.json(jsonValue({ ...parse, settledBy: only.id }))} where id = ${message.id}`;
+      parse = ${ctx.tx.json(jsonValue({ ...parse, settledBy: only.transaction_id }))} where id = ${message.id}`;
     settled.push(message.id);
   }
   return settled;
+}
+
+/**
+ * A voided or undone payment gives back the held messages that settled into it: each returns to
+ * held (`unrouted`, `bank_feed_overlap`, its facts and merchant kept, `settledBy` cleared) and is
+ * audited, so it shows in the review queue again instead of vanishing with the void. Runs under the
+ * void's lock on the transaction row; repeating it finds nothing left to restore. A message the SMS
+ * join matched is not one of these: it was never held.
+ */
+export async function restoreHeldMessages(ctx: Ctx, transactionId: string): Promise<string[]> {
+  const rows = await ctx.tx<{ id: string }[]>`
+    update nett.originals
+    set status = 'unrouted', parse = (parse - 'settledBy') || jsonb_build_object('error', 'bank_feed_overlap')
+    where kind = 'sms' and status = 'parsed' and parse->>'settledBy' = ${transactionId}
+    returning id`;
+  for (const row of rows) {
+    // oxlint-disable-next-line no-await-in-loop -- one audit row per message, in the void's transaction
+    await ctx.tx`
+      insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
+      values (${ctx.userId}, ${ctx.actor.type}, ${ctx.actor.id ?? null}, ${ctx.actor.label ?? null},
+              'engine.held_message_restored', 'original', ${row.id}, 'ok', ${ctx.tx.json({ transactionId })})`;
+  }
+  return rows.map((row) => row.id);
 }

@@ -167,6 +167,25 @@ describe('undoDecision', () => {
     await expect(decide(matched)).resolves.toStrictEqual({ kind: 'refuse', refusal: 'bank_message' });
   });
 
+  it('undoes an entry whose SMS a bank feed hold settled into it, which voiding gives back', async () => {
+    const settled = fresh({
+      evidence: [
+        { id: 'e1', role: 'manual' },
+        { id: 'e9', role: 'sms', settled: true },
+      ],
+    });
+    await expect(decide(settled)).resolves.toStrictEqual({ kind: 'void' });
+    const joined = fresh({
+      evidence: [
+        { id: 'e1', role: 'manual' },
+        { id: 'e9', role: 'sms' },
+      ],
+    });
+    await expect(decide(joined)).resolves.toStrictEqual({ kind: 'refuse', refusal: 'bank_message' });
+    // The flag is not part of the version: a ticket issued before settling still matches.
+    expect(versionTexts(settled, 'add').entry).toBe(versionTexts(joined, 'add').entry);
+  });
+
   it('refuses once a bank feed event is linked to it, as a bank message', async () => {
     const linked = fresh({ feedLinks: ['source-1:event:feed-1'] });
     await expect(decide(linked, linked)).resolves.toStrictEqual({ kind: 'refuse', refusal: 'bank_message' });

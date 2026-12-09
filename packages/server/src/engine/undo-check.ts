@@ -36,7 +36,11 @@ export interface EntryState {
   /** Microseconds since the epoch: moves with every edit of the transaction row. */
   updatedAt: string;
   lines: EntryLine[];
-  evidence: { id: string; role: string }[];
+  /**
+   * `settled`: an SMS a bank feed hold settled into this entry because of the entry itself (D-128).
+   * Voiding gives it back to held, so it never refuses Undo. Not part of the version.
+   */
+  evidence: { id: string; role: string; settled?: boolean }[];
   /** Bank feed events linked to the entry (`<source id>:<event key>`): the bank's own record of it. */
   feedLinks: string[];
   /** Links from or to the entry (refund_of, fee_of, settles, duplicate_of). */
@@ -176,7 +180,9 @@ export function undoDecision(
     (l) => l.statementRowId !== null || l.clearState === 'cleared' || l.clearState === 'opening',
   );
   if (confirmed) return refuse('statement');
-  const bankEvidence = s.evidence.some((e) => e.role === 'sms' || e.role === 'statement_row');
+  const bankEvidence = s.evidence.some(
+    (e) => (e.role === 'sms' && e.settled !== true) || e.role === 'statement_row',
+  );
   if (bankEvidence || s.feedLinks.length > 0) return refuse('bank_message');
   if (s.linkIds.length > 0) return refuse('linked');
   const { current, given } = versions;

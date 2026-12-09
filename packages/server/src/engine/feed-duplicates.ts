@@ -13,7 +13,8 @@ import { toMinor } from './rows.ts';
 const WINDOW_DAYS = 7;
 const MAX_CANDIDATES = 1200;
 
-interface FeedLine {
+/** A payment on the account as the SMS join reads it. */
+export interface FeedLine {
   transaction_id: string;
   amount_minor: unknown;
   currency: string;
@@ -25,7 +26,7 @@ interface FeedLine {
   sms_seen: boolean;
 }
 
-interface AccountMovement {
+export interface AccountMovement {
   accountId: string;
   date: string;
   amount: Money;
@@ -97,8 +98,22 @@ function foldedInto(rows: readonly FeedLine[], movement: AccountMovement): strin
   return [...ids].toSorted();
 }
 
+/**
+ * The SMS join's exact test for one payment: the same currency, signed amount and day (purchase or
+ * clearing), and the movement's merchant when it names one.
+ */
+export function joinFits(line: FeedLine, movement: AccountMovement): boolean {
+  const { amount, date, description } = movement;
+  return (
+    line.currency === amount.currency &&
+    toMinor(line.amount_minor) === amount.minor &&
+    sameDay(line, date) &&
+    (description === null || matchesDescription(line, description))
+  );
+}
+
 /** Every feed posting on the account in the window, without locks: only the chosen one is locked. */
-async function readFeed(ctx: Ctx, movement: AccountMovement): Promise<FeedLine[]> {
+export async function readFeed(ctx: Ctx, movement: AccountMovement): Promise<FeedLine[]> {
   const { accountId, date } = movement;
   const from = addDays(date, -WINDOW_DAYS);
   const until = addDays(date, WINDOW_DAYS);
@@ -122,7 +137,6 @@ async function readFeed(ctx: Ctx, movement: AccountMovement): Promise<FeedLine[]
 
 function decide(rows: readonly FeedLine[], movement: AccountMovement, source: 'sms' | 'manual'): FeedMatch {
   if (rows.length > MAX_CANDIDATES) return { kind: 'hold', candidates: [] };
-  const { amount, date, description } = movement;
   const candidates = rows.filter((row) => couldBe(row, movement));
   const ids = [
     ...new Set([...candidates.map((row) => row.transaction_id), ...foldedInto(rows, movement)]),
@@ -131,14 +145,7 @@ function decide(rows: readonly FeedLine[], movement: AccountMovement, source: 's
   if (ids.length === 0 || line === undefined) {
     return ids.length === 0 ? { kind: 'none' } : { kind: 'hold', candidates: ids };
   }
-  if (
-    ids.length !== 1 ||
-    (source === 'sms' && line.sms_seen) ||
-    line.currency !== amount.currency ||
-    toMinor(line.amount_minor) !== amount.minor ||
-    !sameDay(line, date) ||
-    (description !== null && !matchesDescription(line, description))
-  ) {
+  if (ids.length !== 1 || (source === 'sms' && line.sms_seen) || !joinFits(line, movement)) {
     return { kind: 'hold', candidates: ids };
   }
   return { kind: 'join', transactionId: line.transaction_id };
