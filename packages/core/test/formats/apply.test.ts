@@ -59,13 +59,20 @@ interface Learned {
 }
 
 /** The learn path: sample, the recorded answer, resolve, infer and apply, validate. */
-function learn(bytes: Uint8Array, answer: StatementLayoutOutput): Learned {
+function learn(
+  bytes: Uint8Array,
+  answer: StatementLayoutOutput,
+  accountKind: 'bank' | 'credit_card' = 'bank',
+): Learned {
   const table = tableOf(bytes);
   const sample = statementSample(table);
   if (sample === null) throw new Error('no sample');
   const resolved = resolveStatementTemplate(answer, sample, table);
   if (!resolved.ok) throw new Error(`${resolved.failure}: ${resolved.detail}`);
-  const { template, result } = completeAndApply(resolved.draft, table, resolved.headerAt, OPTS);
+  const { template, result } = completeAndApply(resolved.draft, table, resolved.headerAt, {
+    ...OPTS,
+    accountKind,
+  });
   return { template, result, failure: failureOf(result) };
 }
 
@@ -79,6 +86,54 @@ function passed(learned: Learned): {
   if (learned.template === null) throw new Error('no template');
   return { statement: learned.result.statement, facts: learned.result.facts, template: learned.template };
 }
+
+describe('the orientation is code’s, never the model’s (the signs must be proven)', () => {
+  it('refuses a mirrored answer: directions swapped and the balance read as owed', () => {
+    // Every amount and every balance flipped together still chains, opens and closes to the cent,
+    // so arithmetic alone cannot tell the orientation; code must decide it, not the model.
+    const mirrored: StatementLayoutOutput = { ...INJECTION_OBEYED, balance_is_owed: true };
+    expect(learn(bytesOf(INJECTION_CSV), mirrored).failure).not.toBeNull();
+  });
+
+  it('refuses a bank answer that reads the balance as owed, whatever else it says', () => {
+    const owed: StatementLayoutOutput = { ...SAMPLE_BANK_LAYOUT, balance_is_owed: true };
+    expect(learn(bytesOf(SAMPLE_BANK_CSV), owed).failure).toMatchObject({ check: 'orientation' });
+  });
+
+  it('decides a card’s balance is what is owed from its own unmarked positive balances', () => {
+    const { template } = passed(learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT, 'credit_card'));
+    expect(template.balanceIsOwed).toBe(true);
+  });
+
+  it('refuses a mirrored card answer: markers swapped and the balance read as held', () => {
+    const mirrored: StatementLayoutOutput = {
+      ...CARD_TYPED_LAYOUT,
+      money_out_markers: ['Cr'],
+      money_in_markers: ['Dr'],
+      balance_is_owed: false,
+    };
+    expect(learn(bytesOf(CARD_TYPED_CSV), mirrored, 'credit_card').failure).toMatchObject({
+      check: 'orientation',
+    });
+  });
+
+  it('holds a file whose money in equals money out and that prints no running balance', () => {
+    const even = [
+      'Opening Balance:,"1,000.00"',
+      'Date,Narration,Debit,Credit',
+      '12/11/2026,SAMPLE TRANSFER OUT,500.00,',
+      '13/11/2026,SAMPLE TRANSFER BACK,,500.00',
+      'Closing Balance:,"1,000.00"',
+    ].join('\n');
+    const answer: StatementLayoutOutput = {
+      ...INJECTION_IGNORED,
+      header_row: 1,
+      balance_column: null,
+      labels: { ...INJECTION_IGNORED.labels, account_number: null },
+    };
+    expect(learn(bytesOf(even), answer).failure).toMatchObject({ check: 'unverifiable' });
+  });
+});
 
 describe('learn -> apply -> validate', () => {
   it('reads debit and credit columns with printed opening, closing, totals and period', () => {
@@ -148,7 +203,7 @@ describe('learn -> apply -> validate', () => {
   });
 
   it('reads a card: an amount with Dr/Cr, and the balance as what is owed', () => {
-    const { statement } = passed(learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT));
+    const { statement } = passed(learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT, 'credit_card'));
     expect(statement.opening).toBe(-1_200_000);
     expect(statement.rows.map((r) => [r.amount, r.balance])).toStrictEqual([
       [-150_000, -1_350_000],
@@ -250,6 +305,43 @@ describe('applyStatementTemplate: a saved template reads the next file alone', (
     expect(applyStatementTemplate(template, tableOf(bytesOf(noCurrency)), OPTS)).toMatchObject({
       ok: false,
       failure: { check: 'currency' },
+    });
+  });
+});
+
+describe('which files a saved template reads', () => {
+  it('does not read a CSV with a template learned from an XLSX of the same headings', () => {
+    const { template } = passed(learn(sampleXlsx(), SAMPLE_XLSX_LAYOUT));
+    const csv = [
+      'Sample Development Bank',
+      'Account No,2000333444',
+      'Tran Date,Particulars,Withdrawals,Deposits,Balance',
+      '04/11/2026,SAMPLE FUEL STATION,3200.50,,1799.50',
+    ].join('\n');
+    expect(applyStatementTemplate(template, tableOf(bytesOf(csv)), OPTS)).toStrictEqual({
+      ok: false,
+      reason: 'no_match',
+    });
+  });
+
+  it('does not read a semicolon file with a comma template', () => {
+    const { template } = passed(learn(bytesOf(SAMPLE_BANK_CSV), SAMPLE_BANK_LAYOUT));
+    const semicolons = SAMPLE_BANK_CSV.replaceAll(',', ';');
+    expect(applyStatementTemplate(template, tableOf(bytesOf(semicolons)), OPTS)).toStrictEqual({
+      ok: false,
+      reason: 'no_match',
+    });
+  });
+
+  it('holds a dated amount row after the table’s end instead of losing it', () => {
+    const { template } = passed(learn(bytesOf(SAMPLE_BANK_CSV), SAMPLE_BANK_LAYOUT));
+    const paged = SAMPLE_BANK_CSV.replace(
+      '05/11/2026,05/11/2026,SALARY',
+      'Total,,,"1,250.00",,\n05/11/2026,05/11/2026,SALARY',
+    );
+    expect(applyStatementTemplate(template, tableOf(bytesOf(paged)), OPTS)).toMatchObject({
+      ok: false,
+      failure: { check: 'unread_row', line: 11 },
     });
   });
 });

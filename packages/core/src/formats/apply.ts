@@ -5,12 +5,12 @@
  * what the file prints for its opening, closing, totals and period. Pure, never throws.
  */
 import type { Currency, Minor, ParsedStatement, StatementRow } from '../types.ts';
-import { normalizeCurrencyCode } from '../parsers/shared/amount.ts';
 import { parseStatementDate } from '../parsers/shared/dates.ts';
 import { cellText } from '../parsers/shared/sheet.ts';
 import { derivedClosing, derivedOpening, periodOf } from '../parsers/shared/statement.ts';
 import {
   readAccountNumber,
+  readCurrencyCode,
   readMarkedAmount,
   signedByMarker,
   startsWithLabel,
@@ -19,6 +19,8 @@ import {
 import { failure } from './checks.ts';
 import type { FormatFailure } from './checks.ts';
 import { inferDateFormat, onlyFormatReading, readDate } from './dates.ts';
+import { decideBalanceIsOwed } from './orientation.ts';
+import type { PrintedBalance, StatementAccountKind } from './orientation.ts';
 import type { DateFormat } from './dates.ts';
 import type { StatementTemplate, TemplateAmount, TemplateDraft } from './statement-template.ts';
 import type { Cell, StatementTable } from './table.ts';
@@ -69,6 +71,8 @@ interface Region {
   /** Rows above the header (labels live there), and rows after the table's end. */
   around: (readonly Cell[])[];
   rows: TableRow[];
+  /** Rows after the table's end, with their lines: none may be a payment. */
+  after: TableRow[];
 }
 
 class FormatFailedError extends Error {
@@ -130,7 +134,19 @@ function regionOf(draft: TemplateDraft, table: StatementTable, at: { sheet: numb
         ? []
         : [{ line: at.row + 2 + i, cells }],
     ),
+    after: end === -1 ? [] : after.slice(end).map((cells, i) => ({ line: at.row + 2 + end + i, cells })),
   };
+}
+
+/**
+ * A 'Total for page 1' mid-file must not cut the payments after it off: a row after the end that
+ * reads as a dated amount is held, never dropped.
+ */
+function checkAfterEnd(region: Region, template: StatementTemplate, date1904: boolean): void {
+  for (const row of region.after) {
+    const dated = readDate(row.cells[template.columns.date], template.dateFormat, date1904) !== null;
+    if (dated && hasAmount(row.cells, template)) unread(row, 'is a payment after the end of the table');
+  }
 }
 
 function isSummary(cells: readonly Cell[], label: string | null): boolean {
@@ -216,15 +232,14 @@ function inferFormats(
 
 /** The currency the amounts are in: the template's code, the label's value, or the account's. */
 function currencyOf(
-  template: StatementTemplate,
+  template: Pick<TemplateDraft, 'currency' | 'labels'>,
   around: readonly (readonly Cell[])[],
   account: Currency,
 ): Currency {
   if (template.currency.kind === 'code') return template.currency.code;
   if (template.currency.kind === 'account') return account;
   const label = template.labels.currency;
-  const code =
-    label === null ? null : valueForLabel(around, label, (c) => normalizeCurrencyCode(cellText(c)));
+  const code = label === null ? null : valueForLabel(around, label, readCurrencyCode);
   if (code === null) fail(failure('currency', 'Nett couldn’t find which currency this statement is in.'));
   return code;
 }
@@ -552,6 +567,7 @@ function run(
   const region = regionOf(template, table, at);
   const currency = currencyOf(template, region.around, opts.accountCurrency);
   const ctx = { currency, date1904: table.date1904 };
+  checkAfterEnd(region, template, table.date1904);
   const read = readRows(region, template, ctx);
   if (read.rows.length === 0) {
     return {
@@ -584,6 +600,10 @@ export function applyStatementTemplate(
   table: StatementTable,
   opts: ApplyOptions,
 ): ApplyResult {
+  // A layout is its file type and separator too: an XLSX template never reads the bank's CSV.
+  if (template.container !== table.container || template.delimiter !== table.delimiter) {
+    return { ok: false, reason: 'no_match' };
+  }
   const at = locateHeader(template.header, table);
   if (at === null) return { ok: false, reason: 'no_match' };
   return guarded(() => run(template, table, at, opts));
@@ -597,13 +617,50 @@ export function completeAndApply(
   draft: TemplateDraft,
   table: StatementTable,
   at: { sheet: number; row: number },
-  opts: ApplyOptions,
+  opts: ApplyOptions & { accountKind: StatementAccountKind },
 ): { template: StatementTemplate | null; result: ApplyResult } {
   let template: StatementTemplate | null = null;
   const result = guarded(() => {
-    const formats = inferFormats(draft, regionOf(draft, table, at), table.date1904);
-    template = { ...draft, ...formats };
+    const region = regionOf(draft, table, at);
+    const formats = inferFormats(draft, region, table.date1904);
+    const currency = currencyOf(draft, region.around, opts.accountCurrency);
+    const owed = decideBalanceIsOwed(opts.accountKind, printedBalances(draft, region, currency));
+    if (owed === null) {
+      fail(
+        failure(
+          'orientation',
+          'Nett can’t tell from this card statement whether its balances show what you owe.',
+        ),
+      );
+    }
+    if (owed !== draft.balanceIsOwed) {
+      fail(
+        failure(
+          'orientation',
+          'The layout Nett learned reads this file’s balances the wrong way round, so nothing was imported.',
+        ),
+      );
+    }
+    template = { ...draft, ...formats, balanceIsOwed: owed };
     return run(template, table, at, opts);
   });
   return { template, result };
+}
+
+/** Every balance the file prints, as printed: the balance column and the opening and closing labels. */
+function printedBalances(draft: TemplateDraft, region: Region, currency: Currency): PrintedBalance[] {
+  const out: PrintedBalance[] = [];
+  const add = (cell: Cell | undefined): void => {
+    if (cellText(cell) === '' && typeof cell !== 'number') return;
+    const read = readMarkedAmount(cell, currency);
+    if (read !== null) out.push({ value: read.value, marked: read.marker !== null });
+  };
+  const { balance } = draft.columns;
+  if (balance !== null) for (const row of region.rows) add(row.cells[balance]);
+  for (const label of [draft.labels.opening, draft.labels.closing]) {
+    if (label === null) continue;
+    const read = valueForLabel(region.around, label, (c) => readMarkedAmount(c, currency));
+    if (read !== null) out.push({ value: read.value, marked: read.marker !== null });
+  }
+  return out;
 }

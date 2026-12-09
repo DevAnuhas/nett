@@ -28,6 +28,8 @@ export interface Book {
   date1904: boolean;
   /** 'xlsx' for a ZIP workbook, 'csv' for text. */
   container: 'xlsx' | 'csv';
+  /** Per sheet: hidden or very hidden in the workbook (never true for CSV). */
+  hidden: boolean[];
 }
 
 /** A cell as trimmed, single-spaced text ('' for empty cells and dates SheetJS made objects of). */
@@ -52,7 +54,12 @@ export function loadBook(
 ): Book | StatementParseResult {
   if (isCfb(bytes)) return fail('unsupported_format', 'legacy .xls file: export the statement as .xlsx');
   if (!isZip(bytes)) {
-    return { sheets: [parseCsv(decodeText(bytes), opts.delimiter)], date1904: false, container: 'csv' };
+    return {
+      sheets: [parseCsv(decodeText(bytes), opts.delimiter)],
+      date1904: false,
+      container: 'csv',
+      hidden: [false],
+    };
   }
   const zip = checkZip(bytes);
   if (!zip.ok) return fail('unreadable', `not a valid XLSX file: ${zip.reason}`);
@@ -61,13 +68,24 @@ export function loadBook(
     cellDates: false,
     ...(opts.sheetRows === undefined ? {} : { sheetRows: opts.sheetRows }),
   });
-  const sheets = wb.SheetNames.flatMap((name) => {
+  const loaded = wb.SheetNames.flatMap((name, i) => {
     const ws = wb.Sheets[name];
+    const hidden = (wb.Workbook?.Sheets?.[i]?.Hidden ?? 0) !== 0;
     return ws
-      ? [utils.sheet_to_json<Cell[]>(ws, { header: 1, raw: true, defval: null, blankrows: false })]
+      ? [
+          {
+            rows: utils.sheet_to_json<Cell[]>(ws, { header: 1, raw: true, defval: null, blankrows: false }),
+            hidden,
+          },
+        ]
       : [];
   });
-  return { sheets, date1904: wb.Workbook?.WBProps?.date1904 === true, container: 'xlsx' };
+  return {
+    sheets: loaded.map((r) => r.rows),
+    date1904: wb.Workbook?.WBProps?.date1904 === true,
+    container: 'xlsx',
+    hidden: loaded.map((r) => r.hidden),
+  };
 }
 
 /** How far a numeric cell may sit from a value with the currency's decimals (binary float noise). */

@@ -188,6 +188,19 @@ describe('resolveStatementTemplate', () => {
     );
   });
 
+  it('refuses labels taken from a payment’s own description: a template holds layout, not data', () => {
+    expect(refused({ ...SAMPLE_BANK_LAYOUT, end_markers: ['SAMPLE GROCER COLOMBO'] })).toBe(
+      'end marker label is not a heading or summary cell',
+    );
+    expect(refused(withOpening('SALARY SAMPLE EMPLOYER'))).toBe(
+      'opening label is not a heading or summary cell',
+    );
+  });
+
+  it('refuses a label that holds a masked month', () => {
+    expect(refused(withOpening('Balance as at @@@'))).toBe('opening label');
+  });
+
   it('refuses a currency code that is not one', () => {
     expect(refused({ ...SAMPLE_BANK_LAYOUT, currency_code: 'RUPEES' })).toBe('currency_code');
   });

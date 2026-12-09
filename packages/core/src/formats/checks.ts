@@ -18,9 +18,9 @@ export const FORMAT_CHECKS = [
   'balance_chain',
   'closing',
   'totals',
-  'duplicate_row',
   'no_movement',
   'currency',
+  'orientation',
 ] as const;
 export type FormatCheck = (typeof FORMAT_CHECKS)[number];
 
