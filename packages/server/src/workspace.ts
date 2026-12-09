@@ -113,6 +113,8 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
     things: [thing('text', 'text', 'texts'), thing('photo', 'photo', 'photos')],
   },
   statement_rows: { reset: 'wiped', what: SOURCES },
+  // Learned statement layouts (D-131): layout only, learned from the files they came with.
+  learned_formats: { reset: 'wiped', what: SOURCES },
   sms_events: { reset: 'wiped', what: SOURCES },
   checkpoints: { reset: 'wiped', what: SOURCES },
   questions: { reset: 'wiped', what: QUESTIONS, things: [thing('question', 'question', 'questions')] },
