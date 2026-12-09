@@ -2,9 +2,9 @@
  * The hourly jobs' database side (migration 20261210120000, D-180): the call pg_cron makes, the
  * per-job run record, and the deletion follow-up queue.
  *
- * Isolation: the queue is claimed by time, so every row here is queued in 1999, a year no other
- * file uses (the RevenueCat job's tests use 2001; real rows are queued now), and each test removes
- * its own rows. Job names carry a random suffix, so no other run of the "same" job interferes.
+ * Isolation: the queue is claimed by time, so every row here is queued in 1999 (2099 for the one
+ * RevenueCat row), years no other file uses (the RevenueCat job's tests use 2001; real rows are
+ * queued now), and each test removes its own rows. Job names carry a random suffix, so no other run of the "same" job interferes.
  */
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import type { Sql, TxSql } from '../../../src/db.ts';
@@ -332,7 +332,12 @@ describe('nett.deletion_followups', () => {
         testSql()`select * from nett.claim_deletion_followups('resend_contact', now(), 0)`,
       ]);
       expect(refused).toStrictEqual(['23514', '23514', '23514', '23514', '23514', '22023']);
-      await queueDeletionFollowup(testSql(), { kind: 'revenuecat_customer', subject: id }, at(0));
+      // Queued in 2099: never due for the RevenueCat job's tests (2001) or anything real.
+      await queueDeletionFollowup(
+        testSql(),
+        { kind: 'revenuecat_customer', subject: id },
+        new Date('2099-01-01T00:00:00.000Z'),
+      );
       await expect(rowOf('revenuecat_customer', id)).resolves.not.toBeNull();
     } finally {
       await cleanUp('revenuecat_customer', [id]);

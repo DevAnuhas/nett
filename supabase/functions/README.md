@@ -1,4 +1,4 @@
-# Edge Functions: `ingest`, `mcp`, `app` and `billing`
+# Edge Functions: `ingest`, `mcp`, `app`, `billing` and `jobs`
 
 All are thin adapters. The logic lives in `packages/server/src/platform/ingest-http.ts` and `packages/mcp/src/server.ts`, tested in Node with real `Request`s (`bun run test:db`).
 
@@ -24,6 +24,7 @@ bun run bundle:functions          # writes supabase/functions/{ingest,mcp}/bundl
 | `REVENUECAT_WEBHOOK_AUTH`                  | `billing` only, **required there**: the exact `Authorization` value set in RevenueCat's webhook settings (e.g. `Bearer <random>`), 32+ characters. Compared in constant time; never logged.                                                                                              |
 | `REVENUECAT_SECRET_KEY`                    | `billing` (and the hourly `jobs`), **required for `billing`**: a RevenueCat **v2** secret key (`sk_…`) with read access to customers and subscriptions and read-write access to customers (deletion). Never in the web app, `apps/mcp` or a test.                                        |
 | `REVENUECAT_PROJECT_ID`                    | `billing` (and `jobs`), **required for `billing`**: the RevenueCat project the key belongs to.                                                                                                                                                                                           |
+| `JOBS_SECRET`                              | `jobs` only, **required there**: the bearer secret pg_cron sends (the vault's `nett_jobs_secret`), 32+ characters, no spaces.                                                                                                                                                            |
 | `NETT_BILLING_ENFORCE`                     | `on` turns the subscription check on (docs/billing.md §4); anything else, unset included, leaves it off. Ships off. Today only `mcp` reads it (every tool call, and the AI gate).                                                                                                        |
 
 Production: `supabase secrets set NETT_DB_URL=… SUPABASE_SECRET_KEY=… NETT_APP_URL=https://nett-ledger.vercel.app`.
@@ -68,6 +69,14 @@ The RevenueCat webhook (`docs/billing.md` §5, D-154). A thin adapter: authentic
 - **Before the first deploy:** apply `20261210120000_hourly_jobs.sql` and `20261210121000_billing.sql`, and set the three secrets (`supabase secrets set REVENUECAT_WEBHOOK_AUTH=… REVENUECAT_SECRET_KEY=… REVENUECAT_PROJECT_ID=…`). Without any of them the function refuses to start.
 - RevenueCat › Integrations › Webhooks: the URL above, the same `Authorization` value, production and sandbox both (sandbox purchases unlock Nett, D-153).
 - Answers are a status word only: `applied`, `ignored`, `duplicate`, `test` (200), `busy`, `unavailable` (503: RevenueCat retries), `invalid` (400), `too_large` (413), and a bare 401 for a wrong `Authorization`.
+
+## Hourly jobs (`supabase/functions/jobs`, D-180)
+
+The work that needs a vendor's key, so the key stays in the functions. A thin adapter: the runner (`packages/server/src/jobs/runner.ts`), the route (`jobs/http.ts`) and each area's jobs live in `packages/server`, tested in Node. `POST /functions/v1/jobs/hourly` with `Authorization: Bearer <JOBS_SECRET>`; requests arrive as `/jobs/hourly`.
+
+- Each job runs in its own try with a 30 s budget and records a run in `nett.job_runs` (outcome, counts, an error code). Registered today: `billing.missed_renewals`, `billing.revenuecat_deletions`, `billing.prune_events`. Without the RevenueCat key and project, the first two record `skipped`.
+- **Before the first deploy:** apply `20261210120000_hourly_jobs.sql`; set `JOBS_SECRET` (random, 32+ characters, no spaces; the function refuses to start without it) and, for billing's jobs, the RevenueCat key and project as above.
+- **Schedule it, once, as postgres:** `select vault.create_secret('https://<project ref>.supabase.co/functions/v1', 'nett_functions_url');`, `select vault.create_secret('<JOBS_SECRET>', 'nett_jobs_secret');`, then `select nett.schedule_jobs();` (adds `nett-jobs-hourly` at :17). Without pg_net or the secrets, `nett.call_function` sends nothing.
 
 ## App API (`supabase/functions/app`)
 

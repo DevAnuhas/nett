@@ -470,6 +470,8 @@
     "app": { "verify_jwt": false, "entrypoint": "./functions/app/bundle.js" },
     // The RevenueCat webhook (docs/billing.md §5): RevenueCat sends its own Authorization, no JWT.
     "billing": { "verify_jwt": false, "entrypoint": "./functions/billing/bundle.js" },
+    // The hourly jobs (D-180): pg_cron sends JOBS_SECRET, no JWT.
+    "jobs": { "verify_jwt": false, "entrypoint": "./functions/jobs/bundle.js" },
   },
 
   "edge_runtime": {
