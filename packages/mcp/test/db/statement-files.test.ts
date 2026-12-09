@@ -9,6 +9,7 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { readPdfStatementTable } from '@nett/core/formats/read-pdf.ts';
+import { billing } from '@nett/server';
 import { submitStatement } from '@nett/server/formats/submit.ts';
 import { LOCKED_FOR_AGENTS } from '@nett/server/formats/upload.ts';
 import type { PdfReader } from '@nett/server/formats/upload.ts';
@@ -135,6 +136,24 @@ describe('statement PDFs through MCP', () => {
     }
     return user;
   }
+
+  it('refuses a PDF to a person without access while the subscription is enforced, before reading it', async () => {
+    // The subscription check comes before every tool, import_statement (which runs outside a
+    // transaction) included: no PDF reaches the PDF function for someone without access.
+    const user = await setup('mcp-pdf-billing', false);
+    const reads = reader();
+    const result = await callTool(
+      { sql: testSql(), readPdf: reads.read, now: () => NOW, requireSubscription: true },
+      agent(user),
+      'import_statement',
+      { fileName: 'statement.pdf', contentBase64: base64(statementPdf(NOVEMBER)) },
+    );
+    expect([result.isError, result.structuredContent]).toStrictEqual([
+      true,
+      { error: { code: 'subscription_required', message: billing.SUBSCRIPTION_REQUIRED_MESSAGE } },
+    ]);
+    expect(reads.count()).toBe(0);
+  });
 
   it('fails a PDF exactly as today without a saved PDF layout, never opening it', async () => {
     const user = await setup('mcp-pdf-today', false);
