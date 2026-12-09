@@ -121,7 +121,7 @@ describe('the subscription on MCP’s call path', () => {
       {},
     );
     await expect(auditFor(user, agent.actor.id)).resolves.toStrictEqual([
-      { action: 'mcp.get_balances', outcome: 'denied', detail: { error: 'subscription_required' } },
+      { action: 'mcp.get_balances', outcome: 'denied', detail: { error: 'permission_denied' } },
     ]);
   });
 

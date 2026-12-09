@@ -162,6 +162,29 @@ function productId(value: unknown): string | null {
   return id;
 }
 
+/** The objects of a list object's `items`, or none: for optional data, never a failed read. */
+function looseItems(list: unknown): JsonObject[] {
+  if (!isJsonObject(list)) return [];
+  const raw = field(list, 'items');
+  return Array.isArray(raw) ? raw.filter((item): item is JsonObject => isJsonObject(item)) : [];
+}
+
+/**
+ * The store's product identifier (the App Store product id) of a subscription. v2's `product_id`
+ * is RevenueCat's own id (`prod…`); the store's rides on that product inside the subscription's
+ * entitlements (`entitlements.items[].products.items[]`, `store_identifier`). Null when the answer
+ * does not carry it.
+ */
+function storeProductId(subscription: JsonObject): string | null {
+  const id = text(field(subscription, 'product_id'));
+  if (id === null) return null;
+  for (const entitlement of looseItems(field(subscription, 'entitlements'))) {
+    const product = looseItems(field(entitlement, 'products')).find((p) => field(p, 'id') === id);
+    if (product !== undefined) return productId(field(product, 'store_identifier'));
+  }
+  return null;
+}
+
 function environment(value: unknown): BillingEnvironment {
   // An environment Nett does not know never counts as revenue.
   return value === 'production' ? 'production' : 'sandbox';
@@ -232,7 +255,7 @@ export function entitlementFromRevenueCat(
     periodType: status === 'trialing' ? 'trial' : 'normal',
     store: STORES[text(field(best, 'store')) ?? ''] ?? 'other',
     environment: environment(field(best, 'environment')),
-    productId: productId(field(best, 'product_id')),
+    productId: storeProductId(best),
     expiresAt: datetime(live === undefined ? endOf(best) : msOrNull(field(live, 'expires_at'))),
     willRenew: RENEWS.has(text(field(best, 'auto_renewal_status')) ?? ''),
     billingIssue: BILLING_ISSUE.has(status),

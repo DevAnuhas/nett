@@ -239,7 +239,6 @@ async function admitRefresh(sql: Sql, actor: Actor, opts: RefreshOptions): Promi
       sql,
       actor,
       async (ctx) => {
-        await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${`nett.billing_refresh:${ctx.userId}`}, 0))`;
         const access = await readAccess(ctx);
         if (access.state === 'demo') return 'demo';
         await assertRefreshAllowed(ctx);
@@ -391,9 +390,10 @@ async function applyNewEvent(
   opts: WebhookOptions,
 ): Promise<WebhookOutcome> {
   const { now } = opts;
+  const claim = { eventId: event.eventId, claimedAt: now };
   const { people, reason } = await peopleNamed(sql, event);
   if (people.length === 0) {
-    await finishBillingEvent(sql, event.eventId, { state: 'ignored', reason }, now);
+    await finishBillingEvent(sql, claim, { state: 'ignored', reason }, now);
     return 'ignored';
   }
   const at = { clock: opts.clock ?? realClock, signal: opts.signal };
@@ -407,15 +407,15 @@ async function applyNewEvent(
     opts.onReadError?.(answers.error);
     // The request's own stop (its client went away) is not RevenueCat failing.
     if (!isAborted(answers.error)) await recordBillingReadError(sql, now).catch(() => null);
-    await forgetBillingEvent(sql, event.eventId);
+    await forgetBillingEvent(sql, claim);
     return 'unavailable';
   }
   const { written, changed } = await writePeople(sql, answers);
   if (written.length === 0) {
-    await finishBillingEvent(sql, event.eventId, { state: 'ignored', reason: 'not_a_person' }, now);
+    await finishBillingEvent(sql, claim, { state: 'ignored', reason: 'not_a_person' }, now);
     return 'ignored';
   }
-  await finishBillingEvent(sql, event.eventId, { state: 'applied' }, now);
+  await finishBillingEvent(sql, claim, { state: 'applied' }, now);
   await Promise.all(
     changed.map(async (owner) =>
       audit(sql, webhookActor(owner), { action: 'billing.webhook', outcome: 'ok' }).catch(() => null),
@@ -447,7 +447,7 @@ export async function applyWebhook(
   try {
     return await applyNewEvent(sql, port, event, opts);
   } catch (error) {
-    await forgetBillingEvent(sql, event.eventId).catch(() => null);
+    await forgetBillingEvent(sql, { eventId: event.eventId, claimedAt: opts.now }).catch(() => null);
     throw error;
   }
 }

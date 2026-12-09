@@ -47,6 +47,15 @@ describe('parseWebhookEvent', () => {
     ).toMatchObject({ type: 'TRANSFER', environment: 'sandbox', appUserIds: [A, B] });
   });
 
+  it('keeps both sides of a TRANSFER first, so the cap of 20 never drops one', () => {
+    const aliases = Array.from({ length: 30 }, () => crypto.randomUUID());
+    const parsed = parseWebhookEvent(
+      body({ type: 'TRANSFER', aliases, transferred_from: [A], transferred_to: [B] }),
+    );
+    expect(parsed?.appUserIds.slice(0, 2)).toStrictEqual([A, B]);
+    expect(parsed?.appUserIds).toHaveLength(20);
+  });
+
   it('keeps only lowercase UUIDs, each once, at most 20', () => {
     const many = Array.from({ length: 30 }, () => crypto.randomUUID());
     const parsed = parseWebhookEvent(

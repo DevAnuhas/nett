@@ -32,19 +32,19 @@ Code never states a price, a trial length or a currency for the subscription. Th
 
 One row per owner and entitlement. Today there is one entitlement, `nett`.
 
-| Column             | Meaning                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| `owner_id`         | The person (`auth.users`, cascade on delete)                                              |
-| `entitlement`      | `nett`. The primary key is `(owner_id, entitlement)`                                      |
-| `active`           | RevenueCat says the entitlement is active right now                                       |
-| `period_type`      | `trial`, `intro`, `normal` or `prepaid` (RevenueCat's v2 tells only `trial` apart: D-164) |
-| `store`            | `app_store` (the Mac App Store too), `play_store`, `promotional` or `other`               |
-| `environment`      | `production` or `sandbox` (an environment RevenueCat adds later counts as `sandbox`)      |
-| `product_id`       | The store product, for support only                                                       |
-| `expires_at`       | When access ends as RevenueCat reports it, grace period included. Null: it does not end   |
-| `will_renew`       | False once the person has turned renewal off                                              |
-| `billing_issue_at` | When Nett first saw the store report a failed renewal, kept while it lasts, else null     |
-| `refreshed_at`     | When the RevenueCat read that wrote the row started                                       |
+| Column             | Meaning                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `owner_id`         | The person (`auth.users`, cascade on delete)                                                            |
+| `entitlement`      | `nett`. The primary key is `(owner_id, entitlement)`                                                    |
+| `active`           | RevenueCat says the entitlement is active right now                                                     |
+| `period_type`      | `trial`, `intro`, `normal` or `prepaid` (RevenueCat's v2 tells only `trial` apart: D-164)               |
+| `store`            | `app_store` (the Mac App Store too), `play_store`, `promotional` or `other`                             |
+| `environment`      | `production` or `sandbox` (an environment RevenueCat adds later counts as `sandbox`)                    |
+| `product_id`       | The store's product id (the App Store's), for support only, when RevenueCat's answer carries it (D-164) |
+| `expires_at`       | When access ends as RevenueCat reports it, grace period included. Null: it does not end                 |
+| `will_renew`       | False once the person has turned renewal off                                                            |
+| `billing_issue_at` | When Nett first saw the store report a failed renewal, kept while it lasts, else null                   |
+| `refreshed_at`     | When the RevenueCat read that wrote the row started                                                     |
 
 - Row level security: a person can read their own rows. Nobody writes them through the app role; the only writers are two `security definer` functions the server calls on its system path (`system.ts`): `nett.billing_replace_entitlement`, and `nett.billing_entitlement_absent` when RevenueCat knows no `nett` entitlement for the person (a row they have becomes inactive, keeping its store, product and expiry for support; without one nothing is written). Both refuse an owner that does not exist and the demo workspace.
 - A row is replaced as a whole each time the server reads RevenueCat. It is never merged from a webhook's fields (§5). **An older read never overwrites a newer one:** every writer (the webhook, the refresh, the hourly jobs) stamps the time just before its own RevenueCat call, and a write whose read started before the stored `refreshed_at` changes nothing, so whichever finishes last, the latest read wins. How RevenueCat's answer maps onto it: D-164 (active and `expires_at` from the customer's active entitlement, grace included; the rest from the subscription that carries `nett`).
@@ -77,7 +77,7 @@ Per-day counters (Colombo days) for the admin panel's Subscriptions page, becaus
 - **Without access (`lapsed`, `none`; owner decision, 10 Dec 2026, D-173):**
   - The apps show the paywall in place of every screen except Settings, where the person can see the subscription, Restore Purchases, Manage subscription, export their data, sign out and delete the account.
   - Bank SMS and the Shortcut keep being stored and processed (`ingest` does not check access), so nothing is lost while the subscription is off and the person comes back to a complete ledger. The AI is paused for them (no model calls), so a lapsed account costs nothing; what arrives is filed by rules and questions, and the questions wait for their return.
-  - **One check on the server, `billing.requireAccess`,** refuses everything else with `subscription_required`: the app API (HTTP `402`), MCP (`Error (subscription_required): …` with a structured error, audited as `denied`) and the web's Server Actions, route handlers and page data alike. An old build, an agent or a hand-made request cannot get around the paywall. The refusal is `permission_denied` carrying `refusal: 'subscription_required'` (`billing.isSubscriptionRequired`, D-163).
+  - **One check on the server, `billing.requireAccess`,** refuses everything else with `subscription_required`: the app API (HTTP `402`), MCP (`Error (subscription_required): …` with a structured error, audited as `denied` with `detail.error: 'permission_denied'`, the row every denial writes) and the web's Server Actions, route handlers and page data alike. An old build, an agent or a hand-made request cannot get around the paywall. The refusal is `permission_denied` carrying `refusal: 'subscription_required'` (`billing.isSubscriptionRequired`, D-163).
   - **Always open, whatever the state** (Settings stays open, and withdrawing access or consent is never paywalled): reading the profile and the subscription view; `refresh`; the news switch in Settings; onboarding's save (the account is saved before the paywall, D-172); sending Apple's sign-in code (`/v1/auth/apple/code`, so deletion can revoke Apple); profile and Track from settings, the AI switch and AI consent; devices, the Shortcut's setup, push tokens and bound SMS senders (capture keeps working); revoking agent tokens and connected apps; deleting what the AI remembers; reading the activity log; export; sign out; account deletion. As data, one list every surface checks (`ALWAYS_OPEN_CALLS` in `contracts-billing.ts`): `billing.requireAccess(ctx, call)` lets `profile.read`, `subscription.read`, `subscription.refresh`, `news.consent`, `onboarding.save`, `auth.apple_code`, `profile.update`, `devices`, `shortcut.setup`, `push_tokens`, `sms_senders`, `agents.revoke`, `memory.delete`, `activity.read`, `export`, `sign_out` and `account.delete` pass without reading anything; `workspace`, everything else, needs access. Only the listed names count (a `Set`, never a prototype key).
   - **The AI pauses** through the AI gate: with enforcement on, it answers `off` (cause `subscription`) for a person without access, after their own switch and consent and before Nett's own state.
   - **The switch, `NETT_BILLING_ENFORCE`:** the check runs only where it is `on`, and it ships off. Wired today: MCP (every tool call before it runs; the bank feed preview, unaudited by design, is refused without an audit row) and MCP's AI. The app API, the web, and the web's hourly tick (whose category jobs call the model) are wired in their slices.
@@ -96,11 +96,11 @@ A new Edge Function, `billing`, in the same Supabase project as `app` and `inges
 Only `POST /billing/revenuecat`: any other path is `404`, any other method `405`.
 
 1. **Authenticate.** The `Authorization` header must equal the function secret `REVENUECAT_WEBHOOK_AUTH`, compared in constant time, before the body is read. Anything else, a function without the secret included, is `401` with no body at all.
-2. **Bound the input.** At most 64 KiB (`413 {"status":"too_large"}`). The body is parsed loosely: only the event id, type, environment and the app user ids are read (`app_user_id`, `original_app_user_id`, `aliases`, and both sides of a `TRANSFER`: `transferred_from`, `transferred_to`), lowercase UUIDs only, each once, at most 20. No event, or an id outside `[A-Za-z0-9_.:-]{1,128}`: `400 {"status":"invalid"}`.
+2. **Bound the input.** At most 64 KiB (`413 {"status":"too_large"}`). The body is parsed loosely: only the event id, type, environment and the app user ids are read (`app_user_id`, `original_app_user_id`, `aliases`, and both sides of a `TRANSFER`: `transferred_from`, `transferred_to`), lowercase UUIDs only, each once, at most 20, both sides of a `TRANSFER` first so the cap never drops one. No event, or an id outside `[A-Za-z0-9_.:-]{1,128}`: `400 {"status":"invalid"}`.
 3. **Once per event, without losing one.** The event id goes into `nett.billing_events` as `processing`.
    - Already `applied` or `ignored`: `200 {"status":"duplicate"}`.
    - Still `processing` and younger than two minutes (RevenueCat retried while the first delivery is still reading): `503 {"status":"busy"}`, so RevenueCat tries again later. Never `duplicate`, or a delivery that then fails would lose the event.
-   - `processing` for longer: the earlier delivery died; this one takes it over.
+   - `processing` for longer: the earlier delivery died; this one takes it over. A delivery finishes or forgets the event only while it still holds it (its `claimed_at`), so a slow first delivery can never finish or forget a takeover's work.
 4. **Ignore what is not a person.** An app user id that is not a lowercase UUID of an existing user, or is the demo workspace's (an anonymous RevenueCat id, a deleted account), is `200 {"status":"ignored"}`, so RevenueCat does not retry it forever. A person whose account goes while RevenueCat is being read is skipped the same way.
 5. **Read the truth, don't trust the event.** For each user the event names (both sides of a `TRANSFER`), the server reads the customer's subscriptions and entitlements from RevenueCat's v2 API (`GET /v2/projects/{project}/customers/{id}/…`, `REVENUECAT_SECRET_KEY`) and replaces the person's row from that answer. Events can arrive late, twice or out of order; reading the current state makes the order irrelevant. RevenueCat delivers at least once, retries five times over about 80 minutes and waits 60 seconds for an answer.
    Every person is read first and written after, so when one read fails (one side of a `TRANSFER`) nobody's row changes.

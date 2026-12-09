@@ -151,9 +151,11 @@ begin
   raise exception 'nett.billing_event_begin: event % kept changing', p_event_id using errcode = '40001';
 end $$;
 
--- Finishes an event as applied or ignored (with a reason). False when it is no longer processing
--- (another delivery took it over and finished first): nothing changes then.
-create function nett.billing_event_finish(p_event_id text, p_state text, p_reason text, p_now timestamptz)
+-- Finishes an event as applied or ignored (with a reason). False when it is no longer processing,
+-- or, with p_claimed_at, no longer this delivery's (another took it over): nothing changes then.
+create function nett.billing_event_finish(
+  p_event_id text, p_state text, p_reason text, p_now timestamptz, p_claimed_at timestamptz default null
+)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -161,15 +163,20 @@ begin
     raise exception 'nett.billing_event_finish: state must be applied or ignored' using errcode = '22023';
   end if;
   update nett.billing_events set state = p_state, reason = p_reason, finished_at = p_now
-  where event_id = p_event_id and state = 'processing';
+  where event_id = p_event_id and state = 'processing'
+    and (p_claimed_at is null or claimed_at = p_claimed_at);
   return found;
 end $$;
 
 -- Forgets an event still processing (RevenueCat could not be read): its retry does the work again.
-create function nett.billing_event_forget(p_event_id text) returns boolean
+-- With p_claimed_at, only while it is still this delivery's: a takeover's claim is never forgotten.
+create function nett.billing_event_forget(p_event_id text, p_claimed_at timestamptz default null)
+returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
-  delete from nett.billing_events where event_id = p_event_id and state = 'processing';
+  delete from nett.billing_events
+  where event_id = p_event_id and state = 'processing'
+    and (p_claimed_at is null or claimed_at = p_claimed_at);
   return found;
 end $$;
 
@@ -404,7 +411,8 @@ end $$;
 revoke all on function nett.billing_day(timestamptz), nett.billing_count(timestamptz, text),
   nett.billing_record_read_error(timestamptz), nett.billing_subjects(uuid[]),
   nett.billing_event_begin(text, text, text, timestamptz),
-  nett.billing_event_finish(text, text, text, timestamptz), nett.billing_event_forget(text),
+  nett.billing_event_finish(text, text, text, timestamptz, timestamptz),
+  nett.billing_event_forget(text, timestamptz),
   nett.billing_assert_owner(uuid),
   nett.billing_replace_entitlement(uuid, boolean, text, text, text, text, timestamptz, boolean, boolean, timestamptz),
   nett.billing_entitlement_absent(uuid, timestamptz), nett.billing_missed_renewals(timestamptz, integer),
@@ -414,7 +422,8 @@ revoke all on function nett.billing_day(timestamptz), nett.billing_count(timesta
 
 grant execute on function nett.billing_record_read_error(timestamptz), nett.billing_subjects(uuid[]),
   nett.billing_event_begin(text, text, text, timestamptz),
-  nett.billing_event_finish(text, text, text, timestamptz), nett.billing_event_forget(text),
+  nett.billing_event_finish(text, text, text, timestamptz, timestamptz),
+  nett.billing_event_forget(text, timestamptz),
   nett.billing_replace_entitlement(uuid, boolean, text, text, text, text, timestamptz, boolean, boolean, timestamptz),
   nett.billing_entitlement_absent(uuid, timestamptz), nett.billing_missed_renewals(timestamptz, integer),
   nett.billing_prune(timestamptz)

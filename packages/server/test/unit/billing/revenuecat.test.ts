@@ -112,13 +112,20 @@ function customer(active: { entitlement_id: string; expires_at: unknown }[] = []
   };
 }
 
-function subscription(over: Record<string, unknown> = {}) {
+/** RevenueCat's own id of the monthly product (v2's `product_id` is RevenueCat's, not the store's). */
+const RC_PRODUCT = 'prod1a2b3c4d5e';
+
+/**
+ * A v2 subscription carrying the entitlement, whose product (RC_PRODUCT) has the store identifier
+ * `storeIdentifier`, as RevenueCat nests it under the subscription's entitlements.
+ */
+function subscription(over: Record<string, unknown> = {}, storeIdentifier: unknown = 'nett.monthly') {
   return {
     object: 'subscription',
     id: `sub${Math.random().toString(36).slice(2, 10)}`,
     customer_id: USER,
     original_customer_id: USER,
-    product_id: 'nett.monthly',
+    product_id: RC_PRODUCT,
     starts_at: T0 - 20 * DAY,
     current_period_starts_at: T0 - 6 * DAY,
     current_period_ends_at: T0 + 8 * DAY,
@@ -139,6 +146,14 @@ function subscription(over: Record<string, unknown> = {}) {
           lookup_key: ENTITLEMENT,
           display_name: 'Nett',
           state: 'active',
+          products: {
+            object: 'list',
+            items: [
+              { object: 'product', id: RC_PRODUCT, store_identifier: storeIdentifier, type: 'subscription' },
+            ],
+            next_page: null,
+            url: '/v2/x',
+          },
         },
       ],
       next_page: null,
@@ -246,35 +261,51 @@ describe('entitlementFromRevenueCat', () => {
   });
 
   it('prefers the subscription that gives access, then the latest end', () => {
-    const old = subscription({
-      status: 'expired',
-      gives_access: false,
-      product_id: 'nett.monthly.old',
-      current_period_ends_at: T0 - 40 * DAY,
-      ends_at: T0 - 40 * DAY,
-    });
-    const live = subscription({ product_id: 'nett.monthly.new', store: 'play_store' });
+    const old = subscription(
+      {
+        status: 'expired',
+        gives_access: false,
+        current_period_ends_at: T0 - 40 * DAY,
+        ends_at: T0 - 40 * DAY,
+      },
+      'nett.monthly.old',
+    );
+    const live = subscription({ store: 'play_store' }, 'nett.monthly.new');
     const mapped = entitlementFromRevenueCat(
       customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
       list([old, live]),
     );
     expect(mapped).toMatchObject({ productId: 'nett.monthly.new', store: 'play_store' });
-    const lapsedA = subscription({
-      status: 'expired',
-      gives_access: false,
-      product_id: 'a',
-      ends_at: T0 - 9 * DAY,
-    });
-    const lapsedB = subscription({
-      status: 'expired',
-      gives_access: false,
-      product_id: 'b',
-      ends_at: T0 - DAY,
-    });
+    const lapsedA = subscription({ status: 'expired', gives_access: false, ends_at: T0 - 9 * DAY }, 'a');
+    const lapsedB = subscription({ status: 'expired', gives_access: false, ends_at: T0 - DAY }, 'b');
     expect(entitlementFromRevenueCat(customer([]), list([lapsedA, lapsedB]))).toMatchObject({
       productId: 'b',
       expiresAt: new Date(T0 - DAY),
     });
+  });
+
+  it('keeps the store’s product id, never RevenueCat’s own (`prod…`)', () => {
+    const mapped = entitlementFromRevenueCat(
+      customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
+      list([subscription({}, 'com.example.nett.monthly')]),
+    );
+    expect(mapped?.productId).toBe('com.example.nett.monthly');
+  });
+
+  it.each([
+    [
+      'the entitlement lists no products',
+      { entitlements: list([{ object: 'entitlement', id: NETT_ID, lookup_key: ENTITLEMENT }]) },
+    ],
+    ['no listed product is the subscription’s', { product_id: 'prod9other' }],
+    ['the subscription names no product (promotional)', { product_id: null }],
+  ])('keeps no product id when %s', (_what, over) => {
+    expect(
+      entitlementFromRevenueCat(
+        customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
+        list([subscription(over)]),
+      )?.productId,
+    ).toBeNull();
   });
 
   it('treats an entitlement with no expiry (null) as not ending', () => {
@@ -338,11 +369,11 @@ describe('entitlementFromRevenueCat', () => {
     ['too long', 'p'.repeat(256)],
     ['a control character', 'sample\u0000monthly'],
     ['not a string', 42],
-  ])('keeps no product id that is %s', (_what, productId) => {
+  ])('keeps no store product id that is %s', (_what, storeIdentifier) => {
     expect(
       entitlementFromRevenueCat(
         customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
-        list([subscription({ product_id: productId })]),
+        list([subscription({}, storeIdentifier)]),
       )?.productId,
     ).toBeNull();
   });

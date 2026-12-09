@@ -456,24 +456,34 @@ export async function beginBillingEvent(
   return start;
 }
 
-/** Finishes an event as applied, or ignored with a reason. False when another delivery finished it first. */
+/**
+ * A delivery's hold on an event: its id and, when known, when this delivery claimed it (the `now` it
+ * passed to beginBillingEvent). With `claimedAt`, finishing or forgetting touches the event only
+ * while it is still this delivery's: never a takeover's.
+ */
+export interface BillingEventClaim {
+  eventId: string;
+  claimedAt?: Date;
+}
+
+/** Finishes an event as applied, or ignored with a reason. False when it is no longer this delivery's. */
 export async function finishBillingEvent(
   sql: Sql,
-  eventId: string,
+  claim: BillingEventClaim,
   outcome: { state: 'applied' } | { state: 'ignored'; reason: BillingIgnoreReason },
   now: Date,
 ): Promise<boolean> {
   const reason = outcome.state === 'ignored' ? outcome.reason : null;
   const [row] = await sql<{ finished: boolean }[]>`
-    select nett.billing_event_finish(${eventId}, ${outcome.state}, ${reason}, ${now}) as finished`;
+    select nett.billing_event_finish(${claim.eventId}, ${outcome.state}, ${reason}, ${now},
+                                     ${claim.claimedAt ?? null}) as finished`;
   return row?.finished === true;
 }
 
-/** Forgets an event still processing, so RevenueCat's retry does the work again. */
-export async function forgetBillingEvent(sql: Sql, eventId: string): Promise<boolean> {
-  const [row] = await sql<
-    { forgotten: boolean }[]
-  >`select nett.billing_event_forget(${eventId}) as forgotten`;
+/** Forgets an event still processing (and still this delivery's), so RevenueCat's retry does the work again. */
+export async function forgetBillingEvent(sql: Sql, claim: BillingEventClaim): Promise<boolean> {
+  const [row] = await sql<{ forgotten: boolean }[]>`
+    select nett.billing_event_forget(${claim.eventId}, ${claim.claimedAt ?? null}) as forgotten`;
   return row?.forgotten === true;
 }
 

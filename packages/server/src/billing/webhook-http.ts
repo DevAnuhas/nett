@@ -78,12 +78,14 @@ export function parseWebhookEvent(body: unknown): WebhookEvent | null {
   const id = field(event, 'id');
   if (typeof id !== 'string' || !EVENT_ID.test(id)) return null;
   const type = field(event, 'type');
+  // Both sides of a TRANSFER first (it names nobody else), then the person, then their aliases, so
+  // the cap of 20 never drops a side of a transfer.
   const named = [
+    ...idsIn(field(event, 'transferred_from')),
+    ...idsIn(field(event, 'transferred_to')),
     ...idsIn(field(event, 'app_user_id')),
     ...idsIn(field(event, 'original_app_user_id')),
     ...idsIn(field(event, 'aliases')),
-    ...idsIn(field(event, 'transferred_from')),
-    ...idsIn(field(event, 'transferred_to')),
   ].filter((value): value is string => isAppUserId(value));
   return {
     eventId: id,

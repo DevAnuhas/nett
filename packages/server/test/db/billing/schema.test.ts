@@ -171,8 +171,8 @@ describe('nett.entitlements', () => {
         bool_or(has_table_privilege('nett_app', t, 'select, insert, update, delete')) as tables
       from unnest(array[
         'nett.billing_event_begin(text, text, text, timestamptz)',
-        'nett.billing_event_finish(text, text, text, timestamptz)',
-        'nett.billing_event_forget(text)',
+        'nett.billing_event_finish(text, text, text, timestamptz, timestamptz)',
+        'nett.billing_event_forget(text, timestamptz)',
         'nett.billing_replace_entitlement(uuid, boolean, text, text, text, text, timestamptz, boolean, boolean, timestamptz)',
         'nett.billing_entitlement_absent(uuid, timestamptz)',
         'nett.billing_subjects(uuid[])',
@@ -444,7 +444,9 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const now = new Date();
     const event = { eventId: id, type: 'RENEWAL', environment: 'production' } as const;
     await expect(beginBillingEvent(testSql(), event, now)).resolves.toBe('new');
-    await expect(finishBillingEvent(testSql(), id, { state: 'applied' }, now)).resolves.toBe(true);
+    await expect(finishBillingEvent(testSql(), { eventId: id }, { state: 'applied' }, now)).resolves.toBe(
+      true,
+    );
     await expect(beginBillingEvent(testSql(), event, new Date(now.getTime() + HOUR))).resolves.toBe(
       'duplicate',
     );
@@ -456,7 +458,7 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const now = new Date();
     const event = { eventId: id, type: 'INITIAL_PURCHASE', environment: 'sandbox' } as const;
     await beginBillingEvent(testSql(), event, now);
-    await finishBillingEvent(testSql(), id, { state: 'ignored', reason: 'not_a_person' }, now);
+    await finishBillingEvent(testSql(), { eventId: id }, { state: 'ignored', reason: 'not_a_person' }, now);
     await expect(beginBillingEvent(testSql(), event, now)).resolves.toBe('duplicate');
     await expect(eventRow(id)).resolves.toMatchObject({ state: 'ignored', reason: 'not_a_person' });
   });
@@ -482,11 +484,33 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const id = eventId();
     const now = new Date();
     await beginBillingEvent(testSql(), { eventId: id, type: 'RENEWAL', environment: 'production' }, now);
-    await expect(finishBillingEvent(testSql(), id, { state: 'applied' }, now)).resolves.toBe(true);
+    await expect(finishBillingEvent(testSql(), { eventId: id }, { state: 'applied' }, now)).resolves.toBe(
+      true,
+    );
     await expect(
-      finishBillingEvent(testSql(), id, { state: 'ignored', reason: 'not_a_person' }, now),
+      finishBillingEvent(testSql(), { eventId: id }, { state: 'ignored', reason: 'not_a_person' }, now),
     ).resolves.toBe(false);
     await expect(eventRow(id)).resolves.toMatchObject({ state: 'applied' });
+  });
+
+  it('lets a delivery that was taken over neither finish nor forget the takeover’s claim', async () => {
+    const id = eventId();
+    const first = new Date('2026-12-10T08:00:00.000Z');
+    const takeover = new Date(first.getTime() + 2 * MINUTE);
+    const event = { eventId: id, type: 'RENEWAL', environment: 'production' } as const;
+    await beginBillingEvent(testSql(), event, first);
+    await beginBillingEvent(testSql(), event, takeover);
+    const late = { eventId: id, claimedAt: first };
+    await expect(
+      Promise.all([
+        finishBillingEvent(testSql(), late, { state: 'applied' }, takeover),
+        forgetBillingEvent(testSql(), late),
+      ]),
+    ).resolves.toStrictEqual([false, false]);
+    await expect(eventRow(id)).resolves.toMatchObject({ state: 'processing', claimed_at: takeover });
+    await expect(
+      finishBillingEvent(testSql(), { eventId: id, claimedAt: takeover }, { state: 'applied' }, takeover),
+    ).resolves.toBe(true);
   });
 
   it('forgets an event still processing (so the retry works), and never a finished one', async () => {
@@ -494,9 +518,9 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const now = new Date();
     await beginBillingEvent(testSql(), { eventId: open, type: 'RENEWAL', environment: 'production' }, now);
     await beginBillingEvent(testSql(), { eventId: done, type: 'RENEWAL', environment: 'production' }, now);
-    await finishBillingEvent(testSql(), done, { state: 'applied' }, now);
-    await expect(forgetBillingEvent(testSql(), open)).resolves.toBe(true);
-    await expect(forgetBillingEvent(testSql(), done)).resolves.toBe(false);
+    await finishBillingEvent(testSql(), { eventId: done }, { state: 'applied' }, now);
+    await expect(forgetBillingEvent(testSql(), { eventId: open })).resolves.toBe(true);
+    await expect(forgetBillingEvent(testSql(), { eventId: done })).resolves.toBe(false);
     await expect(eventRow(open)).resolves.toBeNull();
     await expect(
       beginBillingEvent(testSql(), { eventId: open, type: 'RENEWAL', environment: 'production' }, now),
