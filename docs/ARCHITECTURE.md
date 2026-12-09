@@ -4,23 +4,25 @@ This document pins the shared contracts every part of Nett builds against. Code 
 
 Pinned artefacts referenced below:
 
-| Contract                                                    | File                                                                  |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| Database schema, RLS, invariants                            | `supabase/migrations/20261202000001_init.sql`                         |
-| Domain types, enums, parser interface, question/rule shapes | `packages/core/src/types.ts`                                          |
-| Money arithmetic                                            | `packages/core/src/money.ts`                                          |
-| Parser registry                                             | `packages/core/src/parsers/index.ts`                                  |
-| Server API (read models, inputs)                            | `packages/server/src/contracts.ts`                                    |
-| Server use-case signatures                                  | `packages/server/src/*.ts` stubs                                      |
-| Request context, RLS-scoped transactions, audit             | `packages/server/src/db.ts`                                           |
-| MCP tool names, scopes, input schemas                       | `packages/mcp/src/schemas.ts`                                         |
-| AI questions and memory: design, routes, schema plan        | `docs/ai.md`                                                          |
-| AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`                                |
-| AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`                                  |
-| Learned formats: design, what is sent, templates            | `docs/learned-formats.md`, `packages/server/src/contracts-formats.ts` |
-| Hosts, apps, cookies, passkeys, iPhone identifiers, DNS     | `docs/domains.md`                                                     |
-| Subscription: entitlements, access rule, RevenueCat webhook | `docs/billing.md`                                                     |
-| MCP on `mcp.nettsavings.com` (`apps/mcp`), parity, deploys  | `docs/mcp-server.md`                                                  |
+| Contract                                                       | File                                                                  |
+| -------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Database schema, RLS, invariants                               | `supabase/migrations/20261202000001_init.sql`                         |
+| Domain types, enums, parser interface, question/rule shapes    | `packages/core/src/types.ts`                                          |
+| Money arithmetic                                               | `packages/core/src/money.ts`                                          |
+| Parser registry                                                | `packages/core/src/parsers/index.ts`                                  |
+| Server API (read models, inputs)                               | `packages/server/src/contracts.ts`                                    |
+| Server use-case signatures                                     | `packages/server/src/*.ts` stubs                                      |
+| Request context, RLS-scoped transactions, audit                | `packages/server/src/db.ts`                                           |
+| MCP tool names, scopes, input schemas                          | `packages/mcp/src/schemas.ts`                                         |
+| AI questions and memory: design, routes, schema plan           | `docs/ai.md`                                                          |
+| AI contract: proposals, memory, model payloads                 | `packages/server/src/contracts-ai*.ts`                                |
+| AI disclosure copy (one source)                                | `packages/core/src/ai-disclosure.ts`                                  |
+| Learned formats: design, what is sent, templates               | `docs/learned-formats.md`, `packages/server/src/contracts-formats.ts` |
+| Hosts, apps, cookies, passkeys, iPhone identifiers, DNS        | `docs/domains.md`                                                     |
+| Subscription: entitlements, access rule, RevenueCat webhook    | `docs/billing.md`                                                     |
+| MCP on `mcp.nettsavings.com` (`apps/mcp`), parity, deploys     | `docs/mcp-server.md`                                                  |
+| Onboarding: the picture, the estimate, the save, the checklist | `docs/onboarding.md`                                                  |
+| Sign in with Apple and Google, revocation at deletion          | `docs/sign-in-providers.md`                                           |
 
 ---
 

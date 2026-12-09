@@ -229,7 +229,10 @@ describe('learning one message, carefully', () => {
     const model = scriptedSms(PURCHASE_ANSWER);
     await expect(
       learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
-    ).rejects.toMatchObject({ code: 'invalid_input' });
+    ).rejects.toMatchObject({
+      code: 'invalid_input',
+      message: 'Nett learns a wording only from a sender you added. Add this sender under Bank SMS first.',
+    });
     expect([model.steps, model.requests]).toStrictEqual([[], []]);
     await expect(smsCounts(user)).resolves.toMatchObject({ calls: 0 });
   });
