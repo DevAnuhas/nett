@@ -16,6 +16,7 @@
     "test": "vitest run --project core --project server-unit --project mcp-unit --project app-api-unit --project web",
     "test:db": "vitest run --project server-db --project mcp-db --project app-api-db",
     "test:all": "vitest run",
+    "test:deno": "cd packages/core && deno test -A test/formats/pdf-golden.deno.ts",
     "e2e": "playwright test",
     "db:start": "bun run bundle:functions && supabase start",
     "db:reset": "supabase db reset",

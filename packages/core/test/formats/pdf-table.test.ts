@@ -232,6 +232,31 @@ function threePages(opts: { repeatHeading: boolean; footer: (n: number) => strin
   );
 }
 
+describe('furniture and labels found by real statements', () => {
+  it('drops an address line whose number is page 1’s number, on the pages after the first', () => {
+    const pages = [1, 2].map(() =>
+      page([
+        text(40, 52, '1 Sample Road, Colombo'),
+        ...heading(100),
+        ...payment(115, { date: '02/11/2026', text: 'SHOP', out: '1,000.00', balance: '9,000.00' }),
+      ]),
+    );
+    const sheet = pdfSheet(pages);
+    expect(sheet.rows.filter((r) => r[0] === '1 Sample Road, Colombo')).toHaveLength(1);
+  });
+
+  it('reads a label spanning two columns on a line with no date, without holding it', () => {
+    const sheet = pdfSheet([
+      page([
+        ...heading(100),
+        text(COLS.date, 115, 'Closing Balance:', { width: 120 }),
+        amount(COLS.balance, 115, '9,000.00'),
+      ]),
+    ]);
+    expect(sheet.unclearRows).toStrictEqual([]);
+  });
+});
+
 describe('several pages', () => {
   it('keeps the heading on every page and drops the address block, the dated footer and page numbers', () => {
     const sheet = pdfSheet(threePages({ repeatHeading: true, footer: (n) => `Page ${n} of 3` }));

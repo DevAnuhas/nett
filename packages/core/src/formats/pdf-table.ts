@@ -355,8 +355,14 @@ interface Cut {
   unclear: boolean;
 }
 
-/** A line cut into a heading's columns: numbers by their right edge, other text by its middle. */
+/**
+ * A line cut into a heading's columns. A number ending within EDGE_POINTS of a column's edge, or,
+ * on a payment's line (one with a date), text a quarter across an edge, makes the line unclear.
+ * Text elsewhere can't move an amount (numbers go by their right edge), so a label spanning two
+ * columns ("Closing Balance:" under Date and Value Date) is read as it is.
+ */
 function cutInto(line: Line, columns: readonly Column[]): Cut {
+  const payment = hasDate(line);
   const edges = columns.slice(1).map((c, k) => ((columns[k]?.x1 ?? c.x0) + c.x0) / 2);
   const bandOf = (x: number) => edges.filter((e) => x >= e).length;
   const buckets: Item[][] = columns.map(() => []);
@@ -370,7 +376,7 @@ function cutInto(line: Line, columns: readonly Column[]): Cut {
       const crossed = edges.filter(
         (e) => e > item.x0 && e < item.x1 && Math.min(e - item.x0, item.x1 - e) > STRADDLE_SHARE * width,
       );
-      if (crossed.length > 0) unclear = true;
+      if (payment && crossed.length > 0) unclear = true;
       buckets[bandOf((item.x0 + item.x1) / 2)]?.push(item);
     }
   }
@@ -422,16 +428,20 @@ function exemptFromFurniture(pages: readonly PageLines[], table: Heading | null)
 function furnitureOf(pages: readonly PageLines[], table: Heading | null): Set<Line> {
   const pageCount = pages.length;
   const keyed = pages.flatMap(({ lines }, p) =>
-    lines.map((line) => ({ line, key: furnitureKey(line, p + 1, pageCount) })),
+    lines.map((line) => ({ line, raw: lineText(line), key: furnitureKey(line, p + 1, pageCount) })),
   );
   const exempt = exemptFromFurniture(pages, table);
   const furniture = new Set<Line>();
-  for (const { line, key } of keyed) {
+  for (const { line, raw, key } of keyed) {
     if (exempt.has(line)) continue;
     const tolerance = Math.max(SAME_HEIGHT_MIN_POINTS, SAME_HEIGHT * line.size);
+    // The same text, or the same once each page's own number and count are set aside: "1 Sample
+    // Road" on pages 1 and 2 is the same line even though page 1's number is 1.
     const twin = keyed.some(
       (other) =>
-        other.line.page !== line.page && other.key === key && Math.abs(other.line.y - line.y) <= tolerance,
+        other.line.page !== line.page &&
+        (other.raw === raw || other.key === key) &&
+        Math.abs(other.line.y - line.y) <= tolerance,
     );
     if (twin) furniture.add(line);
   }
