@@ -78,12 +78,48 @@ export function resultFromRow(r: ImportDbRow): ImportResult {
   };
 }
 
+/**
+ * The one rule for which imports people see. A held import is taken over when the same file (the
+ * same original) is imported again later and reconciles: the "ask" steps of learned formats do that
+ * (the account a file doesn't name, dates that read two ways, learning a layout again; D-131).
+ * statement_imports is insert-only, so the held row stays; reads for people show the reconciled one.
+ * A held import whose own file never reconciled keeps showing. `i` is the import, as in
+ * IMPORT_COLUMNS. A file that reconciled is a duplicate from then on (storeOriginal), so no held row
+ * of it comes after; `created_at` still bounds the rule to imports made after the hold.
+ */
+const TAKEN_OVER_BY = `from nett.statement_imports later
+  where i.status = 'held' and later.original_id = i.original_id
+    and later.status = 'reconciled' and later.created_at > i.created_at`;
+
+/** Imports people see: not a held one a later reconcile took over. */
+const SHOWN = `not exists (select 1 ${TAKEN_OVER_BY})`;
+
+/** The import people see for `i`: the first reconcile that took it over, else `i` itself. */
+const SHOWN_ID = `coalesce((select later.id ${TAKEN_OVER_BY} order by later.created_at, later.id limit 1), i.id)`;
+
+/**
+ * One import as people see it: a held import a later reconcile took over answers with that
+ * reconciled import (its own id and status), as a duplicate file answers with the import it
+ * duplicates. Null when there is no such import (or it is another person's).
+ */
 export async function loadImportRow(ctx: Ctx, importId: string): Promise<ImportDbRow | null> {
   const rows = await ctx.tx.unsafe<ImportDbRow[]>(
-    `select ${IMPORT_COLUMNS} from nett.statement_imports i left join nett.accounts a on a.id = i.account_id where i.id = $1`,
+    `with shown as (select ${SHOWN_ID} as id from nett.statement_imports i where i.id = $1)
+     select ${IMPORT_COLUMNS}
+     from shown join nett.statement_imports i on i.id = shown.id left join nett.accounts a on a.id = i.account_id`,
     [importId],
   );
   return rows[0] ?? null;
+}
+
+/** The latest imports people see, newest first; a hold a later reconcile took over takes no place. */
+export async function loadRecentImportRows(ctx: Ctx, limit: number): Promise<ImportDbRow[]> {
+  return ctx.tx.unsafe<ImportDbRow[]>(
+    `select ${IMPORT_COLUMNS} from nett.statement_imports i left join nett.accounts a on a.id = i.account_id
+     where ${SHOWN}
+     order by i.created_at desc, i.id limit $1`,
+    [limit],
+  );
 }
 
 /** Contract shape of the planner's self-check (Money instead of bare minor units). */

@@ -6,13 +6,12 @@ import type { ImportResult, ImportStatementInput, ImportStatusView } from './con
 import { applyPlan, ClosingMismatchError, holdOverlappingFeedImport } from './engine/import-apply.ts';
 import {
   heldReasonOf,
-  IMPORT_COLUMNS,
   loadAccountStatus,
+  loadRecentImportRows,
   resultFromRow,
   selfCheckResult,
   summaryOf,
 } from './engine/import-result.ts';
-import type { ImportDbRow } from './engine/import-result.ts';
 import { loadImportInput, trackedPart } from './engine/import-load.ts';
 import { readStatementFile } from './engine/import-reading.ts';
 import type { ReadOptions } from './engine/import-reading.ts';
@@ -182,17 +181,15 @@ export async function importStatement(
   }
 }
 
+/** One import by id; a held one a later reconcile of the same file took over answers with that import. */
 export async function getImport(ctx: Ctx, importId: string): Promise<ImportResult> {
   return finish(ctx, importId);
 }
 
+/** The latest imports (a held one a later reconcile took over is left out) and each account's status. */
 export async function getImportStatus(ctx: Ctx, opts?: { limit?: number }): Promise<ImportStatusView> {
   const limit = Math.min(Math.max(opts?.limit ?? 10, 1), 50);
-  const rows = await ctx.tx.unsafe<ImportDbRow[]>(
-    `select ${IMPORT_COLUMNS} from nett.statement_imports i left join nett.accounts a on a.id = i.account_id
-     order by i.created_at desc, i.id limit $1`,
-    [limit],
-  );
+  const rows = await loadRecentImportRows(ctx, limit);
   const [accounts, profile] = await Promise.all([loadAccountStatus(ctx), loadProfile(ctx)]);
   return {
     trackFrom: profile.trackFrom,
