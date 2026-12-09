@@ -168,4 +168,9 @@ export interface AiPorts {
   model: AiModelPort;
   /** Learning statement and SMS formats (D-131): absent unless format learning is on. */
   formats?: FormatModelPort;
+  /**
+   * The runtime enforces the subscription (NETT_BILLING_ENFORCE, docs/billing.md §4, D-173): the AI
+   * gate answers `off` for a person without access. Set by billing.aiPortsUnderBilling.
+   */
+  requireSubscription?: boolean;
 }

@@ -2,7 +2,7 @@
  * Remote MCP server (ARCHITECTURE.md §8.3, §9). A thin adapter: auth, tools, audit and protocol
  * handling live in packages/mcp (createNettMcpHandler), tested in Node.
  */
-import { createDb, createSupabaseBlobStore, openAiPorts, registerBlobStore } from '@nett/server';
+import { billing, createDb, createSupabaseBlobStore, openAiPorts, registerBlobStore } from '@nett/server';
 import { createNettMcpHandler, supabaseOAuth } from '@nett/mcp';
 import { functionEnv } from '../_shared/env.ts';
 
@@ -24,7 +24,10 @@ Deno.serve(
     oauth: supabaseOAuth(issuer, `${env.SUPABASE_URL.replace(/\/+$/u, '')}/auth/v1/.well-known/jwks.json`),
     appUrl: env.NETT_APP_URL,
     // The model for explain_question and answer_proposal; none without OPENAI_API_KEY (AI then off).
-    aiPorts: openAiPorts(env.OPENAI_API_KEY),
+    // With NETT_BILLING_ENFORCE=on the AI also pauses for a person without access (D-173).
+    aiPorts: billing.aiPortsUnderBilling(openAiPorts(env.OPENAI_API_KEY), env.NETT_BILLING_ENFORCE),
+    // NETT_BILLING_ENFORCE=on: every tool call needs a subscription (docs/billing.md §4). Off by default.
+    requireSubscription: env.NETT_BILLING_ENFORCE,
     onSessionCheckError: (error) => {
       // Never the request: only why the database could not say whether an OAuth token's session is
       // live (the client got a 503). The platform collects stderr, as for the app function.
