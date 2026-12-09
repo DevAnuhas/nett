@@ -23,7 +23,12 @@ import type { Actor, Ctx, Sql } from '../db.ts';
 import { NettError } from '../errors.ts';
 import type { NettErrorCode } from '../errors.ts';
 import { parserBySender } from '../engine/parsers.ts';
-import { ingestSms as defaultIngestSms, isNumberShapedSender } from '../ingest.ts';
+import {
+  ingestSms as defaultIngestSms,
+  isDeliveryId,
+  isNumberShapedSender,
+  MAX_DELIVERY_ID_CHARS,
+} from '../ingest.ts';
 import { resolveDeviceToken } from '../system.ts';
 import { BodyTooLargeError, isJsonContentType, json, parseJsonBytes, readBodyLimited } from './http.ts';
 import { bearerToken, isTokenShape } from './tokens.ts';
@@ -32,6 +37,7 @@ export const INGEST_LIMITS = {
   maxBodyBytes: 4096,
   maxTextChars: 1000,
   maxSenderChars: 32,
+  maxDeliveryIdChars: MAX_DELIVERY_ID_CHARS,
   perDevicePerMinute: 30,
   maxAgeMs: 7 * 86_400_000,
   maxFutureSkewMs: 10 * 60_000,
@@ -55,6 +61,8 @@ export interface IngestBody {
   text: string;
   sender: string;
   receivedAt: string;
+  /** The phone's id for this one message (D-133), lower case; null when it sent none. */
+  deliveryId: string | null;
 }
 
 /** Validates the JSON body shape and field limits. Returns an error message or the body. */
@@ -65,6 +73,7 @@ export function parseIngestBody(value: unknown): IngestBody | string {
   const text: unknown = Reflect.get(value, 'text');
   const sender: unknown = Reflect.get(value, 'sender');
   const receivedAt: unknown = Reflect.get(value, 'received_at');
+  const deliveryId: unknown = Reflect.get(value, 'delivery_id');
   if (typeof text !== 'string' || text.trim() === '') return 'text is required';
   if (text.length > INGEST_LIMITS.maxTextChars) {
     return `text must be at most ${INGEST_LIMITS.maxTextChars} characters`;
@@ -73,7 +82,16 @@ export function parseIngestBody(value: unknown): IngestBody | string {
   if (typeof receivedAt !== 'string' || !INSTANT.test(receivedAt) || Number.isNaN(Date.parse(receivedAt))) {
     return 'received_at must be an ISO 8601 date-time with offset';
   }
-  return { text, sender: usableSender(sender), receivedAt };
+  // Absent or null: none (the Shortcut and older app builds). Anything else must be one UUID.
+  if (deliveryId !== undefined && deliveryId !== null && !isDeliveryId(deliveryId)) {
+    return 'delivery_id must be a UUID';
+  }
+  return {
+    text,
+    sender: usableSender(sender),
+    receivedAt,
+    deliveryId: typeof deliveryId === 'string' ? deliveryId.toLowerCase() : null,
+  };
 }
 
 /**
@@ -134,10 +152,18 @@ async function countCall(sql: Sql, actor: Actor, deviceId: string, now: Date): P
   });
 }
 
-/** What the audit row records about the result: never ids or ledger data, never the text. */
+/**
+ * What the audit row records about the result: never ids or ledger data, never the text. A delivery
+ * id reused for another message is flagged (never the id itself). The flag is for whoever reads the
+ * audit log: Activity does not show audit details.
+ */
 export function resultAudit(result: IngestSmsResult): Record<string, unknown> {
   const outcome = result.detail?.outcome;
-  return outcome === undefined ? { result: result.status } : { result: result.status, outcome };
+  return {
+    result: result.status,
+    ...(outcome === undefined ? {} : { outcome }),
+    ...(result.detail?.deliveryIdReused === true ? { deliveryIdReused: true } : {}),
+  };
 }
 
 const OTP_DROPPED: IngestSmsResult = { status: 'dropped', detail: { outcome: 'otp' } };
@@ -246,6 +272,7 @@ export function createIngestHandler(deps: IngestDeps): (req: Request) => Promise
             receivedAt: body.receivedAt,
             via: 'shortcut',
             deviceId: device.deviceId,
+            ...(body.deliveryId === null ? {} : { deliveryId: body.deliveryId }),
           });
         },
       );

@@ -20,9 +20,20 @@ export function instantToSecond(iso: string): string {
   return `${at.toISOString().slice(0, 19)}Z`;
 }
 
-/** sender ‖ text ‖ receivedAt truncated to the second. */
-export function smsFingerprintSource(sender: string, text: string, receivedAt: string): string {
-  return [sender.trim().toUpperCase(), text, instantToSecond(receivedAt)].join(SEP);
+/**
+ * sender ‖ text ‖ receivedAt truncated to the second, then ‖ the delivery id when the phone sent
+ * one (D-133): two identical alerts in one second with different ids are two messages. Without an
+ * id the source is exactly what it was before ids existed, so stored fingerprints still match.
+ */
+export function smsFingerprintSource(
+  sender: string,
+  text: string,
+  receivedAt: string,
+  deliveryId?: string,
+): string {
+  const source = [sender.trim().toUpperCase(), text, instantToSecond(receivedAt)];
+  if (deliveryId !== undefined) source.push(deliveryId.toLowerCase());
+  return source.join(SEP);
 }
 
 /**
