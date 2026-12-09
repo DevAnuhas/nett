@@ -268,7 +268,7 @@ describe('mcp endpoint', () => {
     const modern = await callResult(handler, token, { name: 'get_safe_to_spend', args: {}, era: 'modern' });
     expect(legacy.result?.structuredContent).toMatchObject({
       today: { formatted: 'Rs 2,500.00' },
-      provisional: true,
+      state: 'normal',
     });
     expect(modern.result?.structuredContent).toStrictEqual(legacy.result?.structuredContent);
     const rows = await testSql()<{ n: number }[]>`
