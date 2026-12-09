@@ -113,6 +113,7 @@ struct QuestionTextTests {
 
 @Suite("Questions: choices and what they send")
 struct QuestionChoicesTests {
+  private let today = Today.day("2026-12-04")
   private let groceries = QuestionOption(
     id: "a", label: "Groceries", action: .classify(.categorize(categoryId: "b1-groceries")), rulable: true)
   private let ama = QuestionOption(id: "b", label: "Ama owes me", action: .classify(.person(personId: "c1-ama")), rulable: true)
