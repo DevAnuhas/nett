@@ -184,10 +184,11 @@ Rules:
    - the sender is another bank's id → dropped;
    - the sender is a number (digits and phone punctuation only: a stranger, a short code) → dropped;
    - no sender, or a contact's name (as some Message automations pass) → the one bank the user has whose parser reads the text as an alert, stored under that bank's sender id (so the same alert with and without a sender is one message). None, or more than one → dropped.
+   - the sender is one the user **bound** to one of their accounts (`nett.sms_senders`, D-132): that account's bank, read only by the user's learned wordings (a bank with no plug-in). Never a number, never another plug-in bank's id.
 
    A dropped text is **not stored at all** (`sender_not_allowed`, audited without the body): personal messages never reach the database, even if a misconfigured Shortcut forwards them.
 
-4. Parse. Route `AccountRef` → place via `account_aliases` (`card_last4`, `account_suffix`, `account_number`). Unknown ref → `unrouted` + `route_account` question.
+4. Parse with the plug-in; a text it does not read is read by the user's learned wordings for that sender (`nett.learned_formats` kind `sms`, [learned formats](learned-formats.md) §3.3), deterministically; still not read → stored `ignored` as before. Route `AccountRef` → place via `account_aliases` (`card_last4`, `account_suffix`, `account_number`). Unknown ref → `unrouted` + `route_account` question.
 5. By type:
    - `card_purchase`: estimated purchase on the place. Foreign currency → convert with the latest `fx_rates` (statement-learned, else a default per bank of 346 LKR/USD) and keep `original_*` + `fx_rate_ppm`. Classify (§6.3): rule → shared-bill template → merchant history → `uncategorised` + `categorize` question.
      **Join before create:** if a pending manual/receipt transaction on `unassigned_payment` or on this place has the same amount (or within FX tolerance) and date within [P−1, P+2] and compatible merchant, the SMS joins it (evidence added, unassigned line moved to this place) instead of creating a new one.

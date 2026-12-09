@@ -1513,3 +1513,13 @@ The owner decided on 9 December 2026 that Nett reads statements and SMS from any
 - **Behind an off switch tied to the disclosure.** The learning call stays off until the owner approves `AI_DISCLOSURE_FORMATS_DRAFT` and it becomes the current disclosure; the switch alone cannot turn it on. Off is today's behaviour, byte for byte (the app API's unreadable-file fixture is unchanged).
 - **Same limits as every AI call**: the person's switch and consent, the demo exclusion, the global switch and cap with its latch, the spend reserved before the call and settled after it (an estimated cost for lost calls), a per-person rate, and no transaction held across the call.
 - **Photos and scanned PDFs are not in this decision.** They need the real page sent on every upload, with no deterministic repeat; that is a separate promise for the owner (PR 3).
+
+## D-132 Learned SMS wordings: the bank's own words prove the direction, and a sender is the person's word
+
+SMS for any bank (W3, D-131's second half; [learned formats](learned-formats.md) §3.3, §5, §8.2).
+
+- **The direction is proven by the message's own wording.** A single SMS has no running balance, so a model that learned a purchase as money in could not be caught by arithmetic. A learned wording is saved only when its literal words say the same direction (spent, debited, paid… for money out; credited, received… for money in; declined… for a decline) and nothing of the other. It only ever refuses.
+- **Unsure is never guessed.** A wording without exactly one amount, a needed merchant or a date that reads one way near the day it arrived is refused when learned. A matched message whose amount, date or account digits do not read is not written. An unknown card or account is the existing `route_account` question. No new question kind: that is an iPhone contract change, left to the owner.
+- **A bank without a plug-in has no known sender id, so the person binds one** (`nett.sms_senders`: their sender id, their account). Only a bound sender's texts are stored and read; every other unknown sender is still dropped unstored (D-048), never a phone number, never another bank's id.
+- **The phone is unchanged.** The Shortcut forwards only texts matching plug-in banks' alert patterns; forwarding bound senders' texts is a signed-Shortcut release, left to the owner and the iPhone side.
+- **Codes and security messages never reach the model.** One-time codes are dropped before storage as always; for learning, a stricter filter (codes, PINs, passwords, sign-ins, devices, verification, blocked cards) refuses before any request exists. The phone's OTP patterns are not changed (they are the signed Shortcut's).
