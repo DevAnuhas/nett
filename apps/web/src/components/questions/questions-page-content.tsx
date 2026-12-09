@@ -46,7 +46,13 @@ export async function QuestionsPageContent({ searchParams }: QuestionsPageConten
           <h2 id="singles-title" tabIndex={-1} className={grouped ? 'text-lg font-semibold' : 'sr-only'}>
             One at a time
           </h2>
-          <QuestionStack questions={singles} picker={pickerData} canExplain={canExplain} variant="page" />
+          <QuestionStack
+            questions={singles}
+            picker={pickerData}
+            canExplain={canExplain}
+            variant="page"
+            today={viewer.today}
+          />
         </section>
       )}
     </div>

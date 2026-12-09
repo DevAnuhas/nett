@@ -62,7 +62,12 @@ test('J19 Add: a split spend with a project and a day, money in, and a person pa
   // A spend: each pays half, so your share needs a category before it can be added.
   await openAdd(page);
   const sheet = page.getByRole('dialog', { name: 'Add a payment' });
-  await sheet.getByRole('textbox', { name: 'Amount and what for' }).fill('850.01 j19 market');
+  const amount = sheet.getByRole('textbox', { name: 'Amount and what for' });
+  await amount.fill('850.01 j19 market');
+  // As a person does: the text is in the field, and the sheet reads the amount back under it before
+  // anything else is picked. If the text goes missing, this is where the journey says so.
+  await expect(amount).toHaveValue('850.01 j19 market');
+  await expect(amount).toHaveAccessibleDescription('Rs 850.01, j19 market');
   await choose(page, 'Person', 'Ama Perera');
   await expect(sheet).toContainText('Ama Perera owes you all of it.');
   await sheet.getByRole('switch', { name: 'Split it equally with Ama Perera' }).click();

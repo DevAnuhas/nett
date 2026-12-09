@@ -59,24 +59,9 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
   },
   { path: 'apps/web/src/lib/shortcut/connect.test.ts', text: "name: 'nett'", reason: SHORTCUT_NAME },
   {
-    path: 'apps/web/src/components/shortcut/automation-sketch.tsx',
-    text: "| 'nett'",
-    reason: 'the sketch step named after the Shortcut: an identifier',
-  },
-  {
-    path: 'apps/web/src/components/shortcut/automation-sketch.tsx',
-    text: 'nett: (',
-    reason: 'the sketch step named after the Shortcut: an identifier',
-  },
-  {
     path: 'apps/web/src/components/shortcut/message-automation.tsx',
     text: "key: 'nett'",
     reason: 'the step key named after the Shortcut: an identifier',
-  },
-  {
-    path: 'apps/web/src/components/shortcut/message-automation.tsx',
-    text: "sketch: 'nett'",
-    reason: 'the sketch step named after the Shortcut: an identifier',
   },
   { path: 'docs/shortcut.md', text: '# The "nett" iPhone Shortcut', reason: SHORTCUT_NAME },
   { path: 'docs/shortcut.md', text: 'names the shortcut "nett"', reason: SHORTCUT_NAME },

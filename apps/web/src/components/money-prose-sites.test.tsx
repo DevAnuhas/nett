@@ -12,15 +12,11 @@ import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { GoalsSection } from '@/components/plan/goals-section';
 import { HoldingsSection } from '@/components/plan/holdings-section';
 import { GroupCard } from '@/components/questions/group-card';
-import { stubViewport } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { wholeRuns } from '@/lib/testing/whole-runs';
 
 const TODAY = '2026-12-04';
 const lkr = (minor: number) => ({ minor, currency: 'LKR' });
-
-/** The text of every run that never breaks, inside `root`. */
-function wholeRuns(root: ParentNode): (string | null)[] {
-  return [...root.querySelectorAll('span.whitespace-nowrap')].map((el) => el.textContent);
-}
 
 function noop(): void {
   // Nothing is answered here.
@@ -94,8 +90,9 @@ const HOLDINGS = [HOLDING];
 const GOALS = [GOAL];
 
 describe('sentences with amounts keep each amount whole', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

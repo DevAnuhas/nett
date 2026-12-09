@@ -1,12 +1,9 @@
 import type { ReactNode } from 'react';
-import { AutomationSketch } from './automation-sketch';
-import type { SketchStep } from './automation-sketch';
 import { Disclosure } from './disclosure';
 import { SHORTCUT_NAME } from '@/lib/shortcut/file';
 
 interface Step {
   key: string;
-  sketch: SketchStep;
   text: ReactNode;
 }
 
@@ -17,7 +14,6 @@ interface Step {
 const IOS_27: readonly Step[] = [
   {
     key: 'library',
-    sketch: 'library',
     text: (
       <>
         Open <strong>Shortcuts</strong>, tap <strong>Library</strong>, then <strong>{SHORTCUT_NAME}</strong>.
@@ -26,7 +22,6 @@ const IOS_27: readonly Step[] = [
   },
   {
     key: 'trigger',
-    sketch: 'trigger',
     text: (
       <>
         Tap <strong>Edit</strong>, then the small <strong>›</strong> at the end of the first line, “When I
@@ -36,7 +31,6 @@ const IOS_27: readonly Step[] = [
   },
   {
     key: 'switches',
-    sketch: 'switches',
     text: (
       <>
         Turn <strong>Automation</strong> on and <strong>Confirm Before Run</strong> off.
@@ -45,7 +39,6 @@ const IOS_27: readonly Step[] = [
   },
   {
     key: 'locked',
-    sketch: 'locked',
     text: (
       <>
         So it runs while your iPhone is locked: tap <strong>ⓘ</strong>, then <strong>Privacy</strong>, and
@@ -55,7 +48,6 @@ const IOS_27: readonly Step[] = [
   },
   {
     key: 'back',
-    sketch: 'back',
     text: <>Tap back.</>,
   },
 ];
@@ -64,7 +56,6 @@ const IOS_27: readonly Step[] = [
 const IOS_26: readonly Step[] = [
   {
     key: 'automation',
-    sketch: 'automation',
     text: (
       <>
         In <strong>Shortcuts</strong>, open <strong>Automation</strong> and tap <strong>+</strong>.
@@ -73,7 +64,6 @@ const IOS_26: readonly Step[] = [
   },
   {
     key: 'message',
-    sketch: 'message',
     text: (
       <>
         Choose <strong>Message</strong>, and type one space in <strong>Message Contains</strong>.
@@ -82,7 +72,6 @@ const IOS_26: readonly Step[] = [
   },
   {
     key: 'immediately',
-    sketch: 'immediately',
     text: (
       <>
         Pick <strong>Run Immediately</strong>, then tap <strong>Next</strong>.
@@ -91,7 +80,6 @@ const IOS_26: readonly Step[] = [
   },
   {
     key: 'nett',
-    sketch: 'nett',
     text: (
       <>
         Choose <strong>{SHORTCUT_NAME}</strong>. That is the whole automation.
@@ -100,14 +88,16 @@ const IOS_26: readonly Step[] = [
   },
 ];
 
-/** One line per screen, each beside its drawing. */
+/**
+ * One numbered line per screen, saying exactly what to tap. No drawing of the Shortcuts app: Nett
+ * never draws illustrations itself (owner, 9 Dec 2026); real screenshots may replace the words later.
+ */
 function stepList(steps: readonly Step[]): ReactNode {
   return (
-    <ol className="flex flex-col gap-3">
+    <ol className="flex list-decimal flex-col gap-2 pl-5 marker:font-semibold marker:text-foreground">
       {steps.map((step) => (
-        <li key={step.key} className="flex items-center gap-3">
-          <AutomationSketch step={step.sketch} />
-          <p>{step.text}</p>
+        <li key={step.key} className="pl-1">
+          {step.text}
         </li>
       ))}
     </ol>

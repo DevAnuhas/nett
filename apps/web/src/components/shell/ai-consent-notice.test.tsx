@@ -10,7 +10,7 @@ import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
 import { InstitutionPicker } from '@/components/institutions/institution-picker';
 import type { InstitutionOption } from '@/lib/institutions/filter';
 import { nextFrame } from '@/lib/testing/next-frame';
-import { stubViewport } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { AiConsentNotice } from './ai-consent-notice';
 
 const BANKS: readonly InstitutionOption[] = [
@@ -43,14 +43,7 @@ function notice(): HTMLElement | null {
 describe('<AiConsentNotice>', () => {
   afterEach(async () => {
     cleanup();
-    // An unmounted sheet gives focus back a tick later (Radix FocusScope): let that run here, so
-    // it never lands in the next test.
-    await act(async () => {
-      // oxlint-disable-next-line promise/avoid-new -- the one way to let a timer run
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0);
-      });
-    });
+    await focusReturned();
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
   });
