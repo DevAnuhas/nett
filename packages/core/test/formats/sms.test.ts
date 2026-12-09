@@ -21,6 +21,11 @@ import {
   SAMPLE_SENDER,
   SECURITY_SMS,
   TWO_AMOUNTS,
+  WITHDRAWAL_AGAIN_RECEIVED,
+  WITHDRAWAL_ANSWER,
+  WITHDRAWAL_RECEIVED,
+  WITHDRAWAL_SMS,
+  WITHDRAWAL_SMS_AGAIN,
 } from '../../src/formats/fixtures/sms.ts';
 import {
   applySmsTemplate,
@@ -75,6 +80,29 @@ describe('before learning: the filter and the mask', () => {
       'Dear Customer, your card ending ##### was used for LKR #,###.## at SAMPLE CAFE COLOMBO on ##/##/## at ##:## PM. Avl Bal LKR ##,###.##',
     );
     expect(maskSmsExample('x'.repeat(401))).toBeNull();
+  });
+});
+
+describe('the mask sends no number and no month or day name', () => {
+  it('masks month and weekday names, and numbers in any script', () => {
+    expect(maskSmsExample(WITHDRAWAL_SMS)).toBe(
+      'Lanka Sample Bank: LKR #,###.## withdrawn from A/C XXXX#### at SAMPLE ATM KANDY on @@@ ##-@@@-#### ##:##.',
+    );
+    expect(maskSmsExample('Debited LKR ௫௦.00 at SAMPLE SHOP, ref ¹²³')).toBe(
+      'Debited LKR ##.## at SAMPLE SHOP, ref ###',
+    );
+  });
+
+  it('reads the next message whatever weekday its wording names', () => {
+    const template = learned(WITHDRAWAL_ANSWER, WITHDRAWAL_SMS, WITHDRAWAL_RECEIVED);
+    expect(applySmsTemplate(template, WITHDRAWAL_SMS_AGAIN, ctx(WITHDRAWAL_AGAIN_RECEIVED))).toMatchObject({
+      kind: 'read',
+      parsed: {
+        type: 'atm_withdrawal',
+        amount: { minor: 200_000, currency: 'LKR' },
+        occurredAt: '2026-11-15T09:40:00+05:30',
+      },
+    });
   });
 });
 

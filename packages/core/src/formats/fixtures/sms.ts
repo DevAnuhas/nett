@@ -46,6 +46,30 @@ export const CREDIT_ANSWER: SmsTemplateOutput = {
   ],
 };
 
+/**
+ * A withdrawal whose wording names a weekday and whose date names its month: both are masked '@'
+ * before the model sees them, and the learned wording still reads the next message's weekday.
+ */
+export const WITHDRAWAL_SMS =
+  'Lanka Sample Bank: LKR 5,000.00 withdrawn from A/C XXXX0001 at SAMPLE ATM KANDY on Sat 14-Nov-2026 10:15.';
+export const WITHDRAWAL_RECEIVED = '2026-11-14T10:16:00+05:30';
+export const WITHDRAWAL_SMS_AGAIN =
+  'Lanka Sample Bank: LKR 2,000.00 withdrawn from A/C XXXX0001 at SAMPLE ATM GALLE on Sun 15-Nov-2026 09:40.';
+export const WITHDRAWAL_AGAIN_RECEIVED = '2026-11-15T09:41:00+05:30';
+
+export const WITHDRAWAL_ANSWER: SmsTemplateOutput = {
+  is_transaction: true,
+  kind: 'atm_withdrawal',
+  slots: [
+    { name: 'currency', text: 'LKR' },
+    { name: 'amount', text: '#,###.##' },
+    { name: 'account', text: 'XXXX####' },
+    { name: 'other', text: 'SAMPLE ATM KANDY' },
+    { name: 'date', text: '##-@@@-####' },
+    { name: 'time', text: '##:##' },
+  ],
+};
+
 /** A careless or manipulated answer: the purchase learned as money in. Its own words refuse it. */
 export const PURCHASE_AS_CREDIT: SmsTemplateOutput = { ...PURCHASE_ANSWER, kind: 'account_credit' };
 

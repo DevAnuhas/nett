@@ -90,7 +90,10 @@ export function isSecurityText(text: string): boolean {
   return SECURITY.some((re) => re.test(t));
 }
 
-/** The example as the model sees it: every digit '#', single-spaced, or null when it must not go. */
+/**
+ * The example as the model sees it, or null when it must not go: single-spaced, every number
+ * character '#' and every letter of a month or day name '@' (sample.ts `maskValues`).
+ */
 export function maskSmsExample(text: string): string | null {
   const t = cleanText(text);
   if (t === '' || t.length > MAX_SMS_EXAMPLE || isSecurityText(t)) return null;
@@ -241,8 +244,12 @@ function escapeLiteral(lit: string): string {
     .map((piece) =>
       /^\s+$/u.test(piece)
         ? String.raw`\s+`
-        : // A '#' is a masked digit, or a '#' the bank printed ('ending #1234'): either reads.
-          piece.replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`).replaceAll('#', String.raw`[\p{Nd}#]`),
+        : // A '#' is a masked number character, or a '#' the bank printed ('ending #1234'); an '@'
+          // is a masked letter of a month or day name ('on @@@' reads 'on Sat'), or an '@' printed.
+          piece
+            .replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`)
+            .replaceAll('#', String.raw`[\p{N}#]`)
+            .replaceAll('@', String.raw`[\p{L}@]`),
     )
     .join('');
 }
