@@ -192,7 +192,25 @@ describe('bank feed proposal decisions', () => {
     };
     const fee = observation({ amount: { minor: -300, currency: 'LKR' }, description: 'Synthetic fee' });
     expect(preview([fee], [sms, principal])).toMatchObject([
-      { action: 'hold', reason: 'folded_overlap', candidates: [sms.transaction_id] },
+      {
+        action: 'hold',
+        reason: 'folded_overlap',
+        candidates: [sms.transaction_id, principal.transaction_id].toSorted(),
+      },
+    ]);
+    // The same capture observing the principal again keeps it an observation, never a second claim.
+    const eventId = principal.feed_event_key?.slice('event:'.length);
+    const again = observation({ eventId, amount: { minor: -1000, currency: 'LKR' } });
+    const known = {
+      event_key: `event:${eventId}`,
+      facts: feedFacts(again),
+      transaction_id: principal.transaction_id,
+    };
+    expect(
+      preview([again, fee], [sms, principal], [known]).map((row) => [row.action, row.candidates]),
+    ).toStrictEqual([
+      ['observe', []],
+      ['hold', [sms.transaction_id, principal.transaction_id].toSorted()],
     ]);
     // On another day it is not a fold.
     const later = observation({ amount: { minor: -300, currency: 'LKR' }, purchaseDate: '2026-12-04' });

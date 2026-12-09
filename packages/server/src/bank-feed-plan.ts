@@ -258,6 +258,8 @@ interface FoldPart {
   /** The batch row to hold; null for an existing feed posting. */
   occurrenceId: string | null;
   eventKey: string | null;
+  /** An existing feed posting's transaction, named with the line it may fold into. */
+  transactionId: string | null;
 }
 
 function batchParts(batch: BankFeedBatch): FoldPart[] {
@@ -273,6 +275,7 @@ function batchParts(batch: BankFeedBatch): FoldPart[] {
         dates: rowDates(row),
         occurrenceId: row.occurrenceId,
         eventKey: sourceEventKey(row),
+        transactionId: null,
       },
     ];
   });
@@ -283,9 +286,8 @@ function postedParts(ledger: readonly FeedLedgerLine[]): FoldPart[] {
     const eventKey = line.feed_event_key ?? null;
     if (!line.on_account || eventKey === null) return [];
     const day = line.purchase_date;
-    return [
-      { minor: line.amount_minor, currency: line.currency, day, dates: [day], occurrenceId: null, eventKey },
-    ];
+    const { amount_minor: minor, currency, transaction_id: transactionId } = line;
+    return [{ minor, currency, day, dates: [day], occurrenceId: null, eventKey, transactionId }];
   });
 }
 
@@ -296,7 +298,18 @@ function postedParts(ledger: readonly FeedLedgerLine[]): FoldPart[] {
  * capture made, whose exact sum is an existing line that no feed event owns are a possible match,
  * so the batch rows hold. No feed identity plays any part.
  */
-function foldedPairs(batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): Map<string, string[]> {
+interface Fold {
+  /** The existing lines the pair may be: the hold's candidates, which compete like any other. */
+  lines: string[];
+  /** Earlier feed postings the row pairs with, named in the receipt but never competing for. */
+  postings: string[];
+}
+
+function merged(a: readonly string[], b: readonly string[]): string[] {
+  return [...new Set([...a, ...b])].toSorted();
+}
+
+function foldedPairs(batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): Map<string, Fold> {
   const byAmount = new Map<number, FeedLedgerLine[]>();
   for (const line of ledger) {
     if ((line.feed_event_key ?? null) !== null) continue;
@@ -304,7 +317,7 @@ function foldedPairs(batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): M
   }
   const rows = batchParts(batch);
   const parts = [...rows, ...postedParts(ledger)];
-  const held = new Map<string, string[]>();
+  const held = new Map<string, Fold>();
   for (const [i, a] of rows.entries()) {
     for (const b of parts.slice(i + 1)) {
       const sameEvent = a.eventKey !== null && a.eventKey === b.eventKey;
@@ -314,9 +327,14 @@ function foldedPairs(batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): M
         (line) => line.currency === a.currency && nearby([...a.dates, ...b.dates], line),
       );
       if (lines.length === 0) continue;
-      const ids = candidateIds(lines);
+      const postings = b.transactionId === null ? [] : [b.transactionId];
       for (const id of [a.occurrenceId, b.occurrenceId]) {
-        if (id !== null) held.set(id, [...new Set([...(held.get(id) ?? []), ...ids])].toSorted());
+        if (id === null) continue;
+        const was = held.get(id) ?? { lines: [], postings: [] };
+        held.set(id, {
+          lines: merged(was.lines, candidateIds(lines)),
+          postings: merged(was.postings, postings),
+        });
       }
     }
   }
@@ -327,14 +345,14 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
   const ctx = { ...context, ledger: context.ledger.filter((line) => line.state !== 'void') };
   const repeated = counts(batch.rows.map(sourceEventKey));
   const folded =
-    ctx.candidateLimitExceeded === true ? new Map<string, string[]>() : foldedPairs(batch, ctx.ledger);
+    ctx.candidateLimitExceeded === true ? new Map<string, Fold>() : foldedPairs(batch, ctx.ledger);
   const decisions = batch.rows.map((row): FeedDecision => {
     const refusal = basicHold(row, batch, ctx);
     const key = sourceEventKey(row);
     const duplicated = key !== null && (repeated.get(key) ?? 0) > 1;
     const result = refusal ?? (duplicated ? 'repeated_event_identity' : null);
     const decision = result === null ? decide(row, ctx) : hold(result);
-    const sums = folded.get(row.occurrenceId) ?? [];
+    const sums = folded.get(row.occurrenceId)?.lines ?? [];
     if (sums.length > 0 && decision.action === 'create') {
       Object.assign(decision, hold('folded_overlap', sums));
     }
@@ -364,6 +382,14 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
   for (const row of decisions) {
     if (row.transactionId !== null && (targets.get(row.transactionId) ?? 0) > 1) {
       Object.assign(row, hold('many_to_one', [row.transactionId]));
+    }
+  }
+  // A fold's earlier feed posting is named once the competition is settled, so it never makes an
+  // observation of that same posting in this batch look like a second claim on it.
+  for (const row of decisions) {
+    const postings = folded.get(row.occurrenceId)?.postings ?? [];
+    if (row.reason === 'folded_overlap' && postings.length > 0) {
+      row.candidates = merged(row.candidates, postings);
     }
   }
   return decisions;
