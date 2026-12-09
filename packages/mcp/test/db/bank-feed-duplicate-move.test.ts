@@ -176,6 +176,32 @@ describe('a held message settled into a payment voided as a duplicate', () => {
     await expect(smsOriginals(world, kept.id)).resolves.toStrictEqual([]);
   });
 
+  it('never waits for the kept payment before holding an account lock: an SMS holding both cannot close a cycle', async () => {
+    const { world, originalId, ticket, kept } = await duplicateOfExactPayment();
+    // An SMS on the account: its posting lock, then its candidate payments, the kept one among them.
+    const sms = holdPostingLock(world.bankId, { paymentId: kept.id });
+    await until(sms.ready, 'the posting lock and the kept payment to be held');
+    const voiding = tracked(world, async (ctx) =>
+      voidTxn(ctx, await loadSnapshot(ctx, await loadPlaces(ctx), ticket.id), 'duplicate', {
+        keptId: kept.id,
+      }),
+    );
+    let parked = true;
+    try {
+      parked = await parkedOn(voiding, 'transactionid');
+    } finally {
+      sms.release();
+    }
+    await Promise.all([sms.done, voiding.done]);
+    expect(parked).toBe(false);
+    await expect(messageState(world, originalId)).resolves.toStrictEqual({
+      status: 'unrouted',
+      settled_by: null,
+      error: 'bank_feed_overlap',
+    });
+    await expect(smsOriginals(world, kept.id)).resolves.toStrictEqual([]);
+  });
+
   it('holds the message again when the kept payment of a duplicate is not exactly it', async () => {
     const { world, originalId, ticket } = await settledByAdd();
     // The statement books the feed's tipped 10.80 and a 12.00 at the cafe: the person says the

@@ -65,12 +65,18 @@ export async function until(check: () => Promise<boolean> | boolean, what: strin
   );
 }
 
-/** Another request holding an account's posting lock (D-070) until `release()`. */
-export function holdPostingLock(accountId: string): Held<unknown> {
+/**
+ * Another request holding an account's posting lock (D-070) until `release()`. With `paymentId`, it
+ * then locks that payment too, as an SMS on the account locks its candidate payments.
+ */
+export function holdPostingLock(accountId: string, opts: { paymentId?: string } = {}): Held<unknown> {
   let held = false;
   let released = false;
   const done = testSql().begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${placeLockKey('import', accountId)}, 0))`;
+    if (opts.paymentId !== undefined) {
+      await tx`select id from nett.transactions where id = ${opts.paymentId} for no key update`;
+    }
     held = true;
     await until(() => released, 'the test to let the posting lock go');
   });
