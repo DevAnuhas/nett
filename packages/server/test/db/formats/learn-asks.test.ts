@@ -29,12 +29,16 @@ interface Kept {
   layout: boolean;
 }
 
-/** Every learned_formats row of the person, oldest first, as its record and whether it has a layout. */
+/**
+ * Every learned_formats row of the person, as its record and whether it has a layout, ordered by
+ * status then failure: created_at cannot order them, since a stripped refusal keeps its own time and
+ * the tests learn at one injected instant.
+ */
 async function kept(person: TestUser): Promise<Kept[]> {
   return asUser(person, async (ctx) => [
     ...(await ctx.tx<Kept[]>`
       select status, failure, template->>'container' as container, template ? 'header' as layout
-      from nett.learned_formats order by created_at, id`),
+      from nett.learned_formats order by status, failure nulls first, id`),
   ]);
 }
 
@@ -104,8 +108,8 @@ describe('what learning asks, and what it keeps meanwhile', () => {
     const answered = await learn(person, { ...run, cardOwed: true });
     expect([answered.status, model.requests.length]).toStrictEqual(['reconciled', 1]);
     await expect(kept(person)).resolves.toStrictEqual([
-      { status: 'rejected', failure: 'card_direction', container: 'csv', layout: false },
       { status: 'active', failure: null, container: 'csv', layout: true },
+      { status: 'rejected', failure: 'card_direction', container: 'csv', layout: false },
     ]);
   });
 
