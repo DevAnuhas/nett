@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { filterInstitutions, monogram, SUPPORT_LABEL } from './filter';
+import { filterInstitutions } from './filter';
 import type { InstitutionOption } from './filter';
 
 function option(code: string, name: string, shortCode: string, aliases: string[] = []): InstitutionOption {
-  return { code, name, shortCode, kind: 'bank', aliases, logo: null, support: 'manual' };
+  return { code, name, shortCode, kind: 'bank', aliases, logo: null };
 }
 
 const BANKS: readonly InstitutionOption[] = [
@@ -58,25 +58,5 @@ describe('filterInstitutions', () => {
   it('finds nothing for a word in no name', () => {
     expect(codes('zzz')).toStrictEqual([]);
     expect(codes('ank')).toStrictEqual([]);
-  });
-});
-
-describe('monogram', () => {
-  it('is a short code of up to 4 letters, or the initials of the name', () => {
-    expect(monogram(option('boc', 'Bank of Ceylon', 'BOC'))).toBe('BOC');
-    expect(monogram(option('dfcc', 'DFCC Bank', 'DFCC'))).toBe('DFCC');
-    expect(monogram(option('amana', 'Amana Bank', 'AMANA'))).toBe('AB');
-    expect(monogram(option('unionb', 'Union Bank of Colombo', 'UNIONBANK'))).toBe('UBC');
-    expect(monogram(option('frimi', 'FriMi', 'FRIMI'))).toBe('FR');
-  });
-});
-
-describe('support labels', () => {
-  it('says what Nett reads, in the words the picker shows', () => {
-    expect(SUPPORT_LABEL).toStrictEqual({
-      sms_and_statements: 'SMS + statements',
-      statements: 'Statements',
-      manual: 'Manual',
-    });
   });
 });
