@@ -87,23 +87,28 @@ It assumes the person has spent evenly since payday, so it spreads the month's l
 
 ## 5. Safe to spend after the save
 
+- **Home follows D-129 as it stands until the owner decides (proposed, owner to confirm: D-183).** Before a real payday has been seen, Home shows no Safe to spend figure, as D-129 says today. The estimate appears in two places only: the reveal (step 5) and the checklist (step 7), whose first line reads "Your estimate: Rs <daily> a day until payday, from what you typed" until the first real salary lands. The save still creates the typed pay cycle with its `assumed_spent_minor` and `counted_from`, so the data is ready either way, and D-129 ignores cycles with `basis = 'typed'`.
 - **Reserved items are the one source.** The plan's reserved amount is the sum of `nett.plan_reserved_items`; `plan_settings.reserved_minor` is derived from them and never written directly. The migration moves an existing amount into one item named "Reserved". A write of the total from an existing caller (`setPlan` section `reserved`, MCP `set_plan`, installed iPhone builds) sets the "Reserved" item to the new total less the other items, and is refused as `invalid_input` when that would be negative. Linking an item to a recurring charge Nett found (from the item's menu) removes the item, so the charge is never counted twice.
-- **D-129 gains two things for a typed cycle:** `spent` adds its `assumed_spent_minor`, and real spending counts only from its `counted_from` (`[max(starts_on, counted_from), yesterday]`), so a card purchase that posts later, an entry dated before the save, or an earlier Track from can never be counted on top of the assumption. On the save day the figure on Home is exactly the reveal's: D-129's `incomeLeft` is `leftover − assumedSpent = daily × daysLeft`, so its daily budget is `daily`. `spentPersonal` (what was actually spent) never includes the assumption. ARCHITECTURE §5.8 changes with the implementing pull request.
+- **Wallets need a balance.** A wallet's balance counts as known only once something anchors it (a count, an opening balance), as for banks (ARCHITECTURE §3.4 changes with the implementing pull request). Until then it is left out of spending money instead of counting as zero, which would make the figure read 0 for anyone who picked a wallet. A pass-through wallet that always nets to zero loses nothing by it. This is a Safe to spend change, made by Safe to spend's owner before onboarding ships.
+
+**If the owner confirms Home showing the estimate** (D-183), D-129 reads the typed cycle with these changes, built then by Safe to spend's owner and not before:
+
+- **Two additions for a typed cycle:** `spent` adds its `assumed_spent_minor`, and real spending counts only from its `counted_from` (`[max(starts_on, counted_from), yesterday]`), so a card purchase that posts later, an entry dated before the save, or an earlier Track from can never be counted on top of the assumption. On the save day the figure on Home is exactly the reveal's: D-129's `incomeLeft` is `leftover − assumedSpent = daily × daysLeft`, so its daily budget is `daily`. `spentPersonal` (what was actually spent) never includes the assumption. ARCHITECTURE §5.8 changes with the implementing pull request.
 - **The view says why.** `SafeToSpend` gains `basis: 'typed' | 'observed'`. With `typed`, both apps label the figure "estimate" with one line ("from what you typed").
-- **When it stops being an estimate.** The typed cycle covers only the current cycle. At the next payday the real salary lands and income landing (D-129) opens an observed cycle as it does for everyone; the label goes. If that salary is more than 15 % from the typed amount and no payer is known yet, it is not recognised as salary: the typed cycle runs past its end as D-129 already handles a late payday (`payday_late`, for up to `default_cycle_days`), then shows that no payday was seen (`no_payday`) until the person marks the salary, as it does today for anyone whose salary Nett has not seen.
-- **Wallets need a balance.** A wallet's balance counts as known only once something anchors it (a count, an opening balance), as for banks (ARCHITECTURE §3.4 changes with the implementing pull request). Until then it is left out of spending money instead of counting as zero, which would make the figure read 0 for anyone who picked a wallet. A pass-through wallet that always nets to zero loses nothing by it.
+- **When the estimate gives way.** The typed cycle covers only the current cycle. At the next payday the real salary lands and income landing (D-129) opens an observed cycle as it does for everyone; the label goes. If that salary is more than 15 % from the typed amount and no payer is known yet, it is not recognised as salary: the typed cycle runs past its end as D-129 already handles a late payday (`payday_late`, for up to `default_cycle_days`), then shows that no payday was seen (`no_payday`) until the person marks the salary, as it does today for anyone whose salary Nett has not seen.
 
 ## 6. The checklist (step 7)
 
 Built from the state the server already has, so it is the same on both apps; nothing new is stored but dismissals:
 
-| Item                         | Shown for          | Done when                             |
-| ---------------------------- | ------------------ | ------------------------------------- |
-| Import a statement from Bank | each picked bank   | a statement for that place reconciled |
-| Send Bank's texts to Nett    | each picked bank   | a bank SMS for that place arrived     |
-| Enter Wallet's balance       | each picked wallet | the wallet's balance is anchored      |
-| Turn on notifications        | everyone           | a push target is registered           |
-| Add Face ID or a passkey     | everyone           | one exists                            |
+| Item                                       | Shown for                   | Done when                                                   |
+| ------------------------------------------ | --------------------------- | ----------------------------------------------------------- |
+| Your estimate: Rs daily a day until payday | everyone who typed a salary | the first real salary lands (it is information, not a task) |
+| Import a statement from Bank               | each picked bank            | a statement for that place reconciled                       |
+| Send Bank's texts to Nett                  | each picked bank            | a bank SMS for that place arrived                           |
+| Enter Wallet's balance                     | each picked wallet          | the wallet's balance is anchored                            |
+| Turn on notifications                      | everyone                    | a push target is registered                                 |
+| Add Face ID or a passkey                   | everyone                    | one exists                                                  |
 
 Dismissing an item hides it for that person; it never marks it done.
 
@@ -112,7 +117,7 @@ Dismissing an item hides it for that person; it never marks it done.
 - The web's four-step onboarding (`/onboarding`) and its Home card are replaced by this flow. The profile's `onboarding` jsonb keeps its keys; `picture_saved_at` is added.
 - Installed iPhone builds still send `PATCH /v1/me` for their own onboarding; it keeps working until those builds are gone.
 - **Start over** (D-114) wipes the picture's results with the rest of the workspace and clears `picture_saved_at`, so the flow runs again afterwards; the first day the person picked in Start over stands, as it does today. `plan_reserved_items` and the per-device save records are wiped; they are not in `workspace_kept_tables()`.
-- **Contract additions:** `@nett/core` `onboarding.ts` and `estimateSafeToSpend`; `SafeToSpend.basis`; `POST /v1/onboarding/picture` with its fixture and NettKit contract case in the same pull request; `pay_cycles.basis`, `assumed_spent_minor` and `counted_from`; `nett.plan_reserved_items` (with `kind`); `nett.onboarding_saves`.
+- **Contract additions:** `@nett/core` `onboarding.ts` and `estimateSafeToSpend`; `SafeToSpend.basis` (only if the owner confirms D-183); `POST /v1/onboarding/picture` with its fixture and NettKit contract case in the same pull request; `pay_cycles.basis`, `assumed_spent_minor` and `counted_from`; `nett.plan_reserved_items` (with `kind`); `nett.onboarding_saves`.
 
 ## 8. Look and motion
 

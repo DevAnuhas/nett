@@ -1840,14 +1840,17 @@ The person builds their picture before they have an account (D-172), so nothing 
 
 **Proposed; owner to confirm** (it decides the number people see first). `estimateSafeToSpend` divides what is left of the salary after the monthly payments and savings by the whole cycle, from the last payday to the next, assuming even spending so far. Dividing by the days left instead would overstate it mid-month: on the 15th with ten days to payday it would show three times the honest figure. It lives in `@nett/core`; the iPhone app ports it to Swift and both run one shared vectors file.
 
-## D-183 Saving the picture makes a typed pay cycle that D-129 reads with one more term
+## D-183 Saving the picture makes a typed pay cycle; whether Home shows it waits for the owner
 
-Saving creates the places, the salary source, reserved items and a pay cycle marked `basis = typed` carrying `assumed_spent_minor` (the even share of the days before the save) and `counted_from` (the save day). D-129 adds the assumption to `spent` and counts real spending only from `counted_from`, so Home shows exactly the reveal's figure on the save day and nothing before the save is counted twice, whatever posts late or whatever Track from says; Track from keeps D-057's default. Engineering calls inside it:
+Saving creates the places, the salary source, reserved items and a pay cycle marked `basis = typed` carrying `assumed_spent_minor` (the even share of the days before the save) and `counted_from` (the save day), so the data for either answer below exists from the first minute.
+
+**Home: proposed, owner to confirm.** The owner's Safe to spend rule (D-129) shows nothing on Home until a payday has been seen, and the design docs keep that open as a question for him. Until he answers, Home follows D-129 as it is and ignores typed cycles; the estimate shows in the reveal and as the first line of the checklist. If he confirms Home showing the estimate, D-129 adds the typed cycle's assumption to `spent` and counts real spending only from `counted_from`, so Home shows exactly the reveal's figure on the save day and nothing before the save is counted twice (a card purchase that posts late, an entry dated earlier, an earlier Track from). That change is Safe to spend's, made by its owner after the answer, not by the onboarding build. Track from keeps D-057's default either way.
+
+Engineering calls that stand either way:
 
 - **Reserved items are the one source** of the plan's reserved amount (`nett.plan_reserved_items`); `plan_settings.reserved_minor` is derived from them and never written directly. An existing caller that writes the total sets the "Reserved" item to the total less the others. Linking an item to a recurring charge removes the item.
 - **Savings are held back, not moved,** until the person picks where they go in Plan, and the switch to D-129's savings target happens when the next cycle opens, so the figure never jumps mid-cycle and no Confirm button appears that the plan cannot carry out.
-- **The typed cycle covers the current cycle only;** the next real salary opens an observed one through income landing, and an unrecognised salary goes through D-129's late-payday states as anyone's does.
-- **A wallet's balance counts only once anchored,** as a bank's does; otherwise a picked wallet would read as a known zero and make the figure 0.
+- **A wallet's balance counts only once anchored,** as a bank's does; otherwise a picked wallet would read as a known zero and make the figure 0. A Safe to spend change, made by its owner before onboarding ships.
 - **"Already set up"** is exact (a saved picture, any bank, card, wallet, investment or person place, a non-bootstrap income place, or a non-void transaction), checked under a lock on the profile row so two devices cannot both save.
 - Day-of-month paydays only in version 1: "last working day" would need the bank and Poya holiday calendar Nett does not keep.
 
