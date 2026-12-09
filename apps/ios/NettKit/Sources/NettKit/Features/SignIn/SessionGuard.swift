@@ -184,6 +184,13 @@ public struct GuardedNettAPI: NettAPI {
     try await guarded { try await base.createDevice(name: name) }
   }
   public func revokeDevice(id: String) async throws { try await guarded { try await base.revokeDevice(id: id) } }
+  public func smsSenders() async throws -> [SmsSender] { try await guarded { try await base.smsSenders() } }
+  public func bindSmsSender(_ input: SmsSenderInput) async throws -> SmsSender {
+    try await guarded { try await base.bindSmsSender(input) }
+  }
+  public func unbindSmsSender(_ sender: String) async throws {
+    try await guarded { try await base.unbindSmsSender(sender) }
+  }
   public func registerPushToken(_ input: PushTokenInput) async throws {
     try await guarded { try await base.registerPushToken(input) }
   }

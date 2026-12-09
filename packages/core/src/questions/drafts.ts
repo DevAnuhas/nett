@@ -5,7 +5,7 @@
  */
 import { formatShortDate } from '../ledger/dates.ts';
 import { formatMoney } from '../money.ts';
-import type { AccountRef, Money, QuestionDraft, QuestionKind } from '../types.ts';
+import type { AccountRef, Money, QuestionDraft, QuestionKind, QuestionOption } from '../types.ts';
 import {
   categoryChoices,
   fullNameMatches,
@@ -359,5 +359,83 @@ export function personOverpaidQuestion(input: {
     urgent: isUrgent('person_overpaid', rest, input.env.thresholdMajor),
     dedupeKey: dedupe(input.subject, 'person_overpaid'),
     context: { personId: input.person.id, owedMinor: input.owed.minor, restMinor: rest.minor },
+  };
+}
+
+/**
+ * The best guess of a question Nett has no guess for: an id no option has. Never null, which
+ * installed iPhone builds cannot decode; with it they style no option "Best guess" (D-132).
+ */
+export const NO_BEST_OPTION = '';
+
+/**
+ * A bank SMS Nett could not read surely (D-132): which way did the money go, and on which account?
+ * Installed iPhone builds show any single question and answer it by option id, so its actions are
+ * opaque to them (`sms_out`, `sms_in`, `sms_dismiss`), none is rulable (a full swipe never answers it),
+ * and there is no "Something else" (filing and voiding do not fit a message nothing posted yet).
+ * Option ids are fixed when it is asked: o1/i1 for the first account, o2/i2 …, then n.
+ */
+export function smsUnsureQuestion(input: {
+  originalId: string;
+  amount: Money;
+  /** The sender in its one form, as the person bound it. */
+  sender: string;
+  /** The person's live bank accounts and cards: every one is offered, the likely one first. */
+  accounts: readonly Named[];
+  /** The account the message names, or the sender's: offered first. */
+  likelyAccountId: string | null;
+  /** Which way the template's kind or the bank's words say the money went. */
+  direction: 'out' | 'in' | null;
+  /** The day the money moved, or the message arrived: YYYY-MM-DD. */
+  day: string;
+  merchant: string | null;
+  /** read: a learned wording could not read all of it. wording: its words do not prove a reading. */
+  reason: 'read' | 'wording';
+  /** The kind the wording gave ('atm_withdrawal' posts "out" as a withdrawal), or null. */
+  smsKind: string | null;
+}): QuestionDraft {
+  const likely = input.accounts.find((a) => a.id === input.likelyAccountId) ?? null;
+  const offered = [
+    ...(likely === null ? [] : [likely]),
+    ...input.accounts.filter((a) => a.id !== likely?.id),
+  ];
+  const amount = formatMoney(input.amount, { sign: 'never' });
+  const directions: readonly ('out' | 'in')[] = input.direction === 'in' ? ['in', 'out'] : ['out', 'in'];
+  const options: QuestionOption[] = [
+    ...offered.flatMap((account, i) =>
+      directions.map((way): QuestionOption => ({
+        id: `${way === 'out' ? 'o' : 'i'}${i + 1}`,
+        label: `${amount} ${way === 'out' ? 'out of' : 'into'} ${account.name}`,
+        action: { type: way === 'out' ? 'sms_out' : 'sms_in', accountId: account.id },
+        rulable: false,
+      })),
+    ),
+    { id: 'n', label: 'Not a payment', action: { type: 'sms_dismiss' }, rulable: false },
+  ];
+  const why =
+    input.reason === 'wording'
+      ? 'Its words don’t show which way the money went.'
+      : 'Nett couldn’t read all of it.';
+  return {
+    kind: 'sms_unsure',
+    prompt:
+      likely === null
+        ? `A bank text from ${input.sender} said ${amount}. What was it?`
+        : `A bank text said ${amount} on ${likely.name}. What was it?`,
+    detail: `From ${input.sender} on ${formatShortDate(input.day)}. ${why}`,
+    options,
+    // A guess only with both: the account the message names (or its sender's), never the first by
+    // name, and the direction its words give, never "out" for a refund that says both ways.
+    bestOptionId:
+      likely === null || input.direction === null ? NO_BEST_OPTION : (options[0]?.id ?? NO_BEST_OPTION),
+    amount: input.amount,
+    urgent: false,
+    dedupeKey: `sms_unsure:${input.originalId}`,
+    context: {
+      originalId: input.originalId,
+      day: input.day,
+      merchant: input.merchant,
+      kind: input.smsKind,
+    },
   };
 }

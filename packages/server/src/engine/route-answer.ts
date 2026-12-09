@@ -1,4 +1,9 @@
-/** route_account / new_account answers: link the identifier, then reprocess the SMS that waited. */
+/**
+ * Answers about bank SMS: route_account / new_account link the identifier, then reprocess the SMS
+ * that waited; sms_out / sms_in / sms_dismiss answer an unsure message (D-132).
+ */
+import { SMS_KINDS } from '@nett/core/formats/sms.ts';
+import type { SmsKind } from '@nett/core/formats/sms.ts';
 import type { AccountRef, OptionAction } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { maybeOne, one } from '../db.ts';
@@ -6,7 +11,10 @@ import { NettError } from '../errors.ts';
 import { parserByCode } from './parsers.ts';
 import { loadProfile, STATEMENT_KINDS } from './places.ts';
 import type { Places } from './places.ts';
-import { toInstant } from './rows.ts';
+import { answerUnsureSms } from '../formats/unsure-sms.ts';
+import { contextString } from './question-rows.ts';
+import type { QuestionDbRow } from './question-rows.ts';
+import { toInstant, toMinorOrNull } from './rows.ts';
 import { processSms } from './sms.ts';
 
 export function isAccountRef(value: unknown): value is AccountRef {
@@ -81,4 +89,52 @@ export async function linkRoute(
     // oxlint-disable-next-line no-await-in-loop -- SMS are reprocessed in the order they arrived
     await processSms(ctx, { id: o.id, text: o.body, sender: o.sender, receivedAt: toInstant(o.received_at) });
   }
+}
+
+type SmsAnswerAction = Extract<OptionAction, { type: 'sms_out' | 'sms_in' | 'sms_dismiss' }>;
+
+/** The kind a question was asked with, when it is one a wording can have. */
+function smsKindOf(text: string | null): SmsKind | null {
+  return SMS_KINDS.find((k) => k === text) ?? null;
+}
+
+/**
+ * An `sms_unsure` answer: the message posts once, through the normal SMS path, on the account and
+ * in the direction the option says, for the amount and day the question was asked with; or, "Not a
+ * payment", nothing posts. The question's own lock makes a second answer the already-answered
+ * refusal; the message's lock makes a stale one change nothing.
+ */
+export async function applySmsAnswer(
+  ctx: Ctx,
+  q: QuestionDbRow,
+  action: SmsAnswerAction,
+): Promise<{ transactionId: string | null }> {
+  const originalId = contextString(q.context, 'originalId');
+  if (originalId === null) throw new NettError('invalid_input', 'this question has no message');
+  if (action.type === 'sms_dismiss') {
+    await answerUnsureSms(ctx, { originalId, answer: { kind: 'not_a_transaction' } });
+    return { transactionId: null };
+  }
+  const minor = toMinorOrNull(q.amount_minor);
+  const day = contextString(q.context, 'day');
+  if (minor === null || q.currency === null || day === null) {
+    throw new NettError('invalid_input', 'this question has no amount or day');
+  }
+  const posted = await answerUnsureSms(
+    ctx,
+    {
+      originalId,
+      answer: {
+        kind: 'post',
+        direction: action.type === 'sms_out' ? 'out' : 'in',
+        accountId: action.accountId,
+        amount: { minor, currency: q.currency.trim() },
+        date: day,
+        merchant: contextString(q.context, 'merchant'),
+        smsKind: smsKindOf(contextString(q.context, 'kind')),
+      },
+    },
+    { deferHooks: true },
+  );
+  return { transactionId: posted.transactionId };
 }

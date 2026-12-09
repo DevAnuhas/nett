@@ -1665,6 +1665,23 @@ The owner decided on 9 December 2026 that Nett reads statements and SMS from any
 - **Same limits as every AI call**: the person's switch and consent, the demo exclusion, the global switch and cap with its latch, the spend reserved before the call and settled after it (an estimated cost for lost calls), a per-person rate, and no transaction held across the call.
 - **Photos and scanned PDFs are not in this decision.** They need the real page sent on every upload, with no deterministic repeat: a separate promise, with its own disclosure version and a confirmation on each upload, for the owner to decide in a later change.
 
+## D-132 Learned SMS wordings: the bank's own words prove the direction, and a sender is the person's word
+
+SMS for any bank, the second half of D-131 ([learned formats](learned-formats.md) §3.3, §5, §8.2). How it does that is Anik's (delegated engineering; owner may override).
+
+- **The direction is proven by the message's own wording.** A single SMS has no running balance, so a model that learned a purchase as money in could not be caught by arithmetic. A learned wording is saved only when its literal words say the same direction (`debited`, `used`, `withdrawn` for money out; `credited`, `received` for money in; `declined` for a decline).
+- **Masked like a statement.** The example and its sender are masked with the statement mask (email addresses, numbers in any script with the rest of their word, month and day names in English, Sinhala and Tamil). In a learned wording each masked word reads a word of any length.
+- **One form for every sender** (`normalizeSender`, core `sender.ts`, pinned by shared vectors): trimmed, upper-cased, spaces, dashes, dots and brackets dropped, a Sri Lankan number written `+94` and nine digits. Plug-in matching, binding, ingest and the app API all compare in it.
+- **A bank without a plug-in has no known sender, so the person binds one** (`nett.sms_senders`: their sender, their account; refused in the shared demo). **This amends D-048 in one place:** a number still never vouches for a text by itself, but a number the person bound is their own word that it is their bank's, so its texts are stored and read. Every other unknown sender is still dropped unstored, and a security message from a bound sender is dropped unstored too (`security`, counted).
+- **A bound sender's message goes to the account its digits name, else to the bound account.** One sender can serve a bank account and a card; the digits keep them apart.
+- **Unsure SMS becomes a question installed builds can answer** (Anik, delegated engineering; owner may override). A message a learned wording matches but cannot read surely, and the example of a wording learning refused, are held with nothing written and, when an amount read, asked as one `sms_unsure` single in the review queue. Installed iPhone builds decode open kinds and actions, draw any single as its prompt, detail and one button per option, and post only the option id, so it needs no app release: options "Rs 1,250.00 out of / into <account>" (`sms_out` / `sms_in`, the account the message names or the bound one first) and "Not a payment" (`sms_dismiss`, not `void`, which installed builds would word as voiding a payment). None is rulable, so a full swipe never answers it (installed iPhone builds still reveal the leading option on a partial swipe, which a tap answers like its button); there is no "Something else". The best guess is the likely account in the likely direction; with no likely account, or no direction (a refund's words say both ways), there is none, sent as an id no option has, since installed builds cannot decode null. The answer posts once through the normal SMS path, bank feed hold included; a second answer is the usual already-answered refusal. **Every unsure message is visible somewhere, or asked:** one with no readable amount has nothing to post, so it stays an unread message, counted by Capture health and offered to learn again, with what was unsure added to its record; never a hold no one can see. Only a clean "not a transaction" (no kind, no slots) is taken as one; an answer that contradicts itself is asked when its slots read an amount, and otherwise stays an unread message like any other. **The amount is what moved, never the balance or a fee:** a wording is never saved, and no question is asked with its amount (every option would carry a guess), when its balance is marked before its amount, when the words just before its amount name a balance (`Avl Bal`), or when a money figure is left over once its account, date, time, amount and balance are read past (counted on the real message, however printed). So a message that also prints a fee is never learned; it stays unread, listed to learn again. Likewise a reference printed right before the amount's currency (`Ref 000111 LKR 5,000.00 credited`) reads as a figure left over: never learned, as before #122 changed the money figures (it fails safe). A refused wording's facts are read by the answer's kind when the bank's words say its direction (and, for a withdrawal, name one), otherwise by the kind the words' direction gives: that kind decides whether its digits are a card or an account. Its question carries a withdrawal only when its words name one, and only then is a withdrawal wording saved.
+- **The catalog may name a bank's SMS senders** (`smsSenders`, optional): only ids the bank confirms, owner-verified; none ships, so no one's binding is guessed for them.
+- **Codes and security messages never reach storage or the model.** In production the ingest endpoint's `isOtp` is the floor: it runs on the raw text before anything else and its drops are `otp`, uncounted, so a bound sender's footed alert reaches ingest only in the shape `isOtp` already forgave on main ("LKR … debited/credited …" with an OTP-only footer). The endpoint stays plain `isOtp` (engineering call; owner may override). Inside `ingestSms`, a code is dropped first, whoever sent it, before any query (`isCodeForEverySender`); from a bound sender the filter is stricter (codes, PINs, passwords, sign-ins, devices, verification, blocked cards) and forgives some `isOtp` hits: a do-not-share warning on an alert of money that moved with no code standing alone. A footed alert with a code standing alone (the loose-code check: 4 to 8 digits in any script, in one word or in groups a space apart; never a date by its day and month, or a card or account glued to its mask or label), or with words that ask for a number or keep it secret (`use`, `valid`, `to approve`, `to confirm`, `to be`, `received … code`, a leftover `do not share`), is `security`, as is a security message `isOtp` keeps; all are counted per phone on Capture health, so a bank whose alerts trip it is never lost silently. **Labelled numbers** (engineering call; owner may override): only the one number right after one of these labels or a mask is that account, card or reference and no code: A/C, AC, ACC, ACCT, account, card, ending, ref, reference, no, number, txn, trx, tran, trace, RRN, ID, or `****` / `XXXX` (`A/C 0001`, `card ending 4321`, `Ref 000111`, `**** 0001`). A second number after it is judged on its own (`Card 1234 000000` is a code), and a labelled number the message asks you to use (`Use ID 000000 to approve`) is one. Read as codes, and counted: a reference glued to its letters (`FT1234ABC`, `TXN12345678`) and a phone number of 4 to 8 digits; revisit with the forwarding release. "Approval code 123456", "PIN verified" and "Verified by Visa" are not security words only in an alert whose past-tense money word (`debited`, `spent`, `paid`, `credited` …) sits in the same clause as its amount, with no words asking for a code. Learning applies the same filter before any request exists, and only to a sender the person added.
+- **Free-text slots stay cheap.** At most three per wording, never pressed together, each reading at most 120 characters (the most an answer may mark), so a hostile 1000-character message costs milliseconds.
+- **SMS learning is its own AI call kind** (`sms_format`), on one learning rate shared with statements.
+- **The phone is unchanged, so no bank without a plug-in reaches Nett yet.** The Shortcut and the iPhone app's Save to Nett both stop any text that does not match a plug-in bank's alert pattern ("Not a bank alert"), before it is sent. After this decision, binding, reading on the server, learning and questions work for any bank; texts from a bank without a plug-in arrive only once an iPhone release sends a bound sender's texts past the phone's alert-pattern gate (never past its code check). That release is the iPhone owner's, and "SMS from any bank" needs it.
+- **Known limit (a follow-up):** card or account is decided by the kind a wording reads as, never by the word "card" beside the digits, so a refund to a card reads the card as an account suffix and finds no likely account, and, the mirror, an ATM withdrawal "from A/C XXXX0001" reads the account as a card's last four.
+
 ## D-133 A bank SMS can carry the phone's delivery id, and only the same id with the same text is a retry
 
 **Anik, delegated engineering; owner may override (9 Dec 2026).**
@@ -1717,3 +1734,108 @@ The owner reported on 9 December 2026 that the bar was still squeezed, not align
 A pill drawn by the app fixed the geometry but lost the system's Liquid Glass bubble on touch and slide, which the owner asked for the same day. So the pill stays the system's control, and the app measures where the bar draws its glass and gives the bar the frame that puts the glass exactly on the slot (`MainTabBarLayout.systemBarFrame`). Add takes the glass's measured height. The bar floats over the tab view. Screens run to the bottom edge, scroll under the glass and add the bar's height to their bottom safe area, so the last row still scrolls clear. This supersedes D-126's second paragraph. Its first paragraph stands: nothing is drawn behind or around the bar.
 
 Cost: the placement reads the bar's subview frames, which UIKit does not document. If a later iOS draws the glass elsewhere, the measurement follows it. If nothing can be measured, the bar takes the slot's frame as before: narrower glass, never a broken bar. Glass and touch exist only on a device, so the bar is checked there (`--nett-tab-preview`, ios/ARCHITECTURE.md).
+
+## D-150 Nett launches on nettsavings.com as three apps
+
+**Owner decision (10 Dec 2026).** The website is a new Next.js app, `apps/site`, on `nettsavings.com` (marketing, the blog in MDX, MCP docs, legal pages, support, download; no sign-in; `www` redirects to the apex). The web app moves to `app.nettsavings.com`, with the admin panel at `/admin`, role-checked on the server. MCP moves to `mcp.nettsavings.com` as `apps/mcp`, built with xmcp. The API stays in the Supabase Edge Functions; installed builds and the Shortcut keep working because they talk to Supabase directly. Hosts, cookies and DNS: [domains.md](domains.md).
+
+Engineering calls inside it:
+
+- **Cookies stay host-only.** No auth cookie sets `Domain`, so a session on the app host is never sent to the website or the MCP host, which hold nothing that needs it.
+- **The old host redirects every path except `/.well-known/`.** Next.js applies redirects before `/public`, and an AASA behind a redirect fails Apple's check, which iOS caches at install. The old file keeps naming the old bundle until that build is deleted from the phone.
+
+## D-151 The iPhone app becomes com.nettsavings.app, and passkeys move to app.nettsavings.com
+
+**Owner decision (10 Dec 2026).** Bundle id `com.nettsavings.app`, extensions `.widgets` and `.share`, app group and keychain group on the same prefix, Apple team `FMS4W53T57`; the same id becomes the Android package later. The passkey relying party becomes `app.nettsavings.com`. This is the re-enrolment plan D-020 asked for before any domain change, and it supersedes D-020's host and the "relying party for good" line in `docs/ios/ARCHITECTURE.md`. With no active users, re-enrolment costs nothing, so the old relying party is dropped, the `nettledger.com` preparation already on main (the iPhone app's hosts and entitlements, their tests and docs) is removed, and the Related Origin Requests idea, which never landed, is not pursued.
+
+Cost: passkeys made for `nett-ledger.vercel.app` stop working, and the new bundle is a separate app on the phone, so the old build stays installed until the new one is signed in and checked.
+
+## D-152 The server reads RevenueCat for the truth, and the webhook only says when
+
+A RevenueCat webhook can arrive late, twice or out of order. Applying each event's fields would let an old `EXPIRATION` overwrite a newer `RENEWAL`. So the webhook only records the event id (once) and names the person; the server then reads that person's current customer from RevenueCat's API and replaces their `nett.entitlements` row from it. The same read serves the app's `refresh` after a purchase, so access never waits on a webhook. A failed read answers `503` and forgets the event, so RevenueCat's retry does the work again. Contract: [billing.md](billing.md).
+
+Cost: one RevenueCat API call per event and per refresh, well inside the free tier's limits.
+
+## D-153 Sandbox purchases unlock Nett
+
+App Review buys with sandbox accounts against the production server, and TestFlight builds can only buy in the sandbox. Refusing sandbox entitlements would fail review and make TestFlight unusable for checking the paywall. The row keeps its environment, so revenue numbers can leave sandbox out.
+
+Cost: a TestFlight tester can unlock Nett without paying. Testers are invited by the owner.
+
+## D-154 The webhook is its own Edge Function, `billing`
+
+The `app` function authenticates people; the webhook authenticates RevenueCat with a shared secret and has no person. Keeping them apart keeps each function's one auth rule simple and lets the webhook be deployed, limited and logged on its own. It is the same project, packages and release, not a new backend.
+
+## D-155 Deleting an account removes the RevenueCat customer and warns about App Store billing
+
+Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. The deletion queues the RevenueCat customer's removal: a `revenuecat_customer` follow-up holding the id, and nothing else, goes into `nett.deletion_followups` on the system path before the auth user is deleted, because the person's rows are gone after it. The hourly jobs (D-180) delete the customer from RevenueCat and retry until it succeeds, so nothing keyed to that id is left there, and every RevenueCat call stays inside the Supabase functions, the only place the secret key lives. The storage sweep (D-119) stays about files.
+
+## D-156 apps/mcp wraps packages/mcp, and is proved against the old function before anyone uses it
+
+**Owner decision (10 Dec 2026)** to build the new host with xmcp, keeping logic, input rules and audit logging in `packages/mcp`. Each tool file only names its tool; `nettTool(name)` takes everything else from `packages/mcp`. The HTTP tests become one suite that runs against both hosts. Contract: [mcp-server.md](mcp-server.md).
+
+Engineering calls inside it:
+
+- **Raw arguments reach `callTool`.** Today every call but `preview_bank_feed`'s (unaudited by design, ARCHITECTURE.md §9) writes an audit row, invalid input included. If xmcp validates input before the tool runs, an invalid call would leave no trace, so the new host intercepts `tools/call` before that validation. Nothing of `createNettMcpHandler` is copied; if xmcp cannot reach raw calls, the xmcp app mounts `createNettMcpHandler` itself as its route.
+- **The request ceiling follows Vercel's plan.** Hobby accepts 4.5 MB per request (files up to about 3.3 MB, a clear `413` above); Pro with `VERCEL_SUPPORT_LARGE_REQUEST_BODY` restores today's 8 MiB. With no MCP users before the subscription goes on sale, and Pro arriving that day (D-177), the gap costs nobody anything; chunked uploads would be machinery for no one.
+- **Metadata at three paths:** the RFC 9728 path for a resource with a path (`/.well-known/oauth-protected-resource/mcp`), the root, and the suffix form `packages/mcp` names in its `401` today, so the challenge does not change.
+- **`mcp.nettsavings.com` is the address, decided.** Parity is a gate the build must pass before it goes live, not a choice made later. Once live, it is the only address Nett shows, and the Supabase function is retired in the next release, with no redirect: MCP clients do not reliably follow one on POST, and there are no active users to move.
+
+## D-157 Vercel builds each app only for its own changes, and production waits for the gate
+
+The website deploys from `main` when its files or its packages change. The MCP project builds from `main` the same way, but production domains are not assigned automatically: a deployment is promoted after the release gate, as the web app's are. A Node script (`scripts/vercel/should-build.ts`, run as each project's Ignored Build Step; Vercel skips on exit 0 and builds on exit 1) decides from the workspace graph which apps a push touched, so a `docs/` or DECISIONS change builds nothing. It runs with Node because it runs before install, when only Node is certain to be there. Vercel's own "skip unaffected projects" counts any change outside a workspace as global, which in this repo is almost every pull request.
+
+## D-158 Three kinds of mail on three addresses
+
+**Owner decision (10 Dec 2026):** Resend on the owner's account; sign-in mail through Supabase Auth's custom SMTP from `mail.nettsavings.com`; news through Resend Broadcasts from `news.nettsavings.com` (who gets it: D-176); `support@` and `hello@` forwarded by Cloudflare Email Routing.
+
+Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery's reputation, the sign-in key (restricted to `mail.`) can never send news, and the full-access key never leaves the news function; a daily news cap inside Resend's shared daily budget, so news never uses up sign-in mail's share; the footer's double opt-in is built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
+
+## D-171 The App Store name is "Nett Savings"
+
+**Owner decision (10 Dec 2026).** The store listing is "Nett Savings", matching the domain and the mail senders people see. The name under the icon, and the product everywhere in its own copy, stays "Nett". Earlier planning used "Nett Ledger"; it was never published.
+
+## D-172 The paywall comes after the account is saved
+
+**Owner decision (10 Dec 2026).** Onboarding runs seven steps: welcome, banks, payday and salary, monthly payments, the reveal, saving the account (Apple, Google or email), then a checklist filled from the banks picked. The 14-day free trial is offered right after the account is saved. Nothing before it needs a subscription, and "Explore the demo" never does.
+
+## D-173 Without a subscription only Settings opens, and nothing that arrives is lost
+
+**Owner decision (10 Dec 2026).** A person in `lapsed` or `none` sees the paywall in place of every screen except Settings (subscription, Restore, Manage, export, sign out, delete). Bank SMS keep being stored, so the ledger is complete when they come back. The server refuses the rest with `subscription_required` in one check (`billing.requireAccess`) that the app API, MCP and the web's actions and page data all go through, so an old build, an agent or a hand-made request cannot get around it. Saving the account in onboarding, devices and the Shortcut's setup stay open, because the account is saved before the paywall and capture must keep working. The AI pauses for a person without access, so a lapsed account costs nothing. Details: [billing.md](billing.md) §4.
+
+## D-174 App Review uses the demo and Sign in with Apple
+
+**Owner decision (10 Dec 2026).** The review notes point to "Explore the demo" for a populated synthetic workspace, and to Sign in with Apple for a fresh account that reaches the paywall and buys in the sandbox. No password sign-in is added for review.
+
+## D-175 Sri Lanka only at launch
+
+**Owner decision (10 Dec 2026).** Nett reads Sri Lankan banks only, so the App Store availability is Sri Lanka. It also keeps the listing out of the EU's trader-disclosure rules until there is a reason to sell there.
+
+## D-176 News: the footer confirms by email, onboarding's save step is ticked, and only the address, bank codes and setup progress reach Resend
+
+**Owner decision (10 Dec 2026)**; this settles who gets the news D-158 sets up. The website footer subscribes after a confirmation email. Onboarding's save step shows a box ticked by default ("Send me tips for my banks and Nett news"), with no confirmation email because sign-in just proved the address. Subscribers get a welcome email, then tips personalised by their onboarding picks, then product news.
+
+Engineering calls inside it:
+
+- **The default is one setting** (`NEWS_OPT_IN_DEFAULT`), so it can be turned off without a code change if legal review finds a ticked box is not consent under Sri Lanka's PDPA.
+- **Nett's database is the consent record** (when, where, which wording, every unsubscribe); Resend holds the list and the sending. Unsubscribes made in Resend come back by webhook.
+- **Minimal personalisation data:** the address, bank codes and setup progress only. Amounts, salary, payday, balances and ledger data never reach Resend.
+- **A `news` Edge Function** holds the full-access key, the pending footer signups and the Resend webhook, so the website holds no key and no list, and a signup reaches Resend only after it is confirmed ([email.md](email.md#news-who-gets-it-and-where-each-step-runs-d-176)).
+
+## D-177 Paid tiers start on the day the subscription goes on sale
+
+**Owner decision (10 Dec 2026).** Everything stays on free plans until then. Vercel's Hobby plan is for non-commercial use only, so the account moves to Pro when the subscription goes on sale. Resend's free plan (100 emails a day, sign-in mail included) is the other likely step once welcome and tip emails grow.
+
+## D-178 Google's consent screen may show the Supabase address
+
+**Owner decision (10 Dec 2026).** Without Supabase's paid custom domain, Google shows the project's `supabase.co` host during Google sign-in. Accepted for launch; revisit after it.
+
+## D-180 One hourly `jobs` function for the work that needs a vendor's key, and one queue for what deletion leaves behind
+
+Billing, news and sign-in each have hourly work that calls a vendor with a secret key: re-reading missed renewals, syncing news contacts and sending welcome and tip emails, and removing what a deleted account left with RevenueCat, Resend and Apple. The web's hourly tick (`/api/cron/tick`) cannot do it without spreading those keys to the web app, and `nett.call_app` only reaches the web. So:
+
+- **A `jobs` Edge Function** (`POST /functions/v1/jobs/hourly`) runs them. pg_cron calls it hourly through pg_net, with a `nett.call_function` beside `nett.call_app` and its own secret in the vault. The function is only a runner: each job's logic lives with its area (`billing`, `news`, sign-in), runs in its own try, and records a run for the admin panel's Jobs page. One job's failure never stops the next.
+- **`nett.deletion_followups`** holds what an account deletion must still clean up elsewhere: `revenuecat_customer` (the user id), `resend_contact` (Resend's contact id), `apple_token` (Apple's refresh token, sealed). The deletion writes them on the system path before the auth user goes, with nothing else about the person; the jobs work through them with retries and remove each row once done.
+- **Every vendor secret stays in the Supabase functions**: RevenueCat, Resend's full-access key and the Sign in with Apple key. The web app and `apps/mcp` hold none.
+
+Cost: one more function and one more pg_cron entry; vendor clean-up after a deletion can take up to an hour.

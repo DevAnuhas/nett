@@ -10,6 +10,7 @@ import { requireAiGate } from '../ai/gate.ts';
 import { FORMAT_SETTINGS, formatLearningOn } from './config.ts';
 import type { FormatSettings } from './config.ts';
 import { reserveFormatCall } from './rate.ts';
+import type { FormatKind } from './rate.ts';
 
 /** What learning needs from outside the use-case: real in production, doubles in tests. */
 export interface LearnDeps {
@@ -33,8 +34,8 @@ export const LEARN_DEPS: LearnDeps = {
  * Reserves the call's `ai_calls` row under the day's learning rate, then its spend against the cap.
  * Throwing rolls the reservation back with the caller's transaction: a refused call leaves no row.
  */
-export async function reserveLearning(ctx: Ctx, deps: LearnDeps): Promise<string> {
-  const callId = await reserveFormatCall(ctx);
+export async function reserveLearning(ctx: Ctx, deps: LearnDeps, kind: FormatKind): Promise<string> {
+  const callId = await reserveFormatCall(ctx, kind);
   const refusal = await deps.reserveBudget(ctx, callId);
   if (refusal === 'off' || refusal === 'cap') throw aiUnavailable(refusal);
   return callId;

@@ -3,7 +3,7 @@
  * use-cases inside the caller's one transaction (so a screen is one consistent snapshot).
  */
 import { INSTITUTIONS, institutionSupport } from '@nett/core/institutions.ts';
-import type { InstitutionKind, InstitutionSupport } from '@nett/core/institutions.ts';
+import type { Institution, InstitutionKind, InstitutionSupport } from '@nett/core/institutions.ts';
 import { dateInZone } from '@nett/core/ledger/dates.ts';
 import { truncateToWholeMajor } from '@nett/core/money.ts';
 import { truncDiv } from '@nett/core/planning/safe-to-spend.ts';
@@ -142,6 +142,8 @@ export interface InstitutionView {
   logo: string | null;
   /** Deprecated (D-130): neither app shows it any more. Still sent, unchanged, for installed builds. */
   support: InstitutionSupport;
+  /** The bank's verified SMS sender ids (D-132). Absent when it lists none: every row today. */
+  smsSenders?: string[];
 }
 
 export interface PlanScreen {
@@ -242,9 +244,10 @@ export async function accountDetail(ctx: Ctx, id: string): Promise<AccountDetail
   return { account, recent };
 }
 
-/** GET /v1/institutions: every bank, card network and wallet, with the deprecated `support`. */
-export function institutionViews(): InstitutionView[] {
-  return INSTITUTIONS.map((i) => ({
+/** One catalog row as the app reads it: the seven fields, then `smsSenders` only when it lists some. */
+export function institutionView(i: Institution): InstitutionView {
+  const senders = i.smsSenders ?? [];
+  return {
     code: i.code,
     name: i.name,
     shortCode: i.shortCode,
@@ -252,7 +255,13 @@ export function institutionViews(): InstitutionView[] {
     aliases: [...i.aliases],
     logo: i.logo,
     support: institutionSupport(i.code),
-  }));
+    ...(senders.length === 0 ? {} : { smsSenders: [...senders] }),
+  };
+}
+
+/** GET /v1/institutions: every bank, card network and wallet, with the deprecated `support`. */
+export function institutionViews(): InstitutionView[] {
+  return INSTITUTIONS.map((i) => institutionView(i));
 }
 
 /** GET /v1/plan: the plan with the numbers the Plan screen shows next to it. */

@@ -20,6 +20,12 @@ async function recordCaptures(owner: TestUser, deviceId: string): Promise<void> 
     await tx`
       insert into nett.audit_log (actor_type, actor_id, action, outcome, at)
       values ('device', ${deviceId}, 'ingest.test', 'ok', ${TEST_AT})`;
+    // A bound sender's security message and a code, both dropped: only the first is counted (D-132).
+    await tx`
+      insert into nett.audit_log (actor_type, actor_id, action, outcome, at, detail)
+      values
+        ('device', ${deviceId}, 'ingest.sms', 'ok', ${TEST_AT}, '{"result":"dropped","outcome":"security"}'),
+        ('device', ${deviceId}, 'ingest.sms', 'ok', ${TEST_AT}, '{"result":"dropped","outcome":"otp"}')`;
   });
 }
 
@@ -30,7 +36,7 @@ describe('capture health for Bank SMS', () => {
     await deleteTestUsers(...users);
   });
 
-  it('separates recognised captures, test events and unknown formats without exposing originals or tokens', async () => {
+  it('separates recognised captures, test events, unknown formats and security drops without exposing originals or tokens', async () => {
     const owner = await createTestUser('capture-owner');
     const other = await createTestUser('capture-other');
     users.push(owner, other);
@@ -54,6 +60,7 @@ describe('capture health for Bank SMS', () => {
           lastCaptureAt: CAPTURE_AT,
           lastTestAt: TEST_AT,
           unrecognisedCount: 1,
+          securityDroppedCount: 1,
         },
         {
           id: retired.item.id,
@@ -62,6 +69,7 @@ describe('capture health for Bank SMS', () => {
           lastCaptureAt: null,
           lastTestAt: null,
           unrecognisedCount: 0,
+          securityDroppedCount: 0,
         },
       ],
       lastCaptureAt: CAPTURE_AT,

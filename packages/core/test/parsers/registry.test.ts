@@ -51,6 +51,13 @@ describe('parser registry', () => {
     expect(parserForSender('MUM')).toBeNull();
   });
 
+  it('matches a plug-in bank’s sender however it is written, through normalizeSender (D-132)', () => {
+    expect(parserForSender('Com-Bank')?.bankCode).toBe('combank');
+    expect(parserForSender('SAMPATH TXN')?.bankCode).toBe('sampath');
+    expect(parserForSender('+94 77 123 4567')).toBeNull();
+    expect(parserForSender('')).toBeNull();
+  });
+
   it('declares sane metadata', () => {
     for (const p of PARSERS) {
       expect(p.parserVersion).toMatch(/^\d+\.\d+\.\d+$/u);

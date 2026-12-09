@@ -9,7 +9,7 @@ import { refreshStates } from './import-write.ts';
 import type { Places } from './places.ts';
 import { contextString, contextStrings } from './question-rows.ts';
 import type { QuestionDbRow } from './question-rows.ts';
-import { isAccountRef, linkRoute } from './route-answer.ts';
+import { applySmsAnswer, isAccountRef, linkRoute } from './route-answer.ts';
 
 export interface ApplyResult {
   transactionId: string | null;
@@ -26,7 +26,10 @@ type SetupAction = Extract<
       | 'accept_statement_amount'
       | 'confirm_savings'
       | 'skip_savings'
-      | 'cash_count';
+      | 'cash_count'
+      | 'sms_out'
+      | 'sms_in'
+      | 'sms_dismiss';
   }
 >;
 
@@ -53,6 +56,11 @@ export async function applySetupAction(
         originalIds: contextStrings(q.context, 'originalIds'),
       });
       return { transactionId: null };
+    }
+    case 'sms_out':
+    case 'sms_in':
+    case 'sms_dismiss': {
+      return applySmsAnswer(ctx, q, action);
     }
     case 'fee_split':
     case 'no_fee': {
