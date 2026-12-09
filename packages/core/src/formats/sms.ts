@@ -608,6 +608,21 @@ function templateOf(shape: Shape, kind: SmsKind, match: RegExpExecArray, ctx: Sm
 }
 
 /**
+ * The kind a refused wording's facts are read as (D-132): the bank's own words, never the refused
+ * answer's, so a purchase the model called money in still names its card, and money in it called a
+ * purchase names its account, and the likely account is found. A withdrawal when they say out and
+ * name one; out or in as they say it (a purchase when a merchant is marked); only when they say
+ * neither, the answer's kind, or a purchase.
+ */
+function readingKind(shape: Shape): SmsKind {
+  const direction = wordsDirection(shape.parts);
+  if (direction === 'in') return 'account_credit';
+  if (direction === 'out' && WITHDRAWAL_WORDS.test(literalWords(shape.parts))) return 'atm_withdrawal';
+  if (direction === 'out') return hasSlot(shape, 'merchant') ? 'card_purchase' : 'transfer_out';
+  return shape.kind ?? 'card_purchase';
+}
+
+/**
  * What a refused wording still read of its own message, for the question the person is asked
  * (D-132): the facts its slots read, and the direction the bank's own words give (never the
  * model's, which may be what was refused). Null when the wording does not read the message.
@@ -615,8 +630,8 @@ function templateOf(shape: Shape, kind: SmsKind, match: RegExpExecArray, ctx: Sm
 function refusedReading(shape: Shape, text: string, ctx: SmsContext): SmsUnsureReading | null {
   const match = compileSms(shape.parts).exec(cleanText(text));
   if (match === null) return null;
-  // The facts its slots read; a purchase stands in only for an answer that gave no kind.
-  const read = build(match, templateOf(shape, shape.kind ?? 'card_purchase', match, ctx), ctx);
+  // The facts its slots read, as the bank's own words give them (its card is a card).
+  const read = build(match, templateOf(shape, readingKind(shape), match, ctx), ctx);
   const direction = wordsDirection(shape.parts);
   const smsKind = refusedKind(shape.kind, shape.parts);
   if (read.kind === 'unsure') return { facts: read.facts, direction, smsKind };

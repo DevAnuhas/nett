@@ -152,6 +152,21 @@ describe('unsure bank messages: a question installed builds can show and answer'
       true,
     ]);
     await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 0 });
+    // The card the message names is the likely account: the prompt names it.
+    expect(card.prompt).toBe('A bank text said Rs 1,250.00 on Sample savings. What was it?');
+  });
+
+  it('marks no best guess when the message names a card the person has not added, and still offers every account', async () => {
+    const { user } = await boundUser('sms-ask-no-likely', users);
+    const stored = originalOf(await sms(user, PURCHASE_SMS.replace('#4321', '#9999'), PURCHASE_RECEIVED));
+    const model = scriptedSms(PURCHASE_AS_CREDIT);
+    await learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) });
+    const card = await question(user);
+    expect([card.bestOptionId, card.options.map((o) => o.id), card.prompt]).toStrictEqual([
+      '',
+      ['o1', 'i1', 'n'],
+      'A bank text from SAMPLEBNK said Rs 1,250.00. What was it?',
+    ]);
   });
 
   it('keeps a message whose amount does not read visible and retryable: ignored, its record kept, never held unseen', async () => {

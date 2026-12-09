@@ -173,6 +173,26 @@ describe('what counts as an answer, and when it is asked instead (D-132)', () =>
     });
   });
 
+  it('reads a refused wording’s account as the bank’s own words give it: the card a purchase names', () => {
+    // The model called the purchase money in; its card is still a card, so it routes to the account.
+    expect(resolve(PURCHASE_AS_CREDIT, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+      ok: false,
+      reading: { facts: { account: { kind: 'card_last4', value: '4321' } } },
+    });
+  });
+
+  it('reads a refused wording of money in by its account, as the sure wording reads it', () => {
+    const account = { kind: 'account_suffix', value: '0001' };
+    const asPurchase = { ...CREDIT_ANSWER, kind: 'card_purchase' };
+    expect([
+      resolve(CREDIT_ANSWER, CREDIT_SMS, CREDIT_RECEIVED),
+      resolve(asPurchase, CREDIT_SMS, CREDIT_RECEIVED),
+    ]).toMatchObject([
+      { ok: true, parsed: { account } },
+      { ok: false, reading: { facts: { account } } },
+    ]);
+  });
+
   it('never carries a kind the bank’s words do not name: a purchase the model called a withdrawal', () => {
     const asAtm = { ...PURCHASE_ANSWER, kind: 'atm_withdrawal' };
     expect(resolve(asAtm, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({

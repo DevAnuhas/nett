@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   PURCHASE_AGAIN_RECEIVED,
   PURCHASE_ANSWER,
+  PURCHASE_AS_CREDIT,
   PURCHASE_RECEIVED,
   PURCHASE_SMS,
   PURCHASE_SMS_AGAIN,
@@ -97,5 +98,34 @@ describe('the review queue (GET /v1/questions): an unsure bank message', () => {
       transaction: null,
       createdAt: 'AT',
     });
+  });
+
+  it('marks no best guess as an id no option has, never null, in the same shape installed builds decode', async () => {
+    const { user, bank } = await boundUser('api-sms-unsure-none', users);
+    const stored = originalOf(await sms(user, PURCHASE_SMS.replace('#4321', '#9999'), PURCHASE_RECEIVED));
+    const model = scriptedSms(PURCHASE_AS_CREDIT);
+    await learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) });
+    const api = await appApi({ now: tickingClock(SMS_NOW) });
+    const reply = await api.call(user, 'GET', '/v1/questions');
+    const card = unsureCard(reply.body);
+    expect(Object.keys(card)).toStrictEqual(CARD_FIELDS);
+    expect([card.bestOptionId, card.options]).toStrictEqual([
+      '',
+      [
+        {
+          id: 'o1',
+          label: 'Rs 1,250.00 out of Sample savings',
+          action: { type: 'sms_out', accountId: bank },
+          rulable: false,
+        },
+        {
+          id: 'i1',
+          label: 'Rs 1,250.00 into Sample savings',
+          action: { type: 'sms_in', accountId: bank },
+          rulable: false,
+        },
+        { id: 'n', label: 'Not a payment', action: { type: 'sms_dismiss' }, rulable: false },
+      ],
+    ]);
   });
 });
