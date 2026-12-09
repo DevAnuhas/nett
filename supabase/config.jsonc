@@ -462,13 +462,17 @@
   },
 
   "functions": {
-    // Both functions authenticate requests themselves (device tokens, PATs, OAuth JWTs).
+    // Every function authenticates requests itself (device tokens, PATs, OAuth JWTs, shared secrets).
     // Entrypoints are single-file bundles built by scripts/bundle-functions.sh (DECISIONS.md D-027):
     // run it before `supabase functions serve` and `supabase functions deploy`.
     "ingest": { "verify_jwt": false, "entrypoint": "./functions/ingest/bundle.js" },
     "mcp": { "verify_jwt": false, "entrypoint": "./functions/mcp/bundle.js" },
     "app": { "verify_jwt": false, "entrypoint": "./functions/app/bundle.js" },
-    // Reads PDF statements for the app API and MCP, behind its own key (D-135).
+    // The RevenueCat webhook (docs/billing.md §5): RevenueCat sends its own Authorization, no JWT.
+    "billing": { "verify_jwt": false, "entrypoint": "./functions/billing/bundle.js" },
+    // The hourly jobs (D-180): pg_cron sends JOBS_SECRET, no JWT.
+    "jobs": { "verify_jwt": false, "entrypoint": "./functions/jobs/bundle.js" },
+    // Reads PDF statements for the web, the app API and MCP, behind its own key (D-135).
     "statement-files": { "verify_jwt": false, "entrypoint": "./functions/statement-files/bundle.js" },
   },
 

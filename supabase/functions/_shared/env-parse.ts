@@ -47,6 +47,24 @@ export interface FunctionEnv {
    * the function then has no model and the AI gate answers `off`. Never logged.
    */
   OPENAI_API_KEY: string | null;
+  /**
+   * The RevenueCat webhook's `Authorization` value (docs/billing.md §8): random, 32+ characters.
+   * Null when unset or too short: the `billing` function refuses to start without it.
+   */
+  REVENUECAT_WEBHOOK_AUTH: string | null;
+  /**
+   * A RevenueCat v2 secret key (`sk_…`) that may read and delete customers, and its project. Only
+   * the `billing` and `jobs` functions use them (D-180); null when unset or not one.
+   */
+  REVENUECAT_SECRET_KEY: string | null;
+  REVENUECAT_PROJECT_ID: string | null;
+  /**
+   * `on`: every call that needs a subscription checks it (billing.requireAccess, D-173). Anything
+   * else, unset included, leaves it off.
+   */
+  NETT_BILLING_ENFORCE: boolean;
+  /** The `jobs` function's bearer secret, as pg_cron sends it (D-180): 32+ characters. */
+  JOBS_SECRET: string | null;
 }
 
 /** The environment and what is worth one log line at cold start (never a value). */
@@ -106,6 +124,30 @@ function isRuntimeRoleUrl(value: string): boolean {
   }
 }
 
+/** A bearer secret long enough to be one, with no spaces (JOBS_SECRET). */
+function isSecret(value: string): boolean {
+  return value.length >= 32 && !/\s/u.test(value);
+}
+
+/**
+ * The webhook's Authorization value, sent verbatim by RevenueCat (often `Bearer <random>`): long
+ * enough to be a secret, on one line.
+ */
+function isWebhookAuth(value: string): boolean {
+  // oxlint-disable-next-line no-control-regex -- matching control characters is the point
+  return value.length >= 32 && !/[\u0000-\u001F\u007F]/u.test(value);
+}
+
+/** A RevenueCat v2 secret key: `sk_` and more, no spaces. */
+function isRevenueCatSecretKey(value: string): boolean {
+  return /^sk_\S{8,}$/u.test(value);
+}
+
+/** A RevenueCat project id (1-20 characters in RevenueCat's docs; letters, digits, _ and -). */
+function isProjectId(value: string): boolean {
+  return /^[A-Za-z0-9_-]{1,40}$/u.test(value);
+}
+
 /** One address: something@domain, no spaces. The demo sign-in still checks it is the demo. */
 function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
@@ -140,6 +182,21 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     return null;
   }
 
+  /** An optional variable only one function uses: invalid reads as unset, with one warning. */
+  function optionalChecked(name: string, valid: (v: string) => boolean): string | null {
+    const value = read(name);
+    if (value === null || valid(value)) return value;
+    warnings.push(`${name} is set but is not valid; read as unset`);
+    return null;
+  }
+
+  function billingEnforced(): boolean {
+    const value = read('NETT_BILLING_ENFORCE');
+    if (value === null || value === 'on') return value === 'on';
+    warnings.push('NETT_BILLING_ENFORCE is not `on`; the subscription is not enforced');
+    return false;
+  }
+
   const storageKey = read('SUPABASE_SECRET_KEY') ?? read('SUPABASE_SERVICE_ROLE_KEY');
   const env: FunctionEnv = {
     NETT_DB_URL: requireVar('NETT_DB_URL', isRuntimeRoleUrl),
@@ -157,6 +214,11 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     NETT_PUBLIC_SUPABASE_URL: optionalUrl('NETT_PUBLIC_SUPABASE_URL'),
     DEMO_USER_EMAIL: demoEmail(),
     OPENAI_API_KEY: read('OPENAI_API_KEY'),
+    REVENUECAT_WEBHOOK_AUTH: optionalChecked('REVENUECAT_WEBHOOK_AUTH', isWebhookAuth),
+    REVENUECAT_SECRET_KEY: optionalChecked('REVENUECAT_SECRET_KEY', isRevenueCatSecretKey),
+    REVENUECAT_PROJECT_ID: optionalChecked('REVENUECAT_PROJECT_ID', isProjectId),
+    NETT_BILLING_ENFORCE: billingEnforced(),
+    JOBS_SECRET: optionalChecked('JOBS_SECRET', isSecret),
   };
   return { env, warnings };
 }

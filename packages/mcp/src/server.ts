@@ -267,6 +267,7 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     appUrl: opts.appUrl,
     aiPorts: opts.aiPorts,
     readPdf: opts.readPdf,
+    requireSubscription: opts.requireSubscription,
   };
   const mcp = createMcpHandler(
     (ctx) => buildServer(deps, principalOf(ctx), ctx.authInfo?.extra?.previewLookup === true),
