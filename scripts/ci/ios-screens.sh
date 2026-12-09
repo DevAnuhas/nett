@@ -31,7 +31,9 @@ capture_screens() {
   mkdir -p "$out/$variant"
   for screen in $screens; do
     xcrun simctl launch --terminate-running-process "$udid" "$bundle" --nett-tab-preview --nett-preview-open "$screen" >/dev/null
-    sleep 3
+    # A cold launch on a busy runner can take several seconds to draw its first frame: at 3 s about
+    # one capture in twelve showed iOS's launch screen instead (9 Dec 2026).
+    sleep 8
     xcrun simctl io "$udid" screenshot --type=png "$out/$variant/$screen.png" >/dev/null 2>&1 || return 1
   done
   xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
