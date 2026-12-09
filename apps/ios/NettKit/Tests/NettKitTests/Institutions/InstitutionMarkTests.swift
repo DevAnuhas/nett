@@ -110,11 +110,11 @@ struct InstitutionMarkTests {
     return (Image(nsImage: image), image.size)
   }
 
-  /// The app's colours (`InstitutionTile.Colors.app`, Nett/Components/InstitutionLogo.swift): a white
-  /// plate, the light appearance's text colour as the ink (iOS `label`, black) and the dark border.
+  /// The app's colours (`InstitutionTile.Colors.app`, Nett/Components/InstitutionLogo.swift): the
+  /// shared catalog's tile rule (D-130), white plate, ink #0E1A14, hairline #D9E2DC.
   static let plate: UInt32 = 0xFFFFFF
-  static let ink: UInt32 = 0x000000
-  static let border: UInt32 = 0x1E2923
+  static let ink: UInt32 = 0x0E1A14
+  static let border: UInt32 = 0xD9E2DC
   static let colors = InstitutionTile.Colors(plate: Color(rgb: plate), ink: Color(rgb: ink), border: Color(rgb: border))
 
   /// Behind the tile in each appearance (the palette's card).
@@ -227,7 +227,7 @@ struct InstitutionMarkTests {
   /// The same letters at the tile's letter size with all the room they want: one line, whole.
   static func freeLetters(_ text: String) -> some View {
     Text(text)
-      .font(.system(size: 32 * InstitutionTile.letterSize, weight: .semibold, design: .rounded))
+      .font(.system(size: 32 * InstitutionTile.letterSize(text), weight: .semibold, design: .rounded))
       .foregroundStyle(Color(rgb: ink))
       .fixedSize()
       .padding(8)
@@ -247,7 +247,7 @@ struct InstitutionMarkTests {
       // more than twice that).
       let gaps = zip(letters.rows, letters.rows.dropFirst()).map { $1 - $0 }
       #expect(gaps.allSatisfy { $0 <= 0.5 }, "\(text) \(scheme): the letters are on more than one line")
-      #expect(letters.box.height <= 32 * InstitutionTile.letterSize, "\(text) \(scheme): \(letters.box.height) pt tall")
+      #expect(letters.box.height <= 32 * InstitutionTile.letterSize(text), "\(text) \(scheme): \(letters.box.height) pt tall")
       // Inside the plate, clear of the hairline.
       #expect(letters.box.minX >= 2 && letters.box.maxX <= 30, "\(text) \(scheme): \(letters.box) touches the edge")
       #expect(letters.box.minY >= 2 && letters.box.maxY <= 30, "\(text) \(scheme): \(letters.box) touches the edge")
@@ -262,5 +262,12 @@ struct InstitutionMarkTests {
         tile.padding(8).background(Self.page(scheme)),
         name: "monogram-\(text.lowercased())-\(scheme == .dark ? "dark" : "light")", scheme: scheme)
     }
+  }
+
+  @Test("monogram letters: 0.38 of the tile, three letters at three quarters of that (D-130)")
+  func letterSizes() {
+    #expect(InstitutionTile.letterSize("DB") == 0.38)
+    #expect(abs(InstitutionTile.letterSize("PAB") - 0.285) < 0.0001)
+    #expect(InstitutionTile.letterSize("C") == 0.38)
   }
 }

@@ -87,7 +87,7 @@ public struct InstitutionTile: View {
       case .monogram(let text):
         // One line, whatever the letters: shrunk to fit the plate rather than wrapped or cut.
         Text(text)
-          .font(.system(size: size * Self.letterSize, weight: .semibold, design: .rounded))
+          .font(.system(size: size * Self.letterSize(text), weight: .semibold, design: .rounded))
           .lineLimit(1)
           .minimumScaleFactor(Self.minimumLetterScale)
           .foregroundStyle(colors.ink)
@@ -104,8 +104,14 @@ public struct InstitutionTile: View {
     .accessibilityHidden(true)
   }
 
-  /// The letters' point size, as a share of the tile.
-  static let letterSize: CGFloat = 0.38
+  /// The letters' point size, as a share of the tile: 0.38, and three letters at three quarters of
+  /// that (the catalog's tile rule, D-130), so "PAB" sits like "BOC" instead of filling the plate.
+  static func letterSize(_ text: String) -> CGFloat {
+    text.count >= 3 ? baseLetterSize * threeLetterScale : baseLetterSize
+  }
+
+  static let baseLetterSize: CGFloat = 0.38
+  static let threeLetterScale: CGFloat = 0.75
   /// The smallest the letters shrink to. The tile and its letters scale together with the text
   /// size, so the shrink depends on the letters only: three wide ones ("WWM") need about 0.8.
   static let minimumLetterScale: CGFloat = 0.5
