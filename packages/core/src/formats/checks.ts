@@ -21,6 +21,7 @@ export const FORMAT_CHECKS = [
   'no_movement',
   'currency',
   'orientation',
+  'card_direction',
 ] as const;
 export type FormatCheck = (typeof FORMAT_CHECKS)[number];
 

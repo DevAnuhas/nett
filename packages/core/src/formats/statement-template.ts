@@ -239,21 +239,41 @@ function sampleCells(sample: StatementSample): string[] {
   return sample.rows.flatMap((row) => row.map((c) => normLabel(c)).filter((c) => c !== ''));
 }
 
+/** Words a value cell may hold beside its masked digits: a range, a marker, a currency. */
+const VALUE_WORD = /^(?:to|dr|cr|rs)$/iu;
+const CURRENCY_CODE = /^[A-Z]{3}$/u;
+
+/** A masked value ('#,###.## Dr', 'LKR #,###.##', '##/##/#### to ##/##/####') or a bare currency code. */
+function isValueCell(cell: string): boolean {
+  const text = cell.trim();
+  if (CURRENCY_CODE.test(text)) return true;
+  if (!text.includes('#')) return false;
+  const words = text.replaceAll(/[#@\s.,:;/\-+()'’]+/gu, ' ').trim();
+  return words === '' || words.split(' ').every((w) => VALUE_WORD.test(w) || CURRENCY_CODE.test(w));
+}
+
+function labelCells(cells: readonly string[]): string[] {
+  return cells.map((c) => normLabel(c)).filter((c) => c !== '');
+}
+
 /**
- * The cells a label may come from: above the table, its header, and rows after it that are not
- * payments (no date, or no amount: 'Total', 'Closing Balance', 'BALANCE B/F'). A payment's own
- * description is data, never layout.
+ * The cells a label or end marker may come from (a template stores layout, never data): every
+ * header cell, and the other cells of a summary row, one that is not a payment and holds a value
+ * ('Opening Balance' beside its amount, 'Total' beside its sums). A row with no value (the bank's
+ * name, the person's name and address, a description carried onto the next line) gives none.
  */
 function layoutCells(
   sample: StatementSample,
   at: { header: number; date: number; money: readonly number[] },
 ): string[] {
   return sample.rows.flatMap((row, i) => {
+    if (i === at.header) return labelCells(row);
     const payment =
       i > at.header &&
       row[at.date]?.includes('#') === true &&
       at.money.some((c) => row[c]?.includes('#') === true);
-    return payment ? [] : row.map((c) => normLabel(c)).filter((c) => c !== '');
+    if (payment || !row.some((c) => isValueCell(c))) return [];
+    return labelCells(row.filter((c) => !isValueCell(c)));
   });
 }
 

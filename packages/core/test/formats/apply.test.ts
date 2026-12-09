@@ -33,6 +33,8 @@ import { validateLearnedStatement } from '../../src/formats/validate.ts';
 import type { ParsedStatement } from '../../src/types.ts';
 
 const TODAY = '2026-12-09';
+
+type AccountKind = Parameters<typeof completeAndApply>[3]['accountKind'];
 const OPTS = { bankCode: 'samplebank', accountCurrency: 'LKR' };
 
 function tableOf(bytes: Uint8Array): StatementTable {
@@ -63,8 +65,7 @@ interface Learned {
 function learn(
   bytes: Uint8Array,
   answer: StatementLayoutOutput,
-  accountKind: 'bank' | 'credit_card' = 'bank',
-  dateOrder?: DateOrder,
+  opts: { kind?: AccountKind; dateOrder?: DateOrder; cardOwed?: boolean } = {},
 ): Learned {
   const table = tableOf(bytes);
   const sample = statementSample(table);
@@ -73,8 +74,9 @@ function learn(
   if (!resolved.ok) throw new Error(`${resolved.failure}: ${resolved.detail}`);
   const { template, result } = completeAndApply(resolved.draft, table, resolved.headerAt, {
     ...OPTS,
-    accountKind,
-    ...(dateOrder === undefined ? {} : { dateOrder }),
+    accountKind: opts.kind ?? 'bank',
+    ...(opts.dateOrder === undefined ? {} : { dateOrder: opts.dateOrder }),
+    ...(opts.cardOwed === undefined ? {} : { cardOwed: opts.cardOwed }),
   });
   return { template, result, failure: failureOf(result) };
 }
@@ -103,9 +105,45 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
     expect(learn(bytesOf(SAMPLE_BANK_CSV), owed).failure).toMatchObject({ check: 'orientation' });
   });
 
-  it('decides a card’s balance is what is owed from its own unmarked positive balances', () => {
-    const { template } = passed(learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT, 'credit_card'));
+  it('asks once whether a card’s unmarked balance is owed, naming the latest one, and never guesses', () => {
+    const { failure } = learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT, { kind: 'credit_card' });
+    expect(failure?.check).toBe('card_direction');
+    expect(failure?.message).toMatch(/^Is .*2,250\.00 what you owe on this card\?$/u);
+  });
+
+  it('takes the person’s answer as the orientation, then checks every row against it', () => {
+    const { template } = passed(
+      learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT, { kind: 'credit_card', cardOwed: true }),
+    );
     expect(template.balanceIsOwed).toBe(true);
+  });
+
+  it('asks about a card whose unmarked balances are all negative too: a sign proves nothing alone', () => {
+    const negative = CARD_TYPED_CSV.replaceAll(
+      /"(?<v>1[23],[0-9]{3}\.00|[12],[0-9]{3}\.00)"$/gmu,
+      '"-$<v>"',
+    ).replace('Previous Balance,"12,000.00"', 'Previous Balance,"-12,000.00"');
+    expect(learn(bytesOf(negative), CARD_TYPED_LAYOUT, { kind: 'credit_card' }).failure).toMatchObject({
+      check: 'card_direction',
+    });
+  });
+
+  it('decides from DR and CR printed on every balance, without asking', () => {
+    const marked = CARD_TYPED_CSV.replaceAll(/"(?<v>[0-9,]+\.00)"$/gmu, '"$<v> Dr"').replace(
+      'Previous Balance,"12,000.00"',
+      'Previous Balance,"12,000.00 Dr"',
+    );
+    expect(learn(bytesOf(marked), CARD_TYPED_LAYOUT, { kind: 'credit_card' }).failure).toBeNull();
+  });
+
+  it('reads an opening balance printed with Dr the way its marker says, as the balance column does', () => {
+    const openingDr = CARD_TYPED_CSV.replace(
+      'Previous Balance,"12,000.00"',
+      'Previous Balance,"12,000.00 Dr"',
+    );
+    expect(
+      learn(bytesOf(openingDr), CARD_TYPED_LAYOUT, { kind: 'credit_card', cardOwed: true }).failure,
+    ).toBeNull();
   });
 
   it('refuses a mirrored card answer: markers swapped and the balance read as held', () => {
@@ -115,7 +153,9 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
       money_in_markers: ['Dr'],
       balance_is_owed: false,
     };
-    expect(learn(bytesOf(CARD_TYPED_CSV), mirrored, 'credit_card').failure).toMatchObject({
+    expect(
+      learn(bytesOf(CARD_TYPED_CSV), mirrored, { kind: 'credit_card', cardOwed: true }).failure,
+    ).toMatchObject({
       check: 'orientation',
     });
   });
@@ -153,7 +193,15 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
       end_markers: [],
       currency_code: 'LKR',
     };
-    expect(learn(bytesOf(inCredit), mirrored, 'credit_card').failure).not.toBeNull();
+    expect(learn(bytesOf(inCredit), mirrored, { kind: 'credit_card' }).failure).not.toBeNull();
+    // Told the truth (2,750.00 is in the person's favour), code refuses the mirror…
+    expect(
+      learn(bytesOf(inCredit), mirrored, { kind: 'credit_card', cardOwed: false }).failure,
+    ).toMatchObject({ check: 'orientation' });
+    // …and the honest answer imports both purchases as money out.
+    const honest = { ...mirrored, money_out_column: 2, money_in_column: 3, balance_is_owed: false };
+    const { statement } = passed(learn(bytesOf(inCredit), honest, { kind: 'credit_card', cardOwed: false }));
+    expect(statement.rows.map((r) => r.amount)).toStrictEqual([-150_000, -75_000]);
   });
 
   it('holds a file whose money in equals money out and that prints no running balance', () => {
@@ -242,7 +290,9 @@ describe('learn -> apply -> validate', () => {
   });
 
   it('reads a card: an amount with Dr/Cr, and the balance as what is owed', () => {
-    const { statement } = passed(learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT, 'credit_card'));
+    const { statement } = passed(
+      learn(bytesOf(CARD_TYPED_CSV), CARD_TYPED_LAYOUT, { kind: 'credit_card', cardOwed: true }),
+    );
     expect(statement.opening).toBe(-1_200_000);
     expect(statement.rows.map((r) => [r.amount, r.balance])).toStrictEqual([
       [-150_000, -1_350_000],
@@ -402,7 +452,7 @@ describe('completeAndApply: what the real file decides', () => {
         header_row: 0,
         labels: { ...INJECTION_IGNORED.labels, opening: null, closing: null, account_number: null },
       };
-      const done = learn(bytesOf(ambiguous), answer, 'bank', dateOrder);
+      const done = learn(bytesOf(ambiguous), answer, { dateOrder });
       expect(done.template?.dateFormat).toBe(format);
       expect(done.failure).toBeNull();
     },

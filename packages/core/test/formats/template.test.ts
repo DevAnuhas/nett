@@ -197,6 +197,15 @@ describe('resolveStatementTemplate', () => {
     );
   });
 
+  it('refuses labels from rows that hold no value: a continuation line, the bank’s name above the table', () => {
+    expect(refused({ ...SAMPLE_BANK_LAYOUT, end_markers: ['REF'] })).toBe(
+      'end marker label is not a heading or summary cell',
+    );
+    expect(refused(withOpening('Lanka Sample Bank PLC'))).toBe(
+      'opening label is not a heading or summary cell',
+    );
+  });
+
   it('refuses a label that holds a masked month', () => {
     expect(refused(withOpening('Balance as at @@@'))).toBe('opening label');
   });
