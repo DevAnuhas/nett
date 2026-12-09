@@ -5,10 +5,10 @@
  * in a toast, and shows a refusal in the message's own row.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PURCHASE_SMS, PURCHASE_SMS_AGAIN } from '@nett/core/formats/fixtures/sms.ts';
 import { Toaster } from '@/components/ui/sonner';
+import { dismissToasts } from '@/lib/feedback/testing';
 import type { ActionResult } from '@/lib/data/result';
 import type { LearnSmsResult, UnreadSms } from '@/lib/settings/learn-sms';
 import { deferred } from '@/lib/testing/deferred';
@@ -79,8 +79,8 @@ async function click(name: string): Promise<void> {
 }
 
 describe('<UnreadBankSmsRow> (Learn this wording, D-131)', () => {
-  afterEach(() => {
-    toast.dismiss();
+  afterEach(async () => {
+    await dismissToasts();
     cleanup();
     vi.unstubAllGlobals();
   });
