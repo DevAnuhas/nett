@@ -39,9 +39,12 @@ Pinned by type in `packages/server/src/contracts-formats.ts`. A type test fails 
 
 The same request as §2.1, built from the PDF's text layer (§7), masked exactly as a spreadsheet is, so a text PDF sends no more than a CSV does and the drafted disclosure already covers it. Not built yet: it needs a PDF reader in both runtimes, which comes with photos in a later change.
 
-### 2.3 SMS (`SmsTemplateRequest`, the SMS change)
+### 2.3 SMS (`SmsTemplateRequest`)
 
-One message, after one-time codes and security messages are dropped, masked as in §2.1, with its sender's name. Detail in that change.
+- **One stored message**, from a sender Nett already stores texts from: a plug-in bank's sender, or one the person bound (§8.2). Learning is asked for that one message; the next in the same wording is read by code.
+- **Filtered first**: one-time codes never reach storage, and for learning a stricter filter (`isSecurityText`: codes, PINs, passwords, sign-ins, devices, verification, blocked cards) refuses before any request exists.
+- **Masked as a statement is** (`maskSmsExample` uses `maskValues`, §2.1), at most 400 characters, single-spaced. **The sender is masked too**: a sender the person bound can be a phone number. `smsTemplateRequest` refuses to build a request with any number left in either field.
+- Nothing else: no account, no history, no profile name (the message's words go as the bank wrote them, so they can include the person's own name; the disclosure says so).
 
 ### 2.4 Photos and scanned PDFs (a later change)
 
@@ -87,15 +90,21 @@ endMarkers       labels that end the table ('Total', 'Closing balance')
 - **Code infers the rest from the real file**: the date format (the one supported format that reads every date cell in the rows' order; two that both fit, as with `03/04` either way, is `ambiguous_dates`, and the person is asked day first or month first, §8.1), and the amounts (`parseAmount`, numeric cells as Sampath reads them).
 - **Finding it again**: a file matches a template when it is the same file type with the same separator, and one of its first 60 visible-sheet rows equals the template's `header` exactly. The first saved template that matches is applied. A matching template whose file then fails validation holds the import (§4); it never falls through to another reading. A hidden XLSX sheet is never sampled or matched.
 
-### 3.3 The SMS template (the SMS change)
+### 3.3 The SMS template (`SmsTemplate`, `packages/core/src/formats/sms.ts`)
 
-Per sender: the example's literal wording with typed slots, compiled by code into one anchored regular expression. Detail in that change.
+Per sender (in `normalizeSender`'s form, §8.2): the example's wording cut into literal pieces and typed slots (`amount`, `currency`, `account`, `merchant`, `date`, `time`, `balance`, `other`), and the kind (`card_purchase`, `atm_withdrawal`, `account_credit`, `transfer_out`, `declined`), compiled by code into one anchored regular expression. The model answers which kind it is and copies each slot's text from the masked example; code finds every slot in order and keeps the wording between them. In that wording a run of `#` reads any word with a number in it, and a run of `@` any month or day name, at any length (`on Sat` learned reads `on Tuesday`). Refused, never saved active:
+
+- **The slots a kind needs**: exactly one amount; an account for everything but a decline; a merchant for a purchase or a decline; a time only with a date; no free-text slot pressed against another.
+- **Wording of its own**: at least 8 letters outside the slots.
+- **The bank's own words agree with the direction.** A single message has no running balance, so its wording proves its sign: money out must say so (`debited`, `used`, `withdrawn`, `paid`, …) and must not say money came in (`credited`, `received`, `deposit`, …); a credit the reverse; a decline must say `declined`, `failed` or `insufficient`.
+- **A date that reads one way near the day it arrived** (within 3 days).
+- **A sure reading of the real message** it was learned from.
 
 ### 3.4 Storage (`nett.learned_formats`, migration `20261210100000_learned_formats.sql`)
 
 | Column                     | Meaning                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------- |
-| `kind`                     | `statement` (the SMS change adds `sms`)                                      |
+| `kind`                     | `statement` or `sms` (migration `20261210110000_learned_sms_formats.sql`)    |
 | `layout_key`               | sha256 of the file type, separator and normalised header                     |
 | `bank_code`                | the institution of the account it was learned for, once that account is gone |
 | `account_id`               | that account: its institution names later files' bank (never their routing)  |
@@ -139,13 +148,19 @@ There is no duplicate-row rule: a true duplicate already breaks the running bala
 
 **Show the mismatch and ask** reuses the held-import flow ("held with the exact row and difference"): `status: 'held'`, `heldReason: { kind: 'format_check_failed', check, message, line }` and, for `balance_chain` and `closing`, the existing `selfCheck` failure with the row, expected, printed and difference. The web shows it like every held import and, while learning is on, offers "Choose the file again to learn its layout" beside "Import another file" (§8.1). Installed iPhone builds decode an unknown held kind and show its `message`.
 
-## 5. Confidence for SMS (the SMS change)
+## 5. Confidence for SMS
 
-A low-confidence reading becomes a question or a hold, never a guess. Detail in that change.
+A low-confidence reading is held, never guessed, and nothing is written for it until the person answers:
+
+- **When reading**: a message a learned wording matches but whose amount, date or account does not read is held (`parse.error` `learned_unsure`, `held.reason` `read`).
+- **When learning**: a wording refused as unsure, as not fitting its slots, or as not reading its own example holds that example (`held.reason` `wording`). A model that says the message is not a transaction leaves it as stored (bank notices and offers are not asked about).
+- **The answer** (`formats.answerUnsureSms`): money out or in, the account, the amount and the day; or "not a transaction". It posts through the normal SMS path (the bank feed's join and hold included) on the chosen account, once: the message's row is locked, and an answer to a message no longer held changes nothing.
+- **Where it is asked** is not built yet: installed iPhone builds decode no held or question shape for an SMS, and the shape both apps can show and answer is being agreed with the iPhone side. Until then the held message is stored and shown nowhere.
+- A card or account the message names that matches none of the person's accounts, from a plug-in bank, is the existing `route_account` question, as today.
 
 ## 6. Limits
 
-No new path around any of them. Learning a statement layout is `ai_calls.kind = 'statement_format'`, so its spend is attributable in the project-wide reservations.
+No new path around any of them. Learning a statement layout is `ai_calls.kind = 'statement_format'` and an SMS wording `sms_format`, so their spend is attributable in the project-wide reservations; one rate counts both.
 
 1. **The switch** (§2.5): off means nothing is read, offered, built or sent.
 2. **Consent and the gate**: `requireAiGate` (the person's AI switch, `consentCounts` against the current disclosure, not the demo, a model configured, Nett's global switch, the cap).
@@ -179,13 +194,21 @@ Learning runs where the web runs (Node): it needs the model and the person's ans
 4. Learn → resolve → decide the orientation → apply to the whole real file → validate. Pass: the template is saved `active` and the file is imported in the same transaction. Fail: the refusal is kept (no layout), and the import is held `format_check_failed` with the exact row and difference. **Dates that read two ways** come back to the person as "day first or month first?", and **a card whose balances can't say** as "Is Rs 2,750.00 what you owe on this card?"; each answer applies the layout kept for it, with no second call, and code still checks every row.
 5. **An answered hold disappears.** Asking which account, which date order, or whether a card's balance is owed holds the first attempt; the answer reconciles the same file. Every read for people (the web's lists, `getImportStatus`, the app API) hides a held import that a later reconcile of the same file took over, and reading it by id answers with that reconciled import. This holds for every import, plug-in banks' holds included and with learning off, and Start over counts such a file once.
 
-### 8.2 An SMS (the SMS change)
+### 8.2 An SMS
 
-Detail in that change.
+1. **One form for every sender** (`normalizeSender`, `packages/core/src/sender.ts`, pinned by `sender-vectors.ts` and the shared `packages/core/fixtures/sender-vectors.json`): trimmed, upper-cased, spaces, dashes, dots and brackets dropped, and a Sri Lankan number written `+94` and its nine digits. Plug-in matching, binding, ingest and the app API compare and store only this form.
+2. **Which bank** (ARCHITECTURE §5.1 step 3), with one more door: a sender the person **bound** to one of their bank accounts or cards (`nett.sms_senders`; web: Capture → Bank SMS; app API: `GET`/`POST /v1/sms-senders`, `DELETE /v1/sms-senders/{sender}`). A bank Nett has no plug-in for has no known sender, so the person's word is the only safe one; a number is accepted only that way (D-132 on D-048). A plug-in bank's sender cannot be bound, and binding is refused in the shared demo. Every other unknown sender is still dropped unstored, one-time codes are dropped before anything, and a bound sender's security message is dropped unstored too.
+3. **Read**: the plug-in first, then the person's learned wordings for that sender, deterministically. A sure reading goes on exactly as a plug-in's does: to the account its digits name, else the bound account; then the bank feed's join and hold (D-128), planning and writing. An unsure one is held (§5).
+4. **Not read**: stored as today (`ignored`, its shape counted by Capture health).
+5. **Learning** (`formats.learnSmsFormat`, off until the disclosure is approved): from one such stored message, outside any transaction around the call. The filter and the mask first, then the gate, the shared learning rate (`ai_calls.kind = 'sms_format'`), the reserved spend, the call, settlement, the checks of §3.3, and one transaction that saves the wording and processes the message by it, or holds it (§5).
+6. **The phone**: the Shortcut forwards only texts matching plug-in banks' alert patterns, so a bound sender's texts reach Nett through the native app's Save to Nett until a signed Shortcut also forwards bound senders.
+7. **The catalog** may list a bank's own SMS sender ids (`smsSenders`, optional, none ships yet): only ids the bank confirms, owner-verified.
 
 ## 9. Owner questions
 
 1. **Template sharing.** Per person (built), or shared across people for the same bank layout? Recommendation: per person now; share only templates promoted into code by review.
 2. **The disclosure draft.** `AI_DISCLOSURE_FORMATS_DRAFT` (its learning sentences are `LEARNING_SENT`): approve, or change it? It sends less than the earlier draft proposed: PDF text and SMS amounts are masked too, and month and day names with them.
 3. **Photos and scanned PDFs.** Every such upload would send the real page, every time. Build it with a one-line "this page goes to OpenAI" confirmation per upload and its own disclosure version, or not at all? Recommendation: build it with the per-upload confirmation.
-4. **The rate.** 10 learning calls per person per day.
+4. **The rate.** 10 learning calls per person per day, statements and SMS together.
+5. **Forwarding bound senders' texts.** A new signed Shortcut that also forwards the senders a person bound, or only the native app's Save to Nett? Recommendation: ship it with the next signed Shortcut.
+6. **Verified sender ids per bank.** Fill the catalog's `smsSenders` as banks confirm them, owner-verified, so no one has to type theirs? Recommendation: yes, never from guesses.
