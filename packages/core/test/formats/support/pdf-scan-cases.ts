@@ -1,0 +1,84 @@
+/**
+ * The byte scan's cases (docs/learned-formats.md §7.1), shared by pdf-scan.test.ts (vitest) and
+ * pdf-scan.deno.ts (`deno test`), so both runtimes give the same answers: sizes, the whole file's
+ * pixel budget, and tokens too long to build as one string. Synthetic bytes only.
+ */
+import { readPdfTable } from '../../../src/formats/pdf.ts';
+import type { PdfJs } from '../../../src/formats/pdf.ts';
+import { writePdf } from './pdf-writer.ts';
+
+export const bytes = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.codePointAt(0) ?? 0);
+
+/** A picture's dictionary with its declared size, as an image XObject. */
+const picture = (n: number, w: number, h: number): string =>
+  `${n} 0 obj << /Type /XObject /Subtype /Image /Width ${w} /Height ${h} >> stream\nxx\nendstream endobj\n`;
+
+const pictures = (count: number, w: number, h: number): string =>
+  Array.from({ length: count }, (_, i) => picture(i + 1, w, h)).join('');
+
+/** A run of `size` regular characters, as a name or a keyword. */
+const long = (size: number): string => 'a'.repeat(size);
+
+export const SCAN_CASES: readonly [name: string, text: string, expected: string][] = [
+  ['a small picture', picture(1, 2, 3), 'ok'],
+  ['abbreviated sizes', '<< /Subtype /Image /W 2 /H 3 >>', 'ok'],
+  ['no pictures at all', '<< /Type /Page /MediaBox [0 0 595 842] >>', 'ok'],
+  ['over 16 megapixels', '<< /Subtype /Image /Width 4001 /Height 4000 >>', 'too_large'],
+  ['at 16 megapixels exactly', '<< /Subtype /Image /Width 4000 /Height 4000 >>', 'ok'],
+  ['a width left out', '<< /Subtype /Image /Height 3 >>', 'no_size'],
+  ['a width of 0', '<< /Subtype /Image /Width 0 /Height 3 >>', 'no_size'],
+  ['a negative height', '<< /Subtype /Image /Width 2 /Height -3 >>', 'no_size'],
+  ['a size by reference', '<< /Subtype /Image /Width 12 0 R /Height 3 >>', 'no_size'],
+  ['a name with a # escape', '<< /Subtype /Im#61ge /Width 5000 /Height 5000 >>', 'too_large'],
+  [
+    'nested dictionaries',
+    '<< /Subtype /Image /DecodeParms << /K -1 >> /Width 5000 /Height 5000 >>',
+    'too_large',
+  ],
+  // The whole file's budget, 40 megapixels: a statement with a logo on each of 25 pages is about 3.
+  ['25 logos of 600 by 200', pictures(25, 600, 200), 'ok'],
+  ['four pictures of 10 megapixels, 40 in all', pictures(4, 4000, 2500), 'ok'],
+  [
+    'three of 10 megapixels and one a pixel row more',
+    `${pictures(3, 4000, 2500)}${picture(4, 4000, 2501)}`,
+    'too_many_pixels',
+  ],
+  ['25 pictures of 16 megapixels', pictures(25, 4000, 4000), 'too_many_pixels'],
+  // Tokens far past what a spread of their bytes into one call can take.
+  ['a 200 KB name outside any stream', `<< /${long(200_000)} 1 >>`, 'ok'],
+  ['a 1 MB keyword outside any stream', `${long(1_000_000)}\n<< /Subtype /Image /Width 2 /Height 3 >>`, 'ok'],
+  [
+    'a 200 KB name before an over-size picture',
+    `/${long(200_000)} << /Subtype /Image /Width 5000 /Height 5000 >>`,
+    'too_large',
+  ],
+];
+
+/** The worker-killer measured in Deno: a different 16-megapixel picture declared on each of 25 pages. */
+export function workerKiller(): Uint8Array {
+  return writePdf({
+    pages: Array.from({ length: 25 }, () => ({
+      texts: [{ text: 'x', x: 10, y: 10 }],
+      pictures: [{ x: 0, y: 0, width: 10, height: 10, declaredWidth: 4000, declaredHeight: 4000 }],
+    })),
+  });
+}
+
+/** Reads the worker-killer with a PDF.js that records whether it was loaded at all. */
+export async function readWorkerKiller(): Promise<{ failure: string | null; loaded: boolean }> {
+  let loaded = false;
+  const read = await readPdfTable(workerKiller(), {
+    pdfjs: async (): Promise<PdfJs> => {
+      loaded = true;
+      throw new Error('PDF.js must not be loaded for a file over the pixel budget');
+    },
+  });
+  return { failure: read.ok ? null : read.failure, loaded };
+}
+
+/** Reads a file whose only problem is a 200 KB name: the read answers, it doesn't throw. */
+export async function readLongName(): Promise<string> {
+  const text = `%PDF-1.7\n1 0 obj << /${long(200_000)} 1 >> endobj\n`;
+  const read = await readPdfTable(bytes(text));
+  return read.ok ? 'ok' : read.failure;
+}

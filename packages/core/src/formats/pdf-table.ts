@@ -335,10 +335,20 @@ function headingsOf(lines: readonly Line[], page: number): Heading[] {
   return found;
 }
 
+/** What may touch a page number for it to stand alone: not a letter, digit or date separator. */
+const NOT_ALONE = String.raw`[\p{L}\p{N}/.,-]`;
+
+/**
+ * The page's own number where it stands alone: "5", "5/6", "Page 5 of 6". Never a digit run
+ * inside another token, so "5/11/2026" on page 5 stays itself.
+ */
+function pageNumberOf(pageNumber: number, pageCount: number): RegExp {
+  const number = `(?:page\\s*)?${pageNumber}(?:\\s*(?:of|/)\\s*${pageCount})?`;
+  return new RegExp(`(?<!${NOT_ALONE})${number}(?!${NOT_ALONE})`, 'giu');
+}
+
 function furnitureKey(line: Line, pageNumber: number, pageCount: number): string {
-  return lineText(line).replaceAll(DIGIT_RUN, (run) =>
-    run === String(pageNumber) || run === String(pageCount) ? '#' : run,
-  );
+  return lineText(line).replaceAll(pageNumberOf(pageNumber, pageCount), '#');
 }
 
 function isPageNumberLine(line: Line): boolean {
@@ -491,9 +501,9 @@ export function pdfSheet(placed: readonly PlacedPage[]): PdfSheet {
     const live = headings.filter((h) => !h.lines.some((at) => isDropped(lines[at], dropped)));
     const blockAt = new Map(live.map((h) => [h.lines[0] ?? -1, h]));
     const inBlock = new Set(live.flatMap((h) => h.lines));
-    // A page with no heading of its own takes the table heading's columns for all its lines.
-    let columns: Column[] | null =
-      live.length === 0 && table !== null && p > table.page ? table.columns : null;
+    // After the table's page, a page's lines take the table heading's columns until a heading of
+    // its own: payments continued above a later "Summary" keep their blank cells.
+    let columns: Column[] | null = table !== null && p > table.page ? table.columns : null;
     for (const [at, line] of lines.entries()) {
       const heading = blockAt.get(at);
       if (heading !== undefined) {

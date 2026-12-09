@@ -281,6 +281,33 @@ describe('several pages', () => {
     expect(sheet.dropped.at(-1)).toStrictEqual({ page: 2, afterRow: 10, couldHidePayment: false });
   });
 
+  it('cuts a later page’s payments above a heading of its own into the table’s columns', () => {
+    // Page 2 continues the table, then prints a "Summary" with a heading of its own: the payment
+    // above it keeps its blank debit, so its credit stays a credit.
+    const first = page([
+      ...heading(100),
+      ...payment(115, { date: '02/11/2026', text: 'SHOP', out: '1,000.00', balance: '9,000.00' }),
+      ...payment(130, { date: '03/11/2026', text: 'CAFE', out: '500.00', balance: '8,500.00' }),
+    ]);
+    const second = page([
+      ...payment(115, { date: '05/11/2026', text: 'SALARY', in: '2,000.00', balance: '10,500.00' }),
+      text(40, 200, 'Summary'),
+      text(200, 200, 'Money out'),
+      text(380, 200, 'Money in'),
+      text(40, 215, 'November'),
+      amount(260, 215, '1,500.00'),
+      amount(430, 215, '2,000.00'),
+    ]);
+    const sheet = pdfSheet([first, second]);
+    expect(sheet.rows.find((r) => r[1] === 'SALARY')).toStrictEqual([
+      '05/11/2026',
+      'SALARY',
+      '',
+      '2,000.00',
+      '10,500.00',
+    ]);
+  });
+
   it('drops the repeated top block and footers when the heading is printed only once', () => {
     const sheet = pdfSheet(threePages({ repeatHeading: false, footer: (n) => `Page ${n}/3` }));
     expect(sheet.rows.slice(5)).toStrictEqual([
@@ -357,6 +384,32 @@ describe('several pages', () => {
       '09/11/2026',
     ]);
     expect(sheet.dropped).toStrictEqual([]);
+  });
+
+  it('keeps payments whose dates hold their own page number, at the same height on every page', () => {
+    // Only a standalone page number ("5", "5/6", "Page 5 of 6") is set aside: "5/11/2026" on page 5
+    // and "6/11/2026" on page 6 are different lines, not one footer.
+    const pages = [1, 2, 3, 4, 5, 6].map((n) =>
+      page([...heading(100), ...payment(115, { date: `${n}/11/2026`, text: 'Standing order', out: '150' })]),
+    );
+    const sheet = pdfSheet(pages);
+    expect(sheet.rows.filter((r) => r[1] === 'Standing order').map((r) => r[0])).toStrictEqual(
+      [1, 2, 3, 4, 5, 6].map((n) => `${n}/11/2026`),
+    );
+    expect(sheet.dropped).toStrictEqual([]);
+  });
+
+  it('still sets aside a page number written n/m, or Page n of m, inside a repeated line', () => {
+    const pages = [1, 2].map((n) =>
+      page([
+        ...heading(100),
+        ...payment(115, { date: '02/11/2026', text: 'SHOP', out: '1,000.00', balance: '9,000.00' }),
+        text(40, 800, `Sample Bank statement ${n}/2`),
+        text(300, 800, `Page ${n} of 2`),
+      ]),
+    );
+    const sheet = pdfSheet(pages);
+    expect(sheet.rows.some((r) => r.join(' ').includes('Sample Bank statement'))).toBe(false);
   });
 
   it('drops a payment that is identical on two pages, and reports it', () => {

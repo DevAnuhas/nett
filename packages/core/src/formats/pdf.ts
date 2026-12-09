@@ -384,9 +384,10 @@ export async function readPdfTable(
   bytes: Uint8Array,
   opts: { password?: string; maxPages?: number; pdfjs?: () => Promise<PdfJs> } = {},
 ): Promise<PdfTableRead> {
-  const scan = scanPictures(bytes);
-  if (scan !== 'ok') return failed('picture', scan);
   try {
+    // Inside the try, as everything is: a file the scan can't take is unreadable, never a throw.
+    const scan = scanPictures(bytes);
+    if (scan !== 'ok') return failed('picture', scan);
     const loaded = await loadPages(bytes, {
       ...(opts.password === undefined ? {} : { password: opts.password }),
       maxPages: opts.maxPages ?? PDF_LIMITS.maxPages,

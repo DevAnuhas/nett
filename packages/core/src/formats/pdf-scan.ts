@@ -3,14 +3,29 @@
  * (docs/learned-formats.md §7.1). PDF.js removes a picture whose size is missing or not a number
  * with only a warning, whatever the options, so it must be refused here. An image is always a
  * stream, and a stream is never inside an object stream, so its dictionary is in the raw bytes,
- * even in a locked file (only strings and stream data are encrypted). Inline pictures, inside a
- * page's content, can't be seen here. Pure, never throws.
+ * even in a locked file (only strings and stream data are encrypted). The whole file's pictures are
+ * held to a budget too, so many pictures each within the limit can't use up the reader.
+ *
+ * What it can't see: inline pictures, inside a page's content stream, and anything a file hides
+ * by desynchronising the scan (a stream whose data contains `endstream` early, say). PDF.js still
+ * refuses an over-size inline picture with `stopAtErrors`, and the PDF function's own worker is
+ * the backstop for the rest (§7.1). Pure, never throws: a token of any length is read without
+ * building it as one string.
  */
 
 /** The largest picture Nett lets PDF.js decode: width times height. */
 export const MAX_PICTURE_PIXELS = 16_000_000;
 
-export type PictureScan = 'ok' | 'too_large' | 'no_size';
+/**
+ * The most pixels the file's pictures may declare in all. A 25-page statement with a 600 × 200
+ * logo on every page declares about 3 million; 25 pictures of 16 million exhaust a worker.
+ */
+export const MAX_FILE_PIXELS = 40_000_000;
+
+/** Longer than any name or keyword the scan looks for: such a token is skipped, never decoded. */
+const MAX_TOKEN_BYTES = 1024;
+
+export type PictureScan = 'ok' | 'too_large' | 'no_size' | 'too_many_pixels';
 
 type Token =
   | { kind: 'open' }
@@ -97,19 +112,23 @@ function skipStream(bytes: Uint8Array, start: number): number {
   return bytes.length;
 }
 
+/** The bytes from `from` to `to` as text, one character per byte (only ever a short token). */
+function textOf(bytes: Uint8Array, from: number, to: number): string {
+  let text = '';
+  for (let i = from; i < to; i += 1) text += String.fromCodePoint(bytes[i] ?? 0);
+  return text;
+}
+
 /** A name, or a keyword or number, from `start`: the token and the index after it. */
 function readWord(bytes: Uint8Array, start: number): { token: Token; next: number } {
-  if (bytes[start] === SLASH) {
-    let j = start + 1;
-    while (isRegular(bytes[j])) j += 1;
-    return {
-      token: { kind: 'name', value: decodeName(String.fromCodePoint(...bytes.subarray(start + 1, j))) },
-      next: j,
-    };
-  }
-  let j = start;
+  const name = bytes[start] === SLASH;
+  const from = name ? start + 1 : start;
+  let j = from;
   while (isRegular(bytes[j])) j += 1;
-  const word = String.fromCodePoint(...bytes.subarray(start, j));
+  // Nothing the scan looks for is this long: skipped without building it.
+  if (j - from > MAX_TOKEN_BYTES) return { token: { kind: 'other' }, next: j };
+  if (name) return { token: { kind: 'name', value: decodeName(textOf(bytes, from, j)) }, next: j };
+  const word = textOf(bytes, from, j);
   if (word === 'stream') return { token: { kind: 'stream' }, next: skipStream(bytes, j) };
   if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/u.test(word)) {
     return { token: { kind: 'number', value: Number(word) }, next: j };
@@ -162,13 +181,15 @@ function value(dict: Dict, ...keys: string[]): number | null {
   return null;
 }
 
-function judge(dict: Dict): PictureScan {
+/** A dictionary's verdict: not a picture (0 pixels), a picture's pixels, or why it is refused. */
+function judge(dict: Dict): number | Exclude<PictureScan, 'ok' | 'too_many_pixels'> {
   const subtype = dict.entries.get('Subtype')?.[0];
-  if (subtype?.kind !== 'name' || subtype.value !== 'Image') return 'ok';
+  if (subtype?.kind !== 'name' || subtype.value !== 'Image') return 0;
   const width = value(dict, 'Width', 'W');
   const height = value(dict, 'Height', 'H');
   if (width === null || height === null || !(width > 0) || !(height > 0)) return 'no_size';
-  return width * height > MAX_PICTURE_PIXELS ? 'too_large' : 'ok';
+  const pixels = width * height;
+  return pixels > MAX_PICTURE_PIXELS ? 'too_large' : pixels;
 }
 
 /**
@@ -192,10 +213,12 @@ function readEntry(dict: Dict, token: Token): void {
 
 /**
  * 'ok' when every picture the file declares states its size as two positive numbers within
- * MAX_PICTURE_PIXELS; otherwise the first problem found.
+ * MAX_PICTURE_PIXELS, and all of them together within MAX_FILE_PIXELS; otherwise the first
+ * problem found.
  */
 export function scanPictures(bytes: Uint8Array): PictureScan {
   const stack: Dict[] = [];
+  let pixels = 0;
   for (const token of tokens(bytes)) {
     const top = stack.at(-1);
     if (token.kind === 'open') {
@@ -206,7 +229,9 @@ export function scanPictures(bytes: Uint8Array): PictureScan {
       const done = stack.pop();
       if (done !== undefined) {
         const verdict = judge(done);
-        if (verdict !== 'ok') return verdict;
+        if (typeof verdict !== 'number') return verdict;
+        pixels += verdict;
+        if (pixels > MAX_FILE_PIXELS) return 'too_many_pixels';
       }
     } else if (top !== undefined) {
       readEntry(top, token);
