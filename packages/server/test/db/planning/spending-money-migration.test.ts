@@ -74,7 +74,7 @@ describe('migration: savings destinations stop counting as spending money', () =
     const log = await testSql()<{ actor_type: string; action: string; target_id: string; outcome: string }[]>`
       select actor_type, action, target_id, outcome from nett.audit_log
       where owner_id = ${was.user.userId} and action = 'system.spending_money_off'`;
-    expect(log).toStrictEqual([
+    expect([...log]).toStrictEqual([
       {
         actor_type: 'system',
         action: 'system.spending_money_off',
