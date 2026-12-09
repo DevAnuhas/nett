@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findUnsettledSheetTests } from './sheet-test-focus';
+import { findUnsettledSheetTests, findUnsettledSheetTestsInFiles } from './sheet-test-focus';
 
 /** The shared helpers, imported as a test file does (names count only when imported from there). */
 const IMPORTS =
@@ -166,7 +166,7 @@ describe('findUnsettledSheetTests: what opens a sheet', () => {
       findUnsettledSheetTests(leaky('screen.getByRole(`dialog`);'))[0]?.opens,
       findUnsettledSheetTests(leaky("screen.getAllByRole('menuitem');"))[0]?.opens,
       findUnsettledSheetTests(leaky('screen.queryByRole("option");'))[0]?.opens,
-    ]).toStrictEqual(['ByRole(`dialog`', "ByRole('menuitem'", 'ByRole("option"']);
+    ]).toStrictEqual(['ByRole(`dialog`)', "ByRole('menuitem')", 'ByRole("option")']);
   });
 
   it('sees a role selector in querySelector', () => {
@@ -187,6 +187,137 @@ describe('findUnsettledSheetTests: what opens a sheet', () => {
       '});',
     );
     expect(flagged(source)).toStrictEqual([]);
+  });
+});
+
+/** A block named `title` whose test stubs the screen size and whose afterEach is a plain cleanup(). */
+function leakyBlock(title: string): string[] {
+  return [
+    `describe('${title}', () => {`,
+    '  afterEach(() => {',
+    '    cleanup();',
+    '  });',
+    "  it('opens', () => { stubViewport(true); });",
+    '});',
+  ];
+}
+
+describe('findUnsettledSheetTests: reads the code as code', () => {
+  it('is not thrown by a regex with a quote in it', () => {
+    expect(flagged(file("const SAID = /it's (here)/u;", ...leakyBlock('after the regex')))).toStrictEqual([
+      'after the regex',
+    ]);
+  });
+
+  it('is not thrown by a regex with an unmatched bracket in it, inside a block that settles', () => {
+    const source = file(
+      "describe('settles', () => {",
+      '  afterEach(afterSheetTest);',
+      String.raw`  it('a', () => { expect('(').toMatch(/\(/u); stubViewport(true); });`,
+      '});',
+      ...leakyBlock('after it'),
+    );
+    expect(flagged(source)).toStrictEqual(['after it']);
+  });
+
+  it('is not thrown by JSX text with an apostrophe', () => {
+    const source = file(
+      "describe('text', () => {",
+      '  afterEach(afterSheetTest);',
+      "  it('a', () => { render(<p>Don't</p>); stubViewport(true); });",
+      '});',
+      ...leakyBlock('after the text'),
+    );
+    expect(flagged(source)).toStrictEqual(['after the text']);
+  });
+
+  it('reads describe.for, skipIf and runIf blocks', () => {
+    const source = file(
+      "describe.for([1, 2])('for %s', () => {",
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+      "describe.skipIf(false)('skipIf', () => {",
+      "  it('b', () => { stubViewport(true); });",
+      '});',
+      "describe.runIf(true)('runIf', () => {",
+      "  it('c', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['for %s', 'skipIf', 'runIf']);
+  });
+
+  it('reads a tagged-template .each block', () => {
+    const source = file(
+      'describe.each`',
+      '  wide',
+      `  \${true}`,
+      "`('wide $wide', ({ wide }) => {",
+      "  it('a', () => { stubViewport(wide); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['wide $wide']);
+  });
+
+  it('sees a role lookup with type arguments', () => {
+    const source = file(
+      "describe('typed', () => {",
+      "  it('a', () => { screen.getByRole<HTMLElement>('dialog'); });",
+      '});',
+    );
+    expect(findUnsettledSheetTests(source)[0]?.opens).toBe("ByRole('dialog')");
+  });
+
+  it('takes a hook written as an expression, and a chained describe.each(…)(…)', () => {
+    const source = file(
+      "describe.each([true, false])('wide %s', (wide) => {",
+      '  afterEach(() => afterSheetTest());',
+      "  it('a', () => { stubViewport(wide); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual([]);
+  });
+
+  it('counts only a real cleanup(), not a method that shares the name', () => {
+    const source = file(
+      "describe('a method', () => {",
+      '  afterEach(async () => {',
+      '    cleanup();',
+      '    await focusReturned();',
+      '    store.cleanup();',
+      '  });',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual([]);
+  });
+
+  it('trusts the settle names only from lib/testing/sheet, not from any module called sheet', () => {
+    const source = [
+      "import { stubViewport } from '@/lib/testing/sheet';",
+      "import { focusReturned } from '../components/plan/sheet';",
+      "describe('another sheet', () => {",
+      '  afterEach(async () => {',
+      '    cleanup();',
+      '    await focusReturned();',
+      '  });',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+    ].join('\n');
+    expect(flagged(source)).toStrictEqual(['another sheet']);
+  });
+
+  it('does not take a method named test or describe for a test', () => {
+    const source = file(
+      'const pattern = { test: (run: () => void) => run(), describe: (run: () => void) => run() };',
+      'pattern.test(() => render(<ConfirmSheet open />));',
+      'pattern.describe(() => render(<ConfirmSheet open />));',
+    );
+    expect(flagged(source)).toStrictEqual([]);
+  });
+
+  it('says so, with the line, when a file does not parse', () => {
+    const source = file("describe('broken', () => {", "  it('a', () => { stubViewport(true); ");
+    expect(findUnsettledSheetTests(source)[0]?.title).toBe('(unreadable)');
   });
 });
 
@@ -281,10 +412,9 @@ describe('every sheet test in the web app settles focus (vitest isolate: false)'
   });
 
   it('finds no block that may open a sheet, picker or confirmation without settling focus', () => {
-    const found = Object.entries(TESTS).flatMap(([path, source]) =>
-      findUnsettledSheetTests(source).map(
-        (block) => `${path}:${block.line} "${block.title}" (opens: ${block.opens})`,
-      ),
+    // One run of TypeScript's parser over every file, each under its own path (relative imports resolve).
+    const found = Object.entries(findUnsettledSheetTestsInFiles(TESTS)).flatMap(([path, blocks]) =>
+      blocks.map((block) => `${path}:${block.line} "${block.title}" (opens: ${block.opens})`),
     );
     expect(found).toStrictEqual([]);
   });
