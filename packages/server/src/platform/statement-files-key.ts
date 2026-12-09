@@ -8,7 +8,7 @@
 export const STATEMENT_FILES_FUNCTION = 'statement-files';
 
 /** What the derived key signs: a new label gives a new key, so old ones stop working. */
-const KEY_LABEL = 'nett statement-files v1';
+const KEY_LABEL = 'statement-files key v1';
 
 /** The key the PDF function accepts, derived from the project's secret key (HMAC-SHA-256, hex). */
 export async function statementFilesKey(secretKey: string): Promise<string> {

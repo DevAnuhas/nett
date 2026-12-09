@@ -1632,7 +1632,7 @@ Latent edges, unreachable today, closed anyway:
 
 ## D-135 PDF statements: the text layer read like a spreadsheet
 
-Designed on 10 December 2026, not built yet; the design is [learned formats](learned-formats.md) §2.2, §4, §6, §7 and §8.3 to §8.4. The final disclosure text and how a locked PDF opens are the owner's (questions 2 and 5 there). Photos and scanned PDFs are not in this decision.
+Designed and built on 10 December 2026, behind the same off switch as learning; the design is [learned formats](learned-formats.md) §2.2, §4, §6, §7 and §8.3 to §8.4. The final disclosure text and how a locked PDF opens are the owner's (questions 2 and 5 there). Photos and scanned PDFs are not in this decision.
 
 **Anik, delegated engineering; owner may override (10 Dec 2026).**
 
@@ -1651,6 +1651,9 @@ Designed on 10 December 2026, not built yet; the design is [learned formats](lea
 - **A PDF layout carries its reader's version** (`pdf-1`), in the layout key too, so a reader change makes old layouts unknown again, never misread.
 - **One heading, at one position**, for the sample and for apply, in every container: the first match within a window of 60 rows per sheet, or per page for a PDF, compared as `{ sheet, row }`. Learning reads from that position, never the model's, and refuses a layout whose heading is elsewhere, so a PDF is never learned from page 2's repeat of the heading, and a cover page can't push the heading out of reach.
 - **Letter-spaced words** ("M R P E R E R A") are joined, and name words and month or day names are found at any offset inside them, for the name scrub and the month mask, in every container.
+- **Only the web and the PDF function carry PDF.js.** `readStatementTable` refuses a PDF as before; `readPdfStatementTable` (`read-pdf.ts`) opens one, and only the web and `statement-files` import it. The bundle script fails when `unpdf` reaches another function. The function's key is derived from the project's secret key (HMAC of a fixed label), so no secret is added and the secret key never travels; the password goes in the request body. A worker a file exhausted reads as an unreadable PDF; a function out of reach is "try again", nothing stored. Measured in Deno, the worst real statement (25 pages, a logo on each) takes about a tenth of the 2 s budget, so the page limit stays 25; a file built to exhaust a worker (a different 16-megapixel picture on each page) is stopped there and touches nothing else.
+- **The capability is a route of its own.** `POST /v1/imports?capability=statement-files-v1` is a separate route at the same method and path, picked only when the call names exactly that capability; every other call gets the route it always had, unchanged.
+- **The web goes through the same entry.** The picker takes PDFs while learning is on or with a saved PDF layout (the page asks the server); its limit is 5 MB, under the action's 5 MiB body, so a file just under 5 MiB gets clear words. A locked PDF's password field is in no form, has `autocomplete="off"` and the password managers' ignore attributes, and is sent by the Server Action; the password goes with the file through the later steps of that upload, in memory only. An offer to learn comes only when no account was chosen, and one that can't be made never blocks the import, as before.
 
 **Alternatives considered:**
 

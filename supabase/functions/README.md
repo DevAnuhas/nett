@@ -1,4 +1,4 @@
-# Edge Functions: `ingest` and `mcp`
+# Edge Functions: `ingest`, `mcp`, `app` and `statement-files`
 
 Both are thin adapters. The logic lives in `packages/server/src/platform/ingest-http.ts` and `packages/mcp/src/server.ts`, tested in Node with real `Request`s (`bun run test:db`).
 
@@ -7,7 +7,7 @@ Both are thin adapters. The logic lives in `packages/server/src/platform/ingest-
 The edge runtime only sees `supabase/functions/`, so each function ships as one file built from its `index.ts`:
 
 ```sh
-bun run bundle:functions          # writes supabase/functions/{ingest,mcp}/bundle.js (gitignored)
+bun run bundle:functions          # writes supabase/functions/{ingest,mcp,app,statement-files}/bundle.js (gitignored)
 ```
 
 `config.jsonc` points each function's `entrypoint` at its bundle. Always rebuild before `serve` and `deploy`; a stale bundle runs old code. npm and URL dependencies stay external and resolve through `deno.json`.
@@ -42,7 +42,7 @@ supabase functions serve --env-file <file outside the repo>
 The hosted bundler only reads the import map when it is passed explicitly, and refuses URL imports from cdn.sheetjs.com, so SheetJS is inlined into the bundles from the version pinned in bun.lock (see scripts/bundle-functions.sh).
 
 ```sh
-bun run deploy:functions   # = bundle:functions && supabase functions deploy ingest mcp --use-api --import-map supabase/functions/deno.json
+bun run deploy:functions   # = bundle:functions && supabase functions deploy ingest mcp app statement-files --use-api --import-map supabase/functions/deno.json
 ```
 
 ## Scheduled jobs and instant push (migration 20261202300003)
@@ -64,3 +64,11 @@ The JSON API of the iPhone app (`docs/ios/ARCHITECTURE.md` §4, reference `docs/
 - Local: `GET http://127.0.0.1:54321/functions/v1/app/v1/me` with `Authorization: Bearer <access token>`. Requests reach the function as `/app/v1/...`.
 - Needs migration `20261204210000_app_api.sql` (`nett.app_rate`, `nett.apns_tokens`) before deploy.
 - Apply `20261207090000_apns_registration_session.sql` before deploying the session-bound push routes. Registration checks the initiating sign-in in the write and records its order as hashes without the owner ID. Recovered pending cleanup uses `DELETE /v1/push-tokens/:token?prior=true`, which only removes a previous sign-in's bindings. The default DELETE also removes the current sign-in's binding. Legacy writes during the migration affect unbound tokens only. APNs delivery is off.
+
+## Statement files (`supabase/functions/statement-files`)
+
+Reads PDF statements, and nothing else (`docs/learned-formats.md` §7.1, D-135): the app API and MCP send it a PDF (and a locked one's password, in the body) and take back the table or why not. No database, storage or model. Every PDF is hostile, so it runs in a function of its own: a file that exhausts a worker (Supabase answers 546) can only fail other PDF reads, and the caller reads that as an unreadable PDF. Only this function carries `unpdf` (`npm:unpdf@2.2.3` in `deno.json`); `bundle:functions` fails if it reaches another bundle. The endpoint is `createStatementFilesHandler` (`packages/server/src/platform/statement-files-http.ts`), tested in Node.
+
+- **Key**: callers present a key derived from `SUPABASE_SECRET_KEY` (HMAC-SHA-256 of a fixed label, `statement-files-key.ts`), which every function already has: nothing new to set. Without the secret key the function answers 503, and the app API answers a PDF that would be read with 503 and `Retry-After`.
+- **Deploy**: with the others (`bun run deploy:functions`); the release gate deploys it. `verify_jwt` is off in `config.jsonc`: the key is checked by the function.
+- Local: `POST http://127.0.0.1:54321/functions/v1/statement-files`, multipart `pdf` (and optional `password`), `Authorization: Bearer <derived key>`.
