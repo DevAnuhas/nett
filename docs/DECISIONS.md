@@ -1862,7 +1862,45 @@ Engineering calls inside it:
 Billing, news and sign-in each have hourly work that calls a vendor with a secret key: re-reading missed renewals, syncing news contacts and sending welcome and tip emails, and removing what a deleted account left with RevenueCat, Resend and Apple. The web's hourly tick (`/api/cron/tick`) cannot do it without spreading those keys to the web app, and `nett.call_app` only reaches the web. So:
 
 - **A `jobs` Edge Function** (`POST /functions/v1/jobs/hourly`) runs them. pg_cron calls it hourly through pg_net, with a `nett.call_function` beside `nett.call_app` and its own secret in the vault. The function is only a runner: each job's logic lives with its area (`billing`, `news`, sign-in), runs in its own try, and records a run for the admin panel's Jobs page. One job's failure never stops the next.
-- **`nett.deletion_followups`** holds what an account deletion must still clean up elsewhere: `revenuecat_customer` (the user id), `resend_contact` (Resend's contact id), `apple_token` (Apple's refresh token, sealed). The deletion writes them on the system path before the auth user goes, with nothing else about the person; the jobs work through them with retries and remove each row once done.
+- **`nett.deletion_followups`** holds what an account deletion must still clean up elsewhere: `revenuecat_customer` (the user id), `resend_contact` (Resend's contact id), `apple_token` (Apple's refresh token, sealed). The deletion writes them on the system path before the auth user goes, with nothing else about the person; the jobs act on a follow-up only once the auth user is confirmed gone (a deletion that stopped half way must not clean up a live account), retry, and remove each row once done.
 - **Every vendor secret stays in the Supabase functions**: RevenueCat, Resend's full-access key and the Sign in with Apple key. The web app and `apps/mcp` hold none.
 
 Cost: one more function and one more pg_cron entry; vendor clean-up after a deletion can take up to an hour.
+
+## D-181 What onboarding asks stays on the device until the account is saved
+
+The person builds their picture before they have an account (D-172), so nothing they type has anywhere safe to go: the web keeps it in this origin's `localStorage` (never a URL, 30 days at most, cleared on save, sign-out, conflict and "Start again") and the iPhone app in its own container. The catalog and its logos ship with each app, so the first five steps make no network call that carries anything typed. The installed web app offers only the email code at the save step, because an OAuth redirect strands a Home Screen web app's session in Safari (D-046). Contract: [onboarding.md](onboarding.md).
+
+## D-182 The reveal spreads the month's leftover over the whole cycle
+
+**Proposed; owner to confirm** (it decides the number people see first). `estimateSafeToSpend` divides what is left of the salary after the monthly payments and savings by the whole cycle, from the last payday to the next, assuming even spending so far. Dividing by the days left instead would overstate it mid-month: on the 15th with ten days to payday it would show three times the honest figure. It lives in `@nett/core`; the iPhone app ports it to Swift and both run one shared vectors file.
+
+## D-183 Saving the picture makes a typed pay cycle; whether Home shows it waits for the owner
+
+Saving creates the places, the salary source, reserved items and a pay cycle marked `basis = typed` carrying `assumed_spent_minor` (the even share of the days before the save) and `counted_from` (the save day), so the data for either answer below exists from the first minute.
+
+**Home: proposed, owner to confirm.** The owner's Safe to spend rule (D-129) shows nothing on Home until a payday has been seen, and the design docs keep that open as a question for him. Until he answers, Home follows D-129 as it is and ignores typed cycles; the estimate shows in the reveal and as the first line of the checklist. If he confirms Home showing the estimate, D-129 adds the typed cycle's assumption to `spent` and counts real spending only from `counted_from`, so Home shows exactly the reveal's figure on the save day and nothing before the save is counted twice (a card purchase that posts late, an entry dated earlier, an earlier Track from). That change is Safe to spend's, made by its owner after the answer, not by the onboarding build. Track from keeps D-057's default either way.
+
+Engineering calls that stand either way:
+
+- **Reserved items are the one source** of the plan's reserved amount (`nett.plan_reserved_items`); `plan_settings.reserved_minor` is derived from them and never written directly. An existing caller that writes the total sets the "Reserved" item to the total less the others. Linking an item to a recurring charge removes the item.
+- **Savings are held back, not moved,** until the person picks where they go in Plan, and the switch to D-129's savings target happens when the next cycle opens, so the figure never jumps mid-cycle and no Confirm button appears that the plan cannot carry out.
+- **A wallet's balance counts only once anchored,** as a bank's does; otherwise a picked wallet would read as a known zero and make the figure 0. A Safe to spend change, made by its owner before onboarding ships.
+- **"Already set up"** is exact (a saved picture, any bank, card, wallet, investment or person place, a non-bootstrap income place, or a non-void transaction), checked under a lock on the profile row so two devices cannot both save.
+- Day-of-month paydays only in version 1: "last working day" would need the bank and Poya holiday calendar Nett does not keep.
+
+## D-184 Apple and Google sign in natively on the iPhone, always with a nonce
+
+The iPhone app uses Apple's own sheet and Google's iOS SDK, not a browser, and exchanges their ID tokens with Supabase (`grant_type=id_token`) through NettKit's client. Every exchange carries a nonce (the hash to the provider, the raw value to Supabase), so Supabase's "skip nonce check" stays off: a leaked Google ID token cannot be replayed into a session. The web's callback gets its own outcomes for these providers (cancelled, refused) instead of the email link's. Contract: [sign-in-providers.md](sign-in-providers.md).
+
+## D-185 The web's Apple client secret is renewed by a script the owner runs
+
+Supabase needs a client-secret JWT for Apple on the web, valid at most six months. Automating its renewal would mean storing a Supabase management token somewhere that runs on its own, which could change every auth setting. Instead `scripts/auth/apple-client-secret.ts` mints a five-month secret, sets it with the owner's own token, and records its expiry in `nett.key_expiries`, which the admin panel reads to warn 30 and 7 days ahead. An expired secret breaks only Apple sign-in on the web.
+
+## D-186 Apple refresh tokens are sealed with their client id, and revoked only once a deletion has finished
+
+Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keeps none. Nett keeps each one with the client id it was issued to (the app's bundle id, or the web's Services ID, since revoking needs the matching id), sealed by ECIES on Web Crypto (ephemeral P-256, HKDF-SHA256, AES-256-GCM, owner and client id as associated data, a versioned envelope naming its key) so any writer needs only the public key and only the functions can open it. Deleting the account moves every kept token into `nett.deletion_followups`; the hourly jobs act on a follow-up only once the auth user is confirmed gone, so a deletion that stopped half way never revokes a live account, and that rule holds for every follow-up kind. A revoke ends on `200` or `invalid_grant` and gives up after 7 days with an admin alert.
+
+## D-187 "Hide my email" is its own account at launch
+
+**Proposed; owner to confirm.** An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
