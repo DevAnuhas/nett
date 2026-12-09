@@ -16,6 +16,7 @@
  *   5. one transaction: the wording saved and the message processed by it, or the refusal kept.
  */
 import { maskSmsExample, resolveSmsTemplate } from '@nett/core/formats/sms.ts';
+import { normalizeSender } from '@nett/core/sender.ts';
 import type { SmsTemplateOutput } from '@nett/core/formats/sms.ts';
 import type { AiPorts } from '../contracts-ai-model.ts';
 import type { FormatModelPort, SmsTemplateRequest } from '../contracts-formats.ts';
@@ -31,7 +32,7 @@ import type { StoredSms } from '../engine/sms-reading.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
 import type { LearnDeps } from './learn-common.ts';
 import { smsTemplateRequest } from './payload.ts';
-import { boundAccount, senderKey } from './senders.ts';
+import { boundAccount } from './senders.ts';
 import { rejectSmsTemplate, saveSmsTemplate } from './sms-templates.ts';
 
 export type LearnSmsAuditAction = 'web.learn_sms_format';
@@ -116,14 +117,14 @@ async function prepare(
   }
   const live = await job.deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
-  const callId = await reserveLearning(ctx, job.deps);
+  const callId = await reserveLearning(ctx, job.deps, 'sms_format');
   const accountId = await boundAccount(ctx, sms.sender);
   const account = accountId === null ? undefined : places.byId.get(accountId);
   return {
     kind: 'call',
     port: live.formats,
     callId,
-    request: smsTemplateRequest(senderKey(sms.sender), masked),
+    request: smsTemplateRequest(normalizeSender(sms.sender), masked),
     sms,
     bankCode: reader.bankCode,
     accountId: account?.id ?? null,
@@ -151,7 +152,7 @@ async function write(
   );
   if (!resolved.ok) {
     await rejectSmsTemplate(ctx, {
-      sender: request.sender,
+      sender: normalizeSender(sms.sender),
       bankCode: prepared.bankCode,
       failure: resolved.failure,
       callId: prepared.callId,

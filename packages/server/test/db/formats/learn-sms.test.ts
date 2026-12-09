@@ -16,11 +16,23 @@ import {
   PURCHASE_SMS_AGAIN,
   SECURITY_SMS,
 } from '@nett/core/formats/fixtures/sms.ts';
-import { bindSmsSender } from '../../../src/formats/senders.ts';
+import { reserveFormatCall } from '../../../src/formats/rate.ts';
+import { bindSmsSender, listSmsSenders, unbindSmsSender } from '../../../src/formats/senders.ts';
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { createBank, deps } from './learn-kit.ts';
-import { boundUser, learnSms, originalOf, scriptedSms, sms, smsCounts } from './sms-kit.ts';
+import {
+  accountOfSms,
+  boundUser,
+  callKinds,
+  learnSms,
+  originalOf,
+  scriptedSms,
+  senderOfSms,
+  sms,
+  smsCounts,
+  storedSms,
+} from './sms-kit.ts';
 
 describe('learnSmsFormat', () => {
   const users: TestUser[] = [];
@@ -55,12 +67,12 @@ describe('learnSmsFormat', () => {
     expect(JSON.stringify(model.requests)).not.toMatch(/\d/u);
   });
 
-  it('never sends a security message: refused before any request, nothing reserved', async () => {
+  it('never sends a security message stored before ingest dropped them: refused, nothing reserved', async () => {
     const { user } = await boundUser('sms-security', users);
-    const stored = await sms(user, SECURITY_SMS, PURCHASE_RECEIVED);
+    const stored = await storedSms(user, SECURITY_SMS, PURCHASE_RECEIVED);
     const model = scriptedSms(PURCHASE_ANSWER);
     await expect(
-      learnSms(user, originalOf(stored), { ports: model.ports, deps: deps(model.steps) }),
+      learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
     ).rejects.toMatchObject({ code: 'invalid_input' });
     expect(model.steps).toStrictEqual([]);
     await expect(smsCounts(user)).resolves.toMatchObject({ calls: 0 });
@@ -113,19 +125,48 @@ describe('learnSmsFormat', () => {
     await expect(smsCounts(user)).resolves.toMatchObject({ originals: 1, transactions: 0, calls: 0 });
   });
 
-  it('a card the template reads but no account matches becomes the route question, never a guess', async () => {
-    const { user } = await boundUser('sms-route', users);
+  it('files a bound sender’s message on the account its digits name, else on the bound account', async () => {
+    const { user, bank } = await boundUser('sms-route', users);
+    const card = await createBank(user, {
+      name: 'Sample card',
+      bankCode: 'samplebank',
+      kind: 'credit_card',
+      aliases: [{ kind: 'card_last4', value: '9876' }],
+    });
     const model = scriptedSms(PURCHASE_ANSWER);
     await learnSms(user, originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)), {
       ports: model.ports,
       deps: deps(model.steps),
     });
-    const other = PURCHASE_SMS_AGAIN.replace('#4321', '#9876');
-    await expect(sms(user, other, PURCHASE_AGAIN_RECEIVED)).resolves.toMatchObject({
-      status: 'accepted',
-      detail: { outcome: 'unrouted' },
-    });
+    const onCard = await sms(user, PURCHASE_SMS_AGAIN.replace('#4321', '#9876'), PURCHASE_AGAIN_RECEIVED);
+    const unnamed = await sms(
+      user,
+      PURCHASE_SMS_AGAIN.replace('#4321', '#5555'),
+      '2026-11-16T09:30:00+05:30',
+    );
+    await expect(
+      Promise.all([accountOfSms(user, originalOf(onCard)), accountOfSms(user, originalOf(unnamed))]),
+    ).resolves.toStrictEqual([card, bank]);
     expect(model.requests).toHaveLength(1);
+  });
+
+  it('shares one learning rate with statements: a statement call counts against SMS', async () => {
+    const user = await createTestUser('sms-rate');
+    users.push(user);
+    await asUser(user, async (ctx) => reserveFormatCall(ctx, 'statement_format', 1));
+    await expect(asUser(user, async (ctx) => reserveFormatCall(ctx, 'sms_format', 1))).rejects.toMatchObject({
+      code: 'rate_limited',
+    });
+  });
+
+  it('records the call as SMS learning, on the rate it shares with statements', async () => {
+    const { user } = await boundUser('sms-kind', users);
+    const model = scriptedSms(PURCHASE_ANSWER);
+    await learnSms(user, originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)), {
+      ports: model.ports,
+      deps: deps(model.steps),
+    });
+    await expect(callKinds(user)).resolves.toStrictEqual(['sms_format']);
   });
 });
 
@@ -147,8 +188,8 @@ describe('bound SMS senders', () => {
   });
 
   it.each([
-    ['a phone number', '+94 77 000 0000', 'invalid_input'],
-    ['a plug-in bank’s sender', 'COMBANK', 'invalid_input'],
+    ['nothing', ' - . ', 'invalid_input'],
+    ['a plug-in bank’s sender, however written', 'Com-Bank', 'invalid_input'],
   ])('refuses to bind %s', async (_name, sender, code) => {
     const user = await createTestUser('sms-bind');
     users.push(user);
@@ -158,6 +199,35 @@ describe('bound SMS senders', () => {
     ).rejects.toMatchObject({
       code,
     });
+  });
+
+  it('binds "0771234567", and a text from "+94 77 123 4567" is stored and listed as that sender', async () => {
+    const user = await createTestUser('sms-bind-number');
+    users.push(user);
+    const bank = await createBank(user, { name: 'Sample savings', bankCode: 'samplebank' });
+    await asUser(user, async (ctx) => bindSmsSender(ctx, { sender: '0771234567', accountId: bank }));
+    const stored = await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED, '+94 77 123 4567');
+    expect(stored).toMatchObject({ status: 'accepted' });
+    await expect(senderOfSms(user, originalOf(stored))).resolves.toBe('+94771234567');
+    await expect(asUser(user, async (ctx) => listSmsSenders(ctx))).resolves.toStrictEqual([
+      { sender: '+94771234567', accountId: bank },
+    ]);
+  });
+
+  it('drops a bound sender’s security message unstored, as it drops a code', async () => {
+    const { user } = await boundUser('sms-bound-security', users);
+    await expect(sms(user, SECURITY_SMS, PURCHASE_RECEIVED)).resolves.toStrictEqual({
+      status: 'dropped',
+      detail: { outcome: 'otp' },
+    });
+    await expect(smsCounts(user)).resolves.toMatchObject({ originals: 0 });
+  });
+
+  it('unbinds, and the sender is dropped unstored again', async () => {
+    const { user } = await boundUser('sms-unbind', users);
+    await asUser(user, async (ctx) => unbindSmsSender(ctx, ' sample bnk '));
+    await expect(sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)).resolves.toMatchObject({ status: 'dropped' });
+    await expect(asUser(user, async (ctx) => listSmsSenders(ctx))).resolves.toStrictEqual([]);
   });
 
   it('binds a sender once per account, and not to another account', async () => {

@@ -5,6 +5,7 @@
 import { PARSERS } from '@nett/core/parsers/index.ts';
 import { classifyLearnedRow } from '@nett/core/formats/classify.ts';
 import type { BankParser } from '@nett/core/types.ts';
+import { normalizeSender, UNKNOWN_SENDER } from '@nett/core/sender.ts';
 
 let override: readonly BankParser[] | null = null;
 
@@ -26,9 +27,11 @@ export function parserByCode(bankCode: string | null): BankParser | null {
   return registeredParsers().find((p) => p.bankCode === bankCode) ?? null;
 }
 
+/** The registered plug-in whose bank sends from this sender, in normalizeSender's one form (D-132). */
 export function parserBySender(sender: string): BankParser | null {
-  const s = sender.trim().toUpperCase();
-  return registeredParsers().find((p) => p.smsSenders.some((x) => x.toUpperCase() === s)) ?? null;
+  const s = normalizeSender(sender);
+  if (s === UNKNOWN_SENDER) return null;
+  return registeredParsers().find((p) => p.smsSenders.some((x) => normalizeSender(x) === s)) ?? null;
 }
 
 export function detectStatement(fileName: string, bytes: Uint8Array): BankParser | null {

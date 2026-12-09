@@ -5,6 +5,7 @@
 import { applySmsTemplate, SMS_TEMPLATE_SCHEMA, SMS_KINDS, smsSkeleton } from '@nett/core/formats/sms.ts';
 import type { SmsContext, SmsRead, SmsTemplate } from '@nett/core/formats/sms.ts';
 import { sha256Hex } from '@nett/core/reconcile/index.ts';
+import { normalizeSender } from '@nett/core/sender.ts';
 import type { Ctx } from '../db.ts';
 import { jsonValue } from '../engine/rows.ts';
 import { FORMAT_SETTINGS } from './config.ts';
@@ -34,7 +35,7 @@ export function isSmsTemplate(value: unknown, schema: number): value is SmsTempl
 export async function smsTemplatesFor(ctx: Ctx, sender: string): Promise<SmsTemplateRow[]> {
   const rows = await ctx.tx<{ id: string; template: unknown; template_schema: number }[]>`
     select id, template, template_schema from nett.learned_formats
-    where kind = 'sms' and status = 'active' and template->>'sender' = ${sender.trim().toUpperCase()}
+    where kind = 'sms' and status = 'active' and template->>'sender' = ${normalizeSender(sender)}
     order by created_at, id`;
   return rows.flatMap((r) =>
     isSmsTemplate(r.template, r.template_schema) ? [{ id: r.id, template: r.template }] : [],

@@ -3,9 +3,12 @@
  * plug-in for a sender of a bank the person has, or, for a sender the person bound to one of their
  * accounts, that bank's learned face; the plug-in first, then the person's learned wordings.
  */
+import { isSecurityText } from '@nett/core/formats/sms.ts';
+import { isOtp } from '@nett/core/parsers/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
-import { boundAccount } from '../formats/senders.ts';
+import { boundPlace } from '../formats/senders.ts';
+import { LEARNED_BANK } from '../formats/statements.ts';
 import { readLearnedSms } from '../formats/sms-templates.ts';
 import { markUsed } from '../formats/templates.ts';
 import { learnedParser, parserBySender } from './parsers.ts';
@@ -17,6 +20,15 @@ export interface StoredSms {
   text: string;
   sender: string;
   receivedAt: string;
+}
+
+/**
+ * Dropped before anything is stored: a one-time code from anyone, and a security message (codes,
+ * passwords, sign-ins, devices, blocked cards) from any sender no plug-in reads, which is a sender
+ * the person bound (D-132). A plug-in bank's own security texts are read by its plug-in, as before.
+ */
+export function codeOrSecurity(sender: string, text: string): boolean {
+  return isOtp(text) || (parserBySender(sender) === null && isSecurityText(text));
 }
 
 /** Whether the user has a live statement place (bank account or card) at this bank. */
@@ -31,9 +43,6 @@ export function allowedParser(sender: string, places: Places): BankParser | null
   return hasStatementPlace(places, parser.bankCode) ? parser : null;
 }
 
-/** A bank Nett has no plug-in for, on a bound sender's learned face, files under this code if unset. */
-export const LEARNED_BANK = 'learned';
-
 /**
  * The reader of a sender's texts: its bank's plug-in when the person has that bank, else, for a
  * sender the person bound to one of their accounts (D-131), that bank's learned face. Null: no
@@ -43,10 +52,8 @@ export async function senderReader(ctx: Ctx, sender: string, places: Places): Pr
   const plugin = allowedParser(sender, places);
   if (plugin !== null) return plugin;
   if (parserBySender(sender) !== null) return null;
-  const bound = await boundAccount(ctx, sender);
-  const place = bound === null ? undefined : places.byId.get(bound);
-  if (place === undefined || place.archived || !STATEMENT_KINDS.has(place.kind)) return null;
-  return learnedParser(place.bankCode ?? LEARNED_BANK);
+  const place = await boundPlace(ctx, sender, places);
+  return place === null ? null : learnedParser(place.bankCode ?? LEARNED_BANK);
 }
 
 /**

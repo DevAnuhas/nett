@@ -1,7 +1,7 @@
 /** Owner: engine builder. SMS -> inbox original -> estimated transaction / event / question. ARCHITECTURE.md §5.1 */
-import { isOtp } from '@nett/core/parsers/index.ts';
 import { isSmsAlertType } from '@nett/core/parsers/shortcut.ts';
 import { sha256Hex, smsFingerprintSource } from '@nett/core/reconcile/index.ts';
+import { normalizeSender } from '@nett/core/sender.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import { maybeOne } from './db.ts';
@@ -10,7 +10,14 @@ import { NettError } from './errors.ts';
 import { advisoryLock, beforeStart, loadPlaces, loadProfile } from './engine/places.ts';
 import { parserBySender, registeredParsers } from './engine/parsers.ts';
 import type { Places, Profile } from './engine/places.ts';
-import { hasStatementPlace, parseWith, processSms, readSms, senderReader } from './engine/sms.ts';
+import {
+  codeOrSecurity,
+  hasStatementPlace,
+  parseWith,
+  processSms,
+  readSms,
+  senderReader,
+} from './engine/sms.ts';
 import type { StoredSms } from './engine/sms.ts';
 
 const MAX_TEXT = 1000;
@@ -37,7 +44,7 @@ export const SMS_DUPLICATE_WINDOW_MINUTES = 15;
 
 /** The lock serializing ingests of one (sender, text) for one owner; tests watch pg_locks for it. */
 export function smsTextLockKey(ownerId: string, sender: string, text: string): string {
-  return `nett.sms:${ownerId}:${sender.trim().toUpperCase()}:${text}`;
+  return `nett.sms:${ownerId}:${normalizeSender(sender)}:${text}`;
 }
 
 /**
@@ -49,7 +56,7 @@ async function sameTextNearby(ctx: Ctx, input: IngestSmsInput): Promise<boolean>
   const minutes = `${SMS_DUPLICATE_WINDOW_MINUTES} minutes`;
   const rows = await ctx.tx<{ id: string }[]>`
     select id from nett.originals
-    where kind = 'sms' and upper(sender) = ${input.sender.trim().toUpperCase()} and body = ${input.text}
+    where kind = 'sms' and upper(sender) = ${normalizeSender(input.sender)} and body = ${input.text}
       and received_at between ${input.receivedAt}::timestamptz - ${minutes}::interval
                           and ${input.receivedAt}::timestamptz + ${minutes}::interval
     limit 1`;
@@ -86,7 +93,7 @@ export function isNumberShapedSender(sender: string): boolean {
  *     more than one, and it is dropped: a guess is never stored.
  */
 function routeByContent(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
-  const sender = input.sender.trim();
+  const { sender } = input;
   const sms = (as: string): StoredSms => ({
     id: '',
     text: input.text,
@@ -115,7 +122,7 @@ async function routeSms(
   input: IngestSmsInput,
   loaded: { places: Places; profile: Profile },
 ): Promise<Route | null> {
-  const sender = input.sender.trim();
+  const { sender } = input;
   const bySender = await senderReader(ctx, sender, loaded.places);
   if (bySender === null) return routeByContent(input, loaded.places, loaded.profile.timeZone);
   const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
@@ -123,11 +130,17 @@ async function routeSms(
   return { parser: bySender, parsed, sender };
 }
 
-/** Idempotent by fingerprint and by the same text within ±15 minutes (a retry). OTPs are dropped before anything is stored. Must finish well under 1 s. */
-export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<IngestSmsResult> {
-  validate(input);
+/**
+ * Idempotent by fingerprint and by the same text within ±15 minutes (a retry). OTPs are dropped
+ * before anything is stored, and so are security messages from any sender no plug-in reads (a
+ * sender the person bound, D-132). The sender is normalised first (`normalizeSender`), so every
+ * comparison, route and stored row uses its one form. Must finish well under 1 s.
+ */
+export async function ingestSms(ctx: Ctx, raw: IngestSmsInput): Promise<IngestSmsResult> {
+  validate(raw);
+  const input = { ...raw, sender: normalizeSender(raw.sender) };
   // OTPs never touch the database: neither the shared detector nor the bank's own parser may see one stored.
-  if (isOtp(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
+  if (codeOrSecurity(input.sender, input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
   const route = await routeSms(ctx, input, { places, profile });

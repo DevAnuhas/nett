@@ -2,9 +2,10 @@
 import { planSms } from '@nett/core/reconcile/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
+import { boundPlace } from '../formats/senders.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces, loadProfile, lockPlace } from './places.ts';
-import type { Places, Profile } from './places.ts';
+import type { PlaceRow, Places, Profile } from './places.ts';
 import { routeRef } from './routing.ts';
 import { loadSmsInput } from './sms-load.ts';
 import { readSms, senderReader } from './sms-reading.ts';
@@ -13,7 +14,7 @@ import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts'
 import type { SmsWriteResult } from './sms-write.ts';
 
 /** The reading helpers, for ingest (one door to the SMS pipeline). */
-export { hasStatementPlace, parseWith, readSms, senderReader } from './sms-reading.ts';
+export { codeOrSecurity, hasStatementPlace, parseWith, readSms, senderReader } from './sms-reading.ts';
 export type { StoredSms } from './sms-reading.ts';
 
 /**
@@ -52,6 +53,27 @@ const STATUS_OF: Record<SmsWriteResult['outcome'], Parameters<typeof setSmsStatu
   before_start: 'ignored', // never stored either, like otp
 };
 
+/** What the stored message's parse record says: who read it, how, and by which learned wording. */
+function parseRecord(
+  parser: BankParser,
+  parsed: ParsedSms,
+  learned: { id: string; unsure: string | null } | null,
+): Record<string, string> {
+  const base = { parser: parser.bankCode, version: parser.parserVersion, result: parsed.type };
+  if (learned === null) return base;
+  return { ...base, learned: learned.id, ...(learned.unsure === null ? {} : { unsure: learned.unsure }) };
+}
+
+/** The account the message's digits name; else, for a sender the person bound, that account (D-132). */
+async function accountOf(
+  ctx: Ctx,
+  read: { places: Places; parser: BankParser; parsed: ParsedSms; sender: string },
+): Promise<PlaceRow | null> {
+  const ref = 'account' in read.parsed ? read.parsed.account : null;
+  const named = ref === null ? null : await routeRef(ctx, read.places, read.parser.bankCode, ref);
+  return named ?? (await boundPlace(ctx, read.sender, read.places));
+}
+
 /**
  * Steps 3-7 for an SMS that is already stored. Also used to reprocess an unrouted SMS once the
  * user said which account it belongs to.
@@ -73,17 +95,7 @@ export async function processSms(
     ? { parsed: preloaded.parsed, learned: null }
     : await readSms(ctx, parser, { sms, profile });
   const { parsed } = reading;
-  const meta = {
-    parser: parser.bankCode,
-    version: parser.parserVersion,
-    result: parsed.type,
-    ...(reading.learned === null
-      ? {}
-      : {
-          learned: reading.learned.id,
-          ...(reading.learned.unsure === null ? {} : { unsure: reading.learned.unsure }),
-        }),
-  };
+  const meta = parseRecord(parser, parsed, reading.learned);
   if (parsed.type === 'otp' || parsed.type === 'unrecognised') {
     await setSmsStatus(
       ctx,
@@ -93,8 +105,7 @@ export async function processSms(
     );
     return { outcome: 'ignored', transactionId: null, questionIds: [] };
   }
-  const ref = 'account' in parsed ? parsed.account : null;
-  const place = ref === null ? null : await routeRef(ctx, places, parser.bankCode, ref);
+  const place = await accountOf(ctx, { places, parser, parsed, sender: sms.sender });
   if (place !== null) await lockPlace(ctx, 'import', place.id);
   const origin = { ...meta, accountId: place?.id ?? null };
   const feed = await feedOverlap(ctx, { place, parsed, profile, originalId: sms.id, parse: origin });

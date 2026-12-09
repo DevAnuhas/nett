@@ -5,6 +5,7 @@
  * request, and the seams of learn-kit.ts. Synthetic data only.
  */
 import type { SmsTemplateOutput } from '@nett/core/formats/sms.ts';
+import { sha256Hex } from '@nett/core/reconcile/index.ts';
 import type { AiPorts } from '../../../src/contracts-ai-model.ts';
 import type { IngestSmsResult } from '../../../src/contracts.ts';
 import type { SmsTemplateRequest } from '../../../src/contracts-formats.ts';
@@ -105,7 +106,7 @@ export async function smsCounts(
              (select count(*)::int from nett.transactions) as transactions,
              (select count(*)::int from nett.learned_formats where kind = 'sms' and status = 'active') as active,
              (select count(*)::int from nett.learned_formats where kind = 'sms' and status = 'rejected') as rejected,
-             (select count(*)::int from nett.ai_calls where kind = 'format') as calls`;
+             (select count(*)::int from nett.ai_calls where kind = 'sms_format') as calls`;
     if (row === undefined) throw new Error('no counts');
     return row;
   });
@@ -116,4 +117,43 @@ export function originalOf(result: IngestSmsResult): string {
   const id = result.detail?.originalId;
   if (id === undefined) throw new Error(`no original: ${JSON.stringify(result)}`);
   return id;
+}
+
+/** The account a stored message was filed on (its parse record). */
+export async function accountOfSms(user: TestUser, originalId: string): Promise<string | null> {
+  return asUser(user, async (ctx) => {
+    const [row] = await ctx.tx<{ account_id: string | null }[]>`
+      select parse->>'accountId' as account_id from nett.originals where id = ${originalId}`;
+    return row?.account_id ?? null;
+  });
+}
+
+/** The sender a message was stored under. */
+export async function senderOfSms(user: TestUser, originalId: string): Promise<string | null> {
+  return asUser(user, async (ctx) => {
+    const [row] = await ctx.tx<{ sender: string | null }[]>`
+      select sender from nett.originals where id = ${originalId}`;
+    return row?.sender ?? null;
+  });
+}
+
+/** The kinds of the person's AI calls, oldest first. */
+export async function callKinds(user: TestUser): Promise<string[]> {
+  return asUser(user, async (ctx) => {
+    const rows = await ctx.tx<{ kind: string }[]>`select kind from nett.ai_calls order by started_at`;
+    return rows.map((r) => r.kind);
+  });
+}
+
+/** A bound sender's message stored as it was before ingest dropped security texts (D-132). */
+export async function storedSms(user: TestUser, text: string, receivedAt: string): Promise<string> {
+  const fingerprint = await sha256Hex(`stored:${text}:${receivedAt}`);
+  return asUser(user, async (ctx) => {
+    const [row] = await ctx.tx<{ id: string }[]>`
+      insert into nett.originals (kind, fingerprint, sender, body, received_at, via, status)
+      values ('sms', ${fingerprint}, 'SAMPLEBNK', ${text}, ${receivedAt}, 'test', 'ignored')
+      returning id`;
+    if (row === undefined) throw new Error('not stored');
+    return row.id;
+  });
 }
