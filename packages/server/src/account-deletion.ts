@@ -14,7 +14,11 @@
  * 2. **Remove the stored files** under `<userId>/` (statements, receipt photos), through the Storage
  *    API with the secret key. Before the account goes, so a failure leaves the account signed-in-able
  *    and a retry removes the rest: never files nobody can reach or ask about.
- * 3. **Delete the auth user** through the Auth Admin API (the system path). Postgres cascades every
+ * 3. **Queue what the account leaves at vendors** (D-155, D-180): a `revenuecat_customer` follow-up
+ *    holding the lowercase user id, on the system path, before the account goes (after it, nothing
+ *    is left to say it existed). The hourly jobs delete the RevenueCat customer once the auth user is
+ *    confirmed gone. A queue that fails stops the deletion here, with the account still there.
+ *    **Delete the auth user** through the Auth Admin API (the system path). Postgres cascades every
  *    row that references it in one transaction: sessions, identities, passkeys, and every `nett` table
  *    (all `on delete cascade`), the owner's own activity log included. Every session ends here, so
  *    every browser is signed out (the session check, ARCHITECTURE.md §8.1); the adapter clears its
@@ -45,7 +49,7 @@ import { NettError } from './errors.ts';
 import type { AuthAdmin } from './platform/auth-admin.ts';
 import { removeOwnerObjects } from './platform/demo-storage.ts';
 import type { StorageConfig } from './platform/demo-storage.ts';
-import { authUserExists, purgeAuthAuditLog } from './system.ts';
+import { authUserExists, purgeAuthAuditLog, queueDeletionFollowup } from './system.ts';
 import { WORKSPACE_TABLES } from './workspace.ts';
 
 /**
@@ -53,7 +57,7 @@ import { WORKSPACE_TABLES } from './workspace.ts';
  * gone, Auth's audit log, or the sweep after the account. The last three can concern an account
  * that is already gone: the adapter's log then names the owner id, so an operator can finish.
  */
-export type DeleteAccountStep = 'files' | 'account' | 'confirm' | 'auth_log' | 'late_files';
+export type DeleteAccountStep = 'files' | 'followups' | 'account' | 'confirm' | 'auth_log' | 'late_files';
 
 export interface AccountDeletionPorts {
   /** Storage REST settings with the project's secret key: the owner's files under `<userId>/`. */
@@ -243,6 +247,34 @@ async function afterAccountGone(
 }
 
 /**
+ * Before step 3: queues the RevenueCat customer's deletion (D-155), within the database deadline.
+ * False when it failed or did not answer in time (reported): the account must then stay.
+ */
+async function queueFollowups(
+  sql: Sql,
+  userId: string,
+  ports: AccountDeletionPorts,
+  opts: DeleteAccountRequest,
+): Promise<boolean> {
+  try {
+    await withinDeadline(
+      async (signal) =>
+        queueDeletionFollowup(
+          sql,
+          { kind: 'revenuecat_customer', subject: userId.toLowerCase() },
+          opts.now ?? new Date(),
+          { signal },
+        ),
+      opts.acquireTimeoutMs,
+    );
+    return true;
+  } catch (error) {
+    ports.onStepError('followups', error);
+    return false;
+  }
+}
+
+/**
  * Step 3: asks Auth to delete the user, then checks. Auth's success with a check that cannot be
  * made stands as gone; a failed or lost answer with a check that cannot be made is unknown.
  */
@@ -325,6 +357,11 @@ export async function deleteAccount(
   if (filesRemoved === null) {
     await auditStopped(sql, actor, 'files', opts);
     return { status: 'stopped', stoppedAt: 'files', revoked };
+  }
+
+  if (!(await queueFollowups(sql, actor.userId, ports, opts))) {
+    await auditStopped(sql, actor, 'account', opts);
+    return { status: 'stopped', stoppedAt: 'account', revoked, filesRemoved };
   }
 
   const account = await deleteAuthUser(sql, actor, ports, opts);

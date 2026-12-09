@@ -10,6 +10,7 @@ import {
   aiUnavailableReason,
   audit,
   audited,
+  billing,
   feedDuplicateDetail,
   isPermissionError,
   withUser,
@@ -43,6 +44,11 @@ export interface CallDeps {
    * OPENAI_API_KEY). Absent or null: the AI gate answers `off`.
    */
   aiPorts?: AiPorts | null;
+  /**
+   * NETT_BILLING_ENFORCE is on in this runtime (docs/billing.md §4, D-173): every tool call needs
+   * access (`billing.requireAccess`), checked before the tool runs. Absent or false: no check.
+   */
+  requireSubscription?: boolean;
 }
 
 export interface ToolResult {
@@ -78,6 +84,50 @@ function errorResult(
 
 const READ_ONLY_MESSAGE =
   'This token is read-only. Ask the user to create a read+write token in Nett (Settings, Agents) to make changes.';
+
+/**
+ * The subscription refusal (D-173, D-163): `Error (subscription_required): …` with a structured
+ * error, whether the call path's check or a use-case raised it.
+ */
+function subscriptionRequiredResult(): ToolResult {
+  const code = 'subscription_required';
+  const message = billing.SUBSCRIPTION_REQUIRED_MESSAGE;
+  return {
+    content: [{ type: 'text', text: `Error (${code}): ${message}` }],
+    isError: true,
+    structuredContent: { error: { code, message } },
+  };
+}
+
+/**
+ * Whether the agent's person may use Nett now, when the runtime enforces the subscription: refused
+ * calls get the refusal (audited as a denial of the tool, except the bank feed preview, which is
+ * unaudited by design), null otherwise. A read-only transaction; no tool has run.
+ */
+async function subscriptionRefusal(
+  deps: CallDeps,
+  principal: AgentPrincipal,
+  call: { action: string; audited: boolean },
+): Promise<ToolResult | null> {
+  if (deps.requireSubscription !== true) return null;
+  try {
+    await withUser(deps.sql, principal.actor, async (ctx) => billing.requireAccess(ctx, 'workspace'), {
+      readOnly: true,
+      now: deps.now?.(),
+    });
+    return null;
+  } catch (error) {
+    if (!billing.isSubscriptionRequired(error)) throw error;
+    if (call.audited) {
+      await audit(deps.sql, principal.actor, {
+        action: call.action,
+        outcome: 'denied',
+        detail: { error: 'subscription_required' },
+      });
+    }
+    return subscriptionRequiredResult();
+  }
+}
 
 /** A plain message for the agent. Never internal details: unknown failures get a generic text. */
 export function describeError(error: unknown): DescribedError {
@@ -168,6 +218,11 @@ export async function callTool(
   const useCases = deps.useCases ?? defaultUseCases;
   const { ready } = prepared;
   try {
+    const refused = await subscriptionRefusal(deps, principal, {
+      action,
+      audited: name !== 'preview_bank_feed',
+    });
+    if (refused !== null) return refused;
     if (name === 'preview_bank_feed' && !ready.own) {
       return successResult(
         await withUser(sql, actor, async (ctx) => ready.run(ctx, useCases), {
@@ -199,6 +254,7 @@ export async function callTool(
 
 /** A failed call as the agent receives it: the text, and the structured error when it has a refusal or reason. */
 export function toolErrorResult(error: unknown): ToolResult {
+  if (billing.isSubscriptionRequired(error)) return subscriptionRequiredResult();
   const { code, message, ...extra } = describeError(error);
   return errorResult(code, message, extra);
 }
