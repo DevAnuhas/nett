@@ -278,13 +278,23 @@ private struct TimelineDatesSheet: View {
 /// share a line, and always at accessibility text sizes.
 struct TimelineRowView: View {
   let row: TimelineModel.Row
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   private var item: TransactionListItem { row.item }
+
+  /// The state mark beside the title, or above it at accessibility sizes: beside it, its column
+  /// left the title so little room that words broke mid-word ("Vegeta-bles", 9 Dec 2026). Home's
+  /// account rows put their logo on its own line the same way.
+  private var markAndTitle: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+  }
 
   var body: some View {
     HStack(alignment: .center, spacing: 8) {
       NameAmountRow(spacing: 12) {
-        HStack(alignment: .top, spacing: 10) {
+        markAndTitle {
           TimelineStateMark(state: item.state)
           VStack(alignment: .leading, spacing: 2) {
             Text(row.title)
