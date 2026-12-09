@@ -21,6 +21,7 @@ import {
   voidBody,
 } from '../../src/schemas.ts';
 import { institutionViews } from '../../src/views.ts';
+import institutionsFixture from '../../fixtures/get-institutions.json' with { type: 'json' };
 
 const ID = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
 const TOKEN = 'a1'.repeat(32);
@@ -326,5 +327,22 @@ describe('institutionViews', () => {
     expect(views.map((v) => v.code)).toStrictEqual(INSTITUTIONS.map((i) => i.code));
     for (const view of views) expect(view.support).toBe(institutionSupport(view.code));
     expect(views.find((v) => v.code === 'combank')?.support).toBe('sms_and_statements');
+  });
+
+  it('answers exactly its contract fixture, which the iPhone tests decode', () => {
+    expect(institutionsFixture.response.body).toStrictEqual({ institutions: institutionViews() });
+  });
+
+  it('sends every row the seven fields installed builds decode, support included (deprecated, D-130)', () => {
+    const fields = ['code', 'name', 'shortCode', 'kind', 'aliases', 'logo', 'support'];
+    const off = institutionViews().filter((v) => JSON.stringify(Object.keys(v)) !== JSON.stringify(fields));
+    expect(off.map((v) => v.code)).toStrictEqual([]);
+  });
+
+  it('keeps the 29 banks and 3 wallets installed builds know first, then only adds card networks', () => {
+    const kinds = institutionViews().map((v) => v.kind);
+    expect(kinds.slice(0, 29)).toStrictEqual(Array.from({ length: 29 }, () => 'bank'));
+    expect(kinds.slice(29, 32)).toStrictEqual(['wallet', 'wallet', 'wallet']);
+    expect(new Set(kinds.slice(32))).toStrictEqual(new Set(['card']));
   });
 });
