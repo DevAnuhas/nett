@@ -76,6 +76,16 @@ export async function readWorkerKiller(): Promise<{ failure: string | null; load
   return { failure: read.ok ? null : read.failure, loaded };
 }
 
+/** Reads a file with a scan that throws, as the old one did on a long token: the read still answers. */
+export async function readWithThrowingScan(): Promise<string> {
+  const read = await readPdfTable(bytes('%PDF-1.7\n'), {
+    scan: () => {
+      throw new RangeError('Maximum call stack size exceeded');
+    },
+  });
+  return read.ok ? 'ok' : read.failure;
+}
+
 /** Reads a file whose only problem is a 200 KB name: the read answers, it doesn't throw. */
 export async function readLongName(): Promise<string> {
   const text = `%PDF-1.7\n1 0 obj << /${long(200_000)} 1 >> endobj\n`;

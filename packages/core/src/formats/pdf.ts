@@ -7,6 +7,7 @@
  * when a PDF arrives. Never throws.
  */
 import { MAX_PICTURE_PIXELS, scanPictures } from './pdf-scan.ts';
+import type { PictureScan } from './pdf-scan.ts';
 import { pdfSheet } from './pdf-table.ts';
 import type { PdfSheet, PlacedPage, PlacedText } from './pdf-table.ts';
 import type { PdfFailure } from './table.ts';
@@ -382,11 +383,17 @@ function withBlankPages(sheet: PdfSheet, kinds: readonly PageKind[]): PdfTableRe
 /** A PDF statement as one sheet, or why it can't be read. Never throws. */
 export async function readPdfTable(
   bytes: Uint8Array,
-  opts: { password?: string; maxPages?: number; pdfjs?: () => Promise<PdfJs> } = {},
+  opts: {
+    password?: string;
+    maxPages?: number;
+    pdfjs?: () => Promise<PdfJs>;
+    /** The byte scan; tests pass one that throws, to hold the read to never throwing. */
+    scan?: (bytes: Uint8Array) => PictureScan;
+  } = {},
 ): Promise<PdfTableRead> {
   try {
     // Inside the try, as everything is: a file the scan can't take is unreadable, never a throw.
-    const scan = scanPictures(bytes);
+    const scan = (opts.scan ?? scanPictures)(bytes);
     if (scan !== 'ok') return failed('picture', scan);
     const loaded = await loadPages(bytes, {
       ...(opts.password === undefined ? {} : { password: opts.password }),

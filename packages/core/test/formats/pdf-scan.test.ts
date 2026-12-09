@@ -6,7 +6,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { scanPictures } from '../../src/formats/pdf-scan.ts';
-import { bytes, readLongName, readWorkerKiller, SCAN_CASES } from './support/pdf-scan-cases.ts';
+import {
+  bytes,
+  readLongName,
+  readWithThrowingScan,
+  readWorkerKiller,
+  SCAN_CASES,
+} from './support/pdf-scan-cases.ts';
 
 describe('scanPictures', () => {
   it.each(SCAN_CASES)('%s', (_, text, expected) => {
@@ -24,6 +30,10 @@ describe('scanPictures', () => {
 describe('readPdfTable and the scan', () => {
   it('refuses the measured worker-killer by its pixel budget, before PDF.js is loaded', async () => {
     await expect(readWorkerKiller()).resolves.toStrictEqual({ failure: 'picture', loaded: false });
+  });
+
+  it('answers unreadable when the scan itself throws, instead of throwing', async () => {
+    await expect(readWithThrowingScan()).resolves.toBe('unreadable');
   });
 
   it('answers a file with a 200 KB name instead of throwing', async () => {
