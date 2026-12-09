@@ -3,7 +3,7 @@ import { planImport, rowFingerprints, sha256Hex } from '@nett/core/reconcile/ind
 import type { ImportCounts } from '@nett/core/reconcile/index.ts';
 import type { Ctx } from './db.ts';
 import type { ImportResult, ImportStatementInput, ImportStatusView } from './contracts.ts';
-import { applyPlan, ClosingMismatchError } from './engine/import-apply.ts';
+import { applyPlan, ClosingMismatchError, holdOverlappingFeedImport } from './engine/import-apply.ts';
 import {
   heldReasonOf,
   IMPORT_COLUMNS,
@@ -136,6 +136,13 @@ export async function importStatement(
     });
     return finish(ctx, id);
   }
+  const feedHold = await holdOverlappingFeedImport(ctx, {
+    originalId,
+    bankCode: parser.bankCode,
+    input: loaded.input,
+    plan,
+  });
+  if (feedHold !== null) return feedHold;
   try {
     const applied = await applyPlan(ctx, {
       places,

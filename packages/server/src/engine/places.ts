@@ -178,3 +178,14 @@ export function placeLockKey(purpose: PlaceLock, placeId: string): string {
 export async function lockPlace(ctx: Ctx, purpose: PlaceLock, placeId: string): Promise<void> {
   await advisoryLock(ctx, placeLockKey(purpose, placeId));
 }
+
+/**
+ * The posting lock of a bank or card account (D-070), which statement imports, feed apply, SMS and
+ * every bank posting take before their rows; other places have none. Call in id order for several.
+ */
+export async function lockPostingPlace(
+  ctx: Ctx,
+  place: { id: string; kind: AccountKind } | null,
+): Promise<void> {
+  if (place !== null && STATEMENT_KINDS.has(place.kind)) await lockPlace(ctx, 'import', place.id);
+}

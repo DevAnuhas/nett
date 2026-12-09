@@ -5,7 +5,15 @@
  *   for read tools. Results are JSON text plus structured content, every Money formatted.
  */
 import { z } from 'zod';
-import { NettError, aiUnavailableReason, audit, audited, isPermissionError } from '@nett/server';
+import {
+  NettError,
+  aiUnavailableReason,
+  audit,
+  audited,
+  feedDuplicateDetail,
+  isPermissionError,
+  withUser,
+} from '@nett/server';
 import type { Actor, AiPorts, Sql } from '@nett/server';
 import type { TokenScope } from '@nett/core/types.ts';
 import { withFormattedMoney } from './format.ts';
@@ -52,6 +60,8 @@ export interface DescribedError {
   reason?: string;
   /** `conflict` on a proposal: which refusal (stale, moved_on, …; docs/ai.md §10.2). */
   refusal?: string;
+  /** With `bank_feed_duplicate`: the existing payments the entry may duplicate (D-128). */
+  transactionIds?: string[];
 }
 
 function errorResult(
@@ -78,6 +88,8 @@ export function describeError(error: unknown): DescribedError {
     }
     const reason = aiUnavailableReason(error);
     if (reason !== null) return { code: error.code, message: error.message, reason };
+    const duplicate = feedDuplicateDetail(error);
+    if (duplicate !== null) return { code: error.code, message: error.message, ...duplicate };
     const refusal = error.detail?.refusal;
     if (error.code === 'conflict' && typeof refusal === 'string') {
       return { code: error.code, message: error.message, refusal };
@@ -148,12 +160,22 @@ export async function callTool(
   }
   const prepared = tool.prepare(rawArgs);
   if (!prepared.ok) {
-    await audit(sql, actor, { action, outcome: 'error', detail: { error: 'invalid_input' } });
+    if (name !== 'preview_bank_feed') {
+      await audit(sql, actor, { action, outcome: 'error', detail: { error: 'invalid_input' } });
+    }
     return errorResult('invalid_input', inputErrorMessage(prepared.issues));
   }
   const useCases = deps.useCases ?? defaultUseCases;
   const { ready } = prepared;
   try {
+    if (name === 'preview_bank_feed' && !ready.own) {
+      return successResult(
+        await withUser(sql, actor, async (ctx) => ready.run(ctx, useCases), {
+          readOnly: true,
+          now: deps.now?.(),
+        }),
+      );
+    }
     // A tool that audits itself (explain_question, answer_proposal) runs with no transaction around it.
     const output = ready.own
       ? await ready.run({ sql, actor, ports: deps.aiPorts ?? null, now: deps.now?.() }, useCases)
@@ -171,7 +193,12 @@ export async function callTool(
         );
     return successResult(withLinks(output, deps.appUrl));
   } catch (error) {
-    const { code, message, ...extra } = describeError(error);
-    return errorResult(code, message, extra);
+    return toolErrorResult(error);
   }
+}
+
+/** A failed call as the agent receives it: the text, and the structured error when it has a refusal or reason. */
+export function toolErrorResult(error: unknown): ToolResult {
+  const { code, message, ...extra } = describeError(error);
+  return errorResult(code, message, extra);
 }

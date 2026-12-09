@@ -14,15 +14,18 @@ export interface UiError {
   message: string;
   /** Whether "Try again" can plausibly help. */
   retryable: boolean;
+  /** A refusal the screen offers a way past (e.g. 'bank_feed_duplicate': Add anyway). Only when explained. */
+  refusal?: string;
 }
 
 type Copy = Pick<UiError, 'title' | 'message'>;
 export type UiErrorOverrides = Partial<Record<UiErrorCode, Copy>>;
 /**
  * Copy for a refusal the use-case explains itself: a NettError whose message is written for people
- * (Undo's reasons). Undefined falls back to the overrides, then the generic copy for the code.
+ * (Undo's reasons). Undefined falls back to the overrides, then the generic copy for the code. An
+ * explanation may name the refusal, when the screen has its own way past it.
  */
-export type UiErrorExplain = (error: NettError) => Copy | undefined;
+export type UiErrorExplain = (error: NettError) => (Copy & { refusal?: string }) | undefined;
 
 const DEFAULTS: Record<UiErrorCode, Copy & { retryable: boolean }> = {
   not_implemented: {
@@ -82,7 +85,19 @@ export function toUiError(
   const base = DEFAULTS[code];
   const explained = error instanceof NettError ? explain?.(error) : undefined;
   const copy = explained ?? overrides[code] ?? base;
-  return { code, title: copy.title, message: copy.message, retryable: base.retryable };
+  const shown = { code, title: copy.title, message: copy.message, retryable: base.retryable };
+  return explained?.refusal === undefined ? shown : { ...shown, refusal: explained.refusal };
+}
+
+/**
+ * A conflict the use-case marks with `detail.refusal` and words for people, shown in its words under
+ * `title` and named, so the screen can offer its way past (e.g. 'bank_feed_duplicate', D-128).
+ */
+export function explainRefusal(refusal: string, title: string): UiErrorExplain {
+  return (error: NettError) =>
+    error.code === 'conflict' && error.detail?.refusal === refusal
+      ? { title, message: error.message, refusal }
+      : undefined;
 }
 
 export function uiError(code: UiErrorCode, overrides: UiErrorOverrides = {}): UiError {

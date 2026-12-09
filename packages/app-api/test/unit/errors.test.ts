@@ -72,6 +72,25 @@ describe('errorResponse', () => {
     });
   });
 
+  it('names a likely bank feed duplicate and its payments, and nothing else of the detail', async () => {
+    const id = '0b6b1c2e-4f3a-4c5d-8e9f-a0b1c2d3e4f5';
+    const result = toApiError(
+      new NettError('conflict', 'This may already be in the bank feed: Rs 12.01 out on 3 Dec.', {
+        refusal: 'bank_feed_duplicate',
+        transactionIds: [id, 'not-an-id', 7],
+        text: 'synthetic',
+      }),
+    );
+    await expect(errorResponse(result).json()).resolves.toStrictEqual({
+      error: {
+        code: 'conflict',
+        message: 'This may already be in the bank feed: Rs 12.01 out on 3 Dec.',
+        refusal: 'bank_feed_duplicate',
+        transactionIds: [id],
+      },
+    });
+  });
+
   it('answers the envelope with its status, no-store and extra headers', async () => {
     const res = errorResponse({ code: 'rate_limited', message: 'Slow down.' }, { 'retry-after': '12' });
     expect(res.status).toBe(429);

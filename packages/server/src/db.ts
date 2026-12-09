@@ -252,6 +252,14 @@ export interface AuditEntry {
   detail?: Record<string, unknown>;
 }
 
+/** One audit row in the caller's transaction, pinned by RLS to the actor's own owner. */
+export async function writeAuditRow(tx: TxSql, actor: Actor, entry: AuditEntry): Promise<void> {
+  await tx`
+    insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
+    values (${actor.userId}, ${actor.type}, ${actor.id ?? null}, ${actor.label ?? null}, ${entry.action},
+            ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.outcome}, ${tx.json(entry.detail ?? {})})`;
+}
+
 /**
  * Writes one audit row in its own transaction (so failures and read-only calls are logged too).
  * Always a writable transaction: a read-scoped actor's use-case runs read-only, its audit row
@@ -267,10 +275,7 @@ export async function audit(
     sql,
     actor,
     async ({ tx }) => {
-      await tx`
-      insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
-      values (${actor.userId}, ${actor.type}, ${actor.id ?? null}, ${actor.label ?? null}, ${entry.action},
-              ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.outcome}, ${tx.json(entry.detail ?? {})})`;
+      await writeAuditRow(tx, actor, entry);
     },
     { readOnly: false, acquireTimeoutMs: opts.acquireTimeoutMs },
   );
@@ -300,17 +305,26 @@ export interface AuditedCall<T> extends WithUserOptions {
   resultDetail?: (result: T) => Record<string, unknown>;
   /**
    * Run the whole transaction once more, after a short jittered pause, when Postgres aborted it as
-   * a deadlock or serialization failure (`isTransientConflict`). Only for use-cases that are safe
+   * a deadlock, a serialization failure or an unavailable lock (`isTransientConflict`). Only for use-cases that are safe
    * to repeat (ingest: idempotent by fingerprint and same-text dedupe). Never more than once; the
    * audit row then says `retried: 1`.
    */
   retryTransientOnce?: boolean;
 }
 
-/** Postgres deadlock_detected (40P01) or serialization_failure (40001): rolled back whole. */
+/** Postgres lock_not_available (55P03): a NOWAIT lock found its row taken. Rolled back whole. */
+export function isLockUnavailable(error: unknown): boolean {
+  return stringProp(error, 'code') === '55P03';
+}
+
+/**
+ * Postgres deadlock_detected (40P01), serialization_failure (40001) or lock_not_available
+ * (55P03): rolled back whole, and worth one more try. No SMS path takes a NOWAIT lock today; an
+ * unavailable lock is retried anyway, so it can never lose an alert the Shortcut won't resend.
+ */
 export function isTransientConflict(error: unknown): boolean {
   const code = stringProp(error, 'code');
-  return code === '40P01' || code === '40001';
+  return code === '40P01' || code === '40001' || isLockUnavailable(error);
 }
 
 /** The pause before the one retry: 50-250 ms, jittered so the two sides of a deadlock part. */

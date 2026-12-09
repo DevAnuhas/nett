@@ -110,5 +110,6 @@ export const setPlanInput = z.discriminatedUnion('section', [
     cycleId: uuid,
     decision: z.enum(['confirm', 'skip']),
     amountMinor: nonNegative.optional(),
+    confirmNotDuplicate: z.boolean().optional(),
   }),
 ]) satisfies z.ZodType<SetPlanInput>;

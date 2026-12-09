@@ -9,6 +9,7 @@ import { asUser, supabaseAdminSql } from '../helpers.ts';
 
 export { readAiAdmin, writeAiAdmin } from '../../../src/ai/admin.ts';
 export { enqueueCategoryJobs } from '../../../src/ai/category-queue.ts';
+export { feedQuietJobs } from './feed-quiet-kit.ts';
 export { runCategoryLease } from '../../../src/ai/category-worker.ts';
 export { LAUNCH_SMOKE_ID, runAiLaunchSmoke } from '../../../src/ai/launch-smoke.ts';
 export { claimAiCategories } from '../../../src/system.ts';

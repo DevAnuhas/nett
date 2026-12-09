@@ -40,5 +40,6 @@ export type HeldReason =
    * unknown kind and show `message`.
    */
   | { kind: 'format_check_failed'; message: string; check: FormatCheck; line: number | null }
+  | { kind: 'bank_feed_overlap'; message: string }
   /** status 'failed': the file is not a statement any registered bank plug-in can read. */
   | { kind: 'unsupported'; message: string };
