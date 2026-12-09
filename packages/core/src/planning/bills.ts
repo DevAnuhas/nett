@@ -15,10 +15,10 @@
  *   to a date a period after the payment: a late payment moving the dates could count a bill
  *   already paid and miss the real next one. If every one is paid up to today, the series is
  *   current again and its coming estimates count as usual (a late statement is not a missed
- *   payment). The first one still unpaid counts, never the ones after it, until a payment for it
- *   posts, or until the date the following charge was due has passed with still no payment: then
- *   the series reads as stopped and nothing counts, so a cancelled subscription does not count
- *   forever.
+ *   payment). The first one still unpaid counts, and so do the coming ones before payday (it errs
+ *   toward counting a bill), until a payment for it posts, or until the date the following charge
+ *   was due has passed with still no payment: then the series reads as stopped and nothing counts,
+ *   so a cancelled subscription does not count forever.
  * - An estimate's payment is a purchase with the same merchant and amount, from the cadence's
  *   tolerance before it (any day after it) (a payment just before payday included: it was the last pay's
  *   spending), and before the following charge's own window; each purchase pays one bill. A
@@ -194,8 +194,13 @@ function lapsed(walk: Walk, missed: string): void {
     }
     const payment = paymentFor(walk, date);
     if (payment === null) {
-      // Unpaid: it counts until the following charge was due; then the series reads as stopped.
-      if (followingDate(date, cadence) >= walk.w.today) bill(walk, date);
+      // Unpaid: it counts, and so do the coming ones before payday, until the following charge was
+      // due; then the series reads as stopped and none of it counts.
+      const following = followingDate(date, cadence);
+      if (following >= walk.w.today) {
+        bill(walk, date);
+        current(walk, following);
+      }
       return;
     }
     if (payment.date === walk.w.today) {

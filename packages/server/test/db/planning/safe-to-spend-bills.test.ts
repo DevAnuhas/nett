@@ -1,7 +1,7 @@
 /**
  * Safe to spend's bills against Postgres (D-129), through real detection: a confirmed bill that
- * missed its date counts until it is paid, or until the following charge was due (then the series
- * reads as stopped); a bill paid today counts once, whether detection has already seen the payment
+ * missed its date counts, beside its coming dates before payday, until it is paid, or until the
+ * following charge was due (then the series reads as stopped); a bill paid today counts once, whether detection has already seen the payment
  * or not, and however it was split or tagged. Every scenario has its own synthetic user.
  *
  * The cycle runs 25 Nov - 24 Dec on Rs 250,000 of pay, with no savings or set-asides.
@@ -133,10 +133,11 @@ describe('safe to spend: bills (D-129)', () => {
       const ws = await missedOn28Nov(users, 'bills-stopped');
       const onFollowing = await readOn(ws, '2026-12-28');
       const after = await readOn(ws, '2026-12-29');
+      // on 28 Dec the following charge is due too, before the late payday: both count
       expect([onFollowing.state, onFollowing.upcomingBills, onFollowing.today]).toStrictEqual([
         'payday_late',
-        LKR(HOSTING),
-        LKR(25_000_000 - HOSTING),
+        LKR(2 * HOSTING),
+        LKR(25_000_000 - 2 * HOSTING),
       ]);
       expect([after.state, after.upcomingBills, after.today]).toStrictEqual([
         'payday_late',
@@ -168,7 +169,7 @@ describe('safe to spend: bills (D-129)', () => {
       expect([nextDay.upcomingBills, nextDay.today]).toStrictEqual([LKR(0), LKR(1_308_900)]);
     });
 
-    it('counts a weekly bill it missed, never the weeks after, and stops past the following week', async () => {
+    it('counts a weekly bill it missed and the weeks to payday, and stops past the following week', async () => {
       const ws = await workspace(users, 'bills-weekly');
       await asUser(
         ws.user,
@@ -179,11 +180,11 @@ describe('safe to spend: bills (D-129)', () => {
         },
         at('2026-11-25'),
       );
-      // Missed 2 Dec (two days late, past the weekly day of tolerance): only that one counts.
+      // Missed 2 Dec (two days late, past the weekly day of tolerance): it counts, beside 9, 16 and 23 Dec.
       const missed = await readOn(ws, '2026-12-04');
       // More than a week late (the 9 Dec charge was due too): the series reads as stopped.
       const stopped = await readOn(ws, '2026-12-10');
-      expect([missed.upcomingBills, stopped.upcomingBills]).toStrictEqual([LKR(HOSTING), LKR(0)]);
+      expect([missed.upcomingBills, stopped.upcomingBills]).toStrictEqual([LKR(4 * HOSTING), LKR(0)]);
     });
 
     it('never counts an unconfirmed series that lapses', async () => {
@@ -213,10 +214,24 @@ describe('safe to spend: bills (D-129)', () => {
       const unpaid = await readOn(ws, '2026-11-27');
       await asUser(ws.user, async (ctx) => payHostingOn('2026-11-26')(ctx, ws), at('2026-11-26'));
       const paid = await readOn(ws, '2026-11-27');
-      // unpaid: (250,000.00 - 1,299.00) over the 28 days to 25 Dec, the 23 Nov bill counted
-      expect([unpaid.upcomingBills, unpaid.today]).toStrictEqual([LKR(HOSTING), LKR(888_200)]);
+      // unpaid: the 23 Nov bill and the 23 Dec one: (250,000.00 - 2 x 1,299.00) over the 28 days to 25 Dec
+      expect([unpaid.upcomingBills, unpaid.today]).toStrictEqual([LKR(2 * HOSTING), LKR(883_500)]);
       // paid: it is spending now, and the next, on its own date (23 Dec), is this cycle's bill
       expect([paid.upcomingBills, paid.today]).toStrictEqual([LKR(HOSTING), LKR(883_500)]);
+    });
+
+    it('counts the missed bill once when the statement catches up: it was the last pay’s', async () => {
+      const ws = await statementThenSms(users, 'bills-statement-catches-up', {
+        dates: monthlyEnding('2026-10-23'),
+        paid: [],
+      });
+      const unpaid = await readOn(ws, '2026-11-27');
+      // the November statement arrives: the 23 Nov charge was paid, before the 25 Nov payday
+      await asUser(ws.user, async (ctx) => seedCharges(ctx, ws, { dates: ['2026-11-23'] }), at('2026-11-27'));
+      const caughtUp = await readOn(ws, '2026-11-27');
+      expect([unpaid.upcomingBills, unpaid.today]).toStrictEqual([LKR(2 * HOSTING), LKR(883_500)]);
+      // only 23 Dec is a bill now, and 23 Nov is not this cycle's spending: (250,000.00 - 1,299.00) / 28
+      expect([caughtUp.upcomingBills, caughtUp.today]).toStrictEqual([LKR(HOSTING), LKR(888_200)]);
     });
   });
 

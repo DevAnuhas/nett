@@ -134,18 +134,43 @@ describe('upcomingBills', () => {
     });
 
     it('counts it up to the day the following charge was due, then reads the series as stopped', () => {
+      // on 28 Dec the following charge is due too, before the 29 Dec payday: both count
       expect(
         dueDates([lapsed()], [], window({ today: '2026-12-28', nextPayday: '2026-12-29' })),
-      ).toStrictEqual(['2026-11-28']);
+      ).toStrictEqual(['2026-11-28', '2026-12-28']);
       expect(
         dueDates([lapsed()], [], window({ today: '2026-12-29', nextPayday: '2026-12-30' })),
       ).toStrictEqual([]);
     });
 
-    it('never counts a lapsed series’ later charges, only the one it missed', () => {
+    it('counts its coming charges beside the one it missed, until the following one was due (D-129)', () => {
       const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-26' });
-      expect(dueDates([weekly], [], window({ today: '2026-12-02' }))).toStrictEqual(['2026-11-26']);
+      expect(dueDates([weekly], [], window({ today: '2026-12-02' }))).toStrictEqual([
+        '2026-11-26',
+        '2026-12-03',
+        '2026-12-10',
+        '2026-12-17',
+        '2026-12-24',
+      ]);
+      // 3 Dec passed with nothing paid: the series reads as stopped, and none of it counts
       expect(dueDates([weekly], [], window({ today: '2026-12-04' }))).toStrictEqual([]);
+    });
+
+    it('counts the same coming charges once the missed one is paid, and that one no more', () => {
+      const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-24' });
+      const w = window({ today: '2026-11-30', nextPayday: '2026-12-10' });
+      expect(dueDates([weekly], [], w)).toStrictEqual(['2026-11-24', '2026-12-01', '2026-12-08']);
+      // paid yesterday: it is spending; the coming two still count
+      expect(dueDates([weekly], paidOn(['2026-11-29']), w)).toStrictEqual(['2026-12-01', '2026-12-08']);
+      // paid today: it counts once, as the bill, and its payment leaves today's spending
+      expect(upcomingBills([weekly], paidOn(['2026-11-30']), w).paidTodayIds).toStrictEqual([
+        'purchase-2026-11-30',
+      ]);
+      expect(dueDates([weekly], paidOn(['2026-11-30']), w)).toStrictEqual([
+        '2026-11-24',
+        '2026-12-01',
+        '2026-12-08',
+      ]);
     });
 
     it('stops counting from its payment: paid on an earlier day it is spending, paid today it counts once', () => {
@@ -165,8 +190,8 @@ describe('upcomingBills', () => {
     });
 
     it('still counts when it was missed before this payday, until paid or the following one was due', () => {
-      // missed 20 Nov, payday 25 Nov, read 2 Dec: unpaid, so it counts
-      expect(dueDates([lapsed({ lateSince: '2026-11-20' })])).toStrictEqual(['2026-11-20']);
+      // missed 20 Nov, payday 25 Nov, read 2 Dec: unpaid, so it counts, and so does 20 Dec
+      expect(dueDates([lapsed({ lateSince: '2026-11-20' })])).toStrictEqual(['2026-11-20', '2026-12-20']);
       // paid on 26 Nov: it is spending, not a bill; the next is on its own date, 20 Dec, before payday
       expect(dueDates([lapsed({ lateSince: '2026-11-20' })], [purchase('2026-11-26')])).toStrictEqual([
         '2026-12-20',
@@ -248,13 +273,19 @@ describe('upcomingBills', () => {
       expect(dueDates([monthly], [purchase('2026-11-24')])).toStrictEqual([]);
     });
 
-    it('stops at the first date still unpaid: it counts that one, never the ones after', () => {
+    it('stops at the first date still unpaid: it counts that one and the coming ones, then stops', () => {
       const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-17' });
       const once = [purchase('2026-11-17', { amount: { minor: 50_000, currency: 'LKR' } })];
       // 24 Nov unpaid, and its following date (1 Dec) has passed: the series reads as stopped
       expect(dueDates([weekly], once, window({ today: '2026-12-03' }))).toStrictEqual([]);
-      // on 30 Nov it was still counting the 24 Nov charge, and only that one
-      expect(dueDates([weekly], once, window({ today: '2026-11-30' }))).toStrictEqual(['2026-11-24']);
+      // on 30 Nov it was still counting the 24 Nov charge, beside the weeks to come
+      expect(dueDates([weekly], once, window({ today: '2026-11-30' }))).toStrictEqual([
+        '2026-11-24',
+        '2026-12-01',
+        '2026-12-08',
+        '2026-12-15',
+        '2026-12-22',
+      ]);
     });
   });
 
