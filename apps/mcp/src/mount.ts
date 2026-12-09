@@ -80,8 +80,13 @@ function webHeaders(headers: IncomingHttpHeaders, keepSentBody: boolean): Header
 /** The body as Nett reads it: what Express parsed, re-serialised, or the stream as the client sent it. */
 type Body = { kind: 'none' } | { kind: 'text'; text: string } | { kind: 'sent' };
 
+/** A Web request of this method may not carry a body, even when the client sent one. */
+function bodiless(method: string | undefined): boolean {
+  return method === 'GET' || method === 'HEAD';
+}
+
 function bodyOf(req: ExpressRequest): Body {
-  if (req.method === 'GET' || req.method === 'HEAD') return { kind: 'none' };
+  if (bodiless(req.method)) return { kind: 'none' };
   // Express's JSON parser reads the whole stream and accepts only an object or an array.
   if (req.readableEnded) {
     return typeof req.body === 'object' && req.body !== null
@@ -91,7 +96,8 @@ function bodyOf(req: ExpressRequest): Body {
   return { kind: 'sent' };
 }
 
-function webRequest(req: ExpressRequest, body: Body, signal: AbortSignal): Request {
+function webRequest(req: ExpressRequest, given: Body, signal: AbortSignal): Request {
+  const body: Body = bodiless(req.method) ? { kind: 'none' } : given;
   const sent = body.kind === 'sent';
   const init: RequestInit & { duplex?: 'half' } = {
     method: req.method,
@@ -205,9 +211,32 @@ function replayOf(req: ExpressRequest, error: BodyError, signal: AbortSignal): R
     const declared = typeof error.length === 'number' ? error.length : 0;
     const headers = webHeaders(req.headers, false);
     headers.set('content-length', String(Math.max(declared, error.limit + 1)));
-    return new Request(requestUrl(req), { method: req.method, headers, signal });
+    // An empty body, not none: the handler treats a request with no body as one with nothing to
+    // read and records the token's use, where it treats one over the ceiling as never read.
+    return new Request(requestUrl(req), {
+      method: req.method,
+      headers,
+      body: bodiless(req.method) ? null : '',
+      signal,
+    });
   }
   return null;
+}
+
+/**
+ * Runs `work`, which answers the request. Whatever it throws is answered here too, never handed to
+ * Express, whose error page would print it: a 500 when nothing was sent yet, else the connection
+ * is closed, the only way left to end an answer that broke halfway.
+ */
+async function answering(res: ServerResponse, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    // oxlint-disable-next-line no-console -- the host's log sink (Vercel collects stderr); the name only
+    console.error('mcp request failed', error instanceof Error ? error.name : typeof error);
+    if (res.headersSent) res.destroy();
+    else await send(res, INTERNAL());
+  }
 }
 
 /**
@@ -216,38 +245,43 @@ function replayOf(req: ExpressRequest, error: BodyError, signal: AbortSignal): R
  */
 export function nettMcpMiddleware(handler: WebHandler): [Middleware, ErrorMiddleware] {
   const mount: Middleware = async (req, res) => {
-    const signal = clientGone(res);
-    if (!isMountedPath(requestUrl(req).pathname)) {
-      await send(res, NOT_FOUND());
-      return;
-    }
-    await answer(handler, webRequest(req, bodyOf(req), signal), res);
+    await answering(res, async () => {
+      const signal = clientGone(res);
+      if (!isMountedPath(requestUrl(req).pathname)) {
+        await send(res, NOT_FOUND());
+        return;
+      }
+      await answer(handler, webRequest(req, bodyOf(req), signal), res);
+    });
   };
 
   // Express tells an error handler by its four parameters, so `next` stays in the signature.
   // oxlint-disable-next-line eslint/no-unused-vars -- see above
   const errors: ErrorMiddleware = async (error, req, res, _next) => {
-    if (res.headersSent) {
-      res.destroy();
-      return;
-    }
-    const signal = clientGone(res);
-    if (!isMountedPath(requestUrl(req).pathname)) {
-      await send(res, NOT_FOUND());
-      return;
-    }
-    const refused = bodyError(error);
-    const replay = refused === null ? null : replayOf(req, refused, signal);
-    if (replay !== null) {
-      await answer(handler, replay, res);
-      return;
-    }
-    await send(
-      res,
-      refused === null || refused.status >= 500
-        ? INTERNAL()
-        : json(refused.status, 'invalid_request', 'Nett could not read the request body.'),
-    );
+    await answering(res, async () => {
+      if (res.headersSent) {
+        // An answer broke halfway: closing the connection is the only way left to end it.
+        res.destroy();
+        return;
+      }
+      const signal = clientGone(res);
+      if (!isMountedPath(requestUrl(req).pathname)) {
+        await send(res, NOT_FOUND());
+        return;
+      }
+      const refused = bodyError(error);
+      const replay = refused === null ? null : replayOf(req, refused, signal);
+      if (replay !== null) {
+        await answer(handler, replay, res);
+        return;
+      }
+      await send(
+        res,
+        refused === null || refused.status >= 500
+          ? INTERNAL()
+          : json(refused.status, 'invalid_request', 'Nett could not read the request body.'),
+      );
+    });
   };
 
   return [mount, errors];

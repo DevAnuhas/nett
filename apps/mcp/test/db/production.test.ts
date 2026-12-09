@@ -11,6 +11,8 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 // oxlint-disable-next-line import/no-nodejs-modules -- runs the built function in a process of its own
 import { on, once } from 'node:events';
+// oxlint-disable-next-line import/no-nodejs-modules -- sends a GET with a body, which fetch refuses to
+import { IncomingMessage, request as httpRequest } from 'node:http';
 // oxlint-disable-next-line import/no-nodejs-modules -- runs the built function in a process of its own
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -106,6 +108,22 @@ async function post(origin: string, path: string, init: Sent): Promise<Response>
     duplex: 'half',
   };
   return fetch(`${origin}${path}`, request);
+}
+
+/** A GET with a JSON body, which fetch cannot send and Express still parses: its status and text. */
+async function getWithBody(origin: string, body: string): Promise<{ status: number; text: string }> {
+  const sent = httpRequest(`${origin}/mcp`, {
+    method: 'GET',
+    headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+  });
+  sent.end(body);
+  const emitted: unknown[] = await once(sent, 'response');
+  const [res] = emitted;
+  if (!(res instanceof IncomingMessage)) throw new TypeError('no response');
+  res.setEncoding('utf8');
+  let text = '';
+  for await (const chunk of res) text += String(chunk);
+  return { status: res.statusCode ?? 0, text };
 }
 
 function toolCall(name: string, args: unknown): string {
@@ -295,6 +313,24 @@ describe('apps/mcp production build', () => {
         exposed: CORS['access-control-expose-headers'],
         body: { error: 'invalid_request', error_description: 'Nett could not read the request body.' },
       })),
+    });
+  });
+
+  it('answers a GET whose body Express refused as any GET without a token: the challenge, nothing logged', async () => {
+    const marker = `get-probe-${crypto.randomUUID()}`;
+    const answers = await Promise.all([
+      getWithBody(running.origin, `{"${marker}":`),
+      getWithBody(running.origin, `{"pad":"${marker}${'x'.repeat(MAX_REQUEST_BYTES)}"}`),
+    ]);
+    expect({
+      answers: answers.map((a) => [a.status, a.text.includes('Authentication required.')]),
+      marker: running.output().includes(marker),
+    }).toStrictEqual({
+      answers: [
+        [401, true],
+        [401, true],
+      ],
+      marker: false,
     });
   });
 

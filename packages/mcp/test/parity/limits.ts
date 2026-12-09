@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createAgentToken } from '@nett/server/access.ts';
 import { CORS, MAX_PREVIEW_BYTES, MAX_REQUEST_BYTES } from '../../src/server.ts';
-import { asUser, createTestUser, deleteTestUsers } from '../../../server/test/db/helpers.ts';
+import { asUser, createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { CASES } from '../cases.ts';
 import { EXPECTED_KEYS } from '../expected-keys.ts';
@@ -39,17 +39,18 @@ const NOT_A_MESSAGE = {
 };
 
 /**
- * Bodies a client might send that are not one JSON-RPC message or batch, and the protocol's error
- * for each once the token has been checked: text that is not JSON, and JSON that is not an object
- * or an array (which a web framework's strict JSON parser refuses as not JSON).
+ * Bodies a client might send that are not one JSON-RPC message or batch, the protocol's error for
+ * each once the token has been checked, and whether that check records the token's use: not for
+ * text that is not JSON, as today for JSON that is not an object or an array (which a web
+ * framework's strict JSON parser refuses as not JSON).
  */
-const NOT_JSON_RPC: readonly (readonly [string, typeof NOT_JSON])[] = [
-  ['{nope', NOT_JSON],
-  ['[1,', NOT_JSON],
-  ['{"jsonrpc":"2.0","id":1,"method":', NOT_JSON],
-  ['null', NOT_A_MESSAGE],
-  ['42', NOT_A_MESSAGE],
-  ['"text"', NOT_A_MESSAGE],
+const NOT_JSON_RPC: readonly (readonly [string, { error: typeof NOT_JSON; used: boolean }])[] = [
+  ['{nope', { error: NOT_JSON, used: false }],
+  ['[1,', { error: NOT_JSON, used: false }],
+  ['{"jsonrpc":"2.0","id":1,"method":', { error: NOT_JSON, used: false }],
+  ['null', { error: NOT_A_MESSAGE, used: true }],
+  ['42', { error: NOT_A_MESSAGE, used: true }],
+  ['"text"', { error: NOT_A_MESSAGE, used: true }],
 ];
 
 /** The text of a preview's result: its JSON, opening with the status. */
@@ -75,22 +76,34 @@ export function describeLimitParity(host: McpHost): void {
   describe(`the edges of a request on ${host.name}`, () => {
     let keys: Keys;
     let user: TestUser;
-    let token: string;
 
     beforeAll(async () => {
       keys = await setupKeys(host);
       user = await createTestUser('mcp-parity-limits');
-      ({ token } = await asUser(user, async (ctx) =>
-        createAgentToken(ctx, { name: 'Edges', scope: 'read' }),
-      ));
     });
+
+    /** A read token of the test's own, and whether its use has been recorded since. */
+    async function freshToken(): Promise<{ token: string; used: () => Promise<boolean> }> {
+      const { token, item } = await asUser(user, async (ctx) =>
+        createAgentToken(ctx, { name: 'Edges', scope: 'read' }),
+      );
+      return {
+        token,
+        used: async () => {
+          const [row] = await testSql()<{ used: boolean }[]>`
+            select last_used_at is not null as used from nett.agent_tokens where id = ${item.id}`;
+          return row?.used === true;
+        },
+      };
+    }
 
     afterAll(async () => {
       await deleteTestUsers(user);
     });
 
-    it(`takes a body of exactly its ceiling (${host.requestCeilingBytes} bytes)`, async () => {
+    it(`takes a body of exactly its ceiling (${host.requestCeilingBytes} bytes), recording the token's use`, async () => {
       const handler = host.handler(keys.options);
+      const { token, used } = await freshToken();
       const text = toolsListOfSize(host.requestCeilingBytes);
       expect(new TextEncoder().encode(text).byteLength).toBe(host.requestCeilingBytes);
       const res = await handler(kit.rawRequest(token, text));
@@ -98,17 +111,19 @@ export function describeLimitParity(host: McpHost): void {
       expect([
         res.status,
         z.looseObject({ tools: z.array(z.unknown()) }).parse(list.result).tools,
-      ]).toStrictEqual([200, expect.any(Array)]);
+        await used(),
+      ]).toStrictEqual([200, expect.any(Array), true]);
     });
 
-    it('answers one byte over its ceiling with the challenge without a token, and the 413 with one', async () => {
+    it('answers one byte over its ceiling with the challenge without a token, and the 413 with one, using no token', async () => {
       const handler = host.handler(keys.options);
+      const { token, used } = await freshToken();
       const text = toolsListOfSize(host.requestCeilingBytes + 1);
       const [anonymous, signedIn] = await Promise.all([
         handler(kit.rawRequest(null, text)).then(answerOf),
         handler(kit.rawRequest(token, text)).then(answerOf),
       ]);
-      expect({ anonymous, signedIn }).toStrictEqual({
+      expect({ anonymous, signedIn, used: await used() }).toStrictEqual({
         anonymous: {
           status: 401,
           challenge: `Bearer resource_metadata="${host.resource}/.well-known/oauth-protected-resource"`,
@@ -128,19 +143,24 @@ export function describeLimitParity(host: McpHost): void {
             id: null,
           },
         },
+        used: false,
       });
     });
 
     it('answers a body that is not JSON with the challenge without a token, and the parse error with one', async () => {
       const handler = host.handler(keys.options);
       const answers = await Promise.all(
-        NOT_JSON_RPC.map(async ([text]) => ({
-          anonymous: await handler(kit.rawRequest(null, text)).then(answerOf),
-          signedIn: await handler(kit.rawRequest(token, text)).then(answerOf),
-        })),
+        NOT_JSON_RPC.map(async ([text]) => {
+          const { token, used } = await freshToken();
+          return {
+            anonymous: await handler(kit.rawRequest(null, text)).then(answerOf),
+            signedIn: await handler(kit.rawRequest(token, text)).then(answerOf),
+            used: await used(),
+          };
+        }),
       );
       expect(answers).toStrictEqual(
-        NOT_JSON_RPC.map(([, error]) => ({
+        NOT_JSON_RPC.map(([, expected]) => ({
           anonymous: {
             status: 401,
             challenge: `Bearer resource_metadata="${host.resource}/.well-known/oauth-protected-resource"`,
@@ -151,14 +171,16 @@ export function describeLimitParity(host: McpHost): void {
             status: 400,
             challenge: null,
             exposed: CORS['access-control-expose-headers'],
-            body: { jsonrpc: '2.0', error, id: null },
+            body: { jsonrpc: '2.0', error: expected.error, id: null },
           },
+          used: expected.used,
         })),
       );
     });
 
     it(`counts the ${host.previewLimitCounts} against the 96 KiB preview limit`, async () => {
       const handler = host.handler(keys.options);
+      const { token } = await freshToken();
       const message = JSON.stringify({
         jsonrpc: '2.0',
         id: 1,
