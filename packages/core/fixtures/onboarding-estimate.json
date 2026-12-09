@@ -1,0 +1,1887 @@
+{
+  "vectors": [
+    {
+      "why": "payday 29 in a common February is the 28th, and today is that payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 29,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-02-28T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 267200,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 29,
+        "lastPayday": "2027-02-28",
+        "nextPayday": "2027-03-29",
+        "daysLeft": 29,
+        "assumedSpent": {
+          "minor": 1200,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 30 in a common February is the 28th: the day before it",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 30,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-02-27T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 267200,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 29,
+        "lastPayday": "2027-01-30",
+        "nextPayday": "2027-02-28",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7482800,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 31 in a common February is the 28th: mid-month it is the next payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 31,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-02-15T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 276700,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 28,
+        "lastPayday": "2027-01-31",
+        "nextPayday": "2027-02-28",
+        "daysLeft": 13,
+        "assumedSpent": {
+          "minor": 4152900,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 31 the day after a common February’s: the cycle runs from the 28th",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 31,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-03-01T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-02-28",
+        "nextPayday": "2027-03-31",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 250000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 29 in a leap February is the 29th itself: the 28th is the day before it",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 29,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2028-02-28T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2028-01-29",
+        "nextPayday": "2028-02-29",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 30 in a leap February is the 29th: the day after it",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 30,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2028-03-01T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2028-02-29",
+        "nextPayday": "2028-03-30",
+        "daysLeft": 29,
+        "assumedSpent": {
+          "minor": 259300,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 31 in a leap February is the 29th, and today is that payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 31,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2028-02-29T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2028-02-29",
+        "nextPayday": "2028-03-31",
+        "daysLeft": 31,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 31 in a 30-day month is the 30th: it is the next payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 31,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-20T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-03-31",
+        "nextPayday": "2027-04-30",
+        "daysLeft": 10,
+        "assumedSpent": {
+          "minor": 5167000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 31 in a 30-day month: today is the 30th, that payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 31,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-30T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-04-30",
+        "nextPayday": "2027-05-31",
+        "daysLeft": 31,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "today is payday: only the rounding is assumed spent",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-25T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 1000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the day before payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the day after payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-26T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 29,
+        "assumedSpent": {
+          "minor": 259300,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "mid-cycle the share is the whole cycle’s, not the days left’s",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-15T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 10,
+        "assumedSpent": {
+          "minor": 5250000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payday 1 on the last day of a month",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-30T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-01",
+        "nextPayday": "2027-05-01",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7491700,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "across the end of a year",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-01-05T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2026-12-25",
+        "nextPayday": "2027-01-25",
+        "daysLeft": 20,
+        "assumedSpent": {
+          "minor": 2750000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payments more than the salary: a negative leftover shows 0",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 9000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Car loan",
+            "amount": {
+              "minor": 7000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": -1000000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "payments and savings that take the whole salary leave nothing",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 10000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 5000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "savings at 100 % of a salary in whole rupees leave nothing",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 10000
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "savings at 100 % round down to the rupee, so a salary’s cents are left, too few for a rupee a day",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000050,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 10000
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 50,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 50,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "savings fixed at the whole salary, with a bill on top",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 15000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": -1250000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a percent of a salary with cents rounds down to the rupee",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 12345678,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1250
+          }
+        ]
+      },
+      "today": "2027-04-25T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 226700,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 6802478,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 1478,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a leftover too small for a rupee a day",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 14999000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 1000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 1000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "nothing paid monthly and no banks picked: the whole salary is left",
+      "picture": {
+        "version": 1,
+        "institutions": [],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": []
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 483800,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 7743000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "every kind of payment, one kind twice, and fixed savings",
+      "picture": {
+        "version": 1,
+        "institutions": ["hnb"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Water",
+            "amount": {
+              "minor": 600000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Car loan",
+            "amount": {
+              "minor": 2000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Gym",
+            "amount": {
+              "minor": 300000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 1000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 172500,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 5350000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 15,
+        "assumedSpent": {
+          "minor": 2762500,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the largest salary, nothing paid monthly",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc"],
+        "payday": 1,
+        "salary": {
+          "minor": 10000000000,
+          "currency": "LKR"
+        },
+        "monthly": []
+      },
+      "today": "2027-01-15T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 322580600,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 10000000000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-01-01",
+        "nextPayday": "2027-02-01",
+        "daysLeft": 17,
+        "assumedSpent": {
+          "minor": 4516129800,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the largest amounts: twenty monthly items at the largest amount each",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc"],
+        "payday": 1,
+        "salary": {
+          "minor": 10000000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Payment 1",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 2",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 3",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 4",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 5",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 6",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 7",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 8",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 9",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 10",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 11",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 12",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 13",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 14",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 15",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 16",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 17",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 18",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 19",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "today": "2027-01-15T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": -190000000000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-01-01",
+        "nextPayday": "2027-02-01",
+        "daysLeft": 17,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "midnight in Colombo: Colombo’s date counts, though in UTC it is still the day before",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T18:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 1000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a millisecond before midnight in Colombo is still the day before payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T18:29:59.999Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the same moment read in UTC is the day before payday",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T18:30:00.000Z",
+      "timeZone": "UTC",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a zone behind UTC: still the evening before payday in New York",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-25T03:00:00.000Z",
+      "timeZone": "America/New_York",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a zone far ahead of UTC: already payday in Kiritimati",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T10:00:00.000Z",
+      "timeZone": "Pacific/Kiritimati",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 1000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a time zone the device does not know reads as Colombo",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T18:30:00.000Z",
+      "timeZone": "Mars/Olympus",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 1000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "no salary: no figure",
+      "picture": {
+        "version": 1,
+        "institutions": ["boc", "frimi"],
+        "payday": 25,
+        "salary": null,
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-10T06:30:00.000Z",
+      "timeZone": "Asia/Colombo",
+      "expected": {
+        "state": "no_salary"
+      }
+    }
+  ]
+}
