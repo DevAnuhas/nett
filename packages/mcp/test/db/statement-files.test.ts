@@ -172,9 +172,11 @@ describe('statement PDFs through MCP', () => {
     const result = await importAsAgent(user, statementPdf(NOVEMBER), async () => {
       throw new PdfReaderUnavailableError('unreachable');
     });
-    expect([result.isError, result.structuredContent]).toMatchObject([
+    // The code reaches the agent in the error's text; structured content is only for a reason or
+    // a refusal (call.ts errorResult), which this error has neither of.
+    expect([result.isError, result.content[0]?.text]).toStrictEqual([
       true,
-      { error: { code: 'unavailable' } },
+      'Error (unavailable): Nett couldn’t open PDFs just now. Try again in a minute.',
     ]);
     await expect(auditOf(user)).resolves.toStrictEqual([
       ['mcp.import_statement', 'error', { error: 'unavailable' }],
