@@ -8,8 +8,9 @@ final class FormKeyboardTests: XCTestCase {
   func testNumberPadHasNextAndDoneAndPrimaryStaysAboveIt() {
     let app = PreviewApp.launch("add-account")
     let card = app.textFields["add-account-card-ending"]
-    XCTAssertTrue(card.waitForExistence(timeout: 20))
-    card.tap()
+    XCTAssertTrue(TabBar.home(app).waitForExistence(timeout: 20), "the app did not open")
+    XCTAssertTrue(app.scrollTo(card), "no card ending field")
+    XCTAssertTrue(app.focus(card), "the card ending field never took the keyboard")
     card.typeText("4821")
     XCTAssertTrue(app.buttons["keyboard-next"].waitForExistence(timeout: 5), "the card number pad has no Next")
     Evidence.capture("add-account-card-ending-keyboard", in: self)
@@ -30,8 +31,9 @@ final class FormKeyboardTests: XCTestCase {
   func testBackFromTheStartingBalanceKeepsThePrimaryReachable() {
     let app = PreviewApp.launch("add-account")
     let card = app.textFields["add-account-card-ending"]
-    XCTAssertTrue(card.waitForExistence(timeout: 20))
-    card.tap()
+    XCTAssertTrue(TabBar.home(app).waitForExistence(timeout: 20), "the app did not open")
+    XCTAssertTrue(app.scrollTo(card), "no card ending field")
+    XCTAssertTrue(app.focus(card), "the card ending field never took the keyboard")
     card.typeText("4821")
 
     let balance = app.buttons["add-account-starting-balance"]
@@ -52,8 +54,9 @@ final class FormKeyboardTests: XCTestCase {
   func testBackFromTheBankPickerKeepsThePrimaryReachable() {
     let app = PreviewApp.launch("add-account")
     let card = app.textFields["add-account-card-ending"]
-    XCTAssertTrue(card.waitForExistence(timeout: 20))
-    card.tap()
+    XCTAssertTrue(TabBar.home(app).waitForExistence(timeout: 20), "the app did not open")
+    XCTAssertTrue(app.scrollTo(card), "no card ending field")
+    XCTAssertTrue(app.focus(card), "the card ending field never took the keyboard")
     card.typeText("4821")
     let bank = app.buttons["add-account-institution"]
     app.reveal(bank)

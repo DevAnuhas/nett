@@ -15,7 +15,7 @@ final class TabBarPlacementTests: XCTestCase {
     let app = PreviewApp.launch("settings")
     let field = app.textFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 20))
-    field.tap()
+    XCTAssertTrue(app.focus(field), "the name field never took the keyboard")
     field.typeText(" ")
     XCTAssertTrue(eventually { app.keyboards.firstMatch.exists })
     TabBar.assertNotAboveKeyboard(app, "Settings with the keyboard up")
@@ -33,7 +33,7 @@ final class TabBarPlacementTests: XCTestCase {
     let app = PreviewApp.launch("settings")
     let field = app.textFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 20))
-    field.tap()
+    XCTAssertTrue(app.focus(field), "the name field never took the keyboard")
     field.typeText(" ")
     app.swipeBackFromEdge()
     settle()
@@ -45,8 +45,9 @@ final class TabBarPlacementTests: XCTestCase {
   func testAfterCancellingAFormWithTheNumberPadUp() {
     let app = PreviewApp.launch("add-account")
     let card = app.textFields["add-account-card-ending"]
-    XCTAssertTrue(card.waitForExistence(timeout: 20))
-    card.tap()
+    XCTAssertTrue(TabBar.home(app).waitForExistence(timeout: 20), "the app did not open")
+    XCTAssertTrue(app.scrollTo(card), "no card ending field")
+    XCTAssertTrue(app.focus(card), "the card ending field never took the keyboard")
     card.typeText("12")
     app.buttons["sheet-cancel"].firstMatch.tap()
     settle()
@@ -62,7 +63,7 @@ final class TabBarPlacementTests: XCTestCase {
     let app = PreviewApp.launch("timeline")
     let search = app.searchFields.firstMatch
     XCTAssertTrue(search.waitForExistence(timeout: 20))
-    search.tap()
+    XCTAssertTrue(app.focus(search), "the search field never took the keyboard")
     search.typeText("cafe")
     XCTAssertTrue(eventually { app.keyboards.firstMatch.exists })
     TabBar.assertNotAboveKeyboard(app, "Timeline search")

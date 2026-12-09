@@ -137,6 +137,30 @@ extension XCUIApplication {
       .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
   }
 
+  /// Scrolls until `element` exists (a Form or List builds only the rows on screen: at the
+  /// largest text on a small phone a field starts off-screen), then until it can be tapped.
+  @discardableResult
+  func scrollTo(_ element: XCUIElement, swipes: Int = 6) -> Bool {
+    var left = swipes
+    while !element.waitForExistence(timeout: 2), left > 0 {
+      swipeUp()
+      left -= 1
+    }
+    reveal(element)
+    return element.exists
+  }
+
+  /// Taps a text field until the keyboard is up for it: a tap that lands while a sheet is still
+  /// settling focuses nothing.
+  @discardableResult
+  func focus(_ field: XCUIElement, attempts: Int = 3) -> Bool {
+    for _ in 0..<attempts {
+      field.tap()
+      if eventually(3, { self.keyboards.firstMatch.exists }) { return true }
+    }
+    return false
+  }
+
   /// Scrolls until `element` can be tapped (at most `swipes` times).
   func reveal(_ element: XCUIElement, swipes: Int = 4) {
     var left = swipes
