@@ -11,6 +11,7 @@ interface FeedPosting {
   event_key: string;
   transaction_id: string;
   booked_on: string | null;
+  feed_created: boolean;
 }
 
 function near(day: string, row: { txnDate: string; valueDate: string | null }): boolean {
@@ -32,7 +33,7 @@ async function statementConflictsWithFeed(
   const pending = input.pending.filter((line) => line.accountId === input.place.id);
   if (pending.length === 0) return false;
   const feed = await ctx.tx<FeedPosting[]>`
-    select e.event_key, e.transaction_id, e.booked_on
+    select e.event_key, e.transaction_id, e.booked_on, e.feed_created
     from nett.bank_feed_events e join nett.bank_feed_sources s
       on s.owner_id = e.owner_id and s.id = e.source_id
     where s.account_id = ${input.place.id} and e.transaction_id = any(${pending.map((line) => line.transactionId)}::uuid[])`;
@@ -54,8 +55,10 @@ async function statementConflictsWithFeed(
       event.booked_on <= input.statement.periodEnd,
   );
   if (inPeriod) return true;
-  const overlaps = unmatched.some(({ line, day }) => {
-    const name = normalizeMerchant(line.merchant ?? line.description);
+  const overlaps = unmatched.some(({ line, day, event }) => {
+    // A posting the feed made without a description has no name: its stored label is not one.
+    const nameless = event.feed_created && line.merchant === null;
+    const name = nameless ? '' : normalizeMerchant(line.merchant ?? line.description);
     return open.some(
       (row) =>
         near(day, row) &&
