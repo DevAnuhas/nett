@@ -16,6 +16,7 @@ import {
   PURCHASE_SMS_AGAIN,
   SECURITY_SMS,
 } from '@nett/core/formats/fixtures/sms.ts';
+import { archiveAccount } from '../../../src/accounts.ts';
 import { reserveFormatCall } from '../../../src/formats/rate.ts';
 import { bindSmsSender, listSmsSenders, unbindSmsSender } from '../../../src/formats/senders.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
@@ -33,6 +34,8 @@ import {
   smsCounts,
   storedSms,
   callVersions,
+  swapParsersForTests,
+  testBank,
 } from './sms-kit.ts';
 
 describe('learnSmsFormat', () => {
@@ -229,6 +232,31 @@ describe('learning one message, carefully', () => {
     ).rejects.toMatchObject({ code: 'invalid_input' });
     expect([model.steps, model.requests]).toStrictEqual([[], []]);
     await expect(smsCounts(user)).resolves.toMatchObject({ calls: 0 });
+  });
+
+  it('refuses to learn from a sender bound to an archived account, even one a plug-in now claims: nothing sent', async () => {
+    const user = await createTestUser('sms-learn-archived');
+    users.push(user);
+    const archived = await createBank(user, { name: 'Sample savings', bankCode: 'samplebank' });
+    await createBank(user, { name: 'Sample test bank', bankCode: testBank.bankCode });
+    await asUser(user, async (ctx) => bindSmsSender(ctx, { sender: 'TESTBANK', accountId: archived }));
+    await asUser(user, async (ctx) => archiveAccount(ctx, archived));
+    const stored = await storedSms(
+      user,
+      'Dear Customer, your SAMPLE notice for card ending #4321 is ready.',
+      PURCHASE_RECEIVED,
+      'TESTBANK',
+    );
+    const model = scriptedSms(PURCHASE_ANSWER);
+    const restore = swapParsersForTests([testBank]);
+    try {
+      await expect(
+        learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
+      ).rejects.toMatchObject({ code: 'invalid_input' });
+    } finally {
+      restore();
+    }
+    expect([model.steps, model.requests]).toStrictEqual([[], []]);
   });
 
   it('says a message is too long to learn from in its own words, not as a security message', async () => {

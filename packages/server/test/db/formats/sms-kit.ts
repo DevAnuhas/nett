@@ -176,5 +176,5 @@ export async function callVersions(user: TestUser): Promise<string[]> {
 }
 
 /** A plug-in that claims a sender (TESTBANK), swapped in for a test and restored after. */
-export { swapParsersForTests } from '../../../src/engine/parsers.ts';
+export { registeredParsers, swapParsersForTests } from '../../../src/engine/parsers.ts';
 export { testBank } from '../engine/testbank.ts';

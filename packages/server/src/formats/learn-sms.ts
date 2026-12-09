@@ -35,7 +35,7 @@ import type { StoredSms } from '../engine/sms-reading.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
 import type { LearnDeps } from './learn-common.ts';
 import { smsTemplateRequest } from './payload.ts';
-import { boundAccount } from './senders.ts';
+import { boundPlace } from './senders.ts';
 import { rejectSmsTemplate, saveSmsTemplate } from './sms-templates.ts';
 
 export type LearnSmsAuditAction = 'web.learn_sms_format';
@@ -118,16 +118,16 @@ async function prepare(
   job: { originalId: string; deps: LearnDeps },
 ): Promise<Prepared> {
   const sms = await storedMessage(ctx, job.originalId);
-  // Only from a sender the person added (D-132): a plug-in bank's sender they never bound is read
-  // by its plug-in, and its messages are never sent to learn from.
-  const accountId = await boundAccount(ctx, sms.sender);
-  if (accountId === null) {
+  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
+  // Only from a sender the person added, bound to a live account (D-132): a plug-in bank's sender
+  // they never bound, or one whose account they archived, is never sent to learn from.
+  const account = await boundPlace(ctx, sms.sender, places);
+  if (account === null) {
     throw new NettError(
       'invalid_input',
       'Nett learns a wording only from a sender you added. Add this sender under Bank SMS first.',
     );
   }
-  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   const reader = await senderReader(ctx, sms.sender, places);
   if (reader === null) throw new NettError('invalid_input', 'No bank of yours sends from this sender.');
   const already = await readSms(ctx, reader, { sms, profile });
@@ -146,7 +146,6 @@ async function prepare(
   const live = await job.deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
   const callId = await reserveLearning(ctx, job.deps, 'sms_format');
-  const account = places.byId.get(accountId);
   return {
     kind: 'call',
     port: live.formats,
@@ -154,8 +153,8 @@ async function prepare(
     request: smsTemplateRequest(normalizeSender(sms.sender), masked),
     sms,
     bankCode: reader.bankCode,
-    accountId: account?.id ?? null,
-    currency: account === undefined ? profile.baseCurrency : currencyOf(account),
+    accountId: account.id,
+    currency: currencyOf(account),
     timeZone: profile.timeZone,
   };
 }
