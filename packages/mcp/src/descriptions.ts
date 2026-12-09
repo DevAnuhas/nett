@@ -78,7 +78,8 @@ Use for "where did my money go this month" and "am I over my eating-out cap". gr
 Groups come first: two or more open "what was it?" questions about the same merchant (or the same description on one account), money in the same direction, one kind and one currency. One answer files them all and saves a rule. Answer each group with resolve_group (pass its key), then the singles with resolve_question.
 
 Input: limit 1-50 (default 20; groups and singles together, groups first, but while there are groups, min(10, singles, limit - 1) slots stay for singles, so a long history never hides every single question).
-Returns {groups:[{key (pass to resolve_group), label (merchant or description), kind, count (2 or more), total: Money (sum of the amounts, absolute), firstDate, lastDate, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), representativeQuestionId, sample:[up to 3 of its transactions, newest first, same shape as list_transactions items]}], singles:[{id, kind, prompt (one plain line with amount and date), detail, options, bestOptionId, amount: Money|null, urgent, transaction|null, createdAt}] (urgent first, then oldest), progress:{taught (groups answered in this backlog), total (taught + open groups)}|null (null when there is no group)}.
+Returns {groups:[{key (pass to resolve_group), label (merchant or description), kind, count (2 or more), total: Money (sum of the amounts, absolute), firstDate, lastDate, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), representativeQuestionId, sample:[up to 3 of its transactions, newest first, same shape as list_transactions items]}], singles:[{id, kind, prompt (one plain line with amount and date), detail, options, bestOptionId, amount: Money|null, urgent, transaction|null, createdAt}] (urgent first, then oldest), progress:{taught (groups answered in this backlog), total (taught + open groups)}|null (null when there is no group), heldMessages?:[{originalId, accountId, receivedAt, amount: Money|null (signed), date, reason "bank_feed_overlap", message}] (only when there are any: up to the 20 newest bank SMS of the last 31 days that Nett kept without adding a payment because the bank feed may already have it; one leaves the list once a matching payment is recorded)}.
+includeBankFeed: true also returns bankFeedHolds, the recent bank feed batches with held rows.
 Ask the user unless the evidence settles it beyond doubt.`,
   },
   get_people_balances: {
@@ -138,6 +139,7 @@ Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","descripti
 - optionId: one of the question's options (for a cash_count question also give cashCountedMinor, the cash counted in minor units);
 - custom: a classification that is not among the options: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"} | {"type":"asset_sale"} (money in from selling something, e.g. a car: recorded as an asset sale, never income, never a rule) | {"type":"void","reason"} (it never happened).
 saveAsRule (default true for rulable options): remember this answer for the same merchant/description from now on; it can auto-resolve other open questions.
+Confirming payday savings the bank feed may already have moved is refused (conflict, detail.refusal "bank_feed_duplicate", transactionIds); only if the user says it is a different transfer, answer again with confirmNotDuplicate: true.
 Returns {questionId, transactionId|null, rule:{id, summary}|null (undo with undo_rule), autoResolvedQuestionIds}. A question that is already answered gives an error.
 Only answer what the user decided or what the evidence settles beyond doubt.`,
   },
@@ -205,7 +207,7 @@ Example: {"personId":"…","amount":{"minor":100000,"currency":"LKR"},"direction
 - holding: holding {id?, kind mmf (unitsMicro = units x 1,000,000) | fixed_deposit (principalMinor, rateBps, startDate, maturityDate, reminderDays?) | manual_asset (manualValueMinor, valuedOn?), name, accountId?, closed?}.
 - holding_price: holdingId, priceMicro (price per unit in major units x 1,000,000: Rs 35.4567 = 35456700), asOf YYYY-MM-DD, source (default agent).
 - project: project {id?, name, budgetMinor?, status active|done|archived}.
-- savings_decision: cycleId, decision confirm|skip, amountMinor? (payday savings transfer).
+- savings_decision: cycleId, decision confirm|skip, amountMinor? (payday savings transfer), confirmNotDuplicate? (only after a bank_feed_duplicate refusal the user has seen and said is a different transfer).
 Unknown fields are rejected. Returns {plan:{savings, reserved, defaultCycleDays, incomeProfiles, caps, sharedBills, projects}}.
 Example: {"section":"cap","categoryId":"<Eating out id>","capMinor":2500000}`,
   },

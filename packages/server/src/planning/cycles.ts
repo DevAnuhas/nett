@@ -18,6 +18,7 @@ import type { Ctx } from '../db.ts';
 import { maybeOne } from '../db.ts';
 import { NettError } from '../errors.ts';
 import { guardBankLegs } from '../engine/feed-duplicates.ts';
+import type { DuplicateWords } from '../engine/feed-duplicates.ts';
 import { lockPostingPlace, STATEMENT_KINDS } from '../engine/places.ts';
 import { planningHooks } from './hooks.ts';
 import { insertTransaction, sourceFor } from './ledger.ts';
@@ -278,6 +279,8 @@ export interface SavingsDecision {
   cycleId: string;
   decision: 'confirm' | 'skip';
   amountMinor?: number;
+  /** Move it even if the bank feed may already have it: the person confirmed (D-128). */
+  confirmNotDuplicate?: boolean;
 }
 
 async function lockCycle(ctx: Ctx, cycleId: string): Promise<Cycle> {
@@ -320,13 +323,18 @@ async function savingsAccounts(
 }
 
 /** What a savings confirmation the bank feed may already have says (`bank_feed_duplicate`). */
-export const SAVINGS_FEED_DUPLICATE =
-  'This transfer may already be in the bank feed. Check the bank feed payments; if one is this transfer, skip the savings instead of adding it again.';
+export const SAVINGS_FEED_DUPLICATE: DuplicateWords = (found) =>
+  `This transfer may already be in the bank feed: ${found}. If that is this transfer, skip the savings; if not, confirm it again as a different transfer.`;
 
 /**
- * The plan's bank and card savings accounts' posting locks, in id order, before the cycle row: a
- * posting holds its account's lock when payday detection updates cycles (D-070).
+ * The plan's bank and card savings accounts' posting locks, in id order, before the cycle row and
+ * before an answer's income transaction: a posting holds its account's lock when payday detection
+ * updates cycles, and an SMS or import holds it while it locks that income line (D-070).
  */
+export async function lockSavingsPostings(ctx: Ctx): Promise<void> {
+  await lockSavingsAccounts(ctx, await loadPlanSettings(ctx));
+}
+
 async function lockSavingsAccounts(ctx: Ctx, plan: PlanSettings): Promise<void> {
   const ids = [plan.savingsFromAccountId, plan.savingsToAccountId].filter((id) => id !== null);
   const places = await loadPlaces(ctx, ids);
@@ -375,7 +383,7 @@ export async function decideSavings(
   await guardBankLegs(
     ctx,
     { date: today, description: `Savings: ${from.name} to ${to.name}`, legs },
-    { message: SAVINGS_FEED_DUPLICATE },
+    { words: SAVINGS_FEED_DUPLICATE, confirmNotDuplicate: input.confirmNotDuplicate === true },
   );
   const transactionId = await insertTransaction(ctx, {
     kind: 'transfer',

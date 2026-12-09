@@ -168,6 +168,7 @@ export const setPlanSchema = z.discriminatedUnion('section', [
     cycleId: id,
     decision: z.enum(['confirm', 'skip']),
     amountMinor: positiveMinor.optional(),
+    confirmNotDuplicate: z.boolean().optional(),
   }),
 ]);
 

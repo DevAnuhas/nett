@@ -158,6 +158,7 @@ export const inputSchemas = {
         .optional(),
       cashCountedMinor: minor.optional(),
       saveAsRule: z.boolean().optional(),
+      confirmNotDuplicate: z.boolean().optional(),
     })
     .refine(exactlyOneAnswer, ONE_ANSWER),
   resolve_group: z

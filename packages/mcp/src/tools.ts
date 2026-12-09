@@ -264,6 +264,7 @@ export const TOOLS: Registry = {
               optionId: input.optionId ?? '',
               saveAsRule: input.saveAsRule,
               cashCountedMinor: input.cashCountedMinor,
+              confirmNotDuplicate: input.confirmNotDuplicate,
             }
           : { custom: input.custom, saveAsRule: input.saveAsRule };
       return { ...(await uc.review.answerQuestion(ctx, { questionId: input.questionId, answer })) };
