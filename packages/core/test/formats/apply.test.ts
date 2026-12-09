@@ -128,6 +128,23 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
     });
   });
 
+  it.each([
+    ['mixed unmarked signs', '"-1,500.00"'],
+    ['a marked balance beside unmarked ones', '"1,500.00 Dr"'],
+  ])('asks about a card with %s too', (_name, middle) => {
+    const mixed = CARD_TYPED_CSV.replace('"1,500.00"\n', `${middle}\n`);
+    expect(learn(bytesOf(mixed), CARD_TYPED_LAYOUT, { kind: 'credit_card' }).failure?.check).toBe(
+      'card_direction',
+    );
+  });
+
+  it('asks about the newest balance of a file printed newest first', () => {
+    const { failure } = learn(bytesOf(SIGNED_NEWEST_FIRST_CSV), SIGNED_NEWEST_FIRST_LAYOUT, {
+      kind: 'credit_card',
+    });
+    expect(failure?.message).toMatch(/^Is .*47,500\.00 what you owe on this card\?$/u);
+  });
+
   it('decides from DR and CR printed on every balance, without asking', () => {
     const marked = CARD_TYPED_CSV.replaceAll(/"(?<v>[0-9,]+\.00)"$/gmu, '"$<v> Dr"').replace(
       'Previous Balance,"12,000.00"',
@@ -146,7 +163,7 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
     ).toBeNull();
   });
 
-  it('refuses a mirrored card answer: markers swapped and the balance read as held', () => {
+  it('refuses a mirrored card answer, markers swapped: the person’s answer fixes the balance, the chain refuses it', () => {
     const mirrored: StatementLayoutOutput = {
       ...CARD_TYPED_LAYOUT,
       money_out_markers: ['Cr'],
@@ -154,10 +171,8 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
       balance_is_owed: false,
     };
     expect(
-      learn(bytesOf(CARD_TYPED_CSV), mirrored, { kind: 'credit_card', cardOwed: true }).failure,
-    ).toMatchObject({
-      check: 'orientation',
-    });
+      learn(bytesOf(CARD_TYPED_CSV), mirrored, { kind: 'credit_card', cardOwed: true }).failure?.check,
+    ).toBe('balance_chain');
   });
 
   it('refuses a mirrored answer on a card whose unmarked balances are all positive', () => {
@@ -194,14 +209,18 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
       currency_code: 'LKR',
     };
     expect(learn(bytesOf(inCredit), mirrored, { kind: 'credit_card' }).failure).not.toBeNull();
-    // Told the truth (2,750.00 is in the person's favour), code refuses the mirror…
-    expect(
-      learn(bytesOf(inCredit), mirrored, { kind: 'credit_card', cardOwed: false }).failure,
-    ).toMatchObject({ check: 'orientation' });
+    // Told the truth (2,750.00 is in the person's favour), the running balance refuses the mirror…
+    expect(learn(bytesOf(inCredit), mirrored, { kind: 'credit_card', cardOwed: false }).failure?.check).toBe(
+      'balance_chain',
+    );
     // …and the honest answer imports both purchases as money out.
     const honest = { ...mirrored, money_out_column: 2, money_in_column: 3, balance_is_owed: false };
     const { statement } = passed(learn(bytesOf(inCredit), honest, { kind: 'credit_card', cardOwed: false }));
     expect(statement.rows.map((r) => r.amount)).toStrictEqual([-150_000, -75_000]);
+    // …and honest columns import even when the model guessed the balances the other way.
+    const guessedOwed = { ...honest, balance_is_owed: true };
+    const imported = passed(learn(bytesOf(inCredit), guessedOwed, { kind: 'credit_card', cardOwed: false }));
+    expect(imported.statement.rows.map((r) => r.amount)).toStrictEqual([-150_000, -75_000]);
   });
 
   it('holds a file whose money in equals money out and that prints no running balance', () => {
