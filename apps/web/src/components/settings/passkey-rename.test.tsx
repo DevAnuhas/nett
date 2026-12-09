@@ -7,6 +7,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
+import { focusReturned } from '@/lib/testing/sheet';
 import { PasskeyRename } from './passkey-rename';
 
 const ID = '0b3f1c2e-0020-4000-8000-0000000000a1';
@@ -44,8 +45,9 @@ async function openAndType(name: string): Promise<void> {
 }
 
 describe('<PasskeyRename>', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

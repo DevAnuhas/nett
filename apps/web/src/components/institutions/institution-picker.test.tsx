@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstitutionOption } from '@/lib/institutions/filter';
+import { focusReturned } from '@/lib/testing/sheet';
 import { InstitutionPicker } from './institution-picker';
 
 const OPTIONS: readonly InstitutionOption[] = [
@@ -41,8 +42,9 @@ describe('<InstitutionPicker> (contracts §C)', () => {
   beforeEach(() => {
     desktop();
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

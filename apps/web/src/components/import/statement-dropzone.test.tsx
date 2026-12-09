@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
 import { deferred } from '@/lib/testing/deferred';
+import { focusReturned } from '@/lib/testing/sheet';
 import { StatementDropzone } from './statement-dropzone';
 
 /** matchMedia answering the 768 px query: true is the desktop dialog, false the phone sheet. */
@@ -40,8 +41,9 @@ async function pick(file: File): Promise<void> {
 }
 
 describe('<StatementDropzone> (an import asks first, then shows its progress)', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

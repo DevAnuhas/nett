@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
+import { focusReturned } from '@/lib/testing/sheet';
 import { ConfirmButton } from './confirm-button';
 
 function viewport(wide: boolean): void {
@@ -34,8 +35,9 @@ describe('<ConfirmButton> (a row action that cannot be undone)', () => {
   beforeEach(() => {
     viewport(true);
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { focusReturned } from '@/lib/testing/sheet';
 import { Select } from './select';
 import type { SelectOption } from './select';
 
@@ -32,8 +33,9 @@ describe('<Select> (no native <select>)', () => {
   beforeEach(() => {
     viewport(true);
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

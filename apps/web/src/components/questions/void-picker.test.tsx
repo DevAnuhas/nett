@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { focusReturned } from '@/lib/testing/sheet';
 import { VoidPicker } from './void-picker';
 
 function viewport(wide: boolean): void {
@@ -25,8 +26,9 @@ describe('<VoidPicker> (voiding cannot be undone)', () => {
   beforeEach(() => {
     viewport(true);
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

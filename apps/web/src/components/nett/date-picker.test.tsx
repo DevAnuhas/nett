@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { focusReturned } from '@/lib/testing/sheet';
 import { DatePicker } from './date-picker';
 
 /** matchMedia answering the 768 px query: true for the desktop popover. */
@@ -25,8 +26,9 @@ describe('<DatePicker> (no native date input)', () => {
   beforeEach(() => {
     viewport(true);
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

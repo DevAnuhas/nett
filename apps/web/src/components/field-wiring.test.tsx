@@ -11,7 +11,7 @@ import { CodeField } from '@/components/auth/code-field';
 import { EmailField } from '@/components/auth/email-field';
 import { FastAddAmount } from '@/components/fast-add/fast-add-amount';
 import { AddPersonSheet } from '@/components/people/add-person-sheet';
-import { stubViewport } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 
 const REFUSED = { text: 'That code is not right. Check it and try again.', final: true };
 const UNDERSTOOD = { minor: 85_000, description: 'lunch' };
@@ -29,8 +29,9 @@ function description(control: HTMLElement): string[] {
 }
 
 describe('fields read what they say about themselves', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

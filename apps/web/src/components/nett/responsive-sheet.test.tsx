@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveSheet } from './responsive-sheet';
+import { focusReturned } from '@/lib/testing/sheet';
 
 /** matchMedia answering the 768 px query: false is a phone (the vaul bottom sheet). */
 function viewport(wide: boolean): void {
@@ -37,8 +38,9 @@ function Opener() {
 }
 
 describe('<ResponsiveSheet>', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

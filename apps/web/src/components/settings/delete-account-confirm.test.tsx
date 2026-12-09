@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { focusReturned } from '@/lib/testing/sheet';
 import { DeleteAccountConfirm } from './delete-account-confirm';
 
 /** matchMedia answering the 768 px query: true is the desktop dialog, false the phone sheet. */
@@ -32,8 +33,9 @@ async function openSheet(onDelete = vi.fn<(typed: string) => Promise<void>>(dele
 }
 
 describe('delete account (the shared ConfirmSheet)', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 
