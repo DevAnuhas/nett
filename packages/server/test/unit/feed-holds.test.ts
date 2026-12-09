@@ -44,6 +44,9 @@ describe('the payment a held message settles into', () => {
     const taken = payment();
     const other = payment({ sms_seen: true });
     expect(choose([other], [taken], [taken.transaction_id])).toBeNull();
+    // Two identical coffees: the first SMS joined the feed posting, the second, held, is added by hand.
+    const added = payment();
+    expect(choose([payment({ sms_seen: true })], [added])).toBe(added.transaction_id);
   });
 
   it('holds when the feed read was cut off at its limit, as the join does', () => {

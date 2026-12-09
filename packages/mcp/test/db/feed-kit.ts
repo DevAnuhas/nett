@@ -14,7 +14,7 @@ import { call, RESOURCE } from './mcp-kit.ts';
 
 export { swapParsersForTests } from '@nett/server/engine/parsers.ts';
 export { createBank, placeId } from '../../../server/test/db/engine/helpers.ts';
-export { testBank } from '../../../server/test/db/engine/testbank.ts';
+export { statementFile, testBank } from '../../../server/test/db/engine/testbank.ts';
 
 export const NOW = new Date('2026-12-09T12:00:00Z');
 export const ACCOUNT = '8000012301';
@@ -43,6 +43,8 @@ export function nextCapture(batch: BankFeedBatch, rows: BankFeedRow[]): BankFeed
 
 export interface SampleSms {
   type: 'purchase' | 'credit' | 'transfer';
+  /** The account number's last digits the bank prints (default 2301, the world's bank). */
+  acct?: string;
   amount: string;
   ccy?: string;
   merchant?: string;
@@ -157,7 +159,7 @@ function buildFeedKit(users: TestUser[]) {
       world.user,
       async (ctx) =>
         ingest.ingestSms(ctx, {
-          text: `type=${sms.type};acct=2301;amount=${sms.amount};ccy=${sms.ccy ?? 'LKR'}${merchant}${at}`,
+          text: `type=${sms.type};acct=${sms.acct ?? '2301'};amount=${sms.amount};ccy=${sms.ccy ?? 'LKR'}${merchant}${at}`,
           sender: 'TESTBANK',
           receivedAt: sms.at ?? '2026-12-03T09:00:00Z',
           via: 'test',

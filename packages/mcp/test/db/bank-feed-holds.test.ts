@@ -1,14 +1,22 @@
 /**
  * Bank feed holds people can see and get past, on real Postgres (D-128): a posting without a
- * description, held messages leaving the queue, an SMS join with no AI job, and a savings move the
- * feed already has. Each test makes its own owner. Synthetic data only.
+ * description, held messages leaving and coming back to the queue, and a savings move the feed
+ * already has. Each test makes its own owner. Synthetic data only.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { accounts, entries, planning, review } from '@nett/server';
 import type { QuestionOption } from '@nett/core/types.ts';
 import { asUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
-import { booked, feedKit, nextCapture, NOW, swapParsersForTests, testBank } from './feed-kit.ts';
+import {
+  booked,
+  feedKit,
+  nextCapture,
+  NOW,
+  statementFile,
+  swapParsersForTests,
+  testBank,
+} from './feed-kit.ts';
 import type { FeedWorld } from './feed-kit.ts';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
@@ -91,7 +99,8 @@ describe('bank feed holds a person can see and get past', () => {
     restore();
     await deleteTestUsers(...users);
   });
-  const { workspace, feed, add, ingestSms, observedMovements, salaried, heldMessages } = feedKit(users);
+  const { workspace, feed, add, ingestSms, observedMovements, salaried, heldMessages, importFile } =
+    feedKit(users);
 
   /** A cafe purchase SMS held over the feed's tipped booking of it (Rs 10.80). */
   async function heldCafe() {
@@ -465,6 +474,65 @@ describe('bank feed holds a person can see and get past', () => {
       expect(audits[0]?.n).toBe(1);
       const { again, listedOn } = await resettled(world, originalId);
       expect(listedOn).toStrictEqual([again]);
+    });
+
+    it('holds the message again when the first statement replaces the starting balance it settled into', async () => {
+      const world = await workspace();
+      const opened = await asUser(
+        world.user,
+        async (ctx) => {
+          const account = await accounts.createAccount(ctx, {
+            kind: 'bank',
+            name: 'Sample opened',
+            currency: 'LKR',
+            startingBalanceMinor: 1000,
+          });
+          // The synthetic bank's code, as createBank sets it (the catalog lists only real banks).
+          await ctx.tx`update nett.accounts set bank_code = 'testbank' where id = ${account.id}`;
+          await accounts.addAlias(ctx, account.id, { kind: 'account_number', value: '8000077777' });
+          const [starting] = await ctx.tx<{ id: string }[]>`
+            select t.id from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id
+            where t.kind = 'opening_balance' and l.account_id = ${account.id}`;
+          return { accountId: account.id, startingId: starting!.id };
+        },
+        { now: NOW },
+      );
+      const today = { purchaseDate: '2026-12-09', bookingDate: undefined };
+      const batch = { ...world.batch, accountId: opened.accountId, sourceId: crypto.randomUUID() };
+      await feed(world, {
+        ...batch,
+        rows: [booked({ ...today, amount: LKR(1080), description: 'Sample refund desk' })],
+      });
+      const credit = await ingestSms(world, {
+        type: 'credit',
+        amount: '10.00',
+        acct: '7777',
+        at: '2026-12-09T09:00:00Z',
+      });
+      // The feed links the typed starting balance, and the held credit settles into it.
+      const link = booked({
+        ...today,
+        amount: LKR(1000),
+        description: 'Sample opening',
+        matchTransactionId: opened.startingId,
+      });
+      await expect(feed(world, nextCapture(batch, [link]))).resolves.toMatchObject({
+        structured: { rows: [{ action: 'link', transactionId: opened.startingId }] },
+      });
+      await expect(smsOriginals(world, opened.startingId)).resolves.toStrictEqual([
+        credit.detail?.originalId,
+      ]);
+      const bytes = statementFile({
+        account: '8000077777',
+        opening: 50_000,
+        period: ['2026-11-01', '2026-11-30'],
+        rows: [{ date: '2026-11-18', desc: 'PURCHASE SAMPLE MART', amount: -1500 }],
+      });
+      await expect(importFile(world, 'opened.txt', bytes)).resolves.toMatchObject({ status: 'reconciled' });
+      await expect(smsOriginals(world, opened.startingId)).resolves.toStrictEqual([]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([
+        credit.detail?.originalId,
+      ]);
     });
 
     it('still refuses to undo an entry an SMS joined on its own', async () => {
