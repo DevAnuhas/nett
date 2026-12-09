@@ -104,6 +104,7 @@ async function lockHeld(ctx: Ctx, originalId: string): Promise<HeldRow> {
 export async function answerUnsureSms(
   ctx: Ctx,
   input: { originalId: string; answer: UnsureSmsAnswer },
+  opts: { deferHooks?: boolean } = {},
 ): Promise<UnsureSmsResult> {
   const row = await lockHeld(ctx, input.originalId);
   if (row.status !== 'unrouted' || row.error !== LEARNED_UNSURE) {
@@ -135,6 +136,7 @@ export async function answerUnsureSms(
     parser,
     parsed: answeredReading(answer, occurredAt),
     place,
+    ...(opts.deferHooks === true ? { deferHooks: true } : {}),
   });
   return { replay: false, outcome: result.outcome, transactionId: result.transactionId };
 }

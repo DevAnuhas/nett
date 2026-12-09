@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SmsTemplateOutput } from '@nett/core/formats/sms.ts';
-import { ingest } from '@nett/server';
+import { ingest, review } from '@nett/server';
 import { bindSmsSender } from '@nett/server/formats/senders.ts';
 import { asUser, deleteTestUsers } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
@@ -33,6 +33,9 @@ const CAFE_WORDING: SmsTemplateOutput = {
   ],
 };
 
+/** The same wording answered as money in: the bank's own words ("used") refuse it, so it is asked. */
+const CAFE_AS_CREDIT: SmsTemplateOutput = { ...CAFE_WORDING, kind: 'account_credit' };
+
 /** Held messages without the ids that differ between two people (their original and account). */
 function facts(held: unknown): unknown[] {
   if (!Array.isArray(held)) throw new TypeError('held messages are a list');
@@ -42,6 +45,21 @@ function facts(held: unknown): unknown[] {
     const entries: [string, unknown][] = Object.entries(message);
     return Object.fromEntries(entries.filter(([key]) => key !== 'originalId' && key !== 'accountId'));
   });
+}
+
+/** Answers the person's one sms_unsure question with its first "money out" option. */
+async function answerMoneyOut(user: TestUser): Promise<void> {
+  await asUser(
+    user,
+    async (ctx) => {
+      const open = await review.listOpenQuestions(ctx);
+      const card = open.find((q) => q.kind === 'sms_unsure');
+      const out = card?.options.find((o) => o.action.type === 'sms_out');
+      if (card === undefined || out === undefined) throw new Error('no sms_unsure question to answer');
+      await review.answerQuestion(ctx, { questionId: card.id, answer: { optionId: out.id } });
+    },
+    { now: NOW },
+  );
 }
 
 describe('a learned wording’s message and the bank feed', () => {
@@ -97,5 +115,34 @@ describe('a learned wording’s message and the bank feed', () => {
       [{ accountId: learned.bankId }],
       [{ accountId: plugin.bankId }],
     ]);
+  });
+
+  it('holds an unsure message answered as money out over the feed posting, as a plug-in’s is held', async () => {
+    const plugin = await tippedCafe();
+    await ingestSms(plugin, { type: 'purchase', amount: '10.00', merchant: 'SAMPLE CAFE' });
+
+    const learned = await tippedCafe();
+    await asUser(learned.user, async (ctx) =>
+      bindSmsSender(ctx, { sender: 'SAMPLEBNK', accountId: learned.bankId }),
+    );
+    const stored = await asUser(
+      learned.user,
+      async (ctx) =>
+        ingest.ingestSms(ctx, {
+          text: CAFE_SMS,
+          sender: 'SAMPLEBNK',
+          receivedAt: '2026-12-03T09:00:00Z',
+          via: 'test',
+        }),
+      { now: NOW },
+    );
+    const model = scriptedSms(CAFE_AS_CREDIT);
+    await expect(
+      learnSms(learned.user, originalOf(stored), { ports: model.ports, deps: deps(model.steps), now: NOW }),
+    ).resolves.toMatchObject({ status: 'refused', outcome: 'unrouted' });
+    await answerMoneyOut(learned.user);
+
+    const [pluginHeld, learnedHeld] = await Promise.all([heldMessages(plugin), heldMessages(learned)]);
+    expect(facts(learnedHeld)).toStrictEqual(facts(pluginHeld));
   });
 });

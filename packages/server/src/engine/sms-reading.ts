@@ -4,6 +4,7 @@
  * accounts, that bank's learned face; the plug-in first, then the person's learned wordings.
  */
 import { isSecurityText } from '@nett/core/formats/sms.ts';
+import type { SmsUnsureReading } from '@nett/core/formats/sms.ts';
 import { isOtp } from '@nett/core/parsers/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
@@ -19,6 +20,8 @@ import type { Places, Profile } from './places.ts';
 export interface LearnedReading {
   id: string;
   unsure: string | null;
+  /** When unsure: what it still read, and the direction its kind gives (the question asks these). */
+  reading?: SmsUnsureReading;
 }
 
 export interface StoredSms {
@@ -82,7 +85,10 @@ export async function readSms(
     currency: profile.baseCurrency,
   });
   if (read === null) return { parsed, learned: null };
-  if (read.read.kind === 'unsure') return { parsed, learned: { id: read.row.id, unsure: read.read.reason } };
+  if (read.read.kind === 'unsure') {
+    const { facts, direction } = read.read;
+    return { parsed, learned: { id: read.row.id, unsure: read.read.reason, reading: { facts, direction } } };
+  }
   await markUsed(ctx, read.row.id);
   return { parsed: read.read.parsed, learned: { id: read.row.id, unsure: null } };
 }

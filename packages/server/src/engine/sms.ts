@@ -1,17 +1,16 @@
 /** Processing a stored SMS original: parse, route, plan, write (ARCHITECTURE.md §5.1 steps 3-7). */
 import { planSms } from '@nett/core/reconcile/index.ts';
 import type { ActionableSms } from '@nett/core/reconcile/index.ts';
-import type { BankParser, ParsedSms } from '@nett/core/types.ts';
+import type { AccountRef, BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
-import { boundPlace } from '../formats/senders.ts';
 import { afterPosted } from './hooks.ts';
 import { loadPlaces, loadProfile, lockPlace } from './places.ts';
 import type { PlaceRow, Places, Profile } from './places.ts';
-import { routeRef } from './routing.ts';
 import { loadSmsInput } from './sms-load.ts';
+import { accountFor, askUnsure } from './sms-unsure.ts';
 import { readSms, senderReader } from './sms-reading.ts';
 import type { LearnedReading, StoredSms } from './sms-reading.ts';
-import { holdUnsure, setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts';
+import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts';
 import type { SmsWriteResult } from './sms-write.ts';
 
 /** The reading helpers, for ingest (one door to the SMS pipeline). */
@@ -65,14 +64,17 @@ function parseRecord(
   return { ...base, learned: learned.id, ...(learned.unsure === null ? {} : { unsure: learned.unsure }) };
 }
 
-/** The account the message's digits name; else, for a sender the person bound, that account (D-132). */
-async function accountOf(
-  ctx: Ctx,
-  read: { places: Places; parser: BankParser; parsed: ParsedSms; sender: string },
-): Promise<PlaceRow | null> {
-  const ref = 'account' in read.parsed ? read.parsed.account : null;
-  const named = ref === null ? null : await routeRef(ctx, read.places, read.parser.bankCode, ref);
-  return named ?? (await boundPlace(ctx, read.sender, read.places));
+/** The account reference a reading names, if any. */
+function refOf(parsed: ActionableSms): AccountRef | null {
+  return 'account' in parsed ? parsed.account : null;
+}
+
+/** Whether processing runs the posting hooks itself: a posted payment, unless the answer runs them. */
+function postsHooks(
+  result: SmsWriteResult,
+  deferred: boolean,
+): result is SmsWriteResult & { transactionId: string } {
+  return result.transactionId !== null && result.outcome !== 'event' && !deferred;
 }
 
 /**
@@ -87,11 +89,22 @@ async function notRead(
     parsed: ParsedSms;
     learned: LearnedReading | null;
     meta: Record<string, string>;
+    places: Places;
+    profile: Profile;
+    bankCode: string;
   },
 ): Promise<{ done: SmsWriteResult } | { parsed: ActionableSms }> {
   if (read.learned !== null && read.learned.unsure !== null) {
-    const held = await holdUnsure(ctx, sms.id, read.meta, { reason: 'read', detail: read.learned.unsure });
-    return { done: held };
+    const asked = await askUnsure(ctx, {
+      sms,
+      places: read.places,
+      timeZone: read.profile.timeZone,
+      bankCode: read.bankCode,
+      parse: read.meta,
+      held: { reason: 'read', detail: read.learned.unsure },
+      reading: read.learned.reading ?? null,
+    });
+    return { done: asked };
   }
   const { parsed } = read;
   if (parsed.type !== 'otp' && parsed.type !== 'unrecognised') return { parsed };
@@ -116,6 +129,8 @@ export async function processSms(
     learned?: LearnedReading | null;
     /** The account the person chose for a message they answered (formats/unsure-sms.ts). */
     place?: PlaceRow;
+    /** The person's answer runs the posting hooks itself, once (review answerRow). */
+    deferHooks?: boolean;
   },
 ): Promise<SmsWriteResult> {
   const [places, profile] = preloaded
@@ -130,10 +145,24 @@ export async function processSms(
     ? { parsed: preloaded.parsed, learned: preloaded.learned ?? null }
     : await readSms(ctx, parser, { sms, profile });
   const meta = parseRecord(parser, reading.parsed, reading.learned);
-  const read = await notRead(ctx, sms, { parsed: reading.parsed, learned: reading.learned, meta });
+  const read = await notRead(ctx, sms, {
+    parsed: reading.parsed,
+    learned: reading.learned,
+    meta,
+    places,
+    profile,
+    bankCode: parser.bankCode,
+  });
   if ('done' in read) return read.done;
   const { parsed } = read;
-  const place = preloaded?.place ?? (await accountOf(ctx, { places, parser, parsed, sender: sms.sender }));
+  const place =
+    preloaded?.place ??
+    (await accountFor(ctx, {
+      places,
+      bankCode: parser.bankCode,
+      account: refOf(parsed),
+      sender: sms.sender,
+    }));
   if (place !== null) await lockPlace(ctx, 'import', place.id);
   const origin = { ...meta, accountId: place?.id ?? null };
   const feed = await feedOverlap(ctx, { place, parsed, profile, originalId: sms.id, parse: origin });
@@ -155,8 +184,6 @@ export async function processSms(
     STATUS_OF[result.outcome],
     plan.kind === 'ignored' ? { ...origin, error: plan.reason } : origin,
   );
-  if (result.transactionId !== null && result.outcome !== 'event') {
-    await afterPosted(ctx, [result.transactionId]);
-  }
+  if (postsHooks(result, preloaded?.deferHooks === true)) await afterPosted(ctx, [result.transactionId]);
   return result;
 }

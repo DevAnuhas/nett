@@ -27,7 +27,7 @@ import { callAi, settleCall } from '../ai/explain-calls.ts';
 import type { CallResult } from '../ai/explain-calls.ts';
 import { currencyOf, loadPlaces, loadProfile } from '../engine/places.ts';
 import { processSms } from '../engine/sms.ts';
-import { holdUnsure } from '../engine/sms-write.ts';
+import { askUnsure } from '../engine/sms-unsure.ts';
 import { readSms, senderReader } from '../engine/sms-reading.ts';
 import type { StoredSms } from '../engine/sms-reading.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
@@ -163,13 +163,16 @@ async function write(
     if (resolved.failure === 'not_a_transaction') {
       return { status: 'refused', outcome: null, transactionId: null, failure: resolved.failure };
     }
-    const held = await holdUnsure(
-      ctx,
-      sms.id,
-      { learned: null },
-      { reason: 'wording', detail: resolved.failure },
-    );
-    return { status: 'refused', outcome: held.outcome, transactionId: null, failure: resolved.failure };
+    const asked = await askUnsure(ctx, {
+      sms,
+      places: await loadPlaces(ctx),
+      timeZone: prepared.timeZone,
+      bankCode: prepared.bankCode,
+      parse: { learned: null },
+      held: { reason: 'wording', detail: resolved.failure },
+      reading: resolved.reading ?? null,
+    });
+    return { status: 'refused', outcome: asked.outcome, transactionId: null, failure: resolved.failure };
   }
   await saveSmsTemplate(ctx, {
     template: resolved.template,

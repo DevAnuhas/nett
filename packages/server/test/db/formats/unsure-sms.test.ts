@@ -1,8 +1,9 @@
 /**
- * Unsure bank messages are held, never guessed (D-132): a message a learned wording matches but
- * cannot read surely, and the example of a wording learning refused, are held with nothing posted
- * until the person answers. The answer posts through the normal path once; answering again, or
- * after "not a transaction", changes nothing. Recorded synthetic answers; each test its own user.
+ * Unsure bank messages become a question, never a guess (D-132): a message a learned wording
+ * matches but cannot read surely, and the example of a wording learning refused, are held with
+ * nothing posted and asked as a single `sms_unsure` question installed builds show and answer by
+ * option id. Each option posts once, on its account and in its direction; "Not a payment" posts
+ * nothing; a second answer is the existing already-answered refusal. Synthetic data only.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -13,8 +14,9 @@ import {
   PURCHASE_SMS,
   PURCHASE_SMS_AGAIN,
 } from '@nett/core/formats/fixtures/sms.ts';
-import { answerUnsureSms } from '../../../src/formats/unsure-sms.ts';
-import type { UnsureSmsAnswer } from '../../../src/formats/unsure-sms.ts';
+import type { OptionAction } from '@nett/core/types.ts';
+import type { QuestionCard } from '../../../src/contracts.ts';
+import { answerQuestion, listOpenQuestions } from '../../../src/review.ts';
 import { asUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { deps } from './learn-kit.ts';
@@ -23,46 +25,46 @@ import { boundUser, learnSms, originalOf, scriptedSms, SMS_NOW, sms, smsCounts }
 /** The second purchase with a date no calendar has: the wording matches, the date does not read. */
 const UNREADABLE_DATE = PURCHASE_SMS_AGAIN.replace('16/11/26', '39/19/26');
 
-interface Held {
-  status: string;
-  error: string | null;
-  reason: string | null;
+async function question(user: TestUser): Promise<QuestionCard> {
+  const open = await asUser(user, async (ctx) => listOpenQuestions(ctx), { now: SMS_NOW });
+  const found = open.filter((q) => q.kind === 'sms_unsure');
+  const [only, ...more] = found;
+  if (only === undefined || more.length > 0)
+    throw new Error(`expected one sms_unsure question, found ${found.length}`);
+  return only;
 }
 
-async function heldState(user: TestUser, originalId: string): Promise<Held> {
-  return asUser(user, async (ctx) => {
-    const [row] = await ctx.tx<Held[]>`
-      select status::text as status, parse->>'error' as error, parse->'held'->>'reason' as reason
-      from nett.originals where id = ${originalId}`;
-    if (row === undefined) throw new Error('no original');
-    return row;
+/** The option whose action is exactly this one. */
+function optionFor(card: QuestionCard, action: OptionAction): string {
+  const option = card.options.find((o) => JSON.stringify(o.action) === JSON.stringify(action));
+  if (option === undefined) throw new Error(`no option ${JSON.stringify(action)}`);
+  return option.id;
+}
+
+async function answer(user: TestUser, card: QuestionCard, optionId: string) {
+  return asUser(user, async (ctx) => answerQuestion(ctx, { questionId: card.id, answer: { optionId } }), {
+    now: SMS_NOW,
   });
 }
 
-async function answer(user: TestUser, originalId: string, given: UnsureSmsAnswer) {
-  return asUser(user, async (ctx) => answerUnsureSms(ctx, { originalId, answer: given }), { now: SMS_NOW });
+/** The ledger lines on one account, oldest first: the money that landed there. */
+async function linesOn(user: TestUser, accountId: string): Promise<number[]> {
+  return asUser(user, async (ctx) => {
+    const rows = await ctx.tx<{ amount_minor: string }[]>`
+      select l.amount_minor::text from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
+      where l.account_id = ${accountId} order by t.created_at, l.id`;
+    return rows.map((r) => Number(r.amount_minor));
+  });
 }
 
-/** The person's answer for the unreadable purchase: money out, on the bound account. */
-function post(bank: string): Extract<UnsureSmsAnswer, { kind: 'post' }> {
-  return {
-    kind: 'post',
-    direction: 'out',
-    accountId: bank,
-    amount: { minor: 64_000, currency: 'LKR' },
-    date: '2026-11-16',
-    merchant: 'SAMPLE BAKERY NUGEGODA',
-  };
-}
-
-describe('unsure bank messages: held until the person answers', () => {
+describe('unsure bank messages: a question installed builds can show and answer', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
     await deleteTestUsers(...users);
   });
 
   /** A bound sender whose purchase wording is learned, and a later message it cannot read surely. */
-  async function heldRead(label: string): Promise<{ user: TestUser; bank: string; originalId: string }> {
+  async function unsureRead(label: string): Promise<{ user: TestUser; bank: string }> {
     const { user, bank } = await boundUser(label, users);
     const model = scriptedSms(PURCHASE_ANSWER);
     await learnSms(user, originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)), {
@@ -70,66 +72,65 @@ describe('unsure bank messages: held until the person answers', () => {
       deps: deps(model.steps),
     });
     const unsure = await sms(user, UNREADABLE_DATE, PURCHASE_AGAIN_RECEIVED);
-    return { user, bank, originalId: originalOf(unsure) };
+    if (unsure.detail?.outcome !== 'unrouted') throw new Error(`not held: ${JSON.stringify(unsure)}`);
+    return { user, bank };
   }
 
-  it('holds a message its learned wording matches but cannot read surely, and posts nothing', async () => {
-    const { user, originalId } = await heldRead('sms-unsure-read');
-    await expect(heldState(user, originalId)).resolves.toStrictEqual({
-      status: 'unrouted',
-      error: 'learned_unsure',
-      reason: 'read',
+  it('asks a single question about an unsure reading, and posts nothing until it is answered', async () => {
+    const { user, bank } = await unsureRead('sms-ask-read');
+    const card = await question(user);
+    expect(card).toMatchObject({
+      prompt: 'A bank text said Rs 640.00 on Sample savings. What was it?',
+      amount: { minor: 64_000, currency: 'LKR' },
+      urgent: false,
+      transaction: null,
     });
+    expect(card.options.map((o) => [o.label, o.action, o.rulable])).toStrictEqual([
+      ['Rs 640.00 out of Sample savings', { type: 'sms_out', accountId: bank }, false],
+      ['Rs 640.00 into Sample savings', { type: 'sms_in', accountId: bank }, false],
+      ['Not a payment', { type: 'sms_dismiss' }, false],
+    ]);
     await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 1 });
   });
 
-  it('holds the example of a wording learning refused, and posts nothing', async () => {
-    const { user } = await boundUser('sms-unsure-wording', users);
+  it.each([
+    ['out of the account', 'sms_out', -64_000],
+    ['into the account', 'sms_in', 64_000],
+  ] as const)('posts the answer %s once, through the normal path', async (_name, type, minor) => {
+    const { user, bank } = await unsureRead(`sms-ask-${type}`);
+    const card = await question(user);
+    const before = await linesOn(user, bank);
+    const answered = await answer(user, card, optionFor(card, { type, accountId: bank }));
+    await expect(linesOn(user, bank)).resolves.toStrictEqual([...before, minor]);
+    await expect(answer(user, card, optionFor(card, { type, accountId: bank }))).rejects.toMatchObject({
+      code: 'conflict',
+    });
+    await expect(linesOn(user, bank)).resolves.toHaveLength(before.length + 1);
+    expect(answered.transactionId).not.toBeNull();
+  });
+
+  it('takes "Not a payment": nothing posts', async () => {
+    const { user, bank } = await unsureRead('sms-ask-dismiss');
+    const card = await question(user);
+    const before = await linesOn(user, bank);
+    await answer(user, card, optionFor(card, { type: 'sms_dismiss' }));
+    await expect(linesOn(user, bank)).resolves.toStrictEqual(before);
+    await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 1 });
+  });
+
+  it('asks about the example of a wording learning refused, its bank’s own words first', async () => {
+    const { user, bank } = await boundUser('sms-ask-wording', users);
     const stored = originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED));
     const model = scriptedSms(PURCHASE_AS_CREDIT);
     await expect(
       learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
     ).resolves.toMatchObject({ status: 'refused', outcome: 'unrouted', failure: 'unsure' });
-    await expect(heldState(user, stored)).resolves.toStrictEqual({
-      status: 'unrouted',
-      error: 'learned_unsure',
-      reason: 'wording',
-    });
-    await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 0 });
-  });
-
-  it('posts the answer once through the normal path; answering again changes nothing', async () => {
-    const { user, bank, originalId } = await heldRead('sms-unsure-answer');
-    const first = await answer(user, originalId, post(bank));
-    expect([first.replay, first.outcome, first.transactionId === null]).toStrictEqual([
-      false,
-      'estimated',
-      false,
+    const card = await question(user);
+    expect([card.amount, card.options[0]?.action, card.bestOptionId === card.options[0]?.id]).toStrictEqual([
+      { minor: 125_000, currency: 'LKR' },
+      { type: 'sms_out', accountId: bank },
+      true,
     ]);
-    const again = await answer(user, originalId, post(bank));
-    expect([again.replay, again.transactionId]).toStrictEqual([true, null]);
-    await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 2 });
-    await expect(heldState(user, originalId)).resolves.toMatchObject({ status: 'parsed', error: null });
-  });
-
-  it('takes "not a transaction": nothing posts, and a later answer changes nothing', async () => {
-    const { user, bank, originalId } = await heldRead('sms-unsure-not');
-    await expect(answer(user, originalId, { kind: 'not_a_transaction' })).resolves.toMatchObject({
-      replay: false,
-      outcome: 'ignored',
-    });
-    await expect(answer(user, originalId, post(bank))).resolves.toMatchObject({ replay: true });
-    await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 1 });
-  });
-
-  it.each([
-    ['no amount', { minor: 0, currency: 'LKR' }, '2026-11-16'],
-    ['a date after today', { minor: 64_000, currency: 'LKR' }, '2026-12-31'],
-    ['a date that is not one', { minor: 64_000, currency: 'LKR' }, '2026-02-30'],
-  ] as const)('refuses an answer with %s, and the message stays held', async (name, amount, date) => {
-    const { user, bank, originalId } = await heldRead(`sms-unsure-bad-${name.length}`);
-    const given: UnsureSmsAnswer = { ...post(bank), amount, date };
-    await expect(answer(user, originalId, given)).rejects.toMatchObject({ code: 'invalid_input' });
-    await expect(heldState(user, originalId)).resolves.toMatchObject({ error: 'learned_unsure' });
+    await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 0 });
   });
 });
