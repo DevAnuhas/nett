@@ -36,6 +36,8 @@ jobs:
       # The owner's rule (4 Dec 2026): "Nett" wherever a person reads the name; identifiers stay lowercase.
       - name: Product name (scripts/ci/product-name.ts)
         run: bun scripts/ci/product-name.ts
+      - name: Sender vectors match core normalizeSender (D-132)
+        run: bun scripts/export-sender-vectors.ts --check
       - name: Next route types (type-aware lint reads PageProps/LayoutProps)
         run: bun run typegen
       - name: Lint (oxlint, all categories, type-aware)

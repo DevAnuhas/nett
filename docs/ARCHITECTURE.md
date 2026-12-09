@@ -18,6 +18,9 @@ Pinned artefacts referenced below:
 | AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`                                |
 | AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`                                  |
 | Learned formats: design, what is sent, templates            | `docs/learned-formats.md`, `packages/server/src/contracts-formats.ts` |
+| Hosts, apps, cookies, passkeys, iPhone identifiers, DNS     | `docs/domains.md`                                                     |
+| Subscription: entitlements, access rule, RevenueCat webhook | `docs/billing.md`                                                     |
+| MCP on `mcp.nettsavings.com` (`apps/mcp`), parity, deploys  | `docs/mcp-server.md`                                                  |
 
 ---
 
@@ -34,7 +37,9 @@ Pinned artefacts referenced below:
 ## 2. Repository layout and ownership
 
 ```
-apps/web/                     Next.js 16 App Router PWA (UI, server actions, route handlers)
+apps/web/                     Next.js 16 App Router PWA (UI, server actions, route handlers), app.nettsavings.com
+apps/site/                    Next.js website on nettsavings.com (marketing, blog, MCP docs, legal); no sign-in, no data
+apps/mcp/                     MCP on mcp.nettsavings.com: xmcp, one thin file per tool over packages/mcp (docs/mcp-server.md)
 packages/core/                Pure domain logic. No IO.
   src/types.ts  money.ts      [orchestrator]  pinned contracts
   src/parsers/**              [parsers]       bank plug-ins + fixtures + merchant normaliser
@@ -49,7 +54,10 @@ packages/server/              Use-cases over Postgres (postgres.js). Node + Deno
 packages/mcp/                 MCP tool definitions + handlers (runtime-agnostic)   [platform]
 supabase/migrations/          SQL. 0001 is [orchestrator]; later migrations: whoever needs them, numbered by timestamp, one concern each.
 supabase/functions/ingest     SMS ingest endpoint (Deno)   [platform]
-supabase/functions/mcp        Remote MCP server (Deno)     [platform]
+supabase/functions/mcp        Remote MCP server (Deno)     [platform], retired once apps/mcp is live (D-156)
+supabase/functions/billing    RevenueCat webhook (Deno)    docs/billing.md
+supabase/functions/news       News consent, sending, Resend webhook (Deno)   docs/email.md
+supabase/functions/jobs       The hourly jobs that need vendor keys (Deno)   D-180
 apps/web/src/app/api/**       cron + push route handlers   [platform]
 apps/web/** (rest)            UI                           [ui]
 scripts/seed-demo.ts          demo workspace               [platform]
@@ -188,10 +196,11 @@ Rules:
    - the sender is another bank's id → dropped;
    - the sender is a number (digits and phone punctuation only: a stranger, a short code) → dropped;
    - no sender, or a contact's name (as some Message automations pass) → the one bank the user has whose parser reads the text as an alert, stored under that bank's sender id (so the same alert with and without a sender is one message). None, or more than one → dropped.
+   - the sender is one the user **bound** to one of their accounts (`nett.sms_senders`, D-132), checked first: read as that account's bank reads (its plug-in when it has one, then the user's learned wordings), filed on the account its digits name or, when it names none, the bound account. A name or a number (in `normalizeSender`'s form) can be bound, as the user's own word; another plug-in bank's id cannot. A one-time code is dropped first whoever sent it, before any lookup or delivery-id check (`isCodeForEverySender`); a bound sender's security messages are dropped unstored too (outcome `security`, counted per phone on Capture health).
 
    A dropped text is **not stored at all** (`sender_not_allowed`, audited without the body): personal messages never reach the database, even if a misconfigured Shortcut forwards them.
 
-4. Parse. Route `AccountRef` → place via `account_aliases` (`card_last4`, `account_suffix`, `account_number`). Unknown ref → `unrouted` + `route_account` question.
+4. Parse with the plug-in; a text it does not read is read by the user's learned wordings for that sender (`nett.learned_formats` kind `sms`, [learned formats](learned-formats.md) §3.3), deterministically; still not read → stored `ignored` as before. Route `AccountRef` → place via `account_aliases` (`card_last4`, `account_suffix`, `account_number`). Unknown ref → `unrouted` + `route_account` question.
 5. By type:
    - `card_purchase`: estimated purchase on the place. Foreign currency → convert with the latest `fx_rates` (statement-learned, else a default per bank of 346 LKR/USD) and keep `original_*` + `fx_rate_ppm`. Classify (§6.3): rule → shared-bill template → merchant history → `uncategorised` + `categorize` question.
      **Join before create:** if a pending manual/receipt transaction on `unassigned_payment` or on this place has the same amount (or within FX tolerance) and date within [P−1, P+2] and compatible merchant, the SMS joins it (evidence added, unassigned line moved to this place) instead of creating a new one.

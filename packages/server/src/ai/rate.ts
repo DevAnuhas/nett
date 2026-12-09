@@ -25,7 +25,7 @@ function tryAgainIn(seconds: number): string {
 
 /** How a kind of call is rated: its log kind, window, limit, anchor query and refusal words. */
 export interface CallRate {
-  kind: 'explanation' | 'statement_format';
+  kind: 'explanation' | 'statement_format' | 'sms_format';
   windowMs: number;
   limit: number;
   /** The limit-th newest call in the window (nett.ai_*_rate_anchor), or null when there is room. */

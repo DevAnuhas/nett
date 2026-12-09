@@ -57,6 +57,11 @@ export function isCurrency(code: string): boolean {
   return /^[A-Z]{3}$/u.test(code);
 }
 
+/** A currency Nett knows by name ('LKR', 'USD'), so a word like 'PIN' or 'FOR' is never one. */
+export function isKnownCurrency(code: string): boolean {
+  return Object.hasOwn(EXPONENTS, code);
+}
+
 export function exponent(currency: Currency): number {
   if (!isCurrency(currency)) throw new MoneyError(`invalid currency: ${currency}`);
   return EXPONENTS[currency] ?? 2;

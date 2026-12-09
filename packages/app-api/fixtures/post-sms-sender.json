@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/sms-senders",
+    "query": {},
+    "body": {
+      "sender": "0771234567",
+      "accountId": "<account:combank>"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "sender": "+94771234567",
+      "accountId": "<account:combank>"
+    }
+  }
+}

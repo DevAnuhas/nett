@@ -14,7 +14,6 @@
  *
  * Category classification uses the Decisions API. Both endpoints share request and usage handling.
  */
-import { readLayoutOutput } from '@nett/core/formats/statement-template.ts';
 import type {
   AiModelPort,
   AiPorts,
@@ -24,9 +23,20 @@ import type {
   ModelAnswer,
   ModelUsage,
 } from '../contracts-ai-model.ts';
-import type { FormatModelPort, StatementLayoutOutput, StatementLayoutRequest } from '../contracts-formats.ts';
+import type {
+  FormatModelPort,
+  SmsTemplateOutput,
+  SmsTemplateRequest,
+  StatementLayoutOutput,
+  StatementLayoutRequest,
+} from '../contracts-formats.ts';
 import { FORMAT_SETTINGS, formatLearningOn } from '../formats/config.ts';
 import {
+  decodeLayoutOutput,
+  decodeSmsOutput,
+  SMS_TEMPLATE_INSTRUCTIONS,
+  SMS_TEMPLATE_JSON_SCHEMA,
+  SMS_TEMPLATE_SCHEMA_NAME,
   STATEMENT_LAYOUT_INSTRUCTIONS,
   STATEMENT_LAYOUT_SCHEMA,
   STATEMENT_LAYOUT_SCHEMA_NAME,
@@ -335,7 +345,7 @@ function decodeLayout(text: string, usage: ModelUsage): StatementLayoutOutput {
   const parsed = parseJson(text);
   if (!parsed.ok) return fail({ outcome: 'invalid_output', errorCode: 'not_json', usage });
   try {
-    return readLayoutOutput(parsed.value);
+    return decodeLayoutOutput(parsed.value);
   } catch {
     return fail({ outcome: 'invalid_output', errorCode: 'output_shape', usage });
   }
@@ -353,10 +363,49 @@ function statementLayout(request: StatementLayoutRequest): OpenAiRequest<Stateme
   };
 }
 
+/** The SMS wording call's body: its instructions, the masked message, the strict schema. */
+export function smsTemplateBody(request: SmsTemplateRequest): Json {
+  return {
+    model: FORMAT_SETTINGS.model,
+    store: false,
+    service_tier: 'default',
+    instructions: SMS_TEMPLATE_INSTRUCTIONS,
+    input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify(request) }] }],
+    text: {
+      format: {
+        type: 'json_schema',
+        name: SMS_TEMPLATE_SCHEMA_NAME,
+        strict: true,
+        schema: SMS_TEMPLATE_JSON_SCHEMA,
+      },
+    },
+    max_output_tokens: FORMAT_SETTINGS.maxOutputTokens,
+  };
+}
+
+function smsTemplate(request: SmsTemplateRequest): OpenAiRequest<SmsTemplateOutput> {
+  return {
+    url: OPENAI_RESPONSES_URL,
+    settings: FORMAT_SETTINGS,
+    body: smsTemplateBody(request),
+    decode(body, usage, estimate) {
+      if (usage.outputTokens === 0) return invalidWithEstimate('invalid_usage', estimate);
+      const parsed = parseJson(outputText(body, usage));
+      if (!parsed.ok) return fail({ outcome: 'invalid_output', errorCode: 'not_json', usage });
+      try {
+        return decodeSmsOutput(parsed.value);
+      } catch {
+        return fail({ outcome: 'invalid_output', errorCode: 'output_shape', usage });
+      }
+    },
+  };
+}
+
 /** The learning port (D-131). Only `openAiPorts` hands it out, and only while learning is on. */
 export function openAiFormats(options: OpenAiOptions): FormatModelPort {
   return {
     learnStatementLayout: async (request, signal) => send(options, statementLayout(request), signal),
+    learnSmsTemplate: async (request, signal) => send(options, smsTemplate(request), signal),
   };
 }
 

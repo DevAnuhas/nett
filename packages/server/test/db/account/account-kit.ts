@@ -230,6 +230,10 @@ async function fillAi(owner: string): Promise<void> {
                                       call_id, prompt_version)
     values (${owner}, 'statement', ${'0'.repeat(64)}, 'samplebank', '{"schema":1}'::jsonb, 1, 'active',
             ${call?.id ?? null}, 'format-1')`;
+  await sql`
+    insert into nett.sms_senders (owner_id, sender, account_id)
+    select ${owner}, 'SAMPLEBNK', id from nett.accounts
+    where owner_id = ${owner} and kind = 'bank' order by created_at, id limit 1`;
 }
 
 /** A user with a month of statements and SMS, a phone, an agent, a session and a row in every owner table. */

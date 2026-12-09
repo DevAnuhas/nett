@@ -11,9 +11,11 @@ import {
   isUrgent,
   movementLine,
   neverPostedQuestion,
+  NO_BEST_OPTION,
   OTHER_OPTION,
   personOverpaidQuestion,
   routeAccountQuestion,
+  smsUnsureQuestion,
   transferOrSpendQuestion,
   txnDedupeKey,
   withTransactionId,
@@ -376,5 +378,75 @@ describe('other kinds', () => {
       action: { type: 'something_else' },
       rulable: false,
     });
+  });
+});
+
+describe('smsUnsureQuestion (D-132)', () => {
+  const accounts = [
+    { id: 'a1', name: 'Sample current' },
+    { id: 'a2', name: 'Sample savings' },
+    { id: 'a3', name: 'Sample card' },
+    { id: 'a4', name: 'Sample loan' },
+    { id: 'a5', name: 'Sample travel card' },
+  ];
+  const ask = (direction: 'out' | 'in' | null, likelyAccountId: string | null) =>
+    smsUnsureQuestion({
+      originalId: '00000000-0000-4000-8000-0000000000aa',
+      amount: { minor: 125_000, currency: 'LKR' },
+      sender: 'SAMPLEBNK',
+      accounts,
+      likelyAccountId,
+      direction,
+      day: '2026-11-14',
+      merchant: 'SAMPLE CAFE',
+      reason: 'wording',
+      smsKind: 'card_purchase',
+    });
+
+  it('offers out and in on the likely account first, then every other account, then Not a payment', () => {
+    const q = ask('in', 'a2');
+    expect(q.options.map((o) => [o.id, o.label])).toStrictEqual([
+      ['i1', 'Rs 1,250.00 into Sample savings'],
+      ['o1', 'Rs 1,250.00 out of Sample savings'],
+      ['i2', 'Rs 1,250.00 into Sample current'],
+      ['o2', 'Rs 1,250.00 out of Sample current'],
+      ['i3', 'Rs 1,250.00 into Sample card'],
+      ['o3', 'Rs 1,250.00 out of Sample card'],
+      ['i4', 'Rs 1,250.00 into Sample loan'],
+      ['o4', 'Rs 1,250.00 out of Sample loan'],
+      ['i5', 'Rs 1,250.00 into Sample travel card'],
+      ['o5', 'Rs 1,250.00 out of Sample travel card'],
+      ['n', 'Not a payment'],
+    ]);
+  });
+
+  it('is never urgent, never rulable, has no Something else, and names the sender when no account is likely', () => {
+    const q = ask(null, null);
+    expect([
+      q.urgent,
+      q.options.some((o) => o.rulable),
+      q.options.some((o) => o.id === 'other'),
+    ]).toStrictEqual([false, false, false]);
+    expect([q.prompt, q.detail]).toStrictEqual([
+      'A bank text from SAMPLEBNK said Rs 1,250.00. What was it?',
+      'From SAMPLEBNK on 14 Nov. Its words don’t show which way the money went.',
+    ]);
+  });
+
+  it('marks no best guess when no account is likely: an id no option has, never null', () => {
+    const q = ask('out', null);
+    expect([q.bestOptionId, q.options.some((o) => o.id === q.bestOptionId)]).toStrictEqual([
+      NO_BEST_OPTION,
+      false,
+    ]);
+  });
+
+  it('marks the likely account in the likely direction as the best guess', () => {
+    expect(ask('in', 'a2').bestOptionId).toBe('i1');
+  });
+
+  it('marks no best guess when the words give no direction, even with a likely account (a refund)', () => {
+    const q = ask(null, 'a2');
+    expect([q.bestOptionId, q.options[0]?.id]).toStrictEqual([NO_BEST_OPTION, 'o1']);
   });
 });

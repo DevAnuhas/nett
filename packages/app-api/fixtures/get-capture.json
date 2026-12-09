@@ -15,7 +15,8 @@
           "status": "awaiting_first_capture",
           "lastCaptureAt": null,
           "lastTestAt": null,
-          "unrecognisedCount": 0
+          "unrecognisedCount": 0,
+          "securityDroppedCount": 0
         },
         {
           "id": "<device:seed>",
@@ -23,7 +24,8 @@
           "status": "awaiting_first_capture",
           "lastCaptureAt": null,
           "lastTestAt": null,
-          "unrecognisedCount": 0
+          "unrecognisedCount": 0,
+          "securityDroppedCount": 0
         }
       ],
       "lastCaptureAt": null,

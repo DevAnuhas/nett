@@ -70,6 +70,9 @@ const YOU: Record<string, string> = {
   answer_group: 'You answered a merchant’s questions at once',
   import_statement: 'You imported a statement',
   learn_statement_format: 'You asked Nett to learn a statement layout',
+  learn_sms_format: 'You asked Nett to learn a bank message’s wording',
+  bind_sms_sender: 'You added a bank’s SMS sender',
+  unbind_sms_sender: 'You removed a bank’s SMS sender',
   add_person: 'You added a person',
   add_transaction: 'You added a payment',
   attach_receipt: 'You attached a receipt',
@@ -100,6 +103,8 @@ const YOU: Record<string, string> = {
  * app's own activity screen uses (NettKit ActivityLabels), so both read the same.
  */
 const IPHONE: Record<string, string> = {
+  bind_sms_sender: 'You added a bank’s SMS sender',
+  unbind_sms_sender: 'You removed a bank’s SMS sender',
   update_profile: 'You updated your profile',
   create_account: 'You added an account',
   update_account: 'You changed an account',

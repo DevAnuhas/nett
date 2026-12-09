@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/sms-senders",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "senders": [
+        {
+          "sender": "+94771234567",
+          "accountId": "<account:combank>"
+        }
+      ]
+    }
+  }
+}
