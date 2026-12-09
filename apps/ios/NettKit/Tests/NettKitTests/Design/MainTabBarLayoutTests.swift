@@ -52,6 +52,34 @@ struct MainTabBarLayoutTests {
     #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: .zero, glass: nil) == CGRect(origin: .zero, size: slot))
   }
 
+  /// Owner, 9 Dec 2026: after going back from a form the bar floated mid-screen over Home's rows,
+  /// with empty space below it. Its position came from a bottom inset that is only stored while a
+  /// keyboard notification says no keyboard is up; the notifications (which also fire for a sheet's
+  /// keyboard) race the layout, so an inset that still held the keyboard's height was kept. The
+  /// keyboard is now read from geometry alone: the screen's inset, less that of a view ignoring it.
+  @Test("the keyboard is what the screen's inset has beyond the inset that ignores it")
+  func keyboardFromGeometry() {
+    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 34, containerInset: 34) == 0)
+    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 336, containerInset: 34) == 302)
+    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 216, containerInset: 0) == 216)
+    // Never negative, and nothing believable means no keyboard.
+    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 20, containerInset: 34) == 0)
+    #expect(MainTabBarLayout.keyboardOverlap(fullInset: .nan, containerInset: 34) == 0)
+    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 336, containerInset: .infinity) == 0)
+    #expect(!MainTabBarLayout.isKeyboardUp(fullInset: 34, containerInset: 34))
+    #expect(!MainTabBarLayout.isKeyboardUp(fullInset: 34.5, containerInset: 34), "a rounding wobble is not a keyboard")
+    #expect(MainTabBarLayout.isKeyboardUp(fullInset: 336, containerInset: 34))
+  }
+
+  @Test("the bar's place never depends on a keyboard: only the screen's own inset sets it",
+        arguments: [CGFloat(34), 21, 0])
+  func placeIgnoresKeyboard(containerInset: CGFloat) {
+    // Whatever the keyboard does, the bar is placed from the inset that ignores it: the same gap.
+    let gap = MainTabBarLayout.bottomGap(safeAreaBottom: containerInset)
+    #expect(gap <= 24, "a bar floating higher than the Home indicator's inset is the mid-screen bug")
+    #expect(gap >= MainTabBarLayout.minimumBottomClearance)
+  }
+
   @Test("the bar floats a set distance above the screen's edge: lower than the Home indicator's inset, never touching the edge")
   func bottomGap() {
     #expect(MainTabBarLayout.bottomGap(safeAreaBottom: 34) == 34 - MainTabBarLayout.homeIndicatorOverlap)

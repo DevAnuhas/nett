@@ -40,6 +40,22 @@ public enum MainTabBarLayout {
     return CGRect(x: -leading, y: -glass.minY, width: slot.width + leading + trailing, height: height)
   }
 
+  /// Less than this between the two insets is layout rounding, not a keyboard.
+  static let keyboardThreshold: CGFloat = 1
+
+  /// How much of the screen's bottom inset is the keyboard: `fullInset` (a view that keeps the
+  /// keyboard's safe area) less `containerInset` (a view that ignores it). Both come from one layout
+  /// pass, so the two can never disagree the way a keyboard notification and a layout can.
+  public static func keyboardOverlap(fullInset: CGFloat, containerInset: CGFloat) -> CGFloat {
+    guard fullInset.isFinite, containerInset.isFinite else { return 0 }
+    return max(0, fullInset - containerInset)
+  }
+
+  /// Whether a keyboard covers the bottom of the screen (the bar steps aside while it does).
+  public static func isKeyboardUp(fullInset: CGFloat, containerInset: CGFloat) -> Bool {
+    keyboardOverlap(fullInset: fullInset, containerInset: containerInset) > keyboardThreshold
+  }
+
   /// From the screen's bottom edge to the bar's.
   public static func bottomGap(safeAreaBottom: CGFloat) -> CGFloat {
     guard safeAreaBottom.isFinite else { return minimumBottomClearance }

@@ -60,15 +60,32 @@ struct MainTabViewSourceTests {
     #expect(tabView.upperBound < overlay.lowerBound)
     #expect(overlay.lowerBound < bar.lowerBound)
     #expect(source.matches(#"VStack\(spacing: 0\)"#).isEmpty, "the bar is not a row under the screens")
-    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: bottomSafeArea))"))
+    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: containerInset))"))
     #expect(barModifiers.contains(".ignoresSafeArea(.container, edges: .bottom)"))
     #expect(barModifiers.contains(".ignoresSafeArea(.keyboard, edges: .bottom)"))
+  }
+
+  /// Owner, 9 Dec 2026: after going back from a form the bar floated mid-screen. Keyboard
+  /// notifications raced the layout and a keyboard-sized inset was kept as the screen's own.
+  @Test("the keyboard and the bar's place come from geometry alone, never from keyboard notifications")
+  func geometryOnly() throws {
+    let source = try Self.source()
+    #expect(source.matches(#"keyboardWill|keyboardDid|UIResponder\.keyboard|NotificationCenter"#).isEmpty)
+    // The container inset is read from a view that ignores the keyboard.
+    let container = try #require(source.matches(#"containerInset = \$0"#).first)
+    let ignoring = try #require(source.matches(#"Color\.clear\s*\.ignoresSafeArea\(\.keyboard, edges: \.bottom\)"#).first)
+    #expect(ignoring.upperBound < container.lowerBound)
+    #expect(source.matches(#"MainTabBarLayout\.isKeyboardUp\(fullInset: fullInset, containerInset: containerInset\)"#).count == 1)
+    // The bar stays mounted: hidden, not removed, while a keyboard is up.
+    #expect(source.matches(#"if !keyboard"#).isEmpty)
+    #expect(source.matches(#"\.opacity\(keyboardUp \? 0 : 1\)"#).count == 1)
+    #expect(source.matches(#"\.allowsHitTesting\(!keyboardUp\)"#).count == 1)
   }
 
   @Test("every root and pushed screen, and the Undo toast, clear the bar by the layout's measure")
   func clearance() throws {
     let source = try Self.source()
-    #expect(source.matches(#"MainTabBarLayout\.scrollClearance\(safeAreaBottom: bottomSafeArea\)"#).count == 1)
+    #expect(source.matches(#"MainTabBarLayout\.scrollClearance\(safeAreaBottom: containerInset\)"#).count == 1)
     #expect(source.matches(#"safeAreaPadding\(\.bottom, clearance\)"#).count == 1)
     #expect(source.matches(#"\.undoSnackbarHost\(shell\.undo, bottomClearance: clearance\)"#).count == 1)
   }
