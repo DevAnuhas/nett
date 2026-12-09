@@ -56,7 +56,7 @@ type Holding = Pick<InvestmentView, 'holdingKind' | 'maturesOn'>;
 
 /**
  * A statement place's chips. Where its balance is unknown the figure says "Balance unknown", so a
- * "No statement yet" chip would say it twice, on every such place (owner, 9 Dec 2026, N6). A
+ * "No statement yet" chip would say it twice, on every such place (owner, 9 Dec 2026). A
  * balance a typed starting figure anchors keeps the chip: there it is news.
  */
 function statementChips(v: NonNullable<Place['verification']>, today: string): FreshnessChip[] {

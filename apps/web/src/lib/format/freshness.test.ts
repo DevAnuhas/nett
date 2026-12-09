@@ -124,7 +124,7 @@ describe('freshnessChips: bank accounts', () => {
     expect(freshnessChips(bank, null, TODAY)).toStrictEqual([{ kind: 'stale', label: 'Verified to 31 Oct' }]);
   });
 
-  it('says nothing about statements where the balance is unknown: the figure already says "Balance unknown" (N6)', () => {
+  it('says nothing about statements where the balance is unknown: the figure already says "Balance unknown"', () => {
     expect(freshnessChips(noStatement(false), null, TODAY)).toStrictEqual([]);
   });
 

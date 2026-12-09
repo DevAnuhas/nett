@@ -87,7 +87,7 @@ describe('groupAccounts', () => {
 });
 
 describe('notCountedText', () => {
-  it('says how many places the total leaves out, under the total (N6: no footnote)', () => {
+  it('says how many places the total leaves out, under the total, with no footnote', () => {
     expect(notCountedText(1)).toBe('1 account not counted');
     expect(notCountedText(2)).toBe('2 accounts not counted');
     expect(notCountedText(12)).toBe('12 accounts not counted');

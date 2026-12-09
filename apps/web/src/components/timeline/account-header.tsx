@@ -22,7 +22,7 @@ export async function AccountHeader({ accountId, today }: AccountHeaderProps) {
   const [balances, investments] = await Promise.all([loadBalances(), loadInvestments()]);
   const account = balances.ok ? balances.data.find((a) => a.id === accountId) : undefined;
   if (account === undefined) return null;
-  // What Home's row says about it (N6), so the two never disagree.
+  // What Home's row says about it, so the two never disagree.
   const { shown, known, detail, chips } = accountRowView(account, investments?.get(account.id), today);
   return (
     <section
@@ -30,7 +30,7 @@ export async function AccountHeader({ accountId, today }: AccountHeaderProps) {
       className="flex flex-col gap-3 rounded-lg border bg-card p-4"
     >
       {/* The name is the page heading above; the balance gets the card's full width, so neither is cut.
-          A balance no statement anchors says so, with what moved under it, as on Home (N6). */}
+          A balance no statement anchors says so, with what moved under it, as on Home. */}
       <div className="flex flex-col items-start gap-1">
         <PlaceFigure account={shown} size="lg" className="items-start" />
         <UnknownBalanceNote account={shown} today={today} />

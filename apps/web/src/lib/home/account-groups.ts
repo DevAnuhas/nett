@@ -59,7 +59,7 @@ export function groupAccounts(
 }
 
 /**
- * What a group's total leaves out, said under the total (owner, 9 Dec 2026, N6: no footnote, and
+ * What a group's total leaves out, said under the total (owner, 9 Dec 2026: no footnote, and
  * the iPhone app's words): "1 account not counted", "2 accounts not counted". Null when every
  * place is counted.
  */

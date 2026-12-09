@@ -83,7 +83,7 @@ function descriptions(link: HTMLElement): string[] {
     .map((id) => document.querySelector(`[id="${id}"]`)?.textContent ?? `missing ${id}`);
 }
 
-describe('<AccountRow>: a balance no statement anchors (N6)', () => {
+describe('<AccountRow>: a balance no statement anchors', () => {
   afterEach(() => {
     cleanup();
   });
@@ -162,7 +162,7 @@ describe('<AccountRow>: a known balance', () => {
   });
 });
 
-describe('<AccountGroups>: what a total covers (N6)', () => {
+describe('<AccountGroups>: what a total covers', () => {
   afterEach(() => {
     cleanup();
   });

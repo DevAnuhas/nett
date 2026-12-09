@@ -15,7 +15,7 @@ interface AccountGroupsProps {
 /**
  * Everyday money and Savings & investments, each with a quiet total that says what it covers:
  * places whose balance is unknown are left out of it, and the header says how many under the total
- * (owner, 9 Dec 2026, N6). No charts, no net worth.
+ * (owner, 9 Dec 2026). No charts, no net worth.
  */
 export function AccountGroups({ accounts, today, investments }: AccountGroupsProps) {
   return (

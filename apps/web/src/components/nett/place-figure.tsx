@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { Amount } from './amount';
 import type { AmountSize } from './amount';
 
-/** The figure slot of a place no statement anchors (owner, 9 Dec 2026, N6; the iPhone app's words). */
+/** The figure slot of a place no statement anchors (owner, 9 Dec 2026; the iPhone app's words). */
 export const UNKNOWN_BALANCE = 'Balance unknown';
 
 interface PlaceFigureProps {

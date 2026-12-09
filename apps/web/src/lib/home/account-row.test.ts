@@ -43,7 +43,7 @@ const SMS_ONLY = place({
 });
 
 describe('accountRowView', () => {
-  it('marks a balance no statement anchors as unknown, with no statement chip (N6)', () => {
+  it('marks a balance no statement anchors as unknown, with no statement chip', () => {
     const view = accountRowView(SMS_ONLY, undefined, TODAY);
     expect(view.known).toBe(false);
     expect(view.chips).toStrictEqual([]);

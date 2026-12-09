@@ -1,5 +1,5 @@
 /**
- * What one of Home's account rows shows (the iPhone app's HomeAccounts.row, N6): the figure it
+ * What one of Home's account rows shows (the iPhone app's HomeAccounts.row): the figure it
  * displays, whether that is a known balance (else "Balance unknown", a movement line and the row's
  * own "Import a statement"), what kind of place it is, and how fresh its figure is. Pure.
  */

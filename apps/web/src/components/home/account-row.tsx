@@ -23,7 +23,7 @@ interface AccountRowProps {
  *
  * A balance no statement anchors says "Balance unknown" (never the SMS movement, which read as a
  * negative balance) and carries "Import a statement" inside the row, under the name (owner, 9 Dec
- * 2026, N6: the iPhone app's row).
+ * 2026: the iPhone app's row).
  */
 export function AccountRow({ account, today, investment }: AccountRowProps) {
   const nameId = `account-${account.id}`;
