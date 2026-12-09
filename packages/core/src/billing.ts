@@ -50,6 +50,16 @@ export interface EntitlementRow {
   refreshedAt: Date;
 }
 
+/**
+ * What RevenueCat answers for a person's {@link ENTITLEMENT}: the row's fields as of one read, with
+ * the billing issue as a flag (the server keeps when it first saw it). The server replaces the row
+ * from this as a whole (D-152).
+ */
+export type StoreEntitlement = Omit<EntitlementRow, 'billingIssueAt' | 'refreshedAt'> & {
+  /** The store reported a failed renewal it is still retrying. */
+  billingIssue: boolean;
+};
+
 /** The decision, and what a client may show about it. Never a price. */
 export interface Access {
   state: AccessState;
