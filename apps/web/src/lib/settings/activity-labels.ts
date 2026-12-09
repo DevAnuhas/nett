@@ -168,6 +168,7 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['app.reset_workspace_files', START_OVER_FILES_STAYED],
   ['workspace.reset', 'Ledger wiped: Nett starts counting again'],
   ['message.held_again', 'A bank message is held again: the payment it matched was voided'],
+  ['message.moved', 'A bank message moved to the payment kept when its duplicate was voided'],
   ['account.delete', 'You started deleting your account: phones, agents and alerts disconnected'],
   ['account.delete_stopped', 'Deleting your account stopped before it finished'],
   ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],

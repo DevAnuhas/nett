@@ -71,9 +71,11 @@ export async function applyAction(
   switch (action.type) {
     case 'void': {
       const txn = await subject(ctx, places, q);
-      await voidTxn(ctx, txn, action.reason);
-      const duplicateOf = contextString(q.context, 'duplicateOfTransactionId');
-      if (action.reason === 'duplicate' && duplicateOf !== null) {
+      const duplicateOf =
+        action.reason === 'duplicate' ? contextString(q.context, 'duplicateOfTransactionId') : null;
+      // A bank message settled into the duplicate moves to the payment kept, when it is exactly that one.
+      await voidTxn(ctx, txn, action.reason, { keptId: duplicateOf });
+      if (duplicateOf !== null) {
         await insertLinks(ctx, [{ kind: 'duplicate_of', from: txn.id, to: duplicateOf }]);
       }
       return { transactionId: txn.id };

@@ -22,6 +22,24 @@ import type { LearnedReading, StoredSms } from './engine/sms.ts';
 
 const MAX_TEXT = 1000;
 const MAX_SENDER = 32;
+/** A delivery id is one UUID (36 characters); the endpoint refuses anything longer than this first. */
+export const MAX_DELIVERY_ID_CHARS = 64;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * A phone's delivery id (D-133): one UUID string, in either case. The nil UUID is not one: a client
+ * sending it for every message would have all but the first taken for retries.
+ */
+export function isDeliveryId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_DELIVERY_ID_CHARS &&
+    UUID.test(value) &&
+    value !== NIL_UUID
+  );
+}
 
 function validate(input: IngestSmsInput): void {
   if (input.text.length === 0 || input.text.length > MAX_TEXT) {
@@ -33,14 +51,24 @@ function validate(input: IngestSmsInput): void {
   if (Number.isNaN(new Date(input.receivedAt).getTime())) {
     throw new NettError('invalid_input', 'receivedAt is not an instant');
   }
+  if (input.deliveryId !== undefined && !isDeliveryId(input.deliveryId)) {
+    throw new NettError('invalid_input', 'deliveryId must be a UUID');
+  }
 }
 
 /**
  * A retry of the same text (a Shortcut retry shifts received_at) within this window of the first
  * receipt is the same message: bank texts print their own minute- or second-level time, so two
  * identical texts this close together are one SMS. A repeated purchase prints a different time.
+ * Only for a message that came without a delivery id (D-133).
  */
 export const SMS_DUPLICATE_WINDOW_MINUTES = 15;
+
+/**
+ * A message with a delivery id is a retry of one with the same id, sender and text received within
+ * this window (D-133).
+ */
+export const SMS_DELIVERY_WINDOW_DAYS = 31;
 
 /** The lock serializing ingests of one (sender, text) for one owner; tests watch pg_locks for it. */
 export function smsTextLockKey(ownerId: string, sender: string, text: string): string {
@@ -48,19 +76,73 @@ export function smsTextLockKey(ownerId: string, sender: string, text: string): s
 }
 
 /**
- * Whether this owner already has this sender's exact text received within ±15 minutes. Takes the
- * (sender, text) lock first, so a retry racing the original waits for it and then sees it.
+ * What this owner's messages with the same delivery id received within ±31 days say: `retry` when
+ * one has this sender's exact text (the phone sending it again), `reused` when only others do (the
+ * client gave the id to another message: a bug of its, never a reason to drop this one).
  */
-async function sameTextNearby(ctx: Ctx, input: IngestSmsInput): Promise<boolean> {
-  await advisoryLock(ctx, smsTextLockKey(ctx.userId, input.sender, input.text));
+async function sameDelivery(
+  ctx: Ctx,
+  input: IngestSmsInput & { deliveryId: string },
+): Promise<{ retry: boolean; reused: boolean }> {
+  const days = `${SMS_DELIVERY_WINDOW_DAYS} days`;
+  const [row] = await ctx.tx<{ retry: boolean | null; seen: boolean }[]>`
+    select bool_or(upper(sender) = ${input.sender.trim().toUpperCase()} and body = ${input.text}) as retry,
+           count(*) > 0 as seen
+    from nett.originals
+    where kind = 'sms' and delivery_id = ${input.deliveryId}::uuid
+      and received_at between ${input.receivedAt}::timestamptz - ${days}::interval
+                          and ${input.receivedAt}::timestamptz + ${days}::interval`;
+  const retry = row?.retry === true;
+  return { retry, reused: row?.seen === true && !retry };
+}
+
+/**
+ * Whether this owner already has this sender's exact text received within ±15 minutes; with
+ * `withoutDeliveryOnly`, only among messages that came without a delivery id.
+ */
+async function sameTextNearby(
+  ctx: Ctx,
+  input: IngestSmsInput,
+  opts: { withoutDeliveryOnly: boolean },
+): Promise<boolean> {
   const minutes = `${SMS_DUPLICATE_WINDOW_MINUTES} minutes`;
   const rows = await ctx.tx<{ id: string }[]>`
     select id from nett.originals
     where kind = 'sms' and upper(sender) = ${normalizeSender(input.sender)} and body = ${input.text}
       and received_at between ${input.receivedAt}::timestamptz - ${minutes}::interval
                           and ${input.receivedAt}::timestamptz + ${minutes}::interval
+      and (not ${opts.withoutDeliveryOnly}::boolean or delivery_id is null)
     limit 1`;
   return rows.length > 0;
+}
+
+/** A message the owner already has, or a new one (with whether its delivery id was seen on another). */
+type Seen = { duplicate: true } | { duplicate: false; deliveryIdReused: boolean };
+
+/**
+ * Whether the owner already has this message (D-133), so this one is a duplicate:
+ *   - with a delivery id: one with the same id, sender and text received within ±31 days (the
+ *     phone retrying it), or the same text within ±15 minutes stored without an id (the Shortcut
+ *     and the app capturing one alert). Another id with the same text is another message: two
+ *     identical purchases. The same id with another text is another message too, flagged as a
+ *     reused id: a client bug must never cost an alert.
+ *   - without one: the same text within ±15 minutes, with or without an id, as before ids.
+ * Takes the (sender, text) lock first, so a retry racing the original, which has its text, waits
+ * for it and then sees it.
+ */
+async function seenBefore(ctx: Ctx, input: IngestSmsInput): Promise<Seen> {
+  await advisoryLock(ctx, smsTextLockKey(ctx.userId, input.sender, input.text));
+  const { deliveryId } = input;
+  if (deliveryId === undefined) {
+    return (await sameTextNearby(ctx, input, { withoutDeliveryOnly: false }))
+      ? { duplicate: true }
+      : { duplicate: false, deliveryIdReused: false };
+  }
+  const delivery = await sameDelivery(ctx, { ...input, deliveryId });
+  if (delivery.retry || (await sameTextNearby(ctx, input, { withoutDeliveryOnly: true }))) {
+    return { duplicate: true };
+  }
+  return { duplicate: false, deliveryIdReused: delivery.reused };
 }
 
 /** The bank plug-in that reads a text, the parse, and the sender id it is stored under. */
@@ -133,14 +215,18 @@ async function routeSms(
 }
 
 /**
- * Idempotent by fingerprint and by the same text within ±15 minutes (a retry). OTPs are dropped
- * before anything is stored, and so are security messages from any sender no plug-in reads (a
- * sender the person bound, D-132). The sender is normalised first (`normalizeSender`), so every
+ * Idempotent by fingerprint, and by the delivery id or the same text nearby (`seenBefore`, a
+ * retry). OTPs are dropped before anything is stored, and so are security messages from a sender
+ * the person bound (D-132). The sender is normalised first (`normalizeSender`), so every
  * comparison, route and stored row uses its one form. Must finish well under 1 s.
  */
-export async function ingestSms(ctx: Ctx, raw: IngestSmsInput): Promise<IngestSmsResult> {
-  validate(raw);
-  const input = { ...raw, sender: normalizeSender(raw.sender) };
+export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<IngestSmsResult> {
+  validate(given);
+  const input = {
+    ...given,
+    sender: normalizeSender(given.sender),
+    ...(given.deliveryId === undefined ? {} : { deliveryId: given.deliveryId.toLowerCase() }),
+  };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   // Codes never touch the database: neither the shared detector nor the bank's own parser may see one stored.
   if (await codeOrSecurity(ctx, input, places)) return { status: 'dropped', detail: { outcome: 'otp' } };
@@ -157,12 +243,16 @@ export async function ingestSms(ctx: Ctx, raw: IngestSmsInput): Promise<IngestSm
 
   // Stored under the bank's sender id, so the same alert with and without a sender is one message.
   const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
-  const fingerprint = await sha256Hex(smsFingerprintSource(sender, input.text, input.receivedAt));
-  if (await sameTextNearby(ctx, { ...input, sender })) return { status: 'duplicate' };
+  const fingerprint = await sha256Hex(
+    smsFingerprintSource(sender, input.text, input.receivedAt, input.deliveryId),
+  );
+  const seen = await seenBefore(ctx, { ...input, sender });
+  if (seen.duplicate) return { status: 'duplicate' };
   const inserted = maybeOne(
     await ctx.tx<{ id: string }[]>`
-      insert into nett.originals (kind, fingerprint, sender, body, received_at, via, device_id)
-      values ('sms', ${fingerprint}, ${sender}, ${input.text}, ${input.receivedAt}, ${input.via}, ${input.deviceId ?? null})
+      insert into nett.originals (kind, fingerprint, sender, body, received_at, via, device_id, delivery_id)
+      values ('sms', ${fingerprint}, ${sender}, ${input.text}, ${input.receivedAt}, ${input.via},
+              ${input.deviceId ?? null}, ${input.deliveryId ?? null})
       on conflict (owner_id, fingerprint) do nothing
       returning id`,
   );
@@ -179,6 +269,7 @@ export async function ingestSms(ctx: Ctx, raw: IngestSmsInput): Promise<IngestSm
       outcome: result.outcome,
       ...(result.transactionId === null ? {} : { transactionId: result.transactionId }),
       questionIds: result.questionIds,
+      ...(seen.deliveryIdReused ? { deliveryIdReused: true as const } : {}),
     },
   };
 }

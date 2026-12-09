@@ -437,6 +437,7 @@ const LEDGER_WRITES: Route[] = [
         extracted: input.extracted,
         transactionId: input.transactionId,
         accountId: input.accountId,
+        confirmNotDuplicate: input.confirmNotDuplicate,
       };
     },
     run: async (ctx, input) => entries.attachReceipt(ctx, { ...input, via: 'web' }),

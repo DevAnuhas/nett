@@ -5,6 +5,7 @@
 import type { BankFeedBatch, BankFeedRow } from '@nett/server/bank-feed-input.ts';
 import { access, accounts, entries, imports, ingest, planning, review } from '@nett/server';
 import type { AddTransactionInput } from '@nett/server/contracts.ts';
+import type { Actor } from '@nett/server/db.ts';
 import { statementFile } from '../../../server/test/db/engine/testbank.ts';
 import { createBank, placeId } from '../../../server/test/db/engine/helpers.ts';
 import { createNettMcpHandler } from '../../src/server.ts';
@@ -86,11 +87,17 @@ function buildFeedKit(users: TestUser[]) {
 
   type World = Awaited<ReturnType<typeof workspace>>;
 
-  async function importFile(world: World, fileName: string, bytes: Uint8Array) {
+  /** Imports as the owner, on NOW unless `as` names another day or who imports. */
+  async function importFile(
+    world: World,
+    fileName: string,
+    bytes: Uint8Array,
+    as: { now?: Date; actor?: Partial<Actor> } = {},
+  ) {
     return asUser(
       world.user,
       async (ctx) => imports.importStatement(ctx, { fileName, bytes, mimeType: 'text/plain', via: 'test' }),
-      { now: NOW },
+      { now: as.now ?? NOW, actor: as.actor },
     );
   }
 

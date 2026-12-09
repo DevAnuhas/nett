@@ -5,7 +5,7 @@ import type { SmsPlan } from '@nett/core/reconcile/index.ts';
 import type { Ctx } from '../db.ts';
 import type { IngestSmsResult } from '../contracts.ts';
 import type { PlaceRow, Places, Profile } from './places.ts';
-import { matchFeedEvidence } from './feed-duplicates.ts';
+import { heldMark, matchFeedEvidence } from './feed-duplicates.ts';
 import { asked, closeQuestions, persistQuestion } from '../questions-store.ts';
 import { jsonValue } from './rows.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence } from './write.ts';
@@ -72,7 +72,7 @@ export async function writeSmsFeedOverlap(
     await setSmsStatus(ctx, originalId, 'unrouted', {
       ...parse,
       accountId: place.id,
-      error: 'bank_feed_overlap',
+      ...heldMark(ctx),
       held: { amount, date, merchant },
     });
     return { outcome: 'unrouted', transactionId: null, questionIds: [] };
