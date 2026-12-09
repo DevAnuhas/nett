@@ -22,7 +22,7 @@ import { audit, audited, one, withUser } from '../db.ts';
 import type { Actor, Ctx, Sql } from '../db.ts';
 import { NettError } from '../errors.ts';
 import type { NettErrorCode } from '../errors.ts';
-import { parserBySender } from '../engine/parsers.ts';
+import { normalizeSender, parserBySender } from '../engine/parsers.ts';
 import {
   ingestSms as defaultIngestSms,
   isDeliveryId,
@@ -110,8 +110,9 @@ export function usableSender(value: unknown): string {
 
 /** What the audit records as the sender: a bank sender id, never a contact's name or number. */
 export function auditSender(sender: string): string {
-  if (sender === '') return 'none';
-  return parserBySender(sender) === null ? 'other' : sender;
+  const normalized = normalizeSender(sender);
+  if (normalized === '') return 'none';
+  return parserBySender(normalized) === null ? 'other' : normalized;
 }
 
 /** received_at sanity: not older than 7 days, not more than 10 minutes in the future. */

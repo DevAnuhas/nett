@@ -1,6 +1,8 @@
+// oxlint-disable import/max-dependencies -- Settings loads every section's data together, one loader per section
 /** Profile, devices, agent access and the audit log (access.ts, platform builder). */
 import 'server-only';
-import { access, ai, capture, workspace } from '@nett/server';
+import type { AccountKind } from '@nett/core/types.ts';
+import { access, accounts, ai, capture, formats, workspace } from '@nett/server';
 import type { MemoryFact } from '@nett/server/contracts-ai.ts';
 import type { BankSmsCapture } from '@nett/server/contracts-capture.ts';
 import type { StartOverLineText } from '@nett/server/workspace.ts';
@@ -11,6 +13,10 @@ import type {
   OAuthGrantView,
   ProfileView,
 } from '@nett/server/contracts.ts';
+import { LEARNING_OFF } from '@/lib/settings/learn-sms';
+import type { UnreadSmsView } from '@/lib/settings/learn-sms';
+import { smsSendersView } from '@/lib/settings/sms-senders';
+import type { SmsSendersView } from '@/lib/settings/sms-senders';
 import { loadBalances } from './home';
 import { getViewer } from './viewer';
 import { load } from './load';
@@ -44,6 +50,48 @@ export async function loadBankSmsCapture(): Promise<Loaded<BankSmsCapture>> {
     name: 'settings.capture',
     real: capture.bankSmsCapture,
     fixture: () => ({ devices: [], lastCaptureAt: null, lastTestAt: null }),
+  });
+}
+
+/** What a sender can be bound to (`bindSmsSender`): a bank account or a card. */
+const SENDER_ACCOUNT_KINDS: AccountKind[] = ['bank', 'credit_card'];
+
+/**
+ * The senders the person bound (D-132), each named by its account (archived ones too, so the list
+ * says why a sender is not read), and the live bank accounts and cards a sender can be added for.
+ */
+export async function loadSmsSenders(): Promise<Loaded<SmsSendersView>> {
+  return load({
+    name: 'settings.smsSenders',
+    real: async (ctx) => {
+      const senders = await formats.listSmsSenders(ctx);
+      const places = await accounts.listAccounts(ctx, { kinds: SENDER_ACCOUNT_KINDS, includeArchived: true });
+      return smsSendersView(senders, places, await formats.statementAccounts(ctx));
+    },
+    fixture: async (scenario) => {
+      const f = await import('@/dev/fixtures');
+      const places =
+        scenario === 'empty' ? [] : f.accounts.filter((a) => SENDER_ACCOUNT_KINDS.includes(a.kind));
+      const live = places.filter((p) => !p.archived).map(({ id, name }) => ({ id, name }));
+      return smsSendersView([], places, live);
+    },
+  });
+}
+
+/**
+ * The bound senders' messages Nett couldn't read, newest first, to learn the wording of (D-131).
+ * While learning is off nothing is read: Settings then shows no trigger. `learningOn` is the switch
+ * (tests pass their own).
+ */
+export async function loadUnreadSms(
+  learningOn: () => boolean = formats.formatLearningOn,
+): Promise<Loaded<UnreadSmsView>> {
+  if (!learningOn()) return { ok: true, data: LEARNING_OFF };
+  return load({
+    name: 'settings.unreadSms',
+    real: async (ctx) => ({ learningOn: true, messages: await formats.unreadBoundSms(ctx) }),
+    // Fixture mode stores no messages, so there is nothing to learn.
+    fixture: () => ({ learningOn: true, messages: [] }),
   });
 }
 
@@ -94,16 +142,31 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
 
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
-  const [viewer, profile, places, devices, agents, audit, startOver, bankSms, memory] = await Promise.all([
-    getViewer(),
-    loadProfile(),
-    loadBalances(),
-    loadDevices(),
-    loadAgentAccess(),
-    loadAudit(),
-    loadStartOverCounts(),
-    loadBankSmsCapture(),
-    loadMemory(),
-  ]);
-  return { viewer, profile, places, devices, agents, audit, startOver, bankSms, memory };
+  const [viewer, profile, places, devices, agents, audit, startOver, bankSms, smsSenders, unreadSms, memory] =
+    await Promise.all([
+      getViewer(),
+      loadProfile(),
+      loadBalances(),
+      loadDevices(),
+      loadAgentAccess(),
+      loadAudit(),
+      loadStartOverCounts(),
+      loadBankSmsCapture(),
+      loadSmsSenders(),
+      loadUnreadSms(),
+      loadMemory(),
+    ]);
+  return {
+    viewer,
+    profile,
+    places,
+    devices,
+    agents,
+    audit,
+    startOver,
+    bankSms,
+    smsSenders,
+    unreadSms,
+    memory,
+  };
 }

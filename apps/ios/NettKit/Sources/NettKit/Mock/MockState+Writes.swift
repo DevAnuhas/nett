@@ -631,6 +631,25 @@ extension MockState {
     record("revoke_device", target: "device", id: id)
   }
 
+  /// The mock keeps the sender as typed, trimmed and uppercased; the server's full normalisation is
+  /// core's `normalizeSender`.
+  mutating func bindSmsSender(_ input: SmsSenderInput) throws(APIError) -> SmsSender {
+    let sender = input.sender.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    guard !sender.isEmpty else { throw .invalidInput("Type the sender, as your bank's texts show it.") }
+    guard accounts.contains(where: { $0.id == input.accountId }) else { throw .notFound("No account \(input.accountId).") }
+    let bound = SmsSender(sender: sender, accountId: input.accountId)
+    smsSenders.removeAll { $0.sender == sender }
+    smsSenders.append(bound)
+    record("bind_sms_sender", target: "sms_sender", id: sender)
+    return bound
+  }
+
+  mutating func unbindSmsSender(_ sender: String) throws(APIError) {
+    guard smsSenders.contains(where: { $0.sender == sender }) else { throw .notFound("No sender \(sender).") }
+    smsSenders.removeAll { $0.sender == sender }
+    record("unbind_sms_sender", target: "sms_sender", id: sender)
+  }
+
   mutating func registerPushToken(_ input: PushTokenInput) throws(APIError) {
     guard !profile.isDemo else { throw .permissionDenied("The demo can't turn on notifications.") }
     guard (64...200).contains(input.token.count), input.token.allSatisfy(\.isHexDigit) else {

@@ -7,7 +7,8 @@
  * after the wipe through the real ingest use-case, as their phone. Ingest stores an SMS only for a
  * bank the owner has (D-030), so the replay needs the owner's money accounts back:
  * --restore-accounts re-creates them from a snapshot also held in memory (kind, name, bank,
- * currency, mask and card or account aliases; no balance, no ledger).
+ * currency, mask and card or account aliases; no balance, no ledger), and binds the SMS senders the
+ * owner added to them again (D-132), so a bound sender's kept texts come back too.
  *
  * All or nothing: the read, the wipe, the restore and the replay are one transaction, so a failure
  * anywhere (a refused account, a crash, a lost connection) leaves the workspace as it was, SMS
@@ -18,6 +19,8 @@
  * Stored files go only after the commit.
  */
 import { addAlias, createAccount } from '../../../packages/server/src/accounts.ts';
+import { parserBySender } from '../../../packages/server/src/engine/parsers.ts';
+import { bindSmsSender } from '../../../packages/server/src/formats/senders.ts';
 import type {
   CreateAccountInput,
   IngestSmsInput,
@@ -58,12 +61,21 @@ export interface ResetReport {
   moneyAccounts: number;
   moneyAccountAliases: number;
   storageObjects: number | null;
+  /** SMS senders the owner bound to a money account (D-132), bound again on the restored ones. */
+  smsSenders: number;
   /** From here on, only with a trackFrom: what the transaction did before its commit or rollback. */
   deletedRows?: number;
   /** Wiped tables that still hold more than a new user's rows after the wipe (should be none). */
   notEmpty?: string[];
   restoredAccounts?: number;
   restoredAliases?: number;
+  /** Senders bound again, each to its account's restored copy. */
+  restoredBindings?: number;
+  /**
+   * Senders not bound again, by why: a plug-in bank now reads the sender (Nett stores its texts by
+   * that plug-in), or its account was archived (not restored; its kept texts then do not come back).
+   */
+  skippedBindings?: SkippedBindings;
   /** Replayed SMS per `status:outcome`. */
   replay?: Record<string, number>;
   /** Kept SMS the replay did not store again, other than those before the start (should be 0). */
@@ -88,8 +100,22 @@ interface KeptSms {
 }
 
 interface MoneyAccount {
+  /** The account's id before the wipe, so its senders are bound to its restored copy. */
+  id: string;
   account: Omit<CreateAccountInput, 'aliases'>;
   aliases: NonNullable<CreateAccountInput['aliases']>;
+}
+
+/** Counts only: why a binding was not restored. */
+interface SkippedBindings {
+  pluginSender: number;
+  accountNotRestored: number;
+}
+
+/** A sender the owner bound (D-132), by the id of its account before the wipe. */
+interface Binding {
+  sender: string;
+  accountId: string;
 }
 
 const MONEY_KINDS = ['bank', 'credit_card', 'wallet'] as const;
@@ -169,26 +195,66 @@ async function readMoneyAccounts(ctx: Ctx): Promise<MoneyAccount[]> {
     if (r.number_masked !== null) account.numberMasked = r.number_masked;
     if (r.icon !== null) account.icon = r.icon;
     const own = aliases.filter((a) => a.account_id === r.id).map((a) => ({ kind: a.kind, value: a.value }));
-    return { account, aliases: own };
+    return { id: r.id, account, aliases: own };
   });
+}
+
+async function readBindings(ctx: Ctx): Promise<Binding[]> {
+  const rows = await ctx.tx<{ sender: string; account_id: string }[]>`
+    select sender, account_id from nett.sms_senders order by sender`;
+  return rows.map((r) => ({ sender: r.sender, accountId: r.account_id }));
 }
 
 /**
  * Re-creates the accounts through the real use-cases. Aliases go one at a time (addAlias), as
- * Settings adds them: createAccount takes at most ten, and an owner may have more.
+ * Settings adds them: createAccount takes at most ten, and an owner may have more. Returns each old
+ * account id's restored copy.
  */
-async function restore(ctx: Ctx, accounts: readonly MoneyAccount[]): Promise<number> {
+async function restore(
+  ctx: Ctx,
+  accounts: readonly MoneyAccount[],
+): Promise<{ aliases: number; restored: Map<string, string> }> {
   let aliases = 0;
-  for (const { account, aliases: own } of accounts) {
+  const restored = new Map<string, string>();
+  for (const { id, account, aliases: own } of accounts) {
     // oxlint-disable-next-line no-await-in-loop -- one account at a time, in their old order
     const created = await createAccount(ctx, account);
+    restored.set(id, created.id);
     for (const alias of own) {
       // oxlint-disable-next-line no-await-in-loop -- addAlias checks each against the ones before it
       await addAlias(ctx, created.id, alias);
       aliases += 1;
     }
   }
-  return aliases;
+  return { aliases, restored };
+}
+
+/**
+ * Binds each sender again to its account's restored copy, through the real use-case (D-132). Two are
+ * skipped and counted, never fatal: a sender a plug-in bank now reads (binding it is refused; its
+ * texts are stored by that plug-in), and one whose account was archived (not restored: its kept
+ * texts then do not come back, and --apply refuses, the report saying why).
+ */
+async function restoreBindings(
+  ctx: Ctx,
+  bindings: readonly Binding[],
+  restored: ReadonlyMap<string, string>,
+): Promise<{ bound: number; skipped: SkippedBindings }> {
+  let bound = 0;
+  const skipped: SkippedBindings = { pluginSender: 0, accountNotRestored: 0 };
+  for (const { sender, accountId } of bindings) {
+    const copy = restored.get(accountId);
+    if (parserBySender(sender) !== null) {
+      skipped.pluginSender += 1;
+    } else if (copy === undefined) {
+      skipped.accountNotRestored += 1;
+    } else {
+      // oxlint-disable-next-line no-await-in-loop -- one at a time, as Settings binds them
+      await bindSmsSender(ctx, { sender, accountId: copy });
+      bound += 1;
+    }
+  }
+  return { bound, skipped };
 }
 
 async function setupState(ctx: Ctx): Promise<NonNullable<ResetReport['after']>> {
@@ -272,12 +338,14 @@ async function rehearseOrApply(
   const counts = await workspaceCounts(ctx);
   const sms = options.keepSmsSince === undefined ? [] : await readSms(ctx, options.keepSmsSince);
   const accounts = options.restoreAccounts ? await readMoneyAccounts(ctx) : [];
+  const bindings = options.restoreAccounts ? await readBindings(ctx) : [];
   const counted: Counted = {
     trackFrom: options.trackFrom ?? null,
     before: { wiped: byTable(counts.wiped), kept: byTable(counts.kept) },
     smsToReplay: sms.length,
     moneyAccounts: accounts.length,
     moneyAccountAliases: accounts.reduce((sum, a) => sum + a.aliases.length, 0),
+    smsSenders: bindings.length,
   };
   if (options.trackFrom === undefined) return { counted, done: false };
   const reset = await resetWorkspace(ctx, { trackFrom: options.trackFrom });
@@ -286,7 +354,13 @@ async function rehearseOrApply(
   await ctx.tx`set constraints all deferred`;
   const wiped = await workspaceCounts(ctx);
   await hooks.afterWipe?.(ctx);
-  const restoredAliases = await restore(ctx, accounts);
+  const { aliases: restoredAliases, restored } = await restore(ctx, accounts);
+  // The senders before the replay: ingest stores a bound sender's text only while it is bound.
+  const { bound: restoredBindings, skipped: skippedBindings } = await restoreBindings(
+    ctx,
+    bindings,
+    restored,
+  );
   const replayed = await replay(ctx, sms);
   return {
     counted: {
@@ -295,6 +369,8 @@ async function rehearseOrApply(
       notEmpty: leftOver(byTable(wiped.wiped)),
       restoredAccounts: accounts.length,
       restoredAliases,
+      restoredBindings,
+      skippedBindings,
       replay: replayed,
       notReplayed: notReplayed(replayed),
       after: await setupState(ctx),
@@ -341,10 +417,15 @@ export async function runWorkspaceReset(
   }
 }
 
-/** Whether the run needs the operator: refused, or a rehearsal --apply would refuse, or files left. */
+/**
+ * Whether the run needs the operator: refused, or a rehearsal --apply would refuse, files left, or
+ * SMS senders it could not bind again.
+ */
 export function needsAttention(report: ResetReport): boolean {
+  const skipped = report.skippedBindings;
   return (
     report.mode === 'refused' ||
+    (skipped !== undefined && skipped.pluginSender + skipped.accountNotRestored > 0) ||
     (report.notEmpty?.length ?? 0) > 0 ||
     (report.notReplayed ?? 0) > 0 ||
     report.storageFailed === true ||

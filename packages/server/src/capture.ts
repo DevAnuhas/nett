@@ -10,6 +10,7 @@ interface HealthRow {
   last_capture: Date | null;
   last_test: Date | null;
   unknown_count: number;
+  security_count: number;
 }
 
 function captureStatus(row: HealthRow): CaptureDeviceHealth['status'] {
@@ -28,7 +29,8 @@ function latest(values: readonly (string | null)[]): string | null {
 /** Capture evidence comes from accepted originals, separately from the last synthetic test. */
 export async function bankSmsCapture(ctx: Ctx): Promise<BankSmsCapture> {
   const rows = await ctx.tx<HealthRow[]>`
-    select d.id, d.name, d.revoked_at, sms.last_capture, test.last_test, sms.unknown_count
+    select d.id, d.name, d.revoked_at, sms.last_capture, test.last_test, sms.unknown_count,
+           security.security_count
     from nett.devices d
     left join lateral (
       select
@@ -46,6 +48,12 @@ export async function bankSmsCapture(ctx: Ctx): Promise<BankSmsCapture> {
         and action = 'ingest.test' and outcome = 'ok'
       order by at desc limit 1
     ) test on true
+    left join lateral (
+      -- A bound sender's security drops this phone sent (D-132); the audit row is all that is kept.
+      select count(*)::int as security_count from nett.audit_log
+      where owner_id = d.owner_id and actor_type = 'device' and actor_id = d.id::text
+        and action = 'ingest.sms' and detail->>'outcome' = 'security'
+    ) security on true
     order by d.revoked_at is not null, d.created_at desc, d.id`;
   const devices = rows.map((row): CaptureDeviceHealth => ({
     id: row.id,
@@ -54,6 +62,7 @@ export async function bankSmsCapture(ctx: Ctx): Promise<BankSmsCapture> {
     lastCaptureAt: row.last_capture?.toISOString() ?? null,
     lastTestAt: row.last_test?.toISOString() ?? null,
     unrecognisedCount: row.unknown_count,
+    securityDroppedCount: row.security_count,
   }));
   return {
     devices,

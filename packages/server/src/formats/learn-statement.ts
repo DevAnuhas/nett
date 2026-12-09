@@ -218,7 +218,7 @@ async function prepare(
   if (sample === null) throw new NettError('invalid_input', 'This file is empty.');
   const live = await deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
-  const callId = await reserveLearning(ctx, deps);
+  const callId = await reserveLearning(ctx, deps, 'statement_format');
   const request = statementLayoutRequest(sample, await categoryOwnerName(ctx));
   return { ...base, kind: 'call', port: live.formats, callId, draftId: null, request, sample };
 }

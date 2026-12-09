@@ -17,10 +17,13 @@ import {
   receiptBody,
   refileBody,
   refilePreviewQuery,
+  smsSenderBody,
   updateAccountBody,
   voidBody,
 } from '../../src/schemas.ts';
-import { institutionViews } from '../../src/views.ts';
+import { QUERY_LIMITS } from '../../src/limits.ts';
+import type { Institution } from '@nett/core/institutions.ts';
+import { institutionView, institutionViews } from '../../src/views.ts';
 import institutionsFixture from '../../fixtures/get-institutions.json' with { type: 'json' };
 
 const ID = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
@@ -275,6 +278,29 @@ describe('pushTokenBody', () => {
   });
 });
 
+describe('smsSenderBody (POST /v1/sms-senders)', () => {
+  it('keeps the sender as typed (the use-case normalises it) and lower-cases the account id', () => {
+    expect(smsSenderBody.parse({ sender: ' 077 123 4567 ', accountId: ID.toUpperCase() })).toStrictEqual({
+      sender: ' 077 123 4567 ',
+      accountId: ID,
+    });
+  });
+
+  it('bounds the sender as typed, and refuses a missing field, a bad id or anything else', () => {
+    const longest = 'S'.repeat(QUERY_LIMITS.smsSenderMaxChars);
+    expect(smsSenderBody.safeParse({ sender: longest, accountId: ID }).success).toBe(true);
+    const refused = [
+      { sender: `${longest}S`, accountId: ID },
+      { sender: 'SAMPLEBNK' },
+      { accountId: ID },
+      { sender: null, accountId: ID },
+      { sender: 'SAMPLEBNK', accountId: 'not-a-uuid' },
+      { sender: 'SAMPLEBNK', accountId: ID, kind: 'bank' },
+    ];
+    expect(refused.filter((b) => smsSenderBody.safeParse(b).success)).toStrictEqual([]);
+  });
+});
+
 describe('web-parity bodies', () => {
   it('agentTokenBody: as the web (trimmed name, scope) plus an optional expiry in days', () => {
     expect(agentTokenBody.parse({ name: ' Claude ', scope: 'read' })).toStrictEqual({
@@ -337,6 +363,28 @@ describe('institutionViews', () => {
     const fields = ['code', 'name', 'shortCode', 'kind', 'aliases', 'logo', 'support'];
     const off = institutionViews().filter((v) => JSON.stringify(Object.keys(v)) !== JSON.stringify(fields));
     expect(off.map((v) => v.code)).toStrictEqual([]);
+  });
+
+  it('adds smsSenders only to a row that lists some, after the seven fields: additive, today a no-op', () => {
+    const row: Institution = {
+      code: 'samplebank',
+      name: 'Sample Bank',
+      shortCode: 'SMP',
+      kind: 'bank',
+      aliases: [],
+      logo: null,
+    };
+    expect(Object.keys(institutionView({ ...row, smsSenders: ['SAMPLEBNK'] }))).toStrictEqual([
+      'code',
+      'name',
+      'shortCode',
+      'kind',
+      'aliases',
+      'logo',
+      'support',
+      'smsSenders',
+    ]);
+    expect(institutionView({ ...row, smsSenders: [] })).not.toHaveProperty('smsSenders');
   });
 
   it('keeps the 29 banks and 3 wallets installed builds know first, then only adds card networks', () => {

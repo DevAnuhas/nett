@@ -354,6 +354,7 @@ export const QUESTION_KINDS = [
   'cash_count', // weekly: how much cash do you have?
   'savings_transfer', // payday: move savings first?
   'person_overpaid', // incoming from a person exceeds what they owe
+  'sms_unsure', // a bank SMS a learned wording could not read surely: which way, which account (D-132)
 ] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
@@ -376,7 +377,10 @@ export type OptionAction =
   | { type: 'confirm_savings'; amountMinor: Minor }
   | { type: 'skip_savings' }
   | { type: 'cash_count' } // numeric input supplied with the answer
-  | { type: 'something_else' }; // UI/agent supplies a custom answer
+  | { type: 'something_else' } // UI/agent supplies a custom answer
+  | { type: 'sms_out'; accountId: string } // sms_unsure: money out of this account
+  | { type: 'sms_in'; accountId: string } // sms_unsure: money into this account
+  | { type: 'sms_dismiss' }; // sms_unsure: not a payment, nothing posts
 
 export interface QuestionOption {
   id: string; // stable within the question: 'a', 'b', 'c', 'd', 'other'
