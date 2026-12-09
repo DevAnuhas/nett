@@ -26,7 +26,23 @@ function control() {
 }
 
 describe('<SpendingMoneySwitch>', () => {
-  afterEach(() => {
+  /** Saves a test holds open. Each is answered after the test, pass or fail: an async transition
+   * left pending would hold up every later one in this worker. */
+  const held: ((result: ActionResult<null>) => void)[] = [];
+
+  function heldSave() {
+    const saving = deferred<ActionResult<null>>();
+    held.push(saving.resolve);
+    const onChange = vi.fn<(id: string, isSpendable: boolean) => Promise<ActionResult<null>>>(
+      async () => saving.promise,
+    );
+    return { saving, onChange };
+  }
+
+  afterEach(async () => {
+    await act(async () => {
+      for (const answer of held.splice(0)) answer({ ok: true, data: null });
+    });
     cleanup();
     vi.restoreAllMocks();
   });
@@ -66,10 +82,7 @@ describe('<SpendingMoneySwitch>', () => {
   });
 
   it('keeps keyboard focus on the switch, enabled, while the change saves', async () => {
-    const saving = deferred<ActionResult<null>>();
-    const onChange = vi.fn<(id: string, isSpendable: boolean) => Promise<ActionResult<null>>>(
-      async () => saving.promise,
-    );
+    const { saving, onChange } = heldSave();
     render(<SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked onChange={onChange} />);
     control().focus();
     await act(async () => {
@@ -88,10 +101,7 @@ describe('<SpendingMoneySwitch>', () => {
   });
 
   it('takes no second change until the first is answered', async () => {
-    const saving = deferred<ActionResult<null>>();
-    const onChange = vi.fn<(id: string, isSpendable: boolean) => Promise<ActionResult<null>>>(
-      async () => saving.promise,
-    );
+    const { onChange } = heldSave();
     render(<SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked onChange={onChange} />);
     const user = userEvent.setup();
     control().focus();
@@ -101,10 +111,6 @@ describe('<SpendingMoneySwitch>', () => {
     });
     expect(onChange.mock.calls).toStrictEqual([[ID, false]]);
     expect(control().getAttribute('aria-checked')).toBe('false');
-    // Answer the held save: a pending async transition would hold up every later one in this worker.
-    await act(async () => {
-      saving.resolve({ ok: true, data: null });
-    });
   });
 
   it('ties a refusal to the switch, so a screen reader reads the reason with it', async () => {
