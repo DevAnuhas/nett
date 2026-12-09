@@ -42,43 +42,48 @@ export interface Call {
   structured: Record<string, unknown>;
 }
 
-export async function call(
-  handler: (r: Request) => Promise<Response>,
-  token: string,
-  name: string,
-  args: unknown,
-): Promise<Call> {
-  const res = await handler(
-    new Request(RESOURCE, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        'mcp-protocol-version': '2025-06-18',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name, arguments: args },
+/** Calls tools as a 2025 client would, on the MCP endpoint at `resource`. */
+export function toolCaller(resource: string) {
+  return async (
+    handler: (r: Request) => Promise<Response>,
+    token: string,
+    name: string,
+    args: unknown,
+  ): Promise<Call> => {
+    const res = await handler(
+      new Request(resource, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'mcp-protocol-version': '2025-06-18',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        }),
       }),
-    }),
-  );
-  const raw = await res.text();
-  if (res.status !== 200) return { status: res.status, isError: true, text: raw, structured: {} };
-  const line = raw.split('\n').find((l) => l.startsWith('data: '));
-  const body: unknown = JSON.parse(line === undefined ? raw : line.slice(6));
-  const result = toolResult.parse(
-    typeof body === 'object' && body !== null ? Reflect.get(body, 'result') : {},
-  );
-  return {
-    status: res.status,
-    isError: result.isError === true,
-    text: result.content.map((c) => c.text).join(''),
-    structured: result.structuredContent ?? {},
+    );
+    const raw = await res.text();
+    if (res.status !== 200) return { status: res.status, isError: true, text: raw, structured: {} };
+    const line = raw.split('\n').find((l) => l.startsWith('data: '));
+    const body: unknown = JSON.parse(line === undefined ? raw : line.slice(6));
+    const result = toolResult.parse(
+      typeof body === 'object' && body !== null ? Reflect.get(body, 'result') : {},
+    );
+    return {
+      status: res.status,
+      isError: result.isError === true,
+      text: result.content.map((c) => c.text).join(''),
+      structured: result.structuredContent ?? {},
+    };
   };
 }
+
+export const call = toolCaller(RESOURCE);
 
 export function ingestRequest(token: string, sms: PurchaseSms): Request {
   return new Request('http://localhost/functions/v1/ingest', {

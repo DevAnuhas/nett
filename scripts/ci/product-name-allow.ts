@@ -145,7 +145,7 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
     reason: 'the MCP serverInfo name, an identifier; its title beside it is "Nett"',
   },
   {
-    path: 'packages/mcp/test/db/http.test.ts',
+    path: 'packages/mcp/test/parity/auth.ts',
     text: "serverInfo: { name: 'nett' }",
     reason: 'the MCP serverInfo name, an identifier',
   },

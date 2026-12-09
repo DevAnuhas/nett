@@ -29,8 +29,9 @@ import type { ToolName } from './schemas.ts';
 export const SERVER_INFO = { name: 'nett', title: 'Nett', version: '1.0.0' } as const;
 
 /** Statement and receipt files arrive base64-encoded inside the JSON-RPC body (up to ~7 MB). */
-const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
-const MAX_PREVIEW_BYTES = 96 * 1024;
+export const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+/** A preview_bank_feed request is refused above this, before its credential's usage is recorded. */
+export const MAX_PREVIEW_BYTES = 96 * 1024;
 
 const previewEnvelope = z.looseObject({
   method: z.literal('tools/call'),
@@ -121,7 +122,8 @@ export interface NettMcpOptions extends CallDeps, Omit<AuthConfig, 'sql'> {
   onSessionCheckError?: (error: Error) => void;
 }
 
-const CORS = {
+/** The CORS headers on every answer, so browser clients can read the challenge and Retry-After. */
+export const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
   'access-control-allow-headers':
@@ -130,7 +132,8 @@ const CORS = {
   'access-control-max-age': '86400',
 } as const;
 
-function withCors(res: Response): Response {
+/** `res` with the CORS headers set. */
+export function withCors(res: Response): Response {
   const headers = new Headers(res.headers);
   for (const [key, value] of Object.entries(CORS)) headers.set(key, value);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
