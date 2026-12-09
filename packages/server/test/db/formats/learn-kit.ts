@@ -15,8 +15,8 @@ import type { StatementLayoutRequest } from '../../../src/contracts-formats.ts';
 import type { Actor } from '../../../src/db.ts';
 import { aiUnavailable } from '../../../src/errors.ts';
 import { FORMAT_SETTINGS } from '../../../src/formats/config.ts';
-import { learnStatementFormat } from '../../../src/formats/learn-statement.ts';
-import type { LearnDeps } from '../../../src/formats/learn-statement.ts';
+import { learnOffer, learnStatementFormat } from '../../../src/formats/learn-statement.ts';
+import type { LearnDeps, LearnOffer } from '../../../src/formats/learn-statement.ts';
 import { importStatement } from '../../../src/imports.ts';
 import { asUser, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -161,5 +161,24 @@ export async function importFile(user: TestUser, csv: string): Promise<ImportRes
         via: 'test',
       }),
     { now: NOW },
+  );
+}
+
+/** The upload's offer to learn a file, with the switch on and the gate open (the seams). */
+export async function offerFor(
+  user: TestUser,
+  csv: string,
+  ports: AiPorts | null,
+): Promise<LearnOffer | null> {
+  return asUser(
+    user,
+    async (ctx) =>
+      learnOffer(
+        ctx,
+        ports,
+        { fileName: 'statement.csv', bytes: bytesOf(csv) },
+        { on: () => true, gateOpen: async () => true },
+      ),
+    { now: NOW, readOnly: true },
   );
 }

@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { bytesOf, SAMPLE_BANK_CSV, SAMPLE_BANK_LAYOUT } from '@nett/core/formats/fixtures/statements.ts';
 import type { AiPorts } from '../../../src/contracts-ai-model.ts';
-import type { Sql } from '../../../src/db.ts';
-import { learnStatementFormat, LEARN_DEPS } from '../../../src/formats/learn-statement.ts';
+import type { Ctx, Sql } from '../../../src/db.ts';
+import { learnOffer, learnStatementFormat, LEARN_DEPS } from '../../../src/formats/learn-statement.ts';
 
 /** A database that records what was asked of it and answers nothing. */
 function recordingSql(touched: string[]): Sql {
@@ -71,5 +71,19 @@ describe('learnStatementFormat with the switch off', () => {
     expect(calls).toStrictEqual([]);
     // Only the refusal's audit row tried the database.
     expect(touched).toStrictEqual(['begin']);
+  });
+});
+
+describe('learnOffer with the switch off', () => {
+  it('offers nothing and reads nothing', async () => {
+    const touched: string[] = [];
+    const ctx = { tx: recordingSql(touched) };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only tx is reachable, and it refuses every use
+    const offer = await learnOffer(ctx as unknown as Ctx, null, {
+      fileName: 'x.csv',
+      bytes: bytesOf(SAMPLE_BANK_CSV),
+    });
+    expect(offer).toBeNull();
+    expect(touched).toStrictEqual([]);
   });
 });

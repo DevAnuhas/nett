@@ -43,7 +43,7 @@ import { reserveLiveBudget } from '../ai/budget.ts';
 import { categoryOwnerName } from '../ai/category-subject.ts';
 import { callAi, settleCall } from '../ai/explain-calls.ts';
 import type { CallResult } from '../ai/explain-calls.ts';
-import { requireAiGate } from '../ai/gate.ts';
+import { checkAiGate, requireAiGate } from '../ai/gate.ts';
 import { assertFileSize, storeOriginal } from '../engine/import-store.ts';
 import { detectStatement } from '../engine/parsers.ts';
 import { currencyOf, loadPlaces, loadProfile, STATEMENT_KINDS } from '../engine/places.ts';
@@ -135,15 +135,60 @@ async function accountOf(ctx: Ctx, accountId: string): Promise<Account> {
 }
 
 /** True when a plug-in or one of the person's saved templates already reads the file. */
-async function alreadyRead(ctx: Ctx, input: LearnStatementInput): Promise<boolean> {
+async function alreadyRead(
+  ctx: Ctx,
+  input: { fileName: string; bytes: Uint8Array; accountId?: string },
+): Promise<boolean> {
   if (detectStatement(input.fileName, input.bytes) !== null) return true;
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  const read = await readLearnedStatement(
-    ctx,
-    { bytes: input.bytes, accountId: input.accountId },
-    { places, profile },
-  );
+  const file = {
+    bytes: input.bytes,
+    ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
+  };
+  const read = await readLearnedStatement(ctx, file, { places, profile });
   return read !== null;
+}
+
+/** What the web offers for a file nothing reads yet: the accounts a statement can be for. */
+export interface LearnOffer {
+  accounts: { id: string; name: string }[];
+}
+
+/** The offer's seams: the switch and whether the gate would let this person's call through. */
+export interface OfferSeams {
+  on: () => boolean;
+  gateOpen: (ctx: Ctx, ports: AiPorts) => Promise<boolean>;
+}
+
+export const OFFER_SEAMS: OfferSeams = {
+  on: () => formatLearningOn(),
+  gateOpen: async (ctx, ports) => {
+    const gate = await checkAiGate(ctx, ports);
+    return gate.enabled;
+  },
+};
+
+/**
+ * Whether to offer learning this file's layout (read-only): only while learning is on and the gate
+ * would let this person's call through, for a file that opens as a table and that no plug-in or
+ * saved template reads. Null otherwise, and then the upload imports as it always has.
+ */
+export async function learnOffer(
+  ctx: Ctx,
+  ports: AiPorts | null,
+  file: { fileName: string; bytes: Uint8Array },
+  seams: OfferSeams = OFFER_SEAMS,
+): Promise<LearnOffer | null> {
+  if (!seams.on() || ports?.formats === undefined) return null;
+  if (!(await seams.gateOpen(ctx, ports))) return null;
+  const table = await readStatementTable(file.bytes);
+  if (!table.ok || statementSample(table.table) === null || (await alreadyRead(ctx, file))) return null;
+  const places = await loadPlaces(ctx);
+  const accounts = [...places.byId.values()]
+    .filter((p) => STATEMENT_KINDS.has(p.kind) && !p.archived)
+    .map((p) => ({ id: p.id, name: p.name }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+  return { accounts };
 }
 
 async function reserve(ctx: Ctx, deps: LearnDeps): Promise<string> {

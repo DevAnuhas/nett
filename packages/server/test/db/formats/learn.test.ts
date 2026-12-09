@@ -25,6 +25,7 @@ import {
   importFile,
   learn,
   NOW,
+  offerFor,
   onlyRequest,
   realGateDeps,
   scripted,
@@ -291,6 +292,44 @@ describe('learnStatementFormat', () => {
       async (ctx) => ctx.tx<{ status: string }[]>`select status from nett.learned_formats`,
     );
     expect(statuses.map((s) => s.status).toSorted()).toStrictEqual(['active', 'retired']);
+  });
+});
+
+describe('learnOffer', () => {
+  const users: TestUser[] = [];
+  afterAll(async () => {
+    await deleteTestUsers(...users);
+  });
+
+  it('offers the person’s statement accounts for a file nothing reads, and nothing once it is learned', async () => {
+    const user = await createTestUser('fmt-offer');
+    users.push(user);
+    const bank = await createBank(user, {
+      name: 'Sample savings',
+      bankCode: 'samplebank',
+      aliases: [{ kind: 'account_number', value: ACCOUNT }],
+    });
+    const model = scripted(SAMPLE_BANK_LAYOUT);
+    await expect(offerFor(user, SAMPLE_BANK_CSV, model.ports)).resolves.toStrictEqual({
+      accounts: [{ id: bank, name: 'Sample savings' }],
+    });
+    await learn(user, { bank, csv: SAMPLE_BANK_CSV, ports: model.ports, deps: deps(model.steps) });
+    await expect(offerFor(user, SAMPLE_BANK_CSV_DECEMBER, model.ports)).resolves.toBeNull();
+  });
+
+  it('offers nothing without a learning port, for a plug-in’s file, or for a file that is not a table', async () => {
+    const user = await createTestUser('fmt-no-offer');
+    users.push(user);
+    const model = scripted(SAMPLE_BANK_LAYOUT);
+    const { text: combank } = writeComBankCsv({
+      accountNumber: '8000000001',
+      currency: 'LKR',
+      opening: 0,
+      rows: [],
+    });
+    await expect(offerFor(user, SAMPLE_BANK_CSV, { model: model.ports.model })).resolves.toBeNull();
+    await expect(offerFor(user, combank, model.ports)).resolves.toBeNull();
+    await expect(offerFor(user, '', model.ports)).resolves.toBeNull();
   });
 });
 

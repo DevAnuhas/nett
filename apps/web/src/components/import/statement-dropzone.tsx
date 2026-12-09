@@ -15,9 +15,14 @@ type Problem = { title: string; message: string } | null;
 /** The server action that imports a statement; tests pass their own (components cannot mock modules). */
 type ImportAction = typeof importStatementAction;
 
+/** What an upload offers instead of a redirect while learning formats is on (D-131). */
+type LearnOffer = Extract<Awaited<ReturnType<ImportAction>>, { ok: true }>['data']['learn'];
+
 interface StatementDropzoneProps {
   initialProblem: Problem;
   importAction?: ImportAction;
+  /** A file nothing reads yet came back with an offer to learn its layout. */
+  onLearnOffer?: (file: File, offer: LearnOffer) => void;
 }
 
 /**
@@ -27,6 +32,7 @@ interface StatementDropzoneProps {
 export function StatementDropzone({
   initialProblem,
   importAction = importStatementAction,
+  onLearnOffer,
 }: StatementDropzoneProps) {
   const [file, setFile] = useState<File | null>(null);
   /** A checked file waiting for the person to confirm the import. */
@@ -35,10 +41,12 @@ export function StatementDropzone({
   const upload = useCallback(
     async (_previous: Problem, formData: FormData): Promise<Problem> => {
       const result = await importAction(formData);
-      // Success redirects to the result screen; only problems come back here.
+      // Success redirects to the result screen; an offer to learn the file or a problem comes back.
+      const sent = formData.get('statement');
+      if (result.ok && sent instanceof File) onLearnOffer?.(sent, result.data.learn);
       return result.ok ? null : { title: result.error.title, message: result.error.message };
     },
-    [importAction],
+    [importAction, onLearnOffer],
   );
   const [serverProblem, send, uploading] = useActionState(upload, null);
   const [, startTransition] = useTransition();

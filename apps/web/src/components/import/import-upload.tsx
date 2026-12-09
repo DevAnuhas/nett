@@ -1,6 +1,6 @@
 import { uiError } from '@/lib/ui-error';
 import type { UiErrorCode } from '@/lib/ui-error';
-import { StatementDropzone } from './statement-dropzone';
+import { StatementImport } from './statement-import';
 
 interface ImportUploadProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -24,9 +24,9 @@ function problemFor(error: string | string[] | undefined): { title: string; mess
   return { title, message };
 }
 
-/** The dropzone, plus any problem a share-sheet import reported back through ?error=. */
+/** The upload (dropzone, or the offer to learn a layout), plus any problem a share-sheet import reported back through ?error=. */
 export async function ImportUpload({ searchParams }: ImportUploadProps) {
   const { error } = await searchParams;
   const problem = problemFor(error);
-  return <StatementDropzone initialProblem={problem} />;
+  return <StatementImport initialProblem={problem} />;
 }

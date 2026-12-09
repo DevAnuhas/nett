@@ -133,7 +133,11 @@ function plainHeld(
     return {
       amount: null,
       title: 'Held: account not set up yet',
-      why: `This statement is for account ${reason.accountRef}, which Nett does not know yet.`,
+      // A file read by a learned layout may name no account at all: the server's words say so.
+      why:
+        reason.accountRef === ''
+          ? reason.message
+          : `This statement is for account ${reason.accountRef}, which Nett does not know yet.`,
       facts: [],
       nextStep: 'Add it as an account, then import this file again.',
       action: 'Import another file',
@@ -162,10 +166,48 @@ function plainHeld(
   return null;
 }
 
+/**
+ * A file read by a layout Nett learned that failed a check (D-131). The row and the difference
+ * come from the self-check when there is one; the words never blame the bank, because Nett's
+ * reading of the columns may be what is wrong.
+ */
+function learnedHeld(
+  result: ImportResult,
+  reason: { message: string; line: number | null },
+): HeldExplanation {
+  const failure = result.selfCheck?.failure;
+  const facts: HeldFact[] =
+    failure === undefined
+      ? []
+      : [
+          {
+            label: failure.kind === 'closing' ? 'The rows add up to' : 'The rows above add up to',
+            value: failure.expected,
+          },
+          {
+            label: failure.kind === 'closing' ? 'The statement closes at' : 'The statement prints',
+            value: failure.printed,
+          },
+          { label: 'Difference', value: failure.difference, emphasis: true },
+        ];
+  return {
+    amount: failure?.difference ?? null,
+    title: titleFor(failure?.difference ?? null, 'Held: this file doesn’t check out'),
+    why: reason.message,
+    facts,
+    nextStep:
+      reason.line === null
+        ? 'Check the file. If it is right, Nett read its layout wrong: learn the layout again, or add these payments by hand.'
+        : `Look at row ${reason.line} of the file. If it is right, Nett read its layout wrong: learn the layout again, or add these payments by hand.`,
+    action: 'Import another file',
+  };
+}
+
 export function heldExplanation(result: ImportResult, today: string): HeldExplanation {
   const reason = result.heldReason;
   const failure = result.selfCheck?.failure;
   const account = result.account?.name ?? 'this account';
+  if (reason?.kind === 'format_check_failed') return learnedHeld(result, reason);
 
   if (failure?.kind === 'row_balance') {
     return {

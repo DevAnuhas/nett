@@ -66,6 +66,7 @@ const YOU: Record<string, string> = {
   answer_question: 'You answered a question',
   answer_group: 'You answered a merchant’s questions at once',
   import_statement: 'You imported a statement',
+  learn_statement_format: 'You asked Nett to learn a statement layout',
   add_person: 'You added a person',
   add_transaction: 'You added a payment',
   attach_receipt: 'You attached a receipt',
