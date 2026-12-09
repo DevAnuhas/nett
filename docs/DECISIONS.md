@@ -1869,3 +1869,9 @@ Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keep
 ## D-187 "Hide my email" is its own account at launch
 
 **Proposed; owner to confirm.** An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
+
+## D-188 TypeScript stays pinned to an exact version: the sheet-test guard reads tests with its unstable API
+
+The guard that every sheet test settles focus (`apps/web/src/lib/guards/sheet-test-focus.ts`) reads each test file's syntax tree from TypeScript's own parser, through `typescript/unstable/*` (in 7.x the parser runs in the native compiler, reached through its sync API). A text reader that blanked strings by hand was tried first and silently skipped files: a quote or a bracket inside a regular expression flipped its reading. Using the parser adds no dependency, but those entry points carry no stability promise, so `typescript` in the root package.json stays an exact version (no `^` or `~`). A TypeScript upgrade is its own change, with the guard's test run on it; if the API moved, that test fails loudly rather than skipping files.
+
+**Anik, delegated engineering; owner may override (10 Dec 2026).**
