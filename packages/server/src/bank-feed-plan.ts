@@ -249,11 +249,52 @@ function decide(row: BankFeedRow, ctx: FeedPlanContext): Change {
   return change('create', key, null);
 }
 
+/** One side of a possible folded pair: a row of this batch, or a posting an earlier capture made. */
+interface FoldPart {
+  minor: number;
+  currency: string;
+  day: string;
+  dates: (string | undefined)[];
+  /** The batch row to hold; null for an existing feed posting. */
+  occurrenceId: string | null;
+  eventKey: string | null;
+}
+
+function batchParts(batch: BankFeedBatch): FoldPart[] {
+  return batch.rows.flatMap((row) => {
+    const day = feedDate(row);
+    if (row.state !== 'booked' || day === null) return [];
+    const { minor, currency } = row.amount;
+    return [
+      {
+        minor,
+        currency,
+        day,
+        dates: rowDates(row),
+        occurrenceId: row.occurrenceId,
+        eventKey: sourceEventKey(row),
+      },
+    ];
+  });
+}
+
+function postedParts(ledger: readonly FeedLedgerLine[]): FoldPart[] {
+  return ledger.flatMap((line) => {
+    const eventKey = line.feed_event_key ?? null;
+    if (!line.on_account || eventKey === null) return [];
+    const day = line.purchase_date;
+    return [
+      { minor: line.amount_minor, currency: line.currency, day, dates: [day], occurrenceId: null, eventKey },
+    ];
+  });
+}
+
 /**
  * A bank can book one payment as two same-day rows (a principal and a folded fee) that another
- * source recorded as one line. Any two same-day, same-sign booked rows whose exact sum is an
- * existing line that no feed event owns are a possible match, so both hold. Feed identity plays
- * no part: groups and roles are identity only.
+ * source recorded as one line, and the two can arrive in one capture or in two. Any two same-day,
+ * same-sign booked movements, a row of this batch with another row or with a posting an earlier
+ * capture made, whose exact sum is an existing line that no feed event owns are a possible match,
+ * so the batch rows hold. No feed identity plays any part.
  */
 function foldedPairs(batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): Map<string, string[]> {
   const byAmount = new Map<number, FeedLedgerLine[]>();
@@ -261,20 +302,21 @@ function foldedPairs(batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): M
     if ((line.feed_event_key ?? null) !== null) continue;
     byAmount.set(line.amount_minor, [...(byAmount.get(line.amount_minor) ?? []), line]);
   }
-  const booked = batch.rows.filter((row) => row.state === 'booked' && feedDate(row) !== null);
+  const rows = batchParts(batch);
+  const parts = [...rows, ...postedParts(ledger)];
   const held = new Map<string, string[]>();
-  for (const [i, a] of booked.entries()) {
-    for (const b of booked.slice(i + 1)) {
-      const total = a.amount.minor + b.amount.minor;
-      const sameSign = Math.sign(a.amount.minor) === Math.sign(b.amount.minor);
-      if (!sameSign || a.amount.currency !== b.amount.currency || feedDate(a) !== feedDate(b)) continue;
-      const lines = (byAmount.get(total) ?? []).filter(
-        (line) => line.currency === a.amount.currency && nearby([...rowDates(a), ...rowDates(b)], line),
+  for (const [i, a] of rows.entries()) {
+    for (const b of parts.slice(i + 1)) {
+      const sameEvent = a.eventKey !== null && a.eventKey === b.eventKey;
+      const sameSign = Math.sign(a.minor) === Math.sign(b.minor);
+      if (sameEvent || !sameSign || a.currency !== b.currency || a.day !== b.day) continue;
+      const lines = (byAmount.get(a.minor + b.minor) ?? []).filter(
+        (line) => line.currency === a.currency && nearby([...a.dates, ...b.dates], line),
       );
       if (lines.length === 0) continue;
       const ids = candidateIds(lines);
-      for (const row of [a, b]) {
-        held.set(row.occurrenceId, [...new Set([...(held.get(row.occurrenceId) ?? []), ...ids])].toSorted());
+      for (const id of [a.occurrenceId, b.occurrenceId]) {
+        if (id !== null) held.set(id, [...new Set([...(held.get(id) ?? []), ...ids])].toSorted());
       }
     }
   }

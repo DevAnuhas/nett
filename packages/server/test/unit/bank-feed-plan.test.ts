@@ -165,6 +165,40 @@ describe('bank feed proposal decisions', () => {
     ]);
   });
 
+  it('holds a new fee row whose sum with a same-day posting from an earlier capture is an existing line', () => {
+    const base = {
+      on_account: true,
+      currency: 'LKR',
+      state: 'estimated' as const,
+      purchase_date: '2026-12-03',
+      cleared_on: null,
+      statement_row_id: null,
+      revision: '1',
+    };
+    const sms: FeedLedgerLine = {
+      ...base,
+      id: crypto.randomUUID(),
+      transaction_id: crypto.randomUUID(),
+      amount_minor: -1300,
+      description: 'SAMPLE KIOSK',
+    };
+    const principal: FeedLedgerLine = {
+      ...base,
+      id: crypto.randomUUID(),
+      transaction_id: crypto.randomUUID(),
+      amount_minor: -1000,
+      description: 'Sample kiosk',
+      feed_event_key: `event:${crypto.randomUUID()}`,
+    };
+    const fee = observation({ amount: { minor: -300, currency: 'LKR' }, description: 'Synthetic fee' });
+    expect(preview([fee], [sms, principal])).toMatchObject([
+      { action: 'hold', reason: 'folded_overlap', candidates: [sms.transaction_id] },
+    ]);
+    // On another day it is not a fold.
+    const later = observation({ amount: { minor: -300, currency: 'LKR' }, purchaseDate: '2026-12-04' });
+    expect(preview([later], [sms, principal])).toMatchObject([{ action: 'create' }]);
+  });
+
   it('posts a booked credit without fabricating a booking date', () => {
     const rows = [observation({ amount: { minor: 1201, currency: 'LKR' }, bookingDate: undefined })];
     expect(preview(rows)).toMatchObject([{ action: 'create', bookingDate: null }]);
