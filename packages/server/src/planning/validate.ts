@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { isIsoDate, normalizePattern } from '@nett/core/planning/index.ts';
-import { institutionByCode } from '@nett/core/institutions.ts';
+import { institutionByCode, institutionFitsPlace, institutionKindsFor } from '@nett/core/institutions.ts';
 import type { InstitutionKind } from '@nett/core/institutions.ts';
 import { isCurrency } from '@nett/core/money.ts';
 import type { AccountKind } from '@nett/core/types.ts';
@@ -189,31 +189,32 @@ export function parseInput<T>(schema: z.ZodType<T>, input: unknown, what: string
   });
 }
 
-/** Which institutions a place kind can belong to: banks for accounts and cards, providers for wallets. */
-const INSTITUTION_KIND: Partial<Record<AccountKind, InstitutionKind>> = {
-  bank: 'bank',
-  credit_card: 'bank',
-  wallet: 'wallet',
+/** What each institution kind is ("Visa is a card network") and what a place needs of it. */
+const INSTITUTION_WORDS: Readonly<Record<InstitutionKind, { is: string; needed: string }>> = {
+  bank: { is: 'a bank', needed: 'bank' },
+  card: { is: 'a card network', needed: 'card network' },
+  wallet: { is: 'a wallet', needed: 'wallet provider' },
 };
 
-/** bank_code must be a listed institution of the place's kind (contracts §B). */
+/** bank_code must be a listed institution of a kind the place can belong to (contracts §B, D-130). */
 export function assertInstitution(kind: AccountKind, bankCode: string | undefined): void {
   if (bankCode === undefined) return;
-  const expected = INSTITUTION_KIND[kind];
-  if (expected === undefined) {
+  const fits = institutionKindsFor(kind);
+  if (fits.length === 0) {
     throw new NettError(
       'invalid_input',
-      'Only bank accounts, credit cards and wallets have a bank or provider',
+      'Only bank accounts, credit cards and wallets have a bank, card network or provider',
     );
   }
   const institution = institutionByCode(bankCode);
-  if (institution === null) throw new NettError('invalid_input', `Unknown bank or wallet: ${bankCode}`);
-  if (institution.kind !== expected) {
+  if (institution === null) {
+    throw new NettError('invalid_input', `Unknown bank, card or wallet: ${bankCode}`);
+  }
+  if (!institutionFitsPlace(kind, bankCode)) {
+    const needed = fits.map((k) => INSTITUTION_WORDS[k].needed).join(' or ');
     throw new NettError(
       'invalid_input',
-      expected === 'wallet'
-        ? `${institution.name} is a bank, not a wallet provider`
-        : `${institution.name} is a wallet, not a bank`,
+      `${institution.name} is ${INSTITUTION_WORDS[institution.kind].is}, not a ${needed}`,
     );
   }
 }

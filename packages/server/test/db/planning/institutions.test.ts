@@ -1,6 +1,7 @@
 /**
  * Banks and wallets on places (UI run 5, contracts §B): accounts.bank_code holds a code from
- * @nett/core/institutions.ts, a bank code on bank accounts and cards, a wallet code on wallets.
+ * @nett/core/institutions.ts: a bank on bank accounts, a bank or card network on cards (D-130), a
+ * wallet provider on wallets.
  * Synthetic only; every test makes its own owner.
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -22,11 +23,12 @@ describe('institutions on places', () => {
     return user;
   }
 
-  it('stores any listed bank on bank accounts and cards, parser or not, and a wallet provider on wallets', async () => {
+  it('stores any listed bank on bank accounts and cards, parser or not, a card network on cards, and a wallet provider on wallets', async () => {
     const user = await owner('inst-create');
     const inputs: CreateAccountInput[] = [
       { kind: 'bank', name: 'Sample HNB savings', currency: 'LKR', bankCode: 'hnb' },
       { kind: 'credit_card', name: 'Sample BOC card', currency: 'LKR', bankCode: 'boc' },
+      { kind: 'credit_card', name: 'Sample Visa card', currency: 'LKR', bankCode: 'visa' },
       { kind: 'bank', name: 'Sample ComBank', currency: 'LKR', bankCode: 'combank' },
       { kind: 'wallet', name: 'Sample PayPal', currency: 'USD', bankCode: 'paypal' },
       { kind: 'wallet', name: 'Sample wallet', currency: 'LKR' },
@@ -46,6 +48,7 @@ describe('institutions on places', () => {
     expect(made.map((p) => [p.kind, p.bankCode])).toStrictEqual([
       ['bank', 'hnb'],
       ['credit_card', 'boc'],
+      ['credit_card', 'visa'],
       ['bank', 'combank'],
       ['wallet', 'paypal'],
       ['wallet', null],
@@ -57,6 +60,8 @@ describe('institutions on places', () => {
     [{ kind: 'bank', name: 'Wallet as bank', currency: 'LKR', bankCode: 'frimi' }],
     [{ kind: 'credit_card', name: 'Wallet as card', currency: 'LKR', bankCode: 'paypal' }],
     [{ kind: 'wallet', name: 'Bank as wallet', currency: 'LKR', bankCode: 'combank' }],
+    [{ kind: 'bank', name: 'Card network as bank', currency: 'LKR', bankCode: 'visa' }],
+    [{ kind: 'wallet', name: 'Card network as wallet', currency: 'LKR', bankCode: 'mastercard' }],
     [{ kind: 'cash', name: 'Cash with a bank', currency: 'LKR', bankCode: 'genie' }],
     [{ kind: 'investment', name: 'Fund with a bank', currency: 'LKR', bankCode: 'ndb' }],
   ])('refuses %j', async (input) => {
@@ -78,9 +83,11 @@ describe('institutions on places', () => {
           bankCode: 'combank',
         });
         const wallet = await createAccount(ctx, { kind: 'wallet', name: 'Sample e-wallet', currency: 'LKR' });
+        const networkCard = await updateAccount(ctx, card.id, { bankCode: 'amex' });
         const movedCard = await updateAccount(ctx, card.id, { bankCode: 'seylan' });
         const namedWallet = await updateAccount(ctx, wallet.id, { bankCode: 'genie' });
         return {
+          network: networkCard.bankCode,
           card: movedCard.bankCode,
           wallet: namedWallet.bankCode,
           cardId: card.id,
@@ -89,10 +96,11 @@ describe('institutions on places', () => {
       },
       at,
     );
-    expect([result.card, result.wallet]).toStrictEqual(['seylan', 'genie']);
+    expect([result.network, result.card, result.wallet]).toStrictEqual(['amex', 'seylan', 'genie']);
     for (const [id, bankCode] of [
       [result.cardId, 'paypal'],
       [result.walletId, 'sampath'],
+      [result.walletId, 'visa'],
       [result.cardId, 'samplebank'],
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop -- each refusal is its own transaction
