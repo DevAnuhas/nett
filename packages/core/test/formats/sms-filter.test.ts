@@ -50,6 +50,16 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
     expect([isCodeForEverySender(text), boundSmsDrop(text)]).toStrictEqual([false, 'security']);
   });
 
+  it.each([
+    ['in two groups', `${ALERT} Ref 000 000. Never share your OTP.`],
+    ['glued to a letter by a dash', `${ALERT} G-000000. Never share your OTP.`],
+    ['with a dash after it', `${ALERT} 000000- Never share your OTP.`],
+    ['in Tamil digits', `${ALERT} ௦௦௦௦௦௦ Never share your OTP.`],
+    ['before a currency code', `${ALERT} 000000 CAD. Never share your OTP.`],
+  ])('drops one with a code %s as security', (_name, text) => {
+    expect(boundSmsDrop(text)).toBe('security');
+  });
+
   it('drops a warning on anything but money that moved as a code', () => {
     expect(boundSmsDrop('Your Lanka Sample Bank statement is ready. Never share your OTP.')).toBe('otp');
   });
@@ -72,6 +82,19 @@ describe('everyday alert words are not security words in an alert of money that 
       'security',
     ]);
   });
+
+  it('drops an approval code for money that has not moved yet', () => {
+    expect(boundSmsDrop('Authorization code 000000 for LKR 5,000.00 purchase at SAMPLE STORE.')).toBe(
+      'security',
+    );
+  });
+
+  it.each(['valid for 5 minutes', 'expires in 5 minutes', 'to confirm', 'to approve', 'use it at the till'])(
+    'drops an approval code beside %j, even in an alert of money that moved',
+    (words) => {
+      expect(boundSmsDrop(`${ALERT} Approval code 123456 ${words}.`)).toBe('security');
+    },
+  );
 
   it('still drops an alert that asks for a code in those words', () => {
     expect(boundSmsDrop(`${ALERT} Your auth code is 123456.`)).toBe('security');

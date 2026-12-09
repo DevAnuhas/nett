@@ -542,26 +542,51 @@ function shapeOf(answer: unknown, masked: string): Shape | null {
   };
 }
 
-/** Slots whose numbers are never money: blanked before the money figures are counted. */
-const NOT_MONEY = /^(?:account|date|time)\d+$/u;
+/**
+ * The slots whose printed numbers are read past before the money figures left over are counted:
+ * the account, date and time (never money) and the amount and balance themselves.
+ */
+const READ_PAST = /^(?:account|date|time|amount|balance)\d+$/u;
+/** Words that name a balance: an amount right after them is the balance, never what moved. */
+const BALANCE_WORDS = /\b(?:avl|avbl|avail(?:able)?|bal|balance)\b/iu;
+const SPACES = /\s+/u;
+
+function slotAt(parts: readonly SmsPart[], name: SlotName): number {
+  return parts.findIndex((p) => 'slot' in p && p.slot === name);
+}
+
+/** The last few words printed before a part, slots read past ('Avl Bal LKR' before an amount). */
+function wordsBefore(parts: readonly SmsPart[], at: number): string {
+  return literalWords(parts.slice(0, at)).trim().split(SPACES).slice(-3).join(' ');
+}
 
 /**
- * Two money figures printed and none marked the balance: which is the amount is a guess, so the
- * wording is never saved and the guess never asked (D-132). Counted on the real message the
- * template reads, outside its account, date and time, however the figures are printed ('LKR
- * 2500.00', 'LKR 2,500', 'LKR2500').
+ * The amount is what moved, never the balance or a fee (D-132). The wording is never saved, and
+ * nothing is asked (every option would carry a guess as the amount), when:
+ * - the balance is marked before the amount (the two swapped);
+ * - the words just before the amount name a balance ('Avl Bal LKR');
+ * - a money figure is left over once the account, date, time, amount and balance are read past (a
+ *   second amount, a fee): counted on the real message the template reads, however it is printed
+ *   ('LKR 2500.00', 'LKR 2,500', 'LKR2500').
  */
-function checkOneAmount(shape: Shape, text: string): void {
-  if (count(shape.slots, 'balance') > 0) return;
+function checkAmount(shape: Shape, text: string): void {
+  const amountAt = slotAt(shape.parts, 'amount');
+  const balanceAt = slotAt(shape.parts, 'balance');
+  if (balanceAt !== -1 && balanceAt < amountAt) {
+    refuseWithoutAsking('the balance is marked before the amount');
+  }
+  if (BALANCE_WORDS.test(wordsBefore(shape.parts, amountAt))) {
+    refuseWithoutAsking('the words before the amount name a balance');
+  }
   const read = new RegExp(compileSms(shape.parts).source, 'du').exec(text);
   let rest = text;
   for (const [name, at] of Object.entries(read?.indices?.groups ?? {})) {
-    if (at !== undefined && NOT_MONEY.test(name)) {
+    if (at !== undefined && READ_PAST.test(name)) {
       rest = `${rest.slice(0, at[0])}${' '.repeat(at[1] - at[0])}${rest.slice(at[1])}`;
     }
   }
-  if (moneyFigures(rest).length >= 2) {
-    refuseWithoutAsking('two amounts are printed and none is marked the balance');
+  if (moneyFigures(rest).length > 0) {
+    refuseWithoutAsking('a money figure is printed besides the amount and the balance');
   }
 }
 
@@ -580,7 +605,7 @@ function checkedTemplate(
   const real = cleanText(text);
   const match = compileSms(shape.parts).exec(real);
   if (match === null) refuse('the template does not read the message it was learned from', 'no_match');
-  checkOneAmount(shape, real);
+  checkAmount(shape, real);
   const template = templateOf(shape, kind, match, ctx);
   const dateText = group(match, 'date');
   if (dateText !== null && template.dateFormat === null) {
@@ -608,18 +633,27 @@ function templateOf(shape: Shape, kind: SmsKind, match: RegExpExecArray, ctx: Sm
 }
 
 /**
- * The kind a refused wording's facts are read as (D-132): the bank's own words, never the refused
- * answer's, so a purchase the model called money in still names its card, and money in it called a
- * purchase names its account, and the likely account is found. A withdrawal when they say out and
- * name one; out or in as they say it (a purchase when a merchant is marked); only when they say
- * neither, the answer's kind, or a purchase.
+ * The kind a refused wording's facts are read as (D-132), which decides whether its digits are a card
+ * or an account. The answer's kind when the bank's words say its direction (and, for a withdrawal,
+ * name one): a card debit refused for its merchant keeps its card, a transfer its account. Otherwise
+ * what the words' direction gives: money in; a withdrawal they name; a purchase when the answer
+ * marked a merchant, else a transfer. When the words give no direction, the answer's kind, or a
+ * purchase.
  */
 function readingKind(shape: Shape): SmsKind {
   const direction = wordsDirection(shape.parts);
+  const answered = shape.kind;
+  const namesWithdrawal = WITHDRAWAL_WORDS.test(literalWords(shape.parts));
+  const agrees =
+    answered !== null &&
+    answered !== 'declined' &&
+    kindDirection(answered) === direction &&
+    (answered !== 'atm_withdrawal' || namesWithdrawal);
+  if (agrees) return answered;
   if (direction === 'in') return 'account_credit';
-  if (direction === 'out' && WITHDRAWAL_WORDS.test(literalWords(shape.parts))) return 'atm_withdrawal';
+  if (direction === 'out' && namesWithdrawal) return 'atm_withdrawal';
   if (direction === 'out') return hasSlot(shape, 'merchant') ? 'card_purchase' : 'transfer_out';
-  return shape.kind ?? 'card_purchase';
+  return answered ?? 'card_purchase';
 }
 
 /**

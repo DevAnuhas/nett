@@ -70,6 +70,27 @@ export const WITHDRAWAL_ANSWER: SmsTemplateOutput = {
   ],
 };
 
+/** A transfer out to a person: a wording that marks a time and no date is refused (D-132). */
+export const TRANSFER_SMS =
+  'Lanka Sample Bank: LKR 5,000.00 transferred to SAMPLE PERSON from A/C XXXX0001 at 10:15.';
+
+/** The same purchase on a card the person has not added: no account is likely. */
+export const PURCHASE_SMS_UNKNOWN_CARD = PURCHASE_SMS.replace('#4321', '#9999');
+
+/** A refund of a purchase: its words say both ways, so they give no direction. */
+export const REFUND_SMS = 'Lanka Sample Bank: Refund of purchase LKR 1,250.00 at SAMPLE CAFE on 14/11/26.';
+export const REFUND_RECEIVED = '2026-11-14T15:00:00+05:30';
+/** The refund learned as money in: its words do not prove it, so it is asked, with no direction. */
+export const REFUND_AS_CREDIT: SmsTemplateOutput = {
+  is_transaction: true,
+  kind: 'account_credit',
+  slots: [
+    { name: 'amount', text: '#,###.##' },
+    { name: 'merchant', text: 'SAMPLE CAFE' },
+    { name: 'date', text: '##/##/##' },
+  ],
+};
+
 /** A careless or manipulated answer: the purchase learned as money in. Its own words refuse it. */
 export const PURCHASE_AS_CREDIT: SmsTemplateOutput = { ...PURCHASE_ANSWER, kind: 'account_credit' };
 

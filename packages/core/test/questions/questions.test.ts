@@ -444,4 +444,9 @@ describe('smsUnsureQuestion (D-132)', () => {
   it('marks the likely account in the likely direction as the best guess', () => {
     expect(ask('in', 'a2').bestOptionId).toBe('i1');
   });
+
+  it('marks no best guess when the words give no direction, even with a likely account (a refund)', () => {
+    const q = ask(null, 'a2');
+    expect([q.bestOptionId, q.options[0]?.id]).toStrictEqual([NO_BEST_OPTION, 'o1']);
+  });
 });

@@ -424,8 +424,10 @@ export function smsUnsureQuestion(input: {
         : `A bank text said ${amount} on ${likely.name}. What was it?`,
     detail: `From ${input.sender} on ${formatShortDate(input.day)}. ${why}`,
     options,
-    // Only the account the message names, or its sender's, is a guess: never the first by name.
-    bestOptionId: likely === null ? NO_BEST_OPTION : (options[0]?.id ?? NO_BEST_OPTION),
+    // A guess only with both: the account the message names (or its sender's), never the first by
+    // name, and the direction its words give, never "out" for a refund that says both ways.
+    bestOptionId:
+      likely === null || input.direction === null ? NO_BEST_OPTION : (options[0]?.id ?? NO_BEST_OPTION),
     amount: input.amount,
     urgent: false,
     dedupeKey: `sms_unsure:${input.originalId}`,
