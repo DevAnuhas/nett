@@ -235,6 +235,19 @@ describe('safe to spend: bills (D-129)', () => {
     });
   });
 
+  describe('a charge the biller skipped, while the statement is late', () => {
+    it('goes on from the later payment: the next date counts, the skipped one never', async () => {
+      // monthly on the 22nd; the statement stops at 22 Sep; 22 Oct skipped; 22 Nov paid by SMS
+      const ws = await statementThenSms(users, 'bills-skipped-month', {
+        dates: monthlyEnding('2026-09-22'),
+        paid: ['2026-11-22'],
+      });
+      const safe = await readOn(ws, '2026-12-02');
+      // 22 Dec is this cycle's bill: (250,000.00 - 1,299.00) over the 23 days to 25 Dec
+      expect([safe.upcomingBills, safe.today]).toStrictEqual([LKR(HOSTING), LKR(1_081_300)]);
+    });
+  });
+
   describe('a statement that is late, though every charge was paid by SMS', () => {
     it('counts a weekly series’ coming weeks, not none', async () => {
       // statements stop at 10 Nov; SMS payments on 17 Nov, 24 Nov and 1 Dec; read 3 Dec

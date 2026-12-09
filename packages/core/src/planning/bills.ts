@@ -15,10 +15,12 @@
  *   to a date a period after the payment: a late payment moving the dates could count a bill
  *   already paid and miss the real next one. If every one is paid up to today, the series is
  *   current again and its coming estimates count as usual (a late statement is not a missed
- *   payment). The first one still unpaid counts, and so do the coming ones before payday (it errs
- *   toward counting a bill), until a payment for it posts, or until the date the following charge
- *   was due has passed with still no payment: then the series reads as stopped and nothing counts,
- *   so a cancelled subscription does not count forever.
+ *   payment). An unpaid one is skipped (neither a bill nor a stop) when a later estimate on the
+ *   schedule has its payment: a biller's free month, say. Otherwise the first one still unpaid
+ *   counts, and so do the coming ones before payday (it errs toward counting a bill), until a
+ *   payment for it posts, or until the date the following charge was due has passed with still no
+ *   payment: then the series reads as stopped and nothing counts, so a cancelled subscription does
+ *   not count forever.
  * - An estimate's payment is a purchase with the same merchant and amount, from the cadence's
  *   tolerance before it (any day after it) (a payment just before payday included: it was the last pay's
  *   spending), and before the following charge's own window; each purchase pays one bill. A
@@ -35,7 +37,7 @@ import { cadenceToleranceDays, followingDate, WIDEST_TOLERANCE_DAYS } from '../r
 import type { ChargeCadence } from '../recurring.ts';
 import { add } from '../money.ts';
 import type { Currency, Minor, Money } from '../types.ts';
-import { addDays, daysBetween } from './dates.ts';
+import { addDays } from './dates.ts';
 
 export interface ConfirmedCharge {
   seriesId: string;
@@ -115,17 +117,26 @@ function bill(walk: Walk, dueOn: string): void {
   walk.due.push({ seriesId, merchant, dueOn, amountMinor: amount.minor });
 }
 
-/** The estimate's payment, if one posted: taken, so it pays no other bill. */
-function paymentFor(walk: Walk, dueOn: string): Payment | null {
+/**
+ * Where the estimate's payment is among the payments no bill has taken yet (-1 if none posted): a
+ * purchase of the series' merchant and amount on or after `from`, and before the following charge's
+ * own window.
+ */
+function findPayment(walk: Walk, dueOn: string, from: string): number {
   const nextWindow = addDays(followingDate(dueOn, walk.charge.cadence), -walk.tolerance);
-  const found = walk.payments.findIndex(
+  return walk.payments.findIndex(
     (p, i) =>
       !walk.used.has(i) &&
       p.key === walk.key &&
       p.minor === walk.charge.amount.minor &&
-      daysBetween(p.date, dueOn) <= walk.tolerance &&
+      p.date >= from &&
       p.date < nextWindow,
   );
+}
+
+/** The estimate's payment, if one posted (up to its tolerance early): taken, so it pays no other bill. */
+function paymentFor(walk: Walk, dueOn: string): Payment | null {
+  const found = findPayment(walk, dueOn, addDays(dueOn, -walk.tolerance));
   const payment = found === -1 ? undefined : walk.payments[found];
   if (payment === undefined) return null;
   walk.used.add(found);
@@ -184,6 +195,19 @@ function walkFrom(missed: string, cadence: ChargeCadence, today: string): string
   return date;
 }
 
+/**
+ * Whether a later estimate on the schedule was paid on or after its date, up to today: then the
+ * missed one was skipped (a free month, say), not a sign the series stopped. A payment before the
+ * later date does not show it: it may be the missed one, paid late. Nothing is taken here.
+ */
+function paidLater(walk: Walk, missed: string): boolean {
+  const { cadence } = walk.charge;
+  for (let date = followingDate(missed, cadence); date <= walk.w.today; date = followingDate(date, cadence)) {
+    if (findPayment(walk, date, date) !== -1) return true;
+  }
+  return false;
+}
+
 /** A lapsed series walked along its schedule (see the note at the top of this file). */
 function lapsed(walk: Walk, missed: string): void {
   const { cadence } = walk.charge;
@@ -194,6 +218,8 @@ function lapsed(walk: Walk, missed: string): void {
     }
     const payment = paymentFor(walk, date);
     if (payment === null) {
+      // Skipped when a later date is paid: neither a bill nor a stop, the walk goes on to that date.
+      if (paidLater(walk, date)) continue;
       // Unpaid: it counts, and so do the coming ones before payday, until the following charge was
       // due; then the series reads as stopped and none of it counts.
       const following = followingDate(date, cadence);
