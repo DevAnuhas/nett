@@ -29,8 +29,9 @@ async function question(user: TestUser): Promise<QuestionCard> {
   const open = await asUser(user, async (ctx) => listOpenQuestions(ctx), { now: SMS_NOW });
   const found = open.filter((q) => q.kind === 'sms_unsure');
   const [only, ...more] = found;
-  if (only === undefined || more.length > 0)
+  if (only === undefined || more.length > 0) {
     throw new Error(`expected one sms_unsure question, found ${found.length}`);
+  }
   return only;
 }
 
