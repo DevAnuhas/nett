@@ -18,15 +18,15 @@ const KINDS = [
 ] as const;
 
 interface AddAccountProps {
-  banks: readonly InstitutionOption[];
-  wallets: readonly InstitutionOption[];
+  /** Each kind of place's choices (institutionChoices). */
+  institutions: Readonly<Record<AccountKindChoice, readonly InstitutionOption[]>>;
 }
 
 /**
  * A bank account or credit card, matched to SMS by card ending and to statements by number; or a
  * wallet (Genie, FriMi, PayPal) in rupees or dollars. The bank or wallet comes from the picker.
  */
-export function AddAccount({ banks, wallets }: AddAccountProps) {
+export function AddAccount({ institutions }: AddAccountProps) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<AccountKindChoice>('bank');
   const [problem, setProblem] = useState<string | null>(null);
@@ -73,7 +73,7 @@ export function AddAccount({ banks, wallets }: AddAccountProps) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <ChoiceToggle label="Type" options={KINDS} value={kind} onChange={setKind} />
-      <AccountFields kind={kind} banks={banks} wallets={wallets} />
+      <AccountFields kind={kind} institutions={institutions} />
       {problem === null ? null : (
         <p role="alert" className="text-sm font-medium text-attention">
           {problem}

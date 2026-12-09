@@ -79,14 +79,16 @@ A _place_ is anywhere money sits or goes. `kind`:
 
 Lines on `bank/credit_card/cash/wallet/investment` must be in the place's currency (trigger). Other places can carry several currencies; balances are reported per currency.
 
-**Institutions (`bank_code`).** A bank account or card names its bank, and a wallet its provider, with a code from `packages/core/src/institutions.ts` (D-050). That file is pure data plus helpers:
+**Institutions (`bank_code`).** A bank account or credit card names its bank, and a wallet its provider, with a code from `packages/core/src/institutions.ts`, the one catalog both apps read (D-050, D-130). That file is pure data plus helpers:
 
-- `Institution` has a code, a full name, a short code, a kind (`bank` / `wallet`), search aliases, and a logo file in `apps/web/public/institutions/` (null shows a monogram tile).
-- `INSTITUTIONS` lists every CBSL-licensed bank that takes public deposits, plus Dialog Genie, FriMi and PayPal.
-- `institutionByCode` looks a code up.
-- `institutionSupport(code)` is derived from the parser registry, never written by hand: `sms_and_statements` ("SMS + statements"), `statements` ("Statements") or `manual` ("Manual").
+- `Institution` has a code, a full name, a short code (searched, not shown), a kind (`bank` / `card` / `wallet`), search aliases, and a logo file in `apps/web/public/institutions/` (null shows a monogram).
+- `INSTITUTIONS` lists every CBSL-licensed bank that takes public deposits, Dialog Pay, FriMi and PayPal, then the card networks (catalog-only: no place picks them yet, D-130). The first 32 rows are the ones installed iPhone builds know: new rows only ever go after them.
+- `institutionByCode` looks a code up; `institutionKindsFor(place)` / `institutionsFor(place)` / `institutionFitsPlace(place, code)` say which institutions a kind of place can belong to: banks for `bank` and `credit_card`, wallets for `wallet`, nothing else (D-130).
+- `institutionSupport(code)` is derived from the parser registry. Deprecated (D-130): neither app shows it; `GET /v1/institutions` still sends it, unchanged, for installed builds.
 
-`createAccount` / `updateAccount` take only a listed code of the right kind: a bank code on `bank` / `credit_card`, a wallet code on `wallet`. Anything else is `invalid_input`. The database keeps `bank_code` off every other kind (`accounts_bank_code_only_for_statement_accounts`). Engine code only ever matches `bank_code` against parser codes, so a manual bank's place is never routed an SMS or a statement.
+Every mark sits on one tile, the same in both apps and both themes: `packages/core/src/institution-tile.ts` (`INSTITUTION_TILE`, `monogram`, `tileMark`), free of the parser registry so the browser can load it.
+
+`createAccount` / `updateAccount` take only a listed code the place can belong to (`assertInstitution`, on core's `institutionFitsPlace`): a bank on `bank` / `credit_card`, a wallet on `wallet`. A card network is refused on every place, because routing keys on the bank code. Anything else is `invalid_input`. The database keeps `bank_code` off every other kind (`accounts_bank_code_only_for_statement_accounts`). Engine code only ever matches `bank_code` against parser codes, so a manual bank's place is never routed an SMS or a statement.
 
 ### 3.2 System places (created for every user by `nett.bootstrap_owner`)
 
@@ -167,7 +169,7 @@ Rules:
 - Times: SMS local times are interpreted in the owner's time zone (`SmsInput.timeZone`, default `Asia/Colombo`) and emitted as ISO 8601 with offset. SMS without a date (ComBank credit) use the receive date.
 - `normalizeMerchant` is shared by all banks: upper-case, collapse spaces, drop trailing country code (2 letters), city tokens glued or not (`STRCOLOMBO 01 LK` → `STR`, `NUGEGODA COLK` → drop), terminal ids (8 digits), card-scheme refs (`* AB12CD`, `+100****0000`), `PAYPAL *X` → `X` with wallet noted by the classifier. It must be idempotent: `n(n(x)) = n(x)`.
 - Statement parsers return rows in file order with signed amounts, and derive opening (first balance − first amount) / closing (last balance) when the file lacks them (`openingDerived`/`closingDerived`).
-- Adding a bank = a new folder + one line in `PARSERS` + fixtures + tests. Nothing else in Nett changes: its code must already be in `INSTITUTIONS` (a test checks every parser has one), and its picker badge turns from "Manual" to "SMS + statements" on its own.
+- Adding a bank = a new folder + one line in `PARSERS` + fixtures + tests. Nothing else in Nett changes: its code must already be in `INSTITUTIONS` (a test checks every parser has one). The pickers show no badge (D-130); the deprecated `support` field of `GET /v1/institutions` turns from `manual` to `sms_and_statements` on its own.
 
 ## 5. Flows
 
@@ -464,7 +466,7 @@ The [bank feed tools](bank-feed.md) keep observations and receipts separate from
 
 ## 10. Web app
 
-Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import` (+ `/import/<id>` result) · `/spending` · `/people` · `/plan` (this payday's proposed savings, moved or skipped there too, each confirmed; payday, caps (removing one offers Undo), goals, holdings, projects, shared bills; income, goals, projects and shared bills are added and edited, a project's status is Active, Done or Archived) · `/rules` (active rules newest first, undone ones apart in a muted Undone section; after Undo a row gives the server's count and Go to Questions) · `/settings` (profile, accounts, devices, agents & tokens, notifications, passkeys, audit log, Start over, Delete account; `/settings/shortcut` Connect your iPhone) · `/onboarding` · `/sign-in` · `/auth/callback` · `/oauth/consent`. Public, signed out: `/terms` · `/privacy` · `/support` (drafts marked "not yet in effect" until the owner approves them, D-108) · `/account-deleted`. Mobile-first (390 px), first-class at 1440 px, light + dark. The bank and wallet picker (onboarding and Settings → Accounts) is `[combobox] "Bank"` / `"Wallet"`, opening `[searchbox] "Search banks"` over `[option]` rows named `<full name>, <short code>, <badge>`: a bottom sheet on phones, a popover from 768 px. Logos render only through `<img>` (sources and rules: `docs/brand-sources.md`). Opened on their own, `/institutions/*` files carry a lock-down CSP (`lib/institutions/files.ts`).
+Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import` (+ `/import/<id>` result) · `/spending` · `/people` · `/plan` (this payday's proposed savings, moved or skipped there too, each confirmed; payday, caps (removing one offers Undo), goals, holdings, projects, shared bills; income, goals, projects and shared bills are added and edited, a project's status is Active, Done or Archived) · `/rules` (active rules newest first, undone ones apart in a muted Undone section; after Undo a row gives the server's count and Go to Questions) · `/settings` (profile, accounts, devices, agents & tokens, notifications, passkeys, audit log, Start over, Delete account; `/settings/shortcut` Connect your iPhone) · `/onboarding` · `/sign-in` · `/auth/callback` · `/oauth/consent`. Public, signed out: `/terms` · `/privacy` · `/support` (drafts marked "not yet in effect" until the owner approves them, D-108) · `/account-deleted`. Mobile-first (390 px), first-class at 1440 px, light + dark. The bank and wallet picker (onboarding and Settings → Accounts) is `[combobox] "Bank"` / `"Wallet"`, opening `[searchbox] "Search banks"` / `"Search wallets"` over `[option]` rows named by the full name only (D-130; search still matches short codes and aliases): a bottom sheet on phones, a popover from 768 px. Logos render only through `<img>` (sources and rules: `docs/brand-sources.md`). Opened on their own, `/institutions/*` files carry a lock-down CSP (`lib/institutions/files.ts`).
 
 **Questions** (`/questions`, Home's card) read `review.getReviewQueue`:
 

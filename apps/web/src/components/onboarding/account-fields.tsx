@@ -9,8 +9,8 @@ import type { AccountKindChoice, WalletCurrency } from '@/lib/onboarding/account
 
 interface AccountFieldsProps {
   kind: AccountKindChoice;
-  banks: readonly InstitutionOption[];
-  wallets: readonly InstitutionOption[];
+  /** Each kind of place's choices: banks for accounts and cards, wallets for wallets (D-130). */
+  institutions: Readonly<Record<AccountKindChoice, readonly InstitutionOption[]>>;
 }
 
 const NAME_PLACEHOLDER: Record<AccountKindChoice, string> = {
@@ -31,23 +31,18 @@ const CURRENCIES = [
 ] as const;
 
 /**
- * Bank or wallet, name, and for accounts and cards the card ending (matches SMS) and account number
+ * Bank or wallet, then the name, and for accounts and cards the card ending (matches SMS) and account number
  * (matches statements); a wallet has neither (nothing reads it from SMS or statements) but holds
  * rupees or dollars. Then the starting balance, in that currency.
  */
-export function AccountFields({ kind, banks, wallets }: AccountFieldsProps) {
+export function AccountFields({ kind, institutions }: AccountFieldsProps) {
   const wallet = kind === 'wallet';
   const [walletCurrency, setWalletCurrency] = useState<WalletCurrency>('LKR');
   const currency = wallet ? walletCurrency : 'LKR';
   return (
     <>
-      {/* Keyed by kind: a bank chosen for an account is not carried over as a wallet. */}
-      <InstitutionPicker
-        key={wallet ? 'wallet' : 'bank'}
-        kind={wallet ? 'wallet' : 'bank'}
-        options={wallet ? wallets : banks}
-        name="bankCode"
-      />
+      {/* Keyed by kind: what was chosen for one kind of place is never carried over to another. */}
+      <InstitutionPicker key={kind} kind={kind} options={institutions[kind]} name="bankCode" />
       <TextField id="account-name" name="name" label="Account name" placeholder={NAME_PLACEHOLDER[kind]} />
       {wallet ? (
         <>

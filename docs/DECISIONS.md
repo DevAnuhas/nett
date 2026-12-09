@@ -404,6 +404,8 @@ Cost: a group answer rewrites each member's lines in one transaction (fine for t
 
 ## D-050 Banks and wallets come from one registry, checked against CBSL, with logos taken safely
 
+Parts superseded by D-130: the badges, the 80 px raster cap, the monogram rule and the tile.
+
 **Registry.** `packages/core/src/institutions.ts` lists the institutions a place can belong to:
 
 - **Banks.** Every bank on the Central Bank of Sri Lanka's lists of licensed commercial banks and licensed specialised banks that may take deposits from the public. Checked on 3 Dec 2026 against both lists, "as at 1st December 2026" (URLs in `docs/brand-sources.md`).
@@ -1516,3 +1518,52 @@ An independently identified booked event can post a genuinely missing movement o
 **One duplicate rule, the statement matcher's.** A feed create, a later SMS and a manual add ask whether a line could be the same movement with `estimateMode`, the scoring `matchEstimates` uses: same sign, then equal, a foreign-currency estimate within 5 % at name similarity 0.6, or within 10 % at 0.8. An unknown or empty description counts as a possible match, so it holds and never creates. A foreign-currency SMS holds against any same-sign feed posting in the window. Two same-day movements whose exact sum is an existing line hold in every direction, in one capture or across two; that is the only fee logic. One gap matches the statement matcher's own: a foreign-currency SMS estimate first, then a feed row more than 5 % away from it or with a name below 0.6, posts the movement a second time, as the statement would; the never-posted question catches the estimate once a statement arrives.
 
 **Holds are visible, and a person can get past one.** A held SMS stays out of the ledger and appears in the review queue (`heldMessages`, the 20 newest of the last 31 days) with what happened and what to do. It leaves the queue as evidence of a payment only when a feed posting or link, or a manual add, records it: exactly one payment passes the SMS join's exact test (amount, day, and its merchant when it names one) among the join's candidates (the account's feed postings in the window without SMS evidence) and the new payments, and it is a new one. That is the join's exact test and candidates, not its whole decision, deliberately: the join also holds when another posting merely could be the message, which is usually why it was held, so the whole decision would never let "add it by hand" clear the hold. A read cut off at its limit holds, as the join does. Messages are taken oldest first; a settlement or a receipt never takes one. Voiding or undoing that payment, on any client, gives the message back to held and audits it; the person's Undo of their add is never refused for it. A likely duplicate manual add or savings move is refused with the existing postings (`bank_feed_duplicate`, named in the message). The words say only what happened, the same for every client, and each client offers its own way past: `confirmNotDuplicate`, sent only after the person has seen them. A feed posting that came without a description has no name for these checks, so it cannot rule a match out, and gives no rule or question group. A person-facing dismiss of a held message can come later. Feed postings and the SMS that join them run the posting hooks quietly: pay cycles, group keys and memory, never a push or an AI job. Undo refuses a feed-linked entry as `bank_message`.
+
+## D-130 One catalog of banks, card networks and wallets, on one tile, with the same features for every bank
+
+The owner decided on 9 December 2026, after seeing the iPhone app beside the web. This supersedes D-050's badges, raster cap, monogram rule and tile; the rest of D-050 stands.
+
+**One catalog.** `packages/core/src/institutions.ts` is the one list both apps read: the web directly, the iPhone through `GET /v1/institutions` and the generators in `apps/ios/scripts/`. The first 32 rows (29 banks, 3 wallets) are the ones installed iPhone builds know. New rows only ever go after them.
+
+**Card networks are rows, catalog-only for now.** A new kind, `card`: American Express (`amex`), Mastercard (`mastercard`), UnionPay (`unionpay`) and Visa (`visa`), with their logos. The endpoint sends them additively. Installed builds decode `kind` openly (`InstitutionKind.unknown("card")`) and list only banks and wallets, so they skip the new rows. No kind of place can pick them yet.
+
+**A credit card names its bank, not its network.** Core's `institutionKindsFor` decides which institutions each kind of place picks from. The web, the server (`assertInstitution`) and the iPhone all read it:
+
+- a bank account picks a bank;
+- a credit card picks its bank, as before;
+- a wallet picks its provider;
+- nothing picks a card network.
+
+Routing keys on the bank code. Engine code matches `bank_code` against parser codes, and card endings are unique per bank. A card filed under its network would lose its bank's SMS and statements without a word. Re-filing a working card under a network would move its aliases with it. So the server refuses a card network on every place, on create and on update. The card rows wait for the owner's choice between showing a card's network as a separate, optional field beside its bank, and not showing it at all. The web and the iPhone match: neither offers a network.
+
+**One tile.** Every mark sits on the same tile, the same in light and dark: a logo, a monogram, or a place's glyph (the cash note). The numbers live in `packages/core/src/institution-tile.ts` (`INSTITUTION_TILE`); the web draws from them directly and the iPhone mirrors them.
+
+- **Plate:** white (`#FFFFFF`), with a hairline (`#D9E2DC`). Letters and glyphs are Nett's ink (`#0E1A14`, 17.9:1 on white) in both themes.
+- **Size:** 40 px on the web, 32 pt on the iPhone (scaled with Dynamic Type there). Corners are 22% of the side.
+- **Logos** keep their aspect ratio inside a 12% margin.
+- **Letters** are 38% of the side, three of them 75% of that, on one line. **Glyphs** are 50% of the side.
+
+This is the iPhone's interim treatment, kept because logos are drawn for white. It replaces the web's monograms on a grey tile beside logos on a white plate. The one change: the ink is Nett's `#0E1A14`, the web's light text colour, rather than iOS's pure black.
+
+**Monograms: at most three letters, always one line.** The short code when it has at most three letters, else the name's initials (minor words skipped, at most three), else the short code's first two letters. Letters are counted as people see them. `DFCC` no longer wraps: it becomes `DB`. This is the iPhone's rule; the web's four-letter rule is gone.
+
+**The same features for every bank.** The web's picker shows the name only, with no short code and no "Manual" or "SMS + statements" badge. The accessible name is the name. Search still matches short codes and aliases. D-050's "Badges never overclaim" falls away: nothing claims anything now.
+
+**`support` is deprecated, not removed.** `GET /v1/institutions` still sends `support` (and every other field) unchanged, because installed iPhone builds decode it. It goes only when no supported build reads it. A unit test holds the endpoint to its fixture, byte for byte.
+
+**Logos.** The raster cap rises from 80 px to 256 px: the iPhone draws a 32 pt tile at 3× (96 px). A raster mark must be square and at least 180 px; otherwise an SVG. `scripts/logos/import.ts` refuses anything else rather than crop, pad or blur it. The sourcing order is the owner's:
+
+1. The company's App Store icon, from its verified seller.
+2. Otherwise its own SVG or `apple-touch-icon`, from its own domain.
+3. Otherwise a monogram.
+
+Sources are in `docs/brand-sources.md`. On 9 Dec 2026, 25 of the 36 rows have a logo, 16 of them App Store icons, and 11 have a monogram. Five banks whose old marks were 80 px favicons or wide lockups now show a monogram: HDFC, Pradeshiya Sanwardhana, Sanasa, State Bank of India and SMIB. Bank of China gained a logo. MCB's App Store icon carries its tagline, so its mark comes from MCB Bank Limited's own domain instead. The CBSL lists (as at 1 Dec 2026) still match the 29 banks.
+
+**Dialog Genie is now Dialog Pay.** Dialog renamed the wallet (genie.lk and its App Store app say "Dialog Pay"), so the row's name follows. Its code stays `genie`, and "genie" stays a search term.
+
+**Alternatives considered:**
+
+- **Keep card rows out of the endpoint until the app catches up.** Not needed: installed builds decode the kind openly.
+- **A credit card picks its bank or its card network.** It was drafted, then withdrawn: routing keys on the bank code, so a card filed under its network silently loses capture.
+- **A separate card network on each card, beside its bank.** It keeps routing by bank. It needs a column and a form field, so it waits for the owner.
+- **App Store icons edge to edge, with no plate margin.** It would make the icons read as icons. It needs a per-logo field, so it waits for the owner.

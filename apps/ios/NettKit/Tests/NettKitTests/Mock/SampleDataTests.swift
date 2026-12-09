@@ -8,7 +8,7 @@ struct SampleDataTests {
   func institutionsMatchCore() throws {
     struct Export: Decodable { let institutions: [InstitutionView] }
     let exported = try ModelFixture.decode(Export.self, "institutions").institutions
-    #expect(exported.count == 32)
+    #expect(exported.count == 36)
     #expect(SampleData.institutions == exported)
     #expect(SampleData.institutions.filter { $0.support == .smsAndStatements }.map(\.code) == ["combank", "sampath"])
   }
@@ -97,7 +97,7 @@ struct SampleDataTests {
     #expect(Set(imports.imports.map(\.status)) == [.reconciled, .held])
     #expect(imports.accounts.contains { $0.pendingCount > 0 })
     #expect(try await api.audit(limit: nil, before: nil).count == 7)
-    #expect(try await api.institutions().count == 32)
+    #expect(try await api.institutions().count == 36)
     #expect(try await api.me().displayName == "Dilani")
   }
 
