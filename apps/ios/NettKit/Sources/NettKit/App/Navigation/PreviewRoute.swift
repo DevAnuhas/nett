@@ -12,7 +12,7 @@ public enum PreviewRoute {
     "rules": .rules, "settings": .settings, "ai-settings": .aiSettings, "memory": .memory,
     "notifications": .notifications, "devices": .devices, "passkeys": .passkeys, "agents": .agents,
     "activity-log": .activityLog, "track-from": .trackFrom, "add": .add,
-    "cash-wallet": .account(id: SampleData.Ids.cash),
+    "cash-wallet": .account(id: SampleData.Ids.cash), "add-account": .addAccount,
   ]
 
   /// The route named after the flag, if there is one.

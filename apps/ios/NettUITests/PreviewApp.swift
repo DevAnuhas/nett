@@ -1,0 +1,124 @@
+import XCTest
+
+/// Debug builds open on synthetic, in-memory data with `--nett-tab-preview` (no account, no
+/// network: the signed-in person's data is never touched), on a screen named by
+/// `--nett-preview-open` (NettKit `PreviewRoute.names`).
+@MainActor
+enum PreviewApp {
+  static func launch(_ screen: String? = nil) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = ["--nett-tab-preview"] + (screen.map { ["--nett-preview-open", $0] } ?? [])
+    app.launch()
+    return app
+  }
+}
+
+/// Polls `condition` until it holds or `timeout` passes (animations and transitions settle).
+@MainActor
+func eventually(_ timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+  let deadline = Date().addingTimeInterval(timeout)
+  while Date() < deadline {
+    if condition() { return true }
+    Thread.sleep(forTimeInterval: 0.2)
+  }
+  return condition()
+}
+
+/// Lets a screen settle before it is captured: loading placeholders and transitions finish.
+func settle(_ seconds: TimeInterval = 1.2) {
+  Thread.sleep(forTimeInterval: seconds)
+}
+
+/// Screenshots for review. Each is attached to the result bundle, and written as
+/// `<NETT_SCREENSHOT_DIR>/<NETT_SCREENSHOT_VARIANT>/<name>.png` when the job sets those
+/// (`scripts/ci/ios-screens.sh`, which uploads the folder as an artifact).
+@MainActor
+enum Evidence {
+  static func capture(_ name: String, in test: XCTestCase) {
+    let shot = XCUIScreen.main.screenshot()
+    let attachment = XCTAttachment(screenshot: shot)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    test.add(attachment)
+    let environment = ProcessInfo.processInfo.environment
+    guard let directory = environment["NETT_SCREENSHOT_DIR"], !directory.isEmpty else { return }
+    let folder = URL(fileURLWithPath: directory, isDirectory: true)
+      .appendingPathComponent(environment["NETT_SCREENSHOT_VARIANT"] ?? "local", isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try shot.pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
+    } catch {
+      XCTFail("Could not save the screenshot \(name): \(error)")
+    }
+  }
+}
+
+/// The floating tab bar (the system tab bar in the app's `MainTabBar`).
+@MainActor
+enum TabBar {
+  /// How far above the screen's bottom edge the Home item may end: the bar rests 24 pt up on a
+  /// phone with a Home indicator, and its items sit inside its glass. The mid-screen bug was
+  /// hundreds of points.
+  static let maxGap: CGFloat = 60
+
+  static func home(_ app: XCUIApplication) -> XCUIElement { app.buttons["nett-tab-home"] }
+
+  static func gap(_ app: XCUIApplication) -> CGFloat {
+    app.windows.firstMatch.frame.maxY - home(app).frame.maxY
+  }
+
+  /// Fails unless the bar is back at the bottom of the screen and can be tapped.
+  static func assertAtBottom(_ app: XCUIApplication, _ path: String, file: StaticString = #filePath, line: UInt = #line) {
+    let item = home(app)
+    XCTAssertTrue(item.waitForExistence(timeout: 10), "\(path): no tab bar", file: file, line: line)
+    let resting = eventually(6) { item.isHittable && gap(app) >= 0 && gap(app) < maxGap }
+    XCTAssertTrue(
+      resting, "\(path): the tab bar's Home item ends \(gap(app)) pt above the screen's bottom (at most \(maxGap))",
+      file: file, line: line)
+  }
+}
+
+/// A form's primary action (`nett-primary-action`): always above the keyboard and its Done bar.
+@MainActor
+enum PrimaryAction {
+  static func button(_ app: XCUIApplication) -> XCUIElement { app.buttons["nett-primary-action"] }
+
+  /// The top of whatever covers the bottom of the screen: the keyboard, and the bar of Next or
+  /// Done above it. Nil when no keyboard is up.
+  static func keyboardTop(_ app: XCUIApplication) -> CGFloat? {
+    let keyboard = app.keyboards.firstMatch
+    guard keyboard.exists, !keyboard.frame.isEmpty else { return nil }
+    let bar = ["keyboard-next", "keyboard-done"].map { app.buttons[$0] }.filter(\.exists).map(\.frame.minY)
+    return ([keyboard.frame.minY] + bar).min()
+  }
+
+  static func assertReachable(_ app: XCUIApplication, _ path: String, file: StaticString = #filePath, line: UInt = #line) {
+    let primary = button(app)
+    XCTAssertTrue(primary.waitForExistence(timeout: 10), "\(path): no primary action", file: file, line: line)
+    let reachable = eventually(6) {
+      guard primary.isHittable else { return false }
+      guard let top = keyboardTop(app) else { return true }
+      return primary.frame.maxY <= top + 1
+    }
+    XCTAssertTrue(
+      reachable,
+      "\(path): the primary action ends at \(primary.frame.maxY), under the keyboard's top \(keyboardTop(app).map { "\($0)" } ?? "none")",
+      file: file, line: line)
+  }
+}
+
+extension XCUIApplication {
+  /// The back button of the pushed screen on top.
+  func tapBack() {
+    navigationBars.buttons.element(boundBy: 0).tap()
+  }
+
+  /// Scrolls until `element` can be tapped (at most `swipes` times).
+  func reveal(_ element: XCUIElement, swipes: Int = 4) {
+    var left = swipes
+    while !element.isHittable, left > 0 {
+      swipeUp()
+      left -= 1
+    }
+  }
+}

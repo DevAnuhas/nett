@@ -112,6 +112,7 @@ struct PlacesSheetFooter: View {
       }
       PrimaryButton(title, work: .working(when: working), action: action)
         .disabled(!enabled)
+        .accessibilityIdentifier("nett-primary-action")
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 12)

@@ -60,6 +60,7 @@ private struct AddAccountForm_: View {
             }
           }
           .accessibilityLabel(model.chosen.map { "\(copy.label), \($0.name)" } ?? "\(copy.label), \(copy.choose)")
+          .accessibilityIdentifier("add-account-institution")
         } footer: {
           if let error = model.loadError { Text(error.userMessage).foregroundStyle(Color.palette.danger) }
         }
@@ -77,8 +78,10 @@ private struct AddAccountForm_: View {
           Section {
             TextField("Card ending", text: $model.form.cardLast4, prompt: Text("Card ending"))
               .keyboardType(.numberPad)
+              .accessibilityIdentifier("add-account-card-ending")
             TextField("Account number", text: $model.form.accountNumber, prompt: Text("Account number"))
               .keyboardType(.numberPad)
+              .accessibilityIdentifier("add-account-number")
           } header: {
             Text("How texts and statements find it")
           } footer: {
@@ -89,6 +92,7 @@ private struct AddAccountForm_: View {
           PlacesAmountRow(
             title: model.form.kind.balanceTitle, input: balanceBinding, hint: model.form.kind.balanceHint,
             emptyText: "None")
+          .accessibilityIdentifier("add-account-starting-balance")
         } footer: {
           Text(model.form.kind.balanceHint)
         }

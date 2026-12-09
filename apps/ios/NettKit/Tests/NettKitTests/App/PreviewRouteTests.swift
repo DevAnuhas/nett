@@ -18,7 +18,7 @@ struct PreviewRouteTests {
     #expect(Set(PreviewRoute.names.keys) == [
       "home", "timeline", "questions", "more", "accounts", "import", "spending", "people", "plan", "rules", "settings",
       "ai-settings", "memory", "notifications", "devices", "passkeys", "agents", "activity-log", "track-from", "add",
-      "cash-wallet",
+      "cash-wallet", "add-account",
     ])
     #expect(PreviewRoute.names["cash-wallet"] == .account(id: SampleData.Ids.cash), "the sample cash wallet's own screen")
   }
@@ -30,5 +30,15 @@ struct PreviewRouteTests {
     #expect(PreviewRoute.route(arguments: ["--nett-preview-open", "delete-account"]) == nil)
     #expect(PreviewRoute.route(arguments: ["--nett-preview-open", "--nett-tab-preview"]) == nil)
     #expect(PreviewRoute.route(arguments: []) == nil)
+  }
+
+  /// The UI tests capture every screen the preview can open (NettUITests/ScreenTourTests.swift):
+  /// a name added here and not there would never be looked at.
+  @Test("the UI tests' screen tour covers exactly the preview's screens")
+  func tourCoversEveryScreen() throws {
+    let tour = try #require(try SwiftSource.files(in: ["NettUITests"]).first { $0.path == "NettUITests/ScreenTourTests.swift" })
+    let list = try #require(tour.matches(#"static let screens = \[[^\]]*\]"#).first)
+    let names = Set(tour.literals.filter { list.contains($0.lowerBound) }.map(tour.literal))
+    #expect(names == Set(PreviewRoute.names.keys))
   }
 }
