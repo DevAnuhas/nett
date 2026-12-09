@@ -1,12 +1,11 @@
-import Link from 'next/link';
 import type { AccountSummary, SafeToSpend } from '@nett/server/contracts.ts';
 import { ErrorState } from '@/components/nett/error-state';
-import { Button } from '@/components/ui/button';
 import { hiddenByHomeNotice, loadBalances, loadSafeToSpend } from '@/lib/data/home';
 import type { Loaded } from '@/lib/data/load';
 import { getViewer } from '@/lib/data/viewer';
 import { hasAddedAccounts, safeToSpendCard } from '@/lib/home/subline';
 import { HeroFigure } from './hero-figure';
+import { HeroNoPayday } from './hero-no-payday';
 import { SAFE_TO_SPEND_HEADING_ID, SafeToSpendHeading } from './safe-to-spend-heading';
 
 /** Failed, with a Home notice that already says so: a quiet dash where the number goes. */
@@ -27,18 +26,7 @@ function body(
   if (card.kind === 'figure') return <HeroFigure card={card} />;
   // When balances failed to load, never ask for an account the person may well have.
   const offerAddAccount = balances.ok && !hasAddedAccounts(balances.data);
-  // Before the first payday there is no number and no placeholder for one: only why (D-129).
-  return (
-    <>
-      <p className="max-w-[46ch] text-lg text-muted-foreground">{card.line}</p>
-      {offerAddAccount ? (
-        // Outline: the setup card below carries the one filled call to action.
-        <Button asChild variant="outline" className="mt-2 self-start">
-          <Link href="/onboarding?step=accounts">Add an account</Link>
-        </Button>
-      ) : null}
-    </>
-  );
+  return <HeroNoPayday line={card.line} offerAddAccount={offerAddAccount} />;
 }
 
 /** The one big number: what can be spent today without touching savings or bills. */

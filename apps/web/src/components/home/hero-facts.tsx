@@ -1,6 +1,7 @@
 'use client';
 import { Info } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
+import { MoneyProse } from '@/components/nett/money-prose';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/lib/use-hydrated';
 
@@ -25,8 +26,10 @@ export function HeroFacts({ facts, detail }: HeroFactsProps) {
   return (
     <div className="flex flex-col">
       <p className="flex items-center gap-0.5 text-muted-foreground">
-        {/* Wraps between words; each amount stays whole (a no-break space after "Rs"). */}
-        <span className="tabular-nums">{facts}</span>
+        {/* Wraps between words; each amount stays whole. */}
+        <span className="tabular-nums">
+          <MoneyProse text={facts} />
+        </span>
         <Button
           variant="ghost"
           size="icon"
@@ -42,7 +45,7 @@ export function HeroFacts({ facts, detail }: HeroFactsProps) {
         </Button>
       </p>
       <p id={detailId} hidden={!open} className="text-sm text-muted-foreground">
-        {detail}
+        <MoneyProse text={detail} />
       </p>
     </div>
   );

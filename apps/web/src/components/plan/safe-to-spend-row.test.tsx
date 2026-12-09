@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-/** Plan's Safe to spend row (D-129): its explanation never breaks a line between "Rs" and the figure. */
-import { cleanup, getDefaultNormalizer, render, screen } from '@testing-library/react';
+/** Plan's Safe to spend row (D-129): each amount in its explanation stays on one line. */
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SafeToSpend } from '@nett/server/contracts.ts';
+import { wholeRuns } from '@/lib/testing/whole-runs';
 import { SafeToSpendRow } from './safe-to-spend-row';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
+const EXPLAIN = 'Rs 6,086 a day until 24 Dec: Rs 140,000.00 left after savings and set-asides, over 23 days.';
 
 function safe(): SafeToSpend {
   return {
@@ -25,11 +27,15 @@ function safe(): SafeToSpend {
     },
     provisional: false,
     spendableBalance: LKR(50_000_000),
-    explanation:
-      'Rs 6,086 a day until 24 Dec: Rs 140,000.00 left after savings and set-asides, over 23 days.',
+    explanation: EXPLAIN,
     state: 'normal',
     upcomingBills: LKR(0),
   };
+}
+
+/** The span whose whole text is `text` (an amount inside it is its own run). */
+function spanWithText(text: string): HTMLElement {
+  return screen.getByText((_, el) => el !== null && el.tagName === 'SPAN' && el.textContent === text);
 }
 
 describe('<SafeToSpendRow>', () => {
@@ -37,13 +43,8 @@ describe('<SafeToSpendRow>', () => {
     cleanup();
   });
 
-  it('keeps every amount in the explanation whole: a no-break space after "Rs"', () => {
+  it('keeps every amount in the explanation whole, while its words wrap', () => {
     render(<SafeToSpendRow safe={safe()} today="2026-12-02" />);
-    // Matched exactly: the default normaliser would turn the no-break spaces into plain ones.
-    const detail = screen.getByText(
-      'Rs\u00A06,086 a day until 24 Dec: Rs\u00A0140,000.00 left after savings and set-asides, over 23 days.',
-      { normalizer: getDefaultNormalizer({ collapseWhitespace: false }) },
-    );
-    expect(detail.textContent).not.toMatch(/Rs [\d]/u);
+    expect(wholeRuns(spanWithText(EXPLAIN))).toStrictEqual(['Rs 6,086', 'Rs 140,000.00']);
   });
 });

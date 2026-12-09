@@ -1,5 +1,6 @@
 import type { SafeToSpend } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
+import { MoneyProse } from '@/components/nett/money-prose';
 import { safeToSpendCard } from '@/lib/home/subline';
 
 /**
@@ -21,7 +22,7 @@ export function SafeToSpendRow({ safe, today }: { safe: SafeToSpend; today: stri
         </span>
       ) : null}
       <span className="text-sm break-words text-muted-foreground">
-        {card.kind === 'figure' ? card.subline.detail : card.line}
+        <MoneyProse text={card.kind === 'figure' ? card.subline.detail : card.line} />
       </span>
     </div>
   );

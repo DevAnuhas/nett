@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountSummary, SafeToSpend } from '@nett/server/contracts.ts';
-import { hasAddedAccounts, heroAmountSize, heroSubline, keepAmountsWhole, safeToSpendCard } from './subline';
+import { hasAddedAccounts, heroAmountSize, heroSubline, safeToSpendCard } from './subline';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
 
@@ -82,7 +82,7 @@ describe('safeToSpendCard', () => {
       kind: 'figure',
       today: LKR(608_600),
       overBy: LKR(91_400),
-      subline: { facts: 'Rs\u00A0146,493 left · 24 days to 26 Dec', detail: keepAmountsWhole(EXPLAIN) },
+      subline: { facts: 'Rs 146,493 left · 24 days to 26 Dec', detail: EXPLAIN },
     });
   });
 
@@ -96,17 +96,6 @@ describe('safeToSpendCard', () => {
       upcomingBills: LKR(0),
     });
     expect(safeToSpendCard(before, '2026-12-03')).toStrictEqual({ kind: 'no_payday', line: NO_PAYDAY });
-  });
-
-  it('never lets a line break between a currency and its amount, in the facts or the explanation', () => {
-    expect(safeToSpendCard(safe(), '2026-12-03')).toMatchObject({
-      kind: 'figure',
-      subline: {
-        facts: 'Rs\u00A0146,493 left · 24 days to 26 Dec',
-        detail:
-          'Rs\u00A06,086 a day until 26 Dec: Rs\u00A0146,092.80 left after savings, set-asides and Rs\u00A012,000.00 of bills, over 24 days.',
-      },
-    });
   });
 
   it('never shows a figure without a cycle to stand on', () => {
@@ -126,19 +115,6 @@ describe('hasAddedAccounts', () => {
   it('is false for a new owner: only the cash wallet every workspace starts with, or investments', () => {
     expect(hasAddedAccounts([])).toBe(false);
     expect(hasAddedAccounts([place('cash'), place('investment')])).toBe(false);
-  });
-});
-
-describe('keepAmountsWhole', () => {
-  it('joins a currency to its figure with a no-break space, signs and codes too', () => {
-    expect(keepAmountsWhole('Rs 6,086 a day; −Rs 1,000.00 short; USD 3.50 and JPY 1,200')).toBe(
-      'Rs\u00A06,086 a day; −Rs\u00A01,000.00 short; USD\u00A03.50 and JPY\u00A01,200',
-    );
-  });
-
-  it('leaves words alone, and a line with no amount as it is', () => {
-    expect(keepAmountsWhole('until 24 Dec, over 23 days')).toBe('until 24 Dec, over 23 days');
-    expect(keepAmountsWhole(NO_PAYDAY)).toBe(NO_PAYDAY);
   });
 });
 

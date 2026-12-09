@@ -51,14 +51,6 @@ export function heroSubline(c: SafeCycle, explanation: string, today: string): H
   };
 }
 
-/** A currency prefix ("Rs", "USD") before its figure: the space after it must never break. */
-const PREFIX_THEN_FIGURE = /\b(?<prefix>Rs|[A-Z]{3}) (?=[\d−-])/gu;
-
-/** The same text with a no-break space between each currency and its figure, so no line splits an amount. */
-export function keepAmountsWhole(text: string): string {
-  return text.replaceAll(PREFIX_THEN_FIGURE, '$<prefix>\u00A0');
-}
-
 /** Digits that fit the full hero on a 320 px phone; more step down a size, more again another. */
 const HERO_DIGITS = 6;
 const HERO_MD_DIGITS = 7;
@@ -76,13 +68,13 @@ export function heroAmountSize(value: Money): 'hero' | 'hero-md' | 'hero-sm' {
 
 export function safeToSpendCard(safe: SafeToSpend, today: string): SafeToSpendCard {
   if (safe.state === 'no_payday' || safe.cycle === null) {
-    return { kind: 'no_payday', line: keepAmountsWhole(safe.explanation) };
+    return { kind: 'no_payday', line: safe.explanation };
   }
   const subline = heroSubline(safe.cycle, safe.explanation, today);
   return {
     kind: 'figure',
     today: safe.today,
     overBy: safe.overBy,
-    subline: { facts: keepAmountsWhole(subline.facts), detail: keepAmountsWhole(subline.detail) },
+    subline,
   };
 }
