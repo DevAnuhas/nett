@@ -18,6 +18,7 @@ import type { AccountRef, Currency, ParsedSms } from '../types.ts';
 import { DATE_FORMATS, readDate } from './dates.ts';
 import type { DateFormat } from './dates.ts';
 import { maskValues } from './sample.ts';
+import { normalizeSender } from '../sender.ts';
 
 export const SMS_TEMPLATE_SCHEMA = 1;
 /** Longer messages are not learned (bank alerts are short; anything longer is not one). */
@@ -55,7 +56,7 @@ export type SmsPart = { lit: string } | { slot: SlotName };
 
 export interface SmsTemplate {
   schema: typeof SMS_TEMPLATE_SCHEMA;
-  /** Upper-case sender id. */
+  /** The sender, in normalizeSender's one form (D-132). */
   sender: string;
   kind: SmsKind;
   parts: SmsPart[];
@@ -412,7 +413,7 @@ function build(match: RegExpExecArray, template: SmsTemplate, ctx: SmsContext): 
 
 /** Reads a message with a saved template, deterministically. */
 export function applySmsTemplate(template: SmsTemplate, text: string, ctx: SmsContext): SmsRead {
-  if (ctx.sender.trim().toUpperCase() !== template.sender) return { kind: 'no_match' };
+  if (normalizeSender(ctx.sender) !== template.sender) return { kind: 'no_match' };
   const match = compileSms(template.parts).exec(cleanText(text));
   return match === null ? { kind: 'no_match' } : build(match, template, ctx);
 }
@@ -445,7 +446,7 @@ export function resolveSmsTemplate(
     }
     const template: SmsTemplate = {
       schema: SMS_TEMPLATE_SCHEMA,
-      sender: ctx.sender.trim().toUpperCase(),
+      sender: normalizeSender(ctx.sender),
       kind: out.kind,
       parts,
       currency: count(out.slots, 'currency') === 1 ? { kind: 'slot' } : { kind: 'fixed', code: ctx.currency },

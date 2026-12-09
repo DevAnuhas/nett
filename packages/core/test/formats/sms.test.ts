@@ -237,6 +237,12 @@ describe('applySmsTemplate: a saved template reads the next message alone', () =
     });
   });
 
+  it('reads a sender written another way as the same sender (normalizeSender)', () => {
+    const template = learned(PURCHASE_ANSWER, PURCHASE_SMS, PURCHASE_RECEIVED);
+    const written = ctx(PURCHASE_AGAIN_RECEIVED, ' Sample-Bnk ');
+    expect(applySmsTemplate(template, PURCHASE_SMS_AGAIN, written)).toMatchObject({ kind: 'read' });
+  });
+
   it('does not read other wording, or the same wording from another sender', () => {
     const template = learned(PURCHASE_ANSWER, PURCHASE_SMS, PURCHASE_RECEIVED);
     expect(applySmsTemplate(template, CREDIT_SMS, ctx(CREDIT_RECEIVED))).toStrictEqual({ kind: 'no_match' });
