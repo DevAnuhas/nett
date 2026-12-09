@@ -63,7 +63,7 @@ describe('plan fields read what they say about themselves', () => {
     fireEvent.change(field, { target: { value: 'abc' } });
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(description(field)).toStrictEqual([
-      'Enter a number like 35.4554',
+      'Type the price per unit, up to six decimals, like 35.4554.',
       'Up to six decimals, as the fund publishes it. Your agent can also set this for you.',
     ]);
   });
@@ -72,7 +72,7 @@ describe('plan fields read what they say about themselves', () => {
     render(<GoalTargetFields fields={PER_UNIT} onPatch={noop} />);
     const field = screen.getByRole('textbox', { name: 'How many' });
     expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(description(field)).toStrictEqual(['Enter a number like 15']);
+    expect(description(field)).toStrictEqual(['Type how many units, like 15 or 2.5.']);
   });
 
   it('a percent: its hint', () => {

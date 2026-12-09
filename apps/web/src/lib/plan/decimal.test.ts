@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COMMA_REFUSAL } from '@/lib/format/number-input';
-import { parseScaled, scaledField } from './decimal.ts';
+import { parseScaled, QUANTITY, scaledField, UNIT_PRICE } from './decimal.ts';
 
 describe('parseScaled', () => {
   it.each([
@@ -20,9 +20,10 @@ describe('parseScaled', () => {
     ['-1', 2],
     ['', 2],
     ['1e3', 2],
-    // At most twelve whole digits, even when the scaled value would still be a safe integer.
+    // At most twelve significant whole digits (leading zeros do not count), even when the scaled
+    // value would still be a safe integer.
     ['1,000,000,000,000', 3],
-    ['0000000000001', 0],
+    ['1000000000000', 0],
   ])('refuses %j at scale %d', (text, scale) => {
     expect(parseScaled(text, scale)).toBeNull();
   });
@@ -41,35 +42,35 @@ describe('parseScaled', () => {
 });
 
 describe('scaledField', () => {
-  const PRICE = { scale: 6, example: '35.4554' };
-
   it('reads a price, and says nothing while it is empty', () => {
-    expect(scaledField('35.4554', PRICE)).toStrictEqual({ value: 35_455_400, refusal: null });
-    expect(scaledField('', PRICE)).toStrictEqual({ value: null, refusal: null });
-    expect(scaledField('   ', PRICE)).toStrictEqual({ value: null, refusal: null });
+    expect(scaledField('35.4554', UNIT_PRICE)).toStrictEqual({ value: 35_455_400, refusal: null });
+    expect(scaledField('', UNIT_PRICE)).toStrictEqual({ value: null, refusal: null });
+    expect(scaledField('   ', UNIT_PRICE)).toStrictEqual({ value: null, refusal: null });
   });
 
-  it('says why it cannot read the text, so a field is never marked wrong without a reason', () => {
-    expect(scaledField('abc', PRICE)).toStrictEqual({ value: null, refusal: 'Enter a number like 35.4554' });
-    expect(scaledField('35,4554', PRICE)).toStrictEqual({ value: null, refusal: COMMA_REFUSAL });
-    expect(scaledField('1234567890123', PRICE)).toStrictEqual({
+  it('refuses a price it cannot read in the iPhone app’s words', () => {
+    const words = 'Type the price per unit, up to six decimals, like 35.4554.';
+    expect(scaledField('abc', UNIT_PRICE)).toStrictEqual({ value: null, refusal: words });
+    expect(scaledField('35.45545678', UNIT_PRICE)).toStrictEqual({ value: null, refusal: words });
+    expect(scaledField('35,4554', UNIT_PRICE)).toStrictEqual({ value: null, refusal: COMMA_REFUSAL });
+  });
+
+  it('refuses a quantity it cannot read in the iPhone app’s words', () => {
+    const words = 'Type how many units, like 15 or 2.5.';
+    expect(scaledField('abc', QUANTITY)).toStrictEqual({ value: null, refusal: words });
+    expect(scaledField('2.5555', QUANTITY)).toStrictEqual({ value: null, refusal: words });
+  });
+
+  it('refuses a number too large to hold, and says so', () => {
+    expect(scaledField('1234567890123', UNIT_PRICE)).toStrictEqual({
       value: null,
       refusal: 'Enter a smaller number',
     });
   });
 
-  it('says how many decimals it takes, in the singular for one', () => {
-    expect(scaledField('35.45545678', PRICE)).toStrictEqual({
-      value: null,
-      refusal: 'Use at most 6 decimals',
-    });
-    expect(scaledField('2.5555', { scale: 3, example: '15' })).toStrictEqual({
-      value: null,
-      refusal: 'Use at most 3 decimals',
-    });
-    expect(scaledField('1.25', { scale: 1, example: '15' })).toStrictEqual({
-      value: null,
-      refusal: 'Use at most 1 decimal',
-    });
+  it('does not count leading zeros towards the size of a number', () => {
+    expect(scaledField('0000000000001', UNIT_PRICE)).toStrictEqual({ value: 1_000_000, refusal: null });
+    expect(scaledField('0000000000002.5', QUANTITY)).toStrictEqual({ value: 2500, refusal: null });
+    expect(parseScaled('000000000000000000035.4554', 6)).toBe(35_455_400);
   });
 });
