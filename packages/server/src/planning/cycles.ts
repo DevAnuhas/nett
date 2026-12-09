@@ -322,9 +322,13 @@ async function savingsAccounts(
   return { from, to };
 }
 
-/** What a savings confirmation the bank feed may already have says (`bank_feed_duplicate`). */
+/**
+ * What a savings confirmation the bank feed may already have says (`bank_feed_duplicate`). Every
+ * client gets these words, so they suggest only what any client can do; each offers its own way
+ * past a different transfer (the web's Move anyway, MCP's confirmNotDuplicate).
+ */
 export const SAVINGS_FEED_DUPLICATE: DuplicateWords = (found) =>
-  `This transfer may already be in the bank feed: ${found}. If that is this transfer, skip the savings; if not, confirm it again as a different transfer.`;
+  `This transfer may already be in the bank feed: ${found}. If that is this transfer, skip the savings.`;
 
 /**
  * The plan's bank and card savings accounts' posting locks, in id order, before the cycle row and

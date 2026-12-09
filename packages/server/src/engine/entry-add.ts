@@ -74,5 +74,6 @@ export async function addEntry(ctx: Ctx, input: AddTransactionInput): Promise<st
     open,
     ruleIds,
     confirmNotDuplicate: input.confirmNotDuplicate === true,
+    settleHeld: true,
   });
 }

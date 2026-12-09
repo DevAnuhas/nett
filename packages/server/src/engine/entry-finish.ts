@@ -21,13 +21,20 @@ export async function finishEntry(
     ruleIds?: readonly string[];
     /** Add it even if the bank feed may already have it: the person confirmed (manual add only). */
     confirmNotDuplicate?: boolean;
+    /**
+     * A manual add only: a bank message held over a guarded account that this payment passes the
+     * SMS join's test for becomes its evidence (D-128). Settlements and receipts never take one.
+     */
+    settleHeld?: boolean;
   },
 ): Promise<string> {
-  await guardBankEntry(ctx, args.places, args.draft, { confirmNotDuplicate: args.confirmNotDuplicate });
+  const guarded = await guardBankEntry(ctx, args.places, args.draft, {
+    confirmNotDuplicate: args.confirmNotDuplicate,
+  });
   const id = crypto.randomUUID();
   await insertDrafts(ctx, args.places, [{ id, draft: args.draft, evidence: args.evidence }]);
-  for (const accountId of new Set(args.draft.lines.map((line) => args.places.resolve(line.place)))) {
-    // oxlint-disable-next-line no-await-in-loop -- one account at a time, each under its own posting lock
+  for (const accountId of args.settleHeld === true ? guarded : []) {
+    // oxlint-disable-next-line no-await-in-loop -- one guarded account at a time, its posting lock held
     await settleHeldMessages(ctx, accountId, [id]);
   }
   await bumpRuleHits(ctx, args.ruleIds ?? []);

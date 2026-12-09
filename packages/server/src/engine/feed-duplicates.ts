@@ -37,10 +37,18 @@ export type FeedMatch =
   | { kind: 'hold'; candidates: string[] }
   | { kind: 'join'; transactionId: string };
 
+/**
+ * The SMS join's name test: both named, and the same merchant once normalized. A posting without a
+ * name (a feed row that came without a description) never passes it.
+ */
+export function sameName(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return false;
+  const name = normalizeMerchant(a);
+  return name.length > 0 && name === normalizeMerchant(b);
+}
+
 function matchesDescription(row: FeedLine, description: string | null): boolean {
-  if (description === null || row.description === null) return false;
-  const name = normalizeMerchant(description);
-  return name.length > 0 && name === normalizeMerchant(row.description);
+  return sameName(description, row.description);
 }
 
 function sameDay(row: FeedLine, date: string): boolean {
@@ -165,11 +173,15 @@ export interface BankLeg {
 }
 
 /** How a refusal names what it found: the existing payment(s), in people's words. */
-export type DuplicateWords = (found: string, count: number) => string;
+export type DuplicateWords = (found: string) => string;
 
-/** A manual add's refusal (`detail.refusal: 'bank_feed_duplicate'`), the same for every client. */
-export const BANK_FEED_DUPLICATE: DuplicateWords = (found, count) =>
-  `This may already be in the bank feed: ${found}. Check ${count === 1 ? 'it' : 'them'} before adding this again.`;
+/**
+ * A manual add's refusal (`detail.refusal: 'bank_feed_duplicate'`). The same words reach every
+ * client, so they say what happened and suggest nothing a client may not offer: each client adds
+ * its own way past (the web's Add anyway, MCP's confirmNotDuplicate).
+ */
+export const BANK_FEED_DUPLICATE: DuplicateWords = (found) =>
+  `This may already be in the bank feed: ${found}. Nothing was added.`;
 
 interface ExistingRow {
   amount_minor: unknown;
@@ -178,26 +190,31 @@ interface ExistingRow {
   description: string | null;
 }
 
-/** 'Rs 1,201.00 out on 3 Dec, Sample kiosk', and how many more there are. */
-async function describeExisting(
-  ctx: Ctx,
-  ids: readonly string[],
-  accountIds: readonly string[],
-): Promise<string> {
+/**
+ * 'Rs 1,201.00 out on 3 Dec, Sample kiosk', and how many more there are: the earliest payment, on
+ * the account where it was found, so "out" or "in" is that account's side.
+ */
+async function describeExisting(ctx: Ctx, found: ReadonlyMap<string, string>): Promise<string> {
+  const ids = [...found.keys()];
   const [row] = await ctx.tx<ExistingRow[]>`
     select l.amount_minor, l.currency, t.purchase_date,
            case when e.feed_created and t.merchant is null then null else t.description end as description
-    from nett.transactions t
-    join nett.ledger_lines l on l.transaction_id = t.id and l.account_id = any(${[...accountIds]}::uuid[])
+    from unnest(${ids}::uuid[], ${ids.map((id) => found.get(id) ?? '')}::uuid[]) as f (transaction_id, account_id)
+    join nett.transactions t on t.id = f.transaction_id
+    join nett.ledger_lines l on l.transaction_id = t.id and l.account_id = f.account_id
     left join nett.bank_feed_events e on e.transaction_id = t.id
-    where t.id = any(${[...ids]}::uuid[])
-    order by t.purchase_date, t.id limit 1`;
+    order by t.purchase_date, t.id, l.id limit 1`;
   if (row === undefined) return 'an existing payment';
   const minor = toMinor(row.amount_minor);
   const money = formatMoney({ minor: Math.abs(minor), currency: row.currency });
   const name = row.description === null ? '' : `, ${row.description}`;
-  const more = ids.length > 1 ? ` (and ${ids.length - 1} more)` : '';
+  const more = found.size > 1 ? ` (and ${found.size - 1} more)` : '';
   return `${money} ${minor < 0 ? 'out' : 'in'} on ${formatShortDate(row.purchase_date)}${name}${more}`;
+}
+
+function matchedIds(overlap: FeedMatch): string[] {
+  if (overlap.kind === 'hold') return overlap.candidates;
+  return overlap.kind === 'join' ? [overlap.transactionId] : [];
 }
 
 /**
@@ -219,7 +236,8 @@ export async function guardBankLegs(
     await lockPlace(ctx, 'import', accountId);
   }
   if (opts.confirmNotDuplicate === true) return;
-  const candidates = new Set<string>();
+  // Each existing payment, by the account it was found on.
+  const found = new Map<string, string>();
   for (const leg of legs) {
     // oxlint-disable-next-line no-await-in-loop -- each read runs under the locks taken above
     const overlap = await matchFeedEvidence(
@@ -227,25 +245,26 @@ export async function guardBankLegs(
       { accountId: leg.accountId, date: entry.date, description: entry.description, amount: leg.amount },
       'manual',
     );
-    if (overlap.kind === 'hold') for (const id of overlap.candidates) candidates.add(id);
-    if (overlap.kind === 'join') candidates.add(overlap.transactionId);
+    for (const id of matchedIds(overlap)) if (!found.has(id)) found.set(id, leg.accountId);
   }
-  if (candidates.size === 0) return;
-  const ids = [...candidates].toSorted();
+  if (found.size === 0) return;
   const words = opts.words ?? BANK_FEED_DUPLICATE;
-  throw new NettError('conflict', words(await describeExisting(ctx, ids, accountIds), ids.length), {
+  throw new NettError('conflict', words(await describeExisting(ctx, found)), {
     refusal: 'bank_feed_duplicate',
-    transactionIds: ids,
+    transactionIds: [...found.keys()].toSorted(),
   });
 }
 
-/** A new entry's bank and card legs through `guardBankLegs`. Explicit manual adds keep their input. */
+/**
+ * A new entry's bank and card legs through `guardBankLegs`. Explicit manual adds keep their input.
+ * The accounts it guarded (and locked), in id order.
+ */
 export async function guardBankEntry(
   ctx: Ctx,
   places: Places,
   draft: TxnDraft,
   opts: { confirmNotDuplicate?: boolean } = {},
-): Promise<void> {
+): Promise<string[]> {
   const legs = draft.lines.flatMap((line) => {
     const accountId = places.resolve(line.place);
     return STATEMENT_KINDS.has(places.get(accountId).kind)
@@ -253,4 +272,5 @@ export async function guardBankEntry(
       : [];
   });
   await guardBankLegs(ctx, { date: draft.purchaseDate, description: draft.description, legs }, opts);
+  return [...new Set(legs.map((leg) => leg.accountId))].toSorted();
 }

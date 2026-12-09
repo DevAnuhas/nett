@@ -50,6 +50,7 @@ export async function writeSmsFeedOverlap(
     return null;
   }
   const date = dateInZone(parsed.occurredAt, profile.timeZone);
+  const merchant = parsed.type === 'card_purchase' ? parsed.merchantRaw : null;
   const amount = {
     minor: parsed.type === 'account_credit' ? parsed.amount.minor : -parsed.amount.minor,
     currency: parsed.amount.currency,
@@ -60,18 +61,19 @@ export async function writeSmsFeedOverlap(
       accountId: place.id,
       date,
       amount,
-      description: parsed.type === 'card_purchase' ? parsed.merchantRaw : null,
+      description: merchant,
     },
     'sms',
   );
   if (overlap.kind === 'none') return null;
   if (overlap.kind === 'hold') {
-    // Kept with its facts (never the text) so the review queue can say what was held and why.
+    // Kept with its facts so the review queue can say what was held (never its text), and a later
+    // payment can be matched to it by the same test as the SMS join: amount, day and merchant.
     await setSmsStatus(ctx, originalId, 'unrouted', {
       ...parse,
       accountId: place.id,
       error: 'bank_feed_overlap',
-      held: { amount, date },
+      held: { amount, date, merchant },
     });
     return { outcome: 'unrouted', transactionId: null, questionIds: [] };
   }

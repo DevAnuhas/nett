@@ -4,6 +4,7 @@ import type { Money } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import type { HeldBankMessage } from '../contracts.ts';
 import { loadProfile } from './places.ts';
+import { sameName } from './feed-duplicates.ts';
 import { jsonValue, toInstant, toMinor } from './rows.ts';
 import { insertEvidence } from './write.ts';
 
@@ -61,6 +62,8 @@ interface Recorded {
   amount_minor: unknown;
   currency: string;
   purchase_date: string;
+  /** Null for a feed posting that came without a description: it has no name to match. */
+  description: string | null;
   sms_seen: boolean;
 }
 
@@ -69,12 +72,42 @@ interface Held {
   parse: Record<string, unknown>;
 }
 
+interface HeldFacts {
+  amount: Money;
+  date: string;
+  /** The SMS's merchant; null for a message that names none (a credit, a transfer). */
+  merchant: string | null;
+}
+
+/** A held message's facts, or null for one held before its merchant was kept (it stays held). */
+function heldFacts(parse: Record<string, unknown>): HeldFacts | null {
+  const facts: unknown = parse.held;
+  if (typeof facts !== 'object' || facts === null || !Object.hasOwn(facts, 'merchant')) return null;
+  const amount: unknown = Reflect.get(facts, 'amount');
+  const date: unknown = Reflect.get(facts, 'date');
+  const merchant: unknown = Reflect.get(facts, 'merchant');
+  if (!isMoney(amount) || typeof date !== 'string') return null;
+  if (merchant !== null && typeof merchant !== 'string') return null;
+  return { amount, date, merchant };
+}
+
+/** The SMS join's own test: the same signed amount, currency and day, and its merchant if it names one. */
+function fits(facts: HeldFacts, payment: Recorded): boolean {
+  return (
+    toMinor(payment.amount_minor) === facts.amount.minor &&
+    payment.currency === facts.amount.currency &&
+    payment.purchase_date === facts.date &&
+    (facts.merchant === null || sameName(facts.merchant, payment.description))
+  );
+}
+
 /**
- * Once a payment is recorded on the account (a feed posting or link, a manual add), a message held
- * over that account whose movement it is exactly (same signed amount, currency and day) joins it
- * as its SMS evidence and leaves the review queue. One payment takes one message, oldest first,
- * and only a payment without SMS evidence yet. A message two new payments could each be stays.
- * Runs under the account's posting lock, which SMS ingest takes too.
+ * Once a feed posting or link, or a manual add, records a payment on the account, a message held
+ * over that account that the payment passes the SMS join's test for joins it as its SMS evidence
+ * and leaves the review queue. Messages are taken oldest first among those that fit; each takes
+ * the one new payment it fits, never one that already has SMS evidence, and a message two new
+ * payments could each be stays held. Settlements and receipts never settle a message. Runs under
+ * the account's posting lock, which SMS ingest takes too.
  */
 export async function settleHeldMessages(
   ctx: Ctx,
@@ -90,23 +123,17 @@ export async function settleHeldMessages(
   if (held.length === 0) return [];
   const recorded = await ctx.tx<Recorded[]>`
     select t.id, l.amount_minor, l.currency, t.purchase_date,
+           case when e.feed_created and t.merchant is null then null else t.description end as description,
            exists (select 1 from nett.evidence ev where ev.transaction_id = t.id and ev.role = 'sms') as sms_seen
     from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id and l.account_id = ${accountId}
-    where t.id = any(${[...transactionIds]}::uuid[]) and t.state <> 'void'`;
-  const open = new Set(recorded.filter((r) => !r.sms_seen).map((r) => r.id));
+    left join nett.bank_feed_events e on e.transaction_id = t.id
+    where t.id = any(${[...transactionIds]}::uuid[]) and t.state <> 'void'
+    order by t.id, l.id`;
+  const open = new Map(recorded.filter((r) => !r.sms_seen).map((r) => [r.id, r]));
   const settled: string[] = [];
   for (const message of held) {
-    const facts = message.parse.held;
-    const amount: unknown = typeof facts === 'object' && facts !== null ? Reflect.get(facts, 'amount') : null;
-    const date: unknown = typeof facts === 'object' && facts !== null ? Reflect.get(facts, 'date') : null;
-    if (!isMoney(amount) || typeof date !== 'string') continue;
-    const same = recorded.filter(
-      (r) =>
-        open.has(r.id) &&
-        toMinor(r.amount_minor) === amount.minor &&
-        r.currency === amount.currency &&
-        r.purchase_date === date,
-    );
+    const facts = heldFacts(message.parse);
+    const same = facts === null ? [] : [...open.values()].filter((payment) => fits(facts, payment));
     const [only] = same;
     if (same.length !== 1 || only === undefined) continue;
     open.delete(only.id);
