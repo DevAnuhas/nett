@@ -178,14 +178,22 @@ extension XCUIApplication {
   /// is not enough: a tap that lands while a sheet is still settling can raise the keyboard and
   /// lose the focus as the sheet finishes (9 Dec 2026: the keyboard was up, the field had no focus,
   /// and typing failed).
+  ///
+  /// The tap goes to the lower part of the field's frame, not its centre. At accessibility sizes a
+  /// labelled row stacks its label above the field and reports both as the field's frame, so the
+  /// centre falls between them and focuses nothing (10 Dec 2026: every focus failed on the small
+  /// phone at the largest text). On a one-line field the lower part is still the field.
   @discardableResult
   func focus(_ field: XCUIElement, attempts: Int = 3) -> Bool {
     for _ in 0..<attempts {
-      field.tap()
+      field.coordinate(withNormalizedOffset: Self.fieldTapPoint).tap()
       if eventually(3, { self.keyboards.firstMatch.exists && field.hasKeyboardFocus }) { return true }
     }
     return false
   }
+
+  /// Where `focus` taps, as a fraction of the field's frame: across the middle, near the bottom.
+  static let fieldTapPoint = CGVector(dx: 0.5, dy: 0.85)
 
   /// Scrolls until `element` can be tapped (at most `swipes` times).
   func reveal(_ element: XCUIElement, swipes: Int = 4) {
