@@ -60,7 +60,7 @@ Each is one constant, so a change is one reviewed line.
 | `NEWS_SIGNUP_OPEN`                       | `lib/news/contract.ts` | `true`                            | `false` replaces the form with "News by email is not open yet"                                                  |
 | `NEWS_CONSENT`                           | `lib/news/contract.ts` | `footer-2026-12-10`               | The words a person agrees to, and their version. Change the version whenever the words change                   |
 
-`APP_STORE_URL` must be an `https://apps.apple.com/<country>/app/<name>/id<number>` address; anything else fails the build. Set it only once the listing is live.
+`APP_STORE_URL` must be an `https://apps.apple.com/<country>/app/<name>/id<number>` address; anything else fails the site's tests, and (as every page renders per request) the pages that read it. Set it only once the listing is live.
 
 `NEWS_SIGNUP_OPEN` must be `false` on a website that goes live before the `news` function does.
 
@@ -141,8 +141,14 @@ The lists of banks on Home are not generated files: they are read from the catal
 ## Deploys
 
 - `apps/site/vercel.json` installs with the repo's bun (`bunx bun@1.4.5 install --frozen-lockfile`), runs functions in `bom1`, and sets the Ignored Build Step.
-- `node ../../scripts/vercel/should-build.ts site` exits 0 to skip and 1 to build. It builds when a push touched `apps/site`, a workspace package the site depends on (`packages/core`, `packages/tokens`), `bun.lock`, the root `package.json`, `tsconfig.base.json` or the script itself. With nothing to compare, or on any error, it builds.
+- `node ../../scripts/vercel/should-build-cli.ts site` exits 0 to skip and 1 to build (the entry always runs the check, whatever the Node version's support for `import.meta.main`). It builds when a push touched `apps/site`, a workspace package the site depends on (`packages/core`, `packages/tokens`), `bun.lock`, the root `package.json`, `tsconfig.base.json` or the script itself. With nothing to compare, or on any error, it builds.
 - The site needs no environment variable.
+- **The domain cutover, in this order** (docs/domains.md), because the site's Sign in, "Use it in your browser" and MCP links point at hosts that must answer first:
+  1. `app.nettsavings.com` attached to the web app's project and live; `mcp.nettsavings.com` live (docs/mcp-server.md §6). Until both answer, the site is not given the apex.
+  2. On the web app's project, remove the apex and `www` and the setting that redirects the apex to `www` today; otherwise it fights the site's own `www`-to-apex redirect and loops.
+  3. Attach `nettsavings.com` (primary) and `www.nettsavings.com` to the `site` project with no redirect set in Vercel: `next.config.ts` redirects `www` to the apex, once, in one place.
+  4. Probe: the apex answers 200, `www` 308 to the apex, `/privacy` and `/support` 200, the Sign in link reaches the web app.
+- **`NEWS_SIGNUP_OPEN` stays `false`** until the `news` function answers in production; the pull request that adds the function turns it on (the function needs `verify_jwt: false`, because a plain HTML form sends no token).
 
 ## Checks
 

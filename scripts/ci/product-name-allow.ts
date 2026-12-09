@@ -150,6 +150,16 @@ export const ALLOWED_LINES: readonly AllowedLine[] = [
     reason: 'the MCP serverInfo name, an identifier',
   },
   {
+    path: 'apps/site/content/mcp-tools.json',
+    text: '"name": "nett"',
+    reason: 'the MCP serverInfo name, generated from packages/mcp; its title beside it is "Nett"',
+  },
+  {
+    path: 'apps/site/src/components/mcp/guide-connect.tsx',
+    text: '--transport http nett ${MCP_URL}',
+    reason: 'the server name an MCP client registers, an identifier the reader types',
+  },
+  {
     path: 'apps/web/src/components/settings/create-agent-token.tsx',
     text: '--transport http nett ',
     reason: 'the server name in `claude mcp add`: the key the agent stores it under, an identifier',

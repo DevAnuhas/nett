@@ -2,7 +2,7 @@
  * Vercel's Ignored Build Step for every project in this repo (D-157). Vercel runs it before
  * anything is installed, from the app's own folder:
  *
- *   node ../../scripts/vercel/should-build.ts <app>
+ *   node ../../scripts/vercel/should-build-cli.ts <app>
  *
  * Exit 0 skips the build, exit 1 builds. It builds when a file changed between the last deployed
  * commit (`VERCEL_GIT_PREVIOUS_SHA`) and HEAD that is inside `apps/<app>`, inside a workspace
@@ -30,6 +30,7 @@ export const GLOBAL_FILES: readonly string[] = [
   'package.json',
   'tsconfig.base.json',
   'scripts/vercel/should-build.ts',
+  'scripts/vercel/should-build-cli.ts',
 ];
 
 /** Everything the decision reads from outside. Paths are relative to the repo root, with `/`. */
@@ -198,7 +199,7 @@ interface RunInput {
 export function run({ argv, env, io, print }: RunInput): number {
   const [app] = argv;
   if (app === undefined || argv.length !== 1) {
-    print('should-build: build (usage: node scripts/vercel/should-build.ts <app>)');
+    print('should-build: build (usage: node scripts/vercel/should-build-cli.ts <app>)');
     return BUILD;
   }
   try {
@@ -250,7 +251,8 @@ export function nodeIo(repoRoot: string): Io {
   };
 }
 
-if (import.meta.main) {
+/** Runs the check for this process and sets its exit code: 0 skips the build, 1 builds. */
+export function cli(): void {
   const repoRoot = path.resolve(import.meta.dirname, '../..');
   process.exitCode = run({
     argv: process.argv.slice(2),

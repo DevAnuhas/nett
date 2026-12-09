@@ -63,4 +63,4 @@ export const MAX_EMAIL_LENGTH = 254;
  * website that goes live before that function does: a form that leads to an error is worse than a
  * line saying news is not open yet.
  */
-export const NEWS_SIGNUP_OPEN = true as boolean;
+export const NEWS_SIGNUP_OPEN = false as boolean;

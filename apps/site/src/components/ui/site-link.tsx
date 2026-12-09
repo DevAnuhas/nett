@@ -17,7 +17,7 @@ interface SiteLinkProps {
 /**
  * Every link on the website goes through here. A path is a client route, never prefetched: each
  * page is rendered per request (D-159), so prefetching every link in view would render pages nobody
- * opens. A full address is a plain anchor that tells the other site only where the reader came from.
+ * opens. A full address is a plain anchor with `rel="noreferrer"`, so the other site is not told where the reader came from.
  */
 export function SiteLink({
   href,

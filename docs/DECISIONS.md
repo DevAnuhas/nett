@@ -1789,6 +1789,8 @@ The website's Content-Security-Policy allows scripts from its own origin and inl
 
 Cost: no page is served from the CDN's cache, and every page view runs a function in `bom1`. Links are never prefetched, so a view renders one page and not every page it links to. The website has no user input, no session and no third-party script, so the policy is defence in depth, not the only wall.
 
+`cacheComponents` stays off for the website, unlike the web app: with every page rendered per request for its nonce, there is nothing for it to cache across requests, and leaving it off keeps the site's pages free of its caching rules.
+
 To turn it the other way: allow `'unsafe-inline'` for scripts in `lib/security/headers.ts`, drop `connection()` and the proxy, and every page is built ahead of time again. Next's experimental hash-based policy was not used: it covers script files, not the inline scripts each page carries.
 
 ## D-160 Design tokens are typed data in `@nett/tokens`, and what is generated from a source is committed with a test that regenerates it

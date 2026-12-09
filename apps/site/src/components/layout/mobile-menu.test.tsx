@@ -66,6 +66,15 @@ describe('the phone menu', () => {
     expect(panel().hidden).toBe(true);
   });
 
+  it('gives focus back to the button when Escape closes it from a link inside', () => {
+    render(<MobileMenu links={LINKS} />);
+    fireEvent.click(button());
+    const link = within(panel()).getAllByRole('link')[0]!;
+    link.focus();
+    fireEvent.keyDown(link, { key: 'Escape' });
+    expect(document.activeElement).toBe(button());
+  });
+
   it('stays open on any other key', () => {
     render(<MobileMenu links={LINKS} />);
     fireEvent.click(button());

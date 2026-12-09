@@ -19,12 +19,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Screens are reviewed via screenshots; the floating dev badge would sit on top of them.
   devIndicators: false,
-  // Blog posts are read from content/blog at request time, so the files travel with the pages. Every
-  // page's layout also asks whether anything is published; Next's own tracing carries the folder to
-  // those routes (seen in each route's .nft.json), and the layout treats an unreadable folder as "no posts".
+  // Blog posts are read from content/blog at request time, and every page's layout asks whether
+  // anything is published, so the folder travels with every route ('/*'). The layout treats an
+  // unreadable folder as "no posts".
   outputFileTracingIncludes: {
-    '/blog': ['./content/blog/**'],
-    '/blog/[slug]': ['./content/blog/**'],
+    '/*': ['./content/blog/**'],
   },
   async redirects() {
     return [

@@ -1,7 +1,7 @@
 'use client';
 import { Menu, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactElement } from 'react';
 import { SiteLink } from '@/components/ui/site-link';
 import { isCurrent } from '@/lib/nav';
@@ -24,14 +24,19 @@ export function MobileMenu({ links }: { links: readonly NavLink[] }): ReactEleme
   const close = useCallback(() => {
     setOpen(false);
   }, []);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const closeOnEscape = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') setOpen(false);
+    if (event.key !== 'Escape') return;
+    setOpen(false);
+    // The panel hides under the focused link; focus goes back to the button that opened it.
+    buttonRef.current?.focus();
   }, []);
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape closes the menu from the button or any link inside it; the wrapper itself is not a control
     <div className={styles.menu} onKeyDown={closeOnEscape}>
       <button
+        ref={buttonRef}
         type="button"
         className={styles.menuButton}
         aria-expanded={open}

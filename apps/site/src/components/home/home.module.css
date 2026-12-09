@@ -191,6 +191,27 @@
   font-weight: 600;
 }
 
+/* On a phone, a column of 38 full-width rows made the page several screens long: three compact
+   tiles a row, the mark above a smaller name, keep every bank and wallet visible in a third of the space. */
+@media (max-width: 599px) {
+  .banks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 8px;
+    padding: 16px 12px;
+  }
+
+  .bank {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+    min-block-size: 0;
+    font-size: 13px;
+    line-height: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+}
+
 .note {
   color: var(--nett-muted);
 }

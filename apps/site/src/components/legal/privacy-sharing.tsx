@@ -19,8 +19,7 @@ export function PrivacySharing(): ReactElement {
           India; pages reach you through its worldwide network.
         </li>
         <li>
-          <strong>OpenAI</strong>, in the United States, runs the AI that suggests how to file a payment. How
-          Nett uses AI, below, says exactly what is sent.
+          <strong>OpenAI</strong>, in the United States: see How Nett uses AI, below.
         </li>
         <li>
           <strong>Resend</strong> sends Nett’s email: sign-in codes and links, and news if you asked for it.

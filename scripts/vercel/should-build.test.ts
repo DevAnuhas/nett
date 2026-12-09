@@ -105,7 +105,7 @@ function runAsVercel(app: string, previousSha: string | null): { status: number 
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
   if (previousSha !== null) env.VERCEL_GIT_PREVIOUS_SHA = previousSha;
   // oxlint-disable-next-line node/no-sync -- one short child process per test; the exit code is the point
-  const result = spawnSync(process.execPath, ['../../scripts/vercel/should-build.ts', app], {
+  const result = spawnSync(process.execPath, ['../../scripts/vercel/should-build-cli.ts', app], {
     cwd: `${REPO_ROOT}apps/web`,
     env,
     encoding: 'utf8',
@@ -287,6 +287,7 @@ describe('decide', () => {
       'package.json',
       'tsconfig.base.json',
       'scripts/vercel/should-build.ts',
+      'scripts/vercel/should-build-cli.ts',
     ]);
   });
 
@@ -366,7 +367,7 @@ describe('run', () => {
   it.each([[[]], [['site', 'web']]])('builds when called with %j instead of one app name', (argv) => {
     expect(runWith(argv, fakeIo(nul('docs/site.md')))).toStrictEqual({
       code: 1,
-      lines: ['should-build: build (usage: node scripts/vercel/should-build.ts <app>)'],
+      lines: ['should-build: build (usage: node scripts/vercel/should-build-cli.ts <app>)'],
     });
   });
 
@@ -409,7 +410,7 @@ describe('the real repository', () => {
 
   it('is what the website tells Vercel to run, with the install pinned to the repo’s bun', () => {
     expect(siteVercelConfig()).toMatchObject({
-      ignoreCommand: 'node ../../scripts/vercel/should-build.ts site',
+      ignoreCommand: 'node ../../scripts/vercel/should-build-cli.ts site',
       installCommand: `bunx ${repoPackageManager()} install --frozen-lockfile`,
     });
   });
@@ -417,6 +418,12 @@ describe('the real repository', () => {
 
 describe('the script itself', () => {
   const source = REAL.readFile('scripts/vercel/should-build.ts') ?? '';
+  const entry = REAL.readFile('scripts/vercel/should-build-cli.ts') ?? '';
+
+  it('has an entry that imports only the check and always runs it', () => {
+    expect(importedSpecifiers(entry)).toStrictEqual(['./should-build.ts']);
+    expect(entry).toMatch(/^cli\(\);$/mu);
+  });
 
   it('imports nothing but Node, so it runs before anything is installed', () => {
     const specifiers = importedSpecifiers(source);

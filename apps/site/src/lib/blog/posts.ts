@@ -33,11 +33,15 @@ export interface PostOptions {
 const EXTENSION = '.mdx';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-/** content/blog, from the folder `next build` and `next start` run in (apps/site). */
-export function diskSource(dir: string = path.join(process.cwd(), 'content', 'blog')): BlogSource {
+/**
+ * content/blog, from the folder `next build` and `next start` run in (apps/site). The path is
+ * spelled out in each call, not passed in, so Next's file tracing sees exactly this folder instead
+ * of tracing the whole project; next.config.ts includes it for every route.
+ */
+export function diskSource(): BlogSource {
   return {
-    list: async () => readdir(dir),
-    read: async (name) => readFile(path.join(dir, name), 'utf8'),
+    list: async () => readdir(path.join(process.cwd(), 'content', 'blog')),
+    read: async (name) => readFile(path.join(process.cwd(), 'content', 'blog', name), 'utf8'),
   };
 }
 

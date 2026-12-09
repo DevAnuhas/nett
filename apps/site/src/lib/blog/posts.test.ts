@@ -1,5 +1,9 @@
+// oxlint-disable-next-line import/no-nodejs-modules -- reads the real content folder
+import { readdir, readFile } from 'node:fs/promises';
+// oxlint-disable-next-line import/no-nodejs-modules -- see above
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { diskSource, getPost, hasPublishedPosts, listPosts, postDate } from './posts';
+import { getPost, hasPublishedPosts, listPosts, postDate } from './posts';
 import type { BlogSource } from './posts';
 
 function post(title: string, date: string, draft = false): string {
@@ -162,7 +166,11 @@ describe('postDate', () => {
 
 describe('the posts in content/blog', () => {
   // Vitest runs from the repo root, so the folder is named from this file instead of the working directory.
-  const real = diskSource(decodeURIComponent(new URL('../../../content/blog', import.meta.url).pathname));
+  const dir = decodeURIComponent(new URL('../../../content/blog', import.meta.url).pathname);
+  const real: BlogSource = {
+    list: async () => readdir(dir),
+    read: async (name) => readFile(path.join(dir, name), 'utf8'),
+  };
 
   it('has nothing published yet: the blog ships empty until the owner approves a post', async () => {
     await expect(listPosts(real, LIVE)).resolves.toStrictEqual([]);

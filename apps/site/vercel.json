@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "bunx bun@1.4.5 install --frozen-lockfile",
-  "ignoreCommand": "node ../../scripts/vercel/should-build.ts site",
+  "ignoreCommand": "node ../../scripts/vercel/should-build-cli.ts site",
   "regions": ["bom1"]
 }
