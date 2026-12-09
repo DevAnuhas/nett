@@ -188,6 +188,11 @@ async function seedAi(
              call_id, prompt_version)
            values ('statement', ${fakeHash()}, 'samplebank', ${tx.json({ schema: 1, header: ['date', 'narration'] })},
                    1, 'active', ${call}, 'format-1')`;
+  // A refusal too: the only rows their owner may delete (owner_delete_rejected), never another's.
+  await tx`insert into nett.learned_formats (kind, layout_key, bank_code, template, template_schema, status,
+             failure, call_id, prompt_version)
+           values ('statement', ${fakeHash()}, 'samplebank', ${tx.json({ schema: 1, container: 'csv' })},
+                   1, 'rejected', 'balance_chain', ${call}, 'format-1')`;
 }
 
 async function seedPlanning(ctx: Ctx, places: Awaited<ReturnType<typeof seedPlaces>>) {

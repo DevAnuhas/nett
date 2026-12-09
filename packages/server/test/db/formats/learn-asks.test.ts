@@ -130,6 +130,20 @@ describe('what learning asks, and what it keeps meanwhile', () => {
     });
   });
 
+  it('lets the person remove only a refused layout, never an active one', async () => {
+    const person = await user('fmt-delete-active');
+    const bank = await createBank(person, { name: 'Sample savings', bankCode: 'samplebank' });
+    const model = scripted(SAMPLE_BANK_LAYOUT);
+    await learn(person, { bank, csv: SAMPLE_BANK_CSV, ports: model.ports, deps: deps(model.steps) });
+    const removed = await asUser(
+      person,
+      async (ctx) =>
+        ctx.tx<{ id: string }[]>`delete from nett.learned_formats where status = 'active' returning id`,
+    );
+    const left = await kept(person);
+    expect([removed.length, left.length]).toStrictEqual([0, 1]);
+  });
+
   it('learning a CSV again leaves an XLSX layout with the same headings active', async () => {
     const person = await user('fmt-relearn-type');
     const bank = await createBank(person, { name: 'Sample savings', bankCode: 'samplebank' });

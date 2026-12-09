@@ -16,6 +16,8 @@ import {
 } from '@nett/core/formats/fixtures/statements.ts';
 import type { ImportResult } from '../../../src/contracts.ts';
 import { getImport, getImportStatus } from '../../../src/imports.ts';
+import { countStartOverThings } from '../../../src/workspace.ts';
+import { writeComBankCsv } from '@nett/core/parsers/banks/combank/fixtures/statement.ts';
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { DECEMBER_ISO_DATES, signedLater } from './held-files.ts';
@@ -193,6 +195,40 @@ describe('a held import a later reconcile of the same file took over', () => {
       { importId: idOf(november), status: 'reconciled' },
     ]);
     await expect(byId(user, idOf(held))).resolves.toStrictEqual(await byId(user, idOf(relearned)));
+  });
+
+  it('hides a plug-in bank’s hold too, learning off, and Start over counts the file once', async () => {
+    const user = await createTestUser('held-plugin');
+    users.push(user);
+    const { text: csv } = writeComBankCsv({
+      accountNumber: '8000000001',
+      currency: 'LKR',
+      opening: 1_200_000,
+      rows: [
+        {
+          txnDate: '2026-11-03',
+          valueDate: '2026-11-03',
+          description: 'PURCHASE SAMPLE SHOP',
+          amount: -100_000,
+        },
+      ],
+    });
+    await expect(importFile(user, csv)).resolves.toMatchObject({
+      status: 'held',
+      heldReason: { kind: 'unknown_account' },
+    });
+    await createBank(user, {
+      name: 'Sample current',
+      bankCode: 'combank',
+      aliases: [{ kind: 'account_number', value: '8000000001' }],
+    });
+    const reconciled = await importFile(user, csv);
+    expect(reconciled.status).toBe('reconciled');
+    const counts = await asUser(user, async (ctx) => countStartOverThings(ctx));
+    await expect(shown(user)).resolves.toStrictEqual([
+      { importId: reconciled.importId, status: 'reconciled' },
+    ]);
+    expect(counts.statement).toBe(1);
   });
 
   it('keeps showing a held import whose own file never reconciled, in the list and by id', async () => {
