@@ -7,7 +7,7 @@ import { useHydrated } from '@/lib/use-hydrated';
 interface HeroFactsProps {
   /** 'Rs 146,493 left · 24 days to 26 Dec' */
   facts: string;
-  /** Revealed on request: 'After savings and set-asides.' */
+  /** Revealed on request: the one-line explanation of the number. */
   detail: string;
 }
 

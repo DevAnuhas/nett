@@ -15,6 +15,8 @@ interface AmountProps {
   /** Never happened: struck through, excluded from balances. */
   voided?: boolean;
   size?: AmountSize;
+  /** Whole units: leave out a fraction that is all zeros (".00"). Real cents always show. */
+  whole?: boolean;
   className?: string;
 }
 
@@ -41,9 +43,11 @@ export function Amount({
   estimated = false,
   voided = false,
   size = 'base',
+  whole = false,
   className,
 }: AmountProps) {
-  const parts = amountParts(value, sign);
+  const exact = amountParts(value, sign);
+  const parts = whole && /^\.0+$/u.test(exact.fraction) ? { ...exact, fraction: '' } : exact;
   const resolvedTone = amountTone(value, sign, tone);
   const classes = cn(
     'nett-amount',

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { SafeToSpend } from '@nett/server/contracts.ts';
-import { heroSubline } from './subline';
+import type { AccountSummary, SafeToSpend } from '@nett/server/contracts.ts';
+import { hasAddedAccounts, heroSubline, safeToSpendCard } from './subline';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
+
+const EXPLAIN =
+  'Rs 6,086 a day until 26 Dec: Rs 146,092.80 left after savings, set-asides and Rs 12,000.00 of bills, over 24 days.';
 
 function cycle(over: Partial<NonNullable<SafeToSpend['cycle']>> = {}): NonNullable<SafeToSpend['cycle']> {
   return {
@@ -20,53 +23,97 @@ function cycle(over: Partial<NonNullable<SafeToSpend['cycle']>> = {}): NonNullab
   };
 }
 
-function safe(
-  c: SafeToSpend['cycle'],
-  spendable = 14_528_050,
-): Pick<SafeToSpend, 'cycle' | 'spendableBalance'> {
-  return { cycle: c, spendableBalance: LKR(spendable) };
+function safe(over: Partial<SafeToSpend> = {}): SafeToSpend {
+  return {
+    today: LKR(608_600),
+    overBy: null,
+    cycle: cycle(),
+    provisional: false,
+    spendableBalance: LKR(14_528_050),
+    explanation: EXPLAIN,
+    state: 'normal',
+    upcomingBills: LKR(1_200_000),
+    ...over,
+  };
 }
 
+const NO_PAYDAY =
+  'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.';
+
 describe('heroSubline', () => {
-  it('says what is left, in whole rupees, and how long it has to last', () => {
-    expect(heroSubline(safe(cycle()), '2026-12-03')).toStrictEqual({
+  it('says what is left, in whole rupees, and how long it has to last; the explanation on request', () => {
+    expect(heroSubline(cycle(), EXPLAIN, '2026-12-03')).toStrictEqual({
       facts: 'Rs 146,493 left · 24 days to 26 Dec',
-      detail: 'After savings and set-asides.',
+      detail: EXPLAIN,
     });
   });
 
   it('says "1 day" on the last day of the cycle', () => {
-    expect(heroSubline(safe(cycle({ daysLeft: 1, remaining: LKR(612_345) })), '2026-12-26').facts).toBe(
+    expect(heroSubline(cycle({ daysLeft: 1, remaining: LKR(612_345) }), EXPLAIN, '2026-12-26').facts).toBe(
       'Rs 6,123 left · 1 day, ends today',
     );
   });
 
   it('says Rs 0 left when nothing is left, even when the cycle is overspent', () => {
-    expect(heroSubline(safe(cycle({ remaining: LKR(0) })), '2026-12-03').facts).toBe(
+    expect(heroSubline(cycle({ remaining: LKR(0) }), EXPLAIN, '2026-12-03').facts).toBe(
       'Rs 0 left · 24 days to 26 Dec',
     );
-    expect(heroSubline(safe(cycle({ remaining: LKR(-250_000) })), '2026-12-03').facts).toBe(
+    expect(heroSubline(cycle({ remaining: LKR(-250_000) }), EXPLAIN, '2026-12-03').facts).toBe(
       'Rs 0 left · 24 days to 26 Dec',
     );
   });
 
   it('says payday is late once the cycle has ended without new income', () => {
-    expect(heroSubline(safe(cycle({ daysLeft: 1 })), '2026-12-28')).toStrictEqual({
-      facts: 'Rs 146,493 left · payday is late',
-      detail: 'Left of the last cycle after savings and set-asides, until money comes in.',
-    });
-  });
-
-  it('shows the year when the cycle ends in another year', () => {
-    expect(heroSubline(safe(cycle({ endsOn: '2027-01-05', daysLeft: 9 })), '2026-12-28').facts).toBe(
-      'Rs 146,493 left · 9 days to 5 Jan 2027',
+    expect(heroSubline(cycle({ daysLeft: 1 }), EXPLAIN, '2026-12-28').facts).toBe(
+      'Rs 146,493 left · payday is late',
     );
   });
 
-  it('before the first payday, says what there is to spend', () => {
-    expect(heroSubline(safe(null), '2026-12-03')).toStrictEqual({
-      facts: 'Rs 145,281 to spend · no payday yet',
-      detail: 'Shared over 30 days until Nett sees a payday.',
+  it('shows the year when the cycle ends in another year', () => {
+    expect(heroSubline(cycle({ endsOn: '2027-01-05', daysLeft: 9 }), EXPLAIN, '2026-12-28').facts).toBe(
+      'Rs 146,493 left · 9 days to 5 Jan 2027',
+    );
+  });
+});
+
+describe('safeToSpendCard', () => {
+  it('shows the figure, what went over and the facts once a payday is seen', () => {
+    expect(safeToSpendCard(safe({ overBy: LKR(91_400) }), '2026-12-03')).toStrictEqual({
+      kind: 'figure',
+      today: LKR(608_600),
+      overBy: LKR(91_400),
+      subline: { facts: 'Rs 146,493 left · 24 days to 26 Dec', detail: EXPLAIN },
     });
+  });
+
+  it('shows no figure before the first payday, only the honest line', () => {
+    const before = safe({
+      today: LKR(0),
+      cycle: null,
+      provisional: true,
+      explanation: NO_PAYDAY,
+      state: 'no_payday',
+      upcomingBills: LKR(0),
+    });
+    expect(safeToSpendCard(before, '2026-12-03')).toStrictEqual({ kind: 'no_payday', line: NO_PAYDAY });
+  });
+
+  it('never shows a figure without a cycle to stand on', () => {
+    expect(safeToSpendCard(safe({ cycle: null }), '2026-12-03').kind).toBe('no_payday');
+  });
+});
+
+const place = (kind: AccountSummary['kind']) => ({ kind });
+
+describe('hasAddedAccounts', () => {
+  it('is true once a bank account, card or wallet is added, known from SMS only or not', () => {
+    for (const kind of ['bank', 'credit_card', 'wallet'] as const) {
+      expect(hasAddedAccounts([place('cash'), place(kind)])).toBe(true);
+    }
+  });
+
+  it('is false for a new owner: only the cash wallet every workspace starts with, or investments', () => {
+    expect(hasAddedAccounts([])).toBe(false);
+    expect(hasAddedAccounts([place('cash'), place('investment')])).toBe(false);
   });
 });
