@@ -24,7 +24,7 @@ How Apple and Google sign-in work in the iPhone app and on the web, through Supa
 
 ## 3. On the web
 
-- Both through Supabase's OAuth redirect with PKCE: `signInWithOAuth({ provider, options: { redirectTo: 'https://app.nettsavings.com/auth/callback' } })`, the code exchanged in the existing callback route with the `@supabase/ssr` server client.
+- Both through Supabase's OAuth redirect with PKCE: `signInWithOAuth({ provider, options: { redirectTo: 'https://app.nettsavings.com/auth/callback?via=oauth' } })`, the code exchanged in the existing callback route with the `@supabase/ssr` server client. `via=oauth` is how the callback tells a provider's return from an email link's.
 - **The callback gets its own outcomes for these providers.** Today every failure there maps to the email-link messages (`link-spent`, `link-here`). An OAuth return says what happened instead: cancelled by the person (`oauth-cancelled`, no error tone), refused by the provider (`oauth-refused`), or sign-in unreachable (`link-unavailable`, as today).
 - **The installed web app shows email only** (onboarding.md §1): a redirect leaves a Home Screen web app and strands the session in Safari, the problem the email code solves (D-046).
 - Apple on the web uses the Services ID `com.nettsavings.app.web` and a client secret: a JWT signed with the Sign in with Apple key, at most six months long. Supabase's Apple provider lists both client ids, the Services ID first, then `com.nettsavings.app`.
@@ -36,13 +36,13 @@ How Apple and Google sign-in work in the iPhone app and on the web, through Supa
    - iPhone: the app API exchanges the `authorizationCode` at Apple's `/auth/token` with a client secret minted per request (`sub = com.nettsavings.app`), checks that the token's `sub` is the caller's own Apple identity, and keeps the refresh token with client id `com.nettsavings.app`.
    - Web: when the callback's session carries Apple's provider refresh token, the server keeps it with client id `com.nettsavings.app.web` (issued to the Services ID). Supabase may not hand one back; then nothing is kept.
 2. **Sealed before it is stored** (D-186), in `nett.apple_sign_in_tokens` (owner id, client id, envelope, created at), written and read on the system path only; the app role can do neither.
-   - The seal is ECIES on Web Crypto: an ephemeral P-256 key per token, ECDH with the functions' public key, HKDF-SHA256 to an AES-256-GCM key, a random 96-bit IV, and the owner id and client id as associated data.
-   - The envelope is versioned and names its key id (`v1.<kid>.<ephemeral public key>.<iv>.<ciphertext>`). Rotation adds a key pair; old private keys stay in the functions until every row sealed with them is gone or resealed.
+   - The seal is ECIES on Web Crypto: an ephemeral P-256 key per token, ECDH with the functions' public key, HKDF-SHA256 (salt: the ephemeral public key as an uncompressed point; info: `nett-apple-token-v1`) to an AES-256-GCM key, a random 96-bit IV, and the owner id and client id as associated data.
+   - The envelope is versioned and names its key id: `v1.<kid>.<ephemeral public key>.<iv>.<ciphertext>`, each part base64url, the public key as an uncompressed point. Rotation adds a key pair; old private keys stay in the functions until every row sealed with them is gone or resealed.
    - The public key is committed to the repository; only the Supabase functions hold the private keys.
 3. **On deletion** every kept token for the account moves into `nett.deletion_followups` as `apple_token` (with its client id) before the auth user goes (D-180).
 4. **The hourly jobs act only on deletions that finished:** a follow-up waits until `authUserExists` says the account is gone, so a deletion that stopped half way (D-107) never revokes a live account. The same holds for RevenueCat (D-155) and Resend.
 5. Each token is revoked at Apple's `/auth/revoke` with a client secret whose `sub` is that token's client id. `200`, or `invalid_grant` (already revoked or expired), ends it; any other answer retries with backoff, and after 7 days the follow-up stops and the admin panel shows it.
-6. **No token kept** (an old session, or an exchange that failed): the deletion still goes ahead, the admin panel counts it, and the iPhone app's deletion sheet asks an Apple user to confirm with Apple first, which yields a fresh code to exchange and revoke at once.
+6. **No token kept** (an old session, or an exchange that failed): the deletion still goes ahead and the admin panel counts it. The iPhone app's deletion sheet asks an Apple user to confirm with Apple first, which yields a fresh code; the app API exchanges it and the token joins the follow-ups, revoked once the deletion has finished like any other.
 
 ## 5. Secrets and keys
 

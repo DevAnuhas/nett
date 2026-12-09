@@ -1842,11 +1842,11 @@ The person builds their picture before they have an account (D-172), so nothing 
 
 ## D-183 Saving the picture makes a typed pay cycle that D-129 reads with one more term
 
-Saving creates the places, the salary source, reserved items and a pay cycle marked `basis = typed` carrying `assumed_spent_minor`, the even share of the days before the save. D-129's formula adds that to `spent`, so Home shows exactly the reveal's figure on the save day and real spending counts from then on; Track from is the save day, so spending before it can never be counted twice. Engineering calls inside it:
+Saving creates the places, the salary source, reserved items and a pay cycle marked `basis = typed` carrying `assumed_spent_minor` (the even share of the days before the save) and `counted_from` (the save day). D-129 adds the assumption to `spent` and counts real spending only from `counted_from`, so Home shows exactly the reveal's figure on the save day and nothing before the save is counted twice, whatever posts late or whatever Track from says; Track from keeps D-057's default. Engineering calls inside it:
 
-- **Reserved items are the one source** of the plan's reserved amount (`nett.plan_reserved_items`); `plan_settings.reserved_minor` is derived from them, never written twice. Linking an item to a recurring charge removes the item.
-- **Savings are held back, not moved,** until the person picks where they go in Plan: the savings item is a reserved item, so no Confirm button appears that the plan cannot carry out (D-129's proposal needs both accounts).
-- **The typed cycle covers the current cycle only;** the next real salary opens an observed one through income landing, and an unrecognised salary falls back to today's provisional state.
+- **Reserved items are the one source** of the plan's reserved amount (`nett.plan_reserved_items`); `plan_settings.reserved_minor` is derived from them and never written directly. An existing caller that writes the total sets the "Reserved" item to the total less the others. Linking an item to a recurring charge removes the item.
+- **Savings are held back, not moved,** until the person picks where they go in Plan, and the switch to D-129's savings target happens when the next cycle opens, so the figure never jumps mid-cycle and no Confirm button appears that the plan cannot carry out.
+- **The typed cycle covers the current cycle only;** the next real salary opens an observed one through income landing, and an unrecognised salary goes through D-129's late-payday states as anyone's does.
 - **A wallet's balance counts only once anchored,** as a bank's does; otherwise a picked wallet would read as a known zero and make the figure 0.
 - **"Already set up"** is exact (a saved picture, any bank, card, wallet, investment or person place, a non-bootstrap income place, or a non-void transaction), checked under a lock on the profile row so two devices cannot both save.
 - Day-of-month paydays only in version 1: "last working day" would need the bank and Poya holiday calendar Nett does not keep.

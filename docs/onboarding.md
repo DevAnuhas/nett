@@ -72,26 +72,26 @@ It assumes the person has spent evenly since payday, so it spreads the month's l
 
    The system places and default categories every account starts with never count. On `conflict` the app clears its copy and offers to open the account as it is.
 
-4. **Once only per device:** a repeat with the same `clientId` (a UUID the device made at step 1) returns the first result.
+4. **Once only per device:** a repeat with the same `clientId` (a UUID the device made at step 1, kept in `nett.onboarding_saves`) returns the first result. The `clientId` is looked up before the "already set up" test, so a retry after a lost answer gets the first result, not `conflict`.
 5. In one transaction:
    - a place for each picked institution (bank account or wallet by the catalog's kind), named after it, balance unknown, spending money on (D-129's default);
    - the salary as an income source (`is_salary`), with the payday day and the typed amount as its expected amount;
-   - each rent, bill, loan or other item as a **reserved item** (`nett.plan_reserved_items`: label, amount);
-   - the savings item as a reserved item labelled as savings (held back, no transfer yet): a percent becomes its amount in rupees on the typed salary. When the person picks where savings go in Plan, the item becomes the plan's savings target, with D-129's proposal and transfer;
-   - **a typed pay cycle:** `pay_cycles` from `lastPayday` to `nextPayday − 1`, with the typed salary as its income, `basis = 'typed'` (a new column; every other cycle is `observed`), `savings_status = 'none'`, and `assumed_spent_minor` set to the estimate's `assumedSpent` (a new column, 0 on observed cycles);
-   - the first day Nett counts (`profiles.track_from`, D-057) set to **today**, unless the person chose one in Start over, which wins;
-   - the profile's time zone from the device when it has none;
+   - each rent, bill, loan or other item as a **reserved item** (`nett.plan_reserved_items`: kind, label, amount);
+   - the savings item as a reserved item of kind `savings` (held back, no transfer yet): a percent becomes its amount in rupees on the typed salary. When the person picks where savings go in Plan, the item stays for the rest of the current cycle and becomes the plan's savings target, with D-129's proposal and transfer, when the next cycle opens; the figure never jumps mid-cycle.
+   - **a typed pay cycle:** `pay_cycles` from `lastPayday` to `nextPayday − 1`, with the typed salary as its income, `basis = 'typed'` (a new column; every other cycle is `observed`), `savings_status = 'none'`, `assumed_spent_minor` set to the estimate's `assumedSpent`, and `counted_from` set to today (new columns; on observed cycles 0 and null);
+   - the first day Nett counts (`profiles.track_from`) left as D-057 sets it (the 1st of this month unless the person chose a day); the typed cycle's `counted_from`, not Track from, is what keeps spending from being counted twice;
+   - every date and amount recomputed on the server from the picture in the profile's time zone (`profiles.timezone`); the device's figure was for display only;
    - the news consent record (D-176), when `newsOptIn` is true and the account's email is confirmed (Apple, Google and the email code all confirm it);
    - `profiles.onboarding.picture_saved_at`.
 6. The device clears its copy of the picture only after the server's answer arrives.
 
 ## 5. Safe to spend after the save
 
-- **Reserved items are the one source.** The plan's reserved amount is the sum of `nett.plan_reserved_items`; `plan_settings.reserved_minor` is no longer written directly. The migration moves an existing amount into one item named "Reserved". Linking an item to a recurring charge Nett found (from the item's menu) removes the item, so the charge is never counted twice.
-- **D-129 gains one term:** `spent` adds the cycle's `assumed_spent_minor`. On the save day the figure on Home is exactly the reveal's: with nothing else held back yet, D-129's `incomeLeft` is `leftover − assumedSpent = daily × daysLeft`, so its daily budget is `daily`. From then on real spending counts as it arrives. Spending before the save cannot be counted twice: Track from is the save day, so earlier SMS and statement rows are cut (D-057).
+- **Reserved items are the one source.** The plan's reserved amount is the sum of `nett.plan_reserved_items`; `plan_settings.reserved_minor` is derived from them and never written directly. The migration moves an existing amount into one item named "Reserved". A write of the total from an existing caller (`setPlan` section `reserved`, MCP `set_plan`, installed iPhone builds) sets the "Reserved" item to the new total less the other items, and is refused as `invalid_input` when that would be negative. Linking an item to a recurring charge Nett found (from the item's menu) removes the item, so the charge is never counted twice.
+- **D-129 gains two things for a typed cycle:** `spent` adds its `assumed_spent_minor`, and real spending counts only from its `counted_from` (`[max(starts_on, counted_from), yesterday]`), so a card purchase that posts later, an entry dated before the save, or an earlier Track from can never be counted on top of the assumption. On the save day the figure on Home is exactly the reveal's: D-129's `incomeLeft` is `leftover − assumedSpent = daily × daysLeft`, so its daily budget is `daily`. `spentPersonal` (what was actually spent) never includes the assumption. ARCHITECTURE §5.8 changes with the implementing pull request.
 - **The view says why.** `SafeToSpend` gains `basis: 'typed' | 'observed'`. With `typed`, both apps label the figure "estimate" with one line ("from what you typed").
-- **When it stops being an estimate.** The typed cycle covers only the current cycle. At the next payday the real salary lands and income landing (D-129) opens an observed cycle as it does for everyone; the label goes. If that salary is more than 15 % from the typed amount and no payer is known yet, it is not recognised as salary: the typed cycle ends on its last day and Safe to spend shows the provisional state until the person marks the salary, as it does today for anyone whose salary Nett has not seen.
-- **Wallets need a balance.** A wallet's balance counts as known only once something anchors it (a count, an opening balance), as for banks (ARCHITECTURE §3.4). Until then it is left out of spending money instead of counting as zero, which would make the figure read 0 for anyone who picked a wallet.
+- **When it stops being an estimate.** The typed cycle covers only the current cycle. At the next payday the real salary lands and income landing (D-129) opens an observed cycle as it does for everyone; the label goes. If that salary is more than 15 % from the typed amount and no payer is known yet, it is not recognised as salary: the typed cycle runs past its end as D-129 already handles a late payday (`payday_late`, for up to `default_cycle_days`), then shows that no payday was seen (`no_payday`) until the person marks the salary, as it does today for anyone whose salary Nett has not seen.
+- **Wallets need a balance.** A wallet's balance counts as known only once something anchors it (a count, an opening balance), as for banks (ARCHITECTURE §3.4 changes with the implementing pull request). Until then it is left out of spending money instead of counting as zero, which would make the figure read 0 for anyone who picked a wallet. A pass-through wallet that always nets to zero loses nothing by it.
 
 ## 6. The checklist (step 7)
 
@@ -111,8 +111,8 @@ Dismissing an item hides it for that person; it never marks it done.
 
 - The web's four-step onboarding (`/onboarding`) and its Home card are replaced by this flow. The profile's `onboarding` jsonb keeps its keys; `picture_saved_at` is added.
 - Installed iPhone builds still send `PATCH /v1/me` for their own onboarding; it keeps working until those builds are gone.
-- **Start over** (D-114) wipes the picture's results with the rest of the workspace and clears `picture_saved_at`, so the flow runs again afterwards; the first day the person picked in Start over wins over the save day. `plan_reserved_items` and the per-device save records are wiped; they are not in `workspace_kept_tables()`.
-- **Contract additions:** `@nett/core` `onboarding.ts` and `estimateSafeToSpend`; `SafeToSpend.basis`; `POST /v1/onboarding/picture` with its fixture and NettKit contract case in the same pull request; `pay_cycles.basis` and `assumed_spent_minor`; `nett.plan_reserved_items`.
+- **Start over** (D-114) wipes the picture's results with the rest of the workspace and clears `picture_saved_at`, so the flow runs again afterwards; the first day the person picked in Start over stands, as it does today. `plan_reserved_items` and the per-device save records are wiped; they are not in `workspace_kept_tables()`.
+- **Contract additions:** `@nett/core` `onboarding.ts` and `estimateSafeToSpend`; `SafeToSpend.basis`; `POST /v1/onboarding/picture` with its fixture and NettKit contract case in the same pull request; `pay_cycles.basis`, `assumed_spent_minor` and `counted_from`; `nett.plan_reserved_items` (with `kind`); `nett.onboarding_saves`.
 
 ## 8. Look and motion
 
