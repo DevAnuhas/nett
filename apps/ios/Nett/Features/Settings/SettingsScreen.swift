@@ -33,6 +33,8 @@ struct SettingsScreen: View {
       signOutSection
       aboutSection
     }
+    // Icon rows stack at accessibility sizes, so a one-word title never breaks mid-word.
+    .labelStyle(.row)
     .navigationTitle("Settings")
     .refreshable { await gate.reloadProfile() }
     .task(id: gate.profile?.userId) { makeForm() }

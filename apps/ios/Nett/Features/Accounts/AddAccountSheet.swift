@@ -212,6 +212,7 @@ struct InstitutionPicker: View {
   let retry: @MainActor () async -> Void
   @Binding var selection: String?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var query = ""
 
   init(
@@ -235,16 +236,9 @@ struct InstitutionPicker: View {
           selection = institution.code
           dismiss()
         } label: {
-          HStack(spacing: 12) {
-            InstitutionLogo(code: institution.code, name: institution.name, shortCode: institution.shortCode)
-            Text(institution.name).foregroundStyle(Color.palette.textPrimary)
-            Spacer()
-            if selection == institution.code {
-              Image(systemName: "checkmark").foregroundStyle(Color.palette.accent).accessibilityHidden(true)
-            }
-          }
-          .frame(minHeight: 44)
-          .contentShape(.rect)
+          row(institution)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(institution.name)
@@ -270,6 +264,37 @@ struct InstitutionPicker: View {
       // Its own task, not the picker's: a `.task` here would be cancelled as the picker closes,
       // leaving the list as stranded as before.
       if needed { Task { await retry() } }
+    }
+  }
+
+  /// The logo beside the name, or above it at accessibility sizes: beside it, the logo's column left
+  /// one long word too little room and it broke mid-word ("Citiban-k", small phone at the largest
+  /// text, 10 Dec 2026). The checkmark stays on the logo's line.
+  @ViewBuilder private func row(_ institution: InstitutionView) -> some View {
+    let logo = InstitutionLogo(code: institution.code, name: institution.name, shortCode: institution.shortCode)
+    let name = Text(institution.name).foregroundStyle(Color.palette.textPrimary)
+    if typeSize.isAccessibilitySize {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack {
+          logo
+          Spacer()
+          checkmark(institution)
+        }
+        name
+      }
+    } else {
+      HStack(spacing: 12) {
+        logo
+        name
+        Spacer()
+        checkmark(institution)
+      }
+    }
+  }
+
+  @ViewBuilder private func checkmark(_ institution: InstitutionView) -> some View {
+    if selection == institution.code {
+      Image(systemName: "checkmark").foregroundStyle(Color.palette.accent).accessibilityHidden(true)
     }
   }
 }

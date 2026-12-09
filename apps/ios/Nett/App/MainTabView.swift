@@ -120,6 +120,7 @@ struct MoreScreen: View {
         }
       }
     }
+    .labelStyle(.row)
     .navigationTitle("More")
   }
 }
