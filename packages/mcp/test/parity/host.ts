@@ -25,6 +25,11 @@ export interface McpHost {
    * JSON (a host whose web framework parses the body before Nett sees it).
    */
   readonly previewLimitCounts: 'bytes sent' | 're-serialised JSON';
+  /**
+   * CORS headers a preflight answer carries besides packages/mcp's (a host whose framework answers
+   * preflight requests itself may add its own).
+   */
+  readonly preflightExtras: Readonly<Record<string, string>>;
 }
 
 /** The Supabase Edge Function `mcp`: createNettMcpHandler as Deno.serve gets it. */
@@ -35,4 +40,5 @@ export const SUPABASE_FUNCTION: McpHost = {
   handler: createNettMcpHandler,
   requestCeilingBytes: MAX_REQUEST_BYTES,
   previewLimitCounts: 'bytes sent',
+  preflightExtras: {},
 };

@@ -158,20 +158,9 @@ function clientGone(res: ServerResponse): AbortSignal {
   return controller.signal;
 }
 
-/** The handler's answer; a plain 500 if it throws, which createNettMcpHandler does not do by design. */
-async function respond(handler: WebHandler, request: Request): Promise<Response> {
-  try {
-    return await handler(request);
-  } catch (error) {
-    // The name only: a message can quote the request.
-    // oxlint-disable-next-line no-console -- the host's log sink (Vercel collects stderr)
-    console.error('mcp request failed', error instanceof Error ? error.name : typeof error);
-    return INTERNAL();
-  }
-}
-
+/** The handler's answer, written. A throw goes to `answering`, which answers it. */
 async function answer(handler: WebHandler, request: Request, res: ServerResponse): Promise<void> {
-  await send(res, await respond(handler, request));
+  await send(res, await handler(request));
 }
 
 /** What Express's JSON parser raised (body-parser): its kind, and what it kept of the body. */

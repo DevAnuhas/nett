@@ -33,6 +33,16 @@ function isHttpUrl(value: string): boolean {
   return url !== null && (url.protocol === 'https:' || url.protocol === 'http:');
 }
 
+/**
+ * Whether `value` may be this host's resource URL: `/mcp`, the one path the app serves the endpoint
+ * at, over https, or http on a local stack. Nothing after the path: clients compare it exactly.
+ */
+export function isResourceUrl(value: string): boolean {
+  const url = parsedUrl(value);
+  if (url === null || url.pathname !== '/mcp' || url.search !== '' || url.hash !== '') return false;
+  return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+}
+
 /** Surrounding space trimmed, and an empty or blank value read as unset. */
 function blankAsUnset(value: unknown): unknown {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
@@ -66,7 +76,7 @@ const schema = z.object({
   /** The model for explain_question and answer_proposal. Unset: the AI gate answers `off`. */
   OPENAI_API_KEY: optional(),
   /** This host's MCP endpoint, the protected resource: https://mcp.nettsavings.com/mcp. */
-  NETT_MCP_URL: required(isHttpUrl),
+  NETT_MCP_URL: required(isResourceUrl),
 });
 
 export type McpEnv = z.infer<typeof schema>;

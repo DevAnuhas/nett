@@ -9,6 +9,11 @@
  */
 import type { XmcpConfig } from 'xmcp';
 
+/** What `GET /` answers: one line and a link, loading nothing. */
+export const HOME_PAGE =
+  '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Nett MCP server</title></head>' +
+  '<body><p>Nett MCP server, see <a href="https://nettsavings.com/mcp">https://nettsavings.com/mcp</a></p></body></html>';
+
 const config: XmcpConfig = {
   http: {
     endpoint: '/mcp',
@@ -17,8 +22,10 @@ const config: XmcpConfig = {
     bodySizeLimit: 8 * 1024 * 1024,
     // No subscription streams: on Vercel an open one holds the invocation until it times out.
     maxSubscriptions: 0,
-    // xmcp answers preflight requests itself, before the middleware. As strings, so xmcp adds no
-    // headers of its own and a preflight gets exactly what every answer carries (packages/mcp CORS).
+    // xmcp answers preflight requests itself, before the middleware. As strings, so xmcp adds none
+    // of its own headers to these lists: a preflight carries what every answer carries (packages/mcp
+    // CORS), plus `Access-Control-Allow-Credentials: false`, which xmcp always sends, and Express's
+    // `X-Powered-By`, which only xmcp's own answers keep (the mount drops it from Nett's).
     cors: {
       origin: '*',
       methods: 'GET, POST, DELETE, OPTIONS',
@@ -32,6 +39,8 @@ const config: XmcpConfig = {
   template: {
     name: 'Nett',
     description: "Nett's MCP server. Connect an agent to https://mcp.nettsavings.com/mcp.",
+    // In place of xmcp's page, which loads its fonts from Google: this one loads nothing.
+    homePage: HOME_PAGE,
   },
 };
 

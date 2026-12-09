@@ -28,11 +28,14 @@ export default defineConfig({
       {
         // The MCP host (apps/mcp) against its own xmcp builds: global setup builds them, and each
         // build's function (under .vercel/output) is loaded by Node as Vercel loads it, untransformed.
+        // xmcp's runtime loads a .env from the working directory (the repo root here) when it starts:
+        // pointed at nothing, so the tests read no .env.
         test: {
           ...db,
           name: 'mcp-app-db',
           include: ['apps/mcp/test/db/**/*.test.ts'],
           globalSetup: ['apps/mcp/test/build-apps.ts'],
+          env: { DOTENV_CONFIG_PATH: '/dev/null', DOTENV_CONFIG_QUIET: 'true' },
           server: { deps: { external: [/\/\.vercel\/output\//u] } },
         },
       },

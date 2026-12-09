@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { CORS, MAX_REQUEST_BYTES } from '@nett/mcp';
-import config from '../../xmcp.config.ts';
+import config, { HOME_PAGE } from '../../xmcp.config.ts';
 
 function http() {
   const value = config.http;
@@ -37,6 +37,18 @@ describe('xmcp.config.ts', () => {
       endpoint: '/mcp',
       maxSubscriptions: 0,
       paths: { tools: false, prompts: false, resources: false, skills: false, events: false },
+    });
+  });
+
+  it('serves a home page that loads nothing and names only the MCP server and its guide', () => {
+    expect({
+      page: config.template?.homePage,
+      loads: /<(?:script|link|img|iframe|style)\b|\bsrc=|url\(/iu.test(HOME_PAGE),
+      text: HOME_PAGE.replaceAll(/<[^>]+>/gu, ''),
+    }).toStrictEqual({
+      page: HOME_PAGE,
+      loads: false,
+      text: 'Nett MCP serverNett MCP server, see https://nettsavings.com/mcp',
     });
   });
 });

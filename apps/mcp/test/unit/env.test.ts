@@ -1,6 +1,6 @@
 /** apps/mcp's environment (src/env.ts): what it requires, what it reads as unset, what it refuses. */
 import { describe, expect, it } from 'vitest';
-import { isRuntimeDatabaseUrl, parseMcpEnv } from '../../src/env.ts';
+import { isResourceUrl, isRuntimeDatabaseUrl, parseMcpEnv } from '../../src/env.ts';
 
 const SECRET = 'synthetic-secret-value-0000';
 
@@ -106,5 +106,35 @@ describe('isRuntimeDatabaseUrl', () => {
     ['text that is not a URL', 'nett_app'],
   ])('refuses %s', (_what, url) => {
     expect(isRuntimeDatabaseUrl(url)).toBe(false);
+  });
+});
+
+describe('isResourceUrl', () => {
+  it.each([
+    ['the production endpoint', 'https://mcp.nettsavings.com/mcp'],
+    ['http on a local stack', 'http://127.0.0.1:3001/mcp'],
+    ['http on localhost', 'http://localhost:3001/mcp'],
+  ])('accepts %s', (_what, url) => {
+    expect(isResourceUrl(url)).toBe(true);
+  });
+
+  it.each([
+    ['http to another host', 'http://mcp.nettsavings.com/mcp'],
+    ['the host without the path', 'https://mcp.nettsavings.com'],
+    ['the root path', 'https://mcp.nettsavings.com/'],
+    ['a trailing slash', 'https://mcp.nettsavings.com/mcp/'],
+    ['a path that only ends in /mcp', 'https://mcp.nettsavings.com/v1/mcp'],
+    ['a query', 'https://mcp.nettsavings.com/mcp?x=1'],
+    ['a fragment', 'https://mcp.nettsavings.com/mcp#x'],
+    ['another protocol', 'ftp://mcp.nettsavings.com/mcp'],
+    ['text that is not a URL', 'mcp.nettsavings.com/mcp'],
+  ])('refuses %s', (_what, url) => {
+    expect(isResourceUrl(url)).toBe(false);
+  });
+
+  it('is what NETT_MCP_URL must be', () => {
+    expect(refusal({ ...VALID, NETT_MCP_URL: 'https://mcp.nettsavings.test/' })).toBe(
+      'apps/mcp environment: missing or invalid NETT_MCP_URL',
+    );
   });
 });

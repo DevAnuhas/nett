@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "xmcp dev",
-    "build": "XMCP_TELEMETRY_DISABLED=true xmcp build --vercel"
+    "dev": "XMCP_TELEMETRY_DISABLED=true DOTENV_CONFIG_PATH=/dev/null xmcp dev",
+    "build": "XMCP_TELEMETRY_DISABLED=true DOTENV_CONFIG_PATH=/dev/null xmcp build --vercel"
   },
   "dependencies": {
     "@nett/mcp": "workspace:*",

@@ -15,7 +15,13 @@ const XMCP = fileURLToPath(new URL('node_modules/xmcp/dist/cli.js', APP_DIR));
 async function build(appDir: URL): Promise<void> {
   const child = spawn(process.execPath, [XMCP, 'build', '--vercel'], {
     cwd: fileURLToPath(appDir),
-    env: { ...process.env, XMCP_TELEMETRY_DISABLED: 'true' },
+    // xmcp's compiler loads a .env from where it runs: pointed at nothing, as the app's scripts do.
+    env: {
+      ...process.env,
+      XMCP_TELEMETRY_DISABLED: 'true',
+      DOTENV_CONFIG_PATH: '/dev/null',
+      DOTENV_CONFIG_QUIET: 'true',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const output: string[] = [];
@@ -32,6 +38,6 @@ async function build(appDir: URL): Promise<void> {
 }
 
 export default async function setup(): Promise<void> {
-  await build(APP_DIR);
-  await build(PARITY_APP_DIR);
+  // Side by side: each build writes only under its own folder.
+  await Promise.all([build(APP_DIR), build(PARITY_APP_DIR)]);
 }

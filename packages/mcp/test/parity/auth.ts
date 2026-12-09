@@ -85,7 +85,7 @@ export function describeAuthParity(host: McpHost): void {
       expect(statuses).toStrictEqual(statuses.map(() => [401, true]));
     });
 
-    it('answers preflight requests with the same CORS headers as every answer', async () => {
+    it("answers preflight requests with packages/mcp's CORS headers, and only the host's own besides", async () => {
       const handler = host.handler(keys.options);
       const res = await handler(
         new Request(host.resource, {
@@ -97,10 +97,13 @@ export function describeAuthParity(host: McpHost): void {
           },
         }),
       );
-      expect({
-        status: res.status,
-        cors: Object.fromEntries(Object.keys(CORS).map((name) => [name, res.headers.get(name)])),
-      }).toStrictEqual({ status: 204, cors: CORS });
+      const cors = Object.fromEntries(
+        [...res.headers].filter(([name]) => name.startsWith('access-control-')),
+      );
+      expect({ status: res.status, cors }).toStrictEqual({
+        status: 204,
+        cors: { ...CORS, ...host.preflightExtras },
+      });
     });
 
     it('initializes and lists all 28 tools for a PAT (2025 protocol), exactly as packages/mcp lists them', async () => {

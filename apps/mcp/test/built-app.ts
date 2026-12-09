@@ -111,6 +111,8 @@ export function builtApp(): BuiltApp {
       },
       requestCeilingBytes: bodySizeLimit(),
       previewLimitCounts: 're-serialised JSON',
+      // xmcp answers preflight requests itself and always says credentials are not allowed.
+      preflightExtras: { 'access-control-allow-credentials': 'false' },
     },
     start: async () => {
       running = await serve(await loadBuiltFunction(PARITY_APP_DIR));
