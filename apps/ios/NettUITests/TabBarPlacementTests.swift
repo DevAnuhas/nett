@@ -43,12 +43,7 @@ final class TabBarPlacementTests: XCTestCase {
 
   @MainActor
   func testAfterCancellingAFormWithTheNumberPadUp() {
-    let app = PreviewApp.launch("add-account")
-    let card = app.textFields["add-account-card-ending"]
-    XCTAssertTrue(TabBar.home(app).waitForExistence(timeout: 20), "the app did not open")
-    XCTAssertTrue(app.scrollTo(card), "no card ending field")
-    XCTAssertTrue(app.focus(card), "the card ending field never took the keyboard")
-    card.typeText("12")
+    let app = PreviewApp.addAccountWithCardEnding("12")
     app.buttons["sheet-cancel"].firstMatch.tap()
     settle()
     TabBar.assertAtBottom(app, "Add account cancelled with the number pad up")

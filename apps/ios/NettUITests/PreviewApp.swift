@@ -11,6 +11,22 @@ enum PreviewApp {
     app.launch()
     return app
   }
+
+  /// The preview opened on the Add account sheet with `digits` typed into its card ending, the
+  /// number pad up. It waits on the form's own bank row, near its top, never on the tab bar: the
+  /// sheet covers the bar, so the bar says nothing about whether the form is there (review of #117,
+  /// 10 Dec 2026).
+  static func addAccountWithCardEnding(_ digits: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIApplication {
+    let app = launch("add-account")
+    let card = app.textFields["add-account-card-ending"]
+    XCTAssertTrue(
+      app.buttons["add-account-institution"].waitForExistence(timeout: 20), "the Add account form did not open", file: file,
+      line: line)
+    XCTAssertTrue(app.scrollTo(card), "no card ending field", file: file, line: line)
+    XCTAssertTrue(app.focus(card), "the card ending field never took the keyboard", file: file, line: line)
+    card.typeText(digits)
+    return app
+  }
 }
 
 /// Polls `condition` until it holds or `timeout` passes (animations and transitions settle).

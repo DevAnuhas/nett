@@ -13,8 +13,9 @@ import UIKit
 struct MainTabBar: View {
   let router: Router
   let questionsBadge: Int
-  /// The height of the system bar's glass, once the bar has drawn it.
-  @State private var barHeight = MainTabBarLayout.barHeight
+  /// The height of the system bar's glass, once the bar has drawn it. Owned by `MainTabView`, which
+  /// clears the screens by the same height.
+  @Binding var barHeight: CGFloat
 
   var body: some View {
     HStack(spacing: MainTabBarLayout.gap) {

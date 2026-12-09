@@ -45,6 +45,37 @@ struct SetupAccountsTests {
     #expect(model.loadError == APIError.offline.userMessage)
   }
 
+  /// Review of #117, 10 Dec 2026: a refresh asked for while the first read ran (a sheet that added an
+  /// account closed) was dropped, and the new account stayed off the list.
+  @Test("a read asked for during a read runs once more after it, however many times it was asked")
+  func askedDuringARead() async {
+    let api = MockNettAPI()
+    let model = SetupAccountsModel(api: api)
+    let first = Task { await model.load() }
+    while !model.isLoading { await Task.yield() }
+    await model.load()
+    await model.load()
+    #expect(model.isLoading, "the asks return at once; the first read is still running")
+    await first.value
+    #expect(await api.calls.filter { $0 == "accounts" }.count == 2, "the first read and one more, not one per ask")
+    #expect(model.accounts != nil && model.loadError == nil && !model.isLoading)
+    await model.load()
+    #expect(await api.calls.filter { $0 == "accounts" }.count == 3, "nothing left queued: the next ask reads at once")
+  }
+
+  @Test("a read asked for during a cancelled read is not run: the step that asked is gone")
+  func askedDuringACancelledRead() async {
+    let api = MockNettAPI(latency: .seconds(30))
+    let model = SetupAccountsModel(api: api)
+    let first = Task { await model.load() }
+    while !model.isLoading { await Task.yield() }
+    await model.load()
+    first.cancel()
+    await first.value
+    #expect(await api.calls.filter { $0 == "accounts" }.count == 1)
+    #expect(model.loadError == nil && model.accounts == nil && !model.isLoading)
+  }
+
   @Test("a cancelled read says nothing")
   func cancelled() async {
     let model = SetupAccountsModel(api: MockNettAPI(latency: .seconds(30)))

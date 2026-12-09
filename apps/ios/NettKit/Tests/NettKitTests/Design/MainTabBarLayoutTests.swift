@@ -55,23 +55,44 @@ struct MainTabBarLayoutTests {
   /// Owner, 9 Dec 2026: the bar floated mid-screen. Its place came from an inset that held the
   /// keyboard's height. It is now placed by the window's inset alone, and the keyboard is read
   /// apart, from its layout guide.
-  @Test("the keyboard is what its guide covers above the window's inset; nothing believable is no keyboard")
+  @Test("the keyboard is up when its guide covers the screen above the window's inset; nothing believable is no keyboard")
   func keyboardFromTheWindow() {
     // iPhone 16e: 844 pt tall, Home indicator 34. No keyboard: the guide sits on the inset.
     let none = MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 810)
-    #expect(none.windowInset == 34 && none.keyboard == 0 && !none.isKeyboardUp)
+    #expect(none == MainTabBarLayout.BottomEdge(windowInset: 34, isKeyboardUp: false))
     // A keyboard whose top is at 508: it covers 302 above the inset; the bar's inset stays 34.
     let up = MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 508)
-    #expect(up.windowInset == 34 && up.keyboard == 302 && up.isKeyboardUp)
+    #expect(up == MainTabBarLayout.BottomEdge(windowInset: 34, isKeyboardUp: true))
     // A phone with a Home button: no inset.
     let se = MainTabBarLayout.BottomEdge(windowInset: 0, screenBottom: 667, keyboardTop: 451)
-    #expect(se.windowInset == 0 && se.keyboard == 216 && se.isKeyboardUp)
+    #expect(se == MainTabBarLayout.BottomEdge(windowInset: 0, isKeyboardUp: true))
     // Rounding is not a keyboard; nonsense is nothing.
     #expect(!MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 809.5).isKeyboardUp)
-    #expect(MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 900).keyboard == 0)
+    #expect(!MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 900).isKeyboardUp)
     #expect(MainTabBarLayout.BottomEdge(windowInset: .nan, screenBottom: 844, keyboardTop: 508).windowInset == 0)
-    #expect(MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: .infinity, keyboardTop: 508).keyboard == 0)
-    #expect(MainTabBarLayout.BottomEdge.none == MainTabBarLayout.BottomEdge(windowInset: 0, keyboard: 0))
+    #expect(MainTabBarLayout.BottomEdge(windowInset: -3, isKeyboardUp: false).windowInset == 0)
+    #expect(!MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: .infinity, keyboardTop: 508).isKeyboardUp)
+  }
+
+  /// Review of #117, 10 Dec 2026: while a keyboard was dragged down, the reader reported every frame
+  /// of it. An edge keeps only what places the bar, so those frames are one edge and one report.
+  @Test("a keyboard moving while it stays up is the same edge; coming or going, or a new inset, is a new one")
+  func edgeChangesOnlyWithThePlacement() {
+    let tops: [CGFloat] = [508, 540, 600, 700, 790]
+    let dragged = Set(tops.map { MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: $0).isKeyboardUp })
+    #expect(dragged == [true])
+    let first = MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 508)
+    #expect(tops.allSatisfy { MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: $0) == first })
+    #expect(MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 810) != first, "gone")
+    #expect(MainTabBarLayout.BottomEdge(windowInset: 21, screenBottom: 844, keyboardTop: 508) != first, "a new inset")
+  }
+
+  @Test("the bar shows once the edge is read and while no keyboard is up")
+  func showsBar() {
+    #expect(!MainTabBarLayout.showsBar(nil), "before the first reading: hidden, never placed from a guess")
+    #expect(MainTabBarLayout.showsBar(MainTabBarLayout.BottomEdge(windowInset: 34, isKeyboardUp: false)))
+    #expect(MainTabBarLayout.showsBar(MainTabBarLayout.BottomEdge(windowInset: 0, isKeyboardUp: false)))
+    #expect(!MainTabBarLayout.showsBar(MainTabBarLayout.BottomEdge(windowInset: 34, isKeyboardUp: true)))
   }
 
   @Test("the bar's place never depends on a keyboard: only the screen's own inset sets it",
@@ -101,6 +122,20 @@ struct MainTabBarLayoutTests {
     let barTop = MainTabBarLayout.bottomGap(safeAreaBottom: safeArea) + MainTabBarLayout.barHeight
     #expect(safeArea + clearance == barTop + MainTabBarLayout.contentClearance)
     #expect(clearance > 0)
+  }
+
+  /// Review of #117, 10 Dec 2026: the pill is drawn at the glass's measured height, but the screens
+  /// cleared the assumed 62 pt. They now clear the height the bar is drawn at.
+  @Test("the clearance follows the bar's measured height, point for point", arguments: [CGFloat(34), 0])
+  func clearanceFollowsMeasuredHeight(safeArea: CGFloat) {
+    let assumed = MainTabBarLayout.scrollClearance(safeAreaBottom: safeArea)
+    #expect(MainTabBarLayout.scrollClearance(safeAreaBottom: safeArea, barHeight: MainTabBarLayout.barHeight) == assumed)
+    #expect(MainTabBarLayout.scrollClearance(safeAreaBottom: safeArea, barHeight: 70) == assumed + 8)
+    #expect(MainTabBarLayout.scrollClearance(safeAreaBottom: safeArea, barHeight: 56) == assumed - 6)
+    // A height that is no bar is the assumed one.
+    for nonsense in [CGFloat.nan, .infinity, 0, -10] {
+      #expect(MainTabBarLayout.scrollClearance(safeAreaBottom: safeArea, barHeight: nonsense) == assumed)
+    }
   }
 
   @Test("the Questions badge: none at 0, the count, 99+ past 99, spoken as the web says it")

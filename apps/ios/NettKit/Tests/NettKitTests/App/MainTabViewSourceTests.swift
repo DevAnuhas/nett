@@ -60,7 +60,8 @@ struct MainTabViewSourceTests {
     #expect(tabView.upperBound < overlay.lowerBound)
     #expect(overlay.lowerBound < bar.lowerBound)
     #expect(source.matches(#"VStack\(spacing: 0\)"#).isEmpty, "the bar is not a row under the screens")
-    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: bottomEdge.windowInset))"))
+    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: windowInset))"))
+    #expect(source.matches(#"let windowInset = bottomEdge\?\.windowInset \?\? 0"#).count == 1)
     #expect(barModifiers.contains(".ignoresSafeArea(.container, edges: .bottom)"))
     #expect(barModifiers.contains(".ignoresSafeArea(.keyboard, edges: .bottom)"))
   }
@@ -73,20 +74,32 @@ struct MainTabViewSourceTests {
     #expect(source.matches(#"keyboardWill|keyboardDid|UIResponder\.keyboard|NotificationCenter"#).isEmpty)
     #expect(source.matches(#"onGeometryChange|safeAreaInsets"#).isEmpty, "no SwiftUI inset places the bar")
     #expect(source.matches(#"BottomEdgeReader \{ bottomEdge = \$0 \}"#).count == 1)
-    #expect(source.matches(#"bottomEdge\.isKeyboardUp"#).count == 1)
+    // Hidden until the reader's first report and while a keyboard is up (`MainTabBarLayout.showsBar`).
+    #expect(source.matches(#"@State private var bottomEdge: MainTabBarLayout\.BottomEdge\?"#).count == 1)
+    #expect(source.matches(#"let barShown = MainTabBarLayout\.showsBar\(bottomEdge\)"#).count == 1)
+    #expect(source.matches(#"isKeyboardUp"#).isEmpty, "the bar's showing is decided in one place")
     // The bar stays mounted: hidden, not removed, while a keyboard is up.
-    #expect(source.matches(#"if !keyboard"#).isEmpty)
-    #expect(source.matches(#"\.opacity\(keyboardUp \? 0 : 1\)"#).count == 1)
-    #expect(source.matches(#"\.allowsHitTesting\(!keyboardUp\)"#).count == 1)
+    #expect(source.matches(#"if !keyboard|if barShown|if !barShown"#).isEmpty)
+    #expect(source.matches(#"\.opacity\(barShown \? 1 : 0\)"#).count == 1)
+    #expect(source.matches(#"\.allowsHitTesting\(barShown\)"#).count == 1)
+    #expect(source.matches(#"\.accessibilityHidden\(!barShown\)"#).count == 1)
     let reader = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/BottomEdgeReader.swift" })
     #expect(reader.matches(#"window\.safeAreaInsets\.bottom"#).count == 1)
     #expect(reader.matches(#"keyboardLayoutGuide\.layoutFrame"#).count == 1)
   }
 
-  @Test("every root and pushed screen, and the Undo toast, clear the bar by the layout's measure")
+  /// Review of #117, 10 Dec 2026: the screens cleared the assumed 62 pt while the pill was drawn at
+  /// the glass's measured height. The bar's height now lives here and the bar measures into it.
+  @Test("every root and pushed screen, and the Undo toast, clear the bar by the layout's measure and its measured height")
   func clearance() throws {
     let source = try Self.source()
-    #expect(source.matches(#"MainTabBarLayout\.scrollClearance\(safeAreaBottom: bottomEdge\.windowInset\)"#).count == 1)
+    #expect(source.matches(
+      #"barShown \? MainTabBarLayout\.scrollClearance\(safeAreaBottom: windowInset, barHeight: barHeight\) : 0"#).count == 1)
+    #expect(source.matches(#"@State private var barHeight = MainTabBarLayout\.barHeight"#).count == 1)
+    #expect(source.matches(#"MainTabBar\(router: router, questionsBadge: shell\.questionsBadge, barHeight: \$barHeight\)"#).count == 1)
+    let bar = try Self.bar()
+    #expect(bar.matches(#"@Binding var barHeight: CGFloat"#).count == 1)
+    #expect(bar.matches(#"@State private var barHeight"#).isEmpty, "one height, owned by the tab view")
     #expect(source.matches(#"safeAreaPadding\(\.bottom, clearance\)"#).count == 1)
     #expect(source.matches(#"\.undoSnackbarHost\(shell\.undo, bottomClearance: clearance\)"#).count == 1)
   }

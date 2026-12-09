@@ -87,6 +87,25 @@ struct AmountLayoutScanTests {
     }
   }
 
+  /// Review of #117, 10 Dec 2026: the widget's "Over by Rs … today" was held to one line shrinking to
+  /// 60%, which could still cut a large amount short, though its comment said never. It may now wrap
+  /// onto a second line between its words, and shrinks as far as a lone amount may before anything
+  /// is cut.
+  @Test("the widget's over-by sentence keeps its amount whole, may take two lines, shrinks before it cuts, and is amber")
+  func widgetOverBy() throws {
+    let source = try #require(try SwiftSource.files(in: ["NettWidgets"]).first { $0.path == "NettWidgets/SafeToSpendViews.swift" })
+    let sentences = UXAuditSource.chains(of: "AmountSentence", in: source).filter { $0.contains("HeroText.overBy(") }
+    #expect(sentences.count == 1)
+    for sentence in sentences {
+      #expect(sentence.contains(".lineLimit(2)"))
+      #expect(sentence.contains(".minimumScaleFactor(AmountDisplay.lastResortScale)"))
+      #expect(!sentence.contains(".lineLimit(1)"))
+      // Amber, like Home's hero: over today's share is a warning, not an error (owner, 4 Dec 2026).
+      #expect(sentence.contains(".foregroundStyle(Color.palette.status(HeroText.overByRole))"))
+      #expect(!sentence.contains("palette.danger"))
+    }
+  }
+
   @Test("the share extension's amounts are AmountText: one line, read in words")
   func shareAmounts() throws {
     let source = try #require(try SwiftSource.files(in: ["NettShare"]).first { $0.path == "NettShare/ShareImportView.swift" })

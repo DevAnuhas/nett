@@ -33,6 +33,19 @@ struct PreviewRouteTests {
     #expect(PreviewRoute.route(arguments: []) == nil)
   }
 
+  /// scripts/ci/ios-screens.sh waits for `<data container>/tmp/nett-preview-ready` before each
+  /// capture: a renamed or moved marker would fail every screen of the tour.
+  @Test("the ready marker keeps its name and sits in the app's temporary directory")
+  func readyMarker() throws {
+    #expect(PreviewRoute.readyMarkerName == "nett-preview-ready")
+    let url = PreviewRoute.readyMarkerURL
+    #expect(url.lastPathComponent == PreviewRoute.readyMarkerName)
+    #expect(url.deletingLastPathComponent().standardizedFileURL.path
+      == FileManager.default.temporaryDirectory.standardizedFileURL.path)
+    let script = try String(contentsOf: KitRepo.url("scripts/ci/ios-screens.sh"), encoding: .utf8)
+    #expect(script.contains("/tmp/\(PreviewRoute.readyMarkerName)"), "the script waits for the same file")
+  }
+
   /// The job captures every screen the preview can open (apps/ios/NettUITests/screens.txt, read by
   /// scripts/ci/ios-screens.sh): a name added here and not there would never be looked at.
   @Test("the screen tour covers exactly the preview's screens")

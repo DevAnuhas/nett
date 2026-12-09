@@ -15,7 +15,18 @@ public enum AmountDisplay {
   public static func text(_ money: Money, sign: MoneyFormatter.Sign = .auto, whole: Bool = false) -> String {
     guard whole else { return MoneyFormatter.format(money, sign: sign) }
     let body = MoneyFormatter.formatWhole(money)
-    return sign == .always && money.minor > 0 ? "+\(body)" : body
+    // The sign of what is drawn: an amount that rounds to 0 shows "Rs 0", never "+Rs 0".
+    return sign == .always && MoneyFormatter.roundedToWholeMajor(money).minor > 0 ? "+\(body)" : body
+  }
+
+  /// What VoiceOver says for the figure `text` shows: the same amount, in words. A whole figure is
+  /// spoken as it is drawn, rounded, with no cents: "Rs 14,201" is "14,201 rupees", never "14,200
+  /// rupees and 50 cents" (review of #117, 10 Dec 2026). It is spoken with the minus it shows, and a
+  /// plus only when `.always` asks for one, as `text` draws it.
+  public static func spoken(_ money: Money, sign: MoneyFormatter.Sign = .auto, whole: Bool = false) -> String {
+    guard whole else { return MoneyFormatter.spokenDescription(money, sign: sign) }
+    let rounded = MoneyFormatter.roundedToWholeMajor(money)
+    return MoneyFormatter.spokenDescription(rounded, sign: sign == .always && rounded.minor > 0 ? .always : .auto)
   }
 
   /// `text` with the space inside each amount made non-breaking (`Rs 1,250.00`, `JPY 500`), so a
@@ -49,12 +60,13 @@ public enum AmountDisplay {
 /// whole width or stacks it, so it only shrinks when a line of its own is too narrow.
 public struct AmountText: View {
   @Environment(\.minimumScaleFactor) private var callerScale
-  private let text: String
-  private let spoken: String
+  let text: String
+  /// What VoiceOver reads (`AmountDisplay.spoken`): the figure `text` draws, in words.
+  let spoken: String
 
   public init(_ money: Money, sign: MoneyFormatter.Sign = .auto, whole: Bool = false) {
     text = AmountDisplay.text(money, sign: sign, whole: whole)
-    spoken = MoneyFormatter.spokenDescription(money, sign: sign)
+    spoken = AmountDisplay.spoken(money, sign: sign, whole: whole)
   }
 
   public var body: some View {

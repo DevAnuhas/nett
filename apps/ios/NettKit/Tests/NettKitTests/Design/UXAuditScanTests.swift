@@ -191,10 +191,35 @@ struct LoadingStatesScanTests {
     #expect(source.matches(#"RetryButton \{ await model\.load\(\) \}"#).count == 1)
   }
 
-  @Test("Timeline shows a reload in the chips row, says how to retry, and names an empty place")
+  /// Review of #117, 10 Dec 2026: the app said "Group by project" where the web says "By project"
+  /// (apps/web/src/components/spending/project-totals.tsx). The web's words win.
+  @Test("Spending's way to the project view says what the web says: By project")
+  func spendingByProject() throws {
+    let source = try UXAuditSource.file("Nett/Features/Spending/SpendingScreen.swift")
+    let words = source.literals.map(source.literal)
+    #expect(words.contains("By project"))
+    #expect(!words.contains("Group by project"))
+    let web = try String(contentsOf: KitRepo.url("apps/web/src/components/spending/project-totals.tsx"), encoding: .utf8)
+    #expect(web.contains("By project"), "the web still says it this way")
+  }
+
+  /// Review of #117, 10 Dec 2026: a search with no chips inserted a spinner row at the top, and every
+  /// row jumped down and back. The chips row is there only for chips; a reload without them is drawn
+  /// over the top of the list, so the rows stay put.
+  @Test("Timeline shows a reload in the chips row or over the list, never as a row; says how to retry; names an empty place")
   func timeline() throws {
     let source = try UXAuditSource.file("Nett/Features/Timeline/TimelineScreen.swift")
-    #expect(source.matches(#"model\.isReloading"#).count >= 1)
+    let list = try UXAuditSource.view("TimelineList", in: source)
+    #expect(list.contains("if !model.chips.isEmpty {"), "the top section is the chips row, only when there are chips")
+    #expect(!list.contains("|| model.isReloading"), "a reload never adds a row")
+    #expect(list.contains("if model.isReloading { reloadMark }"), "in the chips row when there is one")
+    let topOverlays = UXAuditSource.chains(of: "PaletteList", in: source).flatMap { chain in
+      let modifiers = SwiftSource(path: "TimelineList's list", text: chain)
+      return modifiers.spans(of: #"\.overlay(?=\(alignment: \.top\))"#).map { modifiers.text($0) }
+    }
+    #expect(topOverlays.count == 1)
+    #expect(topOverlays.allSatisfy { $0.contains("model.isReloading && model.chips.isEmpty") && $0.contains("reloadMark") })
+    #expect(source.matches(#"ProgressView\(\)\.accessibilityLabel\("#).count == 1, "one mark, labelled for VoiceOver")
     #expect(source.matches(#"RefreshText\.failed"#).count == 1)
     #expect(source.matches(#"model\.emptyPlace"#).count == 1)
   }
@@ -237,5 +262,27 @@ struct ReturnKeyScanTests {
     #expect(sheet.contains(".chainedField(focus, .unit, order: fields)"))
     #expect(sheet.contains(".chainedField(focus, .quantity, order: fields)"))
     #expect(sheet.contains("fields: fields"), "the bar and Return share one order")
+  }
+}
+
+/// Review of #117, 10 Dec 2026: at the largest text on a small phone, Add account's bank row set
+/// "Bank" beside "Choose a bank" and both broke mid-word. At accessibility sizes the label goes above
+/// the value, as the Timeline's state mark goes above its title (`TimelineRowSourceTests`).
+@Suite("Add account: the bank row at accessibility sizes")
+struct AddAccountBankRowScanTests {
+  @Test("the label goes above the value at accessibility sizes, beside it otherwise, and keeps its identifier")
+  func stacked() throws {
+    let source = try UXAuditSource.file("Nett/Features/Accounts/AddAccountSheet.swift")
+    let form = try UXAuditSource.view("AddAccountForm_", in: source)
+    #expect(form.contains(#"@Environment(\.dynamicTypeSize) private var typeSize"#))
+    #expect(source.matches(#"typeSize\.isAccessibilitySize\s*\?\s*AnyLayout\(VStackLayout\(alignment: \.leading"#).count == 1)
+    #expect(source.matches(#"\} label: \{\s*institutionLayout \{"#).count == 1, "the row's label is laid out by it")
+    #expect(
+      source.matches(#"if !typeSize\.isAccessibilitySize \{ Spacer\(\) \}"#).count == 1,
+      "no Spacer stretching the stacked row")
+    let identifiers = source.spans(of: #"\.accessibilityIdentifier(?=\()"#).map { span in
+      source.literals.filter { span.contains($0.lowerBound) }.map(source.literal)
+    }
+    #expect(identifiers.contains(["add-account-institution"]))
   }
 }

@@ -4,10 +4,11 @@
 # those variants.
 #
 # Screens are captured from the host: the app is launched on a screen by name (the debug preview,
-# synthetic in-memory data; apps/ios/NettUITests/screens.txt) and `simctl io` takes the picture, a
-# few seconds a screen. The interaction tests (keyboard and back paths, the tab bar, gestures) run
-# through XCUITest, which costs about a minute a launch, so they run in two variants: the 390 pt
-# phone in light at the default size, and the small phone in dark at the largest size.
+# synthetic in-memory data; apps/ios/NettUITests/screens.txt), the script waits for the app to say
+# the screen is ready, and `simctl io` takes the picture, a few seconds a screen. The interaction
+# tests (keyboard and back paths, the tab bar, gestures) run through XCUITest, which costs about a
+# minute a launch, so they run in two variants: the 390 pt phone in light at the default size, and
+# the small phone in dark at the largest size.
 #
 # Output: <out>/<phone>-<appearance>-<text size>/<screen>.png. A failing run is reported with its
 # log tail and fails the script once everything has run, so one failure never hides the others.
@@ -26,17 +27,53 @@ if [ -z "$testrun" ] || [ ! -d "$app" ]; then
 fi
 screens=$(grep -v -e '^#' -e '^[[:space:]]*$' apps/ios/NettUITests/screens.txt)
 
+screen_count=$(printf '%s\n' "$screens" | wc -l | tr -d ' ')
+
+# Each screen: launch the preview on it, wait for the file the app writes once the screen is open
+# and has settled (NettKit `PreviewRoute.readyMarkerName`, in the app's tmp/), then capture. A screen
+# that never says it is ready is reported and not captured, so the evidence never holds iOS's launch
+# screen in its place (9 Dec 2026: a blind wait of 3 s caught it in about one capture in twelve).
 capture_screens() {
-  local udid=$1 variant=$2
+  local udid=$1 variant=$2 status=0 container
+  # Looked up for each variant, not once per phone: the interaction tests between variants install
+  # the app again, and iOS does not promise the container keeps its path across an install.
+  if ! container=$(xcrun simctl get_app_container "$udid" "$bundle" data) || [ -z "$container" ]; then
+    echo "::error::$variant: no data container for $bundle"
+    return 1
+  fi
+  local marker="$container/tmp/nett-preview-ready"
   mkdir -p "$out/$variant"
   for screen in $screens; do
-    xcrun simctl launch --terminate-running-process "$udid" "$bundle" --nett-tab-preview --nett-preview-open "$screen" >/dev/null
-    # A cold launch on a busy runner can take several seconds to draw its first frame: at 3 s about
-    # one capture in twelve showed iOS's launch screen instead (9 Dec 2026).
-    sleep 8
-    xcrun simctl io "$udid" screenshot --type=png "$out/$variant/$screen.png" >/dev/null 2>&1 || return 1
+    rm -f "$marker"
+    if ! xcrun simctl launch --terminate-running-process "$udid" "$bundle" --nett-tab-preview --nett-preview-open "$screen" >/dev/null; then
+      echo "::error::$variant: $screen did not launch"
+      status=1
+      continue
+    fi
+    local tries=0
+    while [ ! -e "$marker" ] && [ $tries -lt 60 ]; do
+      sleep 0.5
+      tries=$((tries + 1))
+    done
+    if [ ! -e "$marker" ]; then
+      echo "::error::$variant: $screen never became ready"
+      status=1
+      continue
+    fi
+    sleep 1
+    if ! xcrun simctl io "$udid" screenshot --type=png "$out/$variant/$screen.png" >/dev/null 2>&1; then
+      echo "::error::$variant: $screen could not be captured"
+      status=1
+    fi
   done
   xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
+  local captured
+  captured=$(find "$out/$variant" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')
+  if [ "$captured" != "$screen_count" ]; then
+    echo "::error::$variant: $captured screenshots for $screen_count screens"
+    status=1
+  fi
+  return $status
 }
 
 run_device() {
@@ -50,10 +87,10 @@ run_device() {
       xcrun simctl ui "$udid" appearance "$appearance"
       xcrun simctl ui "$udid" content_size "$size"
       if capture_screens "$udid" "$variant"; then
-        echo "$variant: $(ls "$out/$variant" | wc -l | tr -d ' ') screens"
+        echo "$variant: $screen_count screens"
       else
         status=1
-        echo "::error::$variant: a screen could not be captured"
+        echo "::error::$variant: not every screen was captured"
       fi
       case "$variant" in
         regular-light-default | small-dark-largest) ;;

@@ -3,7 +3,8 @@
 
 `regular` is a 390 pt wide phone, `small` the narrowest phone the runtime supports. Each falls back
 along its list, and a fallback is reported, never silent. The status bar is fixed (9:41, full
-signal and battery) so screenshots compare across runs. Prints `regular=<udid>` and
+signal and battery, no carrier name) so screenshots compare across runs; what a phone refuses of
+that stays its own, reported as a notice, and the job goes on. Prints `regular=<udid>` and
 `small=<udid>` for $GITHUB_OUTPUT on stdout, and what it chose on stderr.
 
     python3 scripts/ci/ios-simulators.py >> "$GITHUB_OUTPUT"
@@ -21,8 +22,52 @@ WANTED = {
 }
 
 
+# The status bar every screenshot shows: 9:41, full Wi-Fi and signal, a full battery, no carrier
+# name. One flag and its value per entry, applied together when the phone takes them all.
+STATUS_BAR = [
+    ("--time", "9:41"),
+    ("--dataNetwork", "wifi"),
+    ("--wifiMode", "active"),
+    ("--wifiBars", "3"),
+    ("--cellularMode", "active"),
+    ("--cellularBars", "4"),
+    ("--operatorName", ""),
+    ("--batteryState", "charged"),
+    ("--batteryLevel", "100"),
+]
+
+
 def simctl(*args):
     return subprocess.run(["xcrun", "simctl", *args], check=True, capture_output=True, text=True).stdout
+
+
+def try_simctl(*args):
+    """Runs simctl and returns its error in words, or None when it worked. Never raises."""
+    try:
+        result = subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True)
+    except OSError as error:
+        return str(error)
+    if result.returncode == 0:
+        return None
+    lines = (result.stderr or result.stdout).strip().splitlines()
+    return lines[-1] if lines else f"exit {result.returncode}"
+
+
+def override_status_bar(role, udid):
+    """Fixes the status bar so screenshots compare across runs. All flags at once first; when the
+    phone refuses that (the SE took some and refused others, 9 Dec 2026), one flag at a time, so a
+    flag it doesn't support never drops the rest. Whatever stays the phone's own is a notice, never
+    a failed job: the screenshots are still evidence."""
+    together = [part for pair in STATUS_BAR for part in pair]
+    if try_simctl("status_bar", udid, "override", *together) is None:
+        return
+    kept = []
+    for flag, value in STATUS_BAR:
+        error = try_simctl("status_bar", udid, "override", flag, value)
+        if error is not None:
+            kept.append(f"{flag} ({error})")
+    if kept:
+        print(f"::notice::{role}: the status bar keeps its own {', '.join(kept)}", file=sys.stderr)
 
 
 def version(runtime):
@@ -56,11 +101,7 @@ def main():
         udid = simctl("create", f"Nett {role}", iphones(runtime)[name]["identifier"], runtime["identifier"]).strip()
         simctl("boot", udid)
         simctl("bootstatus", udid, "-b")
-        simctl(
-            "status_bar", udid, "override", "--time", "9:41", "--dataNetwork", "wifi", "--wifiMode", "active",
-            "--wifiBars", "3", "--cellularMode", "active", "--cellularBars", "4", "--batteryState", "charged",
-            "--batteryLevel", "100",
-        )
+        override_status_bar(role, udid)
         chosen[role] = udid
         print(f"{role}: {name} on {runtime['name']} {udid}", file=sys.stderr)
     for role, udid in chosen.items():

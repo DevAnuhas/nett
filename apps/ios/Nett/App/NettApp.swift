@@ -23,6 +23,10 @@ struct NettApp: App {
               shell.syncQuestions()
               await shell.questions?.load()
               if let route = PreviewRoute.route(arguments: ProcessInfo.processInfo.arguments) { shell.router.open(route) }
+              // The screen tour (scripts/ci/ios-screens.sh) captures once this file exists: by then the
+              // screen is open and its push has settled, so a capture never shows the launch screen.
+              try? await Task.sleep(for: .seconds(1))
+              try? Data().write(to: PreviewRoute.readyMarkerURL)
             }
             .onOpenURL { url in
               if let link = DeepLink(url: url, scheme: shell.services.config.urlScheme) { shell.router.follow(link) }

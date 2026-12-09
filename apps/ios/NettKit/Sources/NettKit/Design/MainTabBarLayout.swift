@@ -40,36 +40,43 @@ public enum MainTabBarLayout {
     return CGRect(x: -leading, y: -glass.minY, width: slot.width + leading + trailing, height: height)
   }
 
-  /// What the bar is placed by: the window's bottom inset (the Home indicator's, or 0) and how
-  /// much of the screen a keyboard covers above that inset. Read from UIKit (the app's
-  /// `BottomEdgeReader`): the window's safe area never includes the keyboard, and the keyboard's
-  /// layout guide says where it is. SwiftUI's view insets can't tell them apart: a view that
-  /// ignores the keyboard extends under it, so its inset grows by the keyboard's height, and a bar
-  /// placed from it floated mid-screen (9 Dec 2026).
+  /// What the bar is placed by: the window's bottom inset (the Home indicator's, or 0) and whether
+  /// a keyboard covers the screen above that inset. Read from UIKit (the app's `BottomEdgeReader`):
+  /// the window's safe area never includes the keyboard, and the keyboard's layout guide says where
+  /// it is. SwiftUI's view insets can't tell them apart: a view that ignores the keyboard extends
+  /// under it, so its inset grows by the keyboard's height, and a bar placed from it floated
+  /// mid-screen (9 Dec 2026).
+  ///
+  /// Only these two facts are kept, so two edges are equal exactly when the bar and the screens
+  /// would be placed the same: while a keyboard is dragged down, its height changes every frame and
+  /// the reader reported each one, though nothing moved until it was gone (review of #117, 10 Dec 2026).
   public struct BottomEdge: Equatable, Sendable {
     /// The Home indicator's inset, or 0: what the bar's gap and the screens' clearance use.
     public let windowInset: CGFloat
-    /// How much a keyboard covers above `windowInset`; 0 with no keyboard.
-    public let keyboard: CGFloat
+    /// Whether a keyboard covers the bottom of the screen (the bar steps aside while it does).
+    public let isKeyboardUp: Bool
 
-    public init(windowInset: CGFloat, keyboard: CGFloat) {
+    public init(windowInset: CGFloat, isKeyboardUp: Bool) {
       self.windowInset = windowInset.isFinite ? max(0, windowInset) : 0
-      self.keyboard = keyboard.isFinite ? max(0, keyboard) : 0
+      self.isKeyboardUp = isKeyboardUp
     }
 
     /// From the window: its bottom inset, its bottom edge, and the top of the keyboard's layout
-    /// guide (which sits on the inset when no keyboard is up).
+    /// guide (which sits on the inset when no keyboard is up). A keyboard is up when it covers more
+    /// than a point above the inset: less is layout rounding, and nonsense is no keyboard.
     public init(windowInset: CGFloat, screenBottom: CGFloat, keyboardTop: CGFloat) {
       let inset = windowInset.isFinite ? max(0, windowInset) : 0
       let covered = screenBottom.isFinite && keyboardTop.isFinite ? screenBottom - keyboardTop - inset : 0
-      self.init(windowInset: inset, keyboard: covered)
+      self.init(windowInset: inset, isKeyboardUp: covered > 1)
     }
+  }
 
-    /// Whether a keyboard covers the bottom of the screen (the bar steps aside while it does).
-    /// Less than a point is layout rounding, not a keyboard.
-    public var isKeyboardUp: Bool { keyboard > 1 }
-
-    public static let none = BottomEdge(windowInset: 0, keyboard: 0)
+  /// Whether the bar shows: once the window's bottom edge has been read, and while no keyboard is
+  /// up. Before the first reading it stays hidden: placed from a guess, it appeared at the least
+  /// gap and then jumped to its place (review of #117, 10 Dec 2026).
+  public static func showsBar(_ edge: BottomEdge?) -> Bool {
+    guard let edge else { return false }
+    return !edge.isKeyboardUp
   }
 
   /// From the screen's bottom edge to the bar's.
@@ -79,9 +86,12 @@ public enum MainTabBarLayout {
   }
 
   /// What a screen adds to its bottom safe area so its last row scrolls clear of the bar.
-  public static func scrollClearance(safeAreaBottom: CGFloat) -> CGFloat {
+  /// `barHeight` is the height of the pill's glass as the app measured it (the default until then);
+  /// a height that is not a believable bar is taken as the default.
+  public static func scrollClearance(safeAreaBottom: CGFloat, barHeight: CGFloat = MainTabBarLayout.barHeight) -> CGFloat {
     let safeArea = safeAreaBottom.isFinite ? max(0, safeAreaBottom) : 0
-    return max(0, bottomGap(safeAreaBottom: safeArea) + barHeight + contentClearance - safeArea)
+    let bar = barHeight.isFinite && barHeight > 0 ? barHeight : Self.barHeight
+    return max(0, bottomGap(safeAreaBottom: safeArea) + bar + contentClearance - safeArea)
   }
 
   public static func badgeText(_ count: Int) -> String? {

@@ -26,7 +26,10 @@ public final class InstitutionList {
     self.api = api
   }
 
+  /// Reads the list. A read already in flight is not started twice: this call returns and that
+  /// read sets the list.
   public func load() async {
+    guard !isLoading else { return }
     isLoading = true
     defer { isLoading = false }
     let api = self.api
@@ -39,6 +42,13 @@ public final class InstitutionList {
       loadError = failure
     }
   }
+
+  /// Nothing read, nothing in flight and no failure to show: before the first read, or after a read
+  /// that was cancelled. A sheet's first read runs in its `.task`, which iOS cancels when the bank
+  /// picker is pushed over the sheet; the picker then showed `.loading` with nothing running and
+  /// spun for good (review of #117, 10 Dec 2026). A picker that sees this starts `load()` again.
+  /// After a failure it is false: the reason and Try again are shown instead, never a retry loop.
+  public var needsLoad: Bool { !hasLoaded && !isLoading && loadError == nil }
 
   /// What a picker shows while it has nothing to list. A failure counts only while nothing was
   /// read: a list already shown stays usable when a later read fails.

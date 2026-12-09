@@ -25,6 +25,7 @@ struct AddAccountSheet: View {
 // Named with a trailing underscore: `AddAccountForm` is NettKit's form state.
 private struct AddAccountForm_: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var model: AddAccountModel
   @State private var problem: String?
   @State private var added = 0
@@ -42,6 +43,15 @@ private struct AddAccountForm_: View {
     self.onAdded = onAdded
   }
 
+  /// The bank row's label and value side by side, or the label above the value at accessibility
+  /// sizes: side by side on a small phone at the largest size, "Bank" and "Choose a bank" broke
+  /// mid-word (review of #117, 10 Dec 2026). A chosen bank's logo goes above its name the same way.
+  private var institutionLayout: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 12))
+  }
+
   var body: some View {
     NavigationStack {
       PaletteForm {
@@ -55,16 +65,16 @@ private struct AddAccountForm_: View {
           let copy = InstitutionSearch.copy(model.form.kind.institutionKind)
           NavigationLink {
             InstitutionPicker(kind: model.form.kind.institutionKind, options: model.options, state: model.list.state,
-              retry: model.load, selection: $model.form.bankCode)
+              needsLoad: model.list.needsLoad, retry: model.load, selection: $model.form.bankCode)
               .onAppear(perform: putKeyboardAway)
           } label: {
-            HStack(spacing: 12) {
+            institutionLayout {
               if let chosen = model.chosen {
                 InstitutionLogo(code: chosen.code, name: chosen.name, shortCode: chosen.shortCode)
                 Text(chosen.name)
               } else {
                 Text(copy.label)
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Text(copy.choose).foregroundStyle(Color.palette.textMuted)
               }
             }
@@ -192,22 +202,26 @@ private struct AddAccountForm_: View {
 /// the start of any word of the name, short code or an alias, exactly like the web. No default
 /// bank: nothing is chosen until a row is tapped. While the list is empty it says why: loading, or
 /// the reason it couldn't load with Try again (UX audit, 9 Dec 2026: it spun for good after a failure).
+/// When nothing is read and nothing is reading (`InstitutionList.needsLoad`: pushing the picker
+/// cancelled the sheet's read), it starts the read itself, so the spinner always has a read behind it.
 struct InstitutionPicker: View {
   let kind: InstitutionKind
   let options: [InstitutionView]
   let state: InstitutionListState
+  let needsLoad: Bool
   let retry: @MainActor () async -> Void
   @Binding var selection: String?
   @Environment(\.dismiss) private var dismiss
   @State private var query = ""
 
   init(
-    kind: InstitutionKind, options: [InstitutionView], state: InstitutionListState,
+    kind: InstitutionKind, options: [InstitutionView], state: InstitutionListState, needsLoad: Bool,
     retry: @escaping @MainActor () async -> Void, selection: Binding<String?>
   ) {
     self.kind = kind
     self.options = options
     self.state = state
+    self.needsLoad = needsLoad
     self.retry = retry
     _selection = selection
   }
@@ -252,6 +266,11 @@ struct InstitutionPicker: View {
     .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: copy.search)
     .navigationTitle(copy.choose)
     .navigationBarTitleDisplayMode(.inline)
+    .onChange(of: needsLoad, initial: true) { _, needed in
+      // Its own task, not the picker's: a `.task` here would be cancelled as the picker closes,
+      // leaving the list as stranded as before.
+      if needed { Task { await retry() } }
+    }
   }
 }
 
@@ -271,7 +290,8 @@ struct InstitutionPicker: View {
   @Previewable @State var code: String? = "combank"
   NavigationStack {
     InstitutionPicker(
-      kind: .bank, options: SampleData.institutions.filter { $0.kind == .bank }, state: .loaded, retry: {}, selection: $code)
+      kind: .bank, options: SampleData.institutions.filter { $0.kind == .bank }, state: .loaded, needsLoad: false, retry: {},
+      selection: $code)
   }
 }
 
@@ -279,6 +299,7 @@ struct InstitutionPicker: View {
   @Previewable @State var code: String?
   NavigationStack {
     InstitutionPicker(
-      kind: .bank, options: [], state: .failed("You're offline. Check your connection."), retry: {}, selection: $code)
+      kind: .bank, options: [], state: .failed("You're offline. Check your connection."), needsLoad: false, retry: {},
+      selection: $code)
   }
 }

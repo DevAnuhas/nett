@@ -103,7 +103,8 @@ private struct SpendingContent: View {
               }
               .accessibilityElement(children: .combine)
             }
-            Button("Group by project") { groupBy = .project }
+            // The web's words (`project-totals.tsx`): parity wins over a clearer-sounding variant.
+            Button("By project") { groupBy = .project }
               .frame(minHeight: 44)
           } header: {
             Text("Projects, kept separate")

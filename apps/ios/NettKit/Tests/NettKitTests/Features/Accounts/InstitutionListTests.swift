@@ -58,6 +58,47 @@ struct InstitutionListTests {
     #expect(list.state == .loading)
   }
 
+  /// Review of #117, 10 Dec 2026: pushing the bank picker cancels the sheet's read, and the picker
+  /// spun for good. The list now says it needs a read, the picker starts one, and that read lists.
+  @Test("a cancelled read leaves the list needing a read, and the next read lists it")
+  func cancelledThenRead() async {
+    let api = ScriptedAPI()
+    let list = InstitutionList(api: api)
+    #expect(list.needsLoad, "before the first read")
+    await api.fail("institutions", with: CancellationError())
+    await list.load()
+    #expect(list.needsLoad, "nothing read, nothing in flight, nothing failed")
+    #expect(list.state == .loading && list.loadError == nil && !list.isLoading)
+    await list.load()
+    #expect(list.state == .loaded && !list.institutions.isEmpty)
+    #expect(!list.needsLoad)
+  }
+
+  @Test("a failed read shows its reason and asks for no read by itself: Try again does")
+  func failedNeedsNoLoad() async {
+    let api = MockNettAPI()
+    let list = InstitutionList(api: api)
+    await api.failNext(with: .offline)
+    await list.load()
+    #expect(!list.needsLoad, "a picker that read again on its own would loop while offline")
+    #expect(list.state == .failed(APIError.offline.userMessage))
+  }
+
+  @Test("a read while one is in flight starts no second one, and a cancelled first read needs a read again")
+  func oneReadAtATime() async {
+    let api = MockNettAPI(latency: .seconds(30))
+    let list = InstitutionList(api: api)
+    let first = Task { await list.load() }
+    while !list.isLoading { await Task.yield() }
+    #expect(!list.needsLoad, "a read is in flight")
+    await list.load()
+    #expect(list.isLoading, "the second call returned and left the first read running")
+    first.cancel()
+    await first.value
+    #expect(await api.calls.filter { $0 == "institutions" }.count == 1)
+    #expect(list.needsLoad && list.state == .loading)
+  }
+
   @Test("a row names the bank, or says loading or couldn't load: never the catalogue's code")
   func rowValue() {
     let failed = InstitutionListState.failed("You're offline.")

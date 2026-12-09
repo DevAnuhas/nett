@@ -25,7 +25,9 @@ struct BottomEdgeReader: UIViewRepresentable {
   }
 }
 
-/// Spans the screen; tracks the keyboard through its layout guide and reports on every change.
+/// Spans the screen; tracks the keyboard through its layout guide and reports when the window's
+/// inset changes or a keyboard comes or goes. A keyboard dragged down moves every frame; those
+/// frames are not reports (`BottomEdge` keeps only the two facts the bar is placed by).
 final class BottomEdgeReaderView: UIView {
   var report: ((MainTabBarLayout.BottomEdge) -> Void)?
   private var reported: MainTabBarLayout.BottomEdge?
@@ -67,6 +69,7 @@ final class BottomEdgeReaderView: UIView {
     let keyboardTop = convert(keyboardLayoutGuide.layoutFrame, to: window).minY
     let edge = MainTabBarLayout.BottomEdge(
       windowInset: window.safeAreaInsets.bottom, screenBottom: window.bounds.maxY, keyboardTop: keyboardTop)
+    // Equal unless the inset changed or a keyboard came or went.
     guard edge != reported else { return }
     reported = edge
     // After this layout pass: SwiftUI state must not change while its views are being laid out.

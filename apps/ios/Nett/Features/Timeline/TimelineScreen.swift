@@ -34,14 +34,12 @@ private struct TimelineList: View {
 
   var body: some View {
     PaletteList {
-      if !model.chips.isEmpty || model.isReloading {
+      if !model.chips.isEmpty {
         // A filter or search change shows it is loading here, over the rows of the last one.
         Section {
           HStack(spacing: ControlSpacing.medium) {
             TimelineChips(model: model)
-            if model.isReloading {
-              ProgressView().accessibilityLabel("Loading transactions")
-            }
+            if model.isReloading { reloadMark }
           }
         }
         .listRowBackground(Color.clear)
@@ -74,6 +72,18 @@ private struct TimelineList: View {
     .listStyle(.insetGrouped)
     .scrollContentBackground(.hidden)
     .overlay { overlay }
+    .overlay(alignment: .top) {
+      // A search with no chips row to show its reload in: over the top of the rows, never as a row
+      // of its own, which pushed every row down and back as it came and went (review of #117,
+      // 10 Dec 2026).
+      if model.isReloading && model.chips.isEmpty {
+        reloadMark
+          .padding(ControlSpacing.medium)
+          .background(Color.palette.raised, in: Capsule())
+          .padding(.top, ControlSpacing.medium)
+          .allowsHitTesting(false)
+      }
+    }
     // In the navigation bar, always: with the system tab bar hidden (UI3), iOS could otherwise
     // dock the field at the bottom, where the app's own tab bar is.
     .searchable(text: $model.searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Merchant or description")
@@ -88,6 +98,11 @@ private struct TimelineList: View {
       // A sheet that may have written (detail, add, import) closed: show what changed.
       if old != nil && new == nil { Task { await model.refresh() } }
     }
+  }
+
+  /// That a filter or search change is reading its rows.
+  private var reloadMark: some View {
+    ProgressView().accessibilityLabel("Loading transactions")
   }
 
   @ViewBuilder private var olderFooter: some View {

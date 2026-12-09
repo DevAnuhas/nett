@@ -198,18 +198,20 @@ private struct AccountDetail: View {
     }
   }
 
-  /// The screen's one primary action: Import statement for bank places, Count cash for cash.
+  /// The screen's one primary action: Import statement for bank places, Count cash for cash. Its
+  /// band stops at its own edge: a colour background runs into the safe area by default, and here
+  /// that is the space under the floating tab bar, where nothing is drawn (D-126).
   @ViewBuilder private var primaryAction: some View {
     if model.canImportStatement {
       PrimaryButton("Import statement") {
         router.open(model.account.map { .importFileFor(accountId: $0.id) } ?? .importFile)
       }
         .padding(16)
-        .background(Color.palette.page)
+        .background(Color.palette.page, ignoresSafeAreaEdges: [])
     } else if model.isCashPlace {
       PrimaryButton("Count cash") { sheet = .cashCount }
         .padding(16)
-        .background(Color.palette.page)
+        .background(Color.palette.page, ignoresSafeAreaEdges: [])
     }
   }
 
@@ -308,7 +310,8 @@ private struct AccountEditSheet: View {
           Section(copy.label) {
             NavigationLink {
               InstitutionPicker(
-                kind: kind, options: list.options(kind), state: list.state, retry: list.load, selection: $form.bankCode
+                kind: kind, options: list.options(kind), state: list.state, needsLoad: list.needsLoad, retry: list.load,
+                selection: $form.bankCode
               )
               .onAppear { focus = nil }
             } label: {

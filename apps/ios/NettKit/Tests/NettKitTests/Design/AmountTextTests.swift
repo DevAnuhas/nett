@@ -26,10 +26,42 @@ struct AmountTextTests {
       (AmountCase(1_840_050, .always, whole: true), "+Rs 18,401"),
       (AmountCase(-1_840_049, .always, whole: true), "−Rs 18,400"),
       (AmountCase(0, .always, whole: true), "Rs 0"),
+      // The sign of what is drawn: a credit that rounds to 0 is "Rs 0", never "+Rs 0".
+      (AmountCase(40, .always, whole: true), "Rs 0"),
+      (AmountCase(-40, .always, whole: true), "Rs 0"),
+      (AmountCase(50, .always, whole: true), "+Rs 1"),
       (AmountCase(350, .auto, whole: false, currency: "USD"), "$3.50"),
     ])
   func text(_ amount: AmountCase, expected: String) {
     #expect(AmountDisplay.text(amount.money, sign: amount.sign, whole: amount.whole) == expected)
+  }
+
+  // MARK: Spoken
+
+  /// Review of #117, 10 Dec 2026: a whole figure was spoken from the unrounded amount, so
+  /// "Rs 14,200" was read with its cents and a rounded-up "Rs 14,201" as 14,200.
+  @Test(
+    "VoiceOver says the figure as drawn: a whole one rounded, with no cents, and the sign it shows",
+    arguments: [
+      (AmountCase(1_420_100, .auto, whole: true), "Rs 14,201", "14,201 rupees"),
+      (AmountCase(1_420_049, .auto, whole: true), "Rs 14,200", "14,200 rupees"),
+      (AmountCase(1_420_050, .auto, whole: true), "Rs 14,201", "14,201 rupees"),
+      (AmountCase(1_840_050, .always, whole: true), "+Rs 18,401", "plus 18,401 rupees"),
+      (AmountCase(-1_840_049, .always, whole: true), "−Rs 18,400", "minus 18,400 rupees"),
+      (AmountCase(-1_840_049, .never, whole: true), "−Rs 18,400", "minus 18,400 rupees"),
+      (AmountCase(-49, .auto, whole: true), "Rs 0", "0 rupees"),
+      (AmountCase(40, .always, whole: true), "Rs 0", "0 rupees"),
+      (AmountCase(50, .always, whole: true), "+Rs 1", "plus 1 rupee"),
+      (AmountCase(350, .auto, whole: true, currency: "USD"), "$4", "4 dollars"),
+      (AmountCase(-85_050, .auto, whole: false), "−Rs 850.50", "minus 850 rupees and 50 cents"),
+      (AmountCase(-1_234_567_890, .never, whole: false), "Rs 12,345,678.90", "12,345,678 rupees and 90 cents"),
+    ])
+  func spoken(_ amount: AmountCase, shown: String, expected: String) {
+    let view = AmountText(amount.money, sign: amount.sign, whole: amount.whole)
+    #expect(view.text == shown)
+    #expect(view.spoken == expected)
+    #expect(AmountDisplay.spoken(amount.money, sign: amount.sign, whole: amount.whole) == expected)
+    #expect(MoneyFormatter.speakingAmounts(in: shown) == expected, "the drawn figure, read back, says the same")
   }
 
   // MARK: Sentences

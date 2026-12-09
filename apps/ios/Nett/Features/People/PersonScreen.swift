@@ -93,7 +93,9 @@ private struct Person: View {
           }
         }
         .padding(16)
-        .background(Color.palette.page)
+        // Stops at its own edge: by default a colour background runs on into the safe area, under the
+        // floating tab bar, where nothing is drawn (D-126).
+        .background(Color.palette.page, ignoresSafeAreaEdges: [])
       }
     }
     .navigationTitle(model.person?.name ?? "Person")

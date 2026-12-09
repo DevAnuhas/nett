@@ -11,16 +11,21 @@ import UIKit
 /// grows by the bar's height, so its last row scrolls clear.
 struct MainTabView: View {
   @Environment(ShellContext.self) private var shell
-  /// The window's bottom inset and the keyboard, read from UIKit (`BottomEdgeReader`).
-  @State private var bottomEdge = MainTabBarLayout.BottomEdge.none
+  /// The window's bottom inset and the keyboard, read from UIKit (`BottomEdgeReader`); nil until
+  /// its first report, while the bar stays hidden.
+  @State private var bottomEdge: MainTabBarLayout.BottomEdge?
+  /// The height of the pill's glass as `MainTabBar` measured it: the screens clear the bar by the
+  /// height it is drawn at, not by the one assumed before it was measured.
+  @State private var barHeight = MainTabBarLayout.barHeight
 
   var body: some View {
     let router = shell.router
     // Never from keyboard notifications (they fire for a sheet's keyboard too and race the
     // layout) and never from a SwiftUI view's inset (one that ignores the keyboard grows by its
     // height): either put the bar in the middle of the screen (owner, 9 Dec 2026).
-    let keyboardUp = bottomEdge.isKeyboardUp
-    let clearance = keyboardUp ? 0 : MainTabBarLayout.scrollClearance(safeAreaBottom: bottomEdge.windowInset)
+    let barShown = MainTabBarLayout.showsBar(bottomEdge)
+    let windowInset = bottomEdge?.windowInset ?? 0
+    let clearance = barShown ? MainTabBarLayout.scrollClearance(safeAreaBottom: windowInset, barHeight: barHeight) : 0
     TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
       ForEach(Router.Tab.allCases, id: \.self) { tab in
         Tab(tab.title, systemImage: tab.systemImage, value: tab) {
@@ -35,15 +40,15 @@ struct MainTabView: View {
     }
     .overlay(alignment: .bottom) {
       // Kept mounted while a keyboard covers it, so the system pill keeps its state; hidden from
-      // sight, touch and VoiceOver until the keyboard goes.
-      MainTabBar(router: router, questionsBadge: shell.questionsBadge)
-        .padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: bottomEdge.windowInset))
+      // sight, touch and VoiceOver until the keyboard goes, and until the window's edge is first read.
+      MainTabBar(router: router, questionsBadge: shell.questionsBadge, barHeight: $barHeight)
+        .padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: windowInset))
         // Measured from the screen's edge, and still: it does not ride the keyboard up.
         .ignoresSafeArea(.container, edges: .bottom)
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .opacity(keyboardUp ? 0 : 1)
-        .allowsHitTesting(!keyboardUp)
-        .accessibilityHidden(keyboardUp)
+        .opacity(barShown ? 1 : 0)
+        .allowsHitTesting(barShown)
+        .accessibilityHidden(!barShown)
     }
     .routerSheets(router)
     .environment(\.questionsModel, shell.questions)

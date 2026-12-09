@@ -13,12 +13,16 @@ import SwiftUI
 /// (amounts in labels don't jitter), an amount in the title is kept whole ("Move Rs 50,000.00 to
 /// savings" wraps between words, never between "Rs" and its digits: owner, 9 Dec 2026, "amounts must
 /// never wrap"), and VoiceOver reads the title's own words with amounts in words, then the state.
+///
+/// At accessibility text sizes the icon is left out (`icon(_:at:)`), so every word of the title has
+/// the button's full width; the label then works as one without an icon.
 public struct WorkingLabel: View {
   let title: String
   let systemImage: String?
   let sizingTitle: String?
   @ScaledMetric(relativeTo: .headline) private var iconWidth = ControlSpacing.extraLarge
   @Environment(\.buttonWork) private var work
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   /// `title` names the outcome ("Record Rs 4,500.00 counted"); `systemImage` is an SF Symbol.
   public init(_ title: String, systemImage: String? = nil, sizingTitle: String? = nil) {
@@ -29,7 +33,7 @@ public struct WorkingLabel: View {
 
   public var body: some View {
     Group {
-      if let systemImage {
+      if let systemImage = Self.icon(systemImage, at: typeSize) {
         HStack(alignment: .firstTextBaseline, spacing: ControlSpacing.medium) {
           slot(Image(systemName: systemImage).frame(minWidth: iconWidth))
           text
@@ -54,6 +58,15 @@ public struct WorkingLabel: View {
     } else {
       Text(Self.shown(title))
     }
+  }
+
+  /// The icon drawn beside the title: none at accessibility sizes. There the icon's column, scaled
+  /// with the text, left the title so little width that a word broke inside itself ("Add a pass-key"
+  /// on a 375 pt phone at the largest size; review of #117, 10 Dec 2026). Without it the title takes
+  /// the full width and the spinner is drawn over the hidden title. VoiceOver never read the icon,
+  /// so it hears the same.
+  static func icon(_ systemImage: String?, at typeSize: DynamicTypeSize) -> String? {
+    typeSize.isAccessibilitySize ? nil : systemImage
   }
 
   /// The title as drawn: each amount kept whole (`AmountDisplay.keepingAmountsWhole`), every other
