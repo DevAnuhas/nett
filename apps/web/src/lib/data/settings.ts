@@ -80,10 +80,13 @@ export async function loadSmsSenders(): Promise<Loaded<SmsSendersView>> {
 
 /**
  * The bound senders' messages Nett couldn't read, newest first, to learn the wording of (D-131).
- * While learning is off nothing is read: Settings then shows no trigger.
+ * While learning is off nothing is read: Settings then shows no trigger. `learningOn` is the switch
+ * (tests pass their own).
  */
-export async function loadUnreadSms(): Promise<Loaded<UnreadSmsView>> {
-  if (!formats.formatLearningOn()) return { ok: true, data: LEARNING_OFF };
+export async function loadUnreadSms(
+  learningOn: () => boolean = formats.formatLearningOn,
+): Promise<Loaded<UnreadSmsView>> {
+  if (!learningOn()) return { ok: true, data: LEARNING_OFF };
   return load({
     name: 'settings.unreadSms',
     real: async (ctx) => ({ learningOn: true, messages: await formats.unreadBoundSms(ctx) }),

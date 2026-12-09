@@ -69,6 +69,12 @@ export function CaptureSection({
                         <dd>{device.unrecognisedCount}</dd>
                       </div>
                     )}
+                    {device.securityDroppedCount === 0 ? null : (
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <dt>Security messages Nett didn’t keep</dt>
+                        <dd>{device.securityDroppedCount}</dd>
+                      </div>
+                    )}
                   </dl>
                 </li>
               ))}

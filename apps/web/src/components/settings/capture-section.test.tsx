@@ -48,6 +48,25 @@ function oneSender(): Loaded<SmsSendersView> {
   };
 }
 
+/** One phone that sent `securityDroppedCount` security messages Nett dropped (D-132). */
+function phoneWithDrops(securityDroppedCount: number): BankSmsCapture {
+  return {
+    devices: [
+      {
+        id: '00000000-0000-4000-8000-0000000000d1',
+        name: 'Sample phone',
+        status: 'received',
+        lastCaptureAt: null,
+        lastTestAt: null,
+        unrecognisedCount: 0,
+        securityDroppedCount,
+      },
+    ],
+    lastCaptureAt: null,
+    lastTestAt: null,
+  };
+}
+
 describe('<CaptureSection> with the senders', () => {
   afterEach(() => {
     cleanup();
@@ -100,6 +119,32 @@ describe('<CaptureSection> with the senders', () => {
     );
     expect(screen.queryByRole('list', { name: 'Messages Nett couldn’t read' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Learn this wording/u })).toBeNull();
+  });
+
+  it('counts a phone’s security messages Nett didn’t keep, only when there are some (D-132)', () => {
+    stubViewport(true);
+    const { rerender } = render(
+      <CaptureSection
+        capture={phoneWithDrops(2)}
+        timeZone="Asia/Colombo"
+        today="2026-11-16"
+        demo={false}
+        smsSenders={oneSender()}
+        unreadSms={OFF}
+      />,
+    );
+    expect(screen.getByText('Security messages Nett didn’t keep').nextElementSibling?.textContent).toBe('2');
+    rerender(
+      <CaptureSection
+        capture={phoneWithDrops(0)}
+        timeZone="Asia/Colombo"
+        today="2026-11-16"
+        demo={false}
+        smsSenders={oneSender()}
+        unreadSms={OFF}
+      />,
+    );
+    expect(screen.queryByText('Security messages Nett didn’t keep')).toBeNull();
   });
 
   it('offers nothing about senders in the public demo, and says capture is off', () => {
