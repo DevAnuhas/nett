@@ -56,6 +56,7 @@ describe('<HeroFigure>', () => {
     const facts = byWholeText('SPAN', FACTS);
     expect(facts.classList.contains('nett-amount')).toBe(false);
     expect(facts.classList.contains('tabular-nums')).toBe(true);
+    expect(facts.classList.contains('whitespace-nowrap')).toBe(false);
     expect(wholeRuns(facts)).toStrictEqual(['Rs 12,345,678']);
   });
 });
