@@ -567,6 +567,16 @@ describe('upcomingBills', () => {
       const yesterday = purchase('2026-12-01', { id: 'statement-yesterday' });
       expect(upcomingBills([seen], [yesterday], window())).toStrictEqual({ due: [], paidTodayIds: [] });
     });
+
+    it('bills a payment two series both saw only once: the first takes it', () => {
+      const first = charge({ seriesId: 'series-a', nextExpected: '2027-01-02', lastPaidId: 'statement-today' });
+      const second = charge({ seriesId: 'series-b', nextExpected: '2027-01-02', lastPaidId: 'statement-today' });
+      const today = purchase('2026-12-02', { id: 'statement-today' });
+      expect(upcomingBills([first, second], [today], window())).toStrictEqual({
+        due: [{ seriesId: 'series-a', merchant: 'SAMPLE HOSTING', dueOn: '2026-12-02', amountMinor: 129_900 }],
+        paidTodayIds: ['statement-today'],
+      });
+    });
   });
 
   describe('a bill already paid', () => {

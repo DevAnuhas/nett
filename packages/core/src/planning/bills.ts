@@ -200,13 +200,16 @@ function settle(walk: Walk, dueOn: string): void {
   }
 }
 
-/** Detection already saw today's payment (its evidence): the bill is due and paid today. */
+/**
+ * Detection already saw today's payment (its evidence): the bill is due and paid today. A payment
+ * another series took first (two series detection gave the same payment) is not billed again.
+ */
 function seenToday(walk: Walk): void {
   const { lastPaidId, amount } = walk.charge;
   const found = walk.payments.findIndex(
     (p) => p.id === lastPaidId && p.date === walk.w.today && p.minor === amount.minor,
   );
-  if (lastPaidId === null || found === -1) return;
+  if (lastPaidId === null || found === -1 || walk.used.has(found)) return;
   walk.used.add(found);
   bill(walk, walk.w.today);
   walk.paidTodayIds.push(lastPaidId);
@@ -230,7 +233,7 @@ function current(walk: Walk, next: string): void {
  * estimate on its schedule whose following charge was due before today. Nothing before it can
  * count, and an unpaid one there still reads the series as stopped.
  */
-export function walkFrom(missed: string, cadence: ChargeCadence, today: string): string {
+function walkFrom(missed: string, cadence: ChargeCadence, today: string): string {
   let date = missed;
   for (let next = followingDate(date, cadence); followingDate(next, cadence) < today;) {
     date = next;
