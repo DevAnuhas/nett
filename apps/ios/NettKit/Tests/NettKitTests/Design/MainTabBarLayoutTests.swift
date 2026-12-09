@@ -4,59 +4,52 @@ import Testing
 @testable import NettKit
 
 /// Owner, 9 Dec 2026: the tab pill was narrower than its space, shorter than Add and above its
-/// centre. One height, one row, and the widths below are the whole layout.
+/// centre. The system tab bar draws its glass inside its own frame, not on it; the bar is placed so
+/// the glass lands on the pill's slot.
 @Suite("Design: the floating tab pill and Add")
 struct MainTabBarLayoutTests {
+  /// Measured on an iPhone 14 Pro, 9 Dec 2026: a bar 289 × 83 draws its glass at (21, 0, 247, 62).
+  static let measuredBar = CGSize(width: 289, height: 83)
+  static let measuredGlass = CGRect(x: 21, y: 0, width: 247, height: 62)
+
   @Test("Add is a circle as tall as the pill, with room between them")
   func oneHeight() {
+    #expect(MainTabBarLayout.barHeight == Self.measuredGlass.height, "the system glass's height, until it is measured")
     #expect(MainTabBarLayout.barHeight >= ControlSpacing.minimumTarget)
     #expect(MainTabBarLayout.gap >= ControlSpacing.medium)
     #expect(MainTabBarLayout.addLabel == "Add")
   }
 
-  @Test("the pill takes all the width Add and the margins leave, in four equal slots",
-        arguments: [CGFloat(320), 375, 393, 430])
-  func equalSlots(width: CGFloat) {
-    let pill = MainTabBarLayout.pillWidth(rowWidth: width)
-    #expect(MainTabBarLayout.sideMargin + pill + MainTabBarLayout.gap + MainTabBarLayout.barHeight + MainTabBarLayout.sideMargin == width)
-    let slot = MainTabBarLayout.slotWidth(pillWidth: pill, count: 4)
-    #expect(4 * slot + 2 * MainTabBarLayout.pillInset == pill)
-    #expect(slot >= ControlSpacing.minimumTarget)
-    #expect(MainTabBarLayout.iconSize + 2 * ControlSpacing.medium < slot)
+  @Test("the system bar is placed so the glass it draws lands exactly on the pill's slot",
+        arguments: [CGFloat(216), 289, 305, 342])
+  func glassOnSlot(slotWidth: CGFloat) {
+    let slot = CGSize(width: slotWidth, height: Self.measuredGlass.height)
+    let frame = MainTabBarLayout.systemBarFrame(slot: slot, barSize: Self.measuredBar, glass: Self.measuredGlass)
+    #expect(frame == CGRect(x: -21, y: 0, width: slotWidth + 42, height: 83))
+    // The bar keeps its glass the same distance inside its frame at any width: there it is.
+    let glass = CGRect(x: frame.minX + 21, y: frame.minY, width: frame.width - 42, height: 62)
+    #expect(glass == CGRect(origin: .zero, size: slot))
   }
 
-  @Test("a row too narrow for anything, or no tabs, never gives a negative size")
-  func degenerate() {
-    #expect(MainTabBarLayout.pillWidth(rowWidth: 0) == 0)
-    #expect(MainTabBarLayout.pillWidth(rowWidth: .infinity) == 0)
-    #expect(MainTabBarLayout.slotWidth(pillWidth: 0, count: 4) == 0)
-    #expect(MainTabBarLayout.slotWidth(pillWidth: 300, count: 0) == 0)
+  @Test("glass drawn lower in the bar, or off-centre, is still brought onto the slot")
+  func glassOffsets() {
+    let frame = MainTabBarLayout.systemBarFrame(
+      slot: CGSize(width: 300, height: 62), barSize: CGSize(width: 320, height: 90), glass: CGRect(x: 10, y: 6, width: 280, height: 62))
+    #expect(frame == CGRect(x: -10, y: -6, width: 300 + 10 + 30, height: 90))
   }
 
-  @Test("a touch picks the slot under it, and the nearest one past either end")
-  func slotUnderTouch() {
-    let pill: CGFloat = 288
-    let slot = MainTabBarLayout.slotWidth(pillWidth: pill, count: 4)
-    #expect(MainTabBarLayout.slotIndex(x: -40, pillWidth: pill, count: 4) == 0)
-    #expect(MainTabBarLayout.slotIndex(x: 0, pillWidth: pill, count: 4) == 0)
-    #expect(MainTabBarLayout.slotIndex(x: MainTabBarLayout.pillInset + slot - 1, pillWidth: pill, count: 4) == 0)
-    #expect(MainTabBarLayout.slotIndex(x: MainTabBarLayout.pillInset + slot + 1, pillWidth: pill, count: 4) == 1)
-    #expect(MainTabBarLayout.slotIndex(x: pill / 2 + 1, pillWidth: pill, count: 4) == 2)
-    #expect(MainTabBarLayout.slotIndex(x: pill, pillWidth: pill, count: 4) == 3)
-    #expect(MainTabBarLayout.slotIndex(x: pill + 500, pillWidth: pill, count: 4) == 3)
-    #expect(MainTabBarLayout.slotIndex(x: .nan, pillWidth: pill, count: 4) == nil)
-    #expect(MainTabBarLayout.slotIndex(x: 10, pillWidth: 0, count: 4) == nil)
-    #expect(MainTabBarLayout.slotIndex(x: 10, pillWidth: pill, count: 0) == nil)
-  }
-
-  @Test("a touch that ends well off the pill is let go, like a button")
-  func touchLetGo() {
-    #expect(MainTabBarLayout.keepsTouch(y: 0))
-    #expect(MainTabBarLayout.keepsTouch(y: MainTabBarLayout.barHeight))
-    #expect(MainTabBarLayout.keepsTouch(y: -MainTabBarLayout.touchSlop))
-    #expect(!MainTabBarLayout.keepsTouch(y: -MainTabBarLayout.touchSlop - 1))
-    #expect(!MainTabBarLayout.keepsTouch(y: MainTabBarLayout.barHeight + MainTabBarLayout.touchSlop + 1))
-    #expect(!MainTabBarLayout.keepsTouch(y: .nan))
+  @Test("with no glass to measure, the bar simply takes the slot's width at its own height")
+  func noGlass() {
+    let slot = CGSize(width: 300, height: 62)
+    let plain = CGRect(x: 0, y: 0, width: 300, height: 83)
+    #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: Self.measuredBar, glass: nil) == plain)
+    #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: Self.measuredBar, glass: .zero) == plain)
+    #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: Self.measuredBar, glass: .null) == plain)
+    // Glass reported outside the bar it belongs to is not believed.
+    #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: Self.measuredBar, glass: CGRect(x: -5, y: 0, width: 400, height: 62)) == plain)
+    #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: Self.measuredBar, glass: CGRect(x: CGFloat.nan, y: 0, width: 100, height: 62)) == plain)
+    // A bar that has no size yet takes the slot's.
+    #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: .zero, glass: nil) == CGRect(origin: .zero, size: slot))
   }
 
   @Test("the bar floats a set distance above the screen's edge: lower than the Home indicator's inset, never touching the edge")

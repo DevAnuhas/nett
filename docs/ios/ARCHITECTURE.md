@@ -713,13 +713,16 @@ that was showing. The tabs are `Router.Tab` (NettKit `App/Navigation/Router.swif
 exactly four cases); each is a `NavigationStack` in a system `TabView` whose own tab bar is hidden
 (`.toolbarVisibility(.hidden, for: .tabBar)` on every stack, root and pushed screen).
 
-The app draws the bar itself (owner, 9 Dec; [D-128](../DECISIONS.md#d-128-the-iphone-tab-bar-is-drawn-by-the-app-and-floats-over-the-screens)):
-NettKit's `MainTabBarRow` with every size in `MainTabBarLayout`, on Liquid Glass supplied by the
-app's `MainTabBar`. The pill and Add share one height (60 pt), so they share a centre line and
-both edges. The pill takes all the width that the 16 pt margins, the 12 pt gap and Add leave, and
-its four slots share it equally. One touch owns the pill: the selected tab's capsule follows the
-finger and the tab under it is chosen on release. Each tab is an accessibility element with the
-button and selected traits inside a tab-bar container.
+The pill is the system's tab bar (`UITabBar` in the app's `MainTabBar`), so its glass, its
+selection, the Liquid Glass bubble that lifts under a finger and follows it across the tabs, the
+badge and the accessibility are the system's own (owner, 9 Dec;
+[D-128](../DECISIONS.md#d-128-the-iphone-tab-bar-is-the-system-control-placed-by-its-glass-and-floats-over-the-screens)).
+The system draws that glass inside the bar's frame, not on it: on an iPhone 14 Pro, 21 pt in from
+each side with 21 pt of empty bar under it. `TabPillHost` therefore measures where the bar drew
+its glass and gives the bar the frame that puts the glass exactly on the pill's slot
+(`MainTabBarLayout.systemBarFrame`). Only the glass takes touches. The pill takes all the width
+that the 16 pt margins, the 12 pt gap and Add leave. Add is a glass button of the glass's measured
+height (62 pt), so the two share a centre line and both edges.
 
 The bar floats over the tab view (an overlay at the bottom), a set distance above the screen's
 edge: 10 pt into the Home indicator's inset, never closer than 12 pt. Every root and pushed screen
@@ -881,8 +884,8 @@ Render tests measure what SwiftUI draws off-screen. Liquid Glass, list chrome an
 exist on a device.
 
 **Tab bar checks by hand** (the gestures need a finger). Tap a tab. Start on the selected tab and
-drag across two neighbours without lifting: the capsule follows the touch and the tab under it
-is chosen on release. Repeat in the opposite direction and with Reduce Motion on. Tap the
+drag across two neighbours without lifting: the system's glass bubble lifts, follows the touch
+and settles on the tab under it on release. Repeat in the opposite direction and with Reduce Motion on. Tap the
 selected tab from a detail view and confirm that it returns to the root. Return to a previously
 scrolled or pushed tab, open and dismiss Add, and open a Timeline or Questions deep link. Check
 the Questions badge, the keyboard (the bar steps aside), compact and Home-button safe areas,

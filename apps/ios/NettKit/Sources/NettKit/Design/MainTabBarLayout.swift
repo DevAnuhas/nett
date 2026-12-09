@@ -3,17 +3,16 @@ import CoreGraphics
 /// The floating tab row's dimensions: the pill of tabs, the detached Add circle beside it, and how
 /// far content scrolls to clear them (owner, UI3; aligned and unsqueezed, 9 Dec 2026).
 ///
-/// The pill and Add share one height, so they share a centre line and both edges. The pill takes
-/// every point the margins, the gap and Add leave, and its slots share that width equally.
+/// The pill is the system's tab bar, so its glass, its selection and the Liquid Glass bubble that
+/// follows a finger across the tabs are the system's. The system draws that glass inside the bar's
+/// frame, not on it: `systemBarFrame` places the bar so the glass lands on the pill's slot. Add is a
+/// circle of the glass's height on the same centre line.
 public enum MainTabBarLayout {
-  /// The pill's height and Add's diameter.
-  public static let barHeight: CGFloat = 60
+  /// The pill's height and Add's diameter: the height of the system bar's glass (measured on an
+  /// iPhone 14 Pro, 9 Dec 2026). The app replaces it with the height it measures.
+  public static let barHeight: CGFloat = 62
   public static let gap: CGFloat = 12
   public static let sideMargin: CGFloat = 16
-  /// Between the pill's edge and the selected tab's capsule, on every side.
-  public static let pillInset: CGFloat = 4
-  public static let iconSize: CGFloat = 21
-  public static let titleSize: CGFloat = 10
   public static let addLabel = "Add"
 
   /// Empty space between the last scrolled row and the top of the bar.
@@ -23,33 +22,22 @@ public enum MainTabBarLayout {
   /// How far into the Home indicator's inset the bar sits, as the system's floating bars do. The
   /// indicator itself (the lowest 13 pt or so) stays clear.
   public static let homeIndicatorOverlap: CGFloat = 10
-  /// How far above or below the pill a touch may end and still choose a tab.
-  public static let touchSlop: CGFloat = 30
 
-  /// The pill's width in a row `rowWidth` wide.
-  public static func pillWidth(rowWidth: CGFloat) -> CGFloat {
-    guard rowWidth.isFinite else { return 0 }
-    return max(0, rowWidth - 2 * sideMargin - gap - barHeight)
-  }
-
-  /// One tab's width: an equal share of the pill inside its inset.
-  public static func slotWidth(pillWidth: CGFloat, count: Int) -> CGFloat {
-    guard count > 0, pillWidth.isFinite else { return 0 }
-    return max(0, (pillWidth - 2 * pillInset) / CGFloat(count))
-  }
-
-  /// The tab under a touch at `x` in the pill; past either end, the nearest. Nil when there is
-  /// nothing to choose.
-  public static func slotIndex(x: CGFloat, pillWidth: CGFloat, count: Int) -> Int? {
-    let slot = slotWidth(pillWidth: pillWidth, count: count)
-    guard slot > 0, x.isFinite else { return nil }
-    let position = ((x - pillInset) / slot).rounded(.down)
-    return Int(min(CGFloat(count - 1), max(0, position)))
-  }
-
-  /// Whether a touch at `y` in the pill still counts: dragged well off it, it is let go.
-  public static func keepsTouch(y: CGFloat) -> Bool {
-    y.isFinite && y >= -touchSlop && y <= barHeight + touchSlop
+  /// The frame, in the slot's coordinates, to give a system tab bar so the glass it draws lands
+  /// exactly on the slot. `glass` is where a bar of `barSize` drew its glass, in the bar's own
+  /// coordinates; the bar keeps the same margins around it at any width.
+  ///
+  /// With nothing believable to measure, the bar takes the slot's width at its own height.
+  public static func systemBarFrame(slot: CGSize, barSize: CGSize, glass: CGRect?) -> CGRect {
+    let height = barSize.height.isFinite && barSize.height > 0 ? barSize.height : slot.height
+    let plain = CGRect(x: 0, y: 0, width: slot.width, height: height)
+    guard let glass, !glass.isNull, !glass.isEmpty,
+      [glass.minX, glass.minY, glass.width, glass.height, barSize.width].allSatisfy(\.isFinite),
+      glass.minX >= 0, glass.minY >= 0, glass.maxX <= barSize.width, glass.maxY <= height
+    else { return plain }
+    let leading = glass.minX
+    let trailing = barSize.width - glass.maxX
+    return CGRect(x: -leading, y: -glass.minY, width: slot.width + leading + trailing, height: height)
   }
 
   /// From the screen's bottom edge to the bar's.

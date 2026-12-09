@@ -73,16 +73,29 @@ struct MainTabViewSourceTests {
     #expect(source.matches(#"\.undoSnackbarHost\(shell\.undo, bottomClearance: clearance\)"#).count == 1)
   }
 
-  @Test("the app's bar is the kit's row, on glass, wired to the router; no UIKit tab bar")
-  func kitRow() throws {
+  /// Owner, 9 Dec 2026: sliding across the tabs must lift the system's Liquid Glass bubble. Only the
+  /// system's tab bar has it ("Liquid Glass comes from the system components; don't fake it",
+  /// BUILDER-RULES), so the pill is a `UITabBar`, placed so the glass it draws fills the slot.
+  @Test("the pill is the system's tab bar, placed by the layout so its glass fills its slot")
+  func systemPill() throws {
     let bar = try Self.bar()
-    #expect(bar.matches(#"MainTabBarRow\("#).count == 1)
-    #expect(bar.matches(#"select: router\.select"#).count == 1)
-    #expect(bar.matches(#"add: router\.showAdd"#).count == 1)
-    #expect(bar.matches(#"\.glassEffect\("#).count == 2, "the tabs' pill and Add")
-    for file in try SwiftSource.files(in: ["Nett"]) {
-      #expect(file.matches(#"UITabBar\b"#).isEmpty, "\(file.path)")
-    }
+    #expect(bar.matches(#"UITabBar\(\)"#).count == 1)
+    #expect(bar.matches(#"MainTabBarLayout\.systemBarFrame\("#).count == 1)
+    #expect(bar.matches(#"func tabBar\(_ tabBar: UITabBar, didSelect item: UITabBarItem\)"#).count == 1)
+    #expect(bar.matches(#"DragGesture\(|matchedGeometryEffect\("#).isEmpty, "no hand-drawn selection or slide")
+    // The bar's frame reaches past its glass: only the glass takes touches.
+    #expect(bar.matches(#"override func point\(inside point: CGPoint, with event: UIEvent\?\) -> Bool"#).count == 1)
+  }
+
+  @Test("Add is a glass button beside the pill, as tall as the pill's glass, wired to the Add sheet")
+  func addButton() throws {
+    let bar = try Self.bar()
+    let add = try #require(bar.buttonCalls.first { $0.call.contains("router.showAdd") })
+    #expect(bar.matches(#"HStack\(spacing: MainTabBarLayout\.gap\)"#).count == 1)
+    #expect(bar.matches(#"\.glassEffect\("#).count == 1, "Add's; the pill's glass is the system bar's own")
+    #expect(add.modifiers.contains(".glassEffect(.regular.interactive(), in: .circle)"))
+    #expect(bar.matches(#"\.frame\(width: barHeight, height: barHeight\)"#).count == 1)
+    #expect(bar.matches(#"\.frame\(height: barHeight\)"#).count == 1)
   }
 
   @Test("nothing is drawn behind the bar: no bar background, blur, fade or scroll edge effect")
