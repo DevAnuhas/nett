@@ -399,6 +399,20 @@ describe('several pages', () => {
     expect(sheet.dropped).toStrictEqual([]);
   });
 
+  it.each([
+    ['day first', (n: number) => `${n} Nov 2026`],
+    ['month first', (n: number) => `Nov ${n} 2026`],
+  ])('keeps payments whose dates, with the month written %s, hold their own page number', (_, date) => {
+    // "5 Nov 2026" on page 5 is a date, not a page number: the digit run stands inside a date.
+    const pages = [1, 2, 3, 4, 5, 6].map((n) =>
+      page([...heading(100), ...payment(115, { date: date(n), text: 'Standing order', out: '150' })]),
+    );
+    const sheet = pdfSheet(pages);
+    expect(sheet.rows.filter((r) => r[1] === 'Standing order').map((r) => r[0])).toStrictEqual(
+      [1, 2, 3, 4, 5, 6].map((n) => date(n)),
+    );
+  });
+
   it('still sets aside a page number written n/m, or Page n of m, inside a repeated line', () => {
     const pages = [1, 2].map((n) =>
       page([

@@ -1,16 +1,19 @@
 /**
  * The pictures a PDF declares, read from its raw bytes before PDF.js opens it
  * (docs/learned-formats.md §7.1). PDF.js removes a picture whose size is missing or not a number
- * with only a warning, whatever the options, so it must be refused here. An image is always a
- * stream, and a stream is never inside an object stream, so its dictionary is in the raw bytes,
- * even in a locked file (only strings and stream data are encrypted). The whole file's pictures are
- * held to a budget too, so many pictures each within the limit can't use up the reader.
+ * with only a warning, whatever the options, so it must be refused here. An image is a stream,
+ * whose dictionary a conforming file writes in the raw bytes, where the scan reads it, even in a
+ * locked file (only strings and stream data are encrypted). The whole file's pictures are held to
+ * a budget too, so many pictures each within the limit can't use up the reader. A `stream`
+ * keyword that doesn't follow its dictionary is refused: junk ones would hide the objects after
+ * them from the scan while PDF.js, reading by offset, still finds them. Nesting is held to
+ * MAX_DEPTH dictionaries, so the scan itself can't be made to use up memory.
  *
- * What it can't see: inline pictures, inside a page's content stream, and anything a file hides
- * by desynchronising the scan (a stream whose data contains `endstream` early, say). PDF.js still
- * refuses an over-size inline picture with `stopAtErrors`, and the PDF function's own worker is
- * the backstop for the rest (§7.1). Pure, never throws: a token of any length is read without
- * building it as one string.
+ * The budget is advisory. What the scan can't see: inline pictures inside a page's content, and a
+ * picture inside an object stream (a crafted file can put one there, and PDF.js reads it), which
+ * is compressed data the scan never opens. PDF.js refuses any one picture over `maxImageSize`
+ * with `stopAtErrors`, and the PDF function's own worker is the backstop for the rest (§7.1). Pure,
+ * never throws: a token of any length is read without building it as one string.
  */
 
 /** The largest picture Nett lets PDF.js decode: width times height. */
@@ -25,7 +28,18 @@ export const MAX_FILE_PIXELS = 40_000_000;
 /** Longer than any name or keyword the scan looks for: such a token is skipped, never decoded. */
 const MAX_TOKEN_BYTES = 1024;
 
-export type PictureScan = 'ok' | 'too_large' | 'no_size' | 'too_many_pixels';
+/** The most dictionaries inside each other the scan follows; real files nest a handful. */
+export const MAX_DEPTH = 32;
+
+export type PictureScan =
+  | 'ok'
+  | 'too_large'
+  | 'no_size'
+  | 'too_many_pixels'
+  /** A `stream` keyword that doesn't follow its dictionary's `>>`. */
+  | 'unexpected_stream'
+  /** Dictionaries nested deeper than MAX_DEPTH. */
+  | 'too_deep';
 
 type Token =
   | { kind: 'open' }
@@ -219,9 +233,13 @@ function readEntry(dict: Dict, token: Token): void {
 export function scanPictures(bytes: Uint8Array): PictureScan {
   const stack: Dict[] = [];
   let pixels = 0;
+  let previous: Token | null = null;
   for (const token of tokens(bytes)) {
     const top = stack.at(-1);
+    if (token.kind === 'stream' && previous?.kind !== 'close') return 'unexpected_stream';
+    previous = token;
     if (token.kind === 'open') {
+      if (stack.length >= MAX_DEPTH) return 'too_deep';
       if (top?.key !== null && top !== undefined) top.entries.set(top.key, [{ kind: 'other' }]);
       if (top !== undefined) top.key = null;
       stack.push({ entries: new Map(), key: null });

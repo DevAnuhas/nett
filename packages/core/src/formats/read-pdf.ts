@@ -1,8 +1,9 @@
 /**
  * A PDF statement as a table (docs/learned-formats.md §7.1): its text layer cut into one sheet by
- * `pdfSheet`, with the facts apply checks at page breaks. Only the PDF function imports this module,
- * so only it carries PDF.js (§7.1); the web, the app API and MCP are handed the table
- * (scripts/ci/pdf-reader.ts holds them to it). Whether a PDF may be opened at all is the caller's (§2.5). Never throws.
+ * `pdfSheet`, with the facts apply checks at page breaks. Only the PDF function imports this
+ * module, so only it carries PDF.js (§7.1); the web, the app API and MCP are handed the table
+ * (scripts/ci/pdf-reader.ts holds them to it). Whether a PDF may be opened at all is the
+ * caller's (§2.5). Never throws.
  */
 import { readPdfTable } from './pdf.ts';
 import { PDF_READER } from './pdf-table.ts';

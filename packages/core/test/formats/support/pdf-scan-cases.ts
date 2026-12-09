@@ -44,6 +44,25 @@ export const SCAN_CASES: readonly [name: string, text: string, expected: string]
     'too_many_pixels',
   ],
   ['25 pictures of 16 megapixels', pictures(25, 4000, 4000), 'too_many_pixels'],
+  // A stream keyword must follow its dictionary: junk ones would hide the objects after them.
+  ['a bare stream keyword before the objects', `stream\n${pictures(25, 4000, 4000)}`, 'unexpected_stream'],
+  [
+    'junk stream keywords between the objects',
+    `${picture(1, 2, 3)}stream\n${picture(2, 4000, 4000)}`,
+    'unexpected_stream',
+  ],
+  ['a stream after its dictionary and a comment', '<< /Length 2 >> % a note\nstream\nxx\nendstream', 'ok'],
+  // A picture inside an object stream is in compressed data the scan never reads: not counted. The
+  // budget is advisory; maxImageSize and the PDF function are the backstop for it.
+  [
+    'a picture inside an object stream, not counted',
+    '1 0 obj << /Type /ObjStm /N 1 /First 4 /Length 60 >> stream\n5 0 << /Subtype /Image /Width 8000 /Height 8000 >>\nendstream endobj',
+    'ok',
+  ],
+  // Nesting is held to 32 dictionaries: a million `<<` would otherwise grow a dictionary each.
+  ['32 dictionaries inside each other', `${'<< /K '.repeat(32)}1${' >>'.repeat(32)}`, 'ok'],
+  ['33 dictionaries inside each other', `${'<< /K '.repeat(33)}1${' >>'.repeat(33)}`, 'too_deep'],
+  ['a million dictionaries opened', '<<'.repeat(1_000_000), 'too_deep'],
   // Tokens far past what a spread of their bytes into one call can take.
   ['a 200 KB name outside any stream', `<< /${long(200_000)} 1 >>`, 'ok'],
   ['a 1 MB keyword outside any stream', `${long(1_000_000)}\n<< /Subtype /Image /Width 2 /Height 3 >>`, 'ok'],

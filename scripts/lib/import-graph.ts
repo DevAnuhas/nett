@@ -9,8 +9,11 @@
 
 /** `import … from 'x'`, `import 'x'`, `export … from 'x'`, but not `import type` or `export type`. */
 const STATIC = /(?:^|[\s;])(?:import|export)\s+(?!type\s)(?:[^'";]*?\sfrom\s*)?['"](?<path>[^'"\n]+)['"]/gu;
-/** `import('x')`. */
-const DYNAMIC = /\bimport\(\s*['"](?<path>[^'"\n]+)['"]\s*\)/gu;
+/**
+ * `import('x')`, `` import(`x`) `` (a template with no `${`), and either with options after it
+ * (`import('x', { with: … })`). A template that builds its path can't be followed and is left out.
+ */
+const DYNAMIC = /\bimport\(\s*(?<quote>['"`])(?<path>(?:(?!\k<quote>)[^\n$])+)\k<quote>\s*[,)]/gu;
 
 /** The specifiers a source file imports at runtime. */
 export function importsOf(source: string): string[] {

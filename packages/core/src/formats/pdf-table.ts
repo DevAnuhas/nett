@@ -6,6 +6,7 @@
  * read and checked by apply and validate. Pure, deterministic, never throws.
  */
 import { collapseSpaces } from '../parsers/shared/text.ts';
+import { isDateName } from './date-names.ts';
 
 /** The version of what makes a PDF's cells; saved with every PDF layout, bumped by any change that moves a cell. */
 export const PDF_READER = 'pdf-1';
@@ -347,8 +348,26 @@ function pageNumberOf(pageNumber: number, pageCount: number): RegExp {
   return new RegExp(`(?<!${NOT_ALONE})${number}(?!${NOT_ALONE})`, 'giu');
 }
 
+/** The word just before `at`, and the word just after `end`: letters only, across spaces. */
+function wordsAround(text: string, at: number, end: number): [string, string] {
+  const before = /(?<word>[\p{L}\p{M}]+)\.?\s+$/u.exec(text.slice(0, at))?.groups?.word ?? '';
+  const after = /^\s+(?<word>[\p{L}\p{M}]+)/u.exec(text.slice(end))?.groups?.word ?? '';
+  return [before, after];
+}
+
+/**
+ * The line with the page's own number set aside where it stands alone: never inside a date, so
+ * "5 Nov 2026" or "Nov 5 2026" on page 5 stays itself (a month or weekday name beside it, in any
+ * language the sample knows).
+ */
 function furnitureKey(line: Line, pageNumber: number, pageCount: number): string {
-  return lineText(line).replaceAll(pageNumberOf(pageNumber, pageCount), '#');
+  return lineText(line).replaceAll(
+    pageNumberOf(pageNumber, pageCount),
+    (found: string, at: number, text: string) => {
+      const [before, after] = wordsAround(text, at, at + found.length);
+      return isDateName(before) || isDateName(after) ? found : '#';
+    },
+  );
 }
 
 function isPageNumberLine(line: Line): boolean {

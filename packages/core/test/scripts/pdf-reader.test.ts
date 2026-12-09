@@ -49,6 +49,39 @@ describe('importsOf', () => {
   });
 });
 
+describe('importsOf, lazily', () => {
+  it('reads a dynamic import written as a plain template literal, or with options', () => {
+    const source = [
+      'const one = await import(`unpdf`);',
+      "const two = await import('pdfjs-dist', { with: { type: 'json' } });",
+      'const three = await import(`./pdf.ts`);',
+      // A template that builds its path can't be followed: it is left out, never guessed.
+      `const four = await import(\`./\${name}.ts\`);`,
+    ].join('\n');
+    expect(importsOf(source).toSorted()).toStrictEqual(['./pdf.ts', 'pdfjs-dist', 'unpdf']);
+  });
+
+  it('follows a core file’s lazy import of the reader', () => {
+    const read = repo({
+      'supabase/functions/app/index.ts': "import { x } from '@nett/core/formats/lazy.ts';",
+      'packages/core/src/formats/lazy.ts': 'export const x = async () => import(`./read-pdf.ts`);',
+      'packages/core/src/formats/read-pdf.ts': '',
+    });
+    expect(
+      forbiddenReaches(['supabase/functions/app/index.ts'], { aliases: ALIASES, read, forbidden: FORBIDDEN }),
+    ).toStrictEqual([
+      {
+        root: 'supabase/functions/app/index.ts',
+        chain: [
+          'supabase/functions/app/index.ts',
+          'packages/core/src/formats/lazy.ts',
+          'packages/core/src/formats/read-pdf.ts',
+        ],
+      },
+    ]);
+  });
+});
+
 describe('resolveImport', () => {
   it('resolves relative paths, aliases and packages the way the repo does', () => {
     const ctx = { aliases: ALIASES, exists };
