@@ -118,6 +118,72 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
   });
 });
 
+describe('hardening: labels, asking words, groups, dates and the money clause (D-132)', () => {
+  const FOOTER = 'Never share your OTP.';
+
+  it.each(['card', 'account', 'number', 'ending', 'id'])(
+    'never lets a label that ended a sentence name the next number: "%s." then a code',
+    (label) => {
+      const text = `Lanka Sample Bank: LKR 1,250.00 debited from your ${label}. 000000 ${FOOTER}`;
+      expect(boundSmsDrop(text)).toBe('security');
+    },
+  );
+
+  it.each(['No. 000111', 'Ref. 000111', 'Acct. 000111', 'A/C. 0001'])(
+    'still lets an abbreviation name the number after it: %j',
+    (words) => {
+      expect(boundSmsDrop(`${ALERT} ${words} ${FOOTER}`)).toBeNull();
+    },
+  );
+
+  it.each([
+    ['"will be"', 'The amount will be shown on your statement.'],
+    ['"use"', 'Use your card safely.'],
+    ['"valid"', 'Card valid until 12/28.'],
+    ['"expiry"', 'Expiry 12/28.'],
+    ['a leftover "do not share"', 'Do not share your card details.'],
+  ])('keeps a footed alert with %s and no number its label names', (_name, words) => {
+    expect(boundSmsDrop(`${ALERT} ${words} ${FOOTER}`)).toBeNull();
+  });
+
+  it.each([
+    ['an account in equal groups after its label', 'Credited to A/C 1234 5678 9012.'],
+    ['a 24-hour time after a labelled card', 'Card ending 4321 1430.'],
+    ['a dotted time past noon', 'At 14.30.45.'],
+    ['a date in Arabic-Indic digits', 'On ١٤-١١-٢٠٢٦.'],
+  ])('keeps a footed alert with %s: no code', (_name, words) => {
+    expect(boundSmsDrop(`${ALERT} ${words} ${FOOTER}`)).toBeNull();
+  });
+
+  it.each([
+    ['a month out of range', '2026-13-45'],
+    ['a year of three digits', '14-11-202'],
+  ])('reads a date shape with %s as a code', (_name, words) => {
+    expect(boundSmsDrop(`${ALERT} ${words}. ${FOOTER}`)).toBe('security');
+  });
+
+  it('reads past an approval code only beside its money: a word long before it does not count', () => {
+    expect(
+      boundSmsDrop(
+        'We have received your transfer request for SAMPLE PERSON from A/C XXXX0001, approval code 000000 for LKR 5,000.00.',
+      ),
+    ).toBe('security');
+  });
+
+  it('drops a message that asks you to use a number, footer or not', () => {
+    expect(boundSmsDrop('Use ID 000000 to approve your LKR 5,000.00 purchase at SAMPLE STORE.')).toBe(
+      'security',
+    );
+  });
+
+  it.each([
+    ['asking words and no number', `${ALERT} Your statement will be ready soon.`],
+    ['a labelled reference and no asking words', CREDIT_SMS],
+  ])('keeps an alert with no footer and %s', (_name, text) => {
+    expect(boundSmsDrop(text)).toBeNull();
+  });
+});
+
 describe('everyday alert words are not security words in an alert of money that moved', () => {
   it.each([
     'Auth code 123456.',
