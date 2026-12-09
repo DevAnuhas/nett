@@ -7,6 +7,7 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  AMBIGUOUS_DATES_CSV,
   INJECTION_IGNORED,
   SAMPLE_BANK_CSV,
   SAMPLE_BANK_LAYOUT,
@@ -17,7 +18,7 @@ import type { ImportResult } from '../../../src/contracts.ts';
 import { getImport, getImportStatus } from '../../../src/imports.ts';
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
-import { AMBIGUOUS_CSV, DECEMBER_ISO_DATES, signedLater } from './held-files.ts';
+import { DECEMBER_ISO_DATES, signedLater } from './held-files.ts';
 import { ACCOUNT, createBank, deps, importFile, learn, NOW, scripted } from './learn-kit.ts';
 
 interface Shown {
@@ -137,7 +138,7 @@ describe('a held import a later reconcile of the same file took over', () => {
     const model = scripted(INJECTION_IGNORED);
     const held = await learn(user, {
       bank,
-      csv: AMBIGUOUS_CSV,
+      csv: AMBIGUOUS_DATES_CSV,
       ports: model.ports,
       deps: deps(model.steps),
     });
@@ -147,7 +148,7 @@ describe('a held import a later reconcile of the same file took over', () => {
     });
     const answered = await learn(user, {
       bank,
-      csv: AMBIGUOUS_CSV,
+      csv: AMBIGUOUS_DATES_CSV,
       ports: model.ports,
       deps: deps(model.steps),
       dateOrder: 'day_first',

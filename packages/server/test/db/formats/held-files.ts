@@ -18,16 +18,6 @@ export function signedLater(merchant: string): string {
   );
 }
 
-/** Dates that read day first or month first (01/11, 01/12): learning it asks which (INJECTION_IGNORED). */
-export const AMBIGUOUS_CSV = [
-  'Account Number:,1000222333',
-  'Opening Balance:,"10.00"',
-  'Date,Narration,Debit,Credit,Balance',
-  '01/11/2026,SAMPLE A,1.00,,9.00',
-  '01/12/2026,SAMPLE B,1.00,,8.00',
-  'Closing Balance:,"8.00"',
-].join('\n');
-
 /**
  * December after the bank changed its dates to 2026-12-03: the layout learned from SAMPLE_BANK_CSV
  * no longer reads a date (held `unread_row`), and the same headings learned again read it.

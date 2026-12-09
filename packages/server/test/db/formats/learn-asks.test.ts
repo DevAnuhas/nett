@@ -6,6 +6,7 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  AMBIGUOUS_DATES_CSV,
   CARD_TYPED_CSV,
   CARD_TYPED_LAYOUT,
   INJECTION_IGNORED,
@@ -41,16 +42,6 @@ async function kept(person: TestUser): Promise<Kept[]> {
       from nett.learned_formats order by status, failure nulls first, id`),
   ]);
 }
-
-/** Dates that read either way (01/11 and 01/12), as the date-choice test in learn.test.ts. */
-const AMBIGUOUS = [
-  'Account Number:,1000222333',
-  'Opening Balance:,"10.00"',
-  'Date,Narration,Debit,Credit,Balance',
-  '01/11/2026,SAMPLE A,1.00,,9.00',
-  '01/12/2026,SAMPLE B,1.00,,8.00',
-  'Closing Balance:,"8.00"',
-].join('\n');
 
 /** The XLSX fixture's headings in a CSV: the same layout words, another file type. */
 const XLSX_HEADINGS_AS_CSV = [
@@ -121,7 +112,7 @@ describe('what learning asks, and what it keeps meanwhile', () => {
       aliases: [{ kind: 'account_number', value: ACCOUNT }],
     });
     const dates = scripted(INJECTION_IGNORED);
-    await learn(person, { bank, csv: AMBIGUOUS, ports: dates.ports, deps: deps(dates.steps) });
+    await learn(person, { bank, csv: AMBIGUOUS_DATES_CSV, ports: dates.ports, deps: deps(dates.steps) });
     const later = new Date(NOW.getTime() + 31 * 60 * 1000);
     const model = scripted(SAMPLE_BANK_LAYOUT);
     await learn(person, {

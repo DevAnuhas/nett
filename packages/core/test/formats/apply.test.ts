@@ -13,6 +13,7 @@ import {
   CARD_TYPED_LAYOUT,
   INJECTION_CSV,
   INJECTION_IGNORED,
+  AMBIGUOUS_DATES_TABLE,
   INJECTION_OBEYED,
   SAMPLE_BANK_CSV,
   SAMPLE_BANK_CSV_DECEMBER,
@@ -461,34 +462,24 @@ describe('completeAndApply: what the real file decides', () => {
   ] as const)(
     'reads dates that read two ways as the person says (%s), and still checks them',
     (dateOrder, format) => {
-      const ambiguous = [
-        'Date,Narration,Debit,Credit,Balance',
-        '01/11/2026,SAMPLE A,1.00,,9.00',
-        '01/12/2026,SAMPLE B,1.00,,8.00',
-      ].join('\n');
       const answer = {
         ...INJECTION_IGNORED,
         header_row: 0,
         labels: { ...INJECTION_IGNORED.labels, opening: null, closing: null, account_number: null },
       };
-      const done = learn(bytesOf(ambiguous), answer, { dateOrder });
+      const done = learn(bytesOf(AMBIGUOUS_DATES_TABLE), answer, { dateOrder });
       expect(done.template?.dateFormat).toBe(format);
       expect(done.failure).toBeNull();
     },
   );
 
   it('refuses dates that read two ways', () => {
-    const ambiguous = [
-      'Date,Narration,Debit,Credit,Balance',
-      '01/11/2026,SAMPLE A,1.00,,9.00',
-      '01/12/2026,SAMPLE B,1.00,,8.00',
-    ].join('\n');
     const answer = {
       ...INJECTION_IGNORED,
       header_row: 0,
       labels: { ...INJECTION_IGNORED.labels, opening: null, closing: null, account_number: null },
     };
-    expect(learn(bytesOf(ambiguous), answer).failure?.check).toBe('ambiguous_dates');
+    expect(learn(bytesOf(AMBIGUOUS_DATES_TABLE), answer).failure?.check).toBe('ambiguous_dates');
   });
 
   it('breaks a day-first or month-first tie with the printed period', () => {

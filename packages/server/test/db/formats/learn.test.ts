@@ -5,17 +5,18 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  AMBIGUOUS_DATES_CSV,
   INJECTION_CSV,
+  INJECTION_IGNORED,
   INJECTION_OBEYED,
   SAMPLE_BANK_CSV,
   SAMPLE_BANK_CSV_DECEMBER,
-  INJECTION_IGNORED,
   SAMPLE_BANK_LAYOUT,
   SAMPLE_BANK_LAYOUT_SWAPPED,
   SAMPLE_XLSX_LAYOUT,
+  sampleXlsx,
   SIGNED_NEWEST_FIRST_CSV,
   SIGNED_NEWEST_FIRST_LAYOUT,
-  sampleXlsx,
 } from '@nett/core/formats/fixtures/statements.ts';
 import { writeComBankCsv } from '@nett/core/parsers/banks/combank/fixtures/statement.ts';
 import { NettError } from '../../../src/errors.ts';
@@ -161,24 +162,16 @@ describe('learnStatementFormat', () => {
 
   it('asks day first or month first, then reads the file by the answer without calling the model again', async () => {
     const { user, bank } = await setup('fmt-dates');
-    const ambiguous = [
-      'Account Number:,1000222333',
-      'Opening Balance:,"10.00"',
-      'Date,Narration,Debit,Credit,Balance',
-      '01/11/2026,SAMPLE A,1.00,,9.00',
-      '01/12/2026,SAMPLE B,1.00,,8.00',
-      'Closing Balance:,"8.00"',
-    ].join('\n');
     const model = scripted(INJECTION_IGNORED);
     await expect(
-      learn(user, { bank, csv: ambiguous, ports: model.ports, deps: deps(model.steps) }),
+      learn(user, { bank, csv: AMBIGUOUS_DATES_CSV, ports: model.ports, deps: deps(model.steps) }),
     ).resolves.toMatchObject({
       status: 'held',
       heldReason: { kind: 'format_check_failed', check: 'ambiguous_dates' },
     });
     const answered = await learn(user, {
       bank,
-      csv: ambiguous,
+      csv: AMBIGUOUS_DATES_CSV,
       ports: model.ports,
       deps: deps(model.steps),
       dateOrder: 'day_first',
