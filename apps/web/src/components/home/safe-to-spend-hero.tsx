@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import type { AccountSummary, SafeToSpend } from '@nett/server/contracts.ts';
 import { ErrorState } from '@/components/nett/error-state';
 import { Button } from '@/components/ui/button';
@@ -8,6 +7,7 @@ import type { Loaded } from '@/lib/data/load';
 import { getViewer } from '@/lib/data/viewer';
 import { hasAddedAccounts, safeToSpendCard } from '@/lib/home/subline';
 import { HeroFigure } from './hero-figure';
+import { SAFE_TO_SPEND_HEADING_ID, SafeToSpendHeading } from './safe-to-spend-heading';
 
 /** Failed, with a Home notice that already says so: a quiet dash where the number goes. */
 const NO_FIGURE = (
@@ -21,7 +21,7 @@ function body(
   balances: Loaded<AccountSummary[]>,
   hidden: boolean,
   today: string,
-): ReactNode {
+) {
   if (!result.ok) return hidden ? NO_FIGURE : <ErrorState error={result.error} compact className="mt-2" />;
   const card = safeToSpendCard(result.data, today);
   if (card.kind === 'figure') return <HeroFigure card={card} />;
@@ -46,10 +46,8 @@ export async function SafeToSpendHero() {
   const [result, balances, viewer] = await Promise.all([loadSafeToSpend(), loadBalances(), getViewer()]);
   const hidden = await hiddenByHomeNotice(result);
   return (
-    <section aria-labelledby="safe-to-spend" className="flex flex-col gap-2 pt-2 pb-2 lg:pt-0">
-      <h1 id="safe-to-spend" className="text-base font-medium text-muted-foreground">
-        Safe to spend today
-      </h1>
+    <section aria-labelledby={SAFE_TO_SPEND_HEADING_ID} className="flex flex-col gap-2 pt-2 pb-2 lg:pt-0">
+      <SafeToSpendHeading />
       {body(result, balances, hidden, viewer.today)}
     </section>
   );
