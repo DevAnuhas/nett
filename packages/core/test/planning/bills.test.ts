@@ -346,6 +346,24 @@ describe('upcomingBills', () => {
       ]);
     });
 
+    it('does not read the series as stopped once the later date, paid just before it, has passed', () => {
+      // the same 4 Dec payment, read on 10 Dec: whichever date it paid, the series is alive, so 5 Jan
+      // (before the 15 Jan payday) is owed and must count
+      const later = window({ today: '2026-12-10', nextPayday: '2027-01-15' });
+      expect(dueDates([monthly], [purchase('2026-12-04')], later)).toContain('2027-01-05');
+      // weekly: missed 24 Nov, paid 30 Nov (a day before 1 Dec), read 2 Dec: 8 Dec is owed
+      const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-24' });
+      const nextDay = window({ today: '2026-12-02', nextPayday: '2026-12-10' });
+      expect(dueDates([weekly], paidOn(['2026-11-30']), nextDay)).toContain('2026-12-08');
+    });
+
+    it('counts a series paid again after years when that payment came a day or two early', () => {
+      // monthly on the 10th, lapsed in 2022, paid again on 8 Dec (2 days early), read 15 Dec: 10 Jan is owed
+      const resumed = lapsed({ lateSince: '2022-01-10' });
+      const w = window({ today: '2026-12-15', nextPayday: '2027-01-15' });
+      expect(dueDates([resumed], [purchase('2026-12-08')], w)).toContain('2027-01-10');
+    });
+
     it('skips it when the later date is paid today, and counts that one once, as the bill', () => {
       const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-26' });
       const bills = upcomingBills([weekly], paidOn(['2026-12-03']), window({ today: '2026-12-03' }));
