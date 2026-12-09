@@ -20,7 +20,7 @@
  * Both sides are taken at the start of today, so today's spending comes off today's share once.
  * No payday seen → no number at all (state 'no_payday').
  */
-import { add, allocate, exponent, formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
+import { add, exponent, formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
 import type { AccountKind, Currency, Minor } from '../types.ts';
 import { addDays, daysBetween, PlanningError } from './dates.ts';
 import { formatDayMonth } from './format.ts';
@@ -176,11 +176,6 @@ function counts(p: SpendablePlace): boolean {
   return p.balanceKnown && p.isSpendable && (p.kind === 'bank' || p.kind === 'cash' || p.kind === 'wallet');
 }
 
-/** Places whose balance makes up spending money: counted money places, and cards for what they owe. */
-function inSpendingMoney(p: SpendablePlace): boolean {
-  return p.kind === 'credit_card' || counts(p);
-}
-
 function spendingMoney(places: readonly SpendablePlace[], balance: (p: SpendablePlace) => Minor): Minor {
   let total = 0;
   for (const p of places) {
@@ -202,51 +197,51 @@ export function spendableBalance(places: readonly SpendablePlace[]): Minor {
 }
 
 /**
- * What one of today's transactions moved on the spending-money places, as it is put back. Its net
- * over those places goes back whole when it is no more than what was spent (a purchase; money moved
- * between counted places, an ATM withdrawal, nets to its fee). A larger net is cut to what was spent:
- * a transfer to savings puts back its fee, a payment split with a friend the person's own share.
- * A bill paid today goes back whole. The cut is shared over the lines that moved money the net's way.
+ * How much of one line moved spending money. A counted money place: all of it. A card counts only
+ * for what it owes, so a payment into a card counts up to the debt it cleared (what put the card
+ * into credit left spending money, as a transfer to savings does), and a purchase on it counts up to
+ * the debt it made (what came out of credit was not spending money). Judged on the card's balance
+ * now, after today's lines. Any other place: nothing.
  */
-function putBack(tx: TodaysTransaction, counted: ReadonlySet<string>): Map<string, Minor> {
-  const lines = tx.lines.filter((l) => counted.has(l.placeId));
-  const moved = new Map<string, Minor>();
-  const net = add(...lines.map((l) => l.amountMinor));
-  const cap = Math.abs(tx.spentMinor);
-  if (tx.wholeOutflow || Math.abs(net) <= cap) {
-    for (const l of lines) moved.set(l.placeId, add(moved.get(l.placeId) ?? 0, l.amountMinor));
-    return moved;
+function countedPart(
+  line: { placeId: string; amountMinor: Minor },
+  place: SpendablePlace | undefined,
+): Minor {
+  if (place === undefined) return 0;
+  if (place.kind !== 'credit_card') return counts(place) ? line.amountMinor : 0;
+  if (line.amountMinor >= 0) {
+    return line.amountMinor - Math.min(line.amountMinor, Math.max(0, place.balanceMinor));
   }
-  const sameWay = lines.filter((l) => Math.sign(l.amountMinor) === Math.sign(net));
-  const otherWay = lines.filter((l) => Math.sign(l.amountMinor) !== Math.sign(net));
-  for (const l of otherWay) moved.set(l.placeId, add(moved.get(l.placeId) ?? 0, l.amountMinor));
-  const target = Math.sign(net) * cap - add(...otherWay.map((l) => l.amountMinor));
-  const shares = allocate(
-    target,
-    sameWay.map((l) => Math.abs(l.amountMinor)),
-  );
-  for (const [i, l] of sameWay.entries()) {
-    moved.set(l.placeId, add(moved.get(l.placeId) ?? 0, shares[i] ?? 0));
-  }
-  return moved;
+  return -Math.min(-line.amountMinor, Math.max(0, -place.balanceMinor));
 }
 
 /**
- * The same sum as each place stood at the start of today (today's spending put back), or null while
- * no spending-money bank account or wallet has a known balance: then what the person holds is
- * unknown, not zero (the cash wallet alone reads 0 until it is counted, so it does not anchor it).
+ * What one of today's transactions moved spending money by, as it is put back to see the start of
+ * the day. Its counted net goes back whole when it is no more than what it spent (a purchase; money
+ * moved between counted places, an ATM withdrawal, nets to its fee). A larger net is cut to what it
+ * spent: a transfer to savings or into a card's credit puts back its fee, a payment split with a
+ * friend the person's own share. A bill paid today goes back whole.
+ */
+function putBack(tx: TodaysTransaction, byId: ReadonlyMap<string, SpendablePlace>): Minor {
+  const net = add(...tx.lines.map((l) => countedPart(l, byId.get(l.placeId))));
+  if (tx.wholeOutflow) return -net;
+  const cap = Math.abs(tx.spentMinor);
+  return -Math.max(-cap, Math.min(cap, net));
+}
+
+/**
+ * Spending money as it stood at the start of today (today's spending put back, transaction by
+ * transaction), or null while no spending-money bank account or wallet has a known balance: then
+ * what the person holds is unknown, not zero (the cash wallet alone reads 0 until it is counted,
+ * so it does not anchor it).
  */
 export function spendingMoneyAtStartOfDay(
   places: readonly SpendablePlace[],
   today: readonly TodaysTransaction[],
 ): Minor | null {
   if (!places.some((p) => counts(p) && p.kind !== 'cash')) return null;
-  const counted = new Set(places.filter((p) => inSpendingMoney(p)).map((p) => p.id));
-  const moved = new Map<string, Minor>();
-  for (const tx of today) {
-    for (const [id, minor] of putBack(tx, counted)) moved.set(id, add(moved.get(id) ?? 0, minor));
-  }
-  return spendingMoney(places, (p) => p.balanceMinor - (moved.get(p.id) ?? 0));
+  const byId = new Map(places.map((p) => [p.id, p]));
+  return add(spendableBalance(places), ...today.map((tx) => putBack(tx, byId)));
 }
 
 const NO_PAYDAY_EXPLANATION =

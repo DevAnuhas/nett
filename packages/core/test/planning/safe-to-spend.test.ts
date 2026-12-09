@@ -490,6 +490,65 @@ describe('spendingMoneyAtStartOfDay', () => {
     ).toBe(120_000);
   });
 
+  it('treats a card payment that goes into credit as money leaving spending money, putting back only the fee', () => {
+    // Rs 50,000 in the bank, Rs 3,000 owed on the card; Rs 10,000 paid to the card with a Rs 30 fee.
+    expect(
+      spendingMoneyAtStartOfDay(
+        [bank(3_997_000), card(700_000)],
+        [
+          spent(3000, [
+            ['bank', -1_003_000],
+            ['card', 1_000_000],
+          ]),
+        ],
+      ),
+    ).toBe(4_000_000);
+  });
+
+  it('puts nothing back for the same card payment without a fee: nothing was spent', () => {
+    expect(
+      spendingMoneyAtStartOfDay(
+        [bank(4_000_000), card(700_000)],
+        [
+          spent(0, [
+            ['bank', -1_000_000],
+            ['card', 1_000_000],
+          ]),
+        ],
+      ),
+    ).toBe(4_000_000);
+  });
+
+  it('puts back only the fee when a card is paid down to exactly nothing owed', () => {
+    // owed Rs 3,000; paid Rs 3,000 with a Rs 30 fee
+    expect(
+      spendingMoneyAtStartOfDay(
+        [bank(4_697_000), card(0)],
+        [
+          spent(3000, [
+            ['bank', -303_000],
+            ['card', 300_000],
+          ]),
+        ],
+      ),
+    ).toBe(4_697_000 + 3000);
+  });
+
+  it('puts back only the fee when a card already in credit is paid more', () => {
+    // Rs 2,000 in credit before; Rs 10,000 more paid in with a Rs 30 fee
+    expect(
+      spendingMoneyAtStartOfDay(
+        [bank(3_997_000), card(1_200_000)],
+        [
+          spent(3000, [
+            ['bank', -1_003_000],
+            ['card', 1_000_000],
+          ]),
+        ],
+      ),
+    ).toBe(3_997_000 + 3000);
+  });
+
   it('counts a card that was in credit before today’s purchase as owing nothing', () => {
     expect(
       spendingMoneyAtStartOfDay([bank(1_000_000), card(-200_000)], [spent(300_000, [['card', -300_000]])]),
