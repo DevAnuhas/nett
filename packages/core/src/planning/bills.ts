@@ -7,32 +7,35 @@
  *   before the next payday is a bill. A charge due on payday itself is left to the new pay. Its
  *   latest passed estimate counts too while unpaid and the next has not come (detection allows 1 to
  *   3 days), even when it fell before this payday: it was never paid from the last pay.
- * - A lapsed series (no statement shows its next charge past that tolerance) is walked from the
- *   estimate it missed: each one paid (from any source: SMS, by hand, a feed) steps on from its
- *   payment when that was late, from its own date when early. If every one is paid up to today, the
- *   series is current again and its coming estimates
- *   count as usual (a late statement is not a missed payment). The first one still unpaid counts,
- *   never the ones after it, until a payment for it posts, or until the date the following charge
- *   was due has passed with still no payment: then the series reads as stopped and nothing counts,
- *   so a cancelled subscription does not count forever.
+ * - A lapsed series (no statement shows its next charge past that tolerance) is walked along its
+ *   own schedule from the estimate it missed, at most two of its periods back: from the latest
+ *   estimate whose following charge was due before today, as an older one can no longer count.
+ *   Older ones are taken as paid; the walk still sees a stopped series stop. Each estimate paid
+ *   (from any source: SMS, by hand, a feed), early or late, steps on to the next estimate, never
+ *   to a date a period after the payment: a late payment moving the dates could count a bill
+ *   already paid and miss the real next one. If every one is paid up to today, the series is
+ *   current again and its coming estimates count as usual (a late statement is not a missed
+ *   payment). The first one still unpaid counts, never the ones after it, until a payment for it
+ *   posts, or until the date the following charge was due has passed with still no payment: then
+ *   the series reads as stopped and nothing counts, so a cancelled subscription does not count
+ *   forever.
  * - An estimate's payment is a purchase with the same merchant and amount, from the cadence's
- *   tolerance before it up to today (a payment just before payday included: it was the last pay's
+ *   tolerance before it (any day after it) (a payment just before payday included: it was the last pay's
  *   spending), and before the following charge's own window; each purchase pays one bill. A
  *   repriced payment does not match: a known limit (D-129), bounded by the following estimate.
  * - Paid before today, a bill is in spending already and no longer counts. Paid today it still
  *   counts today, and its payment is reported (paidTodayIds) so Safe to spend takes it out of
  *   today's spending: a bill counts once, and tomorrow it is simply spending. That holds when the
  *   payment is already detection's evidence too (a statement covering today imported today).
+ * - The purchases read for this start at billsReadFrom: the oldest estimate a series still settles,
+ *   less its tolerance, so a series cancelled years ago costs no more to read than a current one.
  */
 import { normalizeMerchant } from '../parsers/merchant.ts';
-import { cadenceToleranceDays, followingDate } from '../recurring.ts';
+import { cadenceToleranceDays, followingDate, WIDEST_TOLERANCE_DAYS } from '../recurring.ts';
 import type { ChargeCadence } from '../recurring.ts';
 import { add } from '../money.ts';
 import type { Currency, Minor, Money } from '../types.ts';
 import { addDays, daysBetween } from './dates.ts';
-
-/** A weekly series from the oldest plausible estimate never needs more steps than this. */
-const MAX_STEPS = 120;
 
 export interface ConfirmedCharge {
   seriesId: string;
@@ -159,21 +162,32 @@ function current(walk: Walk, next: string): void {
   const { cadence } = walk.charge;
   const coming: string[] = [];
   let late: string | null = null;
-  let date = next;
-  for (let step = 0; date < walk.w.nextPayday && step < MAX_STEPS; step += 1) {
+  for (let date = next; date < walk.w.nextPayday; date = followingDate(date, cadence)) {
     if (date < walk.w.today) late = date;
     else coming.push(date);
-    date = followingDate(date, cadence);
   }
   if (late !== null && followingDate(late, cadence) > walk.w.today) settle(walk, late);
   for (const dueOn of coming) settle(walk, dueOn);
 }
 
-/** A lapsed series walked from the estimate it missed (see the note at the top of this file). */
+/**
+ * Where a lapsed series' walk starts: the estimate it missed, or, when that is older, the latest
+ * estimate on its schedule whose following charge was due before today. Nothing before it can
+ * count, and an unpaid one there still reads the series as stopped.
+ */
+function walkFrom(missed: string, cadence: ChargeCadence, today: string): string {
+  let date = missed;
+  for (let next = followingDate(date, cadence); followingDate(next, cadence) < today;) {
+    date = next;
+    next = followingDate(next, cadence);
+  }
+  return date;
+}
+
+/** A lapsed series walked along its schedule (see the note at the top of this file). */
 function lapsed(walk: Walk, missed: string): void {
   const { cadence } = walk.charge;
-  let date = missed;
-  for (let step = 0; step < MAX_STEPS; step += 1) {
+  for (let date = walkFrom(missed, cadence, walk.w.today); ; date = followingDate(date, cadence)) {
     if (date >= walk.w.today) {
       current(walk, date);
       return;
@@ -188,8 +202,6 @@ function lapsed(walk: Walk, missed: string): void {
       bill(walk, date);
       walk.paidTodayIds.push(payment.id);
     }
-    // Step on from the payment when it was late (it moves the schedule), from the date when early.
-    date = followingDate(payment.date > date ? payment.date : date, cadence);
   }
 }
 
@@ -215,6 +227,25 @@ export function upcomingBills(
     due: due.toSorted((a, b) => a.dueOn.localeCompare(b.dueOn) || a.merchant.localeCompare(b.merchant)),
     paidTodayIds,
   };
+}
+
+/**
+ * The first purchase date upcomingBills can need for these charges: the oldest estimate a series
+ * settles (a lapsed one's walk start, a current one's next estimate) less its cadence's tolerance,
+ * and at least the widest tolerance before today, for a bill paid early.
+ */
+export function billsReadFrom(
+  charges: readonly ConfirmedCharge[],
+  w: Pick<BillWindow, 'today' | 'currency'>,
+): string {
+  const starts = charges.flatMap((c) => {
+    if (c.amount.currency !== w.currency) return [];
+    const first = c.lateSince === null ? c.nextExpected : walkFrom(c.lateSince, c.cadence, w.today);
+    return first === null ? [] : [addDays(first, -cadenceToleranceDays(c.cadence))];
+  });
+  let from = addDays(w.today, -WIDEST_TOLERANCE_DAYS);
+  for (const start of starts) if (start < from) from = start;
+  return from;
 }
 
 export function billsTotal(bills: readonly UpcomingBill[]): Minor {
