@@ -221,7 +221,7 @@ The answers are the same for a new and an already-subscribed address. CORS allow
 
 ### One daily budget
 
-Resend's free plan allows 100 emails a day across everything, sign-in mail included; that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
+Resend's free plan allows 100 transactional emails a day, sign-in mail and the news function's confirmations, welcome and tips included (Broadcasts are counted separately); that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
 
 ### DNS
 

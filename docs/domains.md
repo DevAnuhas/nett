@@ -36,7 +36,7 @@ All three Vercel projects belong to the one Vercel account that owns `nett`. Fun
 | Functions' `NETT_APP_URL`  | `https://app.nettsavings.com`                                                       |
 
 - **Passkeys are enrolled again.** A passkey is bound to its relying party id, so passkeys made for `nett-ledger.vercel.app` stop working. There are no active users, so nobody is locked out; after the move the shell offers a passkey after the first code or link sign-in, as it does today.
-- **The `nettledger.com` preparation is removed everywhere**: hosts in the app's configuration, the Related Origin Requests file, the second AASA, docs and tests.
+- **The `nettledger.com` preparation is removed everywhere it exists:** the hosts in the iPhone app's configuration and entitlements, their tests and docs.
 
 ## 4. The iPhone app's identifiers
 

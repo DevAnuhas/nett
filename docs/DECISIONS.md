@@ -1641,7 +1641,7 @@ Engineering calls inside it:
 
 ## D-151 The iPhone app becomes com.nettsavings.app, and passkeys move to app.nettsavings.com
 
-**Owner decision (10 Dec 2026).** Bundle id `com.nettsavings.app`, extensions `.widgets` and `.share`, app group and keychain group on the same prefix, Apple team `FMS4W53T57`; the same id becomes the Android package later. The passkey relying party becomes `app.nettsavings.com`. This is the re-enrolment plan D-020 asked for before any domain change, and it supersedes D-020's host and the "relying party for good" line in `docs/ios/ARCHITECTURE.md`. With no active users, re-enrolment costs nothing, so the old relying party, the Related Origin Requests idea and every `nettledger.com` preparation (never merged) are dropped instead of carried.
+**Owner decision (10 Dec 2026).** Bundle id `com.nettsavings.app`, extensions `.widgets` and `.share`, app group and keychain group on the same prefix, Apple team `FMS4W53T57`; the same id becomes the Android package later. The passkey relying party becomes `app.nettsavings.com`. This is the re-enrolment plan D-020 asked for before any domain change, and it supersedes D-020's host and the "relying party for good" line in `docs/ios/ARCHITECTURE.md`. With no active users, re-enrolment costs nothing, so the old relying party is dropped, the `nettledger.com` preparation already on main (the iPhone app's hosts and entitlements, their tests and docs) is removed, and the Related Origin Requests idea, which never landed, is not pursued.
 
 Cost: passkeys made for `nett-ledger.vercel.app` stop working, and the new bundle is a separate app on the phone, so the old build stays installed until the new one is signed in and checked.
 
@@ -1663,7 +1663,7 @@ The `app` function authenticates people; the webhook authenticates RevenueCat wi
 
 ## D-155 Deleting an account removes the RevenueCat customer and warns about App Store billing
 
-Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. After the Nett account is gone, the server deletes the RevenueCat customer, so nothing keyed to that id is left with RevenueCat. The id to delete is written first into `nett.billing_deletions` (the id and nothing else, on the system path), because the person's rows are gone by then; the hourly tick retries a failed delete from it. The storage sweep (D-119) stays about files.
+Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. The deletion queues the RevenueCat customer's removal: the id, and nothing else, goes into `nett.billing_deletions` on the system path before the auth user is deleted, because the person's rows are gone after it. The `billing` function's hourly job deletes the customer from RevenueCat and retries until it succeeds, so nothing keyed to that id is left there, and every RevenueCat call stays inside the Supabase functions, the only place the secret key lives. The storage sweep (D-119) stays about files.
 
 ## D-156 apps/mcp wraps packages/mcp, and is proved against the old function before anyone uses it
 
@@ -1671,7 +1671,7 @@ Deleting a Nett account cannot cancel an App Store subscription: only the person
 
 Engineering calls inside it:
 
-- **Raw arguments reach `callTool`.** Today every call but `preview_bank_feed`'s (unaudited by design, D-128) writes an audit row, invalid input included. If xmcp validates input before the tool runs, an invalid call would leave no trace, so the new host intercepts `tools/call` before that validation. Nothing of `createNettMcpHandler` is copied; if xmcp cannot reach raw calls, the xmcp app mounts `createNettMcpHandler` itself as its route.
+- **Raw arguments reach `callTool`.** Today every call but `preview_bank_feed`'s (unaudited by design, ARCHITECTURE.md §9) writes an audit row, invalid input included. If xmcp validates input before the tool runs, an invalid call would leave no trace, so the new host intercepts `tools/call` before that validation. Nothing of `createNettMcpHandler` is copied; if xmcp cannot reach raw calls, the xmcp app mounts `createNettMcpHandler` itself as its route.
 - **The request ceiling follows Vercel's plan.** Hobby accepts 4.5 MB per request (files up to about 3.3 MB, a clear `413` above); Pro with `VERCEL_SUPPORT_LARGE_REQUEST_BODY` restores today's 8 MiB. With no MCP users before the subscription goes on sale, and Pro arriving that day (D-177), the gap costs nobody anything; chunked uploads would be machinery for no one.
 - **Metadata at three paths:** the RFC 9728 path for a resource with a path (`/.well-known/oauth-protected-resource/mcp`), the root, and the suffix form `packages/mcp` names in its `401` today, so the challenge does not change.
 - **`mcp.nettsavings.com` is the address, decided.** Parity is a gate the build must pass before it goes live, not a choice made later. Once live, it is the only address Nett shows, and the Supabase function is retired in the next release, with no redirect: MCP clients do not reliably follow one on POST, and there are no active users to move.
@@ -1684,7 +1684,7 @@ The website deploys from `main` when its files or its packages change. The MCP p
 
 **Owner decision (10 Dec 2026):** Resend on the owner's account; sign-in mail through Supabase Auth's custom SMTP from `mail.nettsavings.com`; news through Resend Broadcasts from `news.nettsavings.com` (who gets it: D-176); `support@` and `hello@` forwarded by Cloudflare Email Routing.
 
-Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery's reputation and the news function's full-access key can never send sign-in mail; a daily news cap inside Resend's shared daily budget, so news never uses up sign-in mail's share; the footer's double opt-in is built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
+Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery's reputation, the sign-in key (restricted to `mail.`) can never send news, and the full-access key never leaves the news function; a daily news cap inside Resend's shared daily budget, so news never uses up sign-in mail's share; the footer's double opt-in is built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
 
 ## D-171 The App Store name is "Nett Savings"
 
