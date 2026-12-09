@@ -404,6 +404,16 @@ const card = (balanceMinor: number) =>
   place({ id: 'card', kind: 'credit_card', isSpendable: false, balanceMinor });
 const savings = (balanceMinor: number) => place({ id: 'savings', isSpendable: false, balanceMinor });
 
+/** Every order of the day's transactions: the facts are the same, so the answer must be. */
+function everyOrder(txs: TodaysTransaction[]): TodaysTransaction[][] {
+  if (txs.length <= 1) return [txs];
+  const orders: TodaysTransaction[][] = [];
+  for (const [i, tx] of txs.entries()) {
+    for (const rest of everyOrder(txs.toSpliced(i, 1))) orders.push([tx, ...rest]);
+  }
+  return orders;
+}
+
 describe('spendingMoneyAtStartOfDay', () => {
   it('puts back today’s spending, so it comes off today’s share only once', () => {
     expect(
@@ -553,6 +563,65 @@ describe('spendingMoneyAtStartOfDay', () => {
     expect(
       spendingMoneyAtStartOfDay([bank(1_000_000), card(-200_000)], [spent(300_000, [['card', -300_000]])]),
     ).toBe(1_000_000);
+  });
+
+  describe('a card with several lines today: each counts for what it did to the debt', () => {
+    it('puts back only the debt two purchases made, not what the credit it held paid for', () => {
+      // Rs 5,000 in credit at the start; Rs 3,000 and Rs 4,000 bought: Rs 2,000 owed now
+      const purchases = [spent(300_000, [['card', -300_000]]), spent(400_000, [['card', -400_000]])];
+      for (const today of everyOrder(purchases)) {
+        expect(spendingMoneyAtStartOfDay([bank(1_000_000), card(-200_000)], today)).toBe(1_000_000);
+      }
+    });
+
+    it('puts back a purchase and a payment’s fee when the payment clears the card, in either order', () => {
+      // Rs 1,000 owed at the start; Rs 500 bought; Rs 1,500 paid in with a Rs 1 fee: Rs 0 owed now
+      const day = [
+        spent(50_000, [['card', -50_000]]),
+        spent(100, [
+          ['bank', -150_100],
+          ['card', 150_000],
+        ]),
+      ];
+      for (const today of everyOrder(day)) {
+        expect(spendingMoneyAtStartOfDay([bank(849_900), card(0)], today)).toBe(900_000);
+      }
+    });
+
+    it('keeps out only what is left in credit after a payment and two purchases, in any order', () => {
+      // Rs 1,000 owed at the start; Rs 3,000 paid in; Rs 1,200 and Rs 500 bought: Rs 300 in credit now
+      const day = [
+        spent(0, [
+          ['bank', -300_000],
+          ['card', 300_000],
+        ]),
+        spent(120_000, [['card', -120_000]]),
+        spent(50_000, [['card', -50_000]]),
+      ];
+      for (const today of everyOrder(day)) {
+        // the start (Rs 9,000) less the Rs 300 that went into credit and is still there
+        expect(spendingMoneyAtStartOfDay([bank(700_000), card(30_000)], today)).toBe(870_000);
+      }
+    });
+  });
+
+  describe('money that came in today with a fee: the fee counts once, in today’s spending', () => {
+    it('from savings, the fee paid from savings', () => {
+      const fromSavings = spent(100, [
+        ['savings', -100_100],
+        ['bank', 100_000],
+      ]);
+      expect(spendingMoneyAtStartOfDay([bank(1_100_000), savings(0)], [fromSavings])).toBe(1_100_000);
+    });
+
+    it('from a card’s credit, the fee paid from the credit', () => {
+      // Rs 501 in credit at the start, all of it moved: Rs 500 to the bank and a Rs 1 fee
+      const fromCredit = spent(100, [
+        ['card', -50_100],
+        ['bank', 50_000],
+      ]);
+      expect(spendingMoneyAtStartOfDay([bank(1_050_000), card(0)], [fromCredit])).toBe(1_050_000);
+    });
   });
 });
 

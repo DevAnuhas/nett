@@ -20,7 +20,7 @@
  * Both sides are taken at the start of today, so today's spending comes off today's share once.
  * No payday seen → no number at all (state 'no_payday').
  */
-import { add, exponent, formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
+import { add, allocate, exponent, formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
 import type { AccountKind, Currency, Minor } from '../types.ts';
 import { addDays, daysBetween, PlanningError } from './dates.ts';
 import { formatDayMonth } from './format.ts';
@@ -162,6 +162,12 @@ export interface SpendablePlace {
   balanceMinor: Minor;
 }
 
+/** One line of today's transaction on a money place. */
+export interface TodaysLine {
+  placeId: string;
+  amountMinor: Minor;
+}
+
 /** One of today's spending transactions, as it moved the places that make up spending money. */
 export interface TodaysTransaction {
   /** Σ its expense lines: what the person spent in it (negative for a refund). */
@@ -169,7 +175,7 @@ export interface TodaysTransaction {
   /** A bill paid today: its whole outflow goes back, as the bill counts it whole (D-129). */
   wholeOutflow: boolean;
   /** Its lines on money places, by place id. */
-  lines: { placeId: string; amountMinor: Minor }[];
+  lines: TodaysLine[];
 }
 
 function counts(p: SpendablePlace): boolean {
@@ -197,36 +203,92 @@ export function spendableBalance(places: readonly SpendablePlace[]): Minor {
 }
 
 /**
- * How much of one line moved spending money. A counted money place: all of it. A card counts only
- * for what it owes, so a payment into a card counts up to the debt it cleared (what put the card
- * into credit left spending money, as a transfer to savings does), and a purchase on it counts up to
- * the debt it made (what came out of credit was not spending money). Judged on the card's balance
- * now, after today's lines. Any other place: nothing.
+ * Lines of one sign on a card, which together give up `giveUp` of their size (what credit paid
+ * for, or what went into credit): the rest is split over them in proportion to their size.
  */
-function countedPart(
-  line: { placeId: string; amountMinor: Minor },
-  place: SpendablePlace | undefined,
-): Minor {
-  if (place === undefined) return 0;
-  if (place.kind !== 'credit_card') return counts(place) ? line.amountMinor : 0;
-  if (line.amountMinor >= 0) {
-    return line.amountMinor - Math.min(line.amountMinor, Math.max(0, place.balanceMinor));
+function shareOut(lines: readonly TodaysLine[], giveUp: Minor, counted: Map<TodaysLine, Minor>): void {
+  if (lines.length === 0) return;
+  const sizes = lines.map((l) => Math.abs(l.amountMinor));
+  const size = add(...sizes);
+  const kept = size - Math.min(size, Math.max(0, giveUp));
+  const sign = lines.some((l) => l.amountMinor < 0) ? -1 : 1;
+  const parts = allocate(sign * kept, sizes);
+  for (const [i, line] of lines.entries()) counted.set(line, parts[i] ?? 0);
+}
+
+/**
+ * What each of a card's lines today did to the debt it carries; a card counts only for what it owes
+ * (D-129). Its balance at the start of the day is its balance now less today's lines on it. Together
+ * its purchases count for the debt they made: they give up what the credit it held at the start paid
+ * for. Together its payments count for the debt they cleared: they give up what went into credit it
+ * still holds. Each side is split over its lines in proportion, so the order they came in never
+ * matters, and the two sides add up to the change in what the card owes.
+ */
+function countCard(
+  card: SpendablePlace,
+  lines: readonly TodaysLine[],
+  counted: Map<TodaysLine, Minor>,
+): void {
+  const start = card.balanceMinor - add(...lines.map((l) => l.amountMinor));
+  const creditAtStart = Math.max(0, start);
+  const creditNow = Math.max(0, card.balanceMinor);
+  shareOut(
+    lines.filter((l) => l.amountMinor < 0),
+    creditAtStart - creditNow,
+    counted,
+  );
+  shareOut(
+    lines.filter((l) => l.amountMinor > 0),
+    creditNow - creditAtStart,
+    counted,
+  );
+}
+
+/**
+ * How much each of today's lines moved spending money. A counted money place: all of it. A card:
+ * what it did to the debt (countCard). Any other place: nothing.
+ */
+function countedLines(
+  places: readonly SpendablePlace[],
+  today: readonly TodaysTransaction[],
+): Map<TodaysLine, Minor> {
+  const byId = new Map(places.map((p) => [p.id, p]));
+  const lines = today.flatMap((tx) => tx.lines);
+  const counted = new Map<TodaysLine, Minor>();
+  for (const line of lines) {
+    const place = byId.get(line.placeId);
+    if (place !== undefined && place.kind !== 'credit_card' && counts(place)) {
+      counted.set(line, line.amountMinor);
+    }
   }
-  return -Math.min(-line.amountMinor, Math.max(0, -place.balanceMinor));
+  for (const card of places) {
+    if (card.kind === 'credit_card') {
+      countCard(
+        card,
+        lines.filter((l) => l.placeId === card.id),
+        counted,
+      );
+    }
+  }
+  return counted;
 }
 
 /**
  * What one of today's transactions moved spending money by, as it is put back to see the start of
- * the day. Its counted net goes back whole when it is no more than what it spent (a purchase; money
- * moved between counted places, an ATM withdrawal, nets to its fee). A larger net is cut to what it
- * spent: a transfer to savings or into a card's credit puts back its fee, a payment split with a
- * friend the person's own share. A bill paid today goes back whole.
+ * the day: never more than it spent, and never the other way. A purchase, or money moved between
+ * counted places (an ATM withdrawal nets to its fee), goes back whole. A larger outflow is cut to
+ * what it spent: a transfer to savings or into a card's credit puts back its fee, a payment split
+ * with a friend the person's own share. Money that came in (from savings, or out of a card's
+ * credit) puts nothing back: its fee was not paid from spending money, and today's spending
+ * counts it once. A refund takes back what came in, up to the refund. A bill paid today goes back
+ * whole.
  */
-function putBack(tx: TodaysTransaction, byId: ReadonlyMap<string, SpendablePlace>): Minor {
-  const net = add(...tx.lines.map((l) => countedPart(l, byId.get(l.placeId))));
-  if (tx.wholeOutflow) return -net;
-  const cap = Math.abs(tx.spentMinor);
-  return -Math.max(-cap, Math.min(cap, net));
+function putBack(tx: TodaysTransaction, counted: ReadonlyMap<TodaysLine, Minor>): Minor {
+  const out = -add(...tx.lines.map((l) => counted.get(l) ?? 0));
+  if (tx.wholeOutflow) return out;
+  const low = Math.min(0, tx.spentMinor);
+  const high = Math.max(0, tx.spentMinor);
+  return Math.min(high, Math.max(low, out));
 }
 
 /**
@@ -240,8 +302,8 @@ export function spendingMoneyAtStartOfDay(
   today: readonly TodaysTransaction[],
 ): Minor | null {
   if (!places.some((p) => counts(p) && p.kind !== 'cash')) return null;
-  const byId = new Map(places.map((p) => [p.id, p]));
-  return add(spendableBalance(places), ...today.map((tx) => putBack(tx, byId)));
+  const counted = countedLines(places, today);
+  return add(spendableBalance(places), ...today.map((tx) => putBack(tx, counted)));
 }
 
 const NO_PAYDAY_EXPLANATION =

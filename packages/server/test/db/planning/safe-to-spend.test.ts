@@ -394,6 +394,50 @@ describe('safe to spend (D-129)', () => {
       ]);
     });
 
+    it('puts back only the debt today’s card purchases made, not what the card’s credit paid for', async () => {
+      // Rs 5,000 of credit on the card from savings last week; Rs 3,000 and Rs 4,000 bought on it today
+      const safe = await short(users, 'sts-card-two-lines', 0, async (ctx, ws, savings) => {
+        const card = await createAccount(ctx, { kind: 'credit_card', name: 'Sample card', currency: 'LKR' });
+        await postTxn(ctx, {
+          kind: 'transfer',
+          date: '2026-11-27',
+          lines: [
+            [savings, -500_000],
+            [card.id, 500_000],
+          ],
+        });
+        await spend(ctx, { from: card.id, category: ws.eatingOut, amount: 300_000, date: '2026-12-02' });
+        await spend(ctx, { from: card.id, category: ws.eatingOut, amount: 400_000, date: '2026-12-02' });
+      });
+      // the start of today was Rs 60,000 (the credit is not spending money): Rs 2,608 a day, Rs 7,000 spent
+      expect([safe.state, safe.spendableBalance, safe.overBy]).toStrictEqual([
+        'over_today',
+        LKR(6_000_000 - 200_000),
+        LKR(700_000 - 260_800),
+      ]);
+    });
+
+    it('takes the fee off once when money comes in from savings today with a fee', async () => {
+      // Rs 10,000 from savings into the bank today, the Rs 25 fee taken from savings
+      const safe = await short(users, 'sts-inflow-fee', 0, async (ctx, ws, savings) => {
+        await postTxn(ctx, {
+          kind: 'transfer',
+          date: '2026-12-02',
+          lines: [
+            [savings, -1_002_500],
+            [ws.bank, 1_000_000],
+            [await placeByRole(ctx, 'bank_fees'), 2500],
+          ],
+        });
+      });
+      // Rs 70,000 over 23 days -> Rs 3,043, less the Rs 25 fee, once
+      expect([safe.state, safe.spendableBalance, safe.today]).toStrictEqual([
+        'limited_by_balance',
+        LKR(7_000_000),
+        LKR(304_300 - 2500),
+      ]);
+    });
+
     it('puts back a bill paid today whole when the accounts bind: split with a friend', async () => {
       // A Rs 6,000 bill due today, half the friend's, paid from the bank.
       const safe = await short(users, 'sts-bill-split-short', 0, async (ctx, ws) => {
