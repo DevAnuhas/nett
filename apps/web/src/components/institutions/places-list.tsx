@@ -1,10 +1,8 @@
 import { Banknote } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { institutionByCode } from '@nett/core/institutions.ts';
 import type { AccountSummary } from '@nett/server/contracts.ts';
-import { SpendingMoneySwitch } from '@/components/settings/spending-money-switch';
-import type { ActionResult } from '@/lib/data/result';
 import { accountDetail } from '@/lib/format/account';
-import { hasSpendingSwitch } from '@/lib/settings/spending-money';
 import { InstitutionTile } from './institution-tile';
 import { MarkTile } from './mark-tile';
 import type { TileContent } from './mark-tile';
@@ -18,32 +16,24 @@ interface PlacesListProps {
   places: readonly AccountSummary[];
   /** List the cash wallet too (it exists from the start): onboarding does, and Settings for its switch. */
   withCash: boolean;
-  /** Settings: each bank account, wallet and the cash wallet gets its spending-money switch (D-129). */
-  onSpendingChange?: (accountId: string, isSpendable: boolean) => Promise<ActionResult<unknown>>;
+  /** What goes under a place's name, by its id (Settings puts each spending-money switch here). */
+  below?: ReadonlyMap<string, ReactNode>;
 }
 
 /**
  * The bank accounts, cards and wallets Nett follows, and the cash wallet when asked, each with its
- * bank's or wallet's tile, all on the one tile (D-130) (onboarding step 1 and Settings, where each
- * also carries its spending-money switch, D-129). Nothing when there are none. Server component:
- * the registry lookup stays on the server.
+ * bank's or wallet's tile, all on the one tile (D-130) (onboarding step 1 and Settings), with
+ * whatever the caller puts under each one. Nothing when there are none. Server component: the
+ * registry lookup stays on the server.
  */
-export function PlacesList({ places, withCash, onSpendingChange }: PlacesListProps) {
+export function PlacesList({ places, withCash, below }: PlacesListProps) {
   const shown = places.filter((a) => FOLLOWED.has(a.kind) || (withCash && a.kind === 'cash'));
   if (shown.length === 0) return null;
   return (
     <ul className="flex flex-col divide-y rounded-lg border bg-card">
       {shown.map((a) => {
         const institution = a.bankCode === null ? null : institutionByCode(a.bankCode);
-        const extra =
-          onSpendingChange === undefined || !hasSpendingSwitch(a.kind) ? null : (
-            <SpendingMoneySwitch
-              accountId={a.id}
-              accountName={a.name}
-              checked={a.isSpendable}
-              onChange={onSpendingChange}
-            />
-          );
+        const extra = below?.get(a.id) ?? null;
         const row = (
           <>
             {institution === null ? (

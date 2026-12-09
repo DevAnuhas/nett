@@ -1,6 +1,8 @@
 import type { AccountSummary } from '@nett/server/contracts.ts';
 import { PlacesList } from '@/components/institutions/places-list';
 import type { ActionResult } from '@/lib/data/result';
+import { hasSpendingSwitch } from '@/lib/settings/spending-money';
+import { SpendingMoneySwitch } from './spending-money-switch';
 
 interface SpendingAccountsProps {
   places: readonly AccountSummary[];
@@ -12,6 +14,20 @@ interface SpendingAccountsProps {
  * spending-money switch (D-129); a card has none, as what it owes always comes off.
  */
 export function SpendingAccounts({ places, onSpendingChange }: SpendingAccountsProps) {
+  const switches = new Map(
+    places
+      .filter((place) => hasSpendingSwitch(place.kind))
+      .map((place) => [
+        place.id,
+        <SpendingMoneySwitch
+          key={place.id}
+          accountId={place.id}
+          accountName={place.name}
+          checked={place.isSpendable}
+          onChange={onSpendingChange}
+        />,
+      ]),
+  );
   return (
     <>
       <p className="-mt-2 text-sm text-muted-foreground">
@@ -20,7 +36,7 @@ export function SpendingAccounts({ places, onSpendingChange }: SpendingAccountsP
       <p className="-mt-2 text-sm text-muted-foreground">
         Safe to spend counts only the accounts switched on here. Leave savings off.
       </p>
-      <PlacesList places={places} withCash onSpendingChange={onSpendingChange} />
+      <PlacesList places={places} withCash below={switches} />
     </>
   );
 }
