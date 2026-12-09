@@ -2,7 +2,7 @@
 
 Nett reads ComBank and Sampath with hand-written plug-ins (ARCHITECTURE §4). Every other bank is manual today. This design lets AI learn a bank's statement layout or SMS wording **once**, as a template, and lets code read every later file or message in that format deterministically, without AI. The decision is [D-131](DECISIONS.md#d-131-learned-formats-ai-proposes-a-template-code-reads-and-checks-every-file).
 
-The model sends nothing until the owner approves a new disclosure (§2.4). Until then the code is complete, tested with recorded synthetic model answers, and switched off.
+Nothing is sent until the owner approves a new disclosure (§2.5). Until then the code is complete, tested with recorded synthetic model answers, and switched off.
 
 Contents: §1 the engine · §2 what is sent · §3 templates and storage · §4 validation · §5 SMS confidence · §6 limits · §7 files and runtimes · §8 the flows · §9 owner questions.
 
@@ -11,52 +11,50 @@ Contents: §1 the engine · §2 what is sent · §3 templates and storage · §4
 | Step         | Who               | Input                                       | Output                                     |
 | ------------ | ----------------- | ------------------------------------------- | ------------------------------------------ |
 | **Learn**    | the model, once   | a minimised example (§2)                    | a template proposal (strict schema)        |
-| **Resolve**  | code              | the proposal and the real file              | a template, or a refusal                   |
+| **Resolve**  | code              | the proposal, the real file, the account    | a template, or a refusal                   |
 | **Apply**    | code, every time  | a saved template and a file or message      | a `ParsedStatement` or a `ParsedSms`       |
 | **Validate** | code, every time  | what Apply produced, and the file           | pass, or the exact mismatch (§4)           |
 | **Write**    | the existing code | a validated `ParsedStatement` / `ParsedSms` | `importStatement` / `ingestSms`, unchanged |
 
 1. **The model never produces ledger rows.** It answers which column holds the date, which holds money out, where the opening balance is printed. Code reads every value from the real file with that map.
-2. **Everything that depends on a digit is decided by code.** The model sees no digits (§2), so it cannot choose a date order, a decimal mark or an amount. Code infers the date format and checks the amounts from the real file (§3.2).
-3. **Nothing reaches the ledger unless validation passes** (§4). A template that fails validation on the file it was learned from is never saved as active, and the file is held with the exact row and difference (§8.1).
-4. **The fast paths stay.** Detection order: the registered plug-ins (ComBank, Sampath, any added later), then the person's saved templates, then learning (only when switched on), then today's honest "Nett can't read this bank's files yet".
-5. **A repeat never calls the model.** A file whose header row matches a saved template, or an SMS from a learned sender that matches its template, is read by code alone.
+2. **Everything that depends on a value is decided by code.** The model sees no number and no month or day name (§2), so it cannot choose a date order, a decimal mark or an amount. Code infers the date format and reads the amounts from the real file (§3.2).
+3. **Which way the balances point is code's, never the model's.** Flipping every amount and every balance together still chains, opens and closes to the cent, so arithmetic alone cannot tell the orientation. The account the person chose anchors it (§3.2), and an answer that disagrees is held.
+4. **Nothing reaches the ledger unless validation passes** (§4). A template that fails on the file it was learned from is never saved as active, and the file is held with the exact row and difference (§8.1).
+5. **The fast paths stay.** Detection order: the registered plug-ins (ComBank, Sampath, any added later), then the person's saved templates, then learning (only when switched on), then today's honest "Nett can't read this bank's files yet".
+6. **A repeat never calls the model.** A file whose header row matches a saved template of the same file type and separator, or an SMS that matches a learned wording, is read by code alone.
 
 ## 2. What is sent, minimised
 
-Pinned by type in `packages/server/src/contracts-formats.ts` (`StatementLayoutRequest`, `SmsTemplateRequest`). A type test fails when a field is added. A new field needs a new disclosure version.
+Pinned by type in `packages/server/src/contracts-formats.ts`. A type test fails when a field is added. A new field needs a new disclosure version.
 
 ### 2.1 Spreadsheets and CSV (`StatementLayoutRequest`)
 
-- **The rows above the table** (at most 10) **and its header row**, then **the first 8 data rows**, as text cells, at most 12 columns, each cut to 60 characters.
-- **Every digit is replaced by `#`, shape-preserving**: `03/12/2026` is `##/##/####`, `-1,250.00` is `-#,###.##`, `8000000001` is `##########`. Signs, separators, currency codes, `DR`/`CR` and letters stay, so the layout is learnable. No amount, balance, date, account number or reference leaves Nett.
+- **Up to 19 rows from the top of the file**: at most 10 rows above the table, its header row and its first 8 data rows; or, when no header row is recognisable, the first 19 rows. At most 12 columns, each cell cut to 60 characters.
+- **Every number is replaced by `#`, and every letter of a month or weekday name by `@`, shape-preserving** (`maskValues`): `03/12/2026` is `##/##/####`, `03-Nov-2026` is `##-@@@-####`, `-1,250.00` is `-#,###.##`, `8000000001` is `##########`. Every number character counts, in any script (`\p{N}`: superscripts, fractions, circled and Tamil numbers). Signs, separators, currency codes, `DR`/`CR` and other words stay, so the layout is learnable. No amount, balance, date or account number leaves Nett.
 - **The owner's name words are removed** (the scrubber's `nameTokens`, as for category descriptors), from every cell.
-- What stays: labels (`Opening Balance`, `Debit`), and the descriptions of those 8 rows, which can contain merchants and names (`TRANSFER TO K PERERA`). The disclosure says so.
+- What stays: labels (`Opening Balance`, `Debit`), and the descriptions of those rows, which can contain merchants, the names of people paid, and the person's name and address as the bank printed them (except the words of their profile name). The disclosure says so, word for word.
 - The container (`csv`, `xlsx`, `pdf_text`). Nothing else: no file name, no account, no bank chosen by the person, no history.
 
-### 2.2 PDF statements with a text layer (PR 3)
+### 2.2 PDF statements with a text layer (a later change)
 
-The same request as §2.1, built from the PDF's text layer (§7). **Digits are masked exactly as in a spreadsheet**, so a text PDF sends no more than a CSV does, and the drafted disclosure already covers it. This is stricter than Q108's draft, which proposed sending PDF pages as images. Not in PR 1: it needs a PDF reader in both runtimes (§7), which comes with photos in PR 3.
+The same request as §2.1, built from the PDF's text layer (§7), masked exactly as a spreadsheet is, so a text PDF sends no more than a CSV does and the drafted disclosure already covers it. Not built yet: it needs a PDF reader in both runtimes, which comes with photos in a later change.
 
-### 2.3 SMS (`SmsTemplateRequest`, PR 2)
+### 2.3 SMS (`SmsTemplateRequest`, the SMS change)
 
-- **One example per new sender**, the first transaction-looking message Nett cannot read.
-- **One-time codes and security messages are dropped first** (`isOtp`, hardened in PR 2, and a security-message filter): they never reach the request builder, so they cannot reach the port. A test asserts the port is never called for them.
-- **Every digit is replaced by `#`**, as in §2.1. Account and card numbers, amounts, balances, dates and references all lose their digits. The brief allowed keeping a card's last 4; masking them too costs nothing (the template learns the slot, code reads the real digits) and sends less.
-- The sender id (`SAMPLEBNK`), as the bank set it. Never the phone number of a person: number-shaped senders are dropped before this step (ARCHITECTURE §5.1).
+One message, after one-time codes and security messages are dropped, masked as in §2.1, with its sender's name. Detail in that change.
 
-### 2.4 Photos and scanned PDFs (PR 3, proposed)
+### 2.4 Photos and scanned PDFs (a later change)
 
-A photo or a scanned PDF has no text to mask. The page image is the only way to read it, and it carries real amounts, balances, the name and address as printed. It is also the only case without a deterministic repeat: without OCR in both runtimes (§7), **every** such upload would need the model to transcribe the page into a table, which code then applies a template to and validates (the balance chain catches a misread digit). That is a different promise (real contents, every time), so it is PR 3 and owner question 3 (§9).
+A photo or a scanned PDF has no text to mask. The page image is the only way to read it, and it carries real amounts, balances, the name and address as printed. It is also the only case without a deterministic repeat: without OCR in both runtimes (§7), **every** such upload would need the model to transcribe the page into a table, which code then applies a template to and validates (the running balance catches a misread digit). That is a different promise (real contents, every time), so it waits for its own disclosure version and a per-upload confirmation (owner question 3, §9).
 
 ### 2.5 The gate stays shut until the owner approves the words
 
-The approved disclosure (`AI_DISCLOSURE`, version `2026-12-09`) promises Nett never sends "balances, raw bank messages". Masked examples still are bank messages and statement rows, so:
+The approved disclosure (`AI_DISCLOSURE`, version `2026-12-09`) promises Nett never sends "balances, raw bank messages". Masked examples are still bank messages and statement rows, so:
 
-- **The switch** is `FORMAT_LEARNING.enabled` (`packages/server/src/formats/config.ts`), **false**.
-- **It cannot turn on by itself.** `formatLearningOn()` is true only when the switch is on **and** the current `AI_DISCLOSURE` is approved **and** its version is the one written for learned formats (`AI_DISCLOSURE_FORMATS_DRAFT.version`, minus `-draft`, once approved). Flipping the boolean alone does nothing. A unit test holds this.
-- **The draft** is `AI_DISCLOSURE_FORMATS_DRAFT` in `packages/core/src/ai-disclosure.ts` (`approved: false`). It describes exactly what §2.1–2.3 send. It is not exported to the iPhone app and is not shown to anyone until it is approved and becomes `AI_DISCLOSURE`; people then agree again, as for any new version (docs/ai.md §8).
-- **Off means today.** An unknown statement is `failed` with `unsupported` and today's words ("This file is not a statement Nett can read yet."); the app API's frozen fixture for an unreadable file is unchanged. An unknown SMS is handled exactly as today. No model call is made, and no request is built.
+- **The switch** is `FORMAT_LEARNING.enabled` (`packages/server/src/formats/config.ts`), **false**, and frozen.
+- **It cannot turn on by itself.** `formatLearningOn()` is true only when the switch is on **and** the current `AI_DISCLOSURE` is approved, is not a draft, says it covers learning (`learnsFormats: true`) and is at least the learned-formats version. A later disclosure that drops the learning words cannot keep learning on. Unit tests hold each condition.
+- **The draft** is `AI_DISCLOSURE_FORMATS_DRAFT` in `packages/core/src/ai-disclosure.ts` (`approved: false`). It keeps every approved sentence word for word and adds the learning sentences, `LEARNING_SENT`: the one source the web's learn step renders as it is. It is not exported to the iPhone app and is not shown to anyone until it is approved and becomes `AI_DISCLOSURE`; people then agree again, as for any new version (docs/ai.md §8).
+- **Off means today.** An unknown statement is `failed` with `unsupported` and today's words ("This file is not a statement Nett can read yet."); the app API's frozen fixture for an unreadable file is unchanged. No offer reads anything, no model call is made, and no request is built.
 
 ## 3. Templates
 
@@ -77,79 +75,78 @@ description      1–3 columns, joined with a space
 amount           signed (column, negative means money out or in)
                | debit_credit (money-out column, money-in column)
                | typed (amount column, type column, the money-out and money-in markers)
-balance          column | null, and whether it prints what is owed (cards)
+balance          column | null, and whether an unmarked balance is what is owed (decided by code)
 order            oldest first | newest first
-labels           opening, closing, total money out, total money in, account number, currency
+labels           opening, closing, total money out, total money in, account number, currency, period
 currency         printed as a code under a label, or fixed (the account's)
 endMarkers       labels that end the table ('Total', 'Closing balance')
 ```
 
-- **Resolving a proposal**: every column number must name a filled cell of the header row the model points at, and that row must hold labels, not data (no run of four digits). Each column has one meaning. Labels and end markers must be words the sample prints at the start of a cell, at most 60 characters, with no digit or `#` (a template stores layout, never data). Markers (`DR`, `CR`) must be one to eight letters, different for each direction. Unknown keys, a missing field, or a combination that does not make sense (debit and credit the same column) refuse the proposal (`invalid_template`), and nothing is saved.
-- **Code infers the rest from the real file**: the date format (the one format among the supported ones that reads every date cell and gives an order consistent with `order`; two that both fit, as with `03/04` either way, is `ambiguous_dates`, never a guess); and the amounts (`parseAmount`, numeric cells as Sampath reads them).
-- **Finding it again**: a file matches a template when one of its first 60 rows equals the template's `header` exactly. The first saved template that matches is applied. A matching template whose file then fails validation holds the import (§4); it never falls through to another reading.
+- **Resolving a proposal**: every column number must name a filled cell of the header row the model points at, and that row must hold labels, not data (no run of four digits). Each column has one meaning. Labels and end markers must be words the sample prints at the start of a **heading or summary cell** (above the table, the header row, or a row that is not a payment: no date or no amount), never a payment's own description; at most 60 characters, with no number, `#` or `@`. Markers (`DR`, `CR`) must be one to eight letters, different for each direction. Unknown keys, a missing field, or a combination that does not make sense refuse the proposal (`invalid_template`), and nothing is saved.
+- **The orientation is code's** (`formats/orientation.ts`). A bank account prints what it holds, so its balances are never "what is owed". A card prints what is owed either as positive balances or as signed ones; its own unmarked balances decide (all positive: owed; all negative: signed; mixed or none: held as `orientation`). A `DR` or `CR` printed on a balance decides that balance. A model answer that says otherwise is held (`orientation`). With the orientation fixed, a model that swaps money in and money out fails the running balance.
+- **Code infers the rest from the real file**: the date format (the one supported format that reads every date cell in the rows' order; two that both fit, as with `03/04` either way, is `ambiguous_dates`, and the person is asked day first or month first, §8.1), and the amounts (`parseAmount`, numeric cells as Sampath reads them).
+- **Finding it again**: a file matches a template when it is the same file type with the same separator, and one of its first 60 visible-sheet rows equals the template's `header` exactly. The first saved template that matches is applied. A matching template whose file then fails validation holds the import (§4); it never falls through to another reading. A hidden XLSX sheet is never sampled or matched.
 
-### 3.3 The SMS template (PR 2)
+### 3.3 The SMS template (the SMS change)
 
-Per sender: the example's literal wording with typed slots (`amount`, `currency`, `account_last4`, `merchant`, `date`, `time`, `balance`, `reference`, `ignore`), the direction (money out, money in, declined, cancelled), compiled by code into one anchored regular expression. Literal wording is the bank's, never a slot's value. Detail in PR 2.
+Per sender: the example's literal wording with typed slots, compiled by code into one anchored regular expression. Detail in that change.
 
 ### 3.4 Storage (`nett.learned_formats`, migration `20261210100000_learned_formats.sql`)
 
-| Column                     | Meaning                                                                     |
-| -------------------------- | --------------------------------------------------------------------------- |
-| `kind`                     | `statement` (PR 2 adds `sms`)                                               |
-| `layout_key`               | sha256 of the normalised header (statement) or the sender and wording (SMS) |
-| `bank_code`                | the institution of the account it was learned for                           |
-| `account_id`               | that account; used only when a later file names no account (§8.1)           |
-| `template`                 | the resolved template (jsonb, layout only)                                  |
-| `template_schema`          | `1`                                                                         |
-| `status`                   | `active`, `rejected` (failed validation when learned), `retired` (replaced) |
-| `failure`                  | the validation code when rejected                                           |
-| `call_id`                  | the `ai_calls` row of the learning call                                     |
-| `prompt_version`           | `format-1`                                                                  |
-| `uses`, `last_used_at`     | how often code read with it                                                 |
-| `created_at`, `retired_at` |                                                                             |
+| Column                     | Meaning                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `kind`                     | `statement` (the SMS change adds `sms`)                                      |
+| `layout_key`               | sha256 of the file type, separator and normalised header                     |
+| `bank_code`                | the institution of the account it was learned for, once that account is gone |
+| `account_id`               | that account: its institution names later files' bank (never their routing)  |
+| `template`                 | the resolved template (jsonb, layout only); for a refusal, see below         |
+| `template_schema`          | `1`                                                                          |
+| `status`                   | `active`, `rejected` (failed when learned), `retired` (replaced)             |
+| `failure`                  | the check that refused it                                                    |
+| `call_id`                  | the `ai_calls` row of the learning call                                      |
+| `prompt_version`           | `format-1`                                                                   |
+| `uses`, `last_used_at`     | how often code read with it                                                  |
+| `created_at`, `retired_at` |                                                                              |
 
 - **Owner-only RLS**, composite `(owner_id, id)` foreign keys (D-003), insert and select for `authenticated`, update only of `status`, `uses`, `last_used_at`, `retired_at`. At most one active template per `(owner_id, kind, layout_key)`.
-- **No raw content**: no cell values, no file, no SMS text. The original file stays where it is today (`originals`, Storage).
+- **No raw content**: no cell values, no file, no SMS text. The original file stays where it is today (`originals`, Storage). **A refusal keeps no heading, label or column** (only its schema and file type), except a refusal for dates that read two ways, which keeps its layout so the person's day-first or month-first answer needs no second call.
+- **The bank follows the account**: a later file read by a template is filed under its account's institution now, so changing an account's bank moves the template's files with it.
 - **Start over** wipes it (an owner table, listed in the reset), **account deletion** cascades it.
-- **Versioning and invalidation**: a bank that changes its labels produces a header no template matches, so the file is unknown again and is learned afresh (when on). A bank that keeps its labels but changes what a column means fails validation: the import is held, the person sees the row, and "Learn this layout again" retires the old template and learns a new one. A change to the template's shape bumps `template_schema`; code reads only schemas it knows, so an old row is unknown, never misread.
+- **Versioning and invalidation**: a bank that changes its labels produces a header no template matches, so the file is unknown again and is offered for learning (when on). A bank that keeps its labels but changes what a column means fails validation: the import is held, the person sees the row, and the upload offers to learn the layout again, which retires the old template. A change to the template's shape bumps `template_schema`; code reads only schemas it knows, so an old row is unknown, never misread.
 
 ## 4. Validation (`packages/core/src/formats/validate.ts`)
 
 Run on what Apply produced, for every learned file, before `importStatement` sees it. Then `importStatement` runs its own self-check and reconciliation as for any plug-in. Each rule has a code; the first failure wins, with the exact row where there is one.
 
-| Code              | Rule                                                                                                                                                                                                      |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no_rows`         | At least one transaction row.                                                                                                                                                                             |
-| `unread_row`      | **Row count**: every row of the table that carries an amount was read as a transaction or as a printed opening or closing line. A row with an amount but no readable date is never skipped.               |
-| `bad_date`        | Every date is a real calendar date, none after today in the owner's time zone.                                                                                                                            |
-| `ambiguous_dates` | Exactly one supported date format reads every date (§3.2).                                                                                                                                                |
-| `date_order`      | Dates follow the template's order (non-decreasing once read oldest first).                                                                                                                                |
-| `outside_period`  | When the file prints its period, every row is inside it.                                                                                                                                                  |
-| `unverifiable`    | **Sign conventions** can be proven: the file prints a running balance, or both an opening and a closing balance, or both totals. Without any of them nothing can check the signs, so nothing is imported. |
-| `balance_chain`   | **Running balance**: opening + each row's amount equals that row's printed balance, row by row (the existing `selfCheck`, so the person sees the row, expected, printed and difference).                  |
-| `closing`         | **Opening + Σ movements = closing**, exactly, when both are printed or derived.                                                                                                                           |
-| `totals`          | **Summary totals**: Σ money out equals the printed total out and Σ money in the printed total in, when printed.                                                                                           |
-| `duplicate_row`   | **Duplicates**: with a running balance, no two rows are identical in date, description, amount and balance (a valid chain cannot produce that).                                                           |
-| `no_movement`     | At least one row moves money (a column of zeros is not a mapping).                                                                                                                                        |
-| `currency`        | The currency is an ISO code and the account's (`importStatement` holds `currency_mismatch` as today).                                                                                                     |
+| Code              | Rule                                                                                                                                                                                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orientation`     | Decided before the rest (§3.2): the balances point the way the account says; an answer that disagrees, or a card whose balances can't say, is held.                                                                                                                              |
+| `no_rows`         | At least one transaction row.                                                                                                                                                                                                                                                    |
+| `unread_row`      | **Row count**: every row of the table that carries an amount was read as a transaction or as a printed opening or closing line. A row with an amount but no readable date is never skipped, and a dated payment after an end marker (`Total for page 1`) is held, never dropped. |
+| `bad_date`        | Every date is a real calendar date, none after today in the owner's time zone.                                                                                                                                                                                                   |
+| `ambiguous_dates` | Exactly one supported date format reads every date, or the person said which (§8.1).                                                                                                                                                                                             |
+| `date_order`      | Dates follow the template's order (non-decreasing once read oldest first).                                                                                                                                                                                                       |
+| `outside_period`  | When the file prints its period, every row is inside it.                                                                                                                                                                                                                         |
+| `unverifiable`    | **The signs can be proven**: the file prints a running balance; or it prints an opening and a closing balance and money in does not equal money out (a net of zero reads the same with in and out swapped). Otherwise nothing is imported.                                       |
+| `balance_chain`   | **Running balance**: opening + each row's amount equals that row's printed balance, row by row (the existing `selfCheck`, so the person sees the row, expected, printed and difference).                                                                                         |
+| `closing`         | **Opening + Σ movements = closing**, exactly, when both are printed or derived.                                                                                                                                                                                                  |
+| `totals`          | **Summary totals**: Σ money out equals the printed total out and Σ money in the printed total in, when printed.                                                                                                                                                                  |
+| `no_movement`     | At least one row moves money (a column of zeros is not a mapping).                                                                                                                                                                                                               |
+| `currency`        | The currency is an ISO code and the account's (`importStatement` holds `currency_mismatch` as today).                                                                                                                                                                            |
 
-**Show the mismatch and ask** reuses the held-import flow (J9, "held with the exact row and difference"): `status: 'held'`, `heldReason: { kind: 'format_check_failed', check, message }` and, for `balance_chain` and `closing`, the existing `selfCheck` failure with the row, expected, printed and difference. The web shows it like every held import, adds how Nett read the columns, and offers "Learn this layout again" (when learning is on) or adding the payments by hand. Installed iPhone builds decode an unknown held kind and show its `message` (they already do for kinds they don't know).
+There is no duplicate-row rule: a true duplicate already breaks the running balance, so such a rule could only refuse real repeats (out, back and out again on one day).
 
-## 5. Confidence for SMS (PR 2)
+**Show the mismatch and ask** reuses the held-import flow ("held with the exact row and difference"): `status: 'held'`, `heldReason: { kind: 'format_check_failed', check, message, line }` and, for `balance_chain` and `closing`, the existing `selfCheck` failure with the row, expected, printed and difference. The web shows it like every held import and, while learning is on, offers "Learn this layout again" beside "Import another file" (§8.1). Installed iPhone builds decode an unknown held kind and show its `message`.
 
-A message read by a template becomes a `ParsedSms` only when every slot it needs reads cleanly. Otherwise it becomes a question in the existing flow, never a guess:
+## 5. Confidence for SMS (the SMS change)
 
-- **Unknown direction** (the template's direction is not one of out, in, declined, cancelled; or the wording matches two templates with different directions).
-- **An ambiguous amount** (two amount slots, an amount that does not parse in the currency, a currency that is not a code).
-- **A missing last 4** (no `account_last4` slot, or it does not route to exactly one place): the existing `route_account` question.
-- **A date that does not read** falls back to the receive time only when the template has no date slot; a date slot that does not parse is low confidence.
+A low-confidence reading becomes a question or a hold, never a guess. Detail in that change.
 
 ## 6. Limits
 
-No new path around any of them. Learning is `ai_calls.kind = 'format'`.
+No new path around any of them. Learning a statement layout is `ai_calls.kind = 'statement_format'`, so its spend is attributable in the project-wide reservations.
 
-1. **The switch** (§2.5): off means no request is built.
+1. **The switch** (§2.5): off means nothing is read, offered, built or sent.
 2. **Consent and the gate**: `requireAiGate` (the person's AI switch, `consentCounts` against the current disclosure, not the demo, a model configured, Nett's global switch, the cap).
 3. **The rate**: at most `FORMAT_LEARNING.learnsPerDay` (10, proposed) learning calls per person in any 24 hours, counted from `ai_calls` and the project-wide reservations under the per-owner rate lock, calls in flight included (as Explain, D-122).
 4. **Reserve before the call**: the call's `ai_calls` row is inserted in flight, then `nett.ai_reserve_budget` reserves the ceiling against the USD 5 daily cap and re-checks consent, before any byte is sent.
@@ -159,33 +156,34 @@ No new path around any of them. Learning is `ai_calls.kind = 'format'`.
 
 ## 7. Files in both runtimes
 
-| Format                | How it is read                                                                                                                                                  | Node (web) | Deno (functions)                   |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------- |
-| CSV (`,` `;` tab)     | Nett's RFC 4180 reader (`parseCsv`), the delimiter detected from the first lines                                                                                | yes        | yes                                |
-| XLSX / ODS            | SheetJS from bytes, after `checkZip` (as Sampath)                                                                                                               | yes        | yes                                |
-| PDF with a text layer | `unpdf` (PDF.js built for serverless runtimes, no `node:*`, no worker): text items with positions, grouped into rows and cut into cells at the header's columns | yes        | yes (npm specifier, as `postgres`) |
-| Scanned PDF, photo    | not readable without OCR; no OCR runs in both runtimes within the function limits (PR 3, §2.4)                                                                  | —          | —                                  |
-| Legacy `.xls`         | refused, as today                                                                                                                                               | —          | —                                  |
+| Format                | How it is read                                                                                                                        | Node (web) | Deno (functions)                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------- |
+| CSV (`,` `;` tab)     | Nett's RFC 4180 reader (`parseCsv`), the delimiter detected from the first lines                                                      | yes        | yes                                |
+| XLSX / ODS            | SheetJS from bytes, after `checkZip` (as Sampath); hidden sheets left out; parsed once per upload                                     | yes        | yes                                |
+| PDF with a text layer | a later change, proposed: `unpdf` (PDF.js built for serverless runtimes, no `node:*`, no worker), a new dependency for its own review | yes        | yes (npm specifier, as `postgres`) |
+| Scanned PDF, photo    | not readable without OCR; no OCR runs in both runtimes within the function limits (§2.4)                                              | —          | —                                  |
+| Legacy `.xls`         | refused, as today                                                                                                                     | —          | —                                  |
 
 `core/formats/read.ts` is where the PDF reader joins; today a PDF is refused there, so a PDF of an unknown bank fails exactly as before.
 
-Learning runs where the web runs (Node): it needs the model and the person's answers in one place. The MCP and app API import paths read saved templates (deterministic) in both runtimes; learning from them is a later, additive route (the iPhone contract in PR 1's body).
+Learning runs where the web runs (Node): it needs the model and the person's answers in one place. The MCP and app API import paths read saved templates (deterministic) in both runtimes, and the app API already takes the account a file is for; learning from the app is a later, additive route.
 
 ## 8. The flows
 
 ### 8.1 A statement
 
-1. `importStatement` (one transaction, as today): plug-ins, then saved templates. A template that matches and validates is imported like a plug-in's file (`bank_code` from the template, `format` `learned-<container>`, rows classified by the generic classifier). A template that matches but fails validation holds `format_check_failed`. None matches: `failed`, `unsupported`, today's words.
-2. **Web, when learning is on for this person**: the result screen says Nett hasn't read this layout before and asks which account it is for (the template's bank and, for files that print no account number, the account it routes to). "Learn this layout" shows **Learning this format…** while `formats.learnStatementFormat` runs (§6.7).
-3. Learn → resolve → apply to the whole real file → validate. Pass: the template is saved `active` and the file is imported in the same transaction. Fail: the template is saved `rejected` (so the same file is not relearned in a loop) and the import is held `format_check_failed` with the exact row and difference.
+1. `importStatement` (one transaction, as today): plug-ins, then saved templates. A template that matches and validates is imported like a plug-in's file (`bank_code` from the template's account, `format` `learned-<container>-v1`, rows classified by the generic classifier). A template that matches but fails validation holds `format_check_failed`. None matches: `failed`, `unsupported`, today's words.
+2. **A file that names no account** (a learned layout without an account number) is never routed to the account its layout was learned for: two accounts at one bank share a layout. It is held `account_not_named` (installed apps show its words), and the web asks which account it is for and imports the same file into the chosen one. The app API already accepts the chosen `accountId`.
+3. **While learning is on for this person**, an upload that nothing reads cleanly comes back as an offer instead of a failed or held import: learn this layout (nothing reads it), or learn it again (a saved layout reads it but fails a check). The offer says what goes to OpenAI in the disclosure's own words and asks which account the file is for. **Learning this format…** runs `formats.learnStatementFormat` (§6.7).
+4. Learn → resolve → decide the orientation → apply to the whole real file → validate. Pass: the template is saved `active` and the file is imported in the same transaction. Fail: the refusal is kept (no layout), and the import is held `format_check_failed` with the exact row and difference. **Dates that read two ways** come back to the person as "day first or month first?"; the answer applies the layout kept for that, with no second call, and code still checks every row.
 
-### 8.2 An SMS (PR 2)
+### 8.2 An SMS (the SMS change)
 
-Ingest is unchanged up to "which bank" (ARCHITECTURE §5.1). An SMS from a sender the person's bank uses but no plug-in reads: a learned template for that sender → `ParsedSms` → the existing step 4 on. None: today's handling, plus, when learning is on, one masked example per sender is learned outside the request (a job), so the next message reads deterministically.
+Detail in that change.
 
 ## 9. Owner questions
 
 1. **Template sharing.** Per person (built), or shared across people for the same bank layout? Recommendation: per person now; share only templates promoted into code by review.
-2. **The disclosure draft.** `AI_DISCLOSURE_FORMATS_DRAFT`: approve, or change it? It differs from Q108's draft where the code sends less (PDF text and SMS amounts masked).
-3. **Photos and scanned PDFs.** Every such upload would send the real page, every time. Build it (PR 3) with a one-line "this page goes to OpenAI" confirmation per upload, or not at all? Recommendation: build it with the per-upload confirmation.
+2. **The disclosure draft.** `AI_DISCLOSURE_FORMATS_DRAFT` (its learning sentences are `LEARNING_SENT`): approve, or change it? It sends less than the earlier draft proposed: PDF text and SMS amounts are masked too, and month and day names with them.
+3. **Photos and scanned PDFs.** Every such upload would send the real page, every time. Build it with a one-line "this page goes to OpenAI" confirmation per upload and its own disclosure version, or not at all? Recommendation: build it with the per-upload confirmation.
 4. **The rate.** 10 learning calls per person per day.
