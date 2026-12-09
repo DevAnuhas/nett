@@ -1,3 +1,9 @@
+// oxlint-disable-next-line import/no-nodejs-modules -- the type of the real compiler process
+import type { EventEmitter } from 'node:events';
+// oxlint-disable-next-line import/no-nodejs-modules -- wait for the real compiler process to exit
+import { once } from 'node:events';
+import { createVirtualFileSystem } from 'typescript/unstable/fs';
+import { API } from 'typescript/unstable/sync';
 import { describe, expect, it } from 'vitest';
 import {
   closeAfterFailure,
@@ -422,6 +428,27 @@ describe('findUnsettledSheetTests: what the parser rewrite must still see', () =
   });
 });
 
+/** A field of an object, read past its type (TypeScript's API keeps these private). */
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+}
+
+/** A child process, as far as the test needs one: it can be killed, and says when it exits. */
+type Killable = EventEmitter & { kill: (signal: 'SIGKILL') => boolean };
+
+function isChildProcess(value: unknown): value is Killable {
+  return typeof field(value, 'kill') === 'function' && typeof field(value, 'once') === 'function';
+}
+
+/** The compiler process behind a TypeScript API (its client's channel's child, all private). */
+function compilerProcessOf(api: API): Killable {
+  const child = field(field(field(api, 'client'), 'channel'), 'child');
+  if (!isChildProcess(child)) {
+    throw new Error('TypeScript’s API no longer keeps its process where this test looks');
+  }
+  return child;
+}
+
 describe('closeAfterFailure', () => {
   it('keeps the first error: a close that throws is dropped, and the client underneath is still closed', () => {
     const closed: string[] = [];
@@ -437,6 +464,294 @@ describe('closeAfterFailure', () => {
     };
     closeAfterFailure(api);
     expect(closed).toStrictEqual(['client']);
+  });
+
+  it('closes the real channel to a compiler process that died (TypeScript 7.0.2 itself)', async () => {
+    const api = new API({
+      cwd: '/probe',
+      fs: createVirtualFileSystem({
+        '/probe/tsconfig.json': JSON.stringify({ compilerOptions: { noLib: true }, files: ['a.ts'] }),
+        '/probe/a.ts': 'export const a = 1;',
+      }),
+    });
+    api.updateSnapshot({ openProjects: ['/probe/tsconfig.json'] });
+    const channel = field(field(api, 'client'), 'channel');
+    const child = compilerProcessOf(api);
+    const exited = once(child, 'exit');
+    child.kill('SIGKILL');
+    await exited;
+    closeAfterFailure(api);
+    expect(field(channel, 'readFd')).toBe(-1);
+  });
+});
+
+describe('findUnsettledSheetTests: where a hook counts', () => {
+  it('credits a hook in a function to the block whose body that function is, not to every block', () => {
+    const source = file(
+      'function settledSuite(): void {',
+      '  afterEach(afterSheetTest);',
+      "  it('a', () => { stubViewport(true); });",
+      '}',
+      "describe('settled', settledSuite);",
+      "describe('leaky', () => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '  });',
+      "  it('y', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['leaky']);
+  });
+
+  it('credits a hook in a function only to the blocks that call it', () => {
+    const source = file(
+      'function useSheetTeardown(): void {',
+      '  afterEach(afterSheetTest);',
+      '}',
+      "describe('a', () => {",
+      '  useSheetTeardown();',
+      "  it('x', () => { stubViewport(true); });",
+      '});',
+      "describe('b', () => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '  });',
+      "  it('y', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['b']);
+  });
+
+  it('resolves a describe body passed by reference to an arrow function of the file’s', () => {
+    const source = file(
+      'const settledSuite = (): void => {',
+      '  afterEach(afterSheetTest);',
+      "  it('a', () => { stubViewport(true); });",
+      '};',
+      "describe('settled', settledSuite);",
+      ...leakyBlock('leaky'),
+    );
+    expect(flagged(source)).toStrictEqual(['leaky']);
+  });
+
+  it('credits no block with a hook in a loop, in a callback, or in a function passed along', () => {
+    const source = file(
+      'function teardown(): void {',
+      '  afterEach(afterSheetTest);',
+      '}',
+      "describe('in a loop', () => {",
+      '  for (const done of [afterSheetTest]) afterEach(done);',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+      "describe('in a callback', () => {",
+      '  [afterSheetTest].forEach((done) => afterEach(done));',
+      "  it('b', () => { stubViewport(true); });",
+      '});',
+      "describe('passed along', () => {",
+      '  [1].forEach(teardown);',
+      "  it('c', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['in a loop', 'in a callback', 'passed along']);
+  });
+
+  it('credits neither function when two of the file’s share a name', () => {
+    const source = file(
+      "describe('a', () => {",
+      '  function teardown(): void {',
+      '    afterEach(() => {',
+      '      cleanup();',
+      '    });',
+      '  }',
+      '  teardown();',
+      "  it('x', () => { stubViewport(true); });",
+      '});',
+      "describe('b', () => {",
+      '  function teardown(): void {',
+      '    afterEach(afterSheetTest);',
+      '  }',
+      '  teardown();',
+      "  it('y', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['a', 'b']);
+  });
+
+  it('ends on a function that reaches itself', () => {
+    const source = file(
+      'function suite(): void {',
+      "  describe('again', () => {",
+      '    suite();',
+      "    it('a', () => { stubViewport(true); });",
+      '  });',
+      '}',
+      'suite();',
+    );
+    expect(flagged(source)).toStrictEqual(['again']);
+  });
+
+  it('reports a describe that two blocks share once', () => {
+    const source = file(
+      'function shared(): void {',
+      "  describe('shared', () => {",
+      "    it('a', () => { stubViewport(true); });",
+      '  });',
+      '}',
+      "describe('one', () => {",
+      '  shared();',
+      '});',
+      "describe('two', () => {",
+      '  shared();',
+      '});',
+    );
+    expect(findUnsettledSheetTests(source)).toStrictEqual([
+      { line: 3, title: 'shared', opens: 'stubViewport(' },
+    ]);
+  });
+});
+
+describe('findUnsettledSheetTests: openers in other shapes', () => {
+  it('sees a role or a selector held in a constant of the file’s', () => {
+    expect([
+      findUnsettledSheetTests(
+        [
+          'const DIALOG = \'[role="dialog"]\';',
+          plainBlock("  it('a', () => { document.querySelector(DIALOG); });"),
+        ].join('\n'),
+      )[0]?.opens,
+      findUnsettledSheetTests(
+        ["const ROLE = 'dialog' as const;", plainBlock("  it('a', () => { screen.getByRole(ROLE); });")].join(
+          '\n',
+        ),
+      )[0]?.opens,
+    ]).toStrictEqual(['[role="dialog"]', 'ByRole(ROLE)']);
+  });
+
+  it('sees a class of the file’s whose method opens, used through an instance', () => {
+    const source = [
+      'class SheetPage {',
+      '  open(): void {',
+      '    render(<ConfirmSheet open />);',
+      '  }',
+      '}',
+      'const page = new SheetPage();',
+      plainBlock("  it('a', () => { page.open(); });"),
+    ].join('\n');
+    expect(flagged(source)).toStrictEqual(['b']);
+  });
+
+  it('sees an opener the file destructures', () => {
+    const source = [
+      'function setup() {',
+      '  return { open: () => render(<ConfirmSheet open />) };',
+      '}',
+      'const { open } = setup();',
+      plainBlock("  it('a', () => { open(); });"),
+    ].join('\n');
+    expect(flagged(source)).toStrictEqual(['b']);
+  });
+
+  it('sees an overlay in a describe.each table', () => {
+    const source = file(
+      "describe.each([{ ui: <ConfirmSheet open /> }])('table', ({ ui }) => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '  });',
+      "  it('a', () => { render(ui); });",
+      '});',
+    );
+    expect(findUnsettledSheetTests(source)).toStrictEqual([
+      { line: 2, title: 'table', opens: '<ConfirmSheet' },
+    ]);
+  });
+
+  it('reads tests written with the file’s own test.extend, whose fixture opens', () => {
+    const source = file(
+      'const sheetTest = test.extend({',
+      '  sheet: async ({}, use) => {',
+      '    render(<ConfirmSheet open />);',
+      '    await use(null);',
+      '  },',
+      '});',
+      "describe('fixture', () => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '  });',
+      "  sheetTest('a', ({ sheet }) => { expect(sheet).toBeNull(); });",
+      '});',
+    );
+    expect(findUnsettledSheetTests(source)).toStrictEqual([
+      { line: 8, title: 'fixture', opens: 'sheetTest (opens)' },
+    ]);
+  });
+});
+
+describe('findUnsettledSheetTests: more ways to open and to settle', () => {
+  it('reads a role selector however the argument is written, and a role however it is cast', () => {
+    expect([
+      findUnsettledSheetTests(
+        plainBlock("  it('a', () => { document.querySelector(('[role=\"dialog\"]')); });"),
+      )[0]?.opens,
+      findUnsettledSheetTests(
+        plainBlock("  it('a', () => { document.querySelector('[role=\"dialog\"]'.concat(suffix)); });"),
+      )[0]?.opens,
+      findUnsettledSheetTests(plainBlock("  it('a', () => { screen.getByRole('dialog' as const); });"))[0]
+        ?.opens,
+      findUnsettledSheetTests(
+        plainBlock("  it('a', () => { document.querySelector('[ role = \"dialog\" ]'); });"),
+      )[0]?.opens,
+    ]).toStrictEqual([
+      '[role="dialog"]',
+      '[role="dialog"]',
+      "ByRole('dialog' as const)",
+      '[ role = "dialog" ]',
+    ]);
+  });
+
+  it('sees stubViewport under an alias, and by element access', () => {
+    const aliased = [
+      "import { stubViewport as wide } from '@/lib/testing/sheet';",
+      "describe('b', () => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '  });',
+      "  it('a', () => { wide(true); });",
+      '});',
+    ].join('\n');
+    const indexed = [
+      "import * as sheet from '@/lib/testing/sheet';",
+      "describe('b', () => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '  });',
+      "  it('a', () => { sheet['stubViewport'](true); });",
+      '});',
+    ].join('\n');
+    expect([flagged(aliased), flagged(indexed)]).toStrictEqual([['b'], ['b']]);
+  });
+
+  it('takes the settle names through a namespace import, by reference or called', () => {
+    const source = [
+      "import * as sheet from '@/lib/testing/sheet';",
+      "describe('by reference', () => {",
+      '  afterEach(sheet.afterSheetTest);',
+      "  it('a', () => { sheet.stubViewport(true); });",
+      '});',
+      "describe('called', () => {",
+      '  afterEach(async () => {',
+      '    await sheet.afterSheetTest();',
+      '  });',
+      "  it('b', () => { sheet.stubViewport(true); });",
+      '});',
+      "describe('after cleanup', () => {",
+      '  afterEach(async () => {',
+      '    cleanup();',
+      '    await sheet.focusReturned();',
+      '  });',
+      "  it('c', () => { sheet.stubViewport(true); });",
+      '});',
+    ].join('\n');
+    expect(flagged(source)).toStrictEqual([]);
   });
 });
 
