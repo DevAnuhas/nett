@@ -109,6 +109,10 @@ function candidateIds(lines: readonly FeedLedgerLine[]): string[] {
   return [...new Set(lines.map((line) => line.transaction_id))].toSorted();
 }
 
+function sameValue(row: BankFeedRow, ledger: readonly FeedLedgerLine[]): FeedLedgerLine[] {
+  return ledger.filter((line) => Math.abs(line.amount_minor) === Math.abs(row.amount.minor));
+}
+
 function eventIdentity(row: BankFeedRow, hinted: readonly FeedLedgerLine[]): string | null {
   if (row.eventId !== undefined) return `event:${row.eventId}`;
   const statement = hinted[0]?.statement_row_id ?? null;
@@ -133,9 +137,7 @@ function knownObservation(row: BankFeedRow, known: FeedEvent, ledger: readonly F
 
 function decide(row: BankFeedRow, ctx: FeedPlanContext): Change {
   if (ctx.candidateLimitExceeded === true) return hold('candidate_limit');
-  const amountMatches = ctx.ledger.filter(
-    (line) => Math.abs(line.amount_minor) === Math.abs(row.amount.minor),
-  );
+  const amountMatches = sameValue(row, ctx.ledger);
   const candidates = candidateIds(amountMatches);
   const hinted = ctx.ledger.filter((line) => line.transaction_id === row.matchTransactionId);
   const key = eventIdentity(row, hinted);
@@ -175,6 +177,11 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
     const refusal = basicHold(row, batch, ctx);
     const duplicated = row.eventId !== undefined && (repeated.get(row.eventId) ?? 0) > 1;
     const result = refusal ?? (duplicated ? 'repeated_event_identity' : null);
+    // A held booked row still competes for its candidate. Pending authorizations are separate.
+    const possibleTargets =
+      result !== null && row.state === 'booked' && ctx.candidateLimitExceeded !== true
+        ? candidateIds(sameValue(row, ctx.ledger))
+        : [];
     return {
       occurrenceId: row.occurrenceId,
       eventId: row.eventId ?? null,
@@ -183,7 +190,7 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
       purchaseDate: row.purchaseDate ?? null,
       bookingDate: row.bookingDate ?? null,
       purchaseOutsideCoverage: row.purchaseDate !== undefined && !within(row.purchaseDate, batch.coverage),
-      ...(result === null ? decide(row, ctx) : hold(result)),
+      ...(result === null ? decide(row, ctx) : hold(result, possibleTargets)),
     };
   });
   const targets = counts(

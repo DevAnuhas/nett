@@ -39,8 +39,8 @@ async function classifyEnvelope(req: Request): Promise<Envelope> {
   if (req.method !== 'POST' || req.body === null) return 'ordinary';
   if (Number(req.headers.get('content-length') ?? 0) > MAX_PREVIEW_BYTES) return 'large';
   const reader = req.clone().body?.getReader();
-  if (reader === undefined) return 'ordinary';
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+  if (reader === undefined) return 'large';
+  const decoder = new TextDecoder();
   let size = 0;
   let body = '';
   try {
@@ -52,9 +52,15 @@ async function classifyEnvelope(req: Request): Promise<Envelope> {
       if (size > MAX_PREVIEW_BYTES) return 'large';
       body += decoder.decode(value, { stream: true });
     }
-    return previewEnvelope.safeParse(JSON.parse(body + decoder.decode())).success ? 'preview' : 'ordinary';
+    // The transport also accepts JSON-RPC request arrays on its legacy protocol.
+    const message: unknown = JSON.parse(body + decoder.decode());
+    const requests = Array.isArray(message) ? message : [message];
+    return requests.some((request: unknown) => previewEnvelope.safeParse(request).success)
+      ? 'preview'
+      : 'ordinary';
   } catch {
-    return 'ordinary';
+    // If the SDK can recover a request we could not classify, authenticate read-only first.
+    return 'large';
   } finally {
     // The request served by the SDK is the other branch of this tee. Do not await its drain.
     // oxlint-disable-next-line typescript/no-floating-promises, promise/prefer-await-to-then -- do not block the SDK's tee branch
@@ -191,11 +197,14 @@ function buildServer(
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
   server.setRequestHandler('tools/list', () => ({ tools: listedTools() }));
   server.setRequestHandler('tools/call', async (request) => {
-    if (request.params.name === 'preview_bank_feed' && !previewLookup) {
-      return {
-        isError: true,
-        content: [{ type: 'text', text: 'Error (invalid_input): Preview requests must fit in 96 KiB.' }],
-      };
+    if (request.params.name === 'preview_bank_feed') {
+      if (!previewLookup) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: 'Error (invalid_input): Preview requests must fit in 96 KiB.' }],
+        };
+      }
+      return callTool(deps, principal, request.params.name, request.params.arguments);
     }
     const caller = deferred === null ? principal : await deferred.resolve();
     if (caller === null) {
@@ -287,15 +296,15 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
       return withCors(unavailable(auth));
     }
     const deferred =
-      envelope === 'large'
-        ? new DeferredAuth(async () => {
+      envelope === 'ordinary'
+        ? null
+        : new DeferredAuth(async () => {
             const refreshed = await authenticate(token, authConfig);
             if (!refreshed.ok && refreshed.error === 'unavailable' && refreshed.cause !== undefined) {
               opts.onSessionCheckError?.(asError(refreshed.cause));
             }
             return refreshed.ok ? refreshed.principal : null;
-          })
-        : null;
+          });
     const response = await mcp.fetch(req, {
       authInfo: {
         token: '[redacted]',

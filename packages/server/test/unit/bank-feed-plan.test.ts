@@ -101,6 +101,20 @@ describe('bank feed proposal decisions', () => {
       [line],
     );
     expect(competing.map((decision) => decision.action)).toStrictEqual(['hold', 'hold']);
+    const repeated = observation({ matchTransactionId: line.transaction_id });
+    const duplicateTargets = preview(
+      [
+        observation({ matchTransactionId: line.transaction_id }),
+        repeated,
+        { ...repeated, occurrenceId: crypto.randomUUID() },
+      ],
+      [line],
+    );
+    expect(duplicateTargets.map((decision) => decision.reason)).toStrictEqual([
+      'many_to_one',
+      'repeated_event_identity',
+      'repeated_event_identity',
+    ]);
   });
 
   it('holds booked credits and extreme amounts until genuine reconciliation', () => {

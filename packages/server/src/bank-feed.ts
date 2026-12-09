@@ -2,6 +2,7 @@
 import { dateInZone } from '@nett/core/ledger/dates.ts';
 import { NettError } from './errors.ts';
 import type { Ctx } from './db.ts';
+import { bankFeedBatch } from './bank-feed-input.ts';
 import type { BankFeedApply, BankFeedBatch } from './bank-feed-input.ts';
 import type { FeedDecision, FeedEvent, FeedLedgerLine } from './bank-feed-plan.ts';
 import { loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
@@ -53,7 +54,9 @@ async function digest(value: unknown): Promise<string> {
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function ordered(batch: BankFeedBatch): BankFeedBatch {
+function ordered(input: BankFeedBatch): BankFeedBatch {
+  // Schema order is stable even when an internal caller bypasses the MCP parser.
+  const batch = bankFeedBatch.parse(input);
   return { ...batch, rows: batch.rows.toSorted((a, b) => a.occurrenceId.localeCompare(b.occurrenceId)) };
 }
 

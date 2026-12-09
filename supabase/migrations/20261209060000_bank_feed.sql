@@ -67,14 +67,13 @@ $$;
 revoke all on function nett.peek_agent_token(text), nett.peek_oauth_grant(uuid, text) from public, anon, authenticated;
 grant execute on function nett.peek_agent_token(text), nett.peek_oauth_grant(uuid, text) to nett_app, service_role;
 
--- A revoked grant can reuse its row and client ID after consent. The previous preview must expire.
+-- Both renewed consent and revocation can reuse the row and client ID. The consent upsert
+-- assigns scope even if it is unchanged. The routine usage update assigns neither column.
 alter table nett.oauth_grants add column feed_generation uuid not null default gen_random_uuid();
 create function nett.rotate_feed_grant_generation() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if new.scope is distinct from old.scope or new.revoked_at is distinct from old.revoked_at then
-    new.feed_generation := gen_random_uuid();
-  end if;
+  new.feed_generation := gen_random_uuid();
   return new;
 end $$;
 revoke all on function nett.rotate_feed_grant_generation() from public, anon, authenticated;

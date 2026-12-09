@@ -156,6 +156,38 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     expect(refused.text).toContain('permission_denied');
   });
 
+  it('keeps a legacy preview batch with a replacement character read-only', async () => {
+    const world = await workspace();
+    const args = { ...world.batch, rows: [booked({ description: '?' })] };
+    const bytes = new TextEncoder().encode(
+      JSON.stringify([
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'preview_bank_feed', arguments: args },
+        },
+      ]),
+    );
+    bytes[bytes.indexOf(63)] = 255;
+    const response = await world.handler(
+      new Request(RESOURCE, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${world.write}`,
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json',
+          'mcp-protocol-version': '2025-06-18',
+        },
+        body: bytes,
+      }),
+    );
+    await expect(response.text()).resolves.toContain('"status":"preview"');
+    await expect(
+      testSql()`select last_used_at from nett.agent_tokens where id = ${world.writeId}`,
+    ).resolves.toMatchObject([{ last_used_at: null }]);
+  });
+
   it('retains two identical booked occurrences and returns the same receipt on a concurrent reordered retry', async () => {
     const world = await workspace();
     const before = await anchor(world);
@@ -344,7 +376,7 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     ).resolves.toMatchObject([first.id, second.id].toSorted().map((id) => ({ id, state: 'estimated' })));
   });
 
-  it('rejects the previous OAuth preview after revocation and renewed consent', async () => {
+  it('requires a fresh OAuth preview after same-scope renewal and after revocation', async () => {
     const world = await workspace();
     const clientId = crypto.randomUUID();
     const consent = { clientId, clientName: 'Sample Agent', scope: 'read_write' as const };
@@ -353,14 +385,17 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     const propose = async () =>
       asUser(world.user, async (ctx) => previewBankFeed(ctx, world.batch), { actor, now: NOW });
     const first = await propose();
-    await asUser(world.user, async (ctx) => access.revokeOAuthGrant(ctx, grant.id));
-    await asUser(world.user, async (ctx) => access.upsertOAuthGrant(ctx, consent));
     const applyAsClient = async (previewFingerprint: string) =>
       asUser(world.user, async (ctx) => applyBankFeed(ctx, { batch: world.batch, previewFingerprint }), {
         actor,
         now: NOW,
       });
+    await asUser(world.user, async (ctx) => access.upsertOAuthGrant(ctx, consent));
     await expect(applyAsClient(first.previewFingerprint)).rejects.toMatchObject({ code: 'conflict' });
+    const renewed = await propose();
+    await asUser(world.user, async (ctx) => access.revokeOAuthGrant(ctx, grant.id));
+    await asUser(world.user, async (ctx) => access.upsertOAuthGrant(ctx, consent));
+    await expect(applyAsClient(renewed.previewFingerprint)).rejects.toMatchObject({ code: 'conflict' });
     const current = await propose();
     await expect(applyAsClient(current.previewFingerprint)).resolves.toMatchObject({ status: 'applied' });
   });
