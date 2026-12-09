@@ -213,9 +213,10 @@ describe('safe to spend: bills (D-129)', () => {
       const unpaid = await readOn(ws, '2026-11-27');
       await asUser(ws.user, async (ctx) => payHostingOn('2026-11-26')(ctx, ws), at('2026-11-26'));
       const paid = await readOn(ws, '2026-11-27');
-      // (250,000.00 - 1,299.00) over the 28 days to 25 Dec, whether as a bill or as spending
+      // unpaid: (250,000.00 - 1,299.00) over the 28 days to 25 Dec, the 23 Nov bill counted
       expect([unpaid.upcomingBills, unpaid.today]).toStrictEqual([LKR(HOSTING), LKR(888_200)]);
-      expect([paid.upcomingBills, paid.today]).toStrictEqual([LKR(0), LKR(888_200)]);
+      // paid: it is spending now, and the next, on its own date (23 Dec), is this cycle's bill
+      expect([paid.upcomingBills, paid.today]).toStrictEqual([LKR(HOSTING), LKR(883_500)]);
     });
   });
 
