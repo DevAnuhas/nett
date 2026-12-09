@@ -4,7 +4,7 @@
  * before the new start are dropped), and the report holds counts only. Each test owns its user.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { runWorkspaceReset } from '../../../../../scripts/lib/reset/run.ts';
+import { needsAttention, runWorkspaceReset } from '../../../../../scripts/lib/reset/run.ts';
 import type { ResetOptions } from '../../../../../scripts/lib/reset/run.ts';
 import { createDevice } from '../../../src/access.ts';
 import { archiveAccount, createAccount } from '../../../src/accounts.ts';
@@ -267,11 +267,14 @@ describe('reset-workspace script', () => {
         smsSenders: report.smsSenders,
         restoredBindings: report.restoredBindings,
         skippedBindings: report.skippedBindings,
+        flagged: needsAttention(report),
       }).toStrictEqual({
         mode: 'applied',
         smsSenders: 2,
         restoredBindings: 0,
         skippedBindings: { pluginSender: 1, accountNotRestored: 1 },
+        // The run exits non-zero, so the operator sees the skipped senders, not only the JSON.
+        flagged: true,
       });
     } finally {
       restore();

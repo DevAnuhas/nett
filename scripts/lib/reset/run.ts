@@ -417,10 +417,15 @@ export async function runWorkspaceReset(
   }
 }
 
-/** Whether the run needs the operator: refused, or a rehearsal --apply would refuse, or files left. */
+/**
+ * Whether the run needs the operator: refused, or a rehearsal --apply would refuse, files left, or
+ * SMS senders it could not bind again.
+ */
 export function needsAttention(report: ResetReport): boolean {
+  const skipped = report.skippedBindings;
   return (
     report.mode === 'refused' ||
+    (skipped !== undefined && skipped.pluginSender + skipped.accountNotRestored > 0) ||
     (report.notEmpty?.length ?? 0) > 0 ||
     (report.notReplayed ?? 0) > 0 ||
     report.storageFailed === true ||
