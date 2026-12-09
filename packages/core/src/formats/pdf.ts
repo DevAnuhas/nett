@@ -344,7 +344,7 @@ async function loadPages(
         ]);
         const measure = measureOperators(list, ops, { x0, y0, x1, y1 });
         const textItems = content.items.filter((i) => isTextItem(i));
-                // PDF.js can stop drawing a page without an error (an inline picture over the limit): then
+        // PDF.js can stop drawing a page without an error (an inline picture over the limit): then
         // the drawing shows fewer characters than the page's text, and the page can't be trusted.
         // (The text leaves out what lies outside the page, so the drawing may show more.)
         if (measure.shown + measure.hidden < contentCharacters(textItems)) {

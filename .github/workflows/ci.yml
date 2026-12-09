@@ -56,8 +56,9 @@ jobs:
         run: bun run typecheck
       - name: Edge functions (deno check)
         run: bun run deno:types && bun run check:functions
-      # The PDF reader must cut the same cells in Deno as in Node (docs/learned-formats.md §7.1).
-      - name: PDF reader in Deno (golden sheets)
+      # The PDF reader must cut the same cells in Deno as in Node, and learning must refuse first
+      # with the switch off in the app API's runtime too (docs/learned-formats.md §7.1, §10).
+      - name: Deno (PDF golden sheets, learning off)
         run: bun run test:deno
       # unpdf switches to pdfjs-dist's fonts and decoders in Node when it is installed (D-135).
       - name: No pdfjs-dist installed (scripts/ci/no-pdfjs-dist.ts)

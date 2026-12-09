@@ -55,7 +55,6 @@ import { currencyOf, loadPlaces, loadProfile } from '../engine/places.ts';
 import { importStatement } from '../imports.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
 import type { LearnDeps } from './learn-common.ts';
-import { statementLayoutRequest } from './payload.ts';
 import { LEARNED_BANK, readLearnedStatement } from './statements.ts';
 import {
   activeStatementTemplates,
@@ -71,7 +70,7 @@ export { LEARN_DEPS } from './learn-common.ts';
 export type { LearnDeps } from './learn-common.ts';
 export { LEARNED_BANK } from './statements.ts';
 
-export type LearnAuditAction = 'web.learn_statement_format';
+export type LearnAuditAction = 'web.learn_statement_format' | 'app.learn_statement_format';
 
 export interface FormatCaller {
   actor: Actor;
@@ -222,7 +221,7 @@ async function prepare(
   const live = await deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
   const callId = await reserveLearning(ctx, deps);
-  const request = statementLayoutRequest(sample, await categoryOwnerName(ctx));
+  const request = deps.buildRequest(sample, await categoryOwnerName(ctx));
   return { ...base, kind: 'call', port: live.formats, callId, draftId: null, request, sample };
 }
 

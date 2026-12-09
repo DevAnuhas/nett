@@ -1,6 +1,6 @@
 /**
  * What every learning call shares (docs/learned-formats.md §6, D-131): the seams (the switch, the
- * gate, the spend reservation), the reservation itself, and the audit detail of a failure.
+ * gate, the spend reservation, the request builder), the reservation itself, and the audit detail of a failure.
  */
 import type { AiPorts } from '../contracts-ai-model.ts';
 import type { Ctx } from '../db.ts';
@@ -9,6 +9,7 @@ import { reserveLiveBudget } from '../ai/budget.ts';
 import { requireAiGate } from '../ai/gate.ts';
 import { FORMAT_SETTINGS, formatLearningOn } from './config.ts';
 import type { FormatSettings } from './config.ts';
+import { statementLayoutRequest } from './payload.ts';
 import { reserveFormatCall } from './rate.ts';
 
 /** What learning needs from outside the use-case: real in production, doubles in tests. */
@@ -19,6 +20,8 @@ export interface LearnDeps {
   reserveBudget: typeof reserveLiveBudget;
   settings: FormatSettings;
   clock: () => number;
+  /** Builds the request from the masked sample (payload.ts); a dependency so tests can watch it never runs. */
+  buildRequest: typeof statementLayoutRequest;
 }
 
 export const LEARN_DEPS: LearnDeps = {
@@ -27,6 +30,7 @@ export const LEARN_DEPS: LearnDeps = {
   reserveBudget: reserveLiveBudget,
   settings: FORMAT_SETTINGS,
   clock: () => Date.now(),
+  buildRequest: statementLayoutRequest,
 };
 
 /**
