@@ -202,7 +202,10 @@ export async function writeSmsPlan(
 export const LEARNED_UNSURE = 'learned_unsure';
 
 export interface UnsureHold {
-  /** read: a learned wording matched, but its amount, date or account did not read. wording: learning refused it. */
+  /**
+   * read: a learned wording matched, but its amount, date or account did not read; or a plug-in's
+   * alert did not read exactly and only its opening did (D-139). wording: learning refused it.
+   */
   reason: 'read' | 'wording';
   /** What was unsure, or the check that refused the wording: a code, never the message. */
   detail: string;

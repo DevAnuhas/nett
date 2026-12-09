@@ -56,6 +56,7 @@ Get protected -Do not Share OTP
 - Variants: `via POS at <merchant> <8-digit terminal id>`, `for eCom <merchant> <ref>` (ref may be `99999999`), `via ATM at <location>` (no terminal id; amount INCLUDES the ATM fee, e.g. 5,030.00 for a 5,000 withdrawal), `for Funds...` (outgoing transfer, sample illegible; treat as transfer out).
 - Date DD/MM/YYYY with 24-hour seconds. Merchant names are truncated (`SAMPLE STORE - NUGEGOD`).
 - On a real 6-day overlap, 19 of 19 debits on the statement had an SMS, same day.
+- The parser reads an alert whole: every number in its place, and only the inquiry line and the footer after the time. Anything else from this sender is held and asked, or kept unread, with its digits masked (D-139).
 
 ### Statement export (XLSX, single sheet)
 ```

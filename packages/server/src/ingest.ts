@@ -18,6 +18,8 @@ import {
   readSms,
   senderDrop,
   senderReader,
+  storedSmsText,
+  unreadByPlugin,
 } from './engine/sms.ts';
 import type { LearnedReading, StoredSms } from './engine/sms.ts';
 
@@ -217,7 +219,9 @@ async function routeSms(
 
 /**
  * Idempotent by fingerprint, and by the delivery id or the same text nearby (`seenBefore`, a
- * retry). OTPs are dropped before anything is stored, and so are security messages from a sender
+ * retry). A text a plug-in could not read is stored with every digit masked but its opening's
+ * figure (D-139): a number out of place could be a one-time code, so the stored text, its
+ * fingerprint and the retry check all use the masked text. OTPs are dropped before anything is stored, and so are security messages from a sender
  * the person bound (D-132). The sender is normalised first (`normalizeSender`), so every
  * comparison, route and stored row uses its one form. Must finish well under 1 s.
  */
@@ -246,16 +250,16 @@ export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<Ingest
   }
 
   // Stored under the bank's sender id, so the same alert with and without a sender is one message.
-  const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
-  const fingerprint = await sha256Hex(
-    smsFingerprintSource(sender, input.text, input.receivedAt, input.deliveryId),
-  );
-  const seen = await seenBefore(ctx, { ...input, sender });
+  const unread = unreadByPlugin(route, { ...input, timeZone: profile.timeZone });
+  const body = storedSmsText(input.text, unread);
+  const sms = { id: '', text: body, sender, receivedAt: input.receivedAt };
+  const fingerprint = await sha256Hex(smsFingerprintSource(sender, body, input.receivedAt, input.deliveryId));
+  const seen = await seenBefore(ctx, { ...input, text: body, sender });
   if (seen.duplicate) return { status: 'duplicate' };
   const inserted = maybeOne(
     await ctx.tx<{ id: string }[]>`
       insert into nett.originals (kind, fingerprint, sender, body, received_at, via, device_id, delivery_id)
-      values ('sms', ${fingerprint}, ${sender}, ${input.text}, ${input.receivedAt}, ${input.via},
+      values ('sms', ${fingerprint}, ${sender}, ${body}, ${input.receivedAt}, ${input.via},
               ${input.deviceId ?? null}, ${input.deliveryId ?? null})
       on conflict (owner_id, fingerprint) do nothing
       returning id`,
@@ -264,7 +268,7 @@ export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<Ingest
   const result = await processSms(
     ctx,
     { ...sms, id: inserted.id },
-    { places, profile, parser, parsed, learned: route.learned },
+    { places, profile, parser, parsed, learned: route.learned, ...(unread === null ? {} : { unread }) },
   );
   return {
     status: 'accepted',

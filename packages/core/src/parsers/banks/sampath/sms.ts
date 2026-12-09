@@ -9,16 +9,49 @@
  * Channels: 'via POS at <merchant> <terminal>', 'for eCom <merchant> <ref>', 'via ATM at
  * <location>' (amount includes the ATM fee), 'for Funds...' (transfer out). Anything else,
  * including credits, is unrecognised: the statement brings those in.
+ *
+ * The whole alert is read or none of it (D-139): every number has its place (the 8-digit terminal
+ * id or reference, the account, the date and time, the inquiry number), no name holds a run of 4 to
+ * 8 digits, and only the inquiry line and the do-not-share footer may follow the time. A text that
+ * opens like an alert but reads no further gives its opening (`readSampathOpening`) to be held and
+ * asked: a number out of place could be a one-time code.
  */
-import type { AccountRef, Money, ParsedSms, SmsAlertSignatures, SmsInput } from '../../../types.ts';
+import type {
+  AccountRef,
+  Money,
+  ParsedSms,
+  SmsAlertSignatures,
+  SmsInput,
+  SmsOpening,
+} from '../../../types.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
 import { resolveTimeZone } from '../../shared/dates.ts';
 import { OTP, UNRECOGNISED, accountRefFromPrinted, positiveMoney, smsTimestamp } from '../../shared/sms.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
 
-const DEBIT =
-  /^(?<ccy>[a-z]{3}|rs\.?)\s*(?<amount>\d[\d,]*(?:\.\d+)?)\s+debited\s+from\s+(?:ac|a\/c)\s*(?<acct>[*x]*\d{3,})\s+(?<detail>.+?)\s+(?<date>\d{1,2}\/\d{1,2}\/\d{4})\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?:\s|$)/iu;
+/** The figure and the account every alert opens with: 'LKR 500.00 debited from AC **0001'. */
+const HEAD = String.raw`(?<ccy>[a-z]{3}|rs\.?)\s*(?<amount>\d[\d,]*(?:\.\d+)?)`;
+const ACCOUNT = String.raw`(?:ac|a\/c)\s*(?<acct>[*x]*\d{3,})`;
+/** The date and time, then only the bank's inquiry line and its footer, to the end of the text. */
+const STAMP_TO_END = String.raw`(?<date>\d{1,2}\/\d{1,2}\/\d{4})\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?:\s+to\s+inq\s+call\s+\d{9,10})?(?:\s+get\s+protected\s*-?\s*do\s*not\s+share\s+otp)?\s*$`;
+const DEBIT = new RegExp(
+  String.raw`^${HEAD}\s+debited\s+from\s+${ACCOUNT}\s+(?<detail>.+?)\s+${STAMP_TO_END}`,
+  'iu',
+);
+/** How an alert opens, read on its own when the rest does not read: money out, or in. */
+const OPENING = new RegExp(
+  String.raw`^${HEAD}\s+(?<way>debited\s+from|credited\s+to)\s+${ACCOUNT}(?!\d)`,
+  'iu',
+);
+/** The opening's figure at the very start of the raw text, the one part of it kept unmasked. */
+const RAW_FIGURE = /^(?:[a-z]{3}|rs\.?)\s*\d[\d,]*(?:\.\d+)?/iu;
+/** A date and time anywhere: the day an alert that does not read was stamped with. */
+const ANY_STAMP = /(?<date>\d{1,2}\/\d{1,2}\/\d{4})\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)/u;
+/** A run of 4 to 8 digits, where a code could be: never part of a name or a note. */
+const CODE_RUN = /(?<!\d)\d{4,8}(?!\d)/u;
+/** A merchant's name, then its 8-digit terminal id or reference, if printed. */
+const NAMED_ID = /^(?<name>.+?)(?:\s+(?<id>\d{8}))?$/u;
 const POS = /^via\s+pos\s+at\s+(?<merchant>.+)$/iu;
 const ECOM = /^for\s+e-?com\s+(?<merchant>.+)$/iu;
 const ATM = /^via\s+atm\s+at\s+(?<location>.+)$/iu;
@@ -52,11 +85,18 @@ interface Debit {
   occurredAt: string;
 }
 
+/** A merchant's name with no run of 4 to 8 digits, its 8-digit id apart. */
+function isNamed(text: string): boolean {
+  const name = NAMED_ID.exec(text)?.groups?.name ?? text;
+  return !CODE_RUN.test(name);
+}
+
 function fromDetail(detail: string, d: Debit): SampathSms {
   const pos = POS.exec(detail)?.groups?.merchant;
   const ecom = ECOM.exec(detail)?.groups?.merchant;
   const purchase = pos ?? ecom;
   if (purchase !== undefined) {
+    if (!isNamed(purchase)) return UNRECOGNISED;
     const merchantRaw = collapseSpaces(purchase);
     return {
       type: 'card_purchase',
@@ -70,6 +110,7 @@ function fromDetail(detail: string, d: Debit): SampathSms {
   }
   const location = ATM.exec(detail)?.groups?.location;
   if (location !== undefined) {
+    if (CODE_RUN.test(location)) return UNRECOGNISED;
     return {
       type: 'atm_withdrawal',
       account: d.account,
@@ -82,6 +123,7 @@ function fromDetail(detail: string, d: Debit): SampathSms {
   const funds = FUNDS.exec(detail)?.groups;
   if (funds) {
     const reference = collapseSpaces(funds.reference ?? '');
+    if (CODE_RUN.test(reference)) return UNRECOGNISED;
     return {
       type: 'transfer_out',
       account: d.account,
@@ -102,6 +144,31 @@ function parse(input: SmsInput): SampathSms {
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', undefined, resolveTimeZone(input.timeZone));
   if (!amount || !account || occurredAt === null) return UNRECOGNISED;
   return fromDetail(collapseSpaces(g.detail ?? ''), { account, amount, occurredAt });
+}
+
+/**
+ * The opening of a text that opens like a Sampath alert but does not read as one: its amount, its
+ * account, which way the money went, and the day it stamps, if a real one reads. Never throws.
+ */
+export function readSampathOpening(input: SmsInput): SmsOpening | null {
+  try {
+    const t = cleanText(input.text);
+    const opening = OPENING.exec(t);
+    const g = opening?.groups;
+    if (!opening || !g) return null;
+    const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
+    const account = accountRefFromPrinted(g.acct ?? '');
+    if (!amount || !account) return null;
+    const stamp = ANY_STAMP.exec(t.slice(opening[0].length))?.groups;
+    const occurredAt =
+      stamp === undefined
+        ? null
+        : smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, resolveTimeZone(input.timeZone));
+    const direction = /^debited/iu.test(g.way ?? '') ? 'out' : 'in';
+    return { amount, account, direction, occurredAt, kept: RAW_FIGURE.exec(input.text)?.[0].length ?? 0 };
+  } catch {
+    return null;
+  }
 }
 
 /** Parses one Sampath SMS. Never throws. */
