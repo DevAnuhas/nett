@@ -86,4 +86,16 @@ describe('<Select> (no native <select>)', () => {
       'Tuesday, Market day',
     ]);
   });
+
+  it('as a filter chip, keeps its screen-reader label inside its own box, so a scrolling row clips it', () => {
+    // The label is visually hidden with position absolute. Unless the chip is positioned, the label
+    // is placed against the page instead, outside the row's sideways scroller: on a 320 px phone an
+    // account's timeline scrolled sideways by 21 px for one hidden "State" label.
+    render(
+      <Select label="State" variant="chip" options={DAYS} value="1" onValueChange={vi.fn<() => void>()} />,
+    );
+    const label = screen.getByText('State');
+    expect(label.className).toContain('sr-only');
+    expect(label.parentElement?.className.split(' ')).toContain('relative');
+  });
 });

@@ -59,10 +59,12 @@ import { statementLayoutRequest } from './payload.ts';
 import { LEARNED_BANK, readLearnedStatement } from './statements.ts';
 import {
   activeStatementTemplates,
-  ambiguousDraft,
+  pendingDraft,
   retireLayout,
   saveActive,
   saveRejected,
+  stripAnswered,
+  stripExpired,
 } from './templates.ts';
 
 export { LEARN_DEPS } from './learn-common.ts';
@@ -87,7 +89,22 @@ export interface LearnStatementInput {
   relearn?: boolean;
   /** The person's answer for dates that read two ways. */
   dateOrder?: DateOrder;
+  /** The person's answer to "Is this what you owe on this card?" (check card_direction). */
+  cardOwed?: boolean;
   now: Date;
+}
+
+/** What the person answered for this file, applied to the layout it was learned as. */
+interface LearnAnswers {
+  dateOrder?: DateOrder;
+  cardOwed?: boolean;
+}
+
+function answersOf(input: LearnStatementInput): LearnAnswers {
+  return {
+    ...(input.dateOrder === undefined ? {} : { dateOrder: input.dateOrder }),
+    ...(input.cardOwed === undefined ? {} : { cardOwed: input.cardOwed }),
+  };
 }
 
 interface Account {
@@ -99,6 +116,8 @@ interface Account {
 
 interface Learning {
   callId: string | null;
+  /** The kept layout an answer reuses (stripped once used), or null for a fresh call. */
+  draftId: string | null;
   table: StatementTable;
   account: Account;
   today: string;
@@ -154,10 +173,18 @@ async function reading(
   return read === null ? null : read.kind;
 }
 
-/** Learn again: retire every active template whose header this file has, so it is learned afresh. */
+/**
+ * Learn again: retire every active template this file matches (the same file type and separator,
+ * and its header), so it is learned afresh. An XLSX layout with the same headings as a CSV stays.
+ */
 async function retireMatching(ctx: Ctx, table: StatementTable): Promise<void> {
   const active = await activeStatementTemplates(ctx);
-  const matching = active.filter((row) => locateHeader(row.template.header, table) !== null);
+  const matching = active.filter(
+    (row) =>
+      row.template.container === table.container &&
+      row.template.delimiter === table.delimiter &&
+      locateHeader(row.template.header, table) !== null,
+  );
   await Promise.all(matching.map(async (row) => retireLayout(ctx, row.template)));
 }
 
@@ -178,11 +205,14 @@ async function prepare(
   if (already !== null) {
     return { kind: 'imported', result: await importStatement(ctx, importInput(input), { table }) };
   }
+  await stripExpired(ctx);
   const profile = await loadProfile(ctx);
   const base = { table, account, today: dateInZone(ctx.now, profile.timeZone) };
-  if (input.dateOrder !== undefined) {
-    const kept = await ambiguousDraft(ctx, table);
-    if (kept !== null) return { ...base, kind: 'reuse', draft: kept.draft, callId: kept.callId };
+  if (input.dateOrder !== undefined || input.cardOwed !== undefined) {
+    const kept = await pendingDraft(ctx, table);
+    if (kept !== null) {
+      return { ...base, kind: 'reuse', draft: kept.draft, callId: kept.callId, draftId: kept.id };
+    }
   }
   const sample = statementSample(table);
   if (sample === null) throw new NettError('invalid_input', 'This file is empty.');
@@ -190,7 +220,7 @@ async function prepare(
   if (live.formats === undefined) throw aiUnavailable('off');
   const callId = await reserveLearning(ctx, deps, 'statement_format');
   const request = statementLayoutRequest(sample, await categoryOwnerName(ctx));
-  return { ...base, kind: 'call', port: live.formats, callId, request, sample };
+  return { ...base, kind: 'call', port: live.formats, callId, draftId: null, request, sample };
 }
 
 type Outcome =
@@ -202,13 +232,13 @@ type Outcome =
 function judge(
   layout: { draft: TemplateDraft; headerAt: { sheet: number; row: number } },
   learning: Learning,
-  dateOrder: DateOrder | undefined,
+  answers: LearnAnswers,
 ): Outcome {
   const { template, result } = completeAndApply(layout.draft, learning.table, layout.headerAt, {
     bankCode: learning.account.bankCode,
     accountCurrency: learning.account.currency,
     accountKind: learning.account.kind,
-    ...(dateOrder === undefined ? {} : { dateOrder }),
+    ...answers,
   });
   if (!result.ok) {
     if (result.reason === 'no_match') {
@@ -226,20 +256,17 @@ function judge(
 function judgeAnswer(
   answer: StatementLayoutOutput,
   prepared: Extract<Prepared, { kind: 'call' }>,
-  dateOrder: DateOrder | undefined,
+  answers: LearnAnswers,
 ): Outcome {
   const resolved = resolveStatementTemplate(answer, prepared.sample, prepared.table);
   if (!resolved.ok) return { kind: 'unlearnable', detail: `${resolved.failure}: ${resolved.detail}` };
-  return judge(resolved, prepared, dateOrder);
+  return judge(resolved, prepared, answers);
 }
 
-function judgeReuse(
-  prepared: Extract<Prepared, { kind: 'reuse' }>,
-  dateOrder: DateOrder | undefined,
-): Outcome {
+function judgeReuse(prepared: Extract<Prepared, { kind: 'reuse' }>, answers: LearnAnswers): Outcome {
   const headerAt = locateHeader(prepared.draft.header, prepared.table);
   if (headerAt === null) return { kind: 'unlearnable', detail: 'the kept layout does not find its header' };
-  return judge({ draft: prepared.draft, headerAt }, prepared, dateOrder);
+  return judge({ draft: prepared.draft, headerAt }, prepared, answers);
 }
 
 const UNLEARNABLE =
@@ -253,6 +280,8 @@ async function write(
 ): Promise<ImportResult> {
   const { input, learning } = job;
   const { account, callId, table } = learning;
+  // The kept layout was answered: whatever comes of it, it is never needed again.
+  if (learning.draftId !== null) await stripAnswered(ctx, learning.draftId);
   if (outcome.kind === 'passed') {
     if (callId === null) throw new Error('a learned template must come from a call');
     await saveActive(ctx, {
@@ -307,14 +336,14 @@ async function decide(
   job: { prepared: Exclude<Prepared, { kind: 'imported' }>; input: LearnStatementInput; deps: LearnDeps },
 ): Promise<Outcome> {
   const { prepared, input, deps } = job;
-  if (prepared.kind === 'reuse') return judgeReuse(prepared, input.dateOrder);
+  if (prepared.kind === 'reuse') return judgeReuse(prepared, answersOf(input));
   const call: CallResult<StatementLayoutOutput> = await callAi(
     async (signal) => prepared.port.learnStatementLayout(prepared.request, signal),
     { startedAt: input.now, timeoutMs: deps.settings.modelTimeoutMs, clock: deps.clock },
   );
   await withUser(sql, actor, async (ctx) => settleCall(ctx, prepared.callId, call), { now: input.now });
   if (!call.ok) throw call.error;
-  return judgeAnswer(call.answer.value, prepared, input.dateOrder);
+  return judgeAnswer(call.answer.value, prepared, answersOf(input));
 }
 
 /** Learns the file's layout and imports it, or holds it with the mismatch. See the module comment. */

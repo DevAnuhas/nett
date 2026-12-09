@@ -19,8 +19,8 @@ import {
 import { failure } from './checks.ts';
 import type { FormatFailure } from './checks.ts';
 import { inferDateFormat, onlyFormatReading, readDate } from './dates.ts';
-import { decideBalanceIsOwed } from './orientation.ts';
-import type { PrintedBalance, StatementAccountKind } from './orientation.ts';
+import { cardDirectionQuestion, decideOrientation } from './orientation.ts';
+import type { PrintedBalance, PrintedBalances, StatementAccountKind } from './orientation.ts';
 import type { DateFormat, DateOrder } from './dates.ts';
 import type { StatementTemplate, TemplateAmount, TemplateDraft } from './statement-template.ts';
 import type { Cell, StatementTable } from './table.ts';
@@ -490,17 +490,18 @@ function printedAround(
   ctx: { currency: Currency; date1904: boolean },
 ): Printed {
   const { labels } = template;
-  const amount = (label: string | null): Minor | null =>
-    label === null
-      ? null
-      : valueForLabel(region.around, label, (c) => {
-          const read = readMarkedAmount(c, ctx.currency);
-          return read === null ? null : signedByMarker(read);
-        });
+  const marked = (label: string | null) =>
+    label === null ? null : valueForLabel(region.around, label, (c) => readMarkedAmount(c, ctx.currency));
+  const amount = (label: string | null): Minor | null => {
+    const read = marked(label);
+    return read === null ? null : signedByMarker(read);
+  };
+  // As the balance column: a DR or CR decides the sign; an unmarked balance follows the template.
   const balance = (label: string | null): Minor | null => {
-    const value = amount(label);
-    if (value === null) return null;
-    return template.balanceIsOwed ? -value : value;
+    const read = marked(label);
+    if (read === null) return null;
+    if (read.marker !== null) return signedByMarker(read);
+    return template.balanceIsOwed ? -read.value : read.value;
   };
   const period =
     labels.period === null
@@ -630,7 +631,7 @@ export function completeAndApply(
   draft: TemplateDraft,
   table: StatementTable,
   at: { sheet: number; row: number },
-  opts: ApplyOptions & { accountKind: StatementAccountKind; dateOrder?: DateOrder },
+  opts: ApplyOptions & { accountKind: StatementAccountKind; dateOrder?: DateOrder; cardOwed?: boolean },
 ): { template: StatementTemplate | null; result: ApplyResult } {
   let template: StatementTemplate | null = null;
   const result = guarded(() => {
@@ -640,16 +641,16 @@ export function completeAndApply(
       dateOrder: opts.dateOrder ?? null,
     });
     const currency = currencyOf(draft, region.around, opts.accountCurrency);
-    const owed = decideBalanceIsOwed(opts.accountKind, printedBalances(draft, region, currency));
-    if (owed === null) {
-      fail(
-        failure(
-          'orientation',
-          'Nett can’t tell from this card statement whether its balances show what you owe.',
-        ),
-      );
+    const decided = decideOrientation(
+      opts.accountKind,
+      printedBalances(draft, region, currency),
+      opts.cardOwed,
+    );
+    if (decided.kind === 'ask') {
+      fail(failure('card_direction', cardDirectionQuestion(decided.asked, currency)));
     }
-    if (owed !== draft.balanceIsOwed) {
+    const owed = decided.kind === 'decided' ? decided.owed : false;
+    if (decided.kind === 'decided' && owed !== draft.balanceIsOwed) {
       fail(
         failure(
           'orientation',
@@ -663,20 +664,25 @@ export function completeAndApply(
   return { template, result };
 }
 
-/** Every balance the file prints, as printed: the balance column and the opening and closing labels. */
-function printedBalances(draft: TemplateDraft, region: Region, currency: Currency): PrintedBalance[] {
-  const out: PrintedBalance[] = [];
-  const add = (cell: Cell | undefined): void => {
-    if (cellText(cell) === '' && typeof cell !== 'number') return;
+/**
+ * Every balance the file prints, as printed (the balance column, then the opening and closing
+ * labels), and the latest: the printed closing, else the running balance of the latest row.
+ */
+function printedBalances(draft: TemplateDraft, region: Region, currency: Currency): PrintedBalances {
+  const asPrinted = (cell: Cell | undefined): PrintedBalance | null => {
+    if (cellText(cell) === '' && typeof cell !== 'number') return null;
     const read = readMarkedAmount(cell, currency);
-    if (read !== null) out.push({ value: read.value, marked: read.marker !== null });
+    return read === null ? null : { value: read.value, marked: read.marker !== null };
   };
+  const labelled = (label: string | null): PrintedBalance | null =>
+    label === null ? null : valueForLabel(region.around, label, asPrinted);
   const { balance } = draft.columns;
-  if (balance !== null) for (const row of region.rows) add(row.cells[balance]);
-  for (const label of [draft.labels.opening, draft.labels.closing]) {
-    if (label === null) continue;
-    const read = valueForLabel(region.around, label, (c) => readMarkedAmount(c, currency));
-    if (read !== null) out.push({ value: read.value, marked: read.marker !== null });
-  }
-  return out;
+  const running = balance === null ? [] : region.rows.map((row) => asPrinted(row.cells[balance]));
+  const inFileOrder = running.filter((b) => b !== null);
+  const byDate = draft.order === 'newest_first' ? inFileOrder.toReversed() : inFileOrder;
+  const [opening, closing] = [labelled(draft.labels.opening), labelled(draft.labels.closing)];
+  return {
+    all: [...inFileOrder, ...(opening === null ? [] : [opening]), ...(closing === null ? [] : [closing])],
+    latest: closing ?? byDate.at(-1) ?? null,
+  };
 }

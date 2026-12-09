@@ -23,9 +23,10 @@ export function PercentField({ id, label, value, valid, onChange, hint }: Percen
         onChange={onChange}
         inputMode="decimal"
         aria-invalid={!valid}
+        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
         className="nett-amount"
       />
-      {hint === undefined ? null : <FieldDescription>{hint}</FieldDescription>}
+      {hint === undefined ? null : <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
     </Field>
   );
 }

@@ -55,7 +55,7 @@ export function ProjectForm({ project = null }: { project?: Project | null }) {
           onChange={handleStatus}
         />
       ) : null}
-      <Button type="submit" size="lg" disabled={pending || input === null} aria-busy={pending}>
+      <Button type="submit" size="lg" wrap disabled={pending || input === null} aria-busy={pending}>
         {addOrSaveLabel('project', fields.name, editing)}
       </Button>
     </form>

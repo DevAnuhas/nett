@@ -1,10 +1,10 @@
 'use client';
-import { useCallback } from 'react';
+import { useCallback, useId } from 'react';
 import type { ChangeEvent } from 'react';
 import { AmountField } from '@/components/nett/amount-field';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { scaledField } from '@/lib/plan/decimal';
+import { QUANTITY, scaledField } from '@/lib/plan/decimal';
 import type { GoalFields } from '@/lib/plan/edit';
 import { ChoiceToggle } from './choice-toggle';
 
@@ -23,7 +23,8 @@ interface GoalTargetFieldsProps {
 
 /** "Target": a fixed amount, or a unit, how many and the price per unit (the target moves with it). */
 export function GoalTargetFields({ fields, currency, onPatch }: GoalTargetFieldsProps) {
-  const { value: quantityMilli, refusal } = scaledField(fields.quantity, 3);
+  const { refusal } = scaledField(fields.quantity, QUANTITY);
+  const quantityErrorId = useId();
   const handleMode = useCallback(
     (mode: TargetMode) => {
       onPatch({ mode });
@@ -77,7 +78,8 @@ export function GoalTargetFields({ fields, currency, onPatch }: GoalTargetFields
               autoComplete="off"
             />
           </Field>
-          <Field data-invalid={fields.quantity !== '' && quantityMilli === null}>
+          {/* Marked wrong only with the reason, read with the field. */}
+          <Field data-invalid={refusal !== null}>
             <FieldLabel htmlFor="goal-quantity">How many</FieldLabel>
             <Input
               id="goal-quantity"
@@ -85,8 +87,10 @@ export function GoalTargetFields({ fields, currency, onPatch }: GoalTargetFields
               onChange={handleQuantity}
               inputMode="decimal"
               placeholder="15"
+              aria-invalid={refusal !== null}
+              aria-describedby={refusal === null ? undefined : quantityErrorId}
             />
-            {refusal === null ? null : <FieldError>{refusal}</FieldError>}
+            {refusal === null ? null : <FieldError id={quantityErrorId}>{refusal}</FieldError>}
           </Field>
           <AmountField
             label="Price per unit"

@@ -5,6 +5,7 @@ import { questionUrl } from '@nett/core/links.ts';
 import { useCallback, useId } from 'react';
 import type { MouseEvent } from 'react';
 import type { QuestionGroup } from '@nett/server/contracts.ts';
+import { MoneyProse } from '@/components/nett/money-prose';
 import { OptionButton } from '@/components/nett/option-button';
 import { aiHint } from '@/lib/questions/card';
 import { groupChoices, groupFacts } from '@/lib/questions/groups';
@@ -68,7 +69,10 @@ export function GroupCard({
           <h3 id={headingId} className="text-lg font-semibold tracking-tight break-words">
             {group.label}
           </h3>
-          <p className="nett-amount text-sm text-muted-foreground">{groupFacts(group, today)}</p>
+          {/* Wraps between its facts, never inside the total ("41 times · Rs 18,450 · Aug–Nov"). */}
+          <p className="text-sm text-muted-foreground tabular-nums">
+            <MoneyProse text={groupFacts(group, today)} />
+          </p>
         </div>
       </header>
       <fieldset className="flex flex-col gap-2">

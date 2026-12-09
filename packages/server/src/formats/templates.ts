@@ -103,9 +103,17 @@ export async function saveActive(ctx: Ctx, save: SaveActive): Promise<string> {
 }
 
 /**
- * Keeps a refused learning for the record: which check refused it. Only a refusal for dates that
- * read two ways keeps its layout, because the person's day-first or month-first answer reuses it
- * without a second call; every other keeps no heading, label or column.
+ * Refusals the person answers (day first or month first; whether a card's balance is owed): their
+ * layout is kept so the answer needs no second call, for at most ANSWER_WINDOW_MS, then stripped.
+ */
+const ASKED: readonly FormatCheck[] = ['ambiguous_dates', 'card_direction'];
+
+/** How long an answer may reuse the layout it answers. */
+const ANSWER_WINDOW_MS = 30 * 60 * 1000;
+
+/**
+ * Keeps a refused learning for the record: which check refused it. Only a refusal the person
+ * answers keeps its layout (ASKED); every other keeps no heading, label or column.
  */
 export async function saveRejected(
   ctx: Ctx,
@@ -113,17 +121,13 @@ export async function saveRejected(
 ): Promise<void> {
   const key = await layoutKey(save.draft);
   const { draft } = save;
-  const kept =
-    save.failure === 'ambiguous_dates' ? draft : { schema: draft.schema, container: draft.container };
+  const kept = ASKED.includes(save.failure) ? draft : { schema: draft.schema, container: draft.container };
   await ctx.tx`
     insert into nett.learned_formats (kind, layout_key, bank_code, account_id, template, template_schema,
       status, failure, call_id, prompt_version, created_at)
     values ('statement', ${key}, ${save.bankCode}, ${save.accountId}, ${ctx.tx.json(jsonValue(kept))},
       ${STATEMENT_TEMPLATE_SCHEMA}, 'rejected', ${save.failure}, ${save.callId}, ${FORMAT_SETTINGS.promptVersion}, ${ctx.now})`;
 }
-
-/** How long a day-first or month-first answer may reuse the layout it answers. */
-const DATE_CHOICE_MS = 30 * 60 * 1000;
 
 function isDraft(value: unknown): value is TemplateDraft {
   if (!isRecord(value)) return false;
@@ -139,27 +143,64 @@ function isDraft(value: unknown): value is TemplateDraft {
 }
 
 /**
- * The layout this file was just learned as, refused only because its dates read two ways: the
- * newest such refusal of the last 30 minutes whose header the file has. Null: learn it afresh.
+ * The layout this file was just learned as, refused only for a question the person answers: the
+ * newest such refusal of the answer window, of the same file type, whose header the file has.
+ * Null: learn it afresh.
  */
-export async function ambiguousDraft(
+export async function pendingDraft(
   ctx: Ctx,
   table: StatementTable,
-): Promise<{ draft: TemplateDraft; callId: string | null } | null> {
-  const rows = await ctx.tx<{ template: unknown; call_id: string | null }[]>`
-    select template, call_id from nett.learned_formats
-    where kind = 'statement' and status = 'rejected' and failure = 'ambiguous_dates'
-      and created_at > ${new Date(ctx.now.getTime() - DATE_CHOICE_MS)}
+): Promise<{ id: string; draft: TemplateDraft; callId: string | null } | null> {
+  const rows = await ctx.tx<{ id: string; template: unknown; call_id: string | null }[]>`
+    select id, template, call_id from nett.learned_formats
+    where kind = 'statement' and status = 'rejected' and failure = any(${[...ASKED]}::text[])
+      and created_at > ${new Date(ctx.now.getTime() - ANSWER_WINDOW_MS)}
     order by created_at desc, id desc`;
   for (const row of rows) {
     const { template } = row;
     const sameFile =
       isDraft(template) && template.container === table.container && template.delimiter === table.delimiter;
     if (sameFile && locateHeader(template.header, table) !== null) {
-      return { draft: template, callId: row.call_id };
+      return { id: row.id, draft: template, callId: row.call_id };
     }
   }
   return null;
+}
+
+/**
+ * Strips kept layouts: each refusal stays on record (its check, call and file type) with no heading,
+ * label or column. Rows are insert-only for the person, so a refusal is replaced, not edited.
+ */
+async function strip(ctx: Ctx, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await ctx.tx`
+    with gone as (
+      delete from nett.learned_formats where id = any(${[...ids]}::uuid[]) and status = 'rejected'
+      returning kind, layout_key, bank_code, account_id, template, template_schema, status, failure,
+        call_id, prompt_version, created_at)
+    insert into nett.learned_formats (kind, layout_key, bank_code, account_id, template, template_schema,
+      status, failure, call_id, prompt_version, created_at)
+    select kind, layout_key, bank_code, account_id,
+      jsonb_build_object('schema', template->'schema', 'container', template->'container'),
+      template_schema, status, failure, call_id, prompt_version, created_at
+    from gone`;
+}
+
+/** Strips the layout an answer just used: it is never needed again. */
+export async function stripAnswered(ctx: Ctx, id: string): Promise<void> {
+  await strip(ctx, [id]);
+}
+
+/** Strips every kept layout older than the answer window: an unanswered question keeps nothing. */
+export async function stripExpired(ctx: Ctx): Promise<void> {
+  const rows = await ctx.tx<{ id: string }[]>`
+    select id from nett.learned_formats
+    where kind = 'statement' and status = 'rejected' and template ? 'header'
+      and created_at <= ${new Date(ctx.now.getTime() - ANSWER_WINDOW_MS)}`;
+  await strip(
+    ctx,
+    rows.map((r) => r.id),
+  );
 }
 
 /** Counts a use: code read a file with this template. */

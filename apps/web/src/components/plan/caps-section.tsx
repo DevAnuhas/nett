@@ -1,7 +1,8 @@
-import { formatMoney } from '@nett/core/money.ts';
 import type { PlanView } from '@nett/server/contracts.ts';
+import { CapLine } from '@/components/home/cap-line';
 import { SpendingBar } from '@/components/home/spending-bar';
 import { Amount } from '@/components/nett/amount';
+import { NameAmountRow } from '@/components/nett/name-amount-row';
 import { SectionHeader } from '@/components/nett/section-header';
 import type { PlaceOption } from '@/lib/data/types';
 import { CapForm } from './forms/cap-form';
@@ -28,16 +29,13 @@ export function CapsSection({ caps, categories }: { caps: PlanView['caps']; cate
             const over = cap.spent.minor > cap.cap.minor;
             return (
               <li key={cap.categoryId} className="flex flex-col gap-1.5 p-4">
-                <span className="flex items-baseline justify-between gap-3">
+                <NameAmountRow>
                   <span className="font-medium">{cap.name}</span>
                   <Amount value={cap.spent} />
-                </span>
+                </NameAmountRow>
                 <SpendingBar fill={fill(cap.spent.minor, cap.cap.minor)} over={over} />
                 <span className="flex items-center justify-between gap-3">
-                  <span className={over ? 'text-sm font-medium text-attention' : 'text-sm text-subtle'}>
-                    {over ? 'Over the ' : 'Of a '}
-                    {formatMoney(cap.cap)} cap
-                  </span>
+                  <CapLine limit={cap.cap} over={over} />
                   <PlanSheet
                     trigger="Edit"
                     label={`Edit the ${cap.name} cap`}

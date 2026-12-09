@@ -1,5 +1,6 @@
 import type { PlanView } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
+import { NameAmountRow } from '@/components/nett/name-amount-row';
 import { SectionHeader } from '@/components/nett/section-header';
 import { projectStatusSuffix } from '@/lib/plan/edit';
 import { ProjectForm } from './forms/project-form';
@@ -26,10 +27,10 @@ export function ProjectsSection({ projects }: { projects: PlanView['projects'] }
         <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {projects.map((p) => (
             <li key={p.id} className="flex flex-col gap-1 p-4">
-              <span className="flex items-baseline justify-between gap-3">
+              <NameAmountRow>
                 <span className="font-medium">{p.name}</span>
                 <Amount value={p.spent} />
-              </span>
+              </NameAmountRow>
               <span className="flex items-center justify-between gap-3">
                 <span className="text-sm text-subtle">
                   {p.budget === null ? 'No budget' : 'Budget '}

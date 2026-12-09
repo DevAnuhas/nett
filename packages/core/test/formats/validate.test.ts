@@ -187,6 +187,19 @@ describe('validateLearnedStatement', () => {
     ).toBeNull();
   });
 
+  it('fails balance_chain on a true duplicate: the same row read twice breaks the running balance', () => {
+    const { statement, facts } = good();
+    const rows = [
+      row(0, '2026-11-02', { amount: -20_000, balance: 80_000 }, 'TRANSFER TO SAMPLE SAVINGS'),
+      row(1, '2026-11-02', { amount: -20_000, balance: 80_000 }, 'TRANSFER TO SAMPLE SAVINGS'),
+      row(2, '2026-11-05', { amount: 50_000, balance: 130_000 }),
+    ];
+    const printed = { ...facts.printed, totalOut: 40_000, totalIn: 50_000 };
+    expect(check({ ...statement, rows }, { ...facts, amountRows: 3, lines: [5, 6, 7], printed })?.check).toBe(
+      'balance_chain',
+    );
+  });
+
   it('no_movement: a column of zeros is not a mapping', () => {
     const { statement, facts } = good();
     const rows = statement.rows.map((r) =>
@@ -211,6 +224,7 @@ describe('validateLearnedStatement', () => {
       'no_movement',
       'currency',
       'orientation',
+      'card_direction',
     ]);
   });
 });

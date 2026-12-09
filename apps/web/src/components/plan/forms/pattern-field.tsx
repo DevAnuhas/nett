@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import type { ChangeEvent } from 'react';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { describedBy } from '@/lib/aria';
 
 interface PatternFieldProps {
   id: string;
@@ -41,10 +42,11 @@ export function PatternField({
         placeholder={placeholder}
         autoComplete="off"
         aria-invalid={problem !== null}
+        aria-describedby={describedBy(`${id}-hint`, problem !== null && `${id}-error`)}
         className="uppercase placeholder:normal-case"
       />
-      <FieldDescription>{hint}</FieldDescription>
-      {problem === null ? null : <FieldError>{problem}</FieldError>}
+      <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>
+      {problem === null ? null : <FieldError id={`${id}-error`}>{problem}</FieldError>}
     </Field>
   );
 }

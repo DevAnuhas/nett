@@ -62,7 +62,7 @@ export async function accountChoices(): Promise<StatementAccount[]> {
 /** Learns the file's layout for the account and imports it (or holds it with the mismatch). */
 export async function runLearn(
   file: File,
-  choice: { accountId: string; relearn: boolean; dateOrder?: DateOrder },
+  choice: { accountId: string; relearn: boolean; dateOrder?: DateOrder; cardOwed?: boolean },
 ): Promise<ActionResult<ImportResult>> {
   const viewer = await getViewer();
   if (viewer.kind === 'fixture') return { ok: false, error: uiError('ai_unavailable') };
@@ -84,6 +84,7 @@ export async function runLearn(
             via: 'web',
             relearn: choice.relearn,
             ...(choice.dateOrder === undefined ? {} : { dateOrder: choice.dateOrder }),
+            ...(choice.cardOwed === undefined ? {} : { cardOwed: choice.cardOwed }),
             now: viewer.now,
           },
         },

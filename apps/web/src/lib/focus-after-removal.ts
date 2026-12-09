@@ -33,3 +33,14 @@ export function focusAfterRemoval(opener: Element): HTMLElement | null {
   }
   return sectionHeading(opener);
 }
+
+/**
+ * As focusAfterRemoval, for a list whose section is drawn only while it has items (Questions'
+ * possible recurring charges): when the item leaving is the list's only one, the section and its
+ * heading leave with it, so focus goes to the page's own heading.
+ */
+export function focusAfterRemovalFromTransientList(opener: Element): HTMLElement | null {
+  if (!opener.isConnected) return null;
+  const items = opener.closest('li')?.parentElement?.children.length ?? 0;
+  return items > 1 ? focusAfterRemoval(opener) : document.querySelector<HTMLElement>('h1');
+}

@@ -24,7 +24,7 @@ export function statementLayoutRequest(
   ownerName: string | null,
 ): StatementLayoutRequest {
   const tokens = nameTokens(ownerName);
-  const rows = sample.rows.map((row) => row.map((cell) => withoutName(cell, tokens)));
+  const rows = sample.rows.map((row) => row.map((cell) => withoutName(cell, tokens, { keepMask: true })));
   if (rows.some((row) => row.some((cell) => DIGIT.test(cell)))) throw new UnmaskedDigitError();
   return { container: sample.container, rows };
 }
