@@ -1,8 +1,9 @@
 /** What the toast says after an answer (pure, so every outcome is tested), and showing it. */
-import { problemToast, showToast } from '@/lib/feedback/toasts';
+import { overrideToast, problemToast, showToast } from '@/lib/feedback/toasts';
 import type { ToastAction } from '@/lib/feedback/toasts';
 import { formatMoney } from '@nett/core/money.ts';
 import type { AnswerQuestionResult, QuestionCard } from '@nett/server/contracts.ts';
+import type { AnswerPayload } from './answers';
 
 export interface AnswerFeedback {
   message: string;
@@ -87,6 +88,22 @@ export function showAnswerToast(
   onView: (transactionId: string) => void,
 ): void {
   showToast(feedback.message, feedback.description, toastAction(feedback, onUndo, onView));
+}
+
+/**
+ * A savings move the bank feed may already have made (`bank_feed_duplicate`, D-128): its words,
+ * and Move anyway, which sends the same answer with confirmNotDuplicate. False for anything else.
+ */
+export function offerMoveAnyway(
+  error: { title: string; message: string; refusal?: string },
+  payload: AnswerPayload,
+  resend: (payload: AnswerPayload) => void,
+): boolean {
+  if (error.refusal !== 'bank_feed_duplicate' || !('optionId' in payload)) return false;
+  overrideToast(error, 'Move anyway', () => {
+    resend({ ...payload, confirmNotDuplicate: true });
+  });
+  return true;
 }
 
 /** A refused answer or undo, in the error's own words. */

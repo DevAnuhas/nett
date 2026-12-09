@@ -17,13 +17,15 @@ const ALREADY_ANSWERED = {
 
 type CustomAnswer = Extract<QuestionAnswer, { custom: unknown }>['custom'];
 
-function toAnswer(
-  optionId: string | undefined,
-  custom: CustomAnswer | undefined,
-  cashCountedMinor: number | undefined,
-  saveAsRule: boolean | undefined,
-): QuestionAnswer | null {
-  if (optionId !== undefined) return { optionId, saveAsRule, cashCountedMinor };
+function toAnswer(input: {
+  optionId?: string;
+  custom?: CustomAnswer;
+  cashCountedMinor?: number;
+  saveAsRule?: boolean;
+  confirmNotDuplicate?: boolean;
+}): QuestionAnswer | null {
+  const { optionId, custom, cashCountedMinor, saveAsRule, confirmNotDuplicate } = input;
+  if (optionId !== undefined) return { optionId, saveAsRule, cashCountedMinor, confirmNotDuplicate };
   if (custom !== undefined) return { custom, saveAsRule };
   return null;
 }
@@ -31,8 +33,8 @@ function toAnswer(
 export async function answerQuestionAction(input: unknown): Promise<ActionResult<AnswerQuestionResult>> {
   const routed = routeAnswerInput(input);
   if (routed.kind === 'invalid') return { ok: false, error: uiError('invalid_input') };
-  const { questionId, optionId, custom, cashCountedMinor, saveAsRule } = routed.input;
-  const answer = toAnswer(optionId, custom, cashCountedMinor, saveAsRule);
+  const { questionId, optionId, custom } = routed.input;
+  const answer = toAnswer(routed.input);
   if (answer === null) return { ok: false, error: uiError('invalid_input') };
 
   const result = await mutate({

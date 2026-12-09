@@ -2,7 +2,7 @@
 import { useCallback, useTransition } from 'react';
 import type { AddTransactionInput } from '@nett/server/contracts.ts';
 import { addTransactionAction, attachReceiptAction } from '@/lib/actions/entries';
-import { problemToast, showToast } from '@/lib/feedback/toasts';
+import { overrideToast, problemToast } from '@/lib/feedback/toasts';
 import { addedMessage } from './entry-form';
 import { useUndoEntry } from './use-undo-entry';
 
@@ -26,11 +26,8 @@ export function useFastAddSubmit(onDone: () => void) {
         const added = await addTransactionAction(entry.input);
         if (!added.ok && added.error.refusal === 'bank_feed_duplicate') {
           // The bank feed may already have it: the person decides, and only then is it sent again.
-          showToast(added.error.title, added.error.message, {
-            label: 'Add anyway',
-            onClick: () => {
-              add({ ...entry, input: { ...entry.input, confirmNotDuplicate: true } });
-            },
+          overrideToast(added.error, 'Add anyway', () => {
+            add({ ...entry, input: { ...entry.input, confirmNotDuplicate: true } });
           });
           return;
         }

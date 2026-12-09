@@ -7,6 +7,7 @@ import {
   answerFeedback,
   cashCountLabel,
   showAnswerToast,
+  offerMoveAnyway,
   showProblemToast,
   showRuleUndoneToast,
 } from './answer-feedback';
@@ -114,21 +115,21 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
   const returnFocus = useCallback(() => stackFocusTarget(root.current), []);
 
   const submit = useCallback(
-    (question: QuestionCard, payload: AnswerPayload, label: string) => {
+    function send(question: QuestionCard, payload: AnswerPayload, label: string) {
       setMissedLink(false);
       dispatch({ type: 'answer', id: question.id });
       answered.hide([question.id]);
       startTransition(async () => {
         const result = await answerQuestionAction({ questionId: question.id, ...payload });
         if (!result.ok) {
-          // Answered elsewhere: it stays gone. Any other failure brings it (and the badge) back.
-          if (result.error.code === 'conflict') {
-            dispatch({ type: 'settled', id: question.id });
-          } else {
-            dispatch({ type: 'restore', id: question.id });
-            answered.restore(question.id);
-          }
-          showProblemToast(result.error);
+          const offered = offerMoveAnyway(result.error, payload, (again) => {
+            send(question, again, label);
+          });
+          // Answered elsewhere: it stays gone. Anything else, a feed duplicate too, comes back.
+          const back = offered || result.error.code !== 'conflict';
+          dispatch({ type: back ? 'restore' : 'settled', id: question.id });
+          if (back) answered.restore(question.id);
+          if (!offered) showProblemToast(result.error);
           return;
         }
         dispatch({ type: 'settled', id: question.id });

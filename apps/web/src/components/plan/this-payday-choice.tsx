@@ -1,10 +1,10 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useTransition } from 'react';
 import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/data/result';
-import { problemToast, showToast } from '@/lib/feedback/toasts';
+import { overrideToast, problemToast, showToast } from '@/lib/feedback/toasts';
 import {
   MOVED_MESSAGE,
   SKIPPED_MESSAGE,
@@ -22,8 +22,11 @@ export type PaydayDecision = 'confirm' | 'skip';
 
 interface ThisPaydayChoiceProps {
   proposal: SavingsProposal;
-  /** Records the decision (set_plan's savings_decision). */
-  decide: (decision: PaydayDecision) => Promise<ActionResult<unknown>>;
+  /** Records the decision (set_plan's savings_decision); Move anyway sends confirmNotDuplicate. */
+  decide: (
+    decision: PaydayDecision,
+    opts?: { confirmNotDuplicate?: boolean },
+  ) => Promise<ActionResult<unknown>>;
   /**
    * The heading of the section after this one. Decided, this section leaves the page, so focus goes
    * there (the next item, D-115); cancelled or failed, it stays on the button that asked.
@@ -38,6 +41,12 @@ interface ThisPaydayChoiceProps {
 export function ThisPaydayChoice({ proposal, decide, nextHeadingId }: ThisPaydayChoiceProps) {
   const hydrated = useHydrated();
   const [asking, setAsking] = useState<PaydayDecision | null>(null);
+  const [, startTransition] = useTransition();
+  const moveAnyway = useCallback(async () => {
+    const result = await decide('confirm', { confirmNotDuplicate: true });
+    if (result.ok) showToast(MOVED_MESSAGE);
+    else problemToast(result.error);
+  }, [decide]);
   const label = moveLabel(proposal);
   const handleMove = useCallback(() => {
     setAsking('confirm');
@@ -51,13 +60,20 @@ export function ThisPaydayChoice({ proposal, decide, nextHeadingId }: ThisPayday
   const handleConfirm = useCallback(async () => {
     if (asking === null) return null;
     const result = await decide(asking);
+    if (!result.ok && result.error.refusal === 'bank_feed_duplicate') {
+      // The bank feed may already have moved it: the person decides.
+      overrideToast(result.error, 'Move anyway', () => {
+        startTransition(moveAnyway);
+      });
+      return null;
+    }
     if (!result.ok) {
       problemToast(result.error);
       return null;
     }
     showToast(asking === 'confirm' ? MOVED_MESSAGE : SKIPPED_MESSAGE);
     return document.querySelector<HTMLElement>(`[id="${nextHeadingId}"]`);
-  }, [asking, decide, nextHeadingId]);
+  }, [asking, decide, moveAnyway, nextHeadingId]);
   return (
     <section id="this-payday" aria-labelledby="this-payday-title" className="scroll-mt-6">
       <SectionHeader id="this-payday-title" title="This payday" />
