@@ -23,7 +23,8 @@ struct EqualWidthHStackTests {
 
   @Test("the ideal width is the widest child's, once per child, with the spacing between")
   func idealWidth() {
-    #expect(EqualWidthHStack.idealWidth(of: [10, 40, 20], spacing: 6) == 40 * 3 + 6 * 2)
+    // Typed: the macro evaluates each side alone, and an untyped `40 * 3 + 6 * 2` is an Int.
+    #expect(EqualWidthHStack.idealWidth(of: [10, 40, 20], spacing: 6) == CGFloat(40 * 3 + 6 * 2))
     #expect(EqualWidthHStack.idealWidth(of: [25], spacing: 6) == 25)
     #expect(EqualWidthHStack.idealWidth(of: [], spacing: 6) == 0)
   }
