@@ -17,9 +17,11 @@ import {
   receiptBody,
   refileBody,
   refilePreviewQuery,
+  smsSenderBody,
   updateAccountBody,
   voidBody,
 } from '../../src/schemas.ts';
+import { QUERY_LIMITS } from '../../src/limits.ts';
 import { institutionViews } from '../../src/views.ts';
 import institutionsFixture from '../../fixtures/get-institutions.json' with { type: 'json' };
 
@@ -272,6 +274,29 @@ describe('pushTokenBody', () => {
   it('normalises tokens to lower case and refuses malformed ones', () => {
     expect(normalizePushToken(TOKEN.toUpperCase())).toBe(TOKEN);
     expect(normalizePushToken('xyz')).toBeNull();
+  });
+});
+
+describe('smsSenderBody (POST /v1/sms-senders)', () => {
+  it('keeps the sender as typed (the use-case normalises it) and lower-cases the account id', () => {
+    expect(smsSenderBody.parse({ sender: ' 077 123 4567 ', accountId: ID.toUpperCase() })).toStrictEqual({
+      sender: ' 077 123 4567 ',
+      accountId: ID,
+    });
+  });
+
+  it('bounds the sender as typed, and refuses a missing field, a bad id or anything else', () => {
+    const longest = 'S'.repeat(QUERY_LIMITS.smsSenderMaxChars);
+    expect(smsSenderBody.safeParse({ sender: longest, accountId: ID }).success).toBe(true);
+    const refused = [
+      { sender: `${longest}S`, accountId: ID },
+      { sender: 'SAMPLEBNK' },
+      { accountId: ID },
+      { sender: null, accountId: ID },
+      { sender: 'SAMPLEBNK', accountId: 'not-a-uuid' },
+      { sender: 'SAMPLEBNK', accountId: ID, kind: 'bank' },
+    ];
+    expect(refused.filter((b) => smsSenderBody.safeParse(b).success)).toStrictEqual([]);
   });
 });
 
