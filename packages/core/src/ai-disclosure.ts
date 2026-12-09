@@ -60,13 +60,15 @@ export const AI_DISCLOSURE_VERSION: string = AI_DISCLOSURE.version;
 /**
  * What learning formats sends (docs/learned-formats.md §2), in the one set of words every app
  * shows: the draft below lists them, and the web's learn step renders them as they are. Each
- * sentence is what `packages/server/src/contracts-formats.ts` sends, literally.
+ * sentence is what `packages/server/src/contracts-formats.ts` sends, literally: the statement
+ * sentence states `statementSample`'s row, column and character limits (formats/sample.ts, and its
+ * test checks the numbers), and both sentences state what `maskValues` replaces.
  */
 export const LEARNING_SENT = {
   statements:
-    'When you import a statement in a layout Nett hasn’t learned, Nett sends up to 19 rows from the top of the file: the words above its table, its column headings and its first rows. Every number is replaced first, and so are the names of months and days, so no amount, balance, date or account number goes. The other words are sent as the bank printed them. They can include merchant names, the names of people you paid, and your name and address as the bank printed them, except the words of your profile name, which Nett removes.',
+    'When you import a statement in a layout Nett hasn’t learned, Nett sends the kind of file it is and part of one sheet of it. If Nett finds a table, it sends the row it takes for the table’s column headings, up to 10 non-empty rows just above that row and up to 8 non-empty rows after it, wherever they are in the file. If it finds no table, it sends the first 19 non-empty rows of the first sheet that has any. It sends at most the first 12 columns of each row and at most 60 characters of each cell. Before sending, Nett replaces every email address, and every number in any script together with the rest of the word it is in, where a word ends at a space, punctuation mark or symbol. It also replaces every word that is the name of a month or a day of the week in English, Sinhala or Tamil, or a short form of one, such as Sept or Weds. The other words are sent as the bank printed them. They can include merchant names, the names of people you paid or who paid you, and your name and address, except the words of three letters or more in your profile name, which Nett removes.',
   messages:
-    'When Nett meets a bank message in a wording it hasn’t learned, it sends that one message and its sender’s name, with every number and every month and day name replaced. Its other words are sent as the bank wrote them and can include merchant names and the names of people. One-time codes and messages about codes, passwords, sign-ins or security are never sent.',
+    'When Nett meets a bank message in a wording it hasn’t learned, it sends that one message and its sender’s name. In both, Nett first replaces every email address, every number in any script with the rest of the word it is in, and every month and day name in English, Sinhala or Tamil, just as in a statement. Their other words are sent as the bank wrote them and can include merchant names and the names of people, yours among them. One-time codes and messages about codes, passwords, sign-ins or security are never sent.',
   repeats:
     'Once Nett has learned a layout or a wording, later statements and messages in it are read on Nett’s own servers without AI.',
 } as const;
@@ -87,7 +89,9 @@ export const AI_DISCLOSURE_FORMATS_DRAFT = {
   neverSentHeading: AI_DISCLOSURE.neverSentHeading,
   neverSent: [
     'Structured account and card identifiers, balances, bank references and phone numbers. One-time codes and security messages.',
-    AI_DISCLOSURE.neverSent[1],
+    // The approved item read as if no profile name ever goes; a statement or message carries the
+    // person's name as the bank wrote it. Its scrubbing sentence stays word for word, scoped.
+    'Nett never adds your profile name, email address or internal record IDs to what it sends. In category suggestions and Something else, Nett also scrubs recognised name words and number patterns from the descriptions and labels it supplies.',
     AI_DISCLOSURE.neverSent[2],
   ],
   control: AI_DISCLOSURE.control,

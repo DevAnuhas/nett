@@ -1,10 +1,10 @@
 /**
- * The minimised example a statement layout is learned from (docs/learned-formats.md §2.1): the rows
- * above the table and its header row, then the first data rows, every number replaced by '#' and
- * every month or weekday name by '@' (maskValues). The
- * model learns which column is which from labels and shapes; no amount, balance, date, account
- * number or reference leaves Nett. The server removes the owner's name words before sending.
- * Pure, never throws.
+ * The minimised example a statement layout is learned from (docs/learned-formats.md §2.1): on one
+ * sheet, the rows above the table, its header row and the rows after it, each cell masked by
+ * maskValues: email addresses, every word with a number in it, and month and weekday names in
+ * English, Sinhala and Tamil. The model learns which column is which from labels and shapes; no
+ * amount, balance, date, account number or reference written in figures leaves Nett. The server
+ * removes the owner's name words before sending. Pure, never throws.
  */
 import { cellText } from '../parsers/shared/sheet.ts';
 import type { Cell, StatementTable, TableContainer } from './table.ts';
@@ -20,23 +20,163 @@ export const SAMPLE_COLUMNS = 12;
 export const SAMPLE_CELL_CHARS = 60;
 
 /** Every number in every script: digits, superscripts, fractions, circled and Tamil numbers. */
-const NUMBER = /\p{N}/gu;
 const HAS_DIGIT = /\p{N}/u;
-/**
- * Month and weekday names, whole words, any case: a date written with them would otherwise send
- * its month. Code infers the date format from the real file, so the model never needs them.
- */
-const DATE_WORD =
-  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/giu;
 const HAS_LETTER = /\p{L}/u;
 const MIN_HEADER_LABELS = 3;
 
+/** A character an email address's local part may hold (RFC 5322 atext and dots, any script). */
+const EMAIL_LOCAL_CHAR = String.raw`[\p{L}\p{M}\p{N}!#$%&'*+/=?^_\x60{|}~.\-]`;
+const EMAIL_DOMAIN_LABEL = String.raw`[\p{L}\p{M}\p{N}\-]+`;
 /**
- * What a value looks like without its value, shape kept: every number character (any script)
- * becomes '#', every letter of a month or weekday name '@'. '03-Nov-2026' is '##-@@@-####'.
+ * An email address. It starts only where a local part can start (the lookbehind), so a long run
+ * of local-part characters with no '@' costs one pass, not one per character.
+ */
+const EMAIL = new RegExp(
+  `(?<!${EMAIL_LOCAL_CHAR})${EMAIL_LOCAL_CHAR}+@${EMAIL_DOMAIN_LABEL}(?:\\.${EMAIL_DOMAIN_LABEL})*`,
+  'gu',
+);
+/**
+ * A word, for numbers: a run of anything but white space, punctuation and symbols. Letters, marks
+ * and numbers, and the invisible characters that sit inside a word (a zero-width joiner in
+ * Sinhala, a zero-width space), so 'FT1234ABCD' is one word and '1,250.00' is three.
+ */
+const WORD = /[^\p{White_Space}\p{P}\p{S}]+/gu;
+/**
+ * A word, for names: letters and marks (Sinhala and Tamil vowel signs are marks), joined only by
+ * invisible format characters. Its edges are any other character, '_' and '.' included, so
+ * '03_Nov_2026' has the word 'Nov' where \b found none.
+ */
+const LETTER_WORD = /[\p{L}\p{M}]+(?:\p{Cf}+[\p{L}\p{M}]+)*/gu;
+const FORMAT_CHAR = /\p{Cf}/gu;
+
+/** Each month and weekday with its common short forms. */
+const ENGLISH_MONTHS = [
+  ['January', 'Jan'],
+  ['February', 'Feb'],
+  ['March', 'Mar'],
+  ['April', 'Apr'],
+  ['May'],
+  ['June', 'Jun'],
+  ['July', 'Jul'],
+  ['August', 'Aug'],
+  ['September', 'Sep', 'Sept'],
+  ['October', 'Oct'],
+  ['November', 'Nov'],
+  ['December', 'Dec'],
+].flat();
+const ENGLISH_DAYS = [
+  ['Monday', 'Mon'],
+  ['Tuesday', 'Tue', 'Tues'],
+  ['Wednesday', 'Wed', 'Weds'],
+  ['Thursday', 'Thu', 'Thur', 'Thurs'],
+  ['Friday', 'Fri'],
+  ['Saturday', 'Sat'],
+  ['Sunday', 'Sun'],
+].flat();
+/**
+ * Gregorian months as written in Sri Lanka. April is usually written with a zero-width joiner
+ * (U+200D) after the al-lakuna of ප්; here without one, since a word matches with or without it.
+ */
+const SINHALA_MONTHS = [
+  'ජනවාරි', // January
+  'පෙබරවාරි', // February
+  'මාර්තු', // March
+  'අප්රේල්', // April
+  'මැයි', // May
+  'ජූනි', // June
+  'ජුනි', // June, short u
+  'ජූලි', // July
+  'ජුලි', // July, short u
+  'අගෝස්තු', // August
+  'සැප්තැම්බර්', // September
+  'ඔක්තෝබර්', // October
+  'නොවැම්බර්', // November
+  'දෙසැම්බර්', // December
+];
+/** Thursday, like April, is usually written with a zero-width joiner (U+200D) after බ්. */
+const SINHALA_DAYS = [
+  'ඉරිදා', // Sunday
+  'සඳුදා', // Monday
+  'අඟහරුවාදා', // Tuesday
+  'බදාදා', // Wednesday
+  'බ්රහස්පතින්දා', // Thursday
+  'සිකුරාදා', // Friday
+  'සෙනසුරාදා', // Saturday
+];
+/** Gregorian months, with the spellings Sri Lanka uses for February, August and October too. */
+const TAMIL_MONTHS = [
+  'ஜனவரி', // January
+  'பிப்ரவரி', // February
+  'பெப்ரவரி', // February, Sri Lanka
+  'மார்ச்', // March
+  'ஏப்ரல்', // April
+  'மே', // May
+  'ஜூன்', // June
+  'ஜூலை', // July
+  'ஆகஸ்ட்', // August
+  'ஓகஸ்ட்', // August, Sri Lanka
+  'செப்டம்பர்', // September
+  'அக்டோபர்', // October
+  'ஒக்டோபர்', // October, Sri Lanka
+  'நவம்பர்', // November
+  'டிசம்பர்', // December
+];
+/** Each weekday short and in full, with கிழமை (day) joined on as dates print it. */
+const TAMIL_DAYS = [
+  'ஞாயிறு', // Sunday
+  'ஞாயிற்றுக்கிழமை',
+  'திங்கள்', // Monday
+  'திங்கட்கிழமை',
+  'செவ்வாய்', // Tuesday
+  'செவ்வாய்க்கிழமை',
+  'புதன்', // Wednesday
+  'புதன்கிழமை',
+  'வியாழன்', // Thursday
+  'வியாழக்கிழமை',
+  'வெள்ளி', // Friday
+  'வெள்ளிக்கிழமை',
+  'சனி', // Saturday
+  'சனிக்கிழமை',
+];
+
+/**
+ * How a word is looked up: without invisible format characters (a zero-width joiner or not), in
+ * NFKC (a composed or decomposed vowel sign, full-width letters) and lower case.
+ */
+function nameKey(word: string): string {
+  return word.replaceAll(FORMAT_CHAR, '').normalize('NFKC').toLowerCase();
+}
+
+const DATE_NAMES: ReadonlySet<string> = new Set(
+  [ENGLISH_MONTHS, ENGLISH_DAYS, SINHALA_MONTHS, SINHALA_DAYS, TAMIL_MONTHS, TAMIL_DAYS]
+    .flat()
+    .map((name) => nameKey(name)),
+);
+
+/** Any one character (code point), line breaks included. */
+const CODE_POINT = /./gsu;
+
+/** `mask` for every character (code point) of `text`, so the shape stays. */
+function maskEvery(text: string, mask: '#' | '@'): string {
+  return text.replaceAll(CODE_POINT, mask);
+}
+
+/**
+ * What a value looks like without its value, in this order:
+ * 1. every email address becomes one '#', so no part of it goes (its length and shape tell a
+ *    layout nothing; never '@', which stands for a month or weekday letter);
+ * 2. every word with a number in it (any script) becomes '#' throughout, keeping the punctuation
+ *    between words: 'FT1234ABCD' is '##########', '1,250.00' is '#,###.##';
+ * 3. every word that is a month or weekday name or short form, in English, Sinhala or Tamil,
+ *    becomes '@' throughout: '03-Nov-2026' is '##-@@@-####'.
+ * One mask character per code point (for these scripts, one per UTF-16 code unit), a joiner
+ * inside a word included.
  */
 export function maskValues(text: string): string {
-  return text.replaceAll(NUMBER, '#').replaceAll(DATE_WORD, (word) => '@'.repeat(word.length));
+  return text
+    .replaceAll(EMAIL, '#')
+    .replaceAll(WORD, (word) => (HAS_DIGIT.test(word) ? maskEvery(word, '#') : word))
+    .replaceAll(LETTER_WORD, (word) => (DATE_NAMES.has(nameKey(word)) ? maskEvery(word, '@') : word));
 }
 
 /** What the model sees, and where each of its rows came from. */
@@ -50,6 +190,10 @@ export interface StatementSample {
   rowIndex: number[];
 }
 
+/**
+ * Masked, then cut: cut first, a cell could end in half an email address, or in the letters of a
+ * word whose number fell past the cut.
+ */
 function maskedCell(cell: Cell | undefined): string {
   return maskValues(cellText(cell)).slice(0, SAMPLE_CELL_CHARS);
 }
@@ -109,9 +253,12 @@ function sampleOf(table: StatementTable, sheet: number, indexes: readonly number
 
 /**
  * The sample for a table: on the sheet whose header guess has the longest run of data rows, up to
- * SAMPLE_ROWS_ABOVE non-empty rows above the header, the header, and SAMPLE_DATA_ROWS rows after
- * it. Without a header guess, the first SAMPLE_FALLBACK_ROWS non-empty rows of the first sheet that
- * has any. Null for a table with nothing in it.
+ * SAMPLE_ROWS_ABOVE non-empty rows just above the header, the header, and up to SAMPLE_DATA_ROWS
+ * non-empty rows after it, however deep in the sheet the header is. Without a header guess, the
+ * first SAMPLE_FALLBACK_ROWS non-empty rows of the first sheet that has any. At most SAMPLE_COLUMNS
+ * columns, each cell masked and cut to SAMPLE_CELL_CHARS. Null for a table with nothing in it.
+ * The disclosure says all of this in words (ai-disclosure.ts `LEARNING_SENT.statements`, whose
+ * test reads these constants): change the two together.
  */
 export function statementSample(table: StatementTable): StatementSample | null {
   let chosen: { sheet: number; guess: HeaderGuess; filled: number[] } | null = null;

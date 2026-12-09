@@ -9,6 +9,13 @@ import {
   AI_DISCLOSURE_VERSION,
   LEARNING_SENT,
 } from '../src/ai-disclosure.ts';
+import {
+  SAMPLE_CELL_CHARS,
+  SAMPLE_COLUMNS,
+  SAMPLE_DATA_ROWS,
+  SAMPLE_FALLBACK_ROWS,
+  SAMPLE_ROWS_ABOVE,
+} from '../src/formats/sample.ts';
 
 function allText(): string[] {
   const d = AI_DISCLOSURE;
@@ -88,32 +95,90 @@ describe('the learned-formats draft (docs/learned-formats.md §2.5)', () => {
     expect(AI_DISCLOSURE).not.toHaveProperty('learnsFormats');
   });
 
-  it('keeps every approved sentence word for word, and adds the learning sentences after them', () => {
-    expect(draft.sent.slice(0, AI_DISCLOSURE.sent.length)).toStrictEqual([...AI_DISCLOSURE.sent]);
+  it('keeps every approved sentence it still holds true, word for word', () => {
+    const d = AI_DISCLOSURE;
+    expect({
+      title: draft.title,
+      intro: draft.intro.slice(0, d.intro.length),
+      sentHeading: draft.sentHeading,
+      sent: draft.sent.slice(0, d.sent.length),
+      neverSentHeading: draft.neverSentHeading,
+      neverSentCount: draft.neverSent.length,
+      payments: draft.neverSent[2],
+      control: draft.control,
+    }).toStrictEqual({
+      title: d.title,
+      intro: d.intro,
+      sentHeading: d.sentHeading,
+      sent: [...d.sent],
+      neverSentHeading: d.neverSentHeading,
+      neverSentCount: d.neverSent.length,
+      payments: d.neverSent[2],
+      control: d.control,
+    });
+  });
+
+  it('adds the learning sentences after the approved ones', () => {
     expect(draft.sent.slice(AI_DISCLOSURE.sent.length)).toStrictEqual([
       LEARNING_SENT.statements,
       LEARNING_SENT.messages,
       LEARNING_SENT.repeats,
     ]);
-    expect(draft.neverSent.slice(1)).toStrictEqual(AI_DISCLOSURE.neverSent.slice(1));
-    expect(draft.control).toBe(AI_DISCLOSURE.control);
-    expect(draft.intro.startsWith(AI_DISCLOSURE.intro)).toBe(true);
   });
 
-  it('says what a statement sample is: numbers, months and days masked, words as printed', () => {
+  it('keeps the approved scrubbing sentence word for word, scoped to the flows that scrub', () => {
+    const [, approved] = AI_DISCLOSURE.neverSent;
+    const scrubbing = approved.slice(approved.indexOf('Nett also scrubs'));
+    expect(scrubbing).toBe(
+      'Nett also scrubs recognised name words and number patterns from the descriptions and labels it supplies.',
+    );
+    expect(draft.neverSent[1]).toBe(
+      `Nett never adds your profile name, email address or internal record IDs to what it sends. In category suggestions and Something else, ${scrubbing}`,
+    );
+  });
+
+  it('no longer lists your profile name as never sent: a statement or message can carry it as printed', () => {
+    expect(draft.neverSent.join(' ')).not.toContain('Your profile name');
+    expect(LEARNING_SENT.statements).toContain('your name and address');
+    expect(LEARNING_SENT.messages).toContain('yours among them');
+  });
+
+  it('says which rows, columns and characters of a statement go, with the numbers sample.ts uses', () => {
     const s = LEARNING_SENT.statements;
-    expect(s).toContain('up to 19 rows from the top of the file');
-    expect(s).toContain('Every number is replaced first, and so are the names of months and days');
-    expect(s).toContain('the names of people you paid');
-    expect(s).toContain('your name and address as the bank printed them');
-    expect(s).toContain('except the words of your profile name, which Nett removes');
+    expect(s).not.toContain('from the top of the file');
+    expect(s).toContain('Nett sends the kind of file it is and part of one sheet of it.');
+    expect(s).toContain(
+      `If Nett finds a table, it sends the row it takes for the table’s column headings, up to ${SAMPLE_ROWS_ABOVE} non-empty rows just above that row and up to ${SAMPLE_DATA_ROWS} non-empty rows after it, wherever they are in the file.`,
+    );
+    expect(s).toContain(
+      `If it finds no table, it sends the first ${SAMPLE_FALLBACK_ROWS} non-empty rows of the first sheet that has any.`,
+    );
+    expect(s).toContain(
+      `It sends at most the first ${SAMPLE_COLUMNS} columns of each row and at most ${SAMPLE_CELL_CHARS} characters of each cell.`,
+    );
   });
 
-  it('says what a message example is: one message, masked, its words can name merchants and people', () => {
+  it('says what a statement sample masks: email addresses, numbers with their words, month and day names', () => {
+    expect(LEARNING_SENT.statements).toContain(
+      'Before sending, Nett replaces every email address, and every number in any script together with the rest of the word it is in, where a word ends at a space, punctuation mark or symbol. It also replaces every word that is the name of a month or a day of the week in English, Sinhala or Tamil, or a short form of one, such as Sept or Weds.',
+    );
+  });
+
+  it('says what a statement sample keeps: other words as printed, names included, minus long profile-name words', () => {
+    expect(LEARNING_SENT.statements).toContain(
+      'The other words are sent as the bank printed them. They can include merchant names, the names of people you paid or who paid you, and your name and address, except the words of three letters or more in your profile name, which Nett removes.',
+    );
+  });
+
+  it('says what a message example is: one message and its sender, masked as a statement is, names included', () => {
     const m = LEARNING_SENT.messages;
-    expect(m).toContain('that one message and its sender’s name');
-    expect(m).toContain('every number and every month and day name replaced');
-    expect(m).toContain('merchant names and the names of people');
+    expect(m).toContain('it sends that one message and its sender’s name.');
+    expect(m).toContain(
+      'In both, Nett first replaces every email address, every number in any script with the rest of the word it is in, and every month and day name in English, Sinhala or Tamil, just as in a statement.',
+    );
+    expect(m).toContain(
+      'Their other words are sent as the bank wrote them and can include merchant names and the names of people, yours among them.',
+    );
     expect(m).toContain(
       'One-time codes and messages about codes, passwords, sign-ins or security are never sent.',
     );
