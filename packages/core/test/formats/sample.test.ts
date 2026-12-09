@@ -77,6 +77,13 @@ function oversizedFile(): Uint8Array {
   return bytesOf([...preamble, header, ...data].join('\n'));
 }
 
+describe('the 60-character cut', () => {
+  it('never cuts a word in two: a name word crossing the cut is left out whole', () => {
+    const long = `Paid to ${'B'.repeat(50)} SAMPLEOWNER REST`;
+    expect(sampleOf(bytesOf(`${long}\n`)).rows).toStrictEqual([[`Paid to ${'B'.repeat(50)} `]]);
+  });
+});
+
 describe('readSpreadsheetTable', () => {
   it('reads CSV with commas, semicolons and tabs', () => {
     expect(tableOf(bytesOf(SAMPLE_BANK_CSV)).delimiter).toBe(',');

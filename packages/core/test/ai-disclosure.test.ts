@@ -160,7 +160,7 @@ describe('the learned-formats draft (docs/learned-formats.md §2.5)', () => {
 
   it('says what a statement sample masks: email addresses, numbers with their words, month and day names', () => {
     expect(LEARNING_SENT.statements).toContain(
-      'Before sending, Nett replaces every email address, and every number in any script together with the rest of the word it is in, where a word ends at a space, punctuation mark or symbol. It also replaces every word that is the name of a month or a day of the week in English, Sinhala or Tamil, or a short form of one, such as Sept or Weds.',
+      'Before sending, Nett replaces every email address, and every number in any script together with the rest of the word it is in, where a word ends at a space, punctuation mark or symbol. It also replaces every word that is the name of a month or a day of the week in English, Sinhala or Tamil, or an English short form of one, such as Sept or Weds.',
     );
   });
 
@@ -189,8 +189,10 @@ describe('the learned-formats draft (docs/learned-formats.md §2.5)', () => {
     expect(never).not.toContain('raw bank messages');
     expect(never).toContain('One-time codes and security messages.');
     expect(never).toContain(
-      'Structured account and card identifiers, balances, bank references and phone numbers.',
+      'Account and card numbers, balances, phone numbers, and the numbers in bank references.',
     );
+    // Learning masks a reference's numbers, not its letters: the draft says no more than that.
+    expect(never).not.toContain('bank references and phone numbers');
   });
 
   it('writes Nett with a capital N, no markup, every line a sentence', () => {
