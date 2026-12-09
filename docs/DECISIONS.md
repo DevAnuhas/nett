@@ -1552,15 +1552,15 @@ See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.
 - **No payday, no placeholder.** Before a payday, Home shows one line and no number, not even a dash (it read as a broken skeleton bar). Someone who has added any bank account, card or wallet is never asked to add one, even when Nett knows it only from SMS; the old check asked anyone without a known balance. Only someone with no account gets a different line, and Home's "Add an account" button with it.
 - **One line each.** Every state has its sentence (`explainSafeToSpend`): no payday yet (with or without accounts, or none recent), normal, limited by the spending accounts, over today (with days left or on the last one), used up (by the pay or by the accounts), payday late. When something is left but less than one whole unit a day, the line says "Less than Rs 1 a day", not "Rs 0 a day". The words are drafts for the owner.
 
-**Delegated engineering decisions (owner may override).** Five of the owner questions in the pull request were settled by delegated engineering, not by the owner:
+**Delegated engineering decisions.** Five of the owner questions in the pull request were settled by delegated engineering, not by the owner:
 
-1. Installed iPhone builds keep the 30-day figure before a payday until the iPhone reads `state` (below).
-2. The figure is cut down to whole units, never rounded up.
-3. A late, unpaid confirmed bill counts until it is paid; a series that misses a second time is treated as stopped (above). This changed the code: at first a late bill was left out, and then it counted only within detection's 1 to 3 days.
+1. _Anik, delegated engineering; owner may override._ Installed iPhone builds keep the 30-day figure before a payday until the iPhone reads `state` (below).
+2. _Anik, delegated engineering; owner may override._ The figure is cut down to whole units, never rounded up.
+3. _Anik, delegated engineering; owner may override._ A late, unpaid confirmed bill counts until it is paid; a series that misses a second time is treated as stopped (above). This changed the code: at first a late bill was left out, and then it counted only within detection's 1 to 3 days.
    - A series whose statement is late but whose missed dates were paid by SMS, by hand or through a feed is current again, and its coming bills count.
    - A bill missed before payday and still unpaid keeps counting after payday.
-4. Once payday is late, what is left is today's limit.
-5. The migration switches today's savings destinations off once, unless the person set the switch, and records each one.
+4. _Anik, delegated engineering; owner may override._ Once payday is late, what is left is today's limit.
+5. _Anik, delegated engineering; owner may override._ The migration switches today's savings destinations off once, unless the person set the switch, and records each one.
 
 The rest stay open for the owner, with their recommended defaults shipping.
 
