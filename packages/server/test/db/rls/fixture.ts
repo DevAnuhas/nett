@@ -187,6 +187,8 @@ async function seedAi(
              call_id, prompt_version)
            values ('statement', ${fakeHash()}, 'samplebank', ${tx.json({ schema: 1, header: ['date', 'narration'] })},
                    1, 'active', ${call}, 'format-1')`;
+  // A bank's SMS sender the person bound to their account (D-131).
+  await tx`insert into nett.sms_senders (sender, account_id) values ('SAMPLEBNK', ${places.bank})`;
 }
 
 async function seedPlanning(ctx: Ctx, places: Awaited<ReturnType<typeof seedPlaces>>) {
