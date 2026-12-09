@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "xmcp dev",
-    "build": "xmcp build --vercel"
+    "build": "XMCP_TELEMETRY_DISABLED=true xmcp build --vercel"
   },
   "dependencies": {
     "@nett/mcp": "workspace:*",
