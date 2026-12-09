@@ -1509,7 +1509,7 @@ See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.
 
 **The owner's rule (9 December 2026).** Safe to spend divided all the person's money, savings included, by 30, and the owner found that ridiculous. The rule: take the last payday's income, subtract the upcoming bills and the savings target, and spread what is left over the days until the next payday. Show nothing until Nett has seen a payday. Only accounts the person marks as spending money count; savings accounts are left out.
 
-**The interpretation (delegated orchestration, not yet the owner's words; [§5.8](ARCHITECTURE.md#58-payday-cycles-and-safe-to-spend-planning) has the formula).**
+**The interpretation.** _Anik, delegated engineering; owner may override._ [§5.8](ARCHITECTURE.md#58-payday-cycles-and-safe-to-spend-planning) has the formula.
 
 - **Both limits, the smaller wins.** `available = min(pay left, spending money − upcoming bills)`, shared over the days to the next payday and truncated toward zero. Pay left is income less savings (proposed or confirmed), the plan's set-asides ("Reserved each cycle"), upcoming bills and what was spent before today. Both sides are taken at the start of today, so today's spending comes off today's share once and the existing "over today" line still works.
 - **Upcoming bills** are confirmed recurring charges ([recurring](recurring.md)) with an estimate from today up to the day before the next payday. A weekly charge counts once per week in that window. Nothing unconfirmed counts, and nor does a series detection no longer sees. A charge due on payday itself is left to the new pay.
