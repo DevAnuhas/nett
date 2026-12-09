@@ -74,6 +74,8 @@ export const SLAB = {
   glowFloor: { color: MINT, alpha: 0.1 },
   text: COLOR_ROLES.text.dark,
   muted: COLOR_ROLES.muted.dark,
+  /** The "over today's share" line: amber on the slab. */
+  attention: '#F0C45C',
   heroFigure: '#F4FAF6',
   /** The hero figure's halo: a text shadow of `0 0 <blur>px` in this colour. */
   heroHalo: { blur: 34, color: MINT, alpha: 0.45 },
@@ -84,8 +86,9 @@ export const SLAB = {
 } as const;
 
 /**
- * A category or an account is a solid circle in its colour with an icon in ON_CATEGORY. Accounts
- * take the colour family of their bank.
+ * A category mark is the tile's shape filled with the category's colour, with a glyph in
+ * ON_CATEGORY: solid, never a pale wash. An account never takes a category colour: it has its
+ * bank's logo, on the white tile.
  */
 export const CATEGORY_COLORS = {
   violet: { light: '#6C4DF0', dark: '#B3A1FF' },
@@ -100,5 +103,5 @@ export const CATEGORY_COLORS = {
 
 export type CategoryColor = keyof typeof CATEGORY_COLORS;
 
-/** The icon on a category circle: white in light, ink in dark. */
+/** The glyph on a category's tile: white in light, ink in dark. */
 export const ON_CATEGORY = { light: WHITE, dark: COLOR_ROLES.onAction.dark } as const satisfies ThemedColor;

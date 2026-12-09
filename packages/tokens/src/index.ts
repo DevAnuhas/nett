@@ -9,6 +9,6 @@ export { cssName, rgba, staticDeclarations, themeDeclarations, tokensCss } from 
 export type { Declaration } from './css.ts';
 export { MOTION } from './motion.ts';
 export type { Motion, MotionName } from './motion.ts';
-export { MARK_GEOMETRY, RADII, SPACING } from './shape.ts';
-export { FONT_FAMILIES, HERO_FIGURE_PARTS, OUTFIT_WEIGHTS, TYPE_ROLES } from './type.ts';
+export { MARK_GEOMETRY, MARK_TILE, RADII, SPACING } from './shape.ts';
+export { FONT_FAMILIES, HERO_FIGURE_PARTS, OUTFIT_WEIGHTS, TYPE_ROLES, heroFigureRole } from './type.ts';
 export type { FontFamily, TypeRole, TypeRoleName } from './type.ts';

@@ -87,6 +87,7 @@ describe('staticDeclarations', () => {
       floor: valueOf(declarations, '--nett-slab-glow-floor'),
       text: valueOf(declarations, '--nett-slab-text'),
       muted: valueOf(declarations, '--nett-slab-muted'),
+      attention: valueOf(declarations, '--nett-slab-attention'),
       figure: valueOf(declarations, '--nett-slab-figure'),
       halo: valueOf(declarations, '--nett-slab-figure-halo'),
       fill: valueOf(declarations, '--nett-slab-fill'),
@@ -99,6 +100,7 @@ describe('staticDeclarations', () => {
       floor: 'rgb(134 227 168 / 0.1)',
       text: '#e8efea',
       muted: '#a9b6ae',
+      attention: '#f0c45c',
       figure: '#f4faf6',
       halo: '0 0 34px rgb(134 227 168 / 0.45)',
       fill: 'rgb(255 255 255 / 0.07)',
@@ -131,22 +133,45 @@ describe('staticDeclarations', () => {
     });
   });
 
-  it('carries each type role as size, line height, weight and tracking', () => {
+  it('carries each type role as family, size, weight and tracking', () => {
     const declarations = staticDeclarations();
     expect({
+      family: valueOf(declarations, '--nett-type-hero-figure-family'),
       size: valueOf(declarations, '--nett-type-hero-figure-size'),
-      line: valueOf(declarations, '--nett-type-hero-figure-line'),
       weight: valueOf(declarations, '--nett-type-hero-figure-weight'),
       tracking: valueOf(declarations, '--nett-type-hero-figure-tracking'),
       titleTracking: valueOf(declarations, '--nett-type-screen-title-tracking'),
-      plainTracking: valueOf(declarations, '--nett-type-section-title-tracking'),
+      headingFamily: valueOf(declarations, '--nett-type-section-heading-family'),
+      headingSize: valueOf(declarations, '--nett-type-section-heading-size'),
+      plainTracking: valueOf(declarations, '--nett-type-section-heading-tracking'),
     }).toStrictEqual({
-      size: '70px',
-      line: '70px',
+      family: 'var(--nett-font-outfit)',
+      size: '68px',
       weight: '300',
       tracking: '-0.03em',
       titleTracking: '-0.02em',
+      headingFamily: 'var(--nett-font-text)',
+      headingSize: '15px',
       plainTracking: '0',
+    });
+  });
+
+  it('carries the mark tile, fixed in both themes: its plate, hairline, ink and shares', () => {
+    const declarations = staticDeclarations();
+    expect({
+      plate: valueOf(declarations, '--nett-tile-plate'),
+      hairline: valueOf(declarations, '--nett-tile-hairline'),
+      ink: valueOf(declarations, '--nett-tile-ink'),
+      radius: valueOf(declarations, '--nett-tile-radius'),
+      inset: valueOf(declarations, '--nett-tile-logo-inset'),
+      glyph: valueOf(declarations, '--nett-tile-glyph'),
+    }).toStrictEqual({
+      plate: '#ffffff',
+      hairline: '#d9e2dc',
+      ink: '#0e1a14',
+      radius: '22%',
+      inset: '12%',
+      glyph: '50%',
     });
   });
 

@@ -10,7 +10,7 @@ import { CATEGORY_COLORS, COLOR_ROLES, ON_CATEGORY, SLAB } from './colors.ts';
 import type { Theme, TranslucentColor } from './colors.ts';
 import { rgbChannels } from './contrast.ts';
 import { MOTION } from './motion.ts';
-import { RADII, SPACING } from './shape.ts';
+import { MARK_TILE, RADII, SPACING } from './shape.ts';
 import { TYPE_ROLES } from './type.ts';
 import type { TypeRole } from './type.ts';
 
@@ -40,6 +40,11 @@ function px(value: number): string {
   return `${value}px`;
 }
 
+/** A share as a whole percentage: 0.22 is "22%". */
+function percent(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}
+
 /** The colours that differ between themes: every role, each category, and the icon on a category. */
 export function themeDeclarations(theme: Theme): readonly Declaration[] {
   return [
@@ -62,6 +67,7 @@ function slabDeclarations(): readonly Declaration[] {
     [cssName('slabGlowFloor'), rgba(SLAB.glowFloor)],
     [cssName('slabText'), hex(SLAB.text)],
     [cssName('slabMuted'), hex(SLAB.muted)],
+    [cssName('slabAttention'), hex(SLAB.attention)],
     [cssName('slabFigure'), hex(SLAB.heroFigure)],
     [cssName('slabFigureHalo'), `0 0 ${px(heroHalo.blur)} ${rgba(heroHalo)}`],
     [cssName('slabFill'), rgba(SLAB.fill)],
@@ -74,7 +80,6 @@ function typeDeclarations(name: string, role: TypeRole): readonly Declaration[] 
   return [
     [cssName(`${prefix}-family`), `var(${cssName(`font-${role.family}`)})`],
     [cssName(`${prefix}-size`), px(role.size)],
-    ...(role.lineHeight === undefined ? [] : [[cssName(`${prefix}-line`), px(role.lineHeight)] as const]),
     [cssName(`${prefix}-weight`), String(role.weight)],
     [cssName(`${prefix}-tracking`), role.tracking === undefined ? '0' : `${role.tracking}em`],
   ];
@@ -88,10 +93,23 @@ function motionDeclarations(): readonly Declaration[] {
   });
 }
 
-/** Everything that is the same in both themes: the slab, type, radii, spacing and motion. */
+/** The mark tile, fixed in both themes (D-130): its plate, hairline and ink, and its shares as percentages. */
+function tileDeclarations(): readonly Declaration[] {
+  return [
+    [cssName('tilePlate'), hex(MARK_TILE.plate)],
+    [cssName('tileHairline'), hex(MARK_TILE.hairline)],
+    [cssName('tileInk'), hex(MARK_TILE.ink)],
+    [cssName('tileRadius'), percent(MARK_TILE.cornerRadius)],
+    [cssName('tileLogoInset'), percent(MARK_TILE.logoInset)],
+    [cssName('tileGlyph'), percent(MARK_TILE.glyph)],
+  ];
+}
+
+/** Everything that is the same in both themes: the slab, the mark tile, type, radii, spacing and motion. */
 export function staticDeclarations(): readonly Declaration[] {
   return [
     ...slabDeclarations(),
+    ...tileDeclarations(),
     ...Object.entries(TYPE_ROLES).flatMap(([name, role]) => typeDeclarations(name, role)),
     ...Object.entries(RADII).map(([name, value]): Declaration => [
       cssName(`radius-${kebab(name)}`),

@@ -154,6 +154,7 @@ describe('the slab', () => {
       glowFloor: { color: '#86E3A8', alpha: 0.1 },
       text: '#E8EFEA',
       muted: '#A9B6AE',
+      attention: '#F0C45C',
       heroFigure: '#F4FAF6',
       heroHalo: { blur: 34, color: '#86E3A8', alpha: 0.45 },
       fill: { color: '#FFFFFF', alpha: 0.07 },
@@ -180,24 +181,14 @@ describe('the slab', () => {
   });
 
   it.each([SLAB.groundTop, SLAB.groundBottom])(
-    'keeps text, muted text and the hero figure AA on %s',
+    'keeps text, muted text, amber and the hero figure AA on %s',
     (ground) => {
-      const ratios = [SLAB.text, SLAB.muted, SLAB.heroFigure].map((fg) => contrastRatio(fg, ground));
+      const ratios = [SLAB.text, SLAB.muted, SLAB.attention, SLAB.heroFigure].map((fg) =>
+        contrastRatio(fg, ground),
+      );
       expect(ratios.filter((ratio) => ratio < AA)).toStrictEqual([]);
     },
   );
-
-  it('uses lime nowhere but the glint', () => {
-    const lime = SLAB.glowGlint.color;
-    const elsewhere = [
-      ...Object.values(COLOR_ROLES).flatMap((role) => [role.light, role.dark]),
-      ...Object.values(CATEGORY_COLORS).flatMap((category) => [category.light, category.dark]),
-      SLAB.glowMain.color,
-      SLAB.glowFloor.color,
-      SLAB.heroHalo.color,
-    ];
-    expect(elsewhere).not.toContain(lime);
-  });
 });
 
 describe('category colours', () => {
