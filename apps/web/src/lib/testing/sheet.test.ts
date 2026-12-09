@@ -4,8 +4,8 @@
  * listener what a browser's change event does (the new answer and the listener's own query), so a
  * listener that reads the event, like sonner's `({ matches }) => …`, works under a resize.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stubViewport } from './sheet';
+import { afterEach, describe, expect, it } from 'vitest';
+import { afterSheetTest, stubViewport } from './sheet';
 
 const SHEET_QUERY = '(min-width: 48rem)';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -25,9 +25,7 @@ function listen(media: string, heard: Heard[]): (event: MediaQueryListEvent) => 
 }
 
 describe('stubViewport', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('answers every query with the width it was given, and resize changes the answer', () => {
     const { resize } = stubViewport(true);

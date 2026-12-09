@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MoneyPlaceOption } from '@/lib/data/types';
 import type { SettleDirection } from '@/lib/people/settle-form';
-import { stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { SettleUpFields } from './settle-up-fields';
 
 const CASH: MoneyPlaceOption = {
@@ -45,10 +45,7 @@ describe('<SettleUpFields>', () => {
   beforeEach(() => {
     stubViewport(true);
   });
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('asks where money from them went in, starting from what they owe', () => {
     show('they_paid_me', '2026-12-04');

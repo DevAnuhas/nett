@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { finishClosing, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, finishClosing, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { StartOverConfirm } from './start-over-confirm';
 
 async function started(_typed: string, _day: string): Promise<void> {
@@ -65,8 +65,7 @@ describe('start over (the shared ConfirmSheet)', () => {
   afterEach(async () => {
     // A phone sheet closes with an animation happy-dom never ends: end it, or it leaks into the next test.
     await sheetsClosed();
-    cleanup();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
   });
 
   it('says what goes, and the destructive button works only once "start over" is typed', async () => {
@@ -127,8 +126,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
   afterEach(async () => {
     // A phone sheet closes with an animation happy-dom never ends: end it, or it leaks into the next test.
     await sheetsClosed();
-    cleanup();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
   });
 
   it('starts on the first of this month, says what the day does, and offers no day after today', async () => {

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { SyntheticEvent } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InstitutionOption } from '@/lib/institutions/filter';
+import { afterSheetTest } from '@/lib/testing/sheet';
 import { InstitutionList } from './institution-list';
 
 function bank(code: string, name: string, shortCode: string, aliases: string[] = []): InstitutionOption {
@@ -28,8 +29,8 @@ function shownCodes(): string[] {
 }
 
 describe('<InstitutionList> (the bank picker list)', () => {
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await afterSheetTest();
     vi.restoreAllMocks();
   });
 
