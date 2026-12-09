@@ -337,6 +337,7 @@ export const TOOLS: Registry = {
         transactionId: input.transactionId,
         accountId: input.accountId,
         via: 'mcp',
+        confirmNotDuplicate: input.confirmNotDuplicate,
       })),
     }),
     target: (output) => idOf(output, 'transactionId', 'transaction'),

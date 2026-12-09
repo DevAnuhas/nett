@@ -135,6 +135,18 @@ export async function readFeed(ctx: Ctx, movement: AccountMovement): Promise<Fee
     order by t.id, l.id limit ${MAX_CANDIDATES + 1}`;
 }
 
+/** The reason a held message carries in its parse (`error`), as the queue reads it. */
+export const HELD_REASON = 'bank_feed_overlap';
+
+/**
+ * What marks a message held in its parse: the reason, and when it was held. The queue counts its
+ * days from then, so a message held again long after it arrived (its payment voided, a first
+ * statement replacing what it settled into) still shows for HELD_MESSAGE_DAYS.
+ */
+export function heldMark(ctx: Pick<Ctx, 'now'>): { error: typeof HELD_REASON; heldAt: string } {
+  return { error: HELD_REASON, heldAt: ctx.now.toISOString() };
+}
+
 /** The read was cut off: there may be candidates beyond it, so nothing can be told apart. */
 export function tooManyCandidates(rows: readonly FeedLine[]): boolean {
   return rows.length > MAX_CANDIDATES;

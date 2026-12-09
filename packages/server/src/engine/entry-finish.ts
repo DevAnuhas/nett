@@ -19,7 +19,7 @@ export async function finishEntry(
     evidence: EvidenceDraft[];
     open?: 'categorize' | 'transfer_or_spend' | null;
     ruleIds?: readonly string[];
-    /** Add it even if the bank feed may already have it: the person confirmed (manual add only). */
+    /** Record it even if the bank feed may already have it: the person confirmed (add, receipt, settle-up). */
     confirmNotDuplicate?: boolean;
     /**
      * A manual add only: a bank message held over a guarded account that this payment passes the
