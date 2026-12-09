@@ -14,7 +14,7 @@ import { isOtp } from '../parsers/otp.ts';
 import { instantToLocal, localToIso, parseIsoInstant } from '../parsers/shared/dates.ts';
 import { accountRefFromPrinted, parseClock, positiveMoney } from '../parsers/shared/sms.ts';
 import { cleanText } from '../parsers/shared/text.ts';
-import type { AccountRef, Currency, ParsedSms } from '../types.ts';
+import type { AccountRef, Currency, Money, ParsedSms } from '../types.ts';
 import { DATE_FORMATS, readDate } from './dates.ts';
 import type { DateFormat } from './dates.ts';
 import { maskValues } from './sample.ts';
@@ -111,9 +111,26 @@ export type SmsResolveFailure =
   | 'no_match' // the template does not read the real message it was learned from
   | 'unsure'; // it reads it, but the amount, date or account does not
 
+/** What a reading got before it stopped being sure: each part null when it did not read. */
+export interface SmsFacts {
+  amount: Money | null;
+  occurredAt: string | null;
+  merchant: string | null;
+  account: AccountRef | null;
+}
+
+/** Which way the money went, as the template's kind or the bank's own words say; null: neither says. */
+export type SmsDirection = 'out' | 'in' | null;
+
+/** An unsure reading's facts and likely direction: what the person is asked to confirm (D-132). */
+export interface SmsUnsureReading {
+  facts: SmsFacts;
+  direction: SmsDirection;
+}
+
 export type SmsResolveResult =
   | { ok: true; template: SmsTemplate; parsed: ParsedSms }
-  | { ok: false; failure: SmsResolveFailure; detail: string };
+  | { ok: false; failure: SmsResolveFailure; detail: string; reading?: SmsUnsureReading };
 
 const MAX_SLOTS = 12;
 const MAX_SLOT_TEXT = 120;
@@ -190,8 +207,21 @@ const IN_WORDS =
   /\b(?:credited|credit\s+for|received|deposit(?:ed)?|refund(?:ed)?|transfer(?:red)?\s+from)\b/iu;
 const DECLINE_WORDS = /\b(?:declined|rejected|unsuccessful|failed|insufficient)\b/iu;
 
+function literalWords(parts: readonly SmsPart[]): string {
+  return parts.map((p) => ('lit' in p ? p.lit : ' ')).join(' ');
+}
+
+/** Which way the bank's own words say the money went: one way only, or null. */
+function wordsDirection(parts: readonly SmsPart[]): SmsDirection {
+  const words = literalWords(parts);
+  const out = OUT_WORDS.test(words);
+  const into = IN_WORDS.test(words);
+  if (DECLINE_WORDS.test(words) || out === into) return null;
+  return out ? 'out' : 'in';
+}
+
 function checkDirection(kind: SmsKind, parts: readonly SmsPart[]): void {
-  const words = parts.map((p) => ('lit' in p ? p.lit : ' ')).join(' ');
+  const words = literalWords(parts);
   const out = OUT_WORDS.test(words);
   const into = IN_WORDS.test(words);
   const declined = DECLINE_WORDS.test(words);
@@ -345,17 +375,29 @@ function occurredAt(match: RegExpExecArray, template: SmsTemplate, ctx: SmsConte
 export type SmsRead =
   | { kind: 'read'; parsed: ParsedSms }
   | { kind: 'no_match' }
-  | { kind: 'unsure'; reason: 'amount' | 'account' | 'date' };
+  | ({ kind: 'unsure'; reason: 'amount' | 'account' | 'date' } & SmsUnsureReading);
+
+/** The direction a kind of message means. */
+function kindDirection(kind: SmsKind): SmsDirection {
+  if (kind === 'account_credit') return 'in';
+  return kind === 'declined' ? null : 'out';
+}
 
 function build(match: RegExpExecArray, template: SmsTemplate, ctx: SmsContext): SmsRead {
   const currency =
     template.currency.kind === 'slot' ? (group(match, 'currency') ?? '') : template.currency.code;
   const amount = positiveMoney(currency, group(match, 'amount') ?? '');
-  if (amount === null) return { kind: 'unsure', reason: 'amount' };
   const at = occurredAt(match, template, ctx);
-  if (at === null) return { kind: 'unsure', reason: 'date' };
   const account = accountOf(group(match, 'account'), template.kind);
   const merchantRaw = group(match, 'merchant') ?? '';
+  const unsure = (reason: 'amount' | 'account' | 'date'): SmsRead => ({
+    kind: 'unsure',
+    reason,
+    facts: { amount, occurredAt: at, merchant: merchantRaw === '' ? null : merchantRaw, account },
+    direction: kindDirection(template.kind),
+  });
+  if (amount === null) return unsure('amount');
+  if (at === null) return unsure('date');
   if (template.kind === 'declined') {
     return {
       kind: 'read',
@@ -369,7 +411,7 @@ function build(match: RegExpExecArray, template: SmsTemplate, ctx: SmsContext): 
       },
     };
   }
-  if (account === null) return { kind: 'unsure', reason: 'account' };
+  if (account === null) return unsure('account');
   switch (template.kind) {
     case 'card_purchase': {
       const merchant = normalizeMerchant(merchantRaw);
@@ -421,50 +463,117 @@ export function applySmsTemplate(template: SmsTemplate, text: string, ctx: SmsCo
   return match === null ? { kind: 'no_match' } : build(match, template, ctx);
 }
 
+/** Runs a resolving step: a refusal becomes its failure, anything unexpected `invalid_template`. */
+function guarded<T>(
+  step: () => T,
+): { ok: true; value: T } | { ok: false; failure: SmsResolveFailure; detail: string } {
+  try {
+    return { ok: true, value: step() };
+  } catch (error) {
+    if (error instanceof SmsRefusalError) return { ok: false, failure: error.failure, detail: error.message };
+    return { ok: false, failure: 'invalid_template', detail: 'unexpected' };
+  }
+}
+
+/** The answer's kind, slots and the example cut into wording and slots; null when no transaction. */
+function shapeOf(
+  answer: unknown,
+  masked: string,
+): { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] } | null {
+  const out = readSmsOutput(answer);
+  if (!out.is_transaction || out.kind === null) return null;
+  checkSlots(out.kind, out.slots);
+  return { kind: out.kind, slots: out.slots, parts: partsOf(masked, out.slots) };
+}
+
+/** The template a shape makes, read against the real message: one sure reading, or a refusal. */
+function checkedTemplate(
+  shape: { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] },
+  text: string,
+  ctx: SmsContext,
+): { template: SmsTemplate; parsed: ParsedSms } {
+  checkDirection(shape.kind, shape.parts);
+  const match = compileSms(shape.parts).exec(cleanText(text));
+  if (match === null) refuse('the template does not read the message it was learned from', 'no_match');
+  const template = templateOf(shape, match, ctx);
+  const dateText = group(match, 'date');
+  if (dateText !== null && template.dateFormat === null) {
+    refuse('the date reads two ways, or not near when it arrived', 'unsure');
+  }
+  const read = build(match, template, ctx);
+  if (read.kind !== 'read') {
+    const why = read.kind === 'unsure' ? read.reason : 'no match';
+    refuse(`the real message does not read: ${why}`, 'unsure');
+  }
+  return { template, parsed: read.parsed };
+}
+
+function templateOf(
+  shape: { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] },
+  match: RegExpExecArray,
+  ctx: SmsContext,
+): SmsTemplate {
+  const dateText = group(match, 'date');
+  const around = receivedDay(ctx.receivedAt, ctx.timeZone);
+  return {
+    schema: SMS_TEMPLATE_SCHEMA,
+    sender: normalizeSender(ctx.sender),
+    kind: shape.kind,
+    parts: shape.parts,
+    currency: count(shape.slots, 'currency') === 1 ? { kind: 'slot' } : { kind: 'fixed', code: ctx.currency },
+    dateFormat: dateText === null || around === null ? null : inferSmsDateFormat(dateText, around),
+  };
+}
+
+/**
+ * What a refused wording still read of its own message, for the question the person is asked
+ * (D-132): the facts its slots read, and the direction the bank's own words give (never the
+ * model's, which may be what was refused). Null when the wording does not read the message.
+ */
+function refusedReading(
+  shape: { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] },
+  text: string,
+  ctx: SmsContext,
+): SmsUnsureReading | null {
+  const match = compileSms(shape.parts).exec(cleanText(text));
+  if (match === null) return null;
+  const read = build(match, templateOf(shape, match, ctx), ctx);
+  const direction = wordsDirection(shape.parts);
+  if (read.kind === 'unsure') return { facts: read.facts, direction };
+  if (read.kind === 'no_match') return null;
+  const { parsed } = read;
+  // The merchant from its slot, whatever kind the refused answer said (a credit carries none).
+  const merchant = group(match, 'merchant');
+  const account = 'account' in parsed ? parsed.account : null;
+  const facts = {
+    amount: 'amount' in parsed ? parsed.amount : null,
+    occurredAt: 'occurredAt' in parsed ? parsed.occurredAt : null,
+    merchant,
+    account,
+  };
+  return { facts, direction };
+}
+
 /**
  * The template an answer describes, checked against the masked example it was learned from and the
- * real message: every slot found in order, the slots each kind needs, wording of its own, a date
- * format that reads the real date unambiguously, and a reading of the real message that is sure.
+ * real message: every slot found in order, the slots each kind needs, wording of its own, the bank's
+ * words agreeing with the direction, a date format that reads the real date unambiguously, and a
+ * reading of the real message that is sure. A refusal of a wording that was cut into slots carries
+ * what it still read (`reading`), so the person can be asked instead (D-132).
  */
 export function resolveSmsTemplate(
   answer: unknown,
   example: { masked: string; text: string },
   ctx: SmsContext,
 ): SmsResolveResult {
-  try {
-    const out = readSmsOutput(answer);
-    if (!out.is_transaction || out.kind === null) {
-      return { ok: false, failure: 'not_a_transaction', detail: 'not a transaction' };
-    }
-    checkSlots(out.kind, out.slots);
-    const parts = partsOf(example.masked, out.slots);
-    checkDirection(out.kind, parts);
-    const match = compileSms(parts).exec(cleanText(example.text));
-    if (match === null) refuse('the template does not read the message it was learned from', 'no_match');
-    const dateText = group(match, 'date');
-    const around = receivedDay(ctx.receivedAt, ctx.timeZone);
-    const dateFormat = dateText === null || around === null ? null : inferSmsDateFormat(dateText, around);
-    if (dateText !== null && dateFormat === null) {
-      refuse('the date reads two ways, or not near when it arrived', 'unsure');
-    }
-    const template: SmsTemplate = {
-      schema: SMS_TEMPLATE_SCHEMA,
-      sender: normalizeSender(ctx.sender),
-      kind: out.kind,
-      parts,
-      currency: count(out.slots, 'currency') === 1 ? { kind: 'slot' } : { kind: 'fixed', code: ctx.currency },
-      dateFormat,
-    };
-    const read = build(match, template, ctx);
-    if (read.kind !== 'read') {
-      const why = read.kind === 'unsure' ? read.reason : 'no match';
-      refuse(`the real message does not read: ${why}`, 'unsure');
-    }
-    return { ok: true, template, parsed: read.parsed };
-  } catch (error) {
-    if (error instanceof SmsRefusalError) return { ok: false, failure: error.failure, detail: error.message };
-    return { ok: false, failure: 'invalid_template', detail: 'unexpected' };
-  }
+  const shaped = guarded(() => shapeOf(answer, example.masked));
+  if (!shaped.ok) return shaped;
+  const shape = shaped.value;
+  if (shape === null) return { ok: false, failure: 'not_a_transaction', detail: 'not a transaction' };
+  const checked = guarded(() => checkedTemplate(shape, example.text, ctx));
+  if (checked.ok) return { ok: true, ...checked.value };
+  const reading = guarded(() => refusedReading(shape, example.text, ctx));
+  return reading.ok && reading.value !== null ? { ...checked, reading: reading.value } : checked;
 }
 
 /** The template's wording without its slots: what makes it one layout (its key). */

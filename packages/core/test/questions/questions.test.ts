@@ -14,6 +14,7 @@ import {
   OTHER_OPTION,
   personOverpaidQuestion,
   routeAccountQuestion,
+  smsUnsureQuestion,
   transferOrSpendQuestion,
   txnDedupeKey,
   withTransactionId,
@@ -376,5 +377,56 @@ describe('other kinds', () => {
       action: { type: 'something_else' },
       rulable: false,
     });
+  });
+});
+
+describe('smsUnsureQuestion (D-132)', () => {
+  const accounts = [
+    { id: 'a1', name: 'Sample current' },
+    { id: 'a2', name: 'Sample savings' },
+    { id: 'a3', name: 'Sample card' },
+    { id: 'a4', name: 'Sample loan' },
+    { id: 'a5', name: 'Sample travel card' },
+  ];
+  const ask = (direction: 'out' | 'in' | null, likelyAccountId: string | null) =>
+    smsUnsureQuestion({
+      originalId: '00000000-0000-4000-8000-0000000000aa',
+      amount: { minor: 125_000, currency: 'LKR' },
+      sender: 'SAMPLEBNK',
+      accounts,
+      likelyAccountId,
+      direction,
+      day: '2026-11-14',
+      merchant: 'SAMPLE CAFE',
+      reason: 'wording',
+    });
+
+  it('offers out and in on the likely account first, then the others, up to four, then Not a payment', () => {
+    const q = ask('in', 'a2');
+    expect(q.options.map((o) => [o.id, o.label])).toStrictEqual([
+      ['i1', 'Rs 1,250.00 into Sample savings'],
+      ['o1', 'Rs 1,250.00 out of Sample savings'],
+      ['i2', 'Rs 1,250.00 into Sample current'],
+      ['o2', 'Rs 1,250.00 out of Sample current'],
+      ['i3', 'Rs 1,250.00 into Sample card'],
+      ['o3', 'Rs 1,250.00 out of Sample card'],
+      ['i4', 'Rs 1,250.00 into Sample loan'],
+      ['o4', 'Rs 1,250.00 out of Sample loan'],
+      ['n', 'Not a payment'],
+    ]);
+  });
+
+  it('is never urgent, never rulable, has no Something else, and names the sender when no account is likely', () => {
+    const q = ask(null, null);
+    expect([
+      q.urgent,
+      q.options.some((o) => o.rulable),
+      q.options.some((o) => o.id === 'other'),
+    ]).toStrictEqual([false, false, false]);
+    expect([q.prompt, q.detail, q.bestOptionId]).toStrictEqual([
+      'A bank text from SAMPLEBNK said Rs 1,250.00. What was it?',
+      'From SAMPLEBNK on 14 Nov. Its words don’t show which way the money went.',
+      'o1',
+    ]);
   });
 });

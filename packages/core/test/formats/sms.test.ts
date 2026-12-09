@@ -156,6 +156,17 @@ describe('resolveSmsTemplate', () => {
     });
   });
 
+  it('says what a refused wording still read, and the direction the bank’s own words give', () => {
+    expect(resolve(PURCHASE_AS_CREDIT, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+      ok: false,
+      failure: 'unsure',
+      reading: {
+        facts: { amount: { minor: 125_000, currency: 'LKR' }, merchant: 'SAMPLE CAFE COLOMBO' },
+        direction: 'out',
+      },
+    });
+  });
+
   it('refuses the answer of a model that obeyed an instruction in the message', () => {
     expect(resolve(INJECTED_OBEYED, INJECTED_SMS, PURCHASE_RECEIVED)).toMatchObject({
       ok: false,
@@ -264,19 +275,23 @@ describe('applySmsTemplate: a saved template reads the next message alone', () =
   it('is unsure, never guessing, when the amount, the account or the date does not read', () => {
     const template = learned(PURCHASE_ANSWER, PURCHASE_SMS, PURCHASE_RECEIVED);
     const zero = PURCHASE_SMS_AGAIN.replace('LKR 640.00', 'LKR 0.00');
-    expect(applySmsTemplate(template, zero, ctx(PURCHASE_AGAIN_RECEIVED))).toStrictEqual({
+    expect(applySmsTemplate(template, zero, ctx(PURCHASE_AGAIN_RECEIVED))).toMatchObject({
       kind: 'unsure',
       reason: 'amount',
+      facts: { amount: null, merchant: 'SAMPLE BAKERY NUGEGODA', account: { value: '4321' } },
+      direction: 'out',
     });
     const badDate = PURCHASE_SMS_AGAIN.replace('16/11/26', '31/02/26');
-    expect(applySmsTemplate(template, badDate, ctx(PURCHASE_AGAIN_RECEIVED))).toStrictEqual({
+    expect(applySmsTemplate(template, badDate, ctx(PURCHASE_AGAIN_RECEIVED))).toMatchObject({
       kind: 'unsure',
       reason: 'date',
+      facts: { amount: { minor: 64_000, currency: 'LKR' }, occurredAt: null },
     });
     const shortCard = PURCHASE_SMS_AGAIN.replace('#4321', '#321');
-    expect(applySmsTemplate(template, shortCard, ctx(PURCHASE_AGAIN_RECEIVED))).toStrictEqual({
+    expect(applySmsTemplate(template, shortCard, ctx(PURCHASE_AGAIN_RECEIVED))).toMatchObject({
       kind: 'unsure',
       reason: 'account',
+      facts: { account: null },
     });
   });
 });
