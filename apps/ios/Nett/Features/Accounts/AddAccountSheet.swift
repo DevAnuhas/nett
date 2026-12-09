@@ -4,8 +4,9 @@ import SwiftUI
 /// Add a bank account, credit card or wallet (web `components/onboarding/add-account.tsx`): the
 /// kind, the bank or wallet from a searchable picker, a name, card ending and account number (or a
 /// wallet's currency), and an optional starting balance. Refusals are the web's; the button names
-/// the outcome ("Add Everyday account"). The form is the preview (trust rule 2). The number pads
-/// get Next and Done above them (`keyboardFieldBar`), and the button stays above the keyboard.
+/// the outcome ("Add Everyday account"). The form is the preview (trust rule 2). The name's return
+/// key moves on to the card ending (`chainedField`), the number pads get Next and Done above them
+/// (`keyboardFieldBar`), and the button stays above the keyboard.
 struct AddAccountSheet: View {
   @Environment(AppServices.self) private var services
   private let kind: AddAccountForm.Kind
@@ -53,7 +54,8 @@ private struct AddAccountForm_: View {
         Section {
           let copy = InstitutionSearch.copy(model.form.kind.institutionKind)
           NavigationLink {
-            InstitutionPicker(kind: model.form.kind.institutionKind, options: model.options, selection: $model.form.bankCode)
+            InstitutionPicker(kind: model.form.kind.institutionKind, options: model.options, state: model.list.state,
+              retry: model.load, selection: $model.form.bankCode)
               .onAppear(perform: putKeyboardAway)
           } label: {
             HStack(spacing: 12) {
@@ -72,9 +74,13 @@ private struct AddAccountForm_: View {
         } footer: {
           if let error = model.loadError { Text(error.userMessage).foregroundStyle(Color.palette.danger) }
         }
-        Section("Account name") {
-          TextField("Account name", text: $model.form.name, prompt: Text(model.form.kind.namePlaceholder))
-            .focused($focus, equals: .name)
+        Section {
+          // The label stays beside the field (owner's editable-row rule; UX audit D10: the name had
+          // only a section header).
+          LabeledFieldRow("Account name") {
+            TextField("Account name", text: $model.form.name, prompt: Text(model.form.kind.namePlaceholder))
+              .chainedField($focus, .name, order: fields)
+          }
         }
         if model.form.kind == .wallet {
           Section {
@@ -91,7 +97,7 @@ private struct AddAccountForm_: View {
             LabeledFieldRow("Card ending") {
               TextField("Card ending", text: $model.form.cardLast4, prompt: Text("4 digits"))
                 .keyboardType(.numberPad)
-                .focused($focus, equals: .cardEnding)
+                .chainedField($focus, .cardEnding, order: fields)
                 .accessibilityIdentifier("add-account-card-ending")
             }
           } header: {
@@ -103,7 +109,7 @@ private struct AddAccountForm_: View {
             LabeledFieldRow("Account number") {
               TextField("Account number", text: $model.form.accountNumber, prompt: Text("6 to 20 digits"))
                 .keyboardType(.numberPad)
-                .focused($focus, equals: .accountNumber)
+                .chainedField($focus, .accountNumber, order: fields)
                 .accessibilityIdentifier("add-account-number")
             }
           } footer: {
@@ -184,17 +190,25 @@ private struct AddAccountForm_: View {
 /// logo and the full name, read by VoiceOver as the name. No catalog code and no support level
 /// (owner, 9 Dec 2026: every bank, card and wallet gets the same features). Search still matches
 /// the start of any word of the name, short code or an alias, exactly like the web. No default
-/// bank: nothing is chosen until a row is tapped.
+/// bank: nothing is chosen until a row is tapped. While the list is empty it says why: loading, or
+/// the reason it couldn't load with Try again (UX audit D13: it spun for good after a failure).
 struct InstitutionPicker: View {
   let kind: InstitutionKind
   let options: [InstitutionView]
+  let state: InstitutionListState
+  let retry: @MainActor () async -> Void
   @Binding var selection: String?
   @Environment(\.dismiss) private var dismiss
   @State private var query = ""
 
-  init(kind: InstitutionKind, options: [InstitutionView], selection: Binding<String?>) {
+  init(
+    kind: InstitutionKind, options: [InstitutionView], state: InstitutionListState,
+    retry: @escaping @MainActor () async -> Void, selection: Binding<String?>
+  ) {
     self.kind = kind
     self.options = options
+    self.state = state
+    self.retry = retry
     _selection = selection
   }
 
@@ -225,10 +239,13 @@ struct InstitutionPicker: View {
     }
     .overlay {
       if shown.isEmpty {
-        if options.isEmpty {
-          ProgressView()
-        } else {
-          ContentUnavailableView(copy.none(query), systemImage: "magnifyingglass")
+        switch (options.isEmpty, state) {
+        case (true, .loading):
+          ProgressView(InstitutionSearch.loading)
+        case (true, .failed(let message)):
+          LoadFailedView(title: copy.loadFailed, message: message, retry: retry)
+        default:
+          if !query.isEmpty { ContentUnavailableView(copy.none(query), systemImage: "magnifyingglass") }
         }
       }
     }
@@ -253,6 +270,15 @@ struct InstitutionPicker: View {
 #Preview("Bank picker") {
   @Previewable @State var code: String? = "combank"
   NavigationStack {
-    InstitutionPicker(kind: .bank, options: SampleData.institutions.filter { $0.kind == .bank }, selection: $code)
+    InstitutionPicker(
+      kind: .bank, options: SampleData.institutions.filter { $0.kind == .bank }, state: .loaded, retry: {}, selection: $code)
+  }
+}
+
+#Preview("Bank picker, couldn't load") {
+  @Previewable @State var code: String?
+  NavigationStack {
+    InstitutionPicker(
+      kind: .bank, options: [], state: .failed("You're offline. Check your connection."), retry: {}, selection: $code)
   }
 }

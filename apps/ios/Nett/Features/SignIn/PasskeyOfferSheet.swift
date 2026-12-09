@@ -3,7 +3,9 @@ import NettKit
 import SwiftUI
 
 /// "Sign in faster next time: add a passkey", once after an email sign-in (§3.1; the web's
-/// PasskeyPrompt as a sheet). "Not now" is remembered on this iPhone for 30 days.
+/// PasskeyPrompt as a sheet). "Not now" is remembered on this iPhone for 30 days. On the page colour
+/// like every other sheet, its buttons full width, "Add a passkey" with Settings' icon (UX audit
+/// D38).
 struct PasskeyOfferSheet: View {
   let model: PasskeyOfferModel
   @Environment(\.authorizationController) private var authorizationController
@@ -15,7 +17,7 @@ struct PasskeyOfferSheet: View {
       offer
     }
     .scrollBounceBehavior(.basedOnSize)
-    .presentationBackground(Color.palette.raised)
+    .presentationBackground(Color.palette.page)
     .sensoryFeedback(.success, trigger: model.phase) { _, new in new == .added }
   }
 
@@ -29,9 +31,8 @@ struct PasskeyOfferSheet: View {
       case .added:
         Text("Passkey added. Next time, choose Sign in with a passkey.")
           .font(.title3.weight(.semibold))
-        PrimaryButton("Done", fillsWidth: false) { model.close() }
+        PrimaryButton("Done") { model.close() }
           .controlSize(.large)
-          .frame(maxWidth: .infinity)
       case .hidden, .offer, .adding, .failed:
         Text(PasskeyOfferPolicy.title)
           .font(.title3.weight(.semibold))
@@ -40,7 +41,7 @@ struct PasskeyOfferSheet: View {
         } else {
           Text(PasskeyOfferPolicy.body).foregroundStyle(Color.palette.textMuted)
         }
-        PrimaryButton("Add a passkey", work: .working(when: model.phase == .adding)) {
+        PrimaryButton("Add a passkey", systemImage: "person.badge.key.fill", work: .working(when: model.phase == .adding)) {
           let sheets = PasskeySheets(controller: authorizationController)
           Task { await model.add(present: sheets.register) }
         }

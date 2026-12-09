@@ -20,7 +20,7 @@ struct OptionButton: View {
           // mode, under AA for 12 pt text.
           Text(provenance).font(.caption.weight(.semibold)).foregroundStyle(Color.palette.textPrimary)
         }
-        Text(title).fontWeight(isBestGuess ? .semibold : .regular).speakingAmounts(of: title)
+        AmountSentence(title).fontWeight(isBestGuess ? .semibold : .regular)
         if let hint {
           Text(hint).font(.footnote).foregroundStyle(Color.palette.textMuted)
         }
@@ -70,7 +70,7 @@ struct SomethingElseButton: View {
       HStack {
         Text(title)
         Spacer()
-        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+        RowChevron()
       }
       .frame(maxWidth: .infinity, minHeight: 44)
       .contentShape(Rectangle())
@@ -97,10 +97,8 @@ struct GroupCardView: View {
           Text(group.label)
             .font(.headline)
             .foregroundStyle(Color.palette.textPrimary)
-          Text(QuestionText.groupFacts(group, today: today))
-            .speakingAmounts(of: QuestionText.groupFacts(group, today: today))
+          AmountSentence(QuestionText.groupFacts(group, today: today))
             .font(.subheadline)
-            .monospacedDigit()
             .foregroundStyle(Color.palette.textMuted)
         }
       }
@@ -156,13 +154,12 @@ struct SingleQuestionView: View {
         if let flag = QuestionText.flag(question) {
           QuestionFlagLabel(text: flag)
         }
-        Text(question.prompt)
-          .speakingAmounts(of: question.prompt)
+        AmountSentence(question.prompt)
           .font(.headline)
           .foregroundStyle(Color.palette.textPrimary)
           .accessibilityAddTraits(.isHeader)
         if let detail = question.detail {
-          Text(detail).font(.subheadline).foregroundStyle(Color.palette.textMuted).speakingAmounts(of: detail)
+          AmountSentence(detail).font(.subheadline).foregroundStyle(Color.palette.textMuted)
         }
       }
       if let remembered = QuestionChoices.usableRemembered(question) {

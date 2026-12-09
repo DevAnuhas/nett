@@ -1,0 +1,241 @@
+import Foundation
+import Testing
+
+/// Structural fixes from the UX audit of 9 Dec 2026 (D-numbers are the audit's), kept from coming
+/// back by scanning the view code. The words and the logic behind them are tested in the features'
+/// own suites; these check that the screens use them.
+enum UXAuditSource {
+  static func file(_ path: String) throws -> SwiftSource {
+    let folder = String(path.split(separator: "/").dropLast().joined(separator: "/"))
+    return try #require(try SwiftSource.files(in: [folder]).first { $0.path == path }, "\(path) is gone")
+  }
+
+  /// The code of a `struct` in `source`.
+  static func view(_ name: String, in source: SwiftSource) throws -> String {
+    let declaration = try #require(source.structs.first { $0.name == name }, "\(name) is gone from \(source.path)")
+    return source.text(declaration.span)
+  }
+
+  /// The code of a function `name` in `source`, signature and body.
+  static func function(_ name: String, in source: SwiftSource) throws -> String {
+    let match = try #require(source.matches(#"func \#(name)\("#).first, "func \(name) is gone from \(source.path)")
+    let brace = try #require(source.code[match.upperBound...].firstIndex(of: UInt8(ascii: "{")))
+    return source.text(match.lowerBound..<source.skipCall(from: brace))
+  }
+
+  /// Each `name(…)` call with what is chained after it, as code.
+  static func chains(of name: String, in source: SwiftSource) -> [String] {
+    source.matches(#"(?<![A-Za-z0-9_.])\#(name)(?=\s*[({])"#).map { match in
+      let callEnd = source.skipCall(from: match.upperBound)
+      return source.text(match.lowerBound..<source.skipModifiers(from: callEnd))
+    }
+  }
+}
+
+@Suite("UX audit D2: an empty state is a section of its list, never drawn over it")
+struct EmptyStateScanTests {
+  @Test(
+    "People and Rules draw their empty state in the list; the overlay is only for the first read",
+    arguments: ["Nett/Features/People/PeopleScreen.swift", "Nett/Features/Rules/RulesScreen.swift"])
+  func inTheList(_ path: String) throws {
+    let source = try UXAuditSource.file(path)
+    #expect(!source.matches(#"ContentUnavailableView\b"#).isEmpty, "\(path): the empty state is gone")
+    for overlay in source.spans(of: #"\.overlay\b"#) {
+      #expect(
+        !source.text(overlay).contains("ContentUnavailableView"),
+        "\(path):\(source.line(at: overlay.lowerBound)): an empty state over the list")
+    }
+  }
+
+  @Test("People's empty state offers Add a person, not only the toolbar glyph")
+  func peopleAction() throws {
+    let source = try UXAuditSource.file("Nett/Features/People/PeopleScreen.swift")
+    let empty = try #require(source.spans(of: #"ContentUnavailableView(?=\s*\{)"#).first)
+    #expect(source.text(empty).contains("adding = true"))
+  }
+
+  @Test("Change category says when the search matches nothing, instead of a blank list")
+  func changeCategoryNoResults() throws {
+    let source = try UXAuditSource.file("Nett/Features/Timeline/TransactionDetailSheet.swift")
+    #expect(try UXAuditSource.view("ChangeCategorySheet", in: source).contains("ContentUnavailableView.search"))
+  }
+}
+
+@Suite("UX audit D3: Settle up is a labelled form titled by the button that opened it")
+struct SettleSheetScanTests {
+  @Test("the sheet is a form, its place picker and note show their labels, and its title is the form's")
+  func form() throws {
+    let source = try UXAuditSource.file("Nett/Features/People/PersonScreen.swift")
+    let sheet = try UXAuditSource.view("SettleSheet", in: source)
+    #expect(sheet.contains("PaletteForm"), "a menu picker outside a form shows no label")
+    #expect(!sheet.contains("ScrollView"))
+    #expect(!sheet.contains(".pickerStyle(.segmented)"), "segments of full names are cut alike")
+    #expect(!sheet.contains(".pickerStyle(.menu)"))
+    #expect(sheet.contains("LabeledFieldRow("), "Note has a visible label")
+    #expect(sheet.contains(".navigationTitle(form.title)"))
+    let screen = try UXAuditSource.view("Person", in: source)
+    #expect(screen.contains("SettleForm.title(name:"), "the button and the title share their words")
+  }
+}
+
+@Suite("UX audit D5, D7, D31, D32, D35: Questions")
+struct QuestionsScanTests {
+  static let folder = "Nett/Features/Questions"
+
+  @Test("Something else offers Remember above the rows that file on one tap")
+  func rememberFirst() throws {
+    let source = try UXAuditSource.file("\(Self.folder)/SomethingElseSheet.swift")
+    #expect(source.matches(#"ruleSection\s+placesSection"#).count == 1)
+    #expect(source.matches(#"placesSection\s+ruleSection"#).isEmpty)
+  }
+
+  @Test("every void in Questions goes through the one confirmation, whichever way it was reached")
+  func oneVoidConfirmation() throws {
+    let sources = try SwiftSource.files(in: [Self.folder])
+    let dialogs = sources.flatMap { source in source.matches(#"\.confirmationDialog\b"#).map { _ in source.path } }
+    #expect(dialogs == ["\(Self.folder)/QuestionActions.swift"], "one dialog: voidConfirmation's")
+    let actions = try #require(sources.first { $0.path == "\(Self.folder)/QuestionActions.swift" })
+    #expect(actions.matches(#"\.voidConfirmation\(\$flow\.voiding"#).count == 1, "the card's void")
+    let sheet = try #require(sources.first { $0.path == "\(Self.folder)/SomethingElseSheet.swift" })
+    let voids = sheet.matches(#"onFile\(\.void\("#)
+    let confirmed = sheet.spans(of: #"\.voidConfirmation(?=\()"#)
+    #expect(voids.count == 1)
+    #expect(voids.allSatisfy { void in confirmed.contains { $0.contains(void.lowerBound) } }, "Void it voided at once")
+  }
+
+  @Test("Something else's empty lists say why, and Didn't happen has no search field")
+  func pickerLists() throws {
+    let sheet = try UXAuditSource.file("\(Self.folder)/SomethingElseSheet.swift")
+    #expect(sheet.matches(#"emptyText\(searching: query\)"#).count == 1)
+    #expect(sheet.matches(#"\.pickerSearch\("#).count == 1)
+    let helper = try UXAuditSource.function("pickerSearch", in: sheet)
+    #expect(helper.contains("if tab.isSearchable {"))
+    #expect(sheet.matches(#"\bsearchable\("#).count == 1, "only in pickerSearch, behind isSearchable")
+    #expect(helper.contains("searchable("))
+  }
+
+  @Test("a link that couldn't be read is a warning with Try again, not a checkmark")
+  func unreadableLink() throws {
+    let screen = try UXAuditSource.file("\(Self.folder)/QuestionsScreen.swift")
+    let start = try #require(screen.matches(#"case \.unreadable\("#).first).lowerBound
+    let end = try #require(screen.matches(#"\bdefault:"#).first { $0.lowerBound > start }).lowerBound
+    #expect(screen.text(start..<end).contains("RetryButton"))
+    #expect(screen.matches(#"case \.missed"#).count == 1)
+  }
+
+  @Test("the intro and Teach Nett share one section: no double gap")
+  func oneHeaderSection() throws {
+    let screen = try UXAuditSource.file("\(Self.folder)/QuestionsScreen.swift")
+    let header = try UXAuditSource.view("QuestionsList", in: screen)
+    #expect(header.contains("if model.showsGroupSection { progressHeader }"))
+    #expect(screen.matches(#"private var progressHeader: some View \{\s*VStack"#).count == 1, "not a Section of its own")
+  }
+
+  @Test("a merchant's logo keeps its slot while it loads and grows with the text")
+  func logoSlot() throws {
+    let source = try UXAuditSource.file("\(Self.folder)/MerchantLogoHeader.swift")
+    #expect(source.matches(#"@ScaledMetric"#).count >= 1)
+    #expect(source.matches(#"Color\.clear"#).count == 1, "the reserved slot")
+    #expect(source.matches(#"frame\(width: 28"#).isEmpty, "a fixed 28 pt logo")
+  }
+}
+
+@Suite("UX audit D17, D18: Plan's buttons")
+struct PlanButtonsScanTests {
+  @Test("moving money into savings is never styled destructive; the decision is one row")
+  func savingsDecision() throws {
+    let source = try UXAuditSource.file("Nett/Features/Plan/PlanningScreen.swift")
+    let dialogs = source.spans(of: #"\.confirmationDialog\b"#).map { source.text($0) }
+    #expect(dialogs.count == 1)
+    #expect(dialogs.allSatisfy { !$0.contains("role: .destructive") }, "a role for every decision")
+    #expect(dialogs.allSatisfy { $0.contains("SavingsProposal.isDestructive(decision)") })
+    let decision = try UXAuditSource.function("decisionSection", in: source)
+    #expect(decision.contains("VStack(alignment: .leading, spacing: 12)"), "one row, no hairlines")
+  }
+
+  @Test("recurring suggestions use the app's secondary style and say what they record")
+  func recurring() throws {
+    let source = try UXAuditSource.file("Nett/Features/Plan/RecurringSections.swift")
+    #expect(source.matches(#"\.buttonStyle\(\.bordered\)"#).isEmpty)
+    #expect(source.matches(#"\.buttonStyle\(\.nettSecondary\)"#).count == 1)
+    #expect(source.matches(#"RecurringChargesModel\.label\(decision\)"#).count == 1)
+  }
+
+  @Test("no screen in these folders uses the system's bordered style for a secondary action")
+  func noBordered() throws {
+    for source in try SwiftSource.files(in: [
+      "Nett/Features/Questions", "Nett/Features/People", "Nett/Features/Rules", "Nett/Features/Spending",
+      "Nett/Features/Plan", "Nett/Features/Timeline",
+    ]) {
+      let bordered = source.matches(#"\.buttonStyle\(\.bordered\)"#)
+      #expect(bordered.isEmpty, "\(source.path): lines \(bordered.map { source.line(at: $0.lowerBound) }): use .nettSecondary")
+    }
+  }
+}
+
+@Suite("UX audit D8, D16, D22, D30: failures and loading say so")
+struct LoadingStatesScanTests {
+  @Test("Change category offers Try again after a failed check")
+  func refileRetry() throws {
+    let source = try UXAuditSource.file("Nett/Features/Timeline/TransactionDetailSheet.swift")
+    let sheet = try UXAuditSource.view("ChangeCategorySheet", in: source)
+    #expect(sheet.contains("model.failedRefileCheck"))
+    #expect(sheet.contains("RetryButton { await model.checkRefile(failed) }"))
+  }
+
+  @Test("Spending says when it is loading another period, and when a refresh failed, with Try again")
+  func spending() throws {
+    let source = try UXAuditSource.file("Nett/Features/Spending/SpendingScreen.swift")
+    #expect(source.matches(#"model\.isSwitching"#).count == 1)
+    #expect(source.matches(#"model\.refreshProblem"#).count == 1)
+    #expect(source.matches(#"RetryButton \{ await model\.load\(\) \}"#).count == 1)
+  }
+
+  @Test("Timeline shows a reload in the chips row, says how to retry, and names an empty place")
+  func timeline() throws {
+    let source = try UXAuditSource.file("Nett/Features/Timeline/TimelineScreen.swift")
+    #expect(source.matches(#"model\.isReloading"#).count >= 1)
+    #expect(source.matches(#"RefreshText\.failed"#).count == 1)
+    #expect(source.matches(#"model\.emptyPlace"#).count == 1)
+  }
+
+  @Test("Count my cash keeps its primary above the keypad and shows what Nett expects")
+  func questionCount() throws {
+    let source = try UXAuditSource.file("Nett/Features/Questions/QuestionCashCountSheet.swift")
+    let chains = UXAuditSource.chains(of: "ScrollView", in: source)
+    #expect(chains.count == 1)
+    #expect(chains.allSatisfy { $0.contains(".safeAreaInset(edge: .bottom)") && $0.contains("PrimaryButton(") })
+    #expect(source.matches(#"MoneyText\(money: expected\)"#).count == 1)
+  }
+}
+
+@Suite("Return walks a form's text fields: Next while one follows, Done on the last")
+struct ReturnKeyScanTests {
+  @Test(
+    "every text field of these forms joins the chain (chainedField), in the order the keyboard bar walks",
+    arguments: [
+      ("Nett/Features/Plan/PlanSheets.swift", "PlanForm"),
+      ("Nett/Features/People/PeopleScreen.swift", "AddPersonSheet"),
+    ])
+  func chained(_ path: String, _ form: String) throws {
+    let source = try UXAuditSource.file(path)
+    let fields = UXAuditSource.chains(of: "TextField", in: source)
+    #expect(!fields.isEmpty)
+    for field in fields {
+      #expect(field.contains(".chainedField("), "\(path): \(field.prefix(60))…")
+    }
+    #expect(source.matches(#"\.focused\("#).isEmpty, "\(path): focus goes through chainedField")
+    #expect(source.matches(#"\.onSubmit\b"#).isEmpty, "\(path): a second Return handler would move focus twice")
+    _ = try UXAuditSource.view(form, in: source)
+  }
+
+  @Test("the goal's unit goes on to How many, in the order the form's bar uses")
+  func goal() throws {
+    let source = try UXAuditSource.file("Nett/Features/Plan/PlanSheets.swift")
+    let sheet = try UXAuditSource.view("GoalSheet", in: source)
+    #expect(sheet.contains("[.name, .unit, .quantity, .deposit]"))
+    #expect(sheet.contains(".chainedField(focus, .unit, order: fields)"))
+    #expect(sheet.contains(".chainedField(focus, .quantity, order: fields)"))
+    #expect(sheet.contains("fields: fields"), "the bar and Return share one order")
+  }
+}

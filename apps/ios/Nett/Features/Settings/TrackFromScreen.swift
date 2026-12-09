@@ -26,7 +26,10 @@ struct TrackFromScreen: View {
         .scrollContentBackground(.hidden)
         .sensoryFeedback(.success, trigger: model.saves)
       } else if let error = shell.gate.profileError {
-        ContentUnavailableView("Tracking from", systemImage: "calendar", description: Text(error))
+        // Try again, not a dead end (UX audit D28).
+        LoadFailedView(title: "Couldn't load your settings", systemImage: "calendar", message: error) {
+          await shell.gate.reloadProfile()
+        }
       } else {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }

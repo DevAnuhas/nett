@@ -72,13 +72,7 @@ private struct TransactionDetailContent: View {
       case .loading:
         ProgressView("Loading the transaction").frame(maxWidth: .infinity, maxHeight: .infinity)
       case .failed(let message):
-        ContentUnavailableView {
-          Label("Couldn't load this transaction", systemImage: "exclamationmark.triangle")
-        } description: {
-          Text(message)
-        } actions: {
-          Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
-        }
+        LoadFailedView(title: "Couldn't load this transaction", message: message) { await model.load() }
       case .loaded:
         if let detail = model.detail { list(detail) }
       }
@@ -348,7 +342,8 @@ private struct EvidenceRow: View {
       VStack(spacing: 6) {
         ForEach(TransactionText.statementRowFacts(row, today: today), id: \.label) { fact in
           LabeledContent(fact.label) {
-            Text(fact.value).monospacedDigit().multilineTextAlignment(.trailing)
+            // A fact may carry an amount ("Rs 1,250.00 debit"): it wraps between words, never inside it.
+            AmountSentence(fact.value).multilineTextAlignment(.trailing)
           }
           .font(.subheadline)
         }
@@ -417,6 +412,11 @@ struct ChangeCategorySheet: View {
   var body: some View {
     NavigationStack {
       PaletteList {
+        if filtered.isEmpty && !search.trimmingCharacters(in: .whitespaces).isEmpty {
+          // The system's "No Results for …" rather than a blank list.
+          Section { ContentUnavailableView.search(text: search) }
+            .listRowBackground(Color.clear)
+        }
         Section {
           ForEach(filtered) { category in
             Button {
@@ -451,6 +451,10 @@ struct ChangeCategorySheet: View {
               .font(.footnote)
               .foregroundStyle(Color.palette.textMuted)
               .fixedSize(horizontal: false, vertical: true)
+          }
+          if let failed = model.failedRefileCheck, failed == selection {
+            // Picking the same category again doesn't check again: this does.
+            RetryButton { await model.checkRefile(failed) }
           }
           PrimaryButton(
             selection.map { "File as \($0.name)" } ?? "Pick a category",

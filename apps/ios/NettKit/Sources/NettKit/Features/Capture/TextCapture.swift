@@ -118,7 +118,15 @@ public final class TextCaptureModel {
     self.now = now
   }
 
-  public static let intro = "This iPhone sends each bank alert to Nett the moment it arrives. Its token can only send texts: it can never read your ledger."
+  /// Proposed (UX audit D37: "Its token can only send texts" spoke of a token no one sees).
+  public static let intro = "This iPhone sends each bank alert to Nett the moment it arrives. It can only send texts to Nett: it can never read your ledger."
+  /// A Bank SMS date that hasn't happened yet ("Last bank alert: Not yet"; it was a dash). Proposed.
+  public static let notYet = "Not yet"
+
+  /// When a Bank SMS event happened, in words ("today, 9:15 AM"), or "Not yet".
+  public static func healthDate(_ date: Date?, dates: SettingsDates) -> String {
+    date.map { dates.dayAndTime($0) } ?? notYet
+  }
   public static let stopTitle = "Stop saving texts?"
   public static let stopMessage =
     "This iPhone stops sending bank texts to Nett at once. Texts already saved stay. You can start again here."

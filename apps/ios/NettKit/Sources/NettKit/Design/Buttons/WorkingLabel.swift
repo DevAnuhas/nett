@@ -10,7 +10,9 @@ import SwiftUI
 /// The spinner is `.small` whatever the button's control size: a `.large` one is 37 pt, taller than
 /// the text, which is what made buttons grow while loading. Colours come from the button style
 /// (`PrimaryButtonStyle` sets foreground and tint to the on-accent colour). Digits are monospaced
-/// (amounts in labels don't jitter) and VoiceOver reads amounts in words, then the state.
+/// (amounts in labels don't jitter), an amount in the title is kept whole ("Move Rs 50,000.00 to
+/// savings" wraps between words, never between "Rs" and its digits: owner, 9 Dec 2026, "amounts must
+/// never wrap"), and VoiceOver reads the title's own words with amounts in words, then the state.
 public struct WorkingLabel: View {
   let title: String
   let systemImage: String?
@@ -46,13 +48,17 @@ public struct WorkingLabel: View {
     if let sizingTitle {
       // A small set of actions use different words while working or retrying.
       ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
-        Text(sizingTitle).hidden()
-        Text(title)
+        Text(Self.shown(sizingTitle)).hidden()
+        Text(Self.shown(title))
       }
     } else {
-      Text(title)
+      Text(Self.shown(title))
     }
   }
+
+  /// The title as drawn: each amount kept whole (`AmountDisplay.keepingAmountsWhole`), every other
+  /// character as written. Display only: VoiceOver reads `title` itself.
+  static func shown(_ title: String) -> String { AmountDisplay.keepingAmountsWhole(title) }
 
   /// `content` keeps its place and size in every state; the state's mark is drawn over it.
   private func slot(_ content: some View) -> some View {

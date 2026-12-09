@@ -34,7 +34,7 @@ struct MemoryScreen: View {
     return PaletteList {
       Section {
         if !model.hasLoaded, model.isLoading {
-          ProgressView().frame(maxWidth: .infinity)
+          ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading")
         } else if model.hasLoaded, model.facts.isEmpty {
           Text(MemorySettingsModel.empty).foregroundStyle(Color.palette.textMuted)
         }
@@ -86,7 +86,8 @@ struct MemoryScreen: View {
 }
 
 /// A fact: its words, where it came from, and the split it fills in; Edit and Forget as visible
-/// buttons (row actions look tappable), mirrored by swipe, menu and VoiceOver.
+/// buttons (row actions look tappable), mirrored by swipe, menu and VoiceOver. The buttons stack
+/// when they can't share a line (`RowActions`; UX audit D25).
 private struct MemoryFactRow: View {
   let fact: MemoryFact
   let today: LocalDate
@@ -106,7 +107,7 @@ private struct MemoryFactRow: View {
           .foregroundStyle(Color.palette.textMuted)
       }
       .accessibilityElement(children: .combine)
-      HStack(spacing: 12) {
+      RowActions {
         Button("Edit", systemImage: "pencil", action: edit)
           .buttonStyle(.nettSecondary)
           .frame(minHeight: 44)

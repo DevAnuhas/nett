@@ -139,7 +139,8 @@ public final class MemoryEditModel {
   public static let title = "Edit what Nett remembers"
   public static let wordsLabel = "What Nett remembers"
   public static let youWrote = "You wrote"
-  public static let saveLabel = "Save"
+  /// The editor's primary names its outcome (trust rule 1; UX audit D37: it read "Save").
+  public static let saveLabel = "Save the new wording"
   public static let clearSplitLabel = "Stop filling in this split"
   public static let clearSplitNote = "Nett keeps the fact but stops filling in this split."
 

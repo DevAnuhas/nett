@@ -92,8 +92,9 @@ struct TextCaptureList: View {
     }
   }
 
+  /// "today, 9:15 AM", or "Not yet" (it was a dash).
   private func healthDate(_ date: Date?) -> String {
-    date.map { SettingsDates(now: .now).dayAndTime($0) } ?? "—"
+    TextCaptureModel.healthDate(date, dates: SettingsDates(now: .now))
   }
 
   // MARK: This iPhone
@@ -102,7 +103,7 @@ struct TextCaptureList: View {
     Section {
       switch model.status {
       case .loading:
-        ProgressView().frame(maxWidth: .infinity)
+        ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Checking this iPhone")
       case .connected(let device):
         connected(device)
       case .off(let stoppedHere):
@@ -119,7 +120,7 @@ struct TextCaptureList: View {
         Text("Not available in the demo.").foregroundStyle(Color.palette.textMuted)
       case .failed(let message):
         Text(message).foregroundStyle(Color.palette.danger)
-        Button("Try again") { Task { await model.load() } }
+        RetryButton { await model.load() }
       }
     } header: {
       Text("This iPhone")
@@ -146,19 +147,14 @@ struct TextCaptureList: View {
     PrimaryButton("Test it", systemImage: "paperplane", work: .working(when: model.test == .testing)) {
       Task { await model.runTest() }
     }
+    // The spinner takes the icon's place while it stops: the row never reflows (trust rule 5).
     Button(role: .destructive) {
       confirmStop = true
     } label: {
-      HStack {
-        Text("Stop saving texts")
-        if model.isStopping {
-          Spacer()
-          ProgressView()
-        }
-      }
+      WorkingLabel("Stop saving texts", systemImage: "xmark.circle")
     }
     .actionTone(.destructive)
-    .disabled(model.isStopping)
+    .buttonWork(.working(when: model.isStopping))
   }
 
   @ViewBuilder private func testLine(at date: Date) -> some View {
@@ -205,18 +201,27 @@ struct TextCaptureList: View {
   }
 }
 
-/// One guide line beside its drawing.
+/// One guide line beside its drawing; at accessibility text sizes the drawing goes above the words,
+/// so they keep the row's width (UX audit D26: the drawing grows with the text and squeezed the
+/// words into a column a few words wide).
 private struct GuideStepRow: View {
   let step: AutomationGuideStep
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    HStack(alignment: .center, spacing: 14) {
+    layout {
       AutomationSketchView(sketch: step.sketch)
       Text(LocalizedStringKey(step.text))
         .foregroundStyle(Color.palette.textPrimary)
         .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.vertical, 4)
+  }
+
+  private var layout: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
   }
 }
 

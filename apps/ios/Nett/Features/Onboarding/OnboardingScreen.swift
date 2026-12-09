@@ -9,7 +9,8 @@ struct OnboardingScreen: View {
   let model: OnboardingModel
   @Environment(ShellContext.self) private var shell
   @State private var path: [AppRoute] = []
-  @State private var accounts: [AccountSummary]?
+  /// The first step's accounts; a failed read says so with Try again (UX audit D14).
+  @State private var accounts: SetupAccountsModel?
   /// The first step's first day Nett counts (the web's onboarding shows its TrackFromForm there).
   @State private var trackFrom: TrackFromModel?
 
@@ -69,12 +70,7 @@ struct OnboardingScreen: View {
           TrackFromCard(model: trackFrom) { saved in shell.gate.update(profile: saved) }
         }
         if let accounts {
-          ForEach(accounts) { account in
-            Label(account.name, systemImage: "checkmark.circle.fill")
-              .foregroundStyle(Color.palette.textPrimary)
-          }
-        } else {
-          ProgressView()
+          SetupAccountsList(model: accounts)
         }
         stepButton("Add an account", systemImage: "plus") { shell.router.open(.addAccount) }
       }
@@ -105,7 +101,7 @@ struct OnboardingScreen: View {
       HStack {
         Label(title, systemImage: systemImage)
         Spacer()
-        Image(systemName: "chevron.right").foregroundStyle(Color.palette.textMuted)
+        RowChevron()
       }
       .frame(maxWidth: .infinity)
     }
@@ -121,8 +117,15 @@ struct OnboardingScreen: View {
       }
       .controlSize(.large)
       if !model.isLastStep {
-        Button("Skip this step") { model.skipStep() }
-          .buttonStyle(.borderless)
+        // A 44 pt tall target across the bar, not just the words (UX audit D27).
+        Button {
+          model.skipStep()
+        } label: {
+          Text("Skip this step")
+            .frame(maxWidth: .infinity, minHeight: ControlSpacing.minimumTarget)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
       }
     }
     .padding(.horizontal, 20)
@@ -139,53 +142,95 @@ struct OnboardingScreen: View {
   }
 
   private func loadStep() async {
-    if model.step == .accounts, accounts == nil { await loadAccounts() }
-  }
-
-  private func loadAccounts() async {
-    if let view = try? await shell.services.api.accounts() {
-      accounts = view.accounts.filter { $0.kind != .cash }
-    }
+    guard model.step == .accounts else { return }
+    if accounts == nil { accounts = SetupAccountsModel(api: shell.services.api) }
+    if accounts?.accounts == nil { await accounts?.load() }
   }
 
   private func refresh() async {
     await shell.gate.reloadProfile()
-    if model.step == .accounts { await loadAccounts() }
+    if model.step == .accounts { await accounts?.load() }
   }
 }
 
-/// The four steps as tappable segments: any step can be opened; finished ones are ticked.
+/// The accounts already added, ticked. While the first read runs, a spinner that says so; when it
+/// fails, the reason and Try again (never an endless spinner, UX audit D14). A later failure keeps
+/// the list and says it under it.
+private struct SetupAccountsList: View {
+  let model: SetupAccountsModel
+
+  var body: some View {
+    if let accounts = model.accounts {
+      ForEach(accounts) { account in
+        Label(account.name, systemImage: "checkmark.circle.fill")
+          .foregroundStyle(Color.palette.textPrimary)
+      }
+      if let error = model.loadError {
+        Text(error).font(.footnote).foregroundStyle(Color.palette.textMuted)
+      }
+    } else if let error = model.loadError {
+      VStack(alignment: .leading, spacing: 8) {
+        Label(SetupAccountsModel.loadFailed, systemImage: "exclamationmark.triangle")
+          .font(.headline)
+          .foregroundStyle(Color.palette.textPrimary)
+        Text(error).foregroundStyle(Color.palette.textMuted)
+        RetryButton { await model.load() }
+      }
+      .accessibilityElement(children: .contain)
+    } else {
+      ProgressView("Loading your accounts")
+    }
+  }
+}
+
+/// The four steps as tappable segments: any step can be opened; finished ones are ticked. Each
+/// step's name is shown whole on one line in an equal share of the row, or, when any name would
+/// not fit (large text, a narrow phone), the bars alone: the header just below already says "Step
+/// 2 of 4" and the step's name (UX audit D15: names were cut and shrunk, "Statem…").
 private struct OnboardingStepper: View {
   let model: OnboardingModel
 
+  static let spacing: CGFloat = 6
+
   var body: some View {
-    HStack(spacing: 6) {
-      ForEach(OnboardingStep.allCases) { step in
-        let current = step == model.step
-        let done = model.isDone(step)
-        Button {
-          model.select(step)
-        } label: {
-          VStack(alignment: .leading, spacing: 6) {
-            Capsule()
-              .fill(current ? Color.palette.accent : done ? Color.palette.accent.opacity(0.5) : Color.palette.border)
-              .frame(height: 4)
-            HStack(spacing: 3) {
-              if done { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
-              Text(step.short).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .font(.caption.weight(current ? .semibold : .regular))
-            .foregroundStyle(current ? Color.palette.textPrimary : Color.palette.textMuted)
-          }
-          .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Step \(OnboardingStep.allCases.firstIndex(of: step).map { $0 + 1 } ?? 1): \(step.title)")
-        .accessibilityValue(done ? "Done" : "")
-        .accessibilityAddTraits(current ? .isSelected : [])
-      }
+    ViewThatFits(in: .horizontal) {
+      EqualWidthHStack(spacing: Self.spacing) { segments(named: true) }
+      EqualWidthHStack(spacing: Self.spacing) { segments(named: false) }
     }
+  }
+
+  private func segments(named: Bool) -> some View {
+    ForEach(OnboardingStep.allCases) { step in
+      segment(step, named: named)
+    }
+  }
+
+  private func segment(_ step: OnboardingStep, named: Bool) -> some View {
+    let current = step == model.step
+    let done = model.isDone(step)
+    return Button {
+      model.select(step)
+    } label: {
+      VStack(alignment: .leading, spacing: 6) {
+        Capsule()
+          .fill(current ? Color.palette.accent : done ? Color.palette.accent.opacity(0.5) : Color.palette.border)
+          .frame(height: 4)
+        if named {
+          HStack(spacing: 3) {
+            if done { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
+            Text(step.short).lineLimit(1)
+          }
+          .font(.caption.weight(current ? .semibold : .regular))
+          .foregroundStyle(current ? Color.palette.textPrimary : Color.palette.textMuted)
+        }
+      }
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Step \(OnboardingStep.allCases.firstIndex(of: step).map { $0 + 1 } ?? 1): \(step.title)")
+    .accessibilityValue(done ? "Done" : "")
+    .accessibilityAddTraits(current ? .isSelected : [])
   }
 }
 

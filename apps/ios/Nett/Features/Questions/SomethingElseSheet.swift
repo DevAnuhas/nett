@@ -32,6 +32,8 @@ struct SomethingElseSheet: View {
   @State private var query = ""
   @State private var remember = true
   @State private var voidReason: VoidReason?
+  /// The reason chosen, waiting for the void confirmation (the same one a card's void answer asks).
+  @State private var confirmingVoid: VoidReason?
   @State private var lists: Lists = .loading
   /// "Something else" in the person's own words, for a question about one payment (docs/ai.md §5).
   @State private var explain: ExplainModel?
@@ -68,15 +70,17 @@ struct SomethingElseSheet: View {
           if tab == .void {
             voidSection
           } else {
-            placesSection
+            // Above the rows, which file at one tap: under a long list the switch was off-screen,
+            // so people saved a rule they never saw offered.
             ruleSection
+            placesSection
           }
         }
         .disabled(explain?.holdsSheet == true)
       }
       .navigationTitle("Something else")
       .navigationBarTitleDisplayMode(.inline)
-      .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tab.searchPrompt)
+      .pickerSearch($query, tab: tab)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           // Once Confirm wrote it, closing hands the result back once (the list catches up, Undo
@@ -108,6 +112,7 @@ struct SomethingElseSheet: View {
         await loadLists()
       }
       .onChange(of: tab) { query = "" }
+      .voidConfirmation($confirmingVoid, question: { _ in target.singleQuestion }) { reason in onFile(.void(reason)) }
     }
   }
 
@@ -138,7 +143,7 @@ struct SomethingElseSheet: View {
         VStack(alignment: .leading, spacing: 8) {
           Text("Lists did not load").font(.headline)
           Text(error.userMessage).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-          Button("Try again") { Task { await loadLists() } }.buttonStyle(.nettSecondary)
+          RetryButton { await loadLists() }
         }
       }
     case .loaded(let data):
@@ -154,7 +159,7 @@ struct SomethingElseSheet: View {
       let places = data.places(for: tab, matching: query)
       Section {
         if places.isEmpty {
-          Text(tab.emptyText).foregroundStyle(Color.palette.textMuted)
+          Text(tab.emptyText(searching: query)).foregroundStyle(Color.palette.textMuted)
         }
         ForEach(places) { place in
           Button {
@@ -163,8 +168,7 @@ struct SomethingElseSheet: View {
             HStack {
               Text(place.name).foregroundStyle(Color.palette.textPrimary)
               Spacer()
-              Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.palette.textMuted).accessibilityHidden(true)
+              RowChevron()
             }
             .frame(minHeight: 32)
           }
@@ -193,7 +197,8 @@ struct SomethingElseSheet: View {
 
   // MARK: Void
 
-  /// A reason, then a deliberate second step stating the consequence (trust rule 3).
+  /// A reason, then "Void it" opens the confirmation every void in Questions shares, naming the
+  /// payment and stating the consequence (trust rule 3).
   @ViewBuilder private var voidSection: some View {
     Section {
       ForEach(VoidReason.allCases) { reason in
@@ -215,7 +220,7 @@ struct SomethingElseSheet: View {
     }
     Section {
       Button(role: .destructive) {
-        if let voidReason { onFile(.void(voidReason)) }
+        confirmingVoid = voidReason
       } label: {
         Text("Void it").frame(maxWidth: .infinity)
       }
@@ -238,6 +243,18 @@ struct SomethingElseSheet: View {
       lists = .loaded(PickerData(try await services.api.accounts()))
     } catch {
       lists = .failed((error as? APIError) ?? .server(String(describing: error)))
+    }
+  }
+}
+
+extension View {
+  /// The list's search field, on the lists that have one (`PickerTab.isSearchable`): Didn't happen
+  /// offers two reasons, so an empty search field there only invited typing into nothing.
+  @ViewBuilder fileprivate func pickerSearch(_ query: Binding<String>, tab: PickerTab) -> some View {
+    if tab.isSearchable {
+      searchable(text: query, placement: .navigationBarDrawer(displayMode: .always), prompt: tab.searchPrompt)
+    } else {
+      self
     }
   }
 }

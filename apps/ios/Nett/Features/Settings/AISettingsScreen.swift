@@ -17,9 +17,12 @@ struct AISettingsScreen: View {
         content(model)
       } else if gate.profile != nil {
         // Settings shows the row only when the app API sends the switch; a stray link lands here.
-        Text(AISettingsModel.unavailable)
-          .foregroundStyle(Color.palette.textMuted)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A centred notice with Try again, not bare text edge to edge (UX audit D28).
+        LoadFailedView(title: AISettingsModel.sectionTitle, systemImage: "sparkles", message: AISettingsModel.unavailable) {
+          await gate.reloadProfile()
+        }
+      } else if let error = gate.profileError {
+        LoadFailedView(title: "Couldn't load your settings", message: error) { await gate.reloadProfile() }
       } else {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -70,7 +73,7 @@ struct AISettingsScreen: View {
           }
           .disabled(!model.canChange)
           if model.phase == .saving {
-            ProgressView().padding(.leading, 8)
+            ProgressView().padding(.leading, 8).accessibilityLabel("Saving")
           }
         }
         if model.status == .needsAgreement, model.offersAgree {
@@ -98,10 +101,7 @@ struct AISettingsScreen: View {
             Label(AISettingsModel.disclosureLabel, systemImage: "doc.text")
               .foregroundStyle(Color.palette.textPrimary)
             Spacer()
-            Image(systemName: "chevron.right")
-              .font(.footnote.weight(.semibold))
-              .foregroundStyle(Color.palette.textMuted)
-              .accessibilityHidden(true)
+            RowChevron()
           }
         }
         .disabled(model.phase != .idle)
@@ -156,11 +156,17 @@ struct AIDisclosureSheet: View {
       .navigationTitle(disclosure.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button(model.offersAgree ? AISettingsModel.notNowLabel : AISettingsModel.doneLabel) {
-            model.closeDisclosure()
+        // "Not now" declines, in the leading cancel slot; once agreed the sheet is for reading, and
+        // "Done" closes it from the trailing side (UX audit D38: it sat in the cancel slot).
+        if model.offersAgree {
+          ToolbarItem(placement: .cancellationAction) {
+            Button(AISettingsModel.notNowLabel) { model.closeDisclosure() }
+              .disabled(model.isAgreeing)
           }
-          .disabled(model.isAgreeing)
+        } else {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button(AISettingsModel.doneLabel) { model.closeDisclosure() }
+          }
         }
       }
       .safeAreaInset(edge: .bottom) {

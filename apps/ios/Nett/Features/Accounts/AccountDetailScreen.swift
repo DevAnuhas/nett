@@ -20,6 +20,7 @@ struct AccountDetailScreen: View {
 private struct AccountDetail: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
+  private let api: any NettAPI
   @State private var model: AccountDetailModel
   @State private var sheet: Sheet?
   @State private var confirmingArchive = false
@@ -33,6 +34,7 @@ private struct AccountDetail: View {
   }
 
   init(id: String, api: any NettAPI) {
+    self.api = api
     _model = State(initialValue: AccountDetailModel(accountId: id, api: api))
   }
 
@@ -66,8 +68,10 @@ private struct AccountDetail: View {
       switch sheet {
       case .edit:
         if let account = model.account {
-          AccountEditSheet(account: account, kind: AccountEditForm(account: account).institutionKind) {
-            (patch: UpdateAccountInput) async throws(APIError) -> AccountSummary in
+          AccountEditSheet(
+            account: account, kind: AccountEditForm(account: account).institutionKind, api: api,
+            bankName: model.institution?.name
+          ) { (patch: UpdateAccountInput) async throws(APIError) -> AccountSummary in
             try await model.save(patch)
           }
         }
@@ -119,7 +123,8 @@ private struct AccountDetail: View {
       }
       .padding(.vertical, 4)
       .accessibilityElement(children: .combine)
-      if model.offersImport {
+      // Not where the screen's primary is already "Import statement" (UX audit D29: offered twice).
+      if model.offersHeaderImport {
         PlacesRowButton {
           router.open(.importFileFor(accountId: account.id))
         } label: {
@@ -179,16 +184,14 @@ private struct AccountDetail: View {
 
   @ViewBuilder private func archiveSection(_ account: AccountSummary) -> some View {
     Section {
+      // The spinner takes the icon's place while it archives: the row never reflows (trust rule 5).
       Button(role: .destructive) {
         confirmingArchive = true
       } label: {
-        HStack {
-          Text(model.archiveButton)
-          if archiving { ProgressView() }
-        }
+        WorkingLabel(model.archiveButton, systemImage: "archivebox")
       }
       .actionTone(.destructive)
-      .disabled(archiving)
+      .buttonWork(.working(when: archiving))
       .frame(minHeight: 44)
     } footer: {
       Text("Archive an account you closed. Its history stays.")
@@ -248,50 +251,69 @@ private struct HeaderFigure: View {
 }
 
 /// Editing a place: name, number shown, bank or wallet, counts toward Safe to spend. The form is
-/// the preview of what is saved (trust rule 2).
+/// the preview of what is saved (trust rule 2). Each field has its label beside it, and the name's
+/// return key moves on to the number (UX audit D10). The bank row names the bank, or says it is
+/// loading or couldn't load, never the catalogue's code (D13).
 private struct AccountEditSheet: View {
-  @Environment(AppServices.self) private var services
   @Environment(\.dismiss) private var dismiss
   @State private var form: AccountEditForm
-  @State private var institutions: [InstitutionView] = []
+  @State private var list: InstitutionList
   @State private var problem: String?
   @State private var saving = false
   @State private var saved = 0
   @State private var error: APIError?
+  @FocusState private var focus: Field?
   let kind: InstitutionKind?
+  /// The place's bank as its screen already read it: shown before the list arrives, or if it fails.
+  let bankName: String?
   let save: (UpdateAccountInput) async throws(APIError) -> AccountSummary
 
+  /// The sheet's text fields, top to bottom.
+  private enum Field: Hashable {
+    case name, number
+  }
+
   init(
-    account: AccountSummary, kind: InstitutionKind?,
+    account: AccountSummary, kind: InstitutionKind?, api: any NettAPI, bankName: String?,
     save: @escaping (UpdateAccountInput) async throws(APIError) -> AccountSummary
   ) {
     _form = State(initialValue: AccountEditForm(account: account))
+    _list = State(initialValue: InstitutionList(api: api))
     self.kind = kind
+    self.bankName = bankName
     self.save = save
   }
 
   var body: some View {
     NavigationStack {
       PaletteForm {
-        Section("Name") {
-          TextField("Account name", text: $form.name)
+        Section {
+          LabeledFieldRow("Name") {
+            TextField("Name", text: $form.name, prompt: Text("Account name"))
+              .chainedField($focus, .name, order: fields)
+          }
         }
         if form.hasNumber {
           Section {
-            TextField("Number shown", text: $form.numberMasked)
-          } header: {
-            Text("Number shown")
+            LabeledFieldRow("Number shown") {
+              TextField("Number shown", text: $form.numberMasked, prompt: Text("••0001"))
+                .chainedField($focus, .number, order: fields)
+            }
           } footer: {
             Text("How the app shows this account, like ••0001. It doesn't change how SMS are matched.")
           }
         }
         if let kind {
-          Section(InstitutionSearch.copy(kind).label) {
+          let copy = InstitutionSearch.copy(kind)
+          Section(copy.label) {
             NavigationLink {
-              InstitutionPicker(kind: kind, options: institutions.filter { $0.kind == kind }, selection: $form.bankCode)
+              InstitutionPicker(
+                kind: kind, options: list.options(kind), state: list.state, retry: list.load, selection: $form.bankCode
+              )
+              .onAppear { focus = nil }
             } label: {
-              LabeledContent(InstitutionSearch.copy(kind).label) {
-                Text(institutions.first { $0.code == form.bankCode }?.name ?? form.bankCode ?? InstitutionSearch.copy(kind).choose)
+              LabeledContent(copy.label) {
+                Text(InstitutionList.rowValue(code: form.bankCode, name: chosenBankName, state: list.state, kind: kind))
               }
             }
           }
@@ -315,9 +337,20 @@ private struct AccountEditSheet: View {
       .placesErrorAlert($error)
       .sensoryFeedback(.success, trigger: saved)
       .task {
-        if kind != nil { institutions = (try? await services.api.institutions()) ?? [] }
+        if kind != nil { await list.load() }
       }
     }
+  }
+
+  /// The text fields shown for this place: only bank accounts and cards show a number.
+  private var fields: [Field] {
+    form.hasNumber ? [.name, .number] : [.name]
+  }
+
+  /// The chosen bank's name: from the list once it is read, else the one the screen knew, while the
+  /// choice is still the place's own.
+  private var chosenBankName: String? {
+    list.institution(code: form.bankCode)?.name ?? (form.bankCode == form.original.bankCode ? bankName : nil)
   }
 
   private func submit() async {
@@ -374,13 +407,14 @@ private struct AddAliasSheet: View {
           }
         }
         Section {
-          TextField(AliasForm.label(form.kind), text: $form.value)
-            .keyboardType(form.kind == .payeePattern || form.kind == .accountNumber ? .default : .numberPad)
-            .textInputAutocapitalization(.characters)
-            .autocorrectionDisabled()
-            .focused($focus, equals: .value)
-        } header: {
-          Text(AliasForm.label(form.kind))
+          // The label beside the field, not over it as a header (UX audit D10).
+          LabeledFieldRow(AliasForm.label(form.kind)) {
+            TextField(AliasForm.label(form.kind), text: $form.value, prompt: Text(AliasForm.prompt(form.kind)))
+              .keyboardType(form.kind == .payeePattern || form.kind == .accountNumber ? .default : .numberPad)
+              .textInputAutocapitalization(.characters)
+              .autocorrectionDisabled()
+              .chainedField($focus, .value, order: [.value])
+          }
         } footer: {
           Text(AliasForm.hint(form.kind))
         }

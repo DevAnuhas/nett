@@ -8,7 +8,8 @@ import SwiftUI
 /// typed, pasted or from Mail's AutoFill, checked at the sixth digit. There is no mode: the screen
 /// is the same before and after the Resend cutover. Under every step, as the web shows it under its
 /// form: "Explore the demo" (D8). The web's wording where the web says it
-/// (apps/web/src/components/auth/**).
+/// (apps/web/src/components/auth/**). One sign-in at a time: while one runs every other way in is
+/// disabled, and "Signing you in" takes every tap (`SignInModel.isBusy`; UX audit D24).
 struct SignInScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.authorizationController) private var authorizationController
@@ -47,9 +48,13 @@ struct SignInScreen: View {
     .background(Color.palette.page)
     .overlay {
       if model.isCompletingLink {
-        ProgressView("Signing you in")
-          .padding(24)
-          .background(Color.palette.raised, in: .rect(cornerRadius: 16))
+        ZStack {
+          // Takes every tap while the link signs in: nothing under it can start a second sign-in.
+          Color.clear.contentShape(.rect)
+          ProgressView("Signing you in")
+            .padding(24)
+            .background(Color.palette.raised, in: .rect(cornerRadius: 16))
+        }
       }
     }
     .onAppear(perform: startAutoFill)
@@ -106,6 +111,7 @@ struct SignInScreen: View {
           sizingTitle: SignInModel.sendTitle, action: sendEmail
         )
         .controlSize(.large)
+        .disabled(model.isBusy)
       }
       orDivider
       VStack(alignment: .leading, spacing: 8) {
@@ -116,14 +122,17 @@ struct SignInScreen: View {
         .buttonStyle(.nettSecondary)
         .controlSize(.large)
         .buttonWork(.working(when: model.isPasskeyPending))
+        .disabled(model.isBusy)
         passkeyFootnote
       }
     }
   }
 
-  /// The email field with its refusal and timed notice under it.
+  /// The email field with its refusal and timed notice under it. The visible "Email" is for the eye:
+  /// the field says it to VoiceOver, once (UX audit D34: it was read twice).
   @ViewBuilder private var emailField: some View {
     Text("Email").font(.subheadline.weight(.medium)).foregroundStyle(Color.palette.textPrimary)
+      .accessibilityHidden(true)
     TextField("you@example.com", text: Bindable(model).email)
       .textContentType(.username)
       .keyboardType(.emailAddress)
@@ -165,6 +174,7 @@ struct SignInScreen: View {
         .buttonStyle(.nettSecondary)
         .controlSize(.large)
         .buttonWork(.working(when: model.isEnteringDemo))
+        .disabled(model.isBusy)
         if let error = model.demoError {
           Text(error).font(.callout).foregroundStyle(Color.palette.danger)
         } else {
@@ -215,7 +225,7 @@ struct SignInScreen: View {
           .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isSending))
-          .disabled(model.secondsUntilResend(at: context.date) > 0)
+          .disabled(model.secondsUntilResend(at: context.date) > 0 || model.isBusy)
         }
         if let message = model.message {
           Text(message).font(.callout).foregroundStyle(Color.palette.danger)
@@ -229,6 +239,7 @@ struct SignInScreen: View {
       }
       .buttonStyle(.borderless)
       .frame(maxWidth: .infinity, minHeight: 44)
+      .disabled(model.isBusy)
     }
   }
 
@@ -241,6 +252,7 @@ struct SignInScreen: View {
       Text(SignInModel.codeFieldLabel)
         .font(.subheadline.weight(.medium))
         .foregroundStyle(Color.palette.textPrimary)
+        .accessibilityHidden(true)
       TextField(SignInModel.codePlaceholder, text: $codeText)
         .textContentType(.oneTimeCode)
         .keyboardType(.numberPad)
@@ -279,7 +291,7 @@ struct SignInScreen: View {
           .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isVerifying))
-          .disabled(!model.isVerifying && !model.canVerify(at: context.date))
+          .disabled(!model.isVerifying && (!model.canVerify(at: context.date) || model.isBusy))
         }
       }
     }

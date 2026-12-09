@@ -43,13 +43,7 @@ private struct ReceiptFormContent: View {
     case .loading:
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
     case .failed(let message):
-      ContentUnavailableView {
-        Label("Couldn't load your categories", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(message)
-      } actions: {
-        Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Couldn't load your categories", message: message) { await model.load() }
     case .ready:
       form
     }
@@ -61,17 +55,10 @@ private struct ReceiptFormContent: View {
         preview
         // The picker's label closure is @Sendable: decide its words here.
         let pickTitle = model.photo == nil ? "Choose a photo" : "Choose another"
-        HStack(spacing: 12) {
-          PhotosPicker(selection: $pickedItem, matching: .images) {
-            Label(pickTitle, systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
-          }
-          if CameraPicker.isAvailable {
-            Button {
-              showsCamera = true
-            } label: {
-              Label("Take a photo", systemImage: "camera").frame(maxWidth: .infinity)
-            }
-          }
+        // Side by side while both fit, stacked at large text (UX audit D25).
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12) { photoButtons(pickTitle) }
+          VStack(spacing: 8) { photoButtons(pickTitle) }
         }
         .buttonStyle(.nettSecondary)
         if let error = model.photoError {
@@ -87,7 +74,9 @@ private struct ReceiptFormContent: View {
       .listRowBackground(Color.clear)
 
       Section {
-        TextField("Merchant", text: $model.merchant, prompt: Text("Optional"))
+        // The label beside the field: the placeholder alone said only "Optional" (UX audit D10).
+        LabeledFieldRow("Merchant", text: $model.merchant, prompt: "Optional")
+          .submitLabel(.done)
         LocalDayPicker(title: "Date", day: $model.date, latest: model.today)
         Picker("Category", selection: $model.categoryId) {
           Text("Ask me later").tag(String?.none)
@@ -127,6 +116,19 @@ private struct ReceiptFormContent: View {
       Text(model.attachError ?? "")
     }
     .sensoryFeedback(.success, trigger: attached)
+  }
+
+  @ViewBuilder private func photoButtons(_ pickTitle: String) -> some View {
+    PhotosPicker(selection: $pickedItem, matching: .images) {
+      Label(pickTitle, systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
+    }
+    if CameraPicker.isAvailable {
+      Button {
+        showsCamera = true
+      } label: {
+        Label("Take a photo", systemImage: "camera").frame(maxWidth: .infinity)
+      }
+    }
   }
 
   @ViewBuilder private var preview: some View {

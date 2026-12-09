@@ -31,7 +31,8 @@ private enum PlanField: Hashable {
 
 /// The frame every Plan form shares: a `Form`, the refusal and the primary button at the bottom
 /// (above the keyboard), the keyboard's Next and Done, Cancel, saving with progress, a success
-/// haptic and a VoiceOver announcement.
+/// haptic and a VoiceOver announcement. Each text field joins the chain with `chainedField` over the
+/// same `fields`: Return walks the order Next does, and reads Done on the last.
 private struct PlanForm<Content: View>: View {
   let title: String
   let primaryLabel: String
@@ -125,9 +126,10 @@ private struct SavingsSheet: View {
   }
 
   var body: some View {
+    let fields: [PlanField] = draft.mode == .percent ? [.percent] : []
     PlanForm(
       title: "Savings on payday", primaryLabel: draft.primaryLabel, savedMessage: SavingsDraft.savedMessage, model: model,
-      fields: draft.mode == .percent ? [.percent] : [], validate: { draft.validate() }
+      fields: fields, validate: { draft.validate() }
     ) { focus in
       Section {
         Picker("Savings on payday", selection: $draft.mode) {
@@ -149,7 +151,7 @@ private struct SavingsSheet: View {
               .keyboardType(.decimalPad)
               .multilineTextAlignment(.trailing)
               .monospacedDigit()
-              .focused(focus, equals: .percent)
+              .chainedField(focus, .percent, order: fields)
             Text("%")
           }
         }
@@ -197,13 +199,14 @@ private struct IncomeSheet: View {
   }
 
   var body: some View {
+    let fields: [PlanField] = [.name, .payer]
     PlanForm(
-      title: draft.accountId == nil ? "Add income" : "Income", primaryLabel: draft.primaryLabel,
-      savedMessage: draft.savedMessage, model: model, fields: [.name, .payer], validate: { draft.validate() }
+      title: draft.accountId == nil ? "Add income" : "Edit income", primaryLabel: draft.primaryLabel,
+      savedMessage: draft.savedMessage, model: model, fields: fields, validate: { draft.validate() }
     ) { focus in
       Section("Name") {
         TextField("Name", text: $draft.name, prompt: Text("Salary"))
-          .focused(focus, equals: .name)
+          .chainedField(focus, .name, order: fields)
       }
       Section {
         Toggle("Salary", isOn: $draft.isSalary)
@@ -214,7 +217,7 @@ private struct IncomeSheet: View {
         TextField("Payer on the statement", text: $draft.payerPattern, prompt: Text("SAMPLE EMPLOYER"))
           .textInputAutocapitalization(.characters)
           .autocorrectionDisabled()
-          .focused(focus, equals: .payer)
+          .chainedField(focus, .payer, order: fields)
       } header: {
         Text("Payer on the statement")
       } footer: {
@@ -293,14 +296,15 @@ private struct GoalSheet: View {
   }
 
   var body: some View {
+    // Unit → How many → Deposit share (per unit); Return on the unit goes on to How many.
+    let fields: [PlanField] = draft.mode == .fixed ? [.name, .deposit] : [.name, .unit, .quantity, .deposit]
     PlanForm(
       title: draft.id == nil ? "Add a goal" : "Edit goal", primaryLabel: draft.primaryLabel, savedMessage: draft.savedMessage,
-      model: model, fields: draft.mode == .fixed ? [.name, .deposit] : [.name, .unit, .quantity, .deposit],
-      validate: { draft.validate() }
+      model: model, fields: fields, validate: { draft.validate() }
     ) { focus in
       Section("Goal name") {
         TextField("Goal name", text: $draft.name, prompt: Text("Land in Kandy"))
-          .focused(focus, equals: .name)
+          .chainedField(focus, .name, order: fields)
       }
       Section {
         Picker("Target", selection: $draft.mode) {
@@ -312,10 +316,10 @@ private struct GoalSheet: View {
           PlacesAmountRow(title: "Target amount", input: $draft.target, onOpen: { focus.wrappedValue = nil })
         } else {
           TextField("Unit", text: $draft.unitLabel, prompt: Text("Unit, like perch"))
-            .focused(focus, equals: .unit)
+            .chainedField(focus, .unit, order: fields)
           TextField("How many", text: $draft.quantityText, prompt: Text("How many, like 15"))
             .keyboardType(.decimalPad)
-            .focused(focus, equals: .quantity)
+            .chainedField(focus, .quantity, order: fields)
           PlacesAmountRow(title: "Price per unit", input: $draft.unitPrice, onOpen: { focus.wrappedValue = nil })
         }
       } header: {
@@ -334,7 +338,7 @@ private struct GoalSheet: View {
             TextField("Optional", text: $draft.depositText)
               .keyboardType(.decimalPad)
               .multilineTextAlignment(.trailing)
-              .focused(focus, equals: .deposit)
+              .chainedField(focus, .deposit, order: fields)
             Text("%")
           }
         }
@@ -368,19 +372,20 @@ private struct PriceSheet: View {
   }
 
   var body: some View {
+    let fields: [PlanField] = [.price]
     PlanForm(
       title: "Price for \(holding.name)", primaryLabel: draft.primaryLabel, savedMessage: PriceDraft.savedMessage,
-      model: model, fields: [.price], validate: { draft.validate(today: model.today) }
+      model: model, fields: fields, validate: { draft.validate(today: model.today) }
     ) { focus in
       Section {
         TextField(
-          "Price per unit, in rupees", text: $draft.text,
+          "Price per unit", text: $draft.text,
           prompt: Text(DecimalText.localized("35.4554", decimalSeparator: draft.decimalSeparator)))
           .keyboardType(.decimalPad)
           .monospacedDigit()
-          .focused(focus, equals: .price)
+          .chainedField(focus, .price, order: fields)
       } header: {
-        Text("Price per unit, in rupees")
+        Text("Price per unit")
       } footer: {
         Text("Up to six decimals, as the fund publishes it. Your agent can also set this for you.")
       }
@@ -398,13 +403,14 @@ private struct ProjectSheet: View {
   }
 
   var body: some View {
+    let fields: [PlanField] = [.name]
     PlanForm(
       title: draft.id == nil ? "Add a project" : "Edit project", primaryLabel: draft.primaryLabel,
-      savedMessage: draft.savedMessage, model: model, fields: [.name], validate: { draft.validate() }
+      savedMessage: draft.savedMessage, model: model, fields: fields, validate: { draft.validate() }
     ) { focus in
       Section {
         TextField("Project name", text: $draft.name, prompt: Text("Roof repair"))
-          .focused(focus, equals: .name)
+          .chainedField(focus, .name, order: fields)
       } header: {
         Text("Project name")
       } footer: {
@@ -436,19 +442,20 @@ private struct SharedBillSheet: View {
 
   var body: some View {
     let people = model.people
+    let fields: [PlanField] = [.name, .pattern]
     PlanForm(
       title: draft.id == nil ? "Add a shared bill" : "Edit shared bill", primaryLabel: draft.primaryLabel,
-      savedMessage: draft.savedMessage, model: model, fields: [.name, .pattern], validate: { draft.validate(people: people) }
+      savedMessage: draft.savedMessage, model: model, fields: fields, validate: { draft.validate(people: people) }
     ) { focus in
       Section("Name") {
         TextField("Name", text: $draft.name, prompt: Text("Home internet"))
-          .focused(focus, equals: .name)
+          .chainedField(focus, .name, order: fields)
       }
       Section {
         TextField("Matches description containing", text: $draft.pattern, prompt: Text("SAMPLE TELCO"))
           .textInputAutocapitalization(.characters)
           .autocorrectionDisabled()
-          .focused(focus, equals: .pattern)
+          .chainedField(focus, .pattern, order: fields)
       } header: {
         Text("Matches description containing")
       } footer: {
@@ -466,7 +473,7 @@ private struct SharedBillSheet: View {
         }
         ForEach(people) { person in
           Stepper(value: weight(person.id), in: 0...SharedBillDraft.maxWeight) {
-            LabeledContent("\(person.name) share", value: "\(draft.weights[person.id] ?? 0)")
+            LabeledContent("\(person.name)'s share", value: "\(draft.weights[person.id] ?? 0)")
           }
         }
       } header: {

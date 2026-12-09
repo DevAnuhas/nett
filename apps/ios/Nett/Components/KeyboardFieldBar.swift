@@ -25,6 +25,24 @@ extension View {
   }
 }
 
+extension View {
+  /// A text field's place in its form's chain (UX audit, 9 Dec 2026: no form chained its fields):
+  /// focused as `field`; its return key reads Next while another of `order` follows, and moves focus
+  /// there, and Done on the last, where it puts the keyboard away. The same order as the bar's
+  /// (`KeyboardBarAction`). Put it on the `TextField` itself, in place of `.focused(_:equals:)`.
+  func chainedField<Field: Hashable>(_ focus: FocusState<Field?>.Binding, _ field: Field, order: [Field]) -> some View {
+    let action = KeyboardBarAction(focused: field, order: order)
+    return focused(focus, equals: field)
+      .submitLabel(action == .done ? SubmitLabel.done : SubmitLabel.next)
+      .onSubmit {
+        switch action {
+        case .next(let next): focus.wrappedValue = next
+        case .done: focus.wrappedValue = nil
+        }
+      }
+  }
+}
+
 private struct KeyboardFieldBar<Field: Hashable>: ViewModifier {
   let focus: FocusState<Field?>.Binding
   let order: [Field]

@@ -193,6 +193,12 @@ public final class TransactionDetailModel {
   /// Forgets the sheet's pick (it closed).
   public func clearRefileCheck() { refileCheck = nil }
 
+  /// The pick whose check failed, for the sheet's Try again: tapping the same category again
+  /// doesn't re-run the check, so without it the only way out was another category and back.
+  public var failedRefileCheck: NamedRef? {
+    if case .failed(let category, _)? = refileCheck { category } else { nil }
+  }
+
   /// What the sheet says under the pick, once known.
   public var refileConsequence: String? {
     switch refileCheck {

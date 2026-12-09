@@ -175,6 +175,11 @@ public enum PlanWording {
     }
 
     public let skipMessage = "Nothing moves to savings this cycle, and Nett won't ask again until the next payday."
+
+    /// Whether the confirmation's button for `decision` is red. Skipping gives up this payday's
+    /// saving; moving money into savings is a good action and is never drawn as destructive (red
+    /// means destructive, owner rule UI1). Whether to confirm the move at all is the owner's (iQ5).
+    public static func isDestructive(_ decision: SavingsDecision) -> Bool { decision == .skip }
   }
 
   /// The proposal to decide, when the current cycle has one.

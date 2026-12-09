@@ -7,37 +7,33 @@ import Observation
 public final class AddAccountModel {
   private let api: any NettAPI
   public var form: AddAccountForm
-  public private(set) var institutions: [InstitutionView] = []
-  public private(set) var isLoading = false
-  public private(set) var loadError: APIError?
+  /// The banks and wallets the picker offers, and whether they could be read.
+  public let list: InstitutionList
   public private(set) var isSaving = false
 
   public init(api: any NettAPI, kind: AddAccountForm.Kind = .bank) {
     self.api = api
+    list = InstitutionList(api: api)
     form = AddAccountForm(kind: kind)
   }
 
+  public var institutions: [InstitutionView] { list.institutions }
+  public var isLoading: Bool { list.isLoading }
+  public var loadError: APIError? { list.loadError }
+
+  /// Reads the banks and wallets (again, after a failure: the picker's Try again).
   public func load() async {
-    isLoading = true
-    defer { isLoading = false }
-    let api = self.api
-    do {
-      institutions = try await api.institutions()
-      loadError = nil
-    } catch {
-      guard let failure = placesFailure(error) else { return }
-      loadError = failure
-    }
+    await list.load()
   }
 
   /// The institutions the picker offers for the form's kind, in list order.
   public var options: [InstitutionView] {
-    institutions.filter { $0.kind == form.kind.institutionKind }
+    list.options(form.kind.institutionKind)
   }
 
   /// The chosen institution, if it is in the list.
   public var chosen: InstitutionView? {
-    form.bankCode.flatMap { code in institutions.first { $0.code == code } }
+    list.institution(code: form.bankCode)
   }
 
   /// Creates the place. Call after `form.validate()` succeeded; the server checks it again.

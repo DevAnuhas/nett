@@ -77,10 +77,18 @@ struct ProfileFormTests {
     #expect(form.cashCheckWeekday == 5)
   }
 
-  @Test("the web's hour and weekday labels")
+  @Test("the web's 24 hours, in the iPhone's clock, and the weekday labels")
   func labels() {
-    #expect(ProfileFormModel.hours.first?.label == "12:00 AM")
-    #expect(ProfileFormModel.hours[13].label == "1:00 PM")
+    // ICU keeps the time and AM together with a narrow no-break space; compare the words.
+    func words(_ label: String) -> String { label.replacingOccurrences(of: "\u{202F}", with: " ") }
+    let twelveHour = ProfileFormModel.hourOptions(locale: Locale(identifier: "en_US"))
+    #expect(twelveHour.map(\.value) == Array(0..<24))
+    #expect(words(twelveHour[0].label) == "12:00 AM")
+    #expect(words(twelveHour[13].label) == "1:00 PM")
+    #expect(words(twelveHour[20].label) == "8:00 PM")
+    let twentyFourHour = ProfileFormModel.hourOptions(locale: Locale(identifier: "en_GB"))
+    #expect(twentyFourHour[13].label == "13:00")
+    #expect(twentyFourHour[20].label == "20:00", "an iPhone on 24-hour time reads 20:00, not 8:00 PM")
     #expect(ProfileFormModel.hours.count == 24)
     #expect(ProfileFormModel.weekdays.map(\.label).first == "Sunday")
     #expect(ProfileFormModel.weekdays[6].value == 6)
@@ -143,7 +151,7 @@ struct NotificationsTests {
     #expect(model.hasChanges)
     let saved = try #require(await model.saveThreshold())
     #expect(saved.pushThresholdMajor == 12_500)
-    #expect(model.thresholdText == "12500")
+    #expect(model.thresholdText == "12,500", "grouped, as it was typed")
     #expect(!model.hasChanges)
     #expect(model.saves == 1)
     #expect(await api.calls.filter { $0 == "updateMe" }.count == 1)
@@ -378,7 +386,7 @@ struct AgentsTests {
     #expect(model.grants.isEmpty)
   }
 
-  @Test("after a revoke or disconnect, focus moves to the next item, else the heading; the last app goes to Agent tokens")
+  @Test("after a revoke or disconnect, focus moves to the next item, else the heading that is still shown")
   func focusAfterRevoke() async throws {
     let (model, _) = model()
     await model.load()
@@ -386,11 +394,13 @@ struct AgentsTests {
     let grant = try #require(model.grants.first)
     try #require(model.tokens.count == 1 && model.grants.count == 1)
     #expect(await model.revoke(token: token))
-    #expect(model.focusAfterRevoke?.target == .tokensHeading, "the last token: its heading")
+    #expect(
+      model.focusAfterRevoke?.target == .createHeading,
+      "the last token takes the Agent tokens heading with it: the heading after it")
     #expect(await model.revoke(grant: grant))
     #expect(
-      model.focusAfterRevoke?.target == .tokensHeading,
-      "the last connected app takes its section with it: the heading before it")
+      model.focusAfterRevoke?.target == .createHeading,
+      "the last connected app takes its section with it, and no token is left: Create an agent token")
   }
 
   @Test("the web's words for scopes and use")

@@ -30,13 +30,7 @@ struct ImportResultScreen: View {
           Button("Back to Import") { dismiss() }.buttonStyle(.nettSecondary)
         }
       case .failed(let message)?:
-        ContentUnavailableView {
-          Label("Couldn't load this import", systemImage: "exclamationmark.triangle")
-        } description: {
-          Text(message)
-        } actions: {
-          Button("Try again") { Task { await model?.load() } }.buttonStyle(.nettSecondary)
-        }
+        LoadFailedView(title: "Couldn't load this import", message: message) { await model?.load() }
       case .loading?, nil:
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }

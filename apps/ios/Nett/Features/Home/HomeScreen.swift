@@ -117,13 +117,7 @@ private struct HomeList: View {
 
   private func failed(_ error: APIError) -> some View {
     Section {
-      ContentUnavailableView {
-        Label("Home did not load", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(error.userMessage)
-      } actions: {
-        Button("Try again") { Task { await refresh() } }.buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Home did not load", message: error.userMessage) { await refresh() }
     }
   }
 
@@ -134,9 +128,7 @@ private struct HomeList: View {
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)
         Spacer(minLength: 0)
-        Button("Try again") { Task { await refresh() } }
-          .buttonStyle(.borderless)
-          .tint(Color.palette.accent)
+        RetryButton { await refresh() }
       }
     }
   }
@@ -209,7 +201,7 @@ private struct HomeList: View {
         if case .failed(let error) = questions.phase {
           VStack(alignment: .leading, spacing: 8) {
             Text(error.userMessage).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-            Button("Try again") { Task { await questions.load() } }.buttonStyle(.nettSecondary)
+            RetryButton { await questions.load() }
           }
         } else {
           ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading questions")

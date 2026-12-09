@@ -34,22 +34,22 @@ struct DevicesScreen: View {
     return PaletteList {
       Section {
         if !model.hasLoaded, model.isLoading {
-          ProgressView().frame(maxWidth: .infinity)
+          ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading devices")
         } else if model.hasLoaded, model.devices.isEmpty {
           Text(DevicesModel.empty).foregroundStyle(Color.palette.textMuted)
         }
         ForEach(model.devices) { device in
-          Group {
-            if model.isThisIPhone(device) {
-              NavigationLink(value: AppRoute.textCapture) {
-                DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: true)
-              }
-            } else {
-              DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: false)
-                .revokable(busy: model.revoking.contains(device.id)) { revoking = device }
+          if model.isThisIPhone(device) {
+            NavigationLink(value: AppRoute.textCapture) {
+              DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: true)
             }
+            .accessibilityFocused($focus, equals: .item(device.id))
+          } else {
+            // A visible Revoke, mirrored by swipe, menu and VoiceOver; under the phone at large text.
+            DeviceRow(device: device, line: DevicesModel.line(device, dates: dates), isThisIPhone: false)
+              .accessibilityFocused($focus, equals: .item(device.id))
+              .removableRow("Revoke", busy: model.revoking.contains(device.id)) { revoking = device }
           }
-          .accessibilityFocused($focus, equals: .item(device.id))
         }
       } header: {
         Text("Phones that send bank texts").accessibilityFocused($focus, equals: .heading)
@@ -100,26 +100,6 @@ private struct DeviceRow: View {
     .accessibilityElement(children: .combine)
     .accessibilityLabel(isThisIPhone ? "\(device.name), \(DevicesModel.thisIPhone)" : device.name)
     .accessibilityValue(line)
-  }
-}
-
-extension View {
-  /// A visible "Revoke" button (row actions look tappable), mirrored by swipe, menu and VoiceOver.
-  fileprivate func revokable(busy: Bool, action: @escaping () -> Void) -> some View {
-    HStack {
-      self.frame(maxWidth: .infinity, alignment: .leading)
-      if busy {
-        ProgressView()
-      } else {
-        Button("Revoke", role: .destructive, action: action)
-          .actionTone(.destructive)
-          .buttonStyle(.nettSecondary)
-          .frame(minHeight: 44)
-      }
-    }
-    .swipeActions { Button("Revoke", role: .destructive, action: action) }
-    .contextMenu { Button("Revoke", systemImage: "xmark.circle", role: .destructive, action: action) }
-    .accessibilityAction(named: Text("Revoke"), action)
   }
 }
 

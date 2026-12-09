@@ -41,13 +41,7 @@ private struct AddEntryFormContent: View {
     case .loading:
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
     case .failed(let message):
-      ContentUnavailableView {
-        Label("Couldn't load your places", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(message)
-      } actions: {
-        Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Couldn't load your places", message: message) { await model.load() }
     case .ready:
       form
     }
@@ -62,8 +56,12 @@ private struct AddEntryFormContent: View {
       .listRowBackground(Color.clear)
 
       Section {
-        TextField("What for", text: $model.description, prompt: Text(isSpend ? "Lunch" : "Salary"))
-          .textInputAutocapitalization(.sentences)
+        // The label beside the field, not only a placeholder (UX audit D10).
+        LabeledFieldRow("What for") {
+          TextField("What for", text: $model.description, prompt: Text(isSpend ? "Lunch" : "Salary"))
+            .textInputAutocapitalization(.sentences)
+            .submitLabel(.done)
+        }
         Picker(isSpend ? "Paid from" : "Paid into", selection: $model.accountId) {
           if model.accountId == nil { Text("Choose").tag(String?.none) }
           ForEach(model.options.places) { place in Text(place.name).tag(Optional(place.id)) }

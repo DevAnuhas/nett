@@ -442,11 +442,24 @@ struct QuestionsModelTests {
     #expect(await model.locate("e1000000-0000-4000-8000-00000000dead") == .missed(message: QuestionText.linkClosed))
     #expect(QuestionText.linkClosed == "This question is no longer open.")
     await api.fail(.question, with: .offline)
-    #expect(await model.locate("e1000000-0000-4000-8000-00000000beef") == .missed(message: QuestionText.linkUnreadable))
+    #expect(
+      await model.locate("e1000000-0000-4000-8000-00000000beef") == .unreadable(message: QuestionText.linkUnreadable),
+      "a problem, not a closed question: the screen shows a warning and Try again")
 
     let unread = GatedAPI()
     let fresh = QuestionsModel(api: unread)
     await unread.fail(.reviewQueue, with: .offline)
     #expect(await fresh.locate("anything") == nil)
+  }
+
+  @Test("Try again on an unreadable link reads the question again and lands on it")
+  func locateRetry() async throws {
+    let (model, api) = await loaded()
+    let open = try await api.mock.reviewQueue(limit: 200)
+    let listed = Set(open.singles.map(\.id) + open.groups.map(\.representativeQuestionId))
+    let member = try #require(await api.mock.openQuestionIds().first { !listed.contains($0) })
+    await api.fail(.question, with: .offline)
+    #expect(await model.locate(member) == .unreadable(message: QuestionText.linkUnreadable))
+    #expect(await model.locate(member) == .single(id: member))
   }
 }

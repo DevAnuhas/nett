@@ -176,10 +176,37 @@ public enum TimelineText {
     return period(start: start, end: end, today: today)
   }
 
+  // MARK: - An empty place
+
+  /// An empty Timeline opened for one place: "Nothing in Cash yet", "Nothing with Ama yet",
+  /// "Nothing in Groceries yet" (proposed; "No transactions match" was wrong when nothing but the
+  /// place narrows the rows).
+  public static func emptyTitle(_ place: TimelineScope) -> String {
+    switch place.kind {
+    case .account, .category: "Nothing in \(place.name) yet"
+    case .person: "Nothing with \(place.name) yet"
+    }
+  }
+
+  /// What would fill it (proposed).
+  public static func emptyDescription(_ place: TimelineScope) -> String {
+    switch place.kind {
+    case .account: "Its SMS alerts and imported statements appear here, newest first."
+    case .person: "Money you share with \(place.name) appears here, newest first."
+    case .category: "Payments filed as \(place.name) appear here, newest first."
+    }
+  }
+
   /// "2:34 PM" for an instant in the owner's time zone (en-US, as the web's `formatTime`).
   public static func time(_ instant: Date, timeZone: TimeZone) -> String {
     var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "en_US"))
     style.timeZone = timeZone
     return instant.formatted(style)
   }
+}
+
+/// What a list says when a refresh failed and the rows it had stay on screen (Timeline, Questions):
+/// one sentence, with the way forward.
+public enum RefreshText {
+  public static let failed = "Couldn't refresh. Pull down to try again."
 }

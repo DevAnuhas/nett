@@ -84,7 +84,7 @@ struct HomeAccountListRow: View {
             HomeAccountRowView.logo(row).frame(height: 0).hidden().accessibilityHidden(true)
           }
           Button {
-            router.open(.importFile)
+            router.open(.importFileFor(accountId: row.id))
           } label: {
             Text(HomeAccountRow.importLabel)
               .frame(minHeight: ControlSpacing.minimumTarget)
@@ -146,12 +146,7 @@ struct HomeAccountRowView: View {
     InstitutionLogo(code: row.bankCode, name: row.name, kind: row.kind)
   }
 
-  private var chevron: some View {
-    Image(systemName: "chevron.right")
-      .font(.footnote.weight(.semibold))
-      .foregroundStyle(Color.palette.textMuted)
-      .accessibilityHidden(true)
-  }
+  private var chevron: some View { RowChevron() }
 
   private var details: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -216,10 +211,7 @@ struct HomeLinkLabel<Content: View>: View {
   var body: some View {
     HStack(spacing: 8) {
       content
-      Image(systemName: "chevron.right")
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Color.palette.textMuted)
-        .accessibilityHidden(true)
+      RowChevron()
     }
     .frame(minHeight: 32)
   }

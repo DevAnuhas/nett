@@ -19,7 +19,14 @@ public enum InstitutionSearch {
 
     /// `No bank matches “zzz”.`
     public func none(_ query: String) -> String { "No \(noun) matches “\(query)”." }
+
+    /// The picker's title when its list couldn't be read: `Couldn't load the banks` (proposed,
+    /// UX audit D13).
+    public var loadFailed: String { "Couldn't load the \(noun)s" }
   }
+
+  /// A bank or wallet row's value while the list it names comes from is still loading.
+  public static let loading = "Loading…"
 
   public static func copy(_ kind: InstitutionKind) -> Copy {
     kind == .wallet

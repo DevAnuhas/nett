@@ -72,7 +72,8 @@ func placesShown(_ error: APIError) -> APIError? {
   Task.isCancelled ? nil : error
 }
 
-/// A row that opens something: full-width tap target, a chevron, normal text colour (trust rule 7).
+/// A row that opens something: full-width tap target, the system's chevron (`RowChevron`), normal
+/// text colour (trust rule 7).
 struct PlacesRowButton<Label: View>: View {
   let action: () -> Void
   @ViewBuilder let label: () -> Label
@@ -81,10 +82,7 @@ struct PlacesRowButton<Label: View>: View {
     Button(action: action) {
       HStack(spacing: 8) {
         label().frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: "chevron.right")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+        RowChevron()
       }
       .contentShape(.rect)
     }
@@ -93,7 +91,8 @@ struct PlacesRowButton<Label: View>: View {
   }
 }
 
-/// The bottom bar of a form sheet: the refusal (if any) above the primary button.
+/// The bottom bar of a form sheet: the refusal (if any) above the primary button. VoiceOver hears a
+/// new refusal as it appears (UX audit D34: "Add a name" showed in the footer and was never said).
 struct PlacesSheetFooter: View {
   let problem: String?
   let title: String
@@ -117,23 +116,19 @@ struct PlacesSheetFooter: View {
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
     .background(.bar)
+    .onChange(of: problem) { _, refusal in
+      if let refusal { AccessibilityNotification.Announcement(refusal).post() }
+    }
   }
 }
 
-/// What a screen shows when its first read failed: the reason and Try again.
+/// What a screen shows when its first read failed: the reason and Try again (`LoadFailedView`).
 struct PlacesLoadFailed: View {
   let error: APIError
-  let retry: () async -> Void
+  let retry: @MainActor () async -> Void
 
   var body: some View {
-    ContentUnavailableView {
-      Label("Couldn't load this", systemImage: "exclamationmark.triangle")
-    } description: {
-      Text(error.userMessage)
-    } actions: {
-      Button("Try again") { Task { await retry() } }
-        .buttonStyle(.nettSecondary)
-    }
+    LoadFailedView(title: "Couldn't load this", message: error.userMessage, retry: retry)
   }
 }
 
@@ -202,7 +197,9 @@ struct PlacesAmountPage: View {
   }
 }
 
-/// A transaction in a short list (an account's or a person's recent ones); opens its detail.
+/// A transaction in a short list (an account's or a person's recent ones); opens its detail. The
+/// title gets the row's width and the amount stays whole (`NameAmountRow`), as on the Timeline: a
+/// title, a spacer and the amount shared the width three ways, so titles wrapped at a third of it.
 struct PlacesTransactionRow: View {
   let item: TransactionListItem
   let today: LocalDate
@@ -210,22 +207,18 @@ struct PlacesTransactionRow: View {
 
   var body: some View {
     PlacesRowButton(action: open) {
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(item.merchant ?? item.description).font(.body)
-          Text("\(item.counterpartLabel) · \(PlacesFormat.dayHeading(item.purchaseDate, today: today))")
-            .font(.subheadline)
+      NameAmountRow(spacing: 12) {
+        Text(item.merchant ?? item.description).font(.body)
+        Text("\(item.counterpartLabel) · \(PlacesFormat.dayHeading(item.purchaseDate, today: today))")
+          .font(.subheadline)
+          .foregroundStyle(Color.palette.textMuted)
+      } amount: {
+        MoneyText(money: item.amount, sign: .always, byDirection: true)
+        if item.state == .estimated {
+          Image(systemName: "clock.badge.questionmark")
+            .font(.caption)
             .foregroundStyle(Color.palette.textMuted)
-        }
-        Spacer(minLength: 8)
-        VStack(alignment: .trailing, spacing: 2) {
-          MoneyText(money: item.amount, sign: .always, byDirection: true)
-          if item.state == .estimated {
-            Image(systemName: "clock.badge.questionmark")
-              .font(.caption)
-              .foregroundStyle(Color.palette.textMuted)
-              .accessibilityLabel("Estimated")
-          }
+            .accessibilityLabel("Estimated")
         }
       }
     }
@@ -234,7 +227,8 @@ struct PlacesTransactionRow: View {
   }
 }
 
-/// "Show older" under a short list of transactions: loads the next page, a spinner while it does.
+/// "Show older" under a short list of transactions: loads the next page, with a spinner over the
+/// title while it does, so the row never reflows (trust rule 5; UX audit D20).
 struct PlacesShowOlderButton: View {
   let loading: Bool
   let load: () async throws(APIError) -> Void
@@ -246,12 +240,9 @@ struct PlacesShowOlderButton: View {
         do throws(APIError) { try await load() } catch { self.error = placesShown(error) }
       }
     } label: {
-      HStack {
-        Text("Show older")
-        if loading { ProgressView() }
-      }
+      WorkingLabel("Show older")
     }
-    .disabled(loading)
+    .buttonWork(.working(when: loading))
     .frame(minHeight: 44)
   }
 }

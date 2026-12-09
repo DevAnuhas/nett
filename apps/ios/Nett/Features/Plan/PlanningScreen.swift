@@ -95,7 +95,11 @@ private struct PlanContent: View {
       isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
       titleVisibility: .visible, presenting: confirming
     ) { decision in
-      Button(decision == .skip ? "Skip this payday" : model.savingsProposal?.confirmLabel ?? "Move to savings", role: .destructive) {
+      // Moving money into savings is a good action: never red (UI1). Skipping stays destructive.
+      Button(
+        decision == .skip ? "Skip this payday" : model.savingsProposal?.confirmLabel ?? "Move to savings",
+        role: PlanWording.SavingsProposal.isDestructive(decision) ? .destructive : nil
+      ) {
         Task { await decide(decision) }
       }
       Button("Not now", role: .cancel) {}
@@ -117,17 +121,21 @@ private struct PlanContent: View {
 
   // MARK: Sections
 
+  /// One row, as a question card is: the sentence and its two buttons, no hairlines between them.
   private func decisionSection(_ proposal: PlanWording.SavingsProposal) -> some View {
     Section {
-      AmountSentence(proposal.sentence)
-      PrimaryButton(proposal.confirmLabel, work: .working(when: deciding)) { confirming = .confirm }
-      Button {
-        confirming = .skip
-      } label: {
-        Text(proposal.skipLabel).frame(maxWidth: .infinity, minHeight: 44)
+      VStack(alignment: .leading, spacing: 12) {
+        AmountSentence(proposal.sentence)
+        PrimaryButton(proposal.confirmLabel, work: .working(when: deciding)) { confirming = .confirm }
+        Button {
+          confirming = .skip
+        } label: {
+          Text(proposal.skipLabel).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.nettSecondary)
+        .disabled(deciding)
       }
-      .buttonStyle(.nettSecondary)
-      .disabled(deciding)
+      .padding(.vertical, 4)
     } header: {
       Text("This payday")
     }

@@ -30,6 +30,12 @@ struct RecurringChargesModelTests {
       RecurringDecisionInput(seriesId: planned.seriesId, evidenceVersion: planned.evidenceVersion, decision: .confirmed))
   }
 
+  @Test("each button says what it records")
+  func labels() {
+    #expect(RecurringChargesModel.label(.confirmed) == "Confirm recurring")
+    #expect(RecurringChargesModel.label(.dismissed) == "Not recurring")
+  }
+
   @Test("a second tap waits and a late refusal cannot retry under the replacement session")
   func replacementSession() async throws {
     let clock = TestClock()

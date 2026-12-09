@@ -48,6 +48,15 @@ private struct RulesList: View {
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)
       }
+      if model.hasLoaded && model.rules.isEmpty {
+        // A section of the list, under the intro: an overlay drew it over the intro.
+        Section {
+          ContentUnavailableView(
+            "No rules yet", systemImage: "wand.and.stars",
+            description: Text("When you answer a question, Nett remembers the answer as a rule so the same question does not come back."))
+        }
+        .listRowBackground(Color.clear)
+      }
       if !model.active.isEmpty {
         Section("Active") {
           ForEach(model.active) { rule in
@@ -81,16 +90,13 @@ private struct RulesList: View {
       }
     }
     .overlay {
+      // Only before the first read: nothing else is in the list yet.
       if !model.hasLoaded {
         if let error = model.loadError {
           PlacesLoadFailed(error: error) { await model.load() }
         } else {
           ProgressView("Loading rules")
         }
-      } else if model.rules.isEmpty {
-        ContentUnavailableView(
-          "No rules yet", systemImage: "wand.and.stars",
-          description: Text("When you answer a question, Nett remembers the answer as a rule so the same question does not come back."))
       }
     }
     .navigationTitle("Rules")

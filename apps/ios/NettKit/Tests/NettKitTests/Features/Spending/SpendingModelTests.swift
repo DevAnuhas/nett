@@ -103,6 +103,60 @@ struct SpendingModelTests {
     #expect(model.report == nil && model.rows.isEmpty)
   }
 
+  @Test("a new period loading over the last one's report says so, until its own report lands")
+  func switching() async throws {
+    let api = GatedAPI()
+    let model = SpendingModel(api: api, today: PlacesFormat.sampleToday)
+    await model.load()
+    #expect(model.isCurrent && !model.isSwitching && model.refreshError == nil)
+    await api.hold(.plan)
+    let change = Task { await model.show(period: .month, groupBy: .category) }
+    await api.arrived(.plan)
+    #expect(model.isSwitching && !model.isCurrent, "the cycle's figures under This month")
+    await api.release(.plan)
+    await change.value
+    #expect(!model.isSwitching && model.isCurrent && model.report?.from == "2026-12-01")
+
+    await api.hold(.plan)
+    let refresh = Task { await model.load() }
+    await api.arrived(.plan)
+    #expect(model.isLoading && !model.isSwitching, "a refresh of the same query has the system's spinner")
+    await api.release(.plan)
+    await refresh.value
+  }
+
+  @Test("a failed change keeps the last report and says so inline; Try again recovers")
+  func failedChange() async throws {
+    let api = MockNettAPI()
+    let model = SpendingModel(api: api, today: PlacesFormat.sampleToday)
+    await model.load()
+    let before = try #require(model.report)
+    await api.failNext(with: .offline)
+    await api.failNext(with: .offline)
+    await model.show(period: .month, groupBy: .category)
+    #expect(model.report == before && !model.isCurrent)
+    #expect(model.refreshError == .offline)
+    #expect(model.refreshProblem == "Couldn't refresh. \(APIError.offline.userMessage) The figures below are from before the change.")
+    await model.load()
+    #expect(model.refreshError == nil && model.refreshProblem == nil && model.isCurrent)
+
+    await api.failNext(with: .offline)
+    await api.failNext(with: .offline)
+    await model.load()
+    #expect(model.refreshProblem == "Couldn't refresh. \(APIError.offline.userMessage)", "same query: the figures are current")
+  }
+
+  @Test("before any report, a failure is the screen's, not an inline row")
+  func firstFailureIsNotInline() async {
+    let api = MockNettAPI()
+    let model = SpendingModel(api: api, today: PlacesFormat.sampleToday)
+    await api.failNext(with: .offline)
+    await api.failNext(with: .offline)
+    await model.load()
+    #expect(model.loadError == .offline && model.refreshError == nil && model.refreshProblem == nil)
+    #expect(!model.isCurrent && !model.isSwitching)
+  }
+
   @Test("the grouping control's words")
   func labels() {
     #expect(SpendingGroupBy.allCases.map(SpendingModel.label) == ["Category", "Merchant", "Project", "Day"])

@@ -41,6 +41,17 @@ private struct SpendingContent: View {
         .listRowInsets(EdgeInsets())
       }
       if let report = model.report {
+        if let problem = model.refreshProblem {
+          // The report below stays; this says it could not be brought up to date, and why.
+          Section {
+            VStack(alignment: .leading, spacing: 8) {
+              Label(problem, systemImage: "wifi.exclamationmark")
+                .font(.subheadline)
+                .foregroundStyle(Color.palette.textMuted)
+              RetryButton { await model.load() }
+            }
+          }
+        }
         Section {
           NameAmountRow {
             Text(model.totalTitle).foregroundStyle(Color.palette.textMuted)
@@ -48,7 +59,12 @@ private struct SpendingContent: View {
               Text(text).font(.subheadline).foregroundStyle(Color.palette.textMuted)
             }
           } amount: {
-            MoneyText(money: report.total).font(.title.weight(.semibold))
+            if model.isSwitching {
+              // The figures under it are the last period's or grouping's until this one lands.
+              ProgressView().accessibilityLabel("Loading spending")
+            } else {
+              MoneyText(money: report.total).font(.title.weight(.semibold))
+            }
           }
           .accessibilityElement(children: .combine)
         }
@@ -87,7 +103,7 @@ private struct SpendingContent: View {
               }
               .accessibilityElement(children: .combine)
             }
-            Button("By project") { groupBy = .project }
+            Button("Group by project") { groupBy = .project }
               .frame(minHeight: 44)
           } header: {
             Text("Projects, kept separate")

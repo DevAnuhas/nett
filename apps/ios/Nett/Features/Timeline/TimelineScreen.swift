@@ -34,14 +34,23 @@ private struct TimelineList: View {
 
   var body: some View {
     PaletteList {
-      if !model.chips.isEmpty {
-        Section { TimelineChips(model: model) }
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-      }
-      if let error = model.refreshError {
+      if !model.chips.isEmpty || model.isReloading {
+        // A filter or search change shows it is loading here, over the rows of the last one.
         Section {
-          Label(error, systemImage: "exclamationmark.triangle")
+          HStack(spacing: ControlSpacing.medium) {
+            TimelineChips(model: model)
+            if model.isReloading {
+              ProgressView().accessibilityLabel("Loading transactions")
+            }
+          }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+      }
+      if model.refreshError != nil {
+        // The reason is the failure's; the way forward is the same whatever it was.
+        Section {
+          Label(RefreshText.failed, systemImage: "wifi.exclamationmark")
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
         }
@@ -102,16 +111,21 @@ private struct TimelineList: View {
     case .idle, .loading:
       ProgressView("Loading transactions")
     case .failed(let message):
-      ContentUnavailableView {
-        Label("Couldn't load the timeline", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(message)
-      } actions: {
-        Button("Try again") { Task { await model.load() } }
-          .buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Couldn't load the timeline", message: message) { await model.load() }
     case .loaded where model.isEmpty:
-      if model.isFiltered {
+      if let place = model.emptyPlace {
+        // Opened for one place and nothing else narrows it: that place has nothing yet.
+        ContentUnavailableView {
+          Label(TimelineText.emptyTitle(place), systemImage: "list.bullet.rectangle")
+        } description: {
+          Text(TimelineText.emptyDescription(place))
+        } actions: {
+          if place.kind == .account {
+            Button("Import a statement") { router.open(.importFileFor(accountId: place.id)) }
+              .buttonStyle(.nettSecondary)
+          }
+        }
+      } else if model.isFiltered {
         ContentUnavailableView {
           Label("No transactions match", systemImage: "magnifyingglass")
         } description: {
@@ -296,10 +310,7 @@ struct TimelineRowView: View {
           MoneyText(money: original).font(.caption)
         }
       }
-      Image(systemName: "chevron.forward")
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Color.palette.textMuted)
-        .accessibilityHidden(true)
+      RowChevron()
     }
     .padding(.vertical, 2)
     .contentShape(.rect)

@@ -90,10 +90,8 @@ private struct AddChoiceRow: View {
       }
       if opensSheet {
         Spacer()
-        Image(systemName: "chevron.forward")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(Color.palette.textMuted)
-          .accessibilityHidden(true)
+        // The system's chevron, as on the navigation links beside it (UX audit D36).
+        RowChevron()
       }
     }
     .padding(.vertical, 4)
