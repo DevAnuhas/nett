@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import type { MouseEvent } from 'react';
 import type { RecurringSuggestion } from '@nett/server/recurring.ts';
 import { Amount } from '@/components/nett/amount';
 import { Button } from '@/components/ui/button';
@@ -28,14 +29,22 @@ interface RecurringCardProps {
  * A possible recurring charge: its amount, how often, and the statement dates behind it, in the
  * iPhone app's words. Confirming or dismissing it takes the card away, so focus goes to the next
  * card, else the section's heading, else (the last card takes its section with it) the page's
- * heading (D-115). A failed decision keeps the card and the button that asked.
+ * heading (D-115). A failed decision keeps the card, and focus goes back to the button that asked:
+ * a browser drops focus from a button while it is disabled for the decision.
  */
 export function RecurringCard({ suggestion, today, decide }: RecurringCardProps) {
   const card = useRef<HTMLLIElement>(null);
   const [pending, startTransition] = useTransition();
   const [asked, setAsked] = useState<Decision | null>(null);
+  // The button pressed, and how many decisions failed: focus goes back to it once the failed one ends.
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  const [failures, setFailures] = useState(0);
+  useEffect(() => {
+    if (failures > 0 && !pending) pressed.current?.focus();
+  }, [failures, pending]);
   const run = useCallback(
-    (decision: Decision) => {
+    (decision: Decision, button: HTMLButtonElement) => {
+      pressed.current = button;
       // Worked out before the card leaves, while "next" is still the card after this one.
       const next = card.current === null ? null : focusAfterRemovalFromTransientList(card.current);
       setAsked(decision);
@@ -48,17 +57,26 @@ export function RecurringCard({ suggestion, today, decide }: RecurringCardProps)
         if (result.ok) {
           showToast(decision === 'confirmed' ? 'Recurring charge confirmed' : 'Suggestion dismissed');
           next?.focus();
-        } else problemToast(result.error);
+        } else {
+          problemToast(result.error);
+          setFailures((n) => n + 1);
+        }
       });
     },
     [decide, suggestion.evidenceVersion, suggestion.seriesId],
   );
-  const confirm = useCallback(() => {
-    run('confirmed');
-  }, [run]);
-  const dismiss = useCallback(() => {
-    run('dismissed');
-  }, [run]);
+  const confirm = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      run('confirmed', event.currentTarget);
+    },
+    [run],
+  );
+  const dismiss = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      run('dismissed', event.currentTarget);
+    },
+    [run],
+  );
   return (
     <li ref={card} className="flex flex-col gap-2 rounded-lg border bg-card p-4">
       <h3 className="font-medium break-words">{suggestion.merchant}</h3>

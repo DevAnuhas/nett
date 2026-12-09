@@ -98,6 +98,17 @@ async function decideOn(merchant: string, button: 'Confirm recurring' | 'Dismiss
   });
 }
 
+/**
+ * What a browser does when the focused button is disabled: focus falls to the page. happy-dom keeps
+ * it on a disabled button (and ignores blur() there), so move it through a throwaway element.
+ */
+function dropFocusToPage(): void {
+  const stand = document.createElement('button');
+  document.body.append(stand);
+  stand.focus();
+  stand.remove();
+}
+
 const BOTH = [STREAM, GYM];
 const ONE = [STREAM];
 
@@ -159,12 +170,23 @@ describe('<RecurringCard>', () => {
     });
   });
 
-  it('keeps the card, and focus on the button that asked, when the decision fails', async () => {
-    render(<Questions cards={BOTH} result={FAILED} leaves="after" />);
+  it('keeps the card, and gives focus back to the button that asked, when the decision fails', async () => {
+    // A browser drops focus to the page when the focused button is disabled while the decision runs
+    // (happy-dom does not, so the test does it by hand): it must come back once the failure lands.
+    const hold = deferred<null>();
+    render(<Questions cards={BOTH} result={FAILED} leaves="after" hold={hold.promise} />);
     const dismiss = within(cardFor('SAMPLE STREAMING')).getByRole('button', { name: 'Dismiss' });
     dismiss.focus();
     await decideOn('SAMPLE STREAMING', 'Dismiss');
+    expect(dismiss.hasAttribute('disabled')).toBe(true);
+    dropFocusToPage();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      hold.resolve(null);
+      await hold.promise;
+    });
     expect(screen.queryByRole('heading', { name: 'SAMPLE STREAMING' })).not.toBeNull();
+    expect(dismiss.hasAttribute('disabled')).toBe(false);
     expect(document.activeElement).toBe(dismiss);
   });
 });

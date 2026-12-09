@@ -21,9 +21,9 @@ export function chargeCount(count: number): string {
   return `${count} statement ${count === 1 ? 'charge' : 'charges'}`;
 }
 
-/** "26 Sep · 26 Oct · 26 Nov". */
+/** "26 Sep · 26 Oct · 26 Nov". A date that is not YYYY-MM-DD is shown as it came, never thrown on. */
 export function evidenceDates(evidence: readonly { date: string }[], today: string): string {
-  return evidence.map(({ date }) => formatShortDate(date, today)).join(' · ');
+  return evidence.map(({ date }) => (isIsoDate(date) ? formatShortDate(date, today) : date)).join(' · ');
 }
 
 /** "Expected around 26 Dec", or "Waiting for the next charge" when there is no date to give. */

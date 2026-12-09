@@ -25,6 +25,10 @@ describe('recurring charge wording (the iPhone app’s)', () => {
     );
   });
 
+  it('keeps a date it cannot read as it came, never failing the whole card', () => {
+    expect(evidenceDates([{ date: '2026-11-26' }, { date: 'late Nov' }], TODAY)).toBe('26 Nov · late Nov');
+  });
+
   it('says when the next charge is expected, or that it is waiting for one', () => {
     expect(expectedLine('2026-12-26', TODAY)).toBe('Expected around 26 Dec');
     expect(expectedLine('2027-01-26', TODAY)).toBe('Expected around 26 Jan 2027');
