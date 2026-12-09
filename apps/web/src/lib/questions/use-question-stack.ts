@@ -8,6 +8,7 @@ import {
   cashCountLabel,
   showAnswerToast,
   offerMoveAnyway,
+  refusedCard,
   showProblemToast,
   showRuleUndoneToast,
 } from './answer-feedback';
@@ -125,10 +126,9 @@ export function useQuestionStack(questions: readonly QuestionCard[], focusId: st
           const offered = offerMoveAnyway(result.error, payload, (again) => {
             send(question, again, label);
           });
-          // Answered elsewhere: it stays gone. Anything else, a feed duplicate too, comes back.
-          const back = offered || result.error.code !== 'conflict';
-          dispatch({ type: back ? 'restore' : 'settled', id: question.id });
-          if (back) answered.restore(question.id);
+          const card = refusedCard(result.error, offered);
+          dispatch({ type: card, id: question.id });
+          if (card === 'restore') answered.restore(question.id);
           if (!offered) showProblemToast(result.error);
           return;
         }

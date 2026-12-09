@@ -42,11 +42,17 @@ export function ThisPaydayChoice({ proposal, decide, nextHeadingId }: ThisPayday
   const hydrated = useHydrated();
   const [asking, setAsking] = useState<PaydayDecision | null>(null);
   const [, startTransition] = useTransition();
+  // Move anyway, from the refusal's toast: decided, this section leaves the page, so focus goes to
+  // the next section's heading, as after a confirmed move (D-115).
   const moveAnyway = useCallback(async () => {
     const result = await decide('confirm', { confirmNotDuplicate: true });
-    if (result.ok) showToast(MOVED_MESSAGE);
-    else problemToast(result.error);
-  }, [decide]);
+    if (!result.ok) {
+      problemToast(result.error);
+      return;
+    }
+    showToast(MOVED_MESSAGE);
+    document.querySelector<HTMLElement>(`[id="${nextHeadingId}"]`)?.focus();
+  }, [decide, nextHeadingId]);
   const label = moveLabel(proposal);
   const handleMove = useCallback(() => {
     setAsking('confirm');

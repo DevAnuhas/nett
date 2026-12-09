@@ -91,19 +91,34 @@ export function showAnswerToast(
 }
 
 /**
- * A savings move the bank feed may already have made (`bank_feed_duplicate`, D-128): its words,
- * and Move anyway, which sends the same answer with confirmNotDuplicate. False for anything else.
+ * The answer Move anyway sends: the same option with confirmNotDuplicate, for a savings move the
+ * bank feed may already have made (`bank_feed_duplicate`, D-128). Null for any other refusal.
  */
+export function moveAnywayPayload(error: { refusal?: string }, payload: AnswerPayload): AnswerPayload | null {
+  if (error.refusal !== 'bank_feed_duplicate' || !('optionId' in payload)) return null;
+  return { ...payload, confirmNotDuplicate: true };
+}
+
+/** The refusal's words with Move anyway, when there is a way past it; false otherwise. */
 export function offerMoveAnyway(
   error: { title: string; message: string; refusal?: string },
   payload: AnswerPayload,
   resend: (payload: AnswerPayload) => void,
 ): boolean {
-  if (error.refusal !== 'bank_feed_duplicate' || !('optionId' in payload)) return false;
+  const again = moveAnywayPayload(error, payload);
+  if (again === null) return false;
   overrideToast(error, 'Move anyway', () => {
-    resend({ ...payload, confirmNotDuplicate: true });
+    resend(again);
   });
   return true;
+}
+
+/**
+ * What a refused answer does to its card: one answered elsewhere stays gone; anything else comes
+ * back, a move the bank feed may already have made too (the person decides).
+ */
+export function refusedCard(error: { code: string }, offered: boolean): 'restore' | 'settled' {
+  return offered || error.code !== 'conflict' ? 'restore' : 'settled';
 }
 
 /** A refused answer or undo, in the error's own words. */
