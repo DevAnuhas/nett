@@ -1,16 +1,23 @@
+// oxlint-disable import/max-dependencies -- the web's one upload entry wires the PDF function's client, the use-case, the session, the pools and the error words
 /**
  * The web's statement upload through the one entry the app uses too (`formats.submitStatement`,
  * docs/learned-formats.md §8.3, §8.4, D-135), so the two can't drift: the file is read once, a PDF
- * in-process and only when the person has a saved PDF layout or learning is on; a locked PDF comes
- * back asking for its password; a file nothing reads comes back as the offer to learn it while
+ * by the PDF function (never in this server: a hostile file must not hold a worker other people's
+ * requests share) and only when the person has a saved PDF layout or learning is on; a locked PDF
+ * comes back asking for its password; a file nothing reads comes back as the offer to learn it while
  * learning is on; and learning runs when the person asked. The import is audited
  * `web.import_statement` as before, with the file's extension and size; a password is in no audit
  * row, log line or answer.
  */
 import 'server-only';
-import { readPdfStatementTable } from '@nett/core/formats/read-pdf.ts';
 import { formats, NettError, openAiPorts, withUser } from '@nett/server';
-import type { StatementUpload } from '@nett/server/formats.ts';
+import type { Actor } from '@nett/server';
+import type { PdfReader, StatementUpload } from '@nett/server/formats.ts';
+import {
+  PDF_READER_UNAVAILABLE_WORDS,
+  PdfReaderUnavailableError,
+  statementFilesReader,
+} from '@nett/server/platform/statement-files-client.ts';
 import { serverEnv } from '@/env';
 import type { ActionResult } from '@/lib/data/result';
 import { getViewer } from '@/lib/data/viewer';
@@ -23,9 +30,8 @@ import {
 } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
 import { toUiError, uiError } from '@/lib/ui-error';
-import type { UiErrorOverrides } from '@/lib/ui-error';
+import type { UiError, UiErrorOverrides } from '@/lib/ui-error';
 import { fixtureImport } from './run-import';
-// oxlint-disable-next-line import/max-dependencies -- the web's one upload entry wires the PDF reader, the use-case, the session, the pools and the error words
 import { checkStatementFile, mimeTypeFor } from './statement-file';
 import type { StatementFiles } from './statement-file';
 
@@ -49,9 +55,6 @@ const OVERRIDES: UiErrorOverrides = {
   },
 };
 
-/** The server re-checks the file the picker checked; whether a PDF is opened is decided after (§2.5). */
-const SERVER_CHECK: StatementFiles = { pdf: true };
-
 /** Whether this person's picker takes PDFs: learning on, or a saved PDF layout (§2.5, §8.3). */
 export async function statementFiles(): Promise<StatementFiles> {
   const viewer = await getViewer();
@@ -73,9 +76,60 @@ export async function statementFiles(): Promise<StatementFiles> {
   }
 }
 
+/** The PDF function's reader for this server: its project URL and secret key, the key derived once. */
+let functionReader: PdfReader | null = null;
+
+function webPdfReader(): PdfReader {
+  const env = serverEnv();
+  functionReader ??= statementFilesReader(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
+  return functionReader;
+}
+
+/** Who is uploading, as much of the viewer as the upload needs. */
+type UploadViewer = { kind: 'user'; actor: Actor; now: Date } | { kind: 'fixture' };
+
+/** What the upload needs from outside: real here, doubles in tests (submit.test.ts). */
+export interface UploadDeps {
+  /** Whether this person's PDFs are read: the server's check of the file follows it (§2.5). */
+  files: () => Promise<StatementFiles>;
+  viewer: () => Promise<UploadViewer>;
+  /** The PDF function's reader. */
+  readPdf: () => PdfReader;
+  /** The one upload entry, run for this person with this server's pool and model. */
+  submit: (actor: Actor, job: SubmitJob) => Promise<StatementUpload>;
+}
+
+type SubmitJob = Parameters<typeof formats.submitStatement>[3];
+
+const UPLOAD_DEPS: UploadDeps = {
+  files: statementFiles,
+  viewer: getViewer,
+  readPdf: webPdfReader,
+  submit: async (actor, job) =>
+    keepAlive(formats.submitStatement(getSql(), actor, openAiPorts(serverEnv().OPENAI_API_KEY ?? null), job)),
+};
+
+/** What the person is told when the upload fails: the PDF function out of reach is "try again". */
+function uploadFailure(error: unknown): UiError {
+  if (error instanceof PdfReaderUnavailableError) {
+    return {
+      code: 'unexpected',
+      title: 'Nothing was imported',
+      message: PDF_READER_UNAVAILABLE_WORDS,
+      retryable: true,
+    };
+  }
+  return toUiError(error, OVERRIDES);
+}
+
 /** Sends the file through the one upload entry; see the module comment. */
-export async function submitUpload(file: File, choice: UploadChoice): Promise<ActionResult<StatementUpload>> {
-  const check = checkStatementFile(file.name, file.size, SERVER_CHECK);
+export async function submitUpload(
+  file: File,
+  choice: UploadChoice,
+  deps: UploadDeps = UPLOAD_DEPS,
+): Promise<ActionResult<StatementUpload>> {
+  // The same check as the picker's: with PDFs off for this person, a .pdf is today's refusal.
+  const check = checkStatementFile(file.name, file.size, await deps.files());
   if (!check.ok) {
     return {
       ok: false,
@@ -87,45 +141,43 @@ export async function submitUpload(file: File, choice: UploadChoice): Promise<Ac
       },
     };
   }
-  const viewer = await getViewer();
+  const viewer = await deps.viewer();
   if (viewer.kind === 'fixture') {
     if (choice.learn !== undefined) return { ok: false, error: uiError('ai_unavailable') };
     return { ok: true, data: { kind: 'imported', result: await fixtureImport(file.name) } };
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   try {
-    const upload = await keepAlive(
-      formats.submitStatement(getSql(), viewer.actor, openAiPorts(serverEnv().OPENAI_API_KEY ?? null), {
-        input: {
-          fileName: file.name,
-          bytes,
-          mimeType: mimeTypeFor(check.extension, file.type),
-          via: 'web',
+    const upload = await deps.submit(viewer.actor, {
+      input: {
+        fileName: file.name,
+        bytes,
+        mimeType: mimeTypeFor(check.extension, file.type),
+        via: 'web',
+        now: viewer.now,
+        ...(choice.accountId === undefined ? {} : { accountId: choice.accountId }),
+        ...(choice.password === undefined ? {} : { password: choice.password }),
+        ...(choice.learn === undefined ? {} : { learn: choice.learn }),
+      },
+      deps: {
+        readPdf: deps.readPdf(),
+        interactive: true,
+        importAudit: {
+          action: 'web.import_statement',
           now: viewer.now,
-          ...(choice.accountId === undefined ? {} : { accountId: choice.accountId }),
-          ...(choice.password === undefined ? {} : { password: choice.password }),
-          ...(choice.learn === undefined ? {} : { learn: choice.learn }),
+          acquireTimeoutMs: WRITE_ACQUIRE_TIMEOUT_MS,
+          detail: { extension: check.extension, bytes: file.size },
+          target: (r) => (r.importId === null ? undefined : { type: 'statement_import', id: r.importId }),
         },
-        deps: {
-          readPdf: async (pdf, opts) => readPdfStatementTable(pdf, opts),
-          interactive: true,
-          importAudit: {
-            action: 'web.import_statement',
-            now: viewer.now,
-            acquireTimeoutMs: WRITE_ACQUIRE_TIMEOUT_MS,
-            detail: { extension: check.extension, bytes: file.size },
-            target: (r) => (r.importId === null ? undefined : { type: 'statement_import', id: r.importId }),
-          },
-          learn: { caller: { actor: viewer.actor, audit: { action: 'web.learn_statement_format' } } },
-          onOfferError: (error) => {
-            logServerError('formats.learn_offer', error);
-          },
+        learn: { caller: { actor: viewer.actor, audit: { action: 'web.learn_statement_format' } } },
+        onOfferError: (error) => {
+          logServerError('formats.learn_offer', error);
         },
-      }),
-    );
+      },
+    });
     return { ok: true, data: upload };
   } catch (error) {
     if (!(error instanceof NettError)) logServerError('web.import_statement', error);
-    return { ok: false, error: toUiError(error, OVERRIDES) };
+    return { ok: false, error: uploadFailure(error) };
   }
 }

@@ -24,8 +24,11 @@ export const STATEMENT_FILES_LIMITS = {
 } as const;
 
 export interface StatementFilesDeps {
-  /** The key callers must present; null when the function has no secret key: it answers 503. */
-  key: string | null;
+  /**
+   * The keys a caller may present: one derived from each project secret the function holds (its
+   * storage key, the project's default secret key). None: it answers 503.
+   */
+  keys: readonly string[];
   /** The reader; tests pass a double. Defaults to `readPdfStatementTable`. */
   read?: (bytes: Uint8Array, opts: PdfReadOptions) => Promise<TableResult>;
   /** Told the name of an unexpected error, never the request. */
@@ -63,11 +66,17 @@ async function uploadOf(body: Uint8Array, contentType: string): Promise<Upload |
   return { bytes, password: password ?? undefined };
 }
 
+/** Whether the token is one of the keys, each compared in constant time (every one, always). */
+async function accepted(token: string, keys: readonly string[]): Promise<boolean> {
+  const matches = await Promise.all(keys.map(async (key) => timingSafeEqualText(token, key)));
+  return matches.includes(true);
+}
+
 async function handle(request: Request, deps: StatementFilesDeps): Promise<Response> {
   if (request.method !== 'POST') return fail('method_not_allowed', 405, { allow: 'POST' });
-  if (deps.key === null) return fail('unavailable', 503);
+  if (deps.keys.length === 0) return fail('unavailable', 503);
   const token = bearerToken(request.headers.get('authorization'));
-  if (token === null || !(await timingSafeEqualText(token, deps.key))) {
+  if (token === null || !(await accepted(token, deps.keys))) {
     return fail('unauthorized', 401, { 'www-authenticate': 'Bearer' });
   }
   const contentType = request.headers.get('content-type');

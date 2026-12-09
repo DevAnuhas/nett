@@ -40,6 +40,9 @@ jobs:
       # from that list, so a new function can't be served from a bundle nobody built.
       - name: Edge Functions from one list (scripts/ci/edge-functions.ts)
         run: bun scripts/ci/edge-functions.ts
+      # A hostile PDF must never be parsed in the web server or a shared function (D-135).
+      - name: PDF.js only in the PDF function (scripts/ci/pdf-reader.ts)
+        run: bun scripts/ci/pdf-reader.ts
       - name: Sender vectors match core normalizeSender (D-132)
         run: bun scripts/export-sender-vectors.ts --check
       - name: Next route types (type-aware lint reads PageProps/LayoutProps)

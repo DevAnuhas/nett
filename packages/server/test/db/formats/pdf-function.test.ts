@@ -33,7 +33,7 @@ const PROJECT_URL = 'http://functions.test';
 
 /** The PDF function's client, reaching its endpoint in-process; counts the requests it sends. */
 async function functionReader(): Promise<{ read: PdfReader; requests: () => number }> {
-  const handler = createStatementFilesHandler({ key: await statementFilesKey(SECRET_KEY) });
+  const handler = createStatementFilesHandler({ keys: [await statementFilesKey(SECRET_KEY)] });
   let sent = 0;
   const send: typeof fetch = async (input, init) => {
     sent += 1;

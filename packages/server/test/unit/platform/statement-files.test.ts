@@ -83,14 +83,14 @@ describe('the derived key', () => {
 describe('the PDF function', () => {
   it('reads a PDF sent by the client into the table the in-process reader gives', async () => {
     const key = await statementFilesKey('sample-secret-key');
-    const { send } = throughHandler({ key });
+    const { send } = throughHandler({ keys: [key] });
     const read = await httpPdfReader({ url: FUNCTION_URL, key }, send)(statementPdf(OCTOBER), {});
     expect(read).toMatchObject({ ok: true, table: { container: 'pdf_text', reader: 'pdf-1' } });
   });
 
   it('opens a locked PDF with the password sent in the body, never a header or the URL', async () => {
     const key = await statementFilesKey('sample-secret-key');
-    const { send, requests } = throughHandler({ key });
+    const { send, requests } = throughHandler({ keys: [key] });
     const locked = statementPdf(OCTOBER, { encrypt: { method: 'aes-256', userPassword: PASSWORD } });
     const reader = httpPdfReader({ url: FUNCTION_URL, key }, send);
     await expect(reader(locked, {})).resolves.toMatchObject({ ok: false, error: 'pdf', failure: 'locked' });
@@ -100,12 +100,29 @@ describe('the PDF function', () => {
     expect([sent.includes(PASSWORD), JSON.stringify(read).includes(PASSWORD)]).toStrictEqual([false, false]);
   });
 
+  it('accepts a key derived from any project secret the function holds', async () => {
+    // The web derives from its secret key, the app API and MCP from their functions' storage key:
+    // the function accepts either, so the two setups of a project's secrets both work.
+    const [storage, project] = await Promise.all([
+      statementFilesKey('sample-storage-key'),
+      statementFilesKey('sample-default-key'),
+    ]);
+    const body = formWith({ pdf: statementPdf(OCTOBER) });
+    await expect(post({ keys: [storage, project] }, { body, key: project })).resolves.toHaveProperty(
+      'status',
+      200,
+    );
+  });
+
   it('refuses a caller without the key, and answers 503 when it has none', async () => {
     const key = await statementFilesKey('sample-secret-key');
     const body = formWith({ pdf: statementPdf(OCTOBER) });
-    await expect(post({ key }, { body })).resolves.toHaveProperty('status', 401);
-    await expect(post({ key }, { body, key: 'sample-secret-key' })).resolves.toHaveProperty('status', 401);
-    await expect(post({ key: null }, { body, key })).resolves.toHaveProperty('status', 503);
+    await expect(post({ keys: [key] }, { body })).resolves.toHaveProperty('status', 401);
+    await expect(post({ keys: [key] }, { body, key: 'sample-secret-key' })).resolves.toHaveProperty(
+      'status',
+      401,
+    );
+    await expect(post({ keys: [] }, { body, key })).resolves.toHaveProperty('status', 503);
   });
 
   it.each([
@@ -128,7 +145,7 @@ describe('the PDF function', () => {
     const reads: number[] = [];
     const response = await post(
       {
-        key,
+        keys: [key],
         read: async () => {
           reads.push(1);
           return { ok: false, error: 'pdf', failure: 'unreadable', detail: 'unused' };
@@ -143,7 +160,10 @@ describe('the PDF function', () => {
     const key = await statementFilesKey('sample-secret-key');
     const big = new Uint8Array(STATEMENT_FILES_LIMITS.maxBodyBytes + 1);
     big.set(new TextEncoder().encode('%PDF-1.7'));
-    await expect(post({ key }, { key, body: formWith({ pdf: big }) })).resolves.toHaveProperty('status', 413);
+    await expect(post({ keys: [key] }, { key, body: formWith({ pdf: big }) })).resolves.toHaveProperty(
+      'status',
+      413,
+    );
   });
 
   it('answers 500 naming only the error when the read throws, never the password', async () => {
@@ -151,7 +171,7 @@ describe('the PDF function', () => {
     const logged: string[] = [];
     const response = await post(
       {
-        key,
+        keys: [key],
         read: async (_bytes, opts) => {
           throw new Error(`boom ${JSON.stringify(opts)}`);
         },
@@ -201,7 +221,7 @@ describe('httpPdfReader', () => {
   it('sends the PDF once more when its worker was stopped, as another file may have exhausted it', async () => {
     // Another person's hostile file can stop the worker this PDF landed on: one more try reads it.
     const key = await statementFilesKey('sample-secret-key');
-    const { send: reach } = throughHandler({ key });
+    const { send: reach } = throughHandler({ keys: [key] });
     await expect(
       httpPdfReader({ url: FUNCTION_URL, key }, stoppedOnce(reach))(statementPdf(OCTOBER), {}),
     ).resolves.toMatchObject({
@@ -238,7 +258,7 @@ describe('httpPdfReader', () => {
 describe('statementFilesReader', () => {
   it('calls the PDF function under the project URL with the key derived from the secret key', async () => {
     const key = await statementFilesKey('sample-secret-key');
-    const { send, requests } = throughHandler({ key });
+    const { send, requests } = throughHandler({ keys: [key] });
     const read = statementFilesReader('http://functions.test/', 'sample-secret-key', send);
     await expect(read(statementPdf(OCTOBER), {})).resolves.toMatchObject({ ok: true });
     await expect(read(statementPdf(OCTOBER), {})).resolves.toMatchObject({ ok: true });
@@ -249,7 +269,7 @@ describe('statementFilesReader', () => {
   });
 
   it('throws for every PDF in a function without a secret key, calling nothing', async () => {
-    const { send, requests } = throughHandler({ key: null });
+    const { send, requests } = throughHandler({ keys: [] });
     await expect(
       statementFilesReader('http://functions.test', null, send)(statementPdf(OCTOBER), {}),
     ).rejects.toBeInstanceOf(PdfReaderUnavailableError);
