@@ -15,7 +15,8 @@ export const MAX_CYCLE_DAYS = 45;
 
 const DATE_PARTS = /^(?<year>\d{4})-(?<month>\d{2})-\d{2}$/u;
 
-function paydayIn(year: number, month: number, expectedDay: number): string {
+/** The payday in a month: `expectedDay`, or the month's last day when the month is shorter (31 → 28 Feb). */
+export function paydayIn(year: number, month: number, expectedDay: number): string {
   const day = Math.min(expectedDay, daysInMonth(year, month));
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
