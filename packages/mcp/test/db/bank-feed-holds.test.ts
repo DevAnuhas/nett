@@ -349,8 +349,11 @@ describe('bank feed holds a person can see and get past', () => {
         ...world.batch,
         rows: [booked({ amount: LKR(1080), description: 'Sample refund desk' })],
       });
+      // Two genuine alerts: each prints its own time, so neither is the other sent twice.
       const older = await ingestSms(world, { type: 'credit', amount: '10.00', at: '2026-12-03T09:00:00Z' });
       const newer = await ingestSms(world, { type: 'credit', amount: '10.00', at: '2026-12-03T09:05:00Z' });
+      expect([older.detail?.outcome, newer.detail?.outcome]).toStrictEqual(['unrouted', 'unrouted']);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toHaveLength(2);
       const added = await add(world, {
         direction: 'in',
         description: 'Sample refund',

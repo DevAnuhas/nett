@@ -146,13 +146,18 @@ function buildFeedKit(users: TestUser[]) {
     return add(world, { description });
   }
 
+  /**
+   * One bank alert. Its time, when given, is printed in the text as a bank prints it: two alerts
+   * with the same text within 15 minutes are one SMS sent twice (ingest's dedupe), never two.
+   */
   async function ingestSms(world: World, sms: SampleSms) {
     const merchant = sms.merchant === undefined ? '' : `;merchant=${sms.merchant}`;
+    const at = sms.at === undefined ? '' : `;at=${sms.at}`;
     return asUser(
       world.user,
       async (ctx) =>
         ingest.ingestSms(ctx, {
-          text: `type=${sms.type};acct=2301;amount=${sms.amount};ccy=${sms.ccy ?? 'LKR'}${merchant}`,
+          text: `type=${sms.type};acct=2301;amount=${sms.amount};ccy=${sms.ccy ?? 'LKR'}${merchant}${at}`,
           sender: 'TESTBANK',
           receivedAt: sms.at ?? '2026-12-03T09:00:00Z',
           via: 'test',
