@@ -130,6 +130,23 @@ describe('what learning asks, and what it keeps meanwhile', () => {
     });
   });
 
+  it('checks the answer’s labels against the rows it sent, the owner’s name words removed', async () => {
+    const person = await user('fmt-sent-rows');
+    const bank = await createBank(person, {
+      name: 'Sample savings',
+      bankCode: 'samplebank',
+      aliases: [{ kind: 'account_number', value: ACCOUNT }],
+    });
+    await asUser(person, async (ctx) => {
+      await ctx.tx`update nett.profiles set display_name = 'Kamala Sampleowner' where owner_id = ${ctx.userId}`;
+    });
+    // The bank printed the owner's name before the label; the model saw only "Opening Balance:".
+    const named = SAMPLE_BANK_CSV.replace('Opening Balance:,', 'Sampleowner Opening Balance:,');
+    const model = scripted(SAMPLE_BANK_LAYOUT);
+    const result = await learn(person, { bank, csv: named, ports: model.ports, deps: deps(model.steps) });
+    expect(['reconciled', 'held']).toContain(result.status);
+  });
+
   it('lets the person remove only a refused layout, never an active one', async () => {
     const person = await user('fmt-delete-active');
     const bank = await createBank(person, { name: 'Sample savings', bankCode: 'samplebank' });

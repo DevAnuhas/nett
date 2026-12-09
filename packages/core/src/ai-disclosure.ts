@@ -88,7 +88,7 @@ export const AI_DISCLOSURE_FORMATS_DRAFT = {
   sent: [...AI_DISCLOSURE.sent, LEARNING_SENT.statements, LEARNING_SENT.messages, LEARNING_SENT.repeats],
   neverSentHeading: AI_DISCLOSURE.neverSentHeading,
   neverSent: [
-    'Account and card numbers, balances, phone numbers, and the numbers in bank references. One-time codes and security messages.',
+    'From what Nett supplies: account and card numbers, balances, phone numbers, and the numbers in bank references. One-time codes and security messages.',
     // The approved item read as if no profile name ever goes; a statement or message carries the
     // person's name as the bank wrote it. Its scrubbing sentence stays word for word, scoped.
     'Nett never adds your profile name, email address or internal record IDs to what it sends. In category suggestions and Something else, Nett also scrubs recognised name words and number patterns from the descriptions and labels it supplies.',

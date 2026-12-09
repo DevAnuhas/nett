@@ -258,7 +258,9 @@ function judgeAnswer(
   prepared: Extract<Prepared, { kind: 'call' }>,
   answers: LearnAnswers,
 ): Outcome {
-  const resolved = resolveStatementTemplate(answer, prepared.sample, prepared.table);
+  // The answer's labels are checked against the rows the model was sent (name words removed).
+  const sent = { ...prepared.sample, rows: prepared.request.rows };
+  const resolved = resolveStatementTemplate(answer, sent, prepared.table);
   if (!resolved.ok) return { kind: 'unlearnable', detail: `${resolved.failure}: ${resolved.detail}` };
   return judge(resolved, prepared, answers);
 }
