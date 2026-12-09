@@ -1638,8 +1638,8 @@ Designed on 10 December 2026, not built; the design is [photos and scanned PDFs 
 
 - **If pictures are read, the model reads them** (one call a page): the only way that reads phone photos well and works the same on the web and the iPhone. OCR on Nett's servers can't run within an Edge Function's CPU and reads photos poorly; OCR on each device would read on the iPhone and fail on the web.
 - **Two confirmations, both held by the server.** Before sending: a single-use, 10-minute HMAC token bound to the owner, the pictures' fingerprint, the disclosure version and the page count, with the exact prepared bytes sent back. Before importing: the rows as read, with a single-use token bound to the reading and to exactly what was shown, required because the model also reads the balances the checks use, so a self-consistent misreading passes every check. MCP can do neither.
-- **Nothing is stored before Import.** The pictures stay on the device and the reading in its own row until the person imports; "Don't import" keeps nothing.
-- **Pages never switch AI off for everyone.** They have their own daily limit (USD 1.50 proposed) and their own latch inside the USD 5 cap.
+- **No picture is stored before Import or a hold.** The pictures stay on the device until the person imports, or a hold stores them; the reading is kept in its own row for at most 24 hours unused. "Don't import" deletes the reading; the call and audit records with no content remain, and OpenAI's copy.
+- **Pages never switch AI off for everyone on their own.** They have their own daily limit (USD 1.50 proposed, at most the daily cap) and their own latch inside the USD 5 cap, abandoned page calls included; their spend still counts in the day's total.
 
 **Engineering call; owner may override.**
 
@@ -1648,7 +1648,7 @@ Designed on 10 December 2026, not built; the design is [photos and scanned PDFs 
 - **A ceiling four times the worst case**, priced as `callCost` prices a call without a cache breakdown, in a typed table per call kind.
 - **One picture size and byte budget for the web and the iPhone**, set in core with shared vectors; the server refuses anything larger, which bounds the cost and the upload.
 - **Photos are cleaned by walking their JPEG segments**: every metadata segment, the JFIF header and everything after the image's end (motion photos, HDR gain maps) removed; unknown markers, arithmetic or hierarchical frames, CMYK and turned photos refused.
-- **Scans are read in the PDF function**: one picture a page, its placement and crop box applied; an upright, uncropped JPEG passed through unchanged, anything else decoded only if the measurement fits.
+- **Scans are read in the PDF function, only if the Deno measurement fits**, since placing a page's picture needs PDF.js's operator list, which decodes it: one picture a page, its placement and crop box applied; an upright, uncropped JPEG passed through unchanged, found through PDF.js's cross-reference, never a byte search.
 - **The reading runs in the background**, each page reserved as it starts, at most 4 at once; it stops at the first failure; a dying worker settles pages in flight in `beforeunload`, and otherwise the abandoned-reservation finalizer books their ceilings after an hour.
 - **Photos are stored as one PDF of their pages**, fingerprinted by the cleaned photos' own hashes, with the reading kept with the file, always.
 
