@@ -92,6 +92,21 @@ describe('freshnessChips: holdings', () => {
   });
 });
 
+function noStatement(balanceKnown: boolean): Place {
+  return {
+    kind: 'bank',
+    verification: {
+      verifiedAsOf: null,
+      verifiedBalance: null,
+      pendingCount: 2,
+      estimatedSince: '2026-11-13',
+      balanceKnown,
+    },
+    lastCountedOn: null,
+    valueAsOf: null,
+  };
+}
+
 describe('freshnessChips: bank accounts', () => {
   it('keeps the statement chips, stale included', () => {
     const bank: Place = {
@@ -107,5 +122,16 @@ describe('freshnessChips: bank accounts', () => {
       valueAsOf: null,
     };
     expect(freshnessChips(bank, null, TODAY)).toStrictEqual([{ kind: 'stale', label: 'Verified to 31 Oct' }]);
+  });
+
+  it('says nothing about statements where the balance is unknown: the figure already says "Balance unknown"', () => {
+    expect(freshnessChips(noStatement(false), null, TODAY)).toStrictEqual([]);
+  });
+
+  it('still says "No statement yet" for a balance a typed starting figure anchors', () => {
+    expect(freshnessChips(noStatement(true), null, TODAY)).toStrictEqual([
+      { kind: 'unverified', label: 'No statement yet' },
+      { kind: 'estimated', label: 'Estimated since 13 Nov' },
+    ]);
   });
 });

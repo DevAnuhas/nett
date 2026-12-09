@@ -8,6 +8,7 @@ import { verifySignInCodeAction } from '@/lib/actions/auth';
 import type { CodeCheckState, CodeRequestState } from '@/lib/actions/auth';
 import { isCompleteCode, isEmailAddress, normalizeCode } from '@/lib/auth/inputs';
 import { RESEND_SECONDS, secondsUntil } from '@/lib/auth/limits';
+import { CodeField } from './code-field';
 import { LiveNotice } from './live-notice';
 import { checkNotice, sendNotice } from './send-notice';
 
@@ -102,24 +103,7 @@ export function CodeStep(props: CodeStepProps) {
         ) : (
           <input type="hidden" name="email" value={email} />
         )}
-        <Field data-invalid={refused !== null}>
-          <FieldLabel htmlFor="code">Code</FieldLabel>
-          <Input
-            id="code"
-            name="code"
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            value={code}
-            onChange={handleCode}
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the one thing to do on this step is type the code
-            autoFocus={entry === 'sent'}
-            required
-            aria-invalid={refused !== null}
-            className="h-14 text-center font-mono text-2xl tracking-[0.35em]"
-          />
-        </Field>
-        {refused === null ? null : <LiveNotice notice={refused} />}
+        <CodeField value={code} onChange={handleCode} focusFirst={entry === 'sent'} refused={refused} />
         <Button type="submit" size="lg" disabled={verifying} aria-busy={verifying}>
           {verifying ? 'Signing you in' : 'Sign in'}
         </Button>

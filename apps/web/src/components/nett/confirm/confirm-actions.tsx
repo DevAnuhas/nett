@@ -85,6 +85,8 @@ export function ConfirmActions({
           variant={tone === 'destructive' ? 'destructive' : 'default'}
           disabled={!confirmed || pending}
           aria-busy={pending}
+          // The outcome can name something long ("Revoke <device>"): it wraps, never runs out.
+          wrap
           className="w-full sm:w-auto"
         >
           {confirmLabel}

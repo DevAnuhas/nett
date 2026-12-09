@@ -1,5 +1,5 @@
-import { formatMoney } from '@nett/core/money.ts';
 import type { SpendingReport } from '@nett/server/contracts.ts';
+import { CapLine } from '@/components/home/cap-line';
 import { SpendingBar } from '@/components/home/spending-bar';
 import { Amount } from '@/components/nett/amount';
 import { spendingSummary } from '@/lib/format/spending';
@@ -21,10 +21,7 @@ export function SpendingRows({ report }: { report: SpendingReport }) {
           {row.cap === null ? null : (
             <>
               <SpendingBar fill={row.cap.fill} over={row.cap.over} />
-              <span className={row.cap.over ? 'text-sm font-medium text-attention' : 'text-sm text-subtle'}>
-                {row.cap.over ? 'Over the ' : 'Of a '}
-                {formatMoney(row.cap.limit)} cap
-              </span>
+              <CapLine limit={row.cap.limit} over={row.cap.over} />
             </>
           )}
         </li>

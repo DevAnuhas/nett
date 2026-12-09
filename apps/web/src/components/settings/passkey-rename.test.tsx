@@ -25,6 +25,13 @@ function renamer(result: ActionResult<null>) {
   return vi.fn<(id: string, name: string) => Promise<ActionResult<null>>>(async () => result);
 }
 
+/** The text of everything that describes `control`, in order. */
+function description(control: HTMLElement): (string | null | undefined)[] {
+  return (control.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.querySelector(`[id="${id}"]`)?.textContent);
+}
+
 async function openAndType(name: string): Promise<void> {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Rename passkey iPhone' }));
@@ -69,5 +76,11 @@ describe('<PasskeyRename>', () => {
     await openAndType(' ');
     expect(screen.getByRole('alert').textContent).toBe('Give the passkey a name of up to 120 characters.');
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', ' ');
+    // Read with the field, after its hint, so tabbing back to it says why.
+    const described = description(screen.getByRole('textbox', { name: 'Name' }));
+    expect(described).toStrictEqual([
+      'Up to 120 characters.',
+      'Give the passkey a name of up to 120 characters.',
+    ]);
   });
 });

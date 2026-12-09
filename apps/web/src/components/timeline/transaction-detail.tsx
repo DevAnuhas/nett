@@ -4,28 +4,21 @@ import { Amount } from '@/components/nett/amount';
 import { Chip } from '@/components/nett/chip';
 import { Button } from '@/components/ui/button';
 import { formatRate, stateLine } from '@/lib/timeline/describe';
-import { timelineHref } from '@/lib/timeline/query';
-import type { TimelineQuery } from '@/lib/timeline/query';
 import { DetailSection } from './detail-section';
 import { EvidenceItem } from './evidence-item';
 import { LedgerLines } from './ledger-lines';
+import { RelatedSection } from './related-section';
+import type { RelatedSectionProps } from './related-section';
 
 interface TransactionDetailProps {
   detail: Detail;
   today: string;
   timeZone: string;
   /** The list behind the sheet, so related transactions open in place. */
-  query: TimelineQuery;
+  query: RelatedSectionProps['query'];
   /** The text as stored, when the title is plain words in its place (a bare bank reference). */
   recordedAs: string | null;
 }
-
-const LINK_TEXT: Record<Detail['links'][number]['kind'], string> = {
-  refund_of: 'Refund of',
-  fee_of: 'Fee for',
-  settles: 'Settles',
-  duplicate_of: 'Duplicate of',
-};
 
 /** Amount and state, then the proof: evidence, ledger lines, the rule that filed it, links. */
 export function TransactionDetail({ detail, today, timeZone, query, recordedAs }: TransactionDetailProps) {
@@ -83,29 +76,7 @@ export function TransactionDetail({ detail, today, timeZone, query, recordedAs }
           <p className="text-sm">{detail.rule.summary}</p>
         </DetailSection>
       )}
-      {detail.links.length === 0 && detail.events.length === 0 ? null : (
-        <DetailSection title="Related">
-          <ul className="flex flex-col gap-2 text-sm">
-            {detail.links.map((link) => (
-              <li key={`${link.kind}-${link.transactionId}`}>
-                <Link
-                  href={timelineHref(query, { open: link.transactionId })}
-                  scroll={false}
-                  className="underline decoration-border-strong underline-offset-4 hover:decoration-foreground"
-                >
-                  {LINK_TEXT[link.kind]} {link.description}
-                </Link>
-              </li>
-            ))}
-            {detail.events.map((event) => (
-              <li key={`${event.kind}-${event.at ?? ''}`} className="text-muted-foreground">
-                {event.kind === 'declined' ? 'Declined' : 'Cancelled'}
-                {event.accountName === null ? '' : ` on ${event.accountName}`}: {event.text}
-              </li>
-            ))}
-          </ul>
-        </DetailSection>
-      )}
+      <RelatedSection links={detail.links} events={detail.events} query={query} />
     </div>
   );
 }
