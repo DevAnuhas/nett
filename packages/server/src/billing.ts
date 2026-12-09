@@ -11,6 +11,12 @@
  * 'subscription_required'` (D-163): every adapter that knows billing says `subscription_required`
  * (MCP's `Error (subscription_required): …`, the app API's 402 with its slice), and one that does
  * not yet still refuses, as a plain denial.
+ *
+ * Enforcement (NETT_BILLING_ENFORCE=on) is wired into MCP's call path and its AI ports only.
+ * TODO(owner): the app API slice wires requireAccess into every route (402 `subscription_required`,
+ * with its NettKit contract case), GET/POST /v1/subscription, and aiPortsUnderBilling in the `app`
+ * function; the web slice wires its Server Actions, route handlers and page data, and the cron
+ * tick's category jobs' AI ports (apps/web/src/env.ts).
  */
 import { accessFrom, isAppUserId } from '@nett/core/billing.ts';
 import type {
@@ -28,6 +34,7 @@ import type {
   WebhookEvent,
   WebhookOutcome,
 } from './contracts-billing.ts';
+import type { AiPorts } from './contracts-ai-model.ts';
 import { audit, one, withUser } from './db.ts';
 import type { Actor, Ctx, Sql } from './db.ts';
 import { NettError } from './errors.ts';
@@ -167,6 +174,15 @@ export async function requireAccess(ctx: Ctx, call: AccessCall): Promise<void> {
   if (isAlwaysOpen(call)) return;
   const access = await readAccess(ctx);
   if (!access.hasAccess) throw subscriptionRequired();
+}
+
+/**
+ * The runtime's model ports under billing (D-173): with enforcement on, the AI gate answers `off`
+ * for a person without access, so a lapsed account costs nothing. Null stays null (no model).
+ */
+export function aiPortsUnderBilling(ports: AiPorts | null, enforced: boolean): AiPorts | null {
+  if (ports === null || !enforced) return ports;
+  return { ...ports, requireSubscription: true };
 }
 
 // ---------------------------------------------------------------------------------------------
