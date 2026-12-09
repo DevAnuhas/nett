@@ -141,7 +141,14 @@
       }
     },
     {
-      "files": ["**/test/**", "scripts/**", "e2e/**", "*.config.ts", "apps/web/src/env.ts"],
+      "files": [
+        "**/test/**",
+        "scripts/**",
+        "e2e/**",
+        "*.config.ts",
+        "apps/web/src/env.ts",
+        "apps/mcp/src/env.ts"
+      ],
       "rules": {
         "node/no-process-env": "off"
       }

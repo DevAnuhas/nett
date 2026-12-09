@@ -1,60 +1,69 @@
 # The MCP server on mcp.nettsavings.com
 
-`apps/mcp` serves Nett's MCP tools from `https://mcp.nettsavings.com/mcp`, built with xmcp (owner decision, 10 Dec 2026). That is Nett's MCP address: once the new host passes the same tests as the Supabase function `mcp`, it is the only address Nett shows, and the function is retired. Decisions and reasons: D-156, D-157.
+`apps/mcp` serves Nett's MCP tools from `https://mcp.nettsavings.com/mcp`, built with xmcp 1.15.0 (owner decision, 10 Dec 2026). That is Nett's MCP address: once the new host passes the same tests as the Supabase function `mcp`, it is the only address Nett shows, and the function is retired. Decisions and reasons: D-156, D-157, D-167 to D-170.
 
-## 1. What moves and what does not
+## 1. How it is built
 
-| Stays in `packages/mcp`, unchanged                                     | New in `apps/mcp`                                       |
-| ---------------------------------------------------------------------- | ------------------------------------------------------- |
-| Tool names, scopes, input schemas (`schemas.ts`)                       | One file per tool in `src/tools/`, three lines each     |
-| What each tool does (`tools.ts`), its text (`descriptions.ts`)         | `src/middleware.ts`: bearer check and RFC 9728 metadata |
-| The audited call path (`call.ts`): scope denial, invalid input, audit  | `xmcp.config.ts`: endpoint, body limit, CORS            |
-| Token checks (`auth.ts`): personal access tokens, OAuth, session check | The Vercel project `mcp`, region `bom1`                 |
+xmcp provides the app: its HTTP server (Express), the answer to CORS preflight requests, the middleware slot and the Vercel build. Every MCP request goes to `createNettMcpHandler`, the same Web-standard handler the Supabase function serves, mounted in xmcp's middleware. This is the fallback D-156 names, in effect since the spike (D-167): xmcp's own MCP server cannot hand a raw `tools/call` to `callTool`.
 
-No tool logic, input rule or audit write is copied or rewritten. A tool file only names its tool, in a few lines:
+| Stays in `packages/mcp`, unchanged                                                 | In `apps/mcp`                                                                                                          |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Tool names, scopes, input schemas (`schemas.ts`), what each tool does (`tools.ts`) | `xmcp.config.ts`: endpoint `/mcp`, body ceiling, CORS, no tools, prompts, resources, skills or events of xmcp's own    |
+| The audited call path (`call.ts`), token checks (`auth.ts`)                        | `src/middleware.ts`: validates the environment at cold start and mounts the handler built from it                      |
+| The protocol handling, the envelope and preview limit, the metadata (`server.ts`)  | `src/mount.ts`: Node's request to a Web `Request` and back, and the requests Express refused before Nett saw them (§2) |
+|                                                                                    | `src/env.ts`, `src/handler.ts`: the environment, and the handler's options built from it (§5)                          |
 
-```ts
-// apps/mcp/src/tools/get_balances.ts
-import { nettTool } from '../nett-tool.ts';
-const tool = nettTool('get_balances');
-export const { schema, metadata } = tool;
-export default tool.handler;
-```
+No tool logic, input rule, audit write or protocol handling is copied: `apps/mcp` imports `createNettMcpHandler` and the CORS headers from `packages/mcp`. There are no tool files.
 
-`nettTool(name)` takes the schema from `inputSchemas`, the title, description and annotations from what `listedTools()` publishes today, and a handler that passes the **raw** arguments to `callTool`. A test fails when `src/tools/` and `TOOL_NAMES` differ by one name.
+**What answers where.** xmcp answers `GET /` (its home page), `GET /health`, and its server card at `GET /mcp/server-card` and `GET /.well-known/mcp/server-card.json` (name, version, description, the endpoint's URL; nothing about a person). The mount answers `/mcp`, every path under it, `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`. Every other path is a `404` in JSON, so xmcp's own MCP route, which takes any capitalisation of `/mcp`, is never reached.
+
+**Why not xmcp's tools (D-167).** Read from xmcp's source at tag `xmcp@1.15.0` and checked against a built app:
+
+- xmcp registers each tool with the MCP SDK's `McpServer`, which checks the input against the tool's schema before the tool's handler runs, and answers an unknown tool itself (JSON-RPC `-32602`). xmcp's MCP middleware (`export const mcp`) wraps the handler, inside that check ("Tool middleware stays inside SDK input/output validation"). So invalid input and unknown tools never reach `callTool`: no audit row, another error text, and a read token sending invalid input to a write tool would get the input error instead of `permission_denied`.
+- `export const authorize` runs before the check, but only for registered tools, and can only allow or deny.
+- Both protocol eras work in xmcp (it uses the same SDK `createMcpHandler` with the stateless fallback), and xmcp bundles `@nett/mcp` and `@nett/server` with their `.ts` imports under bun's isolated install. Neither was the problem.
 
 ## 2. Behaviour that must not change
 
 Every point is checked by the parity suite (§4) against both hosts:
 
-- **Every `tools/call` takes `callTool`'s path**, including unknown tools, scope denials and invalid input, with the same `Error (<code>): …` text, structured error and audit row. The one exception is today's too: `preview_bank_feed` writes no audit row by design (ARCHITECTURE.md §9), so its invalid input and its 96 KiB refusal stay unaudited on both hosts. If xmcp validates input before the handler runs, `apps/mcp` must intercept `tools/call` before that validation (xmcp's MCP middleware) and hand the raw arguments to `callTool`.
-- `tools/list`: the same names, titles, descriptions, JSON input schemas and annotations.
+- **Every `tools/call` takes `callTool`'s path**, including unknown tools, scope denials and invalid input, with the same `Error (<code>): …` text, structured error and audit row. The one exception is today's too: `preview_bank_feed` writes no audit row by design (ARCHITECTURE.md §9), so its invalid input and its 96 KiB refusal stay unaudited on both hosts.
+- `tools/list`: the same names, titles, descriptions, JSON input schemas and annotations (`listedTools()`).
 - **Auth answers:** `401` with `WWW-Authenticate: Bearer resource_metadata="…"` (plus `error`, `error_description` when a token was presented), and `503` with `Retry-After` and no challenge when the key set or the session check cannot answer. Both come from `packages/mcp` (`unauthorized`, `unavailable`).
 - **Limits:** `preview_bank_feed` only within 96 KiB; usage recorded the same way for preview-only requests. The request ceiling is the host's (below).
-- **CORS:** the same allowed and exposed headers. `www-authenticate` and `retry-after` are exposed, so browser clients can read the challenge.
-- **Both protocol eras:** the 2026-07-28 revision natively and 2025 clients through the stateless fallback, as `createNettMcpHandler` does today.
+- **CORS:** the same allowed and exposed headers, preflight included. `www-authenticate` and `retry-after` are exposed, so browser clients can read the challenge.
+- **Both protocol eras:** the 2026-07-28 revision natively and 2025 clients through the stateless fallback.
 
-**Nothing is copied.** The envelope classification, the preview limit, the read-only usage lookup and the protocol handling live in `createNettMcpHandler`, not in `callTool`. `apps/mcp` uses them through additive exports from `packages/mcp`, never a copy. If xmcp cannot hand raw `tools/call` requests to `callTool`, or cannot serve both protocol eras, the fallback is to mount `createNettMcpHandler` itself as the `/mcp` route of the xmcp app (xmcp then provides the app, its middleware and the Vercel build). The fallback is decided: it applies as soon as the spike shows xmcp cannot do either, before any tool logic is written twice.
+**What Express changes, and how the mount answers it.** xmcp's server parses a JSON body before any middleware runs (Express's JSON parser, strict: an object or an array). So:
 
-**The request ceiling (Vercel).** Vercel Functions accept request bodies up to 4.5 MB on the Hobby plan; 20 MiB (a public beta) needs the Pro plan, fluid compute, 4 GB function memory and `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`. So:
+- A parsed body reaches the handler **re-serialised**: the same JSON without the client's whitespace. The preview limit counts that JSON (D-168): a preview padded past 96 KiB with whitespace, within it as JSON, is refused by the function and accepted here. The parity suite has one case for exactly this, with each host's answer. Any other body (not JSON by its `Content-Type`) reaches the handler as the client sent it.
+- A body Express refuses reaches the handler as if Express had not been there (D-169). Text that is not JSON (or JSON that is not an object or an array) goes on as the text itself, which Express keeps: the challenge without a token, the protocol's parse error with one. A body over the ceiling goes on as a request declaring its length, which the handler refuses by that length after the token, as it always has: the challenge without a token, `503` when the token cannot be checked, the SDK's `413` with one. Whether the client declared the length or streamed the body makes no difference.
+- Express inflates a body sent with `Content-Encoding: gzip`, `deflate`, `br` or `zstd` (the ceiling counts the inflated bytes); the function did not, so such a request works here and failed there. A body with an encoding or charset Express cannot read gets a `415` in JSON with the CORS headers.
+- **Nothing a client sends reaches the log.** The mount answers every error itself; Express's own error page, which prints the error with the body it kept, is never reached. The one line it may write names the error, never its message. A test runs the production build in a process of its own and checks its output holds no body and no token (§4).
 
-| When             | New host takes           | Files (base64 inside the request) |
-| ---------------- | ------------------------ | --------------------------------- |
-| On Hobby         | up to 4.5 MB per request | up to about 3.3 MB                |
-| From Pro (D-177) | up to 8 MiB, as today    | up to about 6 MB                  |
+**The request ceiling (Vercel), D-170.** Vercel Functions accept request bodies up to 4.5 MB on the Hobby plan; 20 MiB (a public beta) needs the Pro plan, fluid compute, 4 GB function memory and `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`. So:
 
-Above the ceiling the answer is `413` with a message an agent can act on (send a smaller file, or a CSV export instead of a PDF). The parity suite runs the size cases against each host's own ceiling. Responses are capped at 4.5 MB unless streamed; no tool answers anywhere near that.
+| When             | New host takes           | Files (base64 inside the request) | Above it                                                         |
+| ---------------- | ------------------------ | --------------------------------- | ---------------------------------------------------------------- |
+| On Hobby         | up to 4.5 MB per request | up to about 3.3 MB                | Vercel's own `413`, before Nett                                  |
+| From Pro (D-177) | up to 8 MiB, as today    | up to about 6 MB                  | Today's answers: `401` without a token, the SDK's `413` with one |
+
+Until Pro, Vercel's own `413` is accepted: it comes before the function runs, so no Nett text can explain it, and with no MCP users before the subscription goes on sale nobody meets it. From Pro the app's ceiling is `packages/mcp`'s `MAX_REQUEST_BYTES` (8 MiB, `xmcp.config.ts`'s `bodySizeLimit`; a unit test keeps them equal), and the SDK's `413` names that limit in bytes. The parity suite's size cases run against each host's own ceiling. Responses are capped at 4.5 MB unless streamed; no tool answers anywhere near that.
 
 ## 3. Auth on the new host
 
 - **Resource:** `https://mcp.nettsavings.com/mcp`.
-- **Metadata (RFC 9728), one document at three paths:** `/.well-known/oauth-protected-resource/mcp` (the RFC's form for a resource with a path), `/.well-known/oauth-protected-resource` (the root), and `/mcp/.well-known/oauth-protected-resource` (the form `packages/mcp`'s `metadataUrl()` names in every `401` today, so the challenge and the parity suite stay unchanged). `authorization_servers` stays `https://qvyiwmqswyertmqhqugc.supabase.co/auth/v1`.
+- **Metadata (RFC 9728), one document at three paths:** `/.well-known/oauth-protected-resource/mcp` (the RFC's form for a resource with a path), `/.well-known/oauth-protected-resource` (the root), and `/mcp/.well-known/oauth-protected-resource` (the form `packages/mcp`'s `metadataUrl()` names in every `401` today, so the challenge and the parity suite stay unchanged). `createNettMcpHandler` serves all three. `authorization_servers` stays `https://qvyiwmqswyertmqhqugc.supabase.co/auth/v1`.
 - **Tokens:** unchanged. Personal access tokens (`nett_pat_…`) and Supabase OAuth access tokens with a `client_id`, then the live-session check (D-118) and the person's grant for that client. A plain sign-in token without `client_id` is still refused.
 - **Consent page:** Supabase Auth sends people to `/oauth/consent` on its Site URL, which becomes `https://app.nettsavings.com` at the domain cutover. Nothing on the MCP host signs anyone in.
 
 ## 4. Proving parity
 
-- The HTTP tests in `packages/mcp/test/db/` move into one suite that takes a handler factory. It runs once against `createNettMcpHandler` (today's function) and once against the built `apps/mcp` app, with the same database, users, tokens, cases (`test/cases.ts`) and expected audit rows. Only the request ceiling is per host.
+- **One suite, two hosts.** `packages/mcp/test/parity/` holds the HTTP tests (metadata, CORS, PAT and OAuth tokens, sessions and the key set, the call path for every case in `test/cases.ts` with its audit rows, the J10 and J8 journeys, and the edges of a request). Each sub-suite takes a host: its resource URL, metadata paths, handler factory, request ceiling and what its preview limit counts. Only those may differ, and each difference is a case of its own.
+- **The Supabase function:** `packages/mcp/test/db/parity-*.test.ts` run the suite against `createNettMcpHandler`.
+- **`apps/mcp`:** `apps/mcp/test/db/parity-*.test.ts` run it against the app's xmcp build. `apps/mcp/test/app` is built by xmcp for Vercel, as the app is, with the app's own `xmcp.config.ts` and `src/mount.ts`; only where its handler comes from differs: each test's `createNettMcpHandler` (its key set, pool and use-cases), registered in the test process and named by a header the suite's requests carry. The function is loaded in the test process and served on an ephemeral port, so every request goes through xmcp's Express server and the mount.
+- **The production build:** `apps/mcp/test/db/production.test.ts` runs the app's own build (its handler from the environment) in a process of its own against the test database: the metadata, the smoke run below, the `404`s, a streamed upload over the ceiling, and that its output holds no request body and no token.
+- Vitest builds both apps before the `apps/mcp` DB tests (`apps/mcp/test/build-apps.ts`), so CI tests what deploys.
 - The new host goes live only after that suite is green in CI for both, and a smoke run against the deployed `mcp` project (a read tool with a read token, a write tool refused for that token, a bad token) matches the old function.
 
 ## 5. Runtime and deploys
@@ -62,16 +71,18 @@ Above the ceiling the answer is `413` with a message an agent can act on (send a
 | Setting      | Value                                                                                                                                       |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Database     | `NETT_DB_URL`: the `nett_app` role through Supavisor's transaction pooler (port 6543), `prepare: false`, at most 2 connections per instance |
-| Auth         | `SUPABASE_URL` (issuer and key set)                                                                                                         |
-| Files        | `SUPABASE_SECRET_KEY` for the statement and receipt uploads, as the function has                                                            |
+| Auth         | `SUPABASE_URL` (issuer and key set); `NETT_PUBLIC_SUPABASE_URL` only where the public URL differs (a local stack)                           |
+| Files        | `SUPABASE_SECRET_KEY` for the statement and receipt uploads, as the function has; unset, there is no storage                                |
 | Links        | `NETT_APP_URL` = `https://app.nettsavings.com`                                                                                              |
 | Model        | `OPENAI_API_KEY`, optional, as today                                                                                                        |
 | Resource URL | `NETT_MCP_URL` = `https://mcp.nettsavings.com/mcp`                                                                                          |
-| Telemetry    | `XMCP_TELEMETRY_DISABLED=true`                                                                                                              |
-| Region       | `bom1`, next to the database (set on the project, checked with the `x-vercel-id` header)                                                    |
+| Telemetry    | `XMCP_TELEMETRY_DISABLED=true` on the project (xmcp reports builds otherwise); CI's build and the test setup set it too                     |
+| Region       | `bom1`, next to the database: a project setting (Settings → Functions → Function Regions), checked with the `x-vercel-id` header            |
 
-- Env is read in one module (`apps/mcp/src/env.ts`) and validated at start, like the other runtimes.
-- **Deploys go through the release gate,** like the web app. Pushes to `main` build the `mcp` project, but production domains are not assigned automatically: a deployment reaches `mcp.nettsavings.com` only when it is promoted after the gate.
+- Env is read in one module (`apps/mcp/src/env.ts`) and validated when xmcp loads the middleware at cold start: a missing or invalid variable fails the instance with a message that names it, never its value. `NETT_DB_URL` must log in as `nett_app` (or any role on a local stack).
+- **postgres.js** 4.2.0 (the repo's pin) carries the v4 rewrite that closed porsager/postgres#1189: a `BEGIN` reserves its connection, so a transaction is safe on the transaction pooler. Prepared statements stay off (`createDb`).
+- **The Vercel project `mcp`:** Root Directory `apps/mcp`; `apps/mcp/vercel.json` sets the framework (xmcp: `xmcp build --vercel`, one function for every path), installs with the repo's bun (`bunx bun@1.4.5 install --frozen-lockfile`) and the Ignored Build Step `node ../../scripts/vercel/should-build-cli.ts mcp` (D-157; that script arrives with the website's pull request, #134, and until it is on `main` the step fails and Vercel builds every push). `regions` is in `vercel.json` as well, but a prebuilt function may not read it: the project setting decides.
+- **Deploys go through the release gate,** like the web app. Pushes to `main` build the `mcp` project, but production domains are not assigned automatically (a project setting of its production environment, set by whoever sets up the project): a deployment reaches `mcp.nettsavings.com` only when it is promoted after the gate.
 
 ## 6. Going live
 

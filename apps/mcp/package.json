@@ -1,0 +1,19 @@
+{
+  "name": "mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "xmcp dev",
+    "build": "xmcp build --vercel"
+  },
+  "dependencies": {
+    "@nett/mcp": "workspace:*",
+    "@nett/server": "workspace:*",
+    "xmcp": "1.15.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@xmcp-dev/compiler": "1.15.0"
+  }
+}

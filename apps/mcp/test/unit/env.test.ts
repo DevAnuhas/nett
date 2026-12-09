@@ -1,0 +1,110 @@
+/** apps/mcp's environment (src/env.ts): what it requires, what it reads as unset, what it refuses. */
+import { describe, expect, it } from 'vitest';
+import { isRuntimeDatabaseUrl, parseMcpEnv } from '../../src/env.ts';
+
+const SECRET = 'synthetic-secret-value-0000';
+
+const VALID = {
+  NETT_DB_URL: `postgresql://nett_app.abcdefghijklmnop:${SECRET}@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`,
+  SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co',
+  NETT_APP_URL: 'https://app.nettsavings.test',
+  NETT_MCP_URL: 'https://mcp.nettsavings.test/mcp',
+} as const;
+
+/** The error parseMcpEnv throws for `source`, as text. */
+function refusal(source: Record<string, string | undefined>): string {
+  try {
+    parseMcpEnv(source);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return 'accepted';
+}
+
+describe('parseMcpEnv', () => {
+  it('reads the required variables, with the optional ones unset', () => {
+    expect(parseMcpEnv(VALID)).toStrictEqual({ ...VALID });
+  });
+
+  it('reads every optional variable when set, trimmed', () => {
+    const env = parseMcpEnv({
+      ...VALID,
+      NETT_PUBLIC_SUPABASE_URL: ' http://127.0.0.1:54321 ',
+      SUPABASE_SECRET_KEY: ` ${SECRET} `,
+      OPENAI_API_KEY: SECRET,
+    });
+    expect([env.NETT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY, env.OPENAI_API_KEY]).toStrictEqual([
+      'http://127.0.0.1:54321',
+      SECRET,
+      SECRET,
+    ]);
+  });
+
+  it('reads an empty or blank value as unset', () => {
+    const env = parseMcpEnv({ ...VALID, OPENAI_API_KEY: '', SUPABASE_SECRET_KEY: '   ' });
+    expect([env.OPENAI_API_KEY, env.SUPABASE_SECRET_KEY]).toStrictEqual([undefined, undefined]);
+  });
+
+  it('names every missing required variable, sorted', () => {
+    expect(refusal({})).toBe(
+      'apps/mcp environment: missing or invalid NETT_APP_URL, NETT_DB_URL, NETT_MCP_URL, SUPABASE_URL',
+    );
+  });
+
+  it('refuses URLs that are not http(s), naming the variable', () => {
+    expect([
+      refusal({ ...VALID, NETT_MCP_URL: 'mcp.nettsavings.test/mcp' }),
+      refusal({ ...VALID, NETT_APP_URL: 'ftp://app.nettsavings.test' }),
+      refusal({ ...VALID, NETT_PUBLIC_SUPABASE_URL: 'not a url' }),
+    ]).toStrictEqual([
+      'apps/mcp environment: missing or invalid NETT_MCP_URL',
+      'apps/mcp environment: missing or invalid NETT_APP_URL',
+      'apps/mcp environment: missing or invalid NETT_PUBLIC_SUPABASE_URL',
+    ]);
+  });
+
+  it('never puts a value in its message', () => {
+    const message = refusal({
+      ...VALID,
+      NETT_DB_URL: `postgresql://postgres:${SECRET}@db.abcdefghijklmnop.supabase.co:5432/postgres`,
+    });
+    expect([message, message.includes(SECRET)]).toStrictEqual([
+      'apps/mcp environment: missing or invalid NETT_DB_URL',
+      false,
+    ]);
+  });
+});
+
+describe('isRuntimeDatabaseUrl', () => {
+  it.each([
+    [
+      'the runtime role through the pooler',
+      'postgresql://nett_app.abcdefghijklmnop:pw@pooler.example.test:6543/postgres',
+    ],
+    ['the runtime role directly', 'postgres://nett_app:pw@db.example.test:5432/postgres'],
+    ['any role on a local stack', 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'],
+    ['localhost by name', 'postgresql://postgres:postgres@localhost:54322/postgres'],
+  ])('accepts %s', (_what, url) => {
+    expect(isRuntimeDatabaseUrl(url)).toBe(true);
+  });
+
+  it.each([
+    ['the postgres superuser on a remote host', 'postgresql://postgres:pw@db.example.test:5432/postgres'],
+    [
+      'the superuser through the pooler',
+      'postgresql://postgres.abcdefghijklmnop:pw@pooler.example.test:6543/postgres',
+    ],
+    [
+      'a role that only starts like the runtime role',
+      'postgresql://nett_app_admin:pw@db.example.test:5432/postgres',
+    ],
+    [
+      'a pooler user with an odd project ref',
+      'postgresql://nett_app.ABC-DEF:pw@pooler.example.test:6543/postgres',
+    ],
+    ['another protocol', 'mysql://nett_app:pw@db.example.test:3306/nett'],
+    ['text that is not a URL', 'nett_app'],
+  ])('refuses %s', (_what, url) => {
+    expect(isRuntimeDatabaseUrl(url)).toBe(false);
+  });
+});

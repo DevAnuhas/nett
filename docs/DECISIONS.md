@@ -1783,6 +1783,31 @@ The website deploys from `main` when its files or its packages change. The MCP p
 
 Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery's reputation, the sign-in key (restricted to `mail.`) can never send news, and the full-access key never leaves the news function; a daily news cap inside Resend's shared daily budget, so news never uses up sign-in mail's share; the footer's double opt-in is built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
 
+## D-167 apps/mcp mounts createNettMcpHandler in xmcp, because xmcp's tools check input before Nett can audit it
+
+The fallback D-156 names is in effect. xmcp 1.15.0 registers each tool with the MCP SDK's `McpServer`, which checks a call's input against the tool's schema before the tool runs and answers an unknown tool itself; xmcp's MCP middleware wraps the tool inside that check, and its `authorize` policy only allows or denies registered tools. So through xmcp's tools an invalid call would leave no audit row, an unknown tool would never be audited, and a read token sending invalid input to a write tool would hear about its input instead of its scope. Read in xmcp's source at that tag and seen in a built app. xmcp did everything else: it bundled the workspace packages and served both protocol eras.
+
+So `apps/mcp` is xmcp's app (its HTTP server, preflight answers, middleware slot and Vercel build) with `createNettMcpHandler` mounted in its middleware for `/mcp`, every path under it and the two root metadata paths. Nothing is copied and there are no tool files. Every other path is a `404`, so xmcp's own MCP route is never reached; xmcp still answers its home page, `/health` and its server card. The parity suite runs against an xmcp build of the app that differs only in where its handler comes from (each test's own), so what deploys is what the suite tests. Contract: [mcp-server.md](mcp-server.md) §1, §4.
+
+Cost: xmcp contributes the server and the build, not the tools. Whether to keep it for that, or serve the same handler as a plain Vercel function with nothing in front of it, is open for the owner.
+
+## D-168 On the new host the preview limit counts the request's JSON, not the bytes sent
+
+xmcp's server is Express, which parses a JSON body before any middleware runs and keeps no copy of the bytes. The handler gets the parsed JSON re-serialised, so the 96 KiB preview limit counts that: whitespace a client adds no longer counts. A preview padded past 96 KiB with whitespace, within it as JSON, is refused by the Supabase function and accepted here; the parity suite has that case, with each host's answer. Counting the bytes sent would need `packages/mcp` to take a length from outside the request, a change to the function's behaviour for a difference that only a padded preview shows. The limit's purpose, not recording a credential's use for large previews, holds for the JSON Nett actually reads.
+
+## D-169 A body Express refuses is answered as the function answers it, and never logged
+
+Express refuses a body before Nett sees it when it is not JSON or is over the ceiling, and its own error page prints the error with the body it kept. So the mount answers every error itself:
+
+- **Text that is not JSON** (or JSON that is not an object or an array, which Express's strict parser refuses) goes to the handler as the text itself, which Express keeps: the challenge without a token, the protocol's parse error with one, as today.
+- **A body over the ceiling** goes to the handler as a request declaring its length, which the handler refuses by that length after checking the token, as it always has: the challenge without a token, `503` when the token cannot be checked, the SDK's `413` with one. A streamed body with no declared length declares one over the ceiling. The app's ceiling is `MAX_REQUEST_BYTES` (a unit test keeps xmcp's `bodySizeLimit` equal to it), so the declared length is always over the handler's own.
+- **An encoding or charset Express cannot read** gets a `415` in JSON with the CORS headers. Express also inflates `gzip`, `deflate`, `br` and `zstd` bodies, which the function never read; such a request now works, the ceiling counting the inflated bytes.
+- **Nothing a client sends reaches the log.** The one line the mount may write names the error, never its message; a test runs the production build in its own process and checks its output holds no body and no token.
+
+## D-170 Until Pro, Vercel's own 413 answers a request over 4.5 MB
+
+On Hobby, Vercel refuses a request body over 4.5 MB before the function runs, so no Nett text can explain it. That is accepted until the account moves to Pro (D-177): there are no MCP users before the subscription goes on sale, and a statement under about 3.3 MB fits. From Pro, with `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1` and 4 GB function memory, the app's own 8 MiB ceiling applies and every answer above it is the function's (D-169). The parity suite's size cases run against each host's own ceiling.
+
 ## D-171 The App Store name is "Nett Savings"
 
 **Owner decision (10 Dec 2026).** The store listing is "Nett Savings", matching the domain and the mail senders people see. The name under the icon, and the product everywhere in its own copy, stays "Nett". Earlier planning used "Nett Ledger"; it was never published.

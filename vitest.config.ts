@@ -24,6 +24,18 @@ export default defineConfig({
       { test: { ...db, name: 'mcp-db', include: ['packages/mcp/test/db/**/*.test.ts'] } },
       { test: { ...shared, name: 'app-api-unit', include: ['packages/app-api/test/unit/**/*.test.ts'] } },
       { test: { ...db, name: 'app-api-db', include: ['packages/app-api/test/db/**/*.test.ts'] } },
+      { test: { ...shared, name: 'mcp-app-unit', include: ['apps/mcp/test/unit/**/*.test.ts'] } },
+      {
+        // The MCP host (apps/mcp) against its own xmcp builds: global setup builds them, and each
+        // build's function (under .vercel/output) is loaded by Node as Vercel loads it, untransformed.
+        test: {
+          ...db,
+          name: 'mcp-app-db',
+          include: ['apps/mcp/test/db/**/*.test.ts'],
+          globalSetup: ['apps/mcp/test/build-apps.ts'],
+          server: { deps: { external: [/\/\.vercel\/output\//u] } },
+        },
+      },
       {
         // The web app imports through its tsconfig alias '@/…' (apps/web/tsconfig.json paths).
         // 'server-only' resolves to its empty module, as Next resolves it on the server, so tests can

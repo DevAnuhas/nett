@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["**/*.ts", "../src", "../xmcp.config.ts"],
+  "exclude": ["app/.xmcp", "app/.vercel", "app/dist"]
+}
