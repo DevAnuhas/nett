@@ -96,15 +96,18 @@ async function loadPatterns(ctx: Ctx): Promise<RecurringSuggestion[]> {
   return Promise.all(detectRecurringCharges(observations, today).map(async (pattern) => identify(pattern)));
 }
 
-export async function listRecurringCharges(ctx: Ctx): Promise<RecurringCharges> {
-  const [patterns, saved] = await Promise.all([
-    loadPatterns(ctx),
-    ctx.tx<SavedCharge[]>`select series_key, merchant_key, amount_minor, btrim(currency) as currency,
-      cadence, evidence, status from nett.recurring_charges order by decided_at desc, series_key`,
-  ]);
+async function savedCharges(ctx: Ctx): Promise<SavedCharge[]> {
+  return ctx.tx<SavedCharge[]>`select series_key, merchant_key, amount_minor, btrim(currency) as currency,
+      cadence, evidence, status from nett.recurring_charges order by decided_at desc, series_key`;
+}
+
+/** Confirmed series with detection's current pattern; a series it no longer sees has no next estimate. */
+async function confirmedFrom(
+  saved: readonly SavedCharge[],
+  patterns: readonly RecurringSuggestion[],
+): Promise<ConfirmedRecurringCharge[]> {
   const byId = new Map(patterns.map((p) => [p.seriesId, p]));
-  const decided = new Set(saved.map((s) => s.series_key));
-  const confirmed = await Promise.all(
+  return Promise.all(
     saved
       .filter((s) => s.status === 'confirmed')
       .map(async (s) => {
@@ -121,7 +124,25 @@ export async function listRecurringCharges(ctx: Ctx): Promise<RecurringCharges> 
         };
       }),
   );
-  return { suggestions: patterns.filter((pattern) => !decided.has(pattern.seriesId)), confirmed };
+}
+
+export async function listRecurringCharges(ctx: Ctx): Promise<RecurringCharges> {
+  const [patterns, saved] = await Promise.all([loadPatterns(ctx), savedCharges(ctx)]);
+  const decided = new Set(saved.map((s) => s.series_key));
+  return {
+    suggestions: patterns.filter((pattern) => !decided.has(pattern.seriesId)),
+    confirmed: await confirmedFrom(saved, patterns),
+  };
+}
+
+/**
+ * The confirmed series only, as listRecurringCharges gives them (Safe to spend's bills, D-129).
+ * Detection reads the statement history, so it runs only when something is confirmed.
+ */
+export async function confirmedRecurringCharges(ctx: Ctx): Promise<ConfirmedRecurringCharge[]> {
+  const saved = await savedCharges(ctx);
+  if (!saved.some((s) => s.status === 'confirmed')) return [];
+  return confirmedFrom(saved, await loadPatterns(ctx));
 }
 
 export async function decideRecurringCharge(

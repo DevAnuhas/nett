@@ -337,10 +337,11 @@ describe('payday', () => {
     });
 
     it('safe to spend on 2 Dec runs on cycle 2 without the project spending', () => {
-      // pool 250,000 − 50,000 − 40,000 = 160,000; spent before today 12,000; 23 days left
-      // daily = trunc(14,800,000 / 23) = 643,478; today = 643,478 − 250,000
+      // pay left 250,000 − 50,000 − 40,000 − 12,000 spent before today = 148,000, under the
+      // spending accounts' 723,000 at the start of the day; 23 days left
+      // daily = 14,800,000 / 23 = 643,478.2…, cut to whole rupees = 643,400; today = 643,400 − 250,000
       expect(j.dec2).toStrictEqual({
-        today: { minor: 393_478, currency: 'LKR' },
+        today: { minor: 393_400, currency: 'LKR' },
         overBy: null,
         cycle: {
           id: j.afterPayday[1]?.id,
@@ -357,7 +358,9 @@ describe('payday', () => {
         provisional: false,
         spendableBalance: { minor: 72_050_000, currency: 'LKR' },
         explanation:
-          'Rs 6,434.78 a day until 24 Dec: Rs 145,500.00 left of this cycle after savings and set-asides, over 23 days.',
+          'Rs 6,434 a day until 24 Dec: Rs 148,000.00 left after savings and set-asides, over 23 days.',
+        state: 'normal',
+        upcomingBills: { minor: 0, currency: 'LKR' },
       });
     });
 

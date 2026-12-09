@@ -464,8 +464,20 @@ export interface AttachReceiptResult {
 // Planning
 // ------------------------------------------------------------------------------------------
 
+/**
+ * Which case Safe to spend is in (D-129). 'no_payday': no payday seen yet, so there is no number:
+ * show `explanation` only, never `today`.
+ */
+export type SafeToSpendState =
+  | 'no_payday'
+  | 'normal'
+  | 'limited_by_balance'
+  | 'over_today'
+  | 'used_up'
+  | 'payday_late';
+
 export interface SafeToSpend {
-  /** The hero number. Never negative; see overBy. */
+  /** The hero number. Never negative; see overBy. Zero, and not to be shown, when state is 'no_payday'. */
   today: Money;
   overBy: Money | null;
   cycle: {
@@ -478,12 +490,18 @@ export interface SafeToSpend {
     reserved: Money;
     spentPersonal: Money; // excludes project-tagged spending, transfers, asset moves
     spentToday: Money;
-    remaining: Money; // pool - spent
+    /** What is left of this cycle now: min(pay left, spending money left) − spent today. */
+    remaining: Money;
   } | null;
-  /** True when there is no cycle yet (no income seen): number is based on spendable balance. */
+  /** True when no payday has been seen (state 'no_payday'). Kept for installed apps: read `state`. */
   provisional: boolean;
+  /** Spending-money accounts (bank, cash, wallet; known balances only) minus what is owed on cards, now. */
   spendableBalance: Money;
   explanation: string; // one plain sentence
+  /** Added by D-129 (additive). */
+  state: SafeToSpendState;
+  /** Confirmed recurring charges still to pay before the next payday; zero without a payday. */
+  upcomingBills: Money;
 }
 
 export interface SpendingQuery {
