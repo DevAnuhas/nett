@@ -128,6 +128,7 @@ const ROWS: readonly Row[] = [
   ]),
   ['a label before a comma', `${BANK} your card, 000000 ${F}`, 'security', 'otp'],
   ['a label before a line break', `${BANK} your card\n000000\n${F}`, 'security', 'otp'],
+  ['a time after a card’s comma', `${BANK} card ending 4321, 1430 ${F}`, 'security', 'otp'],
   ['a dotted reference (glued)', `${ALERT} Ref.No. 000111 ${F}`, 'security', 'otp'],
 
   // --- Asking words (#122 round 5, #132 rounds 1–2).
@@ -253,6 +254,25 @@ const ROWS: readonly Row[] = [
   ['an alert with "expiry" and a date', `${ALERT} Expiry 12/28. ${F}`, null, 'otp'],
   ['an alert with asking words and no number', `${ALERT} Your statement will be ready soon.`, null, null],
 
+  [
+    'a card used, then it expires',
+    'Your card ending 4321 was used for LKR 640.00 at SAMPLE BAKERY. It expires on 12/28.',
+    null,
+    null,
+  ],
+  [
+    'an account that can be used',
+    'Lanka Sample Bank: LKR 1,250.00 credited to A/C 0001 and can be used now.',
+    null,
+    null,
+  ],
+  [
+    'a glued reference, then a weak word elsewhere',
+    'Lanka Sample Bank: LKR 1,250.00 credited to A/C XXXX0001. Ref FT26318ABC12. Funds can be used now.',
+    null,
+    null,
+  ],
+
   // --- Everyday alert words: kept beside money that moved, security alone (#122 round 3).
   ...[
     'Auth code 123456.',
@@ -315,6 +335,12 @@ const ROWS: readonly Row[] = [
     `${COMBANK_SAMPLES.purchaseLkr} Approval code 123456.`,
     null,
     null,
+  ],
+  [
+    'ComBank USD purchase, footed (a masked phone number)',
+    `${COMBANK_SAMPLES.purchaseUsd} ${F}`,
+    null,
+    'otp',
   ],
   ['ComBank login OTP', COMBANK_SAMPLES.otpLogin, 'otp', 'otp'],
   ['ComBank merchant OTP', COMBANK_SAMPLES.otpMerchant, 'otp', 'otp'],
