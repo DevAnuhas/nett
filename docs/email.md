@@ -177,3 +177,52 @@ After SMTP is switched on:
 1. `bun scripts/auth/push-email-config.ts --templates` (dry run), then add `--apply`.
 2. Request a code for an inbox you own and check that the email shows it.
 3. Set `NETT_EMAIL_CODES=on` in Vercel and `E2E_EMAIL_CODES=on` as a GitHub repo variable, then redeploy.
+
+## Senders on nettsavings.com (D-158)
+
+Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the owner's account (owner decision, 10 Dec 2026). Three kinds of mail, kept apart so one can never spoil the others' reputation:
+
+| Mail                   | From                                   | Sent by                                                                           | Resend key                                   |
+| ---------------------- | -------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------- |
+| Sign-in (codes, links) | `Nett <sign-in@mail.nettsavings.com>`  | Supabase Auth custom SMTP, Resend relay                                           | sending only, restricted to `mail.`          |
+| News                   | `Nett <news@news.nettsavings.com>`     | The `news` Edge Function (confirmations, welcome, tips); Resend Broadcasts (news) | full access, a function secret only          |
+| Replies and support    | `support@` and `hello@nettsavings.com` | Cloudflare Email Routing to the owner's inbox                                     | none: Cloudflare forwards, nothing is stored |
+
+- **The forwarding address is never in the repository.** It is set in Cloudflare only.
+- **Sign-in mail** follows the plan above: the branded templates, email codes switched on, and links that a scanner cannot spend (a GET shows a button and reveals nothing; only the POST verifies, D-046).
+
+### News: who gets it, and where each step runs (D-176)
+
+| Step                   | Runs in                                                                   | Does                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Footer signup          | The website's form → `news` function `POST /news/subscribe`               | Stores a pending signup in Nett's database (not in Resend), sends one confirmation email                                                        |
+| Confirmation           | The website's `/news/confirm` page → `news` function `POST /news/confirm` | The GET shows a button and reveals nothing; the POST subscribes: records consent, creates the Resend contact                                    |
+| Onboarding's save step | The use-case that saves the account (web and app API)                     | Records consent with the account (box ticked by default, `NEWS_OPT_IN_DEFAULT`); no confirmation email, because sign-in just proved the address |
+| Settings switch        | The same use-cases                                                        | Records consent or its withdrawal                                                                                                               |
+| Sync to Resend         | The hourly jobs (`jobs` function, D-180)                                  | Creates or updates contacts from the consent records: the address, bank codes, setup progress                                                   |
+| Welcome and tips       | `news` function                                                           | Welcome after the save step, then tips by bank picks and what is left to set up                                                                 |
+| Unsubscribe in Resend  | Resend webhook → `news` function (signature checked)                      | Records the withdrawal, so Settings never shows a stale switch                                                                                  |
+
+- **The website holds no key and no data.** It renders the form and the confirmation page and calls the `news` function, so nothing on `nettsavings.com` can read a subscriber list (D-150).
+- **Nett's database is the consent record:** when, where (footer, onboarding, Settings), the exact wording's version, and every withdrawal. Resend holds only the list it sends to.
+- **What reaches Resend:** the email address, the bank codes picked in onboarding and setup progress. Never amounts, salary, payday, balances or anything from the ledger.
+- **Every news email** carries Resend's unsubscribe link and one-click `List-Unsubscribe` headers. Sign-in mail never adds anyone to news, and unsubscribing never touches sign-in mail.
+- **The footer cannot be used to spam or drain the budget:** it answers the same for new and known addresses, accepts a few signups per address and per IP an hour, and stops sending confirmations at the day's news cap.
+
+### The `news` function's public endpoints
+
+| Call                                     | Body (form or JSON)                         | Form post answers (303 to nettsavings.com)                         | JSON answers (`Accept: application/json`)     |
+| ---------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| `POST /functions/v1/news/subscribe`      | `email`, `source=footer`, `consent_version` | `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error` | `202 sent`, `429 try_tomorrow`, `400 invalid` |
+| `POST /functions/v1/news/confirm`        | `t` (the token from the email)              | `/news/confirmed`, `/news/link-expired`                            | `200 confirmed`, `410 expired`                |
+| `POST /functions/v1/news/resend-webhook` | Resend's event, signature checked           | n/a                                                                | `200`, or `401` for a bad signature           |
+
+The answers are the same for a new and an already-subscribed address. CORS allows `https://nettsavings.com` only. Tokens are single-use, expire after 7 days, and are stored hashed.
+
+### One daily budget
+
+Resend's free plan allows 100 transactional emails a day, sign-in mail and the news function's confirmations, welcome and tips included (Broadcasts are counted separately); that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
+
+### DNS
+
+Each sending subdomain gets the records Resend issues (DKIM on `resend._domainkey.<sub>`, the return path on `send.<sub>`). The apex MX belongs to Cloudflare Email Routing. `_dmarc` starts at `p=none` and tightens once every source passes. Both senders are also registered with Apple (Sign in with Apple for Email Communication), or mail to "Hide my email" addresses is dropped.
