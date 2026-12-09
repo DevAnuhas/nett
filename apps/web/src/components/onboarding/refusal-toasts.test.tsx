@@ -5,13 +5,13 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { Toaster } from '@/components/ui/sonner';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
 import * as accounts from '@/lib/actions/accounts';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
 import * as settings from '@/lib/actions/settings';
 import { dismissToasts, REFUSAL_AMOUNTS, refusalToastRuns, refusalWithAmounts } from '@/lib/feedback/testing';
+import { routerStub, withRouter } from '@/lib/testing/router';
 import { stubViewport } from '@/lib/testing/sheet';
 import { AddAccount } from './add-account';
 import { OnboardingFooter } from './onboarding-footer';
@@ -37,20 +37,6 @@ function institutions() {
 /** Types `value` into the field named `name`. */
 function type(name: string, value: string): void {
   fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
-}
-
-/** A router whose every move is a spy: the footer pushes to the next step only when it saves. */
-function routerStub() {
-  return {
-    back: vi.fn<() => void>(),
-    forward: vi.fn<() => void>(),
-    refresh: vi.fn<() => void>(),
-    hmrRefresh: vi.fn<() => void>(),
-    push: vi.fn<() => void>(),
-    replace: vi.fn<() => void>(),
-    prefetch: vi.fn<() => void>(),
-    bfcacheId: 'sample-cache',
-  };
 }
 
 describe('setup refusals in a toast', () => {
@@ -86,11 +72,7 @@ describe('setup refusals in a toast', () => {
     vi.spyOn(settings, 'updateProfileAction').mockResolvedValue(refusalWithAmounts());
     const router = routerStub();
     render(<Toaster />);
-    render(
-      <AppRouterContext.Provider value={router}>
-        <OnboardingFooter step="accounts" trackFromDefault={null} />
-      </AppRouterContext.Provider>,
-    );
+    render(withRouter(router, <OnboardingFooter step="accounts" trackFromDefault={null} />));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     });
