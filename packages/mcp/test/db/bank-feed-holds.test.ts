@@ -73,6 +73,11 @@ function originalIdsOf(held: unknown): unknown[] {
   });
 }
 
+/** A booked 10.00 at the cafe, with its own event. */
+function cafeTen() {
+  return booked({ amount: LKR(-1000), description: 'Sample cafe' });
+}
+
 const MOVED_WORDS =
   'This transfer may already be in the bank feed: Rs 50,000.00 out on 9 Dec, Sample savings transfer. If that is this transfer, skip the savings.';
 
@@ -98,6 +103,29 @@ describe('bank feed holds a person can see and get past', () => {
     const sms = await ingestSms(world, { type: 'purchase', amount: '10.00', merchant: 'SAMPLE CAFE' });
     expect(sms.detail).toMatchObject({ outcome: 'unrouted' });
     return { world, originalId: sms.detail?.originalId };
+  }
+
+  /** A held cafe message settled into the person's own add, with that add's Undo ticket. */
+  async function settledByAdd() {
+    const { world, originalId } = await heldCafe();
+    const ticket = await asUser(
+      world.user,
+      async (ctx) => {
+        const added = await entries.addTransaction(ctx, {
+          accountId: world.bankId,
+          description: 'Sample cafe',
+          amount: LKR(1000),
+          direction: 'out',
+          date: '2026-12-03',
+          confirmNotDuplicate: true,
+        });
+        return { id: added.id, version: await entries.entryVersion(ctx, added.id, 'add') };
+      },
+      { now: NOW },
+    );
+    await expect(smsOriginals(world, ticket.id)).resolves.toStrictEqual([originalId]);
+    await expect(heldMessages(world)).resolves.toStrictEqual([]);
+    return { world, originalId, ticket };
   }
 
   it('treats a feed posting without a description as no name, for a later SMS and a manual add', async () => {
@@ -301,6 +329,146 @@ describe('bank feed holds a person can see and get past', () => {
         structured: { rows: [{ action: 'create' }, { action: 'create' }] },
       });
       await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+    });
+
+    it('keeps a message held that the join would still find two or more payments for', async () => {
+      const world = await workspace();
+      await feed(world, { ...world.batch, rows: [cafeTen(), cafeTen()] });
+      const sms = await ingestSms(world, { type: 'purchase', amount: '10.00', merchant: 'SAMPLE CAFE' });
+      expect(sms.detail).toMatchObject({ outcome: 'unrouted' });
+      // A third identical payment is one more the message could be, never the one it is.
+      await expect(feed(world, nextCapture(world.batch, [cafeTen()]))).resolves.toMatchObject({
+        structured: { rows: [{ action: 'create' }] },
+      });
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([sms.detail?.originalId]);
+    });
+
+    it('gives the payment to the oldest of two messages it fits, and keeps the other held', async () => {
+      const world = await workspace();
+      await feed(world, {
+        ...world.batch,
+        rows: [booked({ amount: LKR(1080), description: 'Sample refund desk' })],
+      });
+      const older = await ingestSms(world, { type: 'credit', amount: '10.00', at: '2026-12-03T09:00:00Z' });
+      const newer = await ingestSms(world, { type: 'credit', amount: '10.00', at: '2026-12-03T09:05:00Z' });
+      const added = await add(world, {
+        direction: 'in',
+        description: 'Sample refund',
+        amount: LKR(1000),
+        confirmNotDuplicate: true,
+      });
+      await expect(smsOriginals(world, added.id)).resolves.toStrictEqual([older.detail?.originalId]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([
+        newer.detail?.originalId,
+      ]);
+    });
+
+    it('never lets a receipt take a held message, even one it would fit', async () => {
+      const world = await workspace();
+      await feed(world, {
+        ...world.batch,
+        rows: [booked({ amount: LKR(-1080), description: 'Sample transfer desk' })],
+      });
+      // A transfer names no merchant, so only the amount and day could tie it to a payment.
+      const transfer = await ingestSms(world, { type: 'transfer', amount: '10.00' });
+      expect(transfer.detail).toMatchObject({ outcome: 'unrouted' });
+      const receipt = await asUser(
+        world.user,
+        async (ctx) =>
+          entries.attachReceipt(ctx, {
+            bytes: Uint8Array.of(255, 216, 255, 9),
+            mimeType: 'image/jpeg',
+            via: 'web',
+            accountId: world.bankId,
+            extracted: { merchant: 'Sample bakery', date: '2026-12-03', total: LKR(1000) },
+          }),
+        { now: NOW },
+      );
+      expect(receipt).toMatchObject({ created: true });
+      await expect(smsOriginals(world, receipt.transactionId)).resolves.toStrictEqual([]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([
+        transfer.detail?.originalId,
+      ]);
+    });
+
+    it('settles a held message into the payment a later capture links', async () => {
+      const world = await workspace();
+      await feed(world, {
+        ...world.batch,
+        rows: [booked({ amount: LKR(-1080), description: 'Sample cafe' })],
+      });
+      // Added before the message arrived, so the message has nothing to settle into yet.
+      const entry = await add(world, {
+        description: 'Sample cafe',
+        amount: LKR(1000),
+        confirmNotDuplicate: true,
+      });
+      const sms = await ingestSms(world, { type: 'purchase', amount: '10.00', merchant: 'SAMPLE CAFE' });
+      expect(sms.detail).toMatchObject({ outcome: 'unrouted' });
+      const link = booked({ amount: LKR(-1000), description: 'Sample cafe', matchTransactionId: entry.id });
+      await expect(feed(world, nextCapture(world.batch, [link]))).resolves.toMatchObject({
+        structured: { rows: [{ action: 'link', transactionId: entry.id }] },
+      });
+      await expect(smsOriginals(world, entry.id)).resolves.toStrictEqual([sms.detail?.originalId]);
+      await expect(heldMessages(world)).resolves.toStrictEqual([]);
+    });
+  });
+
+  describe('a payment a held message settled into, voided or undone', () => {
+    it('lets the person undo the add, and holds the message again', async () => {
+      const { world, originalId, ticket } = await settledByAdd();
+      await expect(
+        asUser(world.user, async (ctx) =>
+          entries.undoEntry(ctx, { transactionId: ticket.id, flow: 'add', version: ticket.version }),
+        ),
+      ).resolves.toMatchObject({ voided: true });
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+    });
+
+    it('holds the message again after the app voids the add, once however often it is voided', async () => {
+      const { world, originalId, ticket } = await settledByAdd();
+      const voidIt = async () =>
+        asUser(world.user, async (ctx) => entries.voidTransaction(ctx, ticket.id, 'added by mistake'), {
+          now: NOW,
+        });
+      await voidIt();
+      await voidIt();
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+      const audits = await asUser(
+        world.user,
+        async (ctx) => ctx.tx<{ n: number }[]>`
+          select count(*)::int as n from nett.audit_log
+          where action = 'engine.held_message_restored' and target_id = ${String(originalId)}`,
+      );
+      expect(audits[0]?.n).toBe(1);
+    });
+
+    it('still refuses to undo an entry an SMS joined on its own', async () => {
+      const world = await workspace();
+      const ticket = await asUser(
+        world.user,
+        async (ctx) => {
+          const added = await entries.addTransaction(ctx, {
+            accountId: world.bankId,
+            description: 'Sample kiosk',
+            amount: LKR(1201),
+            direction: 'out',
+            date: '2026-12-03',
+          });
+          return { id: added.id, version: await entries.entryVersion(ctx, added.id, 'add') };
+        },
+        { now: NOW },
+      );
+      await expect(
+        ingestSms(world, { type: 'purchase', amount: '12.01', merchant: 'SAMPLE KIOSK' }),
+      ).resolves.toMatchObject({
+        detail: { outcome: 'joined', transactionId: ticket.id },
+      });
+      await expect(
+        asUser(world.user, async (ctx) =>
+          entries.undoEntry(ctx, { transactionId: ticket.id, flow: 'add', version: ticket.version }),
+        ),
+      ).rejects.toMatchObject({ code: 'conflict', detail: { refusal: 'bank_message' } });
     });
   });
 });

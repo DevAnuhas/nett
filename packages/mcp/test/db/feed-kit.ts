@@ -42,7 +42,7 @@ export function nextCapture(batch: BankFeedBatch, rows: BankFeedRow[]): BankFeed
 }
 
 export interface SampleSms {
-  type: 'purchase' | 'credit';
+  type: 'purchase' | 'credit' | 'transfer';
   amount: string;
   ccy?: string;
   merchant?: string;
