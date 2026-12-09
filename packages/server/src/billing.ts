@@ -231,6 +231,11 @@ async function assertRefreshAllowed(ctx: Ctx): Promise<void> {
 
 export interface RefreshOptions {
   now?: Date;
+  /**
+   * The time a RevenueCat read starts, stamped on the row it writes so an older read never
+   * overwrites a newer one (D-164). Default the real clock; tests inject it.
+   */
+  clock?: () => Date;
   /** How long each database step waits for a connection. */
   acquireTimeoutMs?: number;
   /** Stops the RevenueCat read (the caller's own deadline). */
@@ -269,10 +274,10 @@ async function refreshRead(
   sql: Sql,
   actor: Actor,
   port: RevenueCatPort,
-  at: { now: Date; signal: AbortSignal | undefined },
-): Promise<StoreEntitlement | null> {
+  at: { now: Date; clock: () => Date; signal: AbortSignal | undefined },
+): Promise<StoreRead> {
   try {
-    return await readStore(port, actor.userId, at.signal);
+    return await readStore(port, actor.userId, at);
   } catch (error) {
     await recordBillingReadError(sql, at.now).catch(() => null);
     const code = error instanceof RevenueCatError ? error.code : 'error';
@@ -303,8 +308,12 @@ export async function refreshFromStore(
       acquireTimeoutMs: opts.acquireTimeoutMs,
     });
   if ((await admitRefresh(sql, actor, { ...opts, now })) === 'demo') return read();
-  const answer = await refreshRead(sql, actor, port, { now, signal: opts.signal });
-  const changed = await writeEntitlement(sql, actor.userId, answer, now);
+  const { answer, readAt } = await refreshRead(sql, actor, port, {
+    now,
+    clock: opts.clock ?? realClock,
+    signal: opts.signal,
+  });
+  const changed = await writeEntitlement(sql, actor.userId, answer, readAt);
   await audit(sql, actor, { action: REFRESH_ACTION, outcome: 'ok', detail: { changed } });
   return read();
 }
@@ -312,13 +321,24 @@ export async function refreshFromStore(
 // ---------------------------------------------------------------------------------------------
 // The webhook (billing.md §5 steps 3-7; steps 1-2 are the HTTP adapter's).
 
-/** One RevenueCat read for an owner. */
+/** RevenueCat's answer for an owner, and when the read started (the row's `refreshed_at`). */
+interface StoreRead {
+  answer: StoreEntitlement | null;
+  readAt: Date;
+}
+
+function realClock(): Date {
+  return new Date();
+}
+
+/** One RevenueCat read for an owner, stamped with the time just before the call (D-164). */
 async function readStore(
   port: RevenueCatPort,
   owner: string,
-  signal: AbortSignal | undefined,
-): Promise<StoreEntitlement | null> {
-  return port.getCustomerAccess(owner, { signal });
+  at: { clock: () => Date; signal: AbortSignal | undefined },
+): Promise<StoreRead> {
+  const readAt = at.clock();
+  return { answer: await port.getCustomerAccess(owner, { signal: at.signal }), readAt };
 }
 
 /** The actor of the audit row a webhook writes under the person it changed. */
@@ -345,20 +365,20 @@ async function peopleNamed(
 }
 
 /**
- * Replaces each person's row from RevenueCat's answer. A person whose account went in the meantime
- * (23503) or who became the demo (42501) is skipped. The owners written, and those whose row changed.
+ * Replaces each person's row from RevenueCat's answer, stamped with when it was read. A person whose
+ * account went in the meantime (23503) or who became the demo (42501) is skipped. The owners
+ * written, and those whose row changed (an older read than the row's changes nothing).
  */
 async function writePeople(
   sql: Sql,
-  answers: readonly { owner: string; answer: StoreEntitlement | null }[],
-  now: Date,
+  answers: readonly ({ owner: string } & StoreRead)[],
 ): Promise<{ written: string[]; changed: string[] }> {
   const written: string[] = [];
   const changed: string[] = [];
-  for (const { owner, answer } of answers) {
+  for (const { owner, answer, readAt } of answers) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- one person at a time: each write locks one row
-      if (await writeEntitlement(sql, owner, answer, now)) changed.push(owner);
+      if (await writeEntitlement(sql, owner, answer, readAt)) changed.push(owner);
       written.push(owner);
     } catch (error) {
       const code = sqlCode(error);
@@ -371,6 +391,8 @@ async function writePeople(
 export interface WebhookOptions {
   /** The delivery's clock (tests inject it). */
   now: Date;
+  /** The time each RevenueCat read starts, stamped on the row (D-164). Default the real clock. */
+  clock?: () => Date;
   /** Stops the RevenueCat reads (the request's own deadline). */
   signal?: AbortSignal;
   /** Why RevenueCat could not be read (the function's log). Never the event. */
@@ -390,8 +412,12 @@ async function applyNewEvent(
     await finishBillingEvent(sql, event.eventId, { state: 'ignored', reason }, now);
     return 'ignored';
   }
+  const at = { clock: opts.clock ?? realClock, signal: opts.signal };
   const answers = await Promise.all(
-    people.map(async (owner) => ({ owner, answer: await readStore(port, owner, opts.signal) })),
+    people.map(async (owner) => {
+      const { answer, readAt } = await readStore(port, owner, at);
+      return { owner, answer, readAt };
+    }),
   ).catch((error: unknown) => {
     opts.onReadError?.(error);
     return null;
@@ -401,7 +427,7 @@ async function applyNewEvent(
     await forgetBillingEvent(sql, event.eventId);
     return 'unavailable';
   }
-  const { written, changed } = await writePeople(sql, answers, now);
+  const { written, changed } = await writePeople(sql, answers);
   if (written.length === 0) {
     await finishBillingEvent(sql, event.eventId, { state: 'ignored', reason: 'not_a_person' }, now);
     return 'ignored';

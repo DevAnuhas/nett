@@ -44,10 +44,10 @@ One row per owner and entitlement. Today there is one entitlement, `nett`.
 | `expires_at`       | When access ends as RevenueCat reports it, grace period included. Null: it does not end   |
 | `will_renew`       | False once the person has turned renewal off                                              |
 | `billing_issue_at` | When Nett first saw the store report a failed renewal, kept while it lasts, else null     |
-| `refreshed_at`     | When the server last read RevenueCat for this person                                      |
+| `refreshed_at`     | When the RevenueCat read that wrote the row started                                       |
 
 - Row level security: a person can read their own rows. Nobody writes them through the app role; the only writers are two `security definer` functions the server calls on its system path (`system.ts`): `nett.billing_replace_entitlement`, and `nett.billing_entitlement_absent` when RevenueCat knows no `nett` entitlement for the person (a row they have becomes inactive, keeping its store, product and expiry for support; without one nothing is written). Both refuse an owner that does not exist and the demo workspace.
-- A row is replaced as a whole each time the server reads RevenueCat. It is never merged from a webhook's fields (§5). How RevenueCat's answer maps onto it: D-164 (active and `expires_at` from the customer's active entitlement, grace included; the rest from the subscription that carries `nett`).
+- A row is replaced as a whole each time the server reads RevenueCat. It is never merged from a webhook's fields (§5). **An older read never overwrites a newer one:** every writer (the webhook, the refresh, the hourly jobs) stamps the time just before its own RevenueCat call, and a write whose read started before the stored `refreshed_at` changes nothing, so whichever finishes last, the latest read wins. How RevenueCat's answer maps onto it: D-164 (active and `expires_at` from the customer's active entitlement, grace included; the rest from the subscription that carries `nett`).
 - Start over keeps the row (`nett.workspace_kept_tables()`, D-166); deleting the account cascades it.
 
 ### `nett.billing_events`

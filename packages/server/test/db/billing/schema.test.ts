@@ -3,7 +3,7 @@
  * who reads entitlements, who writes them, the once-per-event record, and the hourly jobs' queries.
  * Every test makes its own users; synthetic data only.
  */
-import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ENTITLEMENT, accessFrom } from '@nett/core/billing.ts';
 import {
   beginBillingEvent,
@@ -36,6 +36,19 @@ async function rowOf(user: TestUser): Promise<RowView | null> {
            billing_issue_at, refreshed_at
     from nett.entitlements where owner_id = ${user.userId}`;
   return row ?? null;
+}
+
+/**
+ * Resolves once a backend waits on a lock inside the entitlement writer (its insert blocked by an
+ * uncommitted one). The statement text holds parameters, not the owner, so the name is the match.
+ */
+async function writerWaitsOnLock(): Promise<void> {
+  await vi.waitFor(async () => {
+    const [row] = await testSql()<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity
+      where wait_event_type = 'Lock' and query like '%billing_replace_entitlement%'`;
+    expect(row?.n).toBeGreaterThan(0);
+  });
 }
 
 /** Every entitlement row the person can read, through RLS. */
@@ -308,6 +321,58 @@ describe('nett.entitlements', () => {
       );
     });
     expect(counted).toStrictEqual({ trials_started: 3, trials_converted: 1 });
+  });
+
+  it('never lets an older read overwrite a newer one: a fresh active row stays when an absent read from before it lands', async () => {
+    const owner = await user('ent-stale-absent');
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    const fresh = new Date(t.getTime() + 5000);
+    await writeEntitlement(
+      testSql(),
+      owner.userId,
+      entitlement({ expiresAt: new Date('2027-01-10T08:00:00.000Z') }),
+      fresh,
+    );
+    await expect(writeEntitlement(testSql(), owner.userId, null, t)).resolves.toBe(false);
+    await expect(rowOf(owner)).resolves.toMatchObject({ active: true, refreshed_at: fresh });
+  });
+
+  it('drops an older replacement too, and writes a read from the same instant', async () => {
+    const owner = await user('ent-stale-replace');
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    const fresh = new Date(t.getTime() + 5000);
+    const expiresAt = new Date('2027-01-10T08:00:00.000Z');
+    await writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'normal', expiresAt }), fresh);
+    await expect(
+      writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'trial', expiresAt }), t),
+    ).resolves.toBe(false);
+    await expect(rowOf(owner)).resolves.toMatchObject({ period_type: 'normal', refreshed_at: fresh });
+    await expect(
+      writeEntitlement(testSql(), owner.userId, entitlement({ willRenew: false, expiresAt }), fresh),
+    ).resolves.toBe(true);
+    await expect(rowOf(owner)).resolves.toMatchObject({ will_renew: false });
+  });
+
+  it('fences two first writes at once: the older read waits on the newer insert, then changes nothing', async () => {
+    const owner = await user('ent-stale-race');
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    const fresh = new Date(t.getTime() + 5000);
+    const expiresAt = new Date('2027-01-10T08:00:00.000Z');
+    const older = await testSql().begin(async (tx) => {
+      await tx`
+        select nett.billing_replace_entitlement(${owner.userId}, true, 'normal', 'app_store', 'production',
+          null, ${expiresAt}, true, false, ${fresh})`;
+      const pending = writeEntitlement(
+        testSql(),
+        owner.userId,
+        entitlement({ periodType: 'trial', expiresAt }),
+        t,
+      );
+      await writerWaitsOnLock();
+      return { pending };
+    });
+    await expect(older.pending).resolves.toBe(false);
+    await expect(rowOf(owner)).resolves.toMatchObject({ period_type: 'normal', refreshed_at: fresh });
   });
 
   it('goes with the account (cascade on delete)', async () => {

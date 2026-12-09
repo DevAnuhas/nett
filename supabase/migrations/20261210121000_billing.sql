@@ -185,11 +185,14 @@ begin
   end if;
 end $$;
 
--- Replaces the owner's `nett` row as a whole from what RevenueCat answered. `p_billing_issue` keeps
--- the time Nett first saw the issue while it lasts (RevenueCat's v2 subscription has no timestamp
--- for it). Refuses an owner that does not exist (23503) and the demo workspace (42501). Returns
--- whether the row changed (refreshed_at aside). Counts a trial started (the row becomes a live
--- trial) or converted (a live trial becomes a live paid period) for the admin panel.
+-- Replaces the owner's `nett` row as a whole from what RevenueCat answered. `p_refreshed_at` is when
+-- that read started: a read older than the stored row's is dropped (false), so a slow read never
+-- overwrites a newer one, whichever writer (webhook, refresh, hourly job) finishes last. Two first
+-- writes at once are fenced the same way by the guarded `on conflict … where`. `p_billing_issue`
+-- keeps the time Nett first saw the issue while it lasts (RevenueCat's v2 subscription has no
+-- timestamp for it). Refuses an owner that does not exist (23503) and the demo workspace (42501).
+-- Returns whether the row changed (refreshed_at aside). Counts a trial started (the row becomes a
+-- live trial) or converted (a live trial becomes a live paid period) for the admin panel.
 create function nett.billing_replace_entitlement(
   p_owner uuid,
   p_active boolean,
@@ -212,6 +215,9 @@ begin
   perform nett.billing_assert_owner(p_owner);
   select * into v_old from nett.entitlements
   where owner_id = p_owner and entitlement = 'nett' for update;
+  if found and v_old.refreshed_at > p_refreshed_at then
+    return false;
+  end if;
   insert into nett.entitlements as e (
     owner_id, entitlement, active, period_type, store, environment, product_id, expires_at,
     will_renew, billing_issue_at, refreshed_at
@@ -226,7 +232,12 @@ begin
     environment = excluded.environment, product_id = excluded.product_id,
     expires_at = excluded.expires_at, will_renew = excluded.will_renew,
     billing_issue_at = excluded.billing_issue_at, refreshed_at = excluded.refreshed_at
+  where e.refreshed_at <= excluded.refreshed_at
   returning * into v_new;
+  if not found then
+    -- A newer read was written between our check and our insert (two first writes at once).
+    return false;
+  end if;
 
   v_old_trial := v_old.owner_id is not null and v_old.active and v_old.period_type = 'trial';
   v_new_trial := v_new.active and v_new.period_type = 'trial';
@@ -246,8 +257,9 @@ end $$;
 
 -- RevenueCat knows no `nett` entitlement for the owner (no customer, or none of its subscriptions
 -- carries it, e.g. after a TRANSFER away): a row they have becomes inactive (lapsed), keeping its
--- store, product and expiry for support; without a row nothing is written (none). Same refusals
--- as billing_replace_entitlement. Returns whether the row changed.
+-- store, product and expiry for support; without a row nothing is written (none). A read older
+-- than the stored row's is dropped, as in billing_replace_entitlement. Same refusals. Returns
+-- whether the row changed.
 create function nett.billing_entitlement_absent(p_owner uuid, p_refreshed_at timestamptz)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
@@ -257,7 +269,7 @@ begin
   perform nett.billing_assert_owner(p_owner);
   select * into v_old from nett.entitlements
   where owner_id = p_owner and entitlement = 'nett' for update;
-  if not found then
+  if not found or v_old.refreshed_at > p_refreshed_at then
     return false;
   end if;
   update nett.entitlements

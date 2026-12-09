@@ -76,6 +76,23 @@ describe('billing.refreshFromStore', () => {
     await expect(refreshAudit(user)).resolves.toStrictEqual([{ outcome: 'ok', detail: { changed: true } }]);
   });
 
+  it('never overwrites a newer read: a webhook that lands while the refresh reads wins', async () => {
+    const user = await person('refresh-stale');
+    const store = fakeRevenueCat();
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    store.answer(user.userId, null);
+    const original = store.getCustomerAccess.bind(store);
+    store.getCustomerAccess = async (id, opts) => {
+      const answer = await original(id, opts);
+      await writeEntitlement(testSql(), user.userId, liveEntitlement(), new Date(t.getTime() + 5000));
+      return answer;
+    };
+    await expect(refreshFromStore(testSql(), web(user), store, { clock: () => t })).resolves.toMatchObject({
+      state: 'active',
+    });
+    await expect(refreshAudit(user)).resolves.toStrictEqual([{ outcome: 'ok', detail: { changed: false } }]);
+  });
+
   it('marks a row lapsed when RevenueCat no longer knows the entitlement (moved to another account)', async () => {
     const user = await person('refresh-moved');
     await writeEntitlement(testSql(), user.userId, liveEntitlement(), new Date());

@@ -65,14 +65,23 @@ export function retryWaitMs(attempts: number, error: unknown): number {
 
 type ReadOutcome = 'changed' | 'unchanged' | 'failed' | 'gone' | 'rate_limited';
 
-/** RevenueCat's answer for the owner, or why there is none (counted as a read error). */
+/** The time now on the run's clock, for stamping a read (D-164). */
+function readTime(ctx: JobContext): Date {
+  return ctx.currentTime?.() ?? new Date();
+}
+
+/**
+ * RevenueCat's answer for the owner and when the read started, or why there is none (counted as a
+ * read error).
+ */
 async function readOwner(
   ctx: JobContext,
   port: RevenueCatPort,
   owner: string,
-): Promise<{ answer: StoreEntitlement | null } | 'failed' | 'rate_limited'> {
+): Promise<{ answer: StoreEntitlement | null; readAt: Date } | 'failed' | 'rate_limited'> {
+  const readAt = readTime(ctx);
   try {
-    return { answer: await port.getCustomerAccess(owner, { signal: ctx.signal }) };
+    return { answer: await port.getCustomerAccess(owner, { signal: ctx.signal }), readAt };
   } catch (error) {
     await recordBillingReadError(ctx.sql, ctx.now).catch(() => null);
     return isRateLimited(error) ? 'rate_limited' : 'failed';
@@ -83,9 +92,9 @@ async function readOwner(
 async function reread(ctx: JobContext, port: RevenueCatPort, owner: string): Promise<ReadOutcome> {
   const read = await readOwner(ctx, port, owner);
   if (read === 'failed' || read === 'rate_limited') return read;
-  const { answer } = read;
+  const { answer, readAt } = read;
   try {
-    return (await writeEntitlement(ctx.sql, owner, answer, ctx.now)) ? 'changed' : 'unchanged';
+    return (await writeEntitlement(ctx.sql, owner, answer, readAt)) ? 'changed' : 'unchanged';
   } catch (error) {
     // The account went, or became the demo, since the list was read.
     if (sqlCode(error) === '23503' || sqlCode(error) === '42501') return 'gone';

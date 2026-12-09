@@ -44,6 +44,7 @@ async function runBilling(
   const result = await job.run({
     sql: testSql(),
     now,
+    currentTime: () => now,
     hasTime: () => true,
     signal: new AbortController().signal,
   });
@@ -199,6 +200,30 @@ describe('billing’s hourly jobs', () => {
       const [row] = await testSql()<{ expires_at: Date; refreshed_at: Date }[]>`
         select expires_at, refreshed_at from nett.entitlements where owner_id = ${user.userId}`;
       expect(row).toStrictEqual({ expires_at: at(30 * DAY), refreshed_at: ERA });
+    });
+
+    it('stamps each read with the run’s clock, so a webhook that lands meanwhile is never overwritten', async () => {
+      const user = await scanned('job-missed-stale');
+      await writeEntitlement(testSql(), user.userId, liveEntitlement({ expiresAt: at(-HOUR) }), at(-DAY));
+      const store = fakeRevenueCat();
+      store.answer(user.userId, null);
+      const original = store.getCustomerAccess.bind(store);
+      store.getCustomerAccess = async (id, opts) => {
+        const answer = await original(id, opts);
+        // A renewal webhook, read a second after this one started, wrote first.
+        await writeEntitlement(
+          testSql(),
+          user.userId,
+          liveEntitlement({ expiresAt: at(30 * DAY) }),
+          at(1000),
+        );
+        return answer;
+      };
+      const run = await runBilling(store, 'billing.missed_renewals', ERA);
+      expect(run.counts).toStrictEqual({ due: 1, read: 1, changed: 0, failed: 0, gone: 0 });
+      const [row] = await testSql()<{ active: boolean; expires_at: Date }[]>`
+        select active, expires_at from nett.entitlements where owner_id = ${user.userId}`;
+      expect(row).toStrictEqual({ active: true, expires_at: at(30 * DAY) });
     });
 
     it('counts a RevenueCat failure and leaves the row for the next hour', async () => {

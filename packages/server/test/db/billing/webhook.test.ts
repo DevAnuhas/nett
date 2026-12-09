@@ -211,6 +211,25 @@ describe('billing.applyWebhook', () => {
     await expect(eventState(e.eventId)).resolves.toStrictEqual({ state: 'ignored', reason: 'not_a_person' });
   });
 
+  it('never overwrites a newer read: a refresh that lands while the webhook reads wins', async () => {
+    const user = await person('wh-stale');
+    const store = fakeRevenueCat();
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    const newer = liveEntitlement({ periodType: 'normal', expiresAt: new Date('2027-01-10T08:00:00.000Z') });
+    store.answer(user.userId, null);
+    const original = store.getCustomerAccess.bind(store);
+    store.getCustomerAccess = async (id, opts) => {
+      const answer = await original(id, opts);
+      // The app's refresh read RevenueCat later and wrote first.
+      await writeEntitlement(testSql(), user.userId, newer, new Date(t.getTime() + 5000));
+      return answer;
+    };
+    const e = event({ appUserIds: [user.userId] });
+    await expect(applyWebhook(testSql(), store, e, { now: t, clock: () => t })).resolves.toBe('applied');
+    await expect(rowActive(user)).resolves.toBe(true);
+    await expect(webhookAudit(user)).resolves.toStrictEqual([]);
+  });
+
   it('keeps the event type and environment, and nothing else', async () => {
     const user = await person('wh-kept');
     const store = fakeRevenueCat();
