@@ -43,12 +43,6 @@ export const EVENTS_KEPT_MS = 90 * DAY_MS;
 
 const NOT_CONFIGURED: JobResult = { outcome: 'skipped', counts: {}, error: 'not_configured' };
 
-function sqlCode(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) return null;
-  const code: unknown = Reflect.get(error, 'code');
-  return typeof code === 'string' ? code : null;
-}
-
 function isRateLimited(error: unknown): boolean {
   return error instanceof RevenueCatError && error.failure === 'rate_limited';
 }
@@ -93,13 +87,8 @@ async function reread(ctx: JobContext, port: RevenueCatPort, owner: string): Pro
   const read = await readOwner(ctx, port, owner);
   if (read === 'failed' || read === 'rate_limited') return read;
   const { answer, readAt } = read;
-  try {
-    return (await writeEntitlement(ctx.sql, owner, answer, readAt)) ? 'changed' : 'unchanged';
-  } catch (error) {
-    // The account went, or became the demo, since the list was read.
-    if (sqlCode(error) === '23503' || sqlCode(error) === '42501') return 'gone';
-    throw error;
-  }
+  // `gone`: the account went, or became the demo, since the list was read.
+  return writeEntitlement(ctx.sql, owner, answer, readAt);
 }
 
 async function missedRenewals(ctx: JobContext, port: RevenueCatPort): Promise<JobResult> {

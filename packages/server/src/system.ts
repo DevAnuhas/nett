@@ -8,6 +8,7 @@ import type { CategoryLease } from './ai/category-queue.ts';
 import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { isTokenShape, sha256Hex } from './platform/tokens.ts';
+import { sqlState } from './access.ts';
 import { isUuid } from './platform/validate.ts';
 import type { LogoResolution, MerchantLogoSource } from './merchant-logos/resolve.ts';
 import type { StoreEntitlement } from '@nett/core/billing.ts';
@@ -495,18 +496,17 @@ export async function billingSubjects(
 }
 
 /**
- * Replaces the owner's `nett` row from RevenueCat's answer (nett.billing_replace_entitlement), or,
- * when RevenueCat knows no `nett` entitlement for them (null), marks a row they have inactive
- * (nett.billing_entitlement_absent). Whether the row changed. Throws for an owner that does not exist
- * (SQLSTATE 23503) and the demo workspace (42501).
+ * What writing an entitlement did: `changed`; `unchanged` (the same row, or a read older than the
+ * stored one, D-164); `gone` (no such owner any more, or the demo workspace: nobody Nett writes for).
  */
-export async function writeEntitlement(
+export type EntitlementWrite = 'changed' | 'unchanged' | 'gone';
+
+async function entitlementChanged(
   sql: Sql,
   ownerId: string,
   entitlement: StoreEntitlement | null,
   refreshedAt: Date,
 ): Promise<boolean> {
-  if (!isUuid(ownerId)) throw new RangeError('writeEntitlement: invalid owner id');
   if (entitlement === null) {
     const [row] = await sql<{ changed: boolean }[]>`
       select nett.billing_entitlement_absent(${ownerId}, ${refreshedAt}) as changed`;
@@ -518,6 +518,28 @@ export async function writeEntitlement(
       ${e.environment}, ${e.productId}, ${e.expiresAt}, ${e.willRenew}, ${e.billingIssue},
       ${refreshedAt}) as changed`;
   return row?.changed === true;
+}
+
+/**
+ * Replaces the owner's `nett` row from RevenueCat's answer read at `refreshedAt`
+ * (nett.billing_replace_entitlement), or, when RevenueCat knows no `nett` entitlement for them
+ * (null), marks a row they have inactive (nett.billing_entitlement_absent).
+ */
+export async function writeEntitlement(
+  sql: Sql,
+  ownerId: string,
+  entitlement: StoreEntitlement | null,
+  refreshedAt: Date,
+): Promise<EntitlementWrite> {
+  if (!isUuid(ownerId)) throw new RangeError('writeEntitlement: invalid owner id');
+  try {
+    return (await entitlementChanged(sql, ownerId, entitlement, refreshedAt)) ? 'changed' : 'unchanged';
+  } catch (error) {
+    const state = sqlState(error);
+    // The account went (23503) or is the demo workspace (42501) since the caller looked.
+    if (state === '23503' || state === '42501') return 'gone';
+    throw error;
+  }
 }
 
 /** Owners whose row says active and renewing but whose expiry has passed (nett.billing_missed_renewals). */

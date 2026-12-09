@@ -83,8 +83,8 @@ export function isSubscriptionRequired(error: unknown): boolean {
   );
 }
 
-interface AccessRow {
-  is_demo: boolean;
+/** The `nett.entitlements` columns as a left join reads them (every one null without a row). */
+export interface EntitlementColumns {
   active: boolean | null;
   period_type: PeriodType | null;
   store: BillingStore | null;
@@ -96,7 +96,12 @@ interface AccessRow {
   refreshed_at: Date | null;
 }
 
-function entitlementRow(row: AccessRow): EntitlementRow | null {
+interface AccessRow extends EntitlementColumns {
+  is_demo: boolean;
+}
+
+/** The row's entitlement for @nett/core accessFrom, or null without one. The one mapper (the AI gate's too). */
+export function entitlementFromColumns(row: EntitlementColumns): EntitlementRow | null {
   if (
     row.active === null ||
     row.period_type === null ||
@@ -131,7 +136,7 @@ export async function readAccess(ctx: Ctx): Promise<Access> {
       where p.owner_id = ${ctx.userId}`,
     'profile',
   );
-  return accessFrom(entitlementRow(row), { isDemo: row.is_demo, now: ctx.now });
+  return accessFrom(entitlementFromColumns(row), { isDemo: row.is_demo, now: ctx.now });
 }
 
 /** The view every surface shows: the decision, with the expiry as ISO 8601. */
@@ -298,8 +303,13 @@ export async function refreshFromStore(
     clock: opts.clock ?? realClock,
     signal: opts.signal,
   });
-  const changed = await writeEntitlement(sql, actor.userId, answer, readAt);
-  await audit(sql, actor, { action: REFRESH_ACTION, outcome: 'ok', detail: { changed } });
+  const written = await writeEntitlement(sql, actor.userId, answer, readAt);
+  if (written === 'gone') throw new NettError('not_found', 'profile not found');
+  await audit(sql, actor, {
+    action: REFRESH_ACTION,
+    outcome: 'ok',
+    detail: { changed: written === 'changed' },
+  });
   return read();
 }
 
@@ -331,13 +341,6 @@ function webhookActor(userId: string): Actor {
   return { type: 'system', userId, id: 'revenuecat', label: 'RevenueCat' };
 }
 
-/** A Postgres error code, if the value carries one. */
-function sqlCode(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) return null;
-  const code: unknown = Reflect.get(error, 'code');
-  return typeof code === 'string' ? code : null;
-}
-
 /** The owners an event names that are people Nett may write for: existing, not the demo. */
 async function peopleNamed(
   sql: Sql,
@@ -351,8 +354,8 @@ async function peopleNamed(
 
 /**
  * Replaces each person's row from RevenueCat's answer, stamped with when it was read. A person whose
- * account went in the meantime (23503) or who became the demo (42501) is skipped. The owners
- * written, and those whose row changed (an older read than the row's changes nothing).
+ * account went in the meantime, or who became the demo, is skipped (`gone`). The owners written, and
+ * those whose row changed (an older read than the row's changes nothing).
  */
 async function writePeople(
   sql: Sql,
@@ -361,14 +364,10 @@ async function writePeople(
   const written: string[] = [];
   const changed: string[] = [];
   for (const { owner, answer, readAt } of answers) {
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- one person at a time: each write locks one row
-      if (await writeEntitlement(sql, owner, answer, readAt)) changed.push(owner);
-      written.push(owner);
-    } catch (error) {
-      const code = sqlCode(error);
-      if (code !== '23503' && code !== '42501') throw error;
-    }
+    // oxlint-disable-next-line no-await-in-loop -- one person at a time: each write locks one row
+    const outcome = await writeEntitlement(sql, owner, answer, readAt);
+    if (outcome !== 'gone') written.push(owner);
+    if (outcome === 'changed') changed.push(owner);
   }
   return { written, changed };
 }

@@ -20,6 +20,7 @@ import type { WebhookEvent, WebhookOutcome } from '../contracts-billing.ts';
 import type { Sql } from '../db.ts';
 import { BodyTooLargeError, NO_STORE, json, parseJsonBytes, readBodyLimited } from '../platform/http.ts';
 import { timingSafeEqualText } from '../platform/tokens.ts';
+import { field, isJsonObject } from './json.ts';
 import type { RevenueCatPort } from './revenuecat.ts';
 
 /** RevenueCat's events are a few KiB; anything near this is not one. */
@@ -52,14 +53,6 @@ export interface BillingHandlerDeps {
   onError?: (error: unknown) => void;
 }
 
-function field(value: object, key: string): unknown {
-  return Reflect.get(value, key);
-}
-
-function isObject(value: unknown): value is object {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** The strings of a field that is a string or a list of them (the first IDS_PER_LIST). */
 function idsIn(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.slice(0, IDS_PER_LIST);
@@ -79,9 +72,9 @@ function environmentOf(value: unknown): WebhookEvent['environment'] {
  * lowercase UUIDs are kept as people, each once, at most 20.
  */
 export function parseWebhookEvent(body: unknown): WebhookEvent | null {
-  if (!isObject(body)) return null;
+  if (!isJsonObject(body)) return null;
   const event = field(body, 'event');
-  if (!isObject(event)) return null;
+  if (!isJsonObject(event)) return null;
   const id = field(event, 'id');
   if (typeof id !== 'string' || !EVENT_ID.test(id)) return null;
   const type = field(event, 'type');

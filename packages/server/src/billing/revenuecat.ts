@@ -21,6 +21,8 @@
 import { ENTITLEMENT, isAppUserId } from '@nett/core/billing.ts';
 import type { BillingEnvironment, BillingStore, StoreEntitlement } from '@nett/core/billing.ts';
 import { withinTime } from '../deadline.ts';
+import { field, isJsonObject } from './json.ts';
+import type { JsonObject } from './json.ts';
 
 export const REVENUECAT_API = 'https://api.revenuecat.com/v2';
 
@@ -93,27 +95,17 @@ export interface RevenueCatConfig {
 // ---------------------------------------------------------------------------------------------
 // Mapping RevenueCat's answer onto the row (pure).
 
-type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function invalid(): RevenueCatError {
   return new RevenueCatError('invalid_response');
 }
 
-function field(value: Json, key: string): unknown {
-  return Reflect.get(value, key);
-}
-
 /** `items` of a list object, each an object. */
-function items(list: unknown): Json[] {
-  if (!isObject(list)) throw invalid();
+function items(list: unknown): JsonObject[] {
+  if (!isJsonObject(list)) throw invalid();
   const raw = field(list, 'items');
   if (!Array.isArray(raw)) throw invalid();
   return raw.map((item: unknown) => {
-    if (!isObject(item)) throw invalid();
+    if (!isJsonObject(item)) throw invalid();
     return item;
   });
 }
@@ -171,11 +163,11 @@ interface NettSubscription {
   givesAccess: boolean;
   /** When this subscription's access ends or ended: ends_at, else current_period_ends_at; null: open. */
   endsAt: number | null;
-  raw: Json;
+  raw: JsonObject;
 }
 
 /** The ids of the `nett` entitlement on a subscription (RevenueCat's internal `entl…` ids). */
-function nettEntitlementIds(subscription: Json): string[] {
+function nettEntitlementIds(subscription: JsonObject): string[] {
   const list = field(subscription, 'entitlements');
   if (list === undefined || list === null) return [];
   return items(list)
@@ -184,7 +176,7 @@ function nettEntitlementIds(subscription: Json): string[] {
     .filter((id): id is string => id !== null);
 }
 
-function endOf(subscription: Json): number | null {
+function endOf(subscription: JsonObject): number | null {
   return msOrNull(field(subscription, 'ends_at')) ?? msOrNull(field(subscription, 'current_period_ends_at'));
 }
 
@@ -206,7 +198,7 @@ export function entitlementFromRevenueCat(
   customer: unknown,
   subscriptions: unknown,
 ): StoreEntitlement | null {
-  if (!isObject(customer)) throw invalid();
+  if (!isJsonObject(customer)) throw invalid();
   const active = items(field(customer, 'active_entitlements'));
   const ids = new Set<string>();
   const candidates: NettSubscription[] = [];
@@ -259,7 +251,7 @@ async function retryAfterMs(response: Response): Promise<number | null> {
   if (Number.isFinite(header) && header > 0) return header * 1000;
   try {
     const body: unknown = await response.json();
-    const backoff = isObject(body) ? field(body, 'backoff_ms') : null;
+    const backoff = isJsonObject(body) ? field(body, 'backoff_ms') : null;
     return typeof backoff === 'number' && Number.isFinite(backoff) && backoff > 0 ? backoff : null;
   } catch {
     return null;
@@ -284,7 +276,7 @@ async function failureOf(response: Response): Promise<RevenueCatError> {
 async function isMissingCustomer(response: Response): Promise<boolean> {
   try {
     const body: unknown = await response.json();
-    if (!isObject(body) || field(body, 'type') !== 'resource_missing') return false;
+    if (!isJsonObject(body) || field(body, 'type') !== 'resource_missing') return false;
     const param = field(body, 'param');
     return param === undefined || param === null || param === 'customer_id';
   } catch {

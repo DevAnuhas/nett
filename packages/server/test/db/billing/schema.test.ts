@@ -190,10 +190,10 @@ describe('nett.entitlements', () => {
     const expiresAt = new Date('2027-01-10T08:00:00.000Z');
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'trial', expiresAt }), first),
-    ).resolves.toBe(true);
+    ).resolves.toBe('changed');
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'trial', expiresAt }), second),
-    ).resolves.toBe(false);
+    ).resolves.toBe('unchanged');
     await expect(rowOf(owner)).resolves.toMatchObject({ refreshed_at: second, period_type: 'trial' });
     await expect(
       writeEntitlement(
@@ -208,7 +208,7 @@ describe('nett.entitlements', () => {
         }),
         second,
       ),
-    ).resolves.toBe(true);
+    ).resolves.toBe('changed');
     await expect(rowOf(owner)).resolves.toStrictEqual({
       active: true,
       period_type: 'normal',
@@ -230,10 +230,10 @@ describe('nett.entitlements', () => {
     await writeEntitlement(testSql(), owner.userId, entitlement({ billingIssue: true, expiresAt }), t1);
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ billingIssue: true, expiresAt }), t2),
-    ).resolves.toBe(false);
+    ).resolves.toBe('unchanged');
     await expect(rowOf(owner)).resolves.toMatchObject({ billing_issue_at: t1, refreshed_at: t2 });
     await expect(writeEntitlement(testSql(), owner.userId, entitlement({ expiresAt }), t2)).resolves.toBe(
-      true,
+      'changed',
     );
     await expect(rowOf(owner)).resolves.toMatchObject({ billing_issue_at: null });
   });
@@ -242,7 +242,7 @@ describe('nett.entitlements', () => {
     const [had, never] = await Promise.all([user('ent-had'), user('ent-never')]);
     const now = new Date('2026-12-10T08:00:00.000Z');
     await writeEntitlement(testSql(), had.userId, entitlement({ billingIssue: true }), now);
-    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe(true);
+    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe('changed');
     await expect(rowOf(had)).resolves.toMatchObject({
       active: false,
       will_renew: false,
@@ -250,23 +250,30 @@ describe('nett.entitlements', () => {
       store: 'app_store',
       product_id: 'nett.monthly.sample',
     });
-    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe(false);
-    await expect(writeEntitlement(testSql(), never.userId, null, now)).resolves.toBe(false);
+    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe('unchanged');
+    await expect(writeEntitlement(testSql(), never.userId, null, now)).resolves.toBe('unchanged');
     await expect(rowOf(never)).resolves.toBeNull();
   });
 
-  it('refuses an owner that does not exist and the demo workspace', async () => {
+  it('refuses an owner that does not exist and the demo workspace, which the writer answers as gone', async () => {
     const demo = await user('ent-demo');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
     const gone = crypto.randomUUID();
     await expect(
-      outcomes([
+      Promise.all([
         writeEntitlement(testSql(), gone, entitlement(), new Date()),
         writeEntitlement(testSql(), gone, null, new Date()),
         writeEntitlement(testSql(), demo.userId, entitlement(), new Date()),
         writeEntitlement(testSql(), demo.userId, null, new Date()),
       ]),
-    ).resolves.toStrictEqual(['23503', '23503', '42501', '42501']);
+    ).resolves.toStrictEqual(['gone', 'gone', 'gone', 'gone']);
+    await expect(
+      outcomes([
+        testSql()`select nett.billing_replace_entitlement(${gone}, true, 'normal', 'app_store', 'production',
+          null, null, true, false, now())`,
+        testSql()`select nett.billing_entitlement_absent(${demo.userId}, now())`,
+      ]),
+    ).resolves.toStrictEqual(['23503', '42501']);
     await expect(rowOf(demo)).resolves.toBeNull();
   });
 
@@ -333,7 +340,7 @@ describe('nett.entitlements', () => {
       entitlement({ expiresAt: new Date('2027-01-10T08:00:00.000Z') }),
       fresh,
     );
-    await expect(writeEntitlement(testSql(), owner.userId, null, t)).resolves.toBe(false);
+    await expect(writeEntitlement(testSql(), owner.userId, null, t)).resolves.toBe('unchanged');
     await expect(rowOf(owner)).resolves.toMatchObject({ active: true, refreshed_at: fresh });
   });
 
@@ -345,11 +352,11 @@ describe('nett.entitlements', () => {
     await writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'normal', expiresAt }), fresh);
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'trial', expiresAt }), t),
-    ).resolves.toBe(false);
+    ).resolves.toBe('unchanged');
     await expect(rowOf(owner)).resolves.toMatchObject({ period_type: 'normal', refreshed_at: fresh });
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ willRenew: false, expiresAt }), fresh),
-    ).resolves.toBe(true);
+    ).resolves.toBe('changed');
     await expect(rowOf(owner)).resolves.toMatchObject({ will_renew: false });
   });
 
@@ -371,7 +378,7 @@ describe('nett.entitlements', () => {
       await writerWaitsOnLock();
       return { pending };
     });
-    await expect(older.pending).resolves.toBe(false);
+    await expect(older.pending).resolves.toBe('unchanged');
     await expect(rowOf(owner)).resolves.toMatchObject({ period_type: 'normal', refreshed_at: fresh });
   });
 
