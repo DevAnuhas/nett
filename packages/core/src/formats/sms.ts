@@ -71,7 +71,7 @@ export interface SmsTemplate {
 // ------------------------------------------------------------------------------------------
 
 /** A bound sender's filter, and what it is built from (D-132): formats/sms-filter.ts. */
-export { boundSmsDrop, isCodeForEverySender, isSecurityText } from './sms-filter.ts';
+export { boundSmsDrop, isCodeForEverySender, isSecurityText, smsDropFor } from './sms-filter.ts';
 export type { SmsDrop } from './sms-filter.ts';
 
 /**

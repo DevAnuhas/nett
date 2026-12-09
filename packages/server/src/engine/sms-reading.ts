@@ -3,9 +3,8 @@
  * plug-in for a sender of a bank the person has, or, for a sender the person bound to one of their
  * accounts, that bank's learned face; the plug-in first, then the person's learned wordings.
  */
-import { boundSmsDrop } from '@nett/core/formats/sms.ts';
+import { smsDropFor } from '@nett/core/formats/sms.ts';
 import type { SmsDrop, SmsUnsureReading } from '@nett/core/formats/sms.ts';
-import { isOtp } from '@nett/core/parsers/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { boundAccount, boundPlace } from '../formats/senders.ts';
@@ -49,8 +48,8 @@ export async function senderDrop(
   places: Places,
 ): Promise<SmsDrop | null> {
   const bound = await boundPlace(ctx, sms.sender, places);
-  if (bound !== null) return boundSmsDrop(sms.text);
-  return isOtp(sms.text) ? 'otp' : null;
+  // The one decision the corpus pins (core sms-filter.corpus.test.ts).
+  return smsDropFor(sms.text, { bound: bound !== null });
 }
 
 /** Whether the user has a live statement place (bank account or card) at this bank. */

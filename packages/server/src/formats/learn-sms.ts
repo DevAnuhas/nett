@@ -123,7 +123,9 @@ async function prepare(
   // they never bound, or one whose account they archived, is never sent to learn from.
   const account = await boundPlace(ctx, sms.sender, places);
   if (account === null) {
-    const archived = (await boundAccount(ctx, sms.sender)) !== null;
+    // Archived by its account's own flag: a binding alone says nothing about the account.
+    const bound = await boundAccount(ctx, sms.sender);
+    const archived = bound !== null && places.byId.get(bound)?.archived === true;
     throw new NettError(
       'invalid_input',
       archived

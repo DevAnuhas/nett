@@ -566,7 +566,7 @@ function requirePushEndpoint(value: unknown): string {
 }
 
 /** Postgres SQLSTATE of a failed statement, if any. */
-function sqlState(error: unknown): string | null {
+export function sqlState(error: unknown): string | null {
   if (typeof error !== 'object' || error === null) return null;
   const code: unknown = Reflect.get(error, 'code');
   return typeof code === 'string' ? code : null;
