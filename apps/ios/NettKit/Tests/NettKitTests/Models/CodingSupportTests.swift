@@ -194,7 +194,7 @@ struct CodingSupportTests {
     check(SavingsStatus.self, count: 4)
     check(HoldingKind.self, count: 3)
     check(ProjectStatus.self, count: 3)
-    check(InstitutionKind.self, count: 2)
+    check(InstitutionKind.self, count: 3)
     check(InstitutionSupport.self, count: 3)
     check(AuditOutcome.self, count: 3)
   }

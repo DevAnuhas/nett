@@ -101,6 +101,11 @@ struct InstitutionSearchTests {
     #expect(row.kind == .card)
     #expect(InstitutionKind(rawValue: "card") == .card)
     #expect(InstitutionKind.card.rawValue == "card")
+    // A kind this build doesn't know still decodes, as unknown, and no picker offers it.
+    let later = try JSONDecoder().decode(
+      InstitutionView.self,
+      from: Data(#"{"code":"x","name":"X","shortCode":"X","kind":"broker","aliases":[],"logo":null,"support":"manual"}"#.utf8))
+    #expect(later.kind == .unknown("broker"))
     for kind in AddAccountForm.Kind.allCases {
       #expect(kind.institutionKind != .card, "\(kind)")
     }
