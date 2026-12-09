@@ -1,27 +1,34 @@
 /**
- * The banks and wallets a place can belong to (accounts.bank_code). Pure data plus helpers.
+ * The one catalog of banks, card networks and wallets, shared by the web and the iPhone app (D-050,
+ * D-130). A place stores a bank's or wallet's code in accounts.bank_code. Pure data plus helpers.
  *
  * Banks: every bank on the Central Bank of Sri Lanka's lists of licensed commercial banks and
  * licensed specialised banks that may take deposits from the public (checked as at 1 Dec 2026,
- * D-050). Wallets: the e-money wallets and PayPal people pay with. Codes are stable ids stored in
- * accounts.bank_code: 'combank' and 'sampath' are also the parser plug-in ids and never change.
+ * D-050). Wallets: the e-money wallets and PayPal people pay with. Cards: the common card
+ * networks, catalog-only for now: no kind of place picks them (D-130). Codes are stable ids stored in accounts.bank_code: 'combank' and
+ * 'sampath' are also the parser plug-in ids and never change. Installed iPhone builds know the
+ * first 32 rows: new rows only ever go after them.
  *
- * What Nett can read for an institution (`institutionSupport`) is derived from the parser
- * registry, never written here, so a bank's badge changes on its own when its parser lands.
  * Logos live in apps/web/public/institutions/ (sources: docs/brand-sources.md); null shows a
- * monogram tile.
+ * monogram. Every mark sits on the same tile, in both apps and both themes: institution-tile.ts,
+ * which the browser can load (this file cannot: it reads the parser registry).
  */
-import type { BankParser } from './types.ts';
+import type { AccountKind, BankParser } from './types.ts';
 import { getParser } from './parsers/index.ts';
 
-export type InstitutionKind = 'bank' | 'wallet';
+/** Every kind of row. `card` rows are catalog-only: no kind of place picks them yet (D-130). */
+export const INSTITUTION_KINDS = ['bank', 'card', 'wallet'] as const;
+export type InstitutionKind = (typeof INSTITUTION_KINDS)[number];
 
 export interface Institution {
   /** Stable id stored in accounts.bank_code; 'combank' and 'sampath' unchanged. */
   code: string;
   /** Full display name, e.g. 'Commercial Bank of Ceylon'. */
   name: string;
-  /** Shown under the name, e.g. 'COMBANK', 'BOC', 'HNB'. */
+  /**
+   * Search term and the monogram's first choice, e.g. 'COMBANK', 'BOC', 'HNB'. Not shown on the
+   * web (D-130); installed iPhone builds still show it under the name.
+   */
   shortCode: string;
   kind: InstitutionKind;
   /** Extra filter terms ('commercial', 'hatton', 'peoples'). */
@@ -30,9 +37,16 @@ export interface Institution {
   logo: string | null;
 }
 
+/**
+ * What a parser plug-in can read for an institution. Deprecated (D-130): neither app shows it any
+ * more; `GET /v1/institutions` still sends it, unchanged, because installed iPhone builds decode it.
+ */
 export type InstitutionSupport = 'sms_and_statements' | 'statements' | 'manual';
 
-/** Banks in name order, then wallets in name order (the pickers show them as listed). */
+/**
+ * Banks in name order, then wallets in name order: the 32 rows installed builds know. Then card
+ * networks in name order. The pickers show each kind as listed.
+ */
 export const INSTITUTIONS: readonly Institution[] = [
   { code: 'amana', name: 'Amana Bank', shortCode: 'AMANA', kind: 'bank', aliases: [], logo: null },
   {
@@ -49,7 +63,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     shortCode: 'BOCHINA',
     kind: 'bank',
     aliases: ['china'],
-    logo: null,
+    logo: 'bochina.png',
   },
   {
     code: 'cargills',
@@ -73,7 +87,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     shortCode: 'COMBANK',
     kind: 'bank',
     aliases: ['commercial', 'comb'],
-    logo: 'combank.svg',
+    logo: 'combank.png',
   },
   {
     code: 'deutsche',
@@ -84,7 +98,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     logo: 'deutsche.png',
   },
   { code: 'dfcc', name: 'DFCC Bank', shortCode: 'DFCC', kind: 'bank', aliases: [], logo: null },
-  { code: 'habib', name: 'Habib Bank', shortCode: 'HBL', kind: 'bank', aliases: [], logo: null },
+  { code: 'habib', name: 'Habib Bank', shortCode: 'HBL', kind: 'bank', aliases: [], logo: 'habib.png' },
   {
     code: 'hnb',
     name: 'Hatton National Bank',
@@ -99,7 +113,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     shortCode: 'HDFC',
     kind: 'bank',
     aliases: ['housing development finance'],
-    logo: 'hdfc.svg',
+    logo: null,
   },
   {
     code: 'hsbc',
@@ -109,7 +123,14 @@ export const INSTITUTIONS: readonly Institution[] = [
     aliases: ['hongkong', 'shanghai'],
     logo: 'hsbc.png',
   },
-  { code: 'indianbank', name: 'Indian Bank', shortCode: 'IB', kind: 'bank', aliases: [], logo: null },
+  {
+    code: 'indianbank',
+    name: 'Indian Bank',
+    shortCode: 'IB',
+    kind: 'bank',
+    aliases: [],
+    logo: 'indianbank.png',
+  },
   { code: 'iob', name: 'Indian Overseas Bank', shortCode: 'IOB', kind: 'bank', aliases: [], logo: null },
   {
     code: 'mcb',
@@ -117,7 +138,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     shortCode: 'MCB',
     kind: 'bank',
     aliases: ['muslim commercial'],
-    logo: 'mcb.svg',
+    logo: 'mcb.png',
   },
   {
     code: 'ndb',
@@ -165,7 +186,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     shortCode: 'PSB',
     kind: 'bank',
     aliases: ['regional development bank', 'rdb'],
-    logo: 'psb.png',
+    logo: null,
   },
   {
     code: 'publicbank',
@@ -189,7 +210,7 @@ export const INSTITUTIONS: readonly Institution[] = [
     shortCode: 'SDB',
     kind: 'bank',
     aliases: ['sanasa'],
-    logo: 'sdb.png',
+    logo: null,
   },
   { code: 'seylan', name: 'Seylan Bank', shortCode: 'SEYLAN', kind: 'bank', aliases: [], logo: 'seylan.png' },
   {
@@ -200,14 +221,14 @@ export const INSTITUTIONS: readonly Institution[] = [
     aliases: ['stanchart', 'standard chartered bank'],
     logo: 'scb.svg',
   },
-  { code: 'sbi', name: 'State Bank of India', shortCode: 'SBI', kind: 'bank', aliases: [], logo: 'sbi.png' },
+  { code: 'sbi', name: 'State Bank of India', shortCode: 'SBI', kind: 'bank', aliases: [], logo: null },
   {
     code: 'smib',
     name: 'State Mortgage & Investment Bank',
     shortCode: 'SMIB',
     kind: 'bank',
     aliases: ['state mortgage and investment bank'],
-    logo: 'smib.png',
+    logo: null,
   },
   {
     code: 'unionb',
@@ -219,10 +240,11 @@ export const INSTITUTIONS: readonly Institution[] = [
   },
   {
     code: 'genie',
-    name: 'Dialog Genie',
+    // Dialog renamed Genie to Dialog Pay (genie.lk, its App Store app); the code never changes.
+    name: 'Dialog Pay',
     shortCode: 'GENIE',
     kind: 'wallet',
-    aliases: ['dialog'],
+    aliases: ['dialog', 'genie'],
     logo: 'genie.png',
   },
   {
@@ -234,6 +256,31 @@ export const INSTITUTIONS: readonly Institution[] = [
     logo: 'frimi.png',
   },
   { code: 'paypal', name: 'PayPal', shortCode: 'PAYPAL', kind: 'wallet', aliases: [], logo: 'paypal.png' },
+  {
+    code: 'amex',
+    name: 'American Express',
+    shortCode: 'AMEX',
+    kind: 'card',
+    aliases: ['amex'],
+    logo: 'amex.png',
+  },
+  {
+    code: 'mastercard',
+    name: 'Mastercard',
+    shortCode: 'MASTERCARD',
+    kind: 'card',
+    aliases: ['master card'],
+    logo: 'mastercard.png',
+  },
+  {
+    code: 'unionpay',
+    name: 'UnionPay',
+    shortCode: 'UNIONPAY',
+    kind: 'card',
+    aliases: ['union pay', 'china unionpay', 'cup'],
+    logo: null,
+  },
+  { code: 'visa', name: 'Visa', shortCode: 'VISA', kind: 'card', aliases: [], logo: 'visa.png' },
 ];
 
 const BY_CODE: ReadonlyMap<string, Institution> = new Map(INSTITUTIONS.map((i) => [i.code, i]));
@@ -242,13 +289,43 @@ export function institutionByCode(code: string): Institution | null {
   return BY_CODE.get(code) ?? null;
 }
 
+/**
+ * Which institutions a place of each kind can belong to (D-130): a bank account and a credit card
+ * their bank, a wallet its provider, every other kind none. A card names its bank, never its card
+ * network, because SMS and statement routing keys on the bank code: a card filed under its network
+ * would silently lose capture. The card rows are catalog-only until the owner decides.
+ */
+const KINDS_FOR_PLACE: Readonly<Partial<Record<AccountKind, readonly InstitutionKind[]>>> = {
+  bank: ['bank'],
+  credit_card: ['bank'],
+  wallet: ['wallet'],
+};
+
+export function institutionKindsFor(place: AccountKind): readonly InstitutionKind[] {
+  return KINDS_FOR_PLACE[place] ?? [];
+}
+
+/** A place's choices, kind by kind in `institutionKindsFor` order, each in catalog order. */
+export function institutionsFor(place: AccountKind): Institution[] {
+  return institutionKindsFor(place).flatMap((kind) => INSTITUTIONS.filter((i) => i.kind === kind));
+}
+
+/** Whether a code is a listed institution a place of this kind can belong to. */
+export function institutionFitsPlace(place: AccountKind, code: string): boolean {
+  const institution = institutionByCode(code);
+  return institution !== null && institutionKindsFor(place).includes(institution.kind);
+}
+
 /** What a parser plug-in can read: SMS and statements, statements only, or nothing (manual). */
 export function supportFrom(parser: Pick<BankParser, 'smsSenders'> | null): InstitutionSupport {
   if (parser === null) return 'manual';
   return parser.smsSenders.length > 0 ? 'sms_and_statements' : 'statements';
 }
 
-/** Derived from the parser registry, never hand-written. */
+/**
+ * Derived from the parser registry, never hand-written. Deprecated (D-130): kept only for
+ * `GET /v1/institutions`, which installed iPhone builds decode.
+ */
 export function institutionSupport(code: string): InstitutionSupport {
   return supportFrom(getParser(code));
 }

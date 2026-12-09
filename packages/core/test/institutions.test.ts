@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { INSTITUTIONS, institutionByCode, institutionSupport, supportFrom } from '../src/institutions.ts';
+import { MONOGRAM_MAX_LETTERS, monogram, tileMark } from '../src/institution-tile.ts';
+import {
+  INSTITUTION_KINDS,
+  INSTITUTIONS,
+  institutionByCode,
+  institutionFitsPlace,
+  institutionKindsFor,
+  institutionSupport,
+  institutionsFor,
+  supportFrom,
+} from '../src/institutions.ts';
 import type { Institution } from '../src/institutions.ts';
 import { PARSERS } from '../src/parsers/index.ts';
+import { ACCOUNT_KINDS } from '../src/types.ts';
 
 /** The banks the owner listed (UI run 5 brief), all on CBSL's licensed lists as at 1 Dec 2026. */
 const OWNER_LISTED = [
@@ -44,6 +55,45 @@ function names(kind: Institution['kind']): string[] {
   return INSTITUTIONS.filter((i) => i.kind === kind).map((i) => i.name);
 }
 
+/** The card networks a credit card can name (D-130). */
+const CARDS = ['American Express', 'Mastercard', 'UnionPay', 'Visa'];
+
+/** The 32 codes installed builds know: they stay, in this order, at the head of the catalog. */
+const INSTALLED_CODES = [
+  'amana',
+  'boc',
+  'bochina',
+  'cargills',
+  'citi',
+  'combank',
+  'deutsche',
+  'dfcc',
+  'habib',
+  'hnb',
+  'hdfc',
+  'hsbc',
+  'indianbank',
+  'iob',
+  'mcb',
+  'ndb',
+  'nsb',
+  'ntb',
+  'pabc',
+  'peoples',
+  'psb',
+  'publicbank',
+  'sampath',
+  'sdb',
+  'seylan',
+  'scb',
+  'sbi',
+  'smib',
+  'unionb',
+  'genie',
+  'frimi',
+  'paypal',
+];
+
 /** A logo file is `<code>.svg` or `<code>.png`; no logo is fine (monogram tile). */
 function logoNamedAfterCode(i: Institution): boolean {
   return [null, `${i.code}.svg`, `${i.code}.png`].includes(i.logo);
@@ -54,18 +104,36 @@ function claimsParser(i: Institution): boolean {
   return institutionSupport(i.code) !== 'manual';
 }
 
+/** A row missing a code, name or short code, or of a kind the catalog does not know. */
+function incomplete(i: Institution): boolean {
+  return i.code === '' || i.name.trim() === '' || i.shortCode === '' || !INSTITUTION_KINDS.includes(i.kind);
+}
+
+/** Letters as people see them. */
+function letterCount(text: string): number {
+  return [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text)].length;
+}
+
 function lower(values: readonly string[]): string[] {
   return values.map((v) => v.toLowerCase());
 }
 
 describe('the institutions registry', () => {
-  it("lists the owner's banks and the other deposit-taking licensed banks, and the three wallets", () => {
+  it("lists the owner's banks and the other deposit-taking licensed banks, the three wallets and the card networks", () => {
     expect(names('bank').toSorted()).toStrictEqual([...OWNER_LISTED, ...CBSL_ADDED].toSorted());
-    expect(names('wallet').toSorted()).toStrictEqual(['Dialog Genie', 'FriMi', 'PayPal']);
+    expect(names('wallet').toSorted()).toStrictEqual(['Dialog Pay', 'FriMi', 'PayPal']);
+    expect(names('card').toSorted()).toStrictEqual(CARDS);
+  });
+
+  it('keeps the rows installed builds know first and in order: new rows only ever go after them', () => {
+    expect(INSTITUTIONS.slice(0, INSTALLED_CODES.length).map((i) => i.code)).toStrictEqual(INSTALLED_CODES);
+    expect(INSTITUTIONS.slice(INSTALLED_CODES.length).map((i) => i.kind)).toStrictEqual(
+      CARDS.map(() => 'card'),
+    );
   });
 
   it('is in name order within each kind, so the picker reads alphabetically', () => {
-    for (const kind of ['bank', 'wallet'] as const) {
+    for (const kind of INSTITUTION_KINDS) {
       const list = names(kind);
       expect(list).toStrictEqual(list.toSorted((a, b) => a.localeCompare(b, 'en')));
     }
@@ -77,6 +145,24 @@ describe('the institutions registry', () => {
     expect(new Set(lower(INSTITUTIONS.map((i) => i.name))).size).toBe(INSTITUTIONS.length);
     expect(new Set(lower(INSTITUTIONS.map((i) => i.shortCode))).size).toBe(INSTITUTIONS.length);
     expect(codes.filter((c) => !/^[a-z][a-z0-9_-]{1,30}$/u.test(c))).toStrictEqual([]);
+  });
+
+  it('gives every row a code, a name, a short code and a kind it knows', () => {
+    expect(INSTITUTIONS.filter((i) => incomplete(i)).map((i) => i.code)).toStrictEqual([]);
+  });
+
+  it('draws a row with a logo file as that logo', () => {
+    const withLogo = INSTITUTIONS.filter((i) => i.logo !== null);
+    expect(withLogo.map((i) => tileMark(i))).toStrictEqual(
+      withLogo.map((i) => ({ kind: 'logo', file: i.logo })),
+    );
+  });
+
+  it('draws a row without one as a monogram of at most three letters', () => {
+    const without = INSTITUTIONS.filter((i) => i.logo === null);
+    const texts = without.map((i) => monogram(i.name, i.shortCode));
+    expect(without.map((i) => tileMark(i))).toStrictEqual(texts.map((text) => ({ kind: 'monogram', text })));
+    expect(texts.filter((text) => letterCount(text) > MONOGRAM_MAX_LETTERS)).toStrictEqual([]);
   });
 
   it('names each logo after its code, as an SVG or a PNG', () => {
@@ -96,6 +182,11 @@ describe('the institutions registry', () => {
 });
 
 describe('institutionByCode', () => {
+  it("keeps Dialog Genie's code under its new name, Dialog Pay, and its old name as a search term", () => {
+    expect(institutionByCode('genie')).toMatchObject({ name: 'Dialog Pay', kind: 'wallet' });
+    expect(institutionByCode('genie')?.aliases).toContain('genie');
+  });
+
   it('finds by code and nothing else', () => {
     expect(institutionByCode('hnb')?.shortCode).toBe('HNB');
     expect(institutionByCode('HNB')).toBeNull();
@@ -119,5 +210,45 @@ describe('institution support', () => {
     expect(institutionSupport('boc')).toBe('manual');
     expect(institutionSupport('paypal')).toBe('manual');
     expect(institutionSupport('nope')).toBe('manual');
+  });
+});
+
+describe('which institutions a place picks from (D-130)', () => {
+  it('gives bank accounts and credit cards banks, wallets wallets, and every other kind nothing', () => {
+    expect(institutionKindsFor('bank')).toStrictEqual(['bank']);
+    expect(institutionKindsFor('credit_card')).toStrictEqual(['bank']);
+    expect(institutionKindsFor('wallet')).toStrictEqual(['wallet']);
+    const others = ACCOUNT_KINDS.filter((k) => !['bank', 'credit_card', 'wallet'].includes(k));
+    for (const kind of others) expect(institutionKindsFor(kind)).toStrictEqual([]);
+  });
+
+  it("lists a card's banks in catalog order, and no card network", () => {
+    const banks = INSTITUTIONS.filter((i) => i.kind === 'bank').map((i) => i.code);
+    expect(institutionsFor('credit_card').map((i) => i.code)).toStrictEqual(banks);
+    expect(institutionsFor('cash')).toStrictEqual([]);
+  });
+
+  it('lets no kind of place pick a card network: routing keys on the bank code', () => {
+    const cards = INSTITUTIONS.filter((i) => i.kind === 'card').map((i) => i.code);
+    expect(cards.length).toBeGreaterThan(0);
+    const picked = ACCOUNT_KINDS.flatMap((place) =>
+      cards.filter((code) => institutionFitsPlace(place, code)).map((code) => `${place}:${code}`),
+    );
+    expect(picked).toStrictEqual([]);
+  });
+
+  it.each([
+    ['credit_card', 'combank', true],
+    ['bank', 'sampath', true],
+    ['wallet', 'paypal', true],
+    ['credit_card', 'visa', false],
+    ['credit_card', 'amex', false],
+    ['bank', 'visa', false],
+    ['wallet', 'visa', false],
+    ['credit_card', 'paypal', false],
+    ['cash', 'genie', false],
+    ['bank', 'nope', false],
+  ] as const)('says whether %s can belong to %s: %s', (place, code, fits) => {
+    expect(institutionFitsPlace(place, code)).toBe(fits);
   });
 });

@@ -9,6 +9,8 @@ import { asUser, createTestUser, deleteTestUsers } from '../../../server/test/db
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { appApi, appAudit, errorCode, field, items, keysOf, text, tickingClock } from './kit.ts';
 import type { Api, Reply } from './kit.ts';
+import { institutionViews } from '../../src/views.ts';
+import institutionsFixture from '../../fixtures/get-institutions.json' with { type: 'json' };
 import { API_START, seedRichUser } from './seed.ts';
 import type { Seeded } from './seed.ts';
 
@@ -172,17 +174,22 @@ describe('app API reads', () => {
     ]);
   });
 
-  it('get /v1/institutions lists banks and wallets with what Nett reads for each', async () => {
+  it('get /v1/institutions lists the catalog exactly as core and its frozen fixture say (D-130)', async () => {
     const reply = await get('/v1/institutions');
+    expect(reply.status).toBe(200);
     const combank = items(reply, 'institutions').find((i) => field(i, 'code') === 'combank');
-    expect(combank).toMatchObject({
+    // The logo file changed (D-130); installed builds look logos up by code, never by this name.
+    expect(combank).toStrictEqual({
       code: 'combank',
       name: 'Commercial Bank of Ceylon',
       shortCode: 'COMBANK',
       kind: 'bank',
-      logo: 'combank.svg',
+      aliases: ['commercial', 'comb'],
+      logo: 'combank.png',
       support: 'sms_and_statements',
     });
+    expect(reply.body).toStrictEqual({ institutions: institutionViews() });
+    expect(reply.body).toStrictEqual(institutionsFixture.response.body);
   });
 
   it('get /v1/transactions filters by state and kind lists and pages with the cursor', async () => {

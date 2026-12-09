@@ -439,17 +439,21 @@ public enum ProjectStatus: OpenStringEnum {
   }
 }
 
-/// `InstitutionView.kind`.
+/// `InstitutionView.kind`. `card` (a card network: Visa, Mastercard, American Express, UnionPay;
+/// D-130) is known to this app but offered in no picker yet: which account kinds pick a card
+/// network is still a draft in core. Pickers filter by kind, so a card row stays out of the bank
+/// and wallet pickers, as it does in builds that read `card` as `unknown`.
 public enum InstitutionKind: OpenStringEnum {
-  case bank, wallet
+  case bank, wallet, card
   case unknown(String)
 
-  public static let known: [InstitutionKind] = [.bank, .wallet]
+  public static let known: [InstitutionKind] = [.bank, .wallet, .card]
 
   public var rawValue: String {
     switch self {
     case .bank: "bank"
     case .wallet: "wallet"
+    case .card: "card"
     case .unknown(let raw): raw
     }
   }
