@@ -7,17 +7,26 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
+import { InstitutionPicker } from '@/components/institutions/institution-picker';
+import type { InstitutionOption } from '@/lib/institutions/filter';
 import { nextFrame } from '@/lib/testing/next-frame';
 import { stubViewport } from '@/lib/testing/sheet';
 import { AiConsentNotice } from './ai-consent-notice';
 
-/** An open bank picker, as the onboarding page shows it. */
-function openPicker(): HTMLElement {
-  const picker = document.createElement('div');
-  picker.setAttribute('role', 'listbox');
-  picker.setAttribute('aria-label', 'Bank');
-  document.body.append(picker);
-  return picker;
+const BANKS: readonly InstitutionOption[] = [
+  { code: 'boc', name: 'Bank of Ceylon', shortCode: 'BOC', kind: 'bank', aliases: [], logo: null },
+  { code: 'sampath', name: 'Sampath Bank', shortCode: 'SAMPATH', kind: 'bank', aliases: [], logo: null },
+];
+
+/** Onboarding's bank picker, opened as the person (or a journey) opens it, its search focused. */
+async function openBankPicker(): Promise<HTMLElement> {
+  render(<InstitutionPicker kind="bank" options={BANKS} name="bankCode" />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('combobox', { name: 'Bank' }));
+  });
+  const search = await screen.findByRole('searchbox', { name: 'Search banks' });
+  search.focus();
+  return search;
 }
 
 async function mount(): Promise<void> {
@@ -52,15 +61,12 @@ describe('<AiConsentNotice>', () => {
     expect(notice()).not.toBeNull();
   });
 
-  it('does not open over an open picker, so the picker stays open and keeps focus', async () => {
+  it('does not open over the open bank picker, which stays open with its search focused', async () => {
     stubViewport(true);
-    const picker = openPicker();
-    const search = document.createElement('input');
-    search.setAttribute('aria-label', 'Search banks');
-    picker.append(search);
-    search.focus();
+    const search = await openBankPicker();
     await mount();
     expect(notice()).toBeNull();
+    expect(screen.queryByRole('listbox')).not.toBeNull();
     expect(document.activeElement).toBe(search);
   });
 
@@ -70,6 +76,8 @@ describe('<AiConsentNotice>', () => {
     await act(async () => {
       fireEvent.keyDown(screen.getByRole('dialog', { name: AI_DISCLOSURE.title }), { key: 'Escape' });
     });
+    // Let the next frame run: a notice that looked again would open in it.
+    await nextFrame();
     expect(notice()).toBeNull();
   });
 });

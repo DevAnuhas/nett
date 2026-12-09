@@ -1,11 +1,9 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { personIsBusy } from './interruption';
 
-type Phase = { kind: 'waiting' } | { kind: 'open'; page: string | null } | { kind: 'done' };
-
-const WAITING: Phase = { kind: 'waiting' };
-const DONE: Phase = { kind: 'done' };
+type Phase = 'waiting' | 'open' | 'done';
 
 /**
  * For a notice that opens on its own (the AI notice): it opens when the person arrives on a page
@@ -15,21 +13,29 @@ const DONE: Phase = { kind: 'done' };
  * opened it never opens again. Returns whether it is open, and what closes it.
  */
 export function useOpenOnArrival(arrival: string | null): [open: boolean, close: () => void] {
-  const [phase, setPhase] = useState<Phase>(WAITING);
+  const [phase, setPhase] = useState<Phase>('waiting');
+  // One look per page (`arrival` is what changes it), once the page has painted: what the person
+  // has open is on the screen by then.
   useEffect(() => {
-    // One look per page, once it has painted: what the person has open is on the screen by then.
     const frame =
-      phase.kind === 'waiting'
+      phase === 'waiting'
         ? requestAnimationFrame(() => {
-            if (!personIsBusy(document)) setPhase({ kind: 'open', page: arrival });
+            if (personIsBusy(document)) return;
+            // The look, the render, the sheet's portal and its focus in one task: no click can land
+            // between them and open a picker that the notice would then cover.
+            // oxlint-disable-next-line node/no-sync -- React's flushSync renders now; it is not blocking IO
+            flushSync(() => {
+              setPhase('open');
+            });
           })
         : null;
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- arrival is the trigger: a new page gets a new look
   }, [arrival, phase]);
   const close = useCallback(() => {
-    setPhase(DONE);
+    setPhase('done');
   }, []);
-  return [phase.kind === 'open', close];
+  return [phase === 'open', close];
 }

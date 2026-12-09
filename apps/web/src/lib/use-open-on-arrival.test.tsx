@@ -4,7 +4,7 @@
  * what they have open: then it waits for the next page. Once it has opened, it never opens again.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextFrame } from './testing/next-frame';
 import { useOpenOnArrival } from './use-open-on-arrival';
 
@@ -26,6 +26,29 @@ function Page({ arrival, picker }: { arrival: string; picker: boolean }) {
   );
 }
 
+/** The frame the hook asked for, held to be run by hand: as the browser runs it, in a task of its own. */
+function holdFrames(): { run: () => void } {
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((frame) => {
+    frames.push(frame);
+    return frames.length;
+  });
+  return {
+    run: () => {
+      for (const frame of frames.splice(0)) frame(performance.now());
+    },
+  };
+}
+
+/** The field the person is typing in, for one test; afterEach removes it. */
+function typingIn(): HTMLInputElement {
+  const field = document.createElement('input');
+  field.setAttribute('aria-label', 'Account name');
+  document.body.append(field);
+  field.focus();
+  return field;
+}
+
 function noticeOpen(): boolean {
   return screen.queryByRole('note', { name: 'Notice' }) !== null;
 }
@@ -33,6 +56,9 @@ function noticeOpen(): boolean {
 describe('useOpenOnArrival', () => {
   afterEach(() => {
     cleanup();
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   });
 
   it('opens when the person arrives and nothing is open', async () => {
@@ -55,13 +81,21 @@ describe('useOpenOnArrival', () => {
   });
 
   it('waits while the person is typing', async () => {
-    const field = document.createElement('input');
-    document.body.append(field);
-    field.focus();
+    typingIn();
     render(<Page arrival="/" picker={false} />);
     await nextFrame();
     expect(noticeOpen()).toBe(false);
-    field.remove();
+  });
+
+  it('opens in the same task as its look, so no click can land between the two', () => {
+    // As in a browser: the frame runs as a task of its own, outside React's test batching. If the
+    // notice only scheduled its render, a click in that gap could open a picker it then covers.
+    const frames = holdFrames();
+    render(<Page arrival="/" picker={false} />);
+    expect(noticeOpen()).toBe(false);
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
+    frames.run();
+    expect(noticeOpen()).toBe(true);
   });
 
   it('never opens again once closed, on any later page', async () => {
