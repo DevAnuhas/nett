@@ -2,7 +2,6 @@
  * The bank feed DB tests' world: a synthetic owner with one bank account, read and write grants,
  * the real MCP handler, and the other sources (SMS, manual entry, statements). Synthetic data only.
  */
-import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import type { BankFeedBatch, BankFeedRow } from '@nett/server/bank-feed-input.ts';
 import { access, accounts, entries, imports, ingest, planning, review } from '@nett/server';
 import type { AddTransactionInput } from '@nett/server/contracts.ts';
@@ -232,21 +231,13 @@ function buildFeedKit(users: TestUser[]) {
     );
   }
 
-  /** The owner turns AI on and accepts the current disclosure, so a categorize question gets a job. */
-  async function consentToAi(world: World) {
-    await testSql()`update nett.profiles
-      set ai_enabled = true, ai_consent_version = ${AI_DISCLOSURE_VERSION}, ai_consent_at = ${NOW}
-      where owner_id = ${world.user.userId}`;
-  }
-
-  /** Pay cycles, notifications (each a push) and AI jobs the owner has. */
+  /** Pay cycles and notifications (each a push) the owner has. */
   async function footprint(world: World) {
     const [row] = await asUser(
       world.user,
-      async (ctx) => ctx.tx<{ cycles: number; notices: number; jobs: number }[]>`select
+      async (ctx) => ctx.tx<{ cycles: number; notices: number }[]>`select
         (select count(*)::int from nett.pay_cycles) as cycles,
-        (select count(*)::int from nett.notifications) as notices,
-        (select count(*)::int from nett.ai_jobs) as jobs`,
+        (select count(*)::int from nett.notifications) as notices`,
     );
     return { ...row };
   }
@@ -277,7 +268,6 @@ function buildFeedKit(users: TestUser[]) {
     followUpStatement,
     importFile,
     salaried,
-    consentToAi,
     footprint,
     heldMessages,
   };

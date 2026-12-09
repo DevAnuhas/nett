@@ -79,7 +79,6 @@ describe('a bank feed against the other sources, in every order', () => {
     observedMovements,
     followUpStatement,
     salaried,
-    consentToAi,
     footprint,
   } = feedKit(users);
 
@@ -399,13 +398,11 @@ describe('a bank feed against the other sources, in every order', () => {
       await expect(apply(world, proposed).then(rowsOf)).resolves.toMatchObject([{ action: 'create' }]);
     });
 
-    it('opens the pay cycle for a feed-posted salary with no push and no AI job', async () => {
+    // That a feed posting makes no AI job needs the open gate, which only gate.test.ts may hold
+    // (ai/feed-quiet-kit.ts). Pay cycles and pushes do not depend on it.
+    it('opens the pay cycle for a feed-posted salary with no push', async () => {
       const world = await workspace();
       await salaried(world, 3);
-      await consentToAi(world);
-      // The control: the same kind of unclassified purchase, added by hand, does get an AI job.
-      await add(world, { description: 'Sample bookshop', amount: { minor: 500, currency: 'LKR' } });
-      await expect(footprint(world)).resolves.toStrictEqual({ cycles: 0, notices: 0, jobs: 1 });
       const rows = [
         booked({ amount: { minor: 25_000_000, currency: 'LKR' }, description: 'Sample Employer' }),
         booked({ amount: { minor: -700, currency: 'LKR' }, description: 'Sample newsagent' }),
@@ -414,9 +411,8 @@ describe('a bank feed against the other sources, in every order', () => {
         { action: 'create' },
         { action: 'create' },
       ]);
-      await expect(footprint(world)).resolves.toStrictEqual({ cycles: 1, notices: 0, jobs: 1 });
+      await expect(footprint(world)).resolves.toStrictEqual({ cycles: 1, notices: 0 });
       await expect(questionsOf(world)).resolves.toStrictEqual([
-        { kind: 'categorize', notified: false },
         { kind: 'categorize', notified: false },
         { kind: 'savings_transfer', notified: false },
       ]);

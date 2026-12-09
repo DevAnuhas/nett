@@ -86,18 +86,7 @@ describe('bank feed holds a person can see and get past', () => {
     restore();
     await deleteTestUsers(...users);
   });
-  const {
-    workspace,
-    feed,
-    add,
-    ingestSms,
-    ingestSample,
-    observedMovements,
-    salaried,
-    consentToAi,
-    footprint,
-    heldMessages,
-  } = feedKit(users);
+  const { workspace, feed, add, ingestSms, observedMovements, salaried, heldMessages } = feedKit(users);
 
   /** A cafe purchase SMS held over the feed's tipped booking of it (Rs 10.80). */
   async function heldCafe() {
@@ -157,17 +146,6 @@ describe('bank feed holds a person can see and get past', () => {
     const movements = await observedMovements(world);
     expect(movements.map((row) => row.amount_minor)).toStrictEqual([-1080, -1000]);
     await expect(smsEvidence(world, movements[1]!.id)).resolves.toBe(1);
-  });
-
-  it('makes no AI job when an SMS joins a feed posting', async () => {
-    const world = await workspace();
-    await consentToAi(world);
-    // The control: an unclassified purchase added by hand does get one.
-    await add(world, { description: 'Sample bookshop', amount: LKR(500) });
-    await feed(world, { ...world.batch, rows: [booked()] });
-    await expect(footprint(world)).resolves.toStrictEqual({ cycles: 0, notices: 0, jobs: 1 });
-    await expect(ingestSample(world, 'purchase')).resolves.toMatchObject({ detail: { outcome: 'joined' } });
-    await expect(footprint(world)).resolves.toStrictEqual({ cycles: 0, notices: 0, jobs: 1 });
   });
 
   /** A salary that opened a pay cycle proposing 50,000.00 to savings, and a feed that booked that move today. */
