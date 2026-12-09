@@ -7,6 +7,7 @@
  * removes the owner's name words before sending. Pure, never throws.
  */
 import { cellText } from '../parsers/shared/sheet.ts';
+import { replaceInLetterRuns } from '../parsers/shared/text.ts';
 import type { Cell, StatementTable, TableContainer } from './table.ts';
 import { inHeaderWindow, isBlankRow, locateHeader, rowLabels } from './table.ts';
 
@@ -173,10 +174,16 @@ function maskEvery(text: string, mask: '#' | '@'): string {
  * inside a word included.
  */
 export function maskValues(text: string): string {
-  return text
+  const masked = text
     .replaceAll(EMAIL, '#')
     .replaceAll(WORD, (word) => (HAS_DIGIT.test(word) ? maskEvery(word, '#') : word))
     .replaceAll(LETTER_WORD, (word) => (DATE_NAMES.has(nameKey(word)) ? maskEvery(word, '@') : word));
+  // A month or day name printed one letter at a time ("N O V"), found anywhere inside the run.
+  return replaceInLetterRuns(
+    masked,
+    (letters) => DATE_NAMES.has(nameKey(letters)),
+    (unit) => maskEvery(unit, '@'),
+  );
 }
 
 /** What the model sees, and where each of its rows came from. */
