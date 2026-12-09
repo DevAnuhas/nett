@@ -57,8 +57,18 @@ describe('a bank feed against the other sources, in every order', () => {
     restore();
     await deleteTestUsers(...users);
   });
-  const { workspace, anchor, preview, apply, feed, add, ingestSms, ingestSample, observedMovements } =
-    feedKit(users);
+  const {
+    workspace,
+    anchor,
+    preview,
+    apply,
+    feed,
+    add,
+    ingestSms,
+    ingestSample,
+    observedMovements,
+    followUpStatement,
+  } = feedKit(users);
 
   describe('bank messages and the feed', () => {
     it('holds a feed row over an SMS-first purchase when no match hint was sent', async () => {
@@ -207,6 +217,21 @@ describe('a bank feed against the other sources, in every order', () => {
         },
       });
       await expect(observedMovements(world)).resolves.toStrictEqual(before);
+    });
+
+    it('compares an unmatched feed posting only with statement rows no other record took', async () => {
+      const world = await workspace();
+      const row = booked({ bookingDate: undefined });
+      await expect(feed(world, { ...world.batch, rows: [row] }).then(rowsOf)).resolves.toMatchObject([
+        { action: 'create', bookingDate: null },
+      ]);
+      // Another purchase at the same merchant, which the statement's only row is.
+      const sms = await ingestSms(world, { type: 'purchase', amount: '5.00', merchant: 'SAMPLE KIOSK' });
+      expect(sms.detail?.outcome).toBe('estimated');
+      await expect(followUpStatement(world, -500, 'SAMPLE KIOSK')).resolves.toMatchObject({
+        status: 'reconciled',
+        summary: { matchedEstimates: 1, created: 0 },
+      });
     });
 
     it('keeps identical payments in separate captures as two movements, and observes a known one', async () => {
