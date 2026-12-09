@@ -2,19 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
 import { ResponsiveSheet } from './responsive-sheet';
-
-/** matchMedia answering the 768 px query: false is a phone (the vaul bottom sheet). */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 function ignore(): void {
   // The sheet stays open for the test.
@@ -46,7 +36,7 @@ describe('<ResponsiveSheet>', () => {
   });
 
   it('on a phone, moves focus into the sheet when it opens, so Tab and screen readers stay inside', async () => {
-    viewport(false);
+    stubViewport(false);
     await act(async () => {
       render(
         <ResponsiveSheet open onOpenChange={ignore} title="Something else">
@@ -63,7 +53,7 @@ describe('<ResponsiveSheet>', () => {
   // The phone sheet (vaul) unmounts only after its closing animation, which happy-dom never ends;
   // its return of focus is checked in a browser at 390 instead.
   it('on a desktop, Escape closes the sheet and returns focus to the control that opened it', async () => {
-    viewport(true);
+    stubViewport(true);
     render(<Opener />);
     const opener = screen.getByRole('button', { name: 'Something else' });
     opener.focus();
@@ -81,7 +71,7 @@ describe('<ResponsiveSheet>', () => {
   });
 
   it('keeps an amount in its description on one line', async () => {
-    viewport(true);
+    stubViewport(true);
     await act(async () => {
       render(
         <ResponsiveSheet

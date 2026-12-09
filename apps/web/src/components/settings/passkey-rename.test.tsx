@@ -7,20 +7,10 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { PasskeyRename } from './passkey-rename';
 
 const ID = '0b3f1c2e-0020-4000-8000-0000000000a1';
-
-/** A desktop viewport (the side sheet), so the sheet renders without the phone drawer's gestures. */
-function desktop(): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: true,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 function renamer(result: ActionResult<null>) {
   return vi.fn<(id: string, name: string) => Promise<ActionResult<null>>>(async () => result);
@@ -44,6 +34,7 @@ async function openAndType(name: string): Promise<void> {
   });
 }
 
+// Each test is on a desktop (the side sheet), so the sheet renders without the phone drawer's gestures.
 describe('<PasskeyRename>', () => {
   afterEach(async () => {
     cleanup();
@@ -52,7 +43,7 @@ describe('<PasskeyRename>', () => {
   });
 
   it('opens on the passkey’s name and sends the new one', async () => {
-    desktop();
+    stubViewport(true);
     const onRename = renamer({ ok: true, data: null });
     render(<PasskeyRename id={ID} name="iPhone" onRename={onRename} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Rename passkey iPhone' }));
@@ -64,7 +55,7 @@ describe('<PasskeyRename>', () => {
   });
 
   it('keeps the sheet open with the reason when the name is refused', async () => {
-    desktop();
+    stubViewport(true);
     const onRename = renamer({
       ok: false,
       error: {

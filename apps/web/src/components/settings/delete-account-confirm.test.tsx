@@ -1,18 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { DeleteAccountConfirm } from './delete-account-confirm';
-
-/** matchMedia answering the 768 px query: true is the desktop dialog, false the phone sheet. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function deleted(): Promise<void> {
   // The server answers at once.
@@ -40,7 +30,7 @@ describe('delete account (the shared ConfirmSheet)', () => {
   });
 
   it('says it can’t be undone, and the destructive button works only once the phrase is typed', async () => {
-    viewport(true);
+    stubViewport(true);
     const { onDelete, sheet, field, confirm } = await openSheet();
     expect([
       sheet.textContent?.includes('This can’t be undone.'),
@@ -58,7 +48,7 @@ describe('delete account (the shared ConfirmSheet)', () => {
   });
 
   it('closes on Cancel without deleting anything', async () => {
-    viewport(true);
+    stubViewport(true);
     const { onDelete } = await openSheet();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -67,7 +57,7 @@ describe('delete account (the shared ConfirmSheet)', () => {
   });
 
   it('on a phone, is the bottom sheet with the same names', async () => {
-    viewport(false);
+    stubViewport(false);
     const { onDelete, field, confirm } = await openSheet();
     fireEvent.change(field, { target: { value: 'delete my account' } });
     await act(async () => {
@@ -77,7 +67,7 @@ describe('delete account (the shared ConfirmSheet)', () => {
   });
 
   it('cannot be opened in the demo', async () => {
-    viewport(true);
+    stubViewport(true);
     render(<DeleteAccountConfirm disabled onDelete={deleted} />);
     const button = screen.getByRole('button', { name: 'Delete account' });
     await act(async () => {

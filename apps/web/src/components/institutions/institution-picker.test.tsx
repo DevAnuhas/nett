@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstitutionOption } from '@/lib/institutions/filter';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { InstitutionPicker } from './institution-picker';
 
 const OPTIONS: readonly InstitutionOption[] = [
@@ -24,23 +24,9 @@ const OPTIONS: readonly InstitutionOption[] = [
   },
 ];
 
-/** matchMedia answering the 768 px query: true for the desktop popover, false for the phone sheet. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
-
-function desktop(): void {
-  viewport(true);
-}
-
 describe('<InstitutionPicker> (contracts §C)', () => {
   beforeEach(() => {
-    desktop();
+    stubViewport(true);
   });
   afterEach(async () => {
     cleanup();
@@ -84,7 +70,7 @@ describe('<InstitutionPicker> (contracts §C)', () => {
   });
 
   it('on a phone, moves focus into the sheet’s search field, so typing filters and Tab stays inside', async () => {
-    viewport(false);
+    stubViewport(false);
     render(<InstitutionPicker kind="bank" options={OPTIONS} name="bankCode" />);
     await act(async () => {
       fireEvent.click(screen.getByRole('combobox', { name: 'Bank' }));

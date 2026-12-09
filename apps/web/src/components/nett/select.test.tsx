@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { Select } from './select';
 import type { SelectOption } from './select';
 
@@ -10,16 +10,6 @@ const DAYS: readonly SelectOption[] = [
   { value: '1', label: 'Monday' },
   { value: '2', label: 'Tuesday', description: 'Market day' },
 ];
-
-/** matchMedia answering the 768 px query: true for the desktop popover. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function open(name: string): Promise<HTMLElement> {
   const trigger = screen.getByRole('combobox', { name });
@@ -31,7 +21,7 @@ async function open(name: string): Promise<HTMLElement> {
 
 describe('<Select> (no native <select>)', () => {
   beforeEach(() => {
-    viewport(true);
+    stubViewport(true);
   });
   afterEach(async () => {
     cleanup();

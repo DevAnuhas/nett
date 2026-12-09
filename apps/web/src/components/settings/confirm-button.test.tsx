@@ -2,17 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { ConfirmButton } from './confirm-button';
-
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function revoked(): Promise<ActionResult<unknown>> {
   return { ok: true, data: null };
@@ -33,7 +24,7 @@ function renderRevoke(onConfirm: () => Promise<ActionResult<unknown>>): void {
 
 describe('<ConfirmButton> (a row action that cannot be undone)', () => {
   beforeEach(() => {
-    viewport(true);
+    stubViewport(true);
   });
   afterEach(async () => {
     cleanup();

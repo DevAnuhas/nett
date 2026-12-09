@@ -1,18 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { TrackFromForm } from './track-from-form';
-
-/** matchMedia answering the 768 px query: true for the desktop popover. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function openPicker(): Promise<void> {
   await act(async () => {
@@ -22,7 +12,7 @@ async function openPicker(): Promise<void> {
 
 describe('the Track from form', () => {
   beforeEach(() => {
-    viewport(true);
+    stubViewport(true);
   });
   afterEach(async () => {
     cleanup();

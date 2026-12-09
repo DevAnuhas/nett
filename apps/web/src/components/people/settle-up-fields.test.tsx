@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MoneyPlaceOption } from '@/lib/data/types';
 import type { SettleDirection } from '@/lib/people/settle-form';
+import { stubViewport } from '@/lib/testing/sheet';
 import { SettleUpFields } from './settle-up-fields';
 
 const CASH: MoneyPlaceOption = {
@@ -42,12 +43,7 @@ function show(direction: SettleDirection, today: string | null): void {
 
 describe('<SettleUpFields>', () => {
   beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: true,
-      media: query,
-      addEventListener: vi.fn<() => void>(),
-      removeEventListener: vi.fn<() => void>(),
-    }));
+    stubViewport(true);
   });
   afterEach(() => {
     cleanup();

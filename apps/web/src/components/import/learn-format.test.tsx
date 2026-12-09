@@ -5,6 +5,7 @@ import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
 import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
 import { deferred } from '@/lib/testing/deferred';
+import { stubViewport } from '@/lib/testing/sheet';
 import { LearnFormat } from './learn-format';
 import { StatementDropzone } from './statement-dropzone';
 
@@ -19,15 +20,6 @@ type LearnAction = (data: FormData) => Promise<ActionResult<LearnStep>>;
 
 function statementFile(): File {
   return new File(['Date,Narration,Debit,Credit,Balance\n'], 'sample-bank-nov.csv', { type: 'text/csv' });
-}
-
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
 }
 
 async function click(name: string): Promise<void> {
@@ -171,7 +163,7 @@ describe('<StatementDropzone> with a step', () => {
   });
 
   it('hands the file and the step on instead of a problem', async () => {
-    viewport(true);
+    stubViewport(true);
     const importAction = vi.fn<(data: FormData) => Promise<ActionResult<ImportStep>>>(async () => ({
       ok: true,
       data: { learn: ONE },

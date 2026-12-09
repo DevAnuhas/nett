@@ -1,17 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { VoidPicker } from './void-picker';
-
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function pickAndAsk(): Promise<void> {
   await act(async () => {
@@ -24,7 +15,7 @@ async function pickAndAsk(): Promise<void> {
 
 describe('<VoidPicker> (voiding cannot be undone)', () => {
   beforeEach(() => {
-    viewport(true);
+    stubViewport(true);
   });
   afterEach(async () => {
     cleanup();

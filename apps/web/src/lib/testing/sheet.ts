@@ -3,16 +3,29 @@ import { expect, vi } from 'vitest';
 
 /**
  * Stubs matchMedia so every media query answers `wide`: true is the desktop layout (the 768 px
- * sheet query matches: centred dialogs), false the phone (bottom sheets). Undo with
- * vi.unstubAllGlobals().
+ * sheet query matches: centred dialogs), false the phone (bottom sheets). Returns `resize`, which
+ * changes the answer and tells every listener, as a window crossing the breakpoint does (a sheet
+ * that switches layout while open). Undo with vi.unstubAllGlobals().
  */
-export function stubViewport(wide: boolean): void {
+export function stubViewport(wide: boolean): (next: boolean) => void {
+  let current = wide;
+  const listeners = new Set<() => void>();
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
+    get matches() {
+      return current;
+    },
     media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
+    addEventListener: (_event: string, listener: () => void) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_event: string, listener: () => void) => {
+      listeners.delete(listener);
+    },
   }));
+  return (next: boolean) => {
+    current = next;
+    for (const listener of listeners) listener();
+  };
 }
 
 /**
