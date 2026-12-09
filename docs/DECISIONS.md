@@ -1480,3 +1480,15 @@ The owner can opt one development-signed iPhone into a single test through the P
 The attempt commits first for replay protection. The sender rechecks the live binding and holds its existing owner, token, and sign-in locks while the HTTP/2 request runs for at most ten seconds. This is a narrow exception to external IO after commit. It serializes the test with sign-out and token takeover without changing routine outbox delivery. Apple acceptance and recording the result are separate. Neither a rejection nor an uncertain result deletes the registration or retries the test.
 
 See [architecture §7.3](ARCHITECTURE.md#73-writing-rules-for-use-cases) and the [iPhone push runbook](ios/PUSH.md).
+
+## D-126 The floating iPhone navigation has no backdrop
+
+The owner clarified on 9 December 2026: “Don’t make it blur or add fades behind the bottom navbar.”
+This withdraws the earlier proposal for a longer fade and supersedes that part of the spacing
+brief. Keep the area around the controls clear of blur, fade, gradient, scrim and tint. Keep the
+system glass material and continuous slide inside the native tab control. The detached Add
+button opens the sheet and shares the tab group's vertical centre.
+
+The scroll viewport ends above the measured navigation row so all four tab roots and every
+pushed screen can scroll their last content fully into view. See the
+[iPhone navigation contract](ios/ARCHITECTURE.md#101-navigation-owners-decision-the-webs-phone-navigation-natively).

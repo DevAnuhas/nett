@@ -707,17 +707,24 @@ Mirrors `apps/web/src/lib/nav.ts` (`TAB_START`, `TAB_END`, `MORE_ITEMS`), with A
 tab bar (owner, UI3, 4 Dec): **one pill with four tabs**, **Home** (`house`), **Timeline**
 (`list.bullet.rectangle`), **Questions** (`questionmark.bubble`, badge = groups + singles, counted
 like the web), **More** (`ellipsis.circle`), and **a separate circular +** to its right on the same
-bottom edge with a visible gap (icon only, accessible name "Add"). The + is a button, not a tab: it
+vertical centre with a visible gap (icon only, accessible name "Add"). The + is a button, not a tab: it
 opens the Add sheet (`router.showAdd()`), is never selected, and closing the sheet leaves the tab
 that was showing. The tabs are `Router.Tab` (NettKit `App/Navigation/Router.swift`, with `AppRoute`;
 exactly four cases); each is a `NavigationStack` in a system `TabView` whose own tab bar is hidden
 (`.toolbarVisibility(.hidden, for: .tabBar)` on every stack, root and pushed screen). The app mounts
-a standalone UIKit `UITabBar` once in the tab view's bottom `.safeAreaBar`. UIKit owns selection,
-the badge and accessibility for the four items. Its delegate sends selections to the router,
-and router changes from deep links select the corresponding item. The Add button sits next to the
-bar in its own glass circle. The row steps aside while the keyboard is up and keeps 12 pt of
-clearance on an iPhone with no home indicator. The Add sheet
-offers what the web's add sheet offers (read the web component): spend, money in, cash count,
+a standalone UIKit `UITabBar` beside the detached Add button outside the tab stacks. UIKit owns
+the selection, continuous slide, badge and accessibility. The four centred items share the
+available width after item spacing. The control uses UIKit's fitted height with a 64 pt minimum
+and centres vertically with the 56 pt Add button. The tab view takes the remaining height above
+the measured row and an 8 pt gap. The same viewport applies to every root and pushed screen.
+Sheets keep their own safe areas. While the keyboard is visible, the navigation row and its
+spacing are removed. The bottom margin only tops up a window inset shorter than 12 pt.
+
+On 9 Dec the owner withdrew the proposed longer fade behind the navbar. The scroll viewport
+hides its bottom scroll-edge effect. Keep this area clear of any added blur, fade, gradient,
+scrim or tint. The system material inside the tab control and Add circle stays as specified in
+[D-126](../DECISIONS.md#d-126-the-floating-iphone-navigation-has-no-backdrop). The Add sheet offers
+what the web's add sheet offers (read the web component): spend, money in, cash count,
 receipt photo, import statement. **More** is a native `List` in web order: Import, Spending, People,
 Plan, Rules, Settings (SF Symbols), each pushing its screen. Accounts have no tab, as on the web:
 Home's account rows open Account detail, and Settings → Accounts adds and edits them. Onboarding
