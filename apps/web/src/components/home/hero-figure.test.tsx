@@ -6,7 +6,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SafeToSpendCard } from '@/lib/home/subline';
-import { byWholeText } from '@/lib/testing/whole-runs';
+import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
 import { HeroFigure } from './hero-figure';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
@@ -56,5 +56,6 @@ describe('<HeroFigure>', () => {
     const facts = byWholeText('SPAN', FACTS);
     expect(facts.classList.contains('nett-amount')).toBe(false);
     expect(facts.classList.contains('tabular-nums')).toBe(true);
+    expect(wholeRuns(facts)).toStrictEqual(['Rs 12,345,678']);
   });
 });
