@@ -58,12 +58,16 @@ export function isStatementTemplate(value: unknown, schema: number): value is St
   );
 }
 
-/** Whether the person has a saved PDF layout: then a PDF is opened even with learning off (§2.5). */
+/**
+ * Whether the person has a saved PDF layout this reader can use: then a PDF is opened even with
+ * learning off (§2.5). A layout another reader version made reads nothing, so it opens nothing.
+ */
 export async function hasPdfLayout(ctx: Ctx): Promise<boolean> {
   const rows = await ctx.tx<{ found: boolean }[]>`
     select exists (
       select 1 from nett.learned_formats
       where kind = 'statement' and status = 'active' and template ->> 'container' = 'pdf_text'
+        and template ->> 'reader' = ${PDF_READER}
     ) as found`;
   return rows[0]?.found === true;
 }

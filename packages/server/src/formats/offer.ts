@@ -51,6 +51,14 @@ export async function statementAccounts(ctx: Ctx): Promise<StatementAccount[]> {
 }
 
 /**
+ * Whether an offer could be made at all, before anything is read or a transaction opened: learning
+ * is on and there is a model to learn with. The upload entry asks this first (submit.ts).
+ */
+export function mayOffer(ports: AiPorts | null, seams: OfferSeams): boolean {
+  return seams.on() && ports?.formats !== undefined;
+}
+
+/**
  * Whether to offer learning this file's layout: only while learning is on and the gate would let
  * this person's call through, for a file that opens as a table and that no plug-in reads. A saved
  * layout that reads it cleanly needs no offer; one that reads it but fails a check is offered again.
@@ -61,7 +69,7 @@ export async function learnOffer(
   file: { fileName: string; bytes: Uint8Array; table?: StatementTable },
   seams: OfferSeams = OFFER_SEAMS,
 ): Promise<LearnOffer | null> {
-  if (!seams.on() || ports?.formats === undefined) return null;
+  if (!mayOffer(ports, seams) || ports === null) return null;
   if (!(await seams.gateOpen(ctx, ports))) return null;
   // A PDF arrives already read (formats/upload.ts); a spreadsheet is read here.
   const table =

@@ -16,7 +16,11 @@ import {
 } from '@nett/server';
 import type { Actor, AiPorts, Sql } from '@nett/server';
 import type { PdfReader } from '@nett/server/formats/upload.ts';
-import { httpPdfReader, PdfReaderUnavailableError } from '@nett/server/platform/statement-files-client.ts';
+import {
+  httpPdfReader,
+  PDF_READER_UNAVAILABLE_WORDS,
+  PdfReaderUnavailableError,
+} from '@nett/server/platform/statement-files-client.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { withFormattedMoney } from './format.ts';
 import { TOOL_SCOPES } from './schemas.ts';
@@ -89,7 +93,7 @@ const READ_ONLY_MESSAGE =
 /** A plain message for the agent. Never internal details: unknown failures get a generic text. */
 export function describeError(error: unknown): DescribedError {
   if (error instanceof PdfReaderUnavailableError) {
-    return { code: 'unavailable', message: 'Nett couldn’t open PDFs just now. Try again in a minute.' };
+    return { code: 'unavailable', message: PDF_READER_UNAVAILABLE_WORDS };
   }
   if (error instanceof NettError) {
     if (error.code === 'permission_denied') return { code: error.code, message: error.message };

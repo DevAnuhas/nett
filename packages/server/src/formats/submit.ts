@@ -16,7 +16,7 @@ import { audited, withUser } from '../db.ts';
 import { importStatement } from '../imports.ts';
 import { learnStatementFormat } from './learn-statement.ts';
 import type { FormatCaller, LearnDeps } from './learn-statement.ts';
-import { learnOffer, OFFER_SEAMS } from './offer.ts';
+import { learnOffer, mayOffer, OFFER_SEAMS } from './offer.ts';
 import type { LearnOffer, OfferSeams } from './offer.ts';
 import { readUpload } from './upload.ts';
 import type { PdfReader } from './upload.ts';
@@ -82,6 +82,9 @@ async function offerFor(
   },
 ): Promise<LearnOffer | null> {
   const { input, table, deps } = job;
+  const seams = deps.offer ?? OFFER_SEAMS;
+  // Asked before a transaction is opened for it: with learning off, an upload opens only the import's.
+  if (!mayOffer(ports, seams)) return null;
   try {
     return await withUser(
       sql,
@@ -91,7 +94,7 @@ async function offerFor(
           ctx,
           ports,
           { fileName: input.fileName, bytes: input.bytes, ...(table === undefined ? {} : { table }) },
-          deps.offer ?? OFFER_SEAMS,
+          seams,
         ),
       { readOnly: true, now: input.now },
     );

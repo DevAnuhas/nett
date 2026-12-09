@@ -59,6 +59,9 @@ export function parsePdfTableResult(value: unknown): TableResult | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** What every adapter tells the person when the PDF function can't be reached: nothing was stored. */
+export const PDF_READER_UNAVAILABLE_WORDS = 'Nett couldn’t open PDFs just now. Try again in a minute.';
+
 /** Thrown when the PDF function can't be reached or answers wrongly: the upload fails, nothing is stored. */
 export class PdfReaderUnavailableError extends Error {
   constructor(detail: string) {
@@ -73,36 +76,60 @@ export interface StatementFilesTarget {
 }
 
 /**
- * Reads a PDF through the PDF function. A worker it exhausted means the file can't be read (its
- * words, as any unreadable PDF); a function that can't be reached or answers wrongly throws, so the
- * person is told to try again rather than to fetch the file again. Without a target (no secret key
- * in this function) every PDF throws the same way.
+ * How many times a PDF is sent when its worker is stopped (546). A worker serves several requests,
+ * so another person's hostile file can stop the one this PDF landed on: one more try, on a fresh
+ * worker, reads it. A file that stops its worker twice is the file's doing.
+ */
+export const WORKER_LIMIT_TRIES = 2;
+
+/** One send of the PDF to the function: its response, or null when the function couldn't be reached. */
+async function sendOnce(
+  target: StatementFilesTarget,
+  pdf: { bytes: Uint8Array; password?: string },
+  send: typeof fetch,
+): Promise<Response | null> {
+  const form = new FormData();
+  form.set('pdf', new Blob([new Uint8Array(pdf.bytes)], { type: 'application/pdf' }), 'statement.pdf');
+  if (pdf.password !== undefined) form.set('password', pdf.password);
+  return send(target.url, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${target.key}` },
+    body: form,
+    redirect: 'error',
+    signal: AbortSignal.timeout(PDF_READ_TIMEOUT_MS),
+  }).catch(() => null);
+}
+
+/**
+ * Reads a PDF through the PDF function. A worker stopped twice (546, see WORKER_LIMIT_TRIES) means
+ * the file can't be read (its words, as any unreadable PDF); a function that can't be reached or
+ * answers wrongly throws, so the person is told to try again rather than to fetch the file again.
+ * Without a target (no secret key here) every PDF throws the same way.
  */
 export function httpPdfReader(target: StatementFilesTarget | null, send: typeof fetch = fetch): PdfReader {
   return async (bytes, opts) => {
     if (target === null) throw new PdfReaderUnavailableError('no key');
-    const form = new FormData();
-    form.set('pdf', new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), 'statement.pdf');
-    if (opts.password !== undefined) form.set('password', opts.password);
-    const response = await send(target.url, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${target.key}` },
-      body: form,
-      redirect: 'error',
-      signal: AbortSignal.timeout(PDF_READ_TIMEOUT_MS),
-    }).catch(() => null);
-    if (response === null) throw new PdfReaderUnavailableError('unreachable');
-    if (response.status === WORKER_LIMIT_STATUS) {
-      await response.body?.cancel();
-      return { ok: false, error: 'pdf', failure: 'unreadable', detail: 'the reader ran out of resources' };
+    const pdf = { bytes, ...(opts.password === undefined ? {} : { password: opts.password }) };
+    for (let tries = 1; ; tries += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- a second send only after the first one's answer
+      const response = await sendOnce(target, pdf, send);
+      if (response === null) throw new PdfReaderUnavailableError('unreachable');
+      if (response.status === WORKER_LIMIT_STATUS) {
+        // oxlint-disable-next-line no-await-in-loop -- see above
+        await response.body?.cancel();
+        if (tries < WORKER_LIMIT_TRIES) continue;
+        return { ok: false, error: 'pdf', failure: 'unreadable', detail: 'the reader ran out of resources' };
+      }
+      if (response.status !== 200) {
+        // oxlint-disable-next-line no-await-in-loop -- see above
+        await response.body?.cancel();
+        throw new PdfReaderUnavailableError(`status ${response.status}`);
+      }
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      const answer = parsePdfTableResult(await response.json().catch(() => null));
+      if (answer === null) throw new PdfReaderUnavailableError('answer');
+      return answer;
     }
-    if (response.status !== 200) {
-      await response.body?.cancel();
-      throw new PdfReaderUnavailableError(`status ${response.status}`);
-    }
-    const answer = parsePdfTableResult(await response.json().catch(() => null));
-    if (answer === null) throw new PdfReaderUnavailableError('answer');
-    return answer;
   };
 }
 

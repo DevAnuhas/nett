@@ -12,7 +12,10 @@ import { readPdfStatementTable } from '@nett/core/formats/read-pdf.ts';
 import { submitStatement } from '@nett/server/formats/submit.ts';
 import { LOCKED_FOR_AGENTS } from '@nett/server/formats/upload.ts';
 import type { PdfReader } from '@nett/server/formats/upload.ts';
-import { PdfReaderUnavailableError } from '@nett/server/platform/statement-files-client.ts';
+import {
+  PDF_READER_UNAVAILABLE_WORDS,
+  PdfReaderUnavailableError,
+} from '@nett/server/platform/statement-files-client.ts';
 import { AgentPrincipal, callTool } from '../../src/call.ts';
 import type { ToolResult } from '../../src/call.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
@@ -176,7 +179,7 @@ describe('statement PDFs through MCP', () => {
     // a refusal (call.ts errorResult), which this error has neither of.
     expect([result.isError, result.content[0]?.text]).toStrictEqual([
       true,
-      'Error (unavailable): Nett couldn’t open PDFs just now. Try again in a minute.',
+      `Error (unavailable): ${PDF_READER_UNAVAILABLE_WORDS}`,
     ]);
     await expect(auditOf(user)).resolves.toStrictEqual([
       ['mcp.import_statement', 'error', { error: 'unavailable' }],

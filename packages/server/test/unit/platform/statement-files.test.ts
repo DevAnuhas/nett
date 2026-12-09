@@ -170,15 +170,43 @@ describe('the PDF function', () => {
 /** What Supabase answers when a worker ran out of CPU or memory. */
 const exhausted: typeof fetch = async () => new Response('worker limit', { status: WORKER_LIMIT_STATUS });
 
+/** A function whose first worker was stopped (546), then reached as `reach` reaches it. */
+function stoppedOnce(reach: typeof fetch): typeof fetch {
+  let stopped = false;
+  return async (input, init) => {
+    if (stopped) return reach(input, init);
+    stopped = true;
+    return exhausted(input, init);
+  };
+}
+
 describe('httpPdfReader', () => {
   const target = { url: FUNCTION_URL, key: 'k' };
 
-  it('reads a worker the file exhausted as an unreadable PDF', async () => {
-    await expect(httpPdfReader(target, exhausted)(statementPdf(OCTOBER), {})).resolves.toStrictEqual({
+  it('reads a file that exhausts a worker twice as an unreadable PDF', async () => {
+    const calls: number[] = [];
+    const send: typeof fetch = async (input, init) => {
+      calls.push(1);
+      return exhausted(input, init);
+    };
+    await expect(httpPdfReader(target, send)(statementPdf(OCTOBER), {})).resolves.toStrictEqual({
       ok: false,
       error: 'pdf',
       failure: 'unreadable',
       detail: 'the reader ran out of resources',
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('sends the PDF once more when its worker was stopped, as another file may have exhausted it', async () => {
+    // Another person's hostile file can stop the worker this PDF landed on: one more try reads it.
+    const key = await statementFilesKey('sample-secret-key');
+    const { send: reach } = throughHandler({ key });
+    await expect(
+      httpPdfReader({ url: FUNCTION_URL, key }, stoppedOnce(reach))(statementPdf(OCTOBER), {}),
+    ).resolves.toMatchObject({
+      ok: true,
+      table: { container: 'pdf_text' },
     });
   });
 
