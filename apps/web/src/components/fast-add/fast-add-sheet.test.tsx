@@ -80,6 +80,10 @@ describe('the Add sheet’s split', () => {
   it('asks for a category for your share once it has an amount, and holds Add until then', async () => {
     await openSheet();
     type('850.01 j19 market');
+    // The read-back J19 waits for before it picks anything.
+    expect(
+      screen.getByRole('textbox', { name: 'Amount and what for', description: 'Rs 850.01, j19 market' }),
+    ).toHaveProperty('value', '850.01 j19 market');
     await splitWithAma();
     expect(sheetText()).toContain('You and Ama Perera each pay half.');
     expect(sheetText()).toContain(SPLIT_HINT);
