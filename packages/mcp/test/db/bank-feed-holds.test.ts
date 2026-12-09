@@ -23,6 +23,7 @@ import {
   testBank,
 } from './feed-kit.ts';
 import type { FeedWorld } from './feed-kit.ts';
+import { call } from './mcp-kit.ts';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
 
@@ -136,6 +137,11 @@ async function parkedOnAdvisoryLock(request: { pid: () => number; ended: () => b
     return parked;
   }, 'the answer to wait on the posting lock');
   return parked;
+}
+
+/** What an agent sees of a write: the error's code and refusal, or done. */
+function toolOutcome(result: { isError: boolean; text: string }): string {
+  return result.isError ? result.text.slice(0, result.text.indexOf(')') + 1) : 'done';
 }
 
 /** The open never-posted question about a payment, and its "It's the … row" option. */
@@ -689,6 +695,47 @@ describe('bank feed holds a person can see and get past', () => {
       await expect(smsOriginals(world, entry.id)).resolves.toStrictEqual([sms.detail?.originalId]);
       await expect(heldMessages(world)).resolves.toStrictEqual([]);
     });
+  });
+
+  it('lets an agent record a receipt or a settle-up the feed may have, once the person says it is another', async () => {
+    const world = await workspace();
+    await feed(world, {
+      ...world.batch,
+      rows: [
+        booked({ amount: LKR(-1080), description: 'Sample cafe' }),
+        booked({ amount: LKR(2000), description: 'Sample transfer' }),
+      ],
+    });
+    const person = await asUser(
+      world.user,
+      async (ctx) => accounts.createAccount(ctx, { kind: 'person', name: 'Sample friend' }),
+      { now: NOW },
+    );
+    const receipt = {
+      imageBase64: 'AQID',
+      mimeType: 'image/jpeg',
+      accountId: world.bankId,
+      extracted: { merchant: 'Sample cafe', date: '2026-12-03', total: LKR(1000) },
+    };
+    const settle = {
+      personId: person.id,
+      amount: LKR(2000),
+      direction: 'they_paid_me',
+      accountId: world.bankId,
+      date: '2026-12-03',
+    };
+    const tries = [
+      await call(world.handler, world.write, 'attach_receipt', receipt),
+      await call(world.handler, world.write, 'attach_receipt', { ...receipt, confirmNotDuplicate: true }),
+      await call(world.handler, world.write, 'settle_person', settle),
+      await call(world.handler, world.write, 'settle_person', { ...settle, confirmNotDuplicate: true }),
+    ];
+    expect(tries.map((result) => toolOutcome(result))).toStrictEqual([
+      'Error (conflict: bank_feed_duplicate)',
+      'done',
+      'Error (conflict: bank_feed_duplicate)',
+      'done',
+    ]);
   });
 
   describe('a payment a held message settled into, voided or undone', () => {

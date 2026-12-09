@@ -431,6 +431,12 @@ export interface SettlePersonInput {
   accountId: string; // bank/cash/wallet where the money moved
   date?: string;
   note?: string;
+  /**
+   * The person saw the bank feed payments a `bank_feed_duplicate` refusal named and says this is a
+   * different payment, so it is recorded all the same (D-128, D-134). Never sent before that
+   * refusal was shown; without a likely duplicate it changes nothing.
+   */
+  confirmNotDuplicate?: boolean;
 }
 
 export interface SharedBillTemplateInput {
@@ -462,6 +468,12 @@ export interface AttachReceiptInput {
   /** Paying account if known; otherwise 'Unassigned payment' until the SMS/statement line joins it. */
   accountId?: string;
   via: 'web' | 'mcp';
+  /**
+   * The person saw the bank feed payments a `bank_feed_duplicate` refusal named and says this is a
+   * different payment, so it is recorded all the same (D-128, D-134). Never sent before that
+   * refusal was shown; without a likely duplicate it changes nothing.
+   */
+  confirmNotDuplicate?: boolean;
 }
 
 export interface AttachReceiptResult {

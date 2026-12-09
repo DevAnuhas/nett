@@ -17,9 +17,23 @@ export function explainFutureDate(title: string): UiErrorExplain {
       : undefined;
 }
 
-/** Add's refusals: a future day, and a likely bank feed duplicate, which the sheet offers to add anyway. */
-export function explainAddRefusal(title: string): UiErrorExplain {
+/**
+ * Add's and Settle up's refusals: a future day, and a likely bank feed duplicate, which the sheet
+ * offers to record anyway (Add anyway, Settle anyway).
+ */
+export function explainEntryRefusal(title: string): UiErrorExplain {
   const futureDate = explainFutureDate(title);
   const duplicate = explainRefusal('bank_feed_duplicate', title);
   return (error: NettError) => duplicate(error) ?? futureDate(error);
+}
+
+/**
+ * What "… anyway" sends after a likely bank feed duplicate (D-128, D-134): the same entry with
+ * `confirmNotDuplicate`, only once the person has seen the refusal. Null for any other refusal.
+ */
+export function anywayInput<T extends object>(
+  error: { refusal?: string },
+  input: T,
+): (T & { confirmNotDuplicate: true }) | null {
+  return error.refusal === 'bank_feed_duplicate' ? { ...input, confirmNotDuplicate: true } : null;
 }

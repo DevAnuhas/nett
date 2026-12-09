@@ -31,5 +31,11 @@ export async function settleEntry(ctx: Ctx, input: SettlePersonInput): Promise<s
     currency: input.amount.currency,
     direction: input.direction,
   });
-  return finishEntry(ctx, { places, profile, draft, evidence: [{ role: source }] });
+  return finishEntry(ctx, {
+    places,
+    profile,
+    draft,
+    evidence: [{ role: source }],
+    confirmNotDuplicate: input.confirmNotDuplicate === true,
+  });
 }
