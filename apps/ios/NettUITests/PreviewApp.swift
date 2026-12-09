@@ -132,6 +132,14 @@ enum PrimaryAction {
   }
 }
 
+extension XCUIElement {
+  /// Whether typing goes to this element: the check `typeText` makes before it types. XCTest has no
+  /// public property for it on iOS; the element's snapshot carries it under this key.
+  var hasKeyboardFocus: Bool {
+    (value(forKey: "hasKeyboardFocus") as? Bool) ?? false
+  }
+}
+
 extension XCUIApplication {
   /// Back from the pushed screen on top: the system's back button (UIKit names it "BackButton"),
   /// else the navigation bar's first button, else the edge swipe a person would use.
@@ -166,13 +174,15 @@ extension XCUIApplication {
     return element.exists
   }
 
-  /// Taps a text field until the keyboard is up for it: a tap that lands while a sheet is still
-  /// settling focuses nothing.
+  /// Taps a text field until it holds the keyboard focus, so typing reaches it. A keyboard on screen
+  /// is not enough: a tap that lands while a sheet is still settling can raise the keyboard and
+  /// lose the focus as the sheet finishes (9 Dec 2026: the keyboard was up, the field had no focus,
+  /// and typing failed).
   @discardableResult
   func focus(_ field: XCUIElement, attempts: Int = 3) -> Bool {
     for _ in 0..<attempts {
       field.tap()
-      if eventually(3, { self.keyboards.firstMatch.exists }) { return true }
+      if eventually(3, { self.keyboards.firstMatch.exists && field.hasKeyboardFocus }) { return true }
     }
     return false
   }
