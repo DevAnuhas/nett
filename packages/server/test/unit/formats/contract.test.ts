@@ -37,6 +37,15 @@ describe('the statement layout request', () => {
     expect(request.container).toBe('csv');
   });
 
+  it('removes the owner’s name words without flattening the mask around them', () => {
+    const named = SAMPLE_BANK_CSV.replace('Account Statement', 'Account Statement for A SAMPLEOWNER');
+    const rows = statementLayoutRequest(sample(named), 'A Sampleowner').rows.flat();
+    expect([
+      rows.includes('##/##/####'),
+      rows.some((c) => c.includes('Account Statement for')),
+    ]).toStrictEqual([true, true]);
+  });
+
   it('refuses to build a request that would carry a digit', () => {
     const leaky: StatementSample = { ...sample(), rows: [['Balance 25000']] };
     expect(() => statementLayoutRequest(leaky, null)).toThrow(UnmaskedDigitError);
