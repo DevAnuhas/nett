@@ -29,6 +29,7 @@ describe('handlerOptions', () => {
       audience: options.oauth?.audience,
       appUrl: options.appUrl,
       aiPorts: options.aiPorts,
+      requireSubscription: options.requireSubscription,
     }).toStrictEqual({
       sql: true,
       resourceUrl: 'https://mcp.nettsavings.test/mcp',
@@ -37,6 +38,7 @@ describe('handlerOptions', () => {
       audience: 'authenticated',
       appUrl: 'https://app.nettsavings.test',
       aiPorts: null,
+      requireSubscription: false,
     });
   });
 
@@ -53,5 +55,10 @@ describe('handlerOptions', () => {
       'http://127.0.0.1:54321/auth/v1',
       'http://127.0.0.1:54321/auth/v1',
     ]);
+  });
+
+  it('checks the subscription on every tool call when NETT_BILLING_ENFORCE is on', () => {
+    const options = handlerOptions(parseMcpEnv({ ...BASE, NETT_BILLING_ENFORCE: 'on' }), sql);
+    expect(options.requireSubscription).toBe(true);
   });
 });

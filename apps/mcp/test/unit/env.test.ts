@@ -23,7 +23,7 @@ function refusal(source: Record<string, string | undefined>): string {
 
 describe('parseMcpEnv', () => {
   it('reads the required variables, with the optional ones unset', () => {
-    expect(parseMcpEnv(VALID)).toStrictEqual({ ...VALID });
+    expect(parseMcpEnv(VALID)).toStrictEqual({ ...VALID, NETT_BILLING_ENFORCE: false });
   });
 
   it('reads every optional variable when set, trimmed', () => {
@@ -43,6 +43,14 @@ describe('parseMcpEnv', () => {
   it('reads an empty or blank value as unset', () => {
     const env = parseMcpEnv({ ...VALID, OPENAI_API_KEY: '', SUPABASE_SECRET_KEY: '   ' });
     expect([env.OPENAI_API_KEY, env.SUPABASE_SECRET_KEY]).toStrictEqual([undefined, undefined]);
+  });
+
+  it('enforces the subscription only when NETT_BILLING_ENFORCE is exactly on, as the function does', () => {
+    expect(
+      [undefined, '', 'on', ' on ', 'ON', 'true', 'yes'].map(
+        (value) => parseMcpEnv({ ...VALID, NETT_BILLING_ENFORCE: value }).NETT_BILLING_ENFORCE,
+      ),
+    ).toStrictEqual([false, false, true, true, false, false, false]);
   });
 
   it('names every missing required variable, sorted', () => {

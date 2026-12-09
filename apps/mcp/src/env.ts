@@ -77,6 +77,13 @@ const schema = z.object({
   OPENAI_API_KEY: optional(),
   /** This host's MCP endpoint, the protected resource: https://mcp.nettsavings.com/mcp. */
   NETT_MCP_URL: required(isResourceUrl),
+  /**
+   * `on`: every tool call needs a subscription and the AI pauses without one (docs/billing.md §4,
+   * D-173). Anything else, unset included, leaves both off, as for the Supabase function.
+   */
+  NETT_BILLING_ENFORCE: z
+    .preprocess(blankAsUnset, z.string().optional())
+    .transform((value) => value === 'on'),
 });
 
 export type McpEnv = z.infer<typeof schema>;

@@ -282,3 +282,38 @@ describe('apps/mcp production build', () => {
     });
   });
 });
+
+describe('apps/mcp production build with NETT_BILLING_ENFORCE=on', () => {
+  let started: Running | undefined;
+  let user: TestUser;
+
+  function app(): Running {
+    if (started === undefined) throw new Error('the function did not start');
+    return started;
+  }
+
+  beforeAll(async () => {
+    started = await start({ NETT_BILLING_ENFORCE: 'on' });
+    user = await createTestUser('mcp-production-billing');
+  });
+
+  afterAll(async () => {
+    await stop(started);
+    await deleteTestUsers(user);
+  });
+
+  it('refuses a tool call from a person without a subscription before it runs, and audits the denial', async () => {
+    const { token, item } = await asUser(user, async (ctx) =>
+      createAgentToken(ctx, { name: 'No subscription', scope: 'read' }),
+    );
+    const res = await post(app().origin, '/mcp', { token, body: toolCall('get_balances', {}) });
+    const text = await resultText(res);
+    const rows = await testSql()<{ action: string; outcome: string }[]>`
+      select action, outcome from nett.audit_log where owner_id = ${user.userId} and actor_id = ${item.id} order by id`;
+    expect({
+      status: res.status,
+      refused: text.startsWith('Error (subscription_required)'),
+      audit: rows.map((r) => `${r.action}:${r.outcome}`),
+    }).toStrictEqual({ status: 200, refused: true, audit: ['mcp.get_balances:denied'] });
+  });
+});

@@ -47,7 +47,8 @@ async function listeningPort(child: ChildProcess, chunks: string[]): Promise<str
   throw new Error('the function closed its output before listening');
 }
 
-export async function start(): Promise<Running> {
+/** Starts the function with its environment, plus `extra` (e.g. NETT_BILLING_ENFORCE). */
+export async function start(extra: Record<string, string> = {}): Promise<Running> {
   const fn = builtFunction(APP_DIR);
   const child = spawn(process.execPath, ['--input-type=module', '-e', RUNNER, fileURLToPath(fn)], {
     cwd: fileURLToPath(new URL('./', fn)),
@@ -62,6 +63,7 @@ export async function start(): Promise<Running> {
       SUPABASE_URL,
       NETT_APP_URL: 'https://app.nettsavings.test',
       NETT_MCP_URL: MCP_URL,
+      ...extra,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
