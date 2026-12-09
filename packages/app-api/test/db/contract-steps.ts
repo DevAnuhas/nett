@@ -588,6 +588,16 @@ export function steps(heldStatementBase64: string): Step[] {
       status: 429,
     },
     { name: 'error-503-unavailable', caller: 'outage', method: 'GET', path: '/v1/home', status: 503 },
+    // A bank's SMS sender bound by number, listed in its one form, and unbound by it (D-132).
+    {
+      name: 'post-sms-sender',
+      method: 'POST',
+      path: '/v1/sms-senders',
+      body: { sender: '0771234567', accountId: '<account:combank>' },
+      status: 200,
+    },
+    { name: 'get-sms-senders', method: 'GET', path: '/v1/sms-senders', status: 200 },
+    { name: 'delete-sms-sender', method: 'DELETE', path: '/v1/sms-senders/%2B94771234567', status: 204 },
     // Start over last: the reset wipes the ledger every step above shares.
     { name: 'get-workspace', method: 'GET', path: '/v1/workspace', status: 200 },
     {

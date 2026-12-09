@@ -31,8 +31,6 @@ import {
 import type { Api, DeletionApi, Reply } from './kit.ts';
 import { API_START, seedAiUser, seedContractOwner } from './seed.ts';
 import type { Seeded } from './seed.ts';
-// oxlint-disable-next-line import/max-dependencies -- the SMS sender routes' inline exchanges count as covered until their fixture files are added
-import { SMS_SENDER_FIXTURES } from './sms-senders-contract.ts';
 
 const WRITE = process.env.NETT_APP_FIXTURES === 'write';
 /** The burst user's frozen minute: the 21st write of it is the 429 fixture. */
@@ -132,8 +130,8 @@ async function check(run: Run, step: Step, reply: Reply): Promise<string[]> {
   ];
 }
 
-/** The route a step (or a fixture's request) calls ('unrouted' for the 405 fixture). */
-function routeOf(step: Pick<Step, 'path'> & { method: string }): string {
+/** The route a step calls ('unrouted' for the 405 fixture). */
+function routeOf(step: Step): string {
   const path = step.path.replaceAll(/<[^>]+>/gu, '00000000-0000-4000-8000-000000000000');
   const match = matchRoute(ROUTES, step.method, path);
   return match.kind === 'route' ? `${match.route.method} ${match.route.pattern}` : 'unrouted';
@@ -222,17 +220,14 @@ describe('contract fixtures', () => {
     await expect(runSteps(run)).resolves.toStrictEqual([]);
   });
 
-  it('has a fixture step for every route, or an inline frozen exchange until its file is added', () => {
-    const covered = new Set([
-      ...steps('').map((step) => routeOf(step)),
-      ...SMS_SENDER_FIXTURES.map(({ fixture }) => routeOf(fixture.request)),
-    ]);
+  it('has a fixture step for every route', () => {
+    const covered = new Set(steps('').map((step) => routeOf(step)));
     const routes = ROUTES.map((r) => `${r.method} ${r.pattern}`);
     expect(routes.filter((r) => !covered.has(r))).toStrictEqual([]);
   });
 
-  it('names every fixture once, the inline ones included (they become files of the same name)', () => {
-    const names = [...steps('').map((s) => s.name), ...SMS_SENDER_FIXTURES.map((f) => f.name)];
+  it('names every fixture once', () => {
+    const names = steps('').map((s) => s.name);
     expect(new Set(names).size).toBe(names.length);
   });
 });

@@ -1,8 +1,9 @@
 /**
  * A bank's SMS sender bound to one of the person's accounts (D-132; formats/senders.ts) through the
  * app API: GET, POST and DELETE /v1/sms-senders as the iPhone app calls them. Every answer is
- * compared whole, ids as their ref names (contract-kit normalize), and the frozen exchanges of
- * sms-senders-contract.ts are replayed exactly. Each test seeds its own users; synthetic data only.
+ * compared whole, ids as their ref names (contract-kit normalize), and the contract fixtures
+ * (fixtures/post-sms-sender, get-sms-senders, delete-sms-sender) are replayed exactly. Each test seeds
+ * its own users; synthetic data only.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { accounts } from '@nett/server';
@@ -14,7 +15,10 @@ import type { Fixture } from './contract-kit.ts';
 import { appApi, appAudit, field, tickingClock } from './kit.ts';
 import type { Api } from './kit.ts';
 import { API_START, SEED_NOW, seedLightUser } from './seed.ts';
-import { SMS_SENDER_FIXTURES } from './sms-senders-contract.ts';
+import { readFixture } from './fixture-files.ts';
+
+/** The SMS sender routes' contract fixtures (D-132), in the order they run. */
+const SMS_SENDER_FIXTURE_NAMES = ['post-sms-sender', 'get-sms-senders', 'delete-sms-sender'] as const;
 
 /** The use-cases' refusals, in the words the app shows (formats/senders.ts). */
 const NOT_A_SENDER = 'A bank’s sender is the name or number its messages come from, such as SAMPLEBNK.';
@@ -141,12 +145,15 @@ describe('app API SMS senders', () => {
 
   it('answers the frozen contract: a number bound as typed, listed and unbound in its one form', async () => {
     const s = await setup('app-sms-contract');
-    const answers = await inOrder(SMS_SENDER_FIXTURES, async ({ name, fixture }) => {
+    const fixtures = await Promise.all(
+      SMS_SENDER_FIXTURE_NAMES.map(async (name) => ({ name, fixture: await readFixture(name) })),
+    );
+    const answers = await inOrder(fixtures, async ({ name, fixture }) => {
       const { method, path, body } = fixture.request;
       return { name, response: await send(s, method, path, body) };
     });
     expect(answers).toStrictEqual(
-      SMS_SENDER_FIXTURES.map(({ name, fixture }) => ({ name, response: fixture.response })),
+      fixtures.map(({ name, fixture }) => ({ name, response: fixture.response })),
     );
     // Unbound: the list is empty again.
     await expect(list(s)).resolves.toStrictEqual(NOTHING_BOUND);
