@@ -68,10 +68,11 @@ unset E2E_FUNCTIONS_URL
 
 echo 'Preparing bundles and the local stack'
 bun run bundle:functions
+functions=$(scripts/function-names.sh)
 git archive HEAD supabase | tar -x -C "$scratch"
 sed -i -E "s/^( *\"project_id\": )\"[^\"]*\"/\1\"$project\"/" "$scratch/supabase/config.jsonc"
 grep -Fq "\"project_id\": \"$project\"" "$scratch/supabase/config.jsonc"
-for name in ingest mcp app; do
+for name in $functions; do
   cp "supabase/functions/$name/bundle.js" "$scratch/supabase/functions/$name/bundle.js"
 done
 
@@ -84,13 +85,13 @@ docker volume create --label "com.supabase.cli.project=$project" \
 for cache_network in bridge none; do
   printf 'Resolving locked Edge bundles on network %s\n' "$cache_network"
   docker run --rm --name "$edge_cache_container" --pull=never --network "$cache_network" \
-    --env "DENO_DIR=$edge_cache_dir" --workdir /functions --entrypoint /bin/sh \
+    --env "DENO_DIR=$edge_cache_dir" --env "FUNCTIONS=$functions" --workdir /functions --entrypoint /bin/sh \
     -v "$scratch/supabase/functions:/functions:ro" -v "$edge_cache:$edge_cache_dir" \
-    "$edge_image_id" -ec 'for name in ingest mcp app; do
+    "$edge_image_id" -ec 'for name in $FUNCTIONS; do
       edge-runtime bundle --entrypoint "$name/bundle.js" --output /dev/null --timeout 30
     done'
 done
-echo 'Edge Runtime resolved all three bundles with no network access'
+echo "Edge Runtime resolved every bundle ($(echo $functions)) with no network access"
 
 printf '[]\n' > "$scratch/supabase/signing_keys.json"
 supabase gen signing-key --workdir "$scratch" > "$scratch/keygen.log" 2>&1
