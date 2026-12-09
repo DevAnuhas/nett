@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
+import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
 import { deferred } from '@/lib/testing/deferred';
 import { LearnFormat } from './learn-format';
@@ -8,9 +10,12 @@ import { StatementDropzone } from './statement-dropzone';
 
 const ACCOUNT = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample savings' };
 const OTHER = { id: '00000000-0000-4000-8000-000000000002', name: 'Sample card' };
-const ONE = { accounts: [ACCOUNT] };
-const TWO = { accounts: [ACCOUNT, OTHER] };
-const NONE = { accounts: [] };
+const ONE = { accounts: [ACCOUNT], relearn: false };
+const TWO = { accounts: [ACCOUNT, OTHER], relearn: false };
+const NONE = { accounts: [], relearn: false };
+const AGAIN = { accounts: [ACCOUNT], relearn: true };
+
+type LearnAction = (data: FormData) => Promise<ActionResult<LearnStep>>;
 
 function statementFile(): File {
   return new File(['Date,Narration,Debit,Credit,Balance\n'], 'sample-bank-nov.csv', { type: 'text/csv' });
@@ -25,23 +30,27 @@ function viewport(wide: boolean): void {
   }));
 }
 
+async function click(name: string): Promise<void> {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name }));
+  });
+}
+
 describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  it('says what goes to OpenAI before anything is sent', () => {
+  it('says what goes to OpenAI in the disclosure’s own words', () => {
     render(<LearnFormat file={statementFile()} offer={ONE} onCancel={vi.fn<() => void>()} />);
     expect(screen.getByRole('heading', { name: 'Nett hasn’t read this layout before' })).toBeDefined();
-    expect(
-      screen.getByText(/every digit replaced, so no amount, balance, date or account number leaves Nett/u),
-    ).toBeDefined();
+    expect(screen.getByText(LEARNING_SENT.statements)).toBeDefined();
   });
 
   it('learns for the one account there is, showing the learning progress, and shows a refusal', async () => {
-    const run = deferred<ActionResult<never>>();
-    const learnAction = vi.fn<(data: FormData) => Promise<ActionResult<never>>>(async () => run.promise);
+    const run = deferred<ActionResult<LearnStep>>();
+    const learnAction = vi.fn<LearnAction>(async () => run.promise);
     render(
       <LearnFormat
         file={statementFile()}
@@ -50,11 +59,9 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
         learnAction={learnAction}
       />,
     );
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Learn this layout' }));
-    });
+    await click('Learn this layout');
     const sent = learnAction.mock.calls[0]?.[0];
-    expect(sent?.get('accountId')).toBe(ACCOUNT.id);
+    expect([sent?.get('accountId'), sent?.get('relearn')]).toStrictEqual([ACCOUNT.id, null]);
     expect(screen.getByRole('progressbar', { name: 'Learning this format' })).toBeDefined();
     await act(async () => {
       run.resolve({
@@ -71,46 +78,74 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
     await expect(screen.findByText('Nett couldn’t learn this layout now')).resolves.toBeDefined();
   });
 
-  it('waits for the account when there are several', () => {
-    render(<LearnFormat file={statementFile()} offer={TWO} onCancel={vi.fn<() => void>()} />);
-    expect(screen.getByRole('button', { name: 'Learn this layout' }).hasAttribute('disabled')).toBe(true);
+  it('learns a failing layout again when the person asks', async () => {
+    const learnAction = vi.fn<LearnAction>(async () => ({ ok: true, data: { chooseDates: true } }));
+    render(
+      <LearnFormat
+        file={statementFile()}
+        offer={AGAIN}
+        onCancel={vi.fn<() => void>()}
+        learnAction={learnAction}
+      />,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'This file doesn’t check out with the layout Nett learned' }),
+    ).toBeDefined();
+    await click('Learn this layout again');
+    expect(learnAction.mock.calls[0]?.[0].get('relearn')).toBe('1');
   });
 
-  it('asks for an account first when there is none, and goes back on request', () => {
+  it('asks day first or month first when the dates read two ways, then sends the answer', async () => {
+    const learnAction = vi.fn<LearnAction>(async () => ({ ok: true, data: { chooseDates: true } }));
+    render(
+      <LearnFormat
+        file={statementFile()}
+        offer={ONE}
+        onCancel={vi.fn<() => void>()}
+        learnAction={learnAction}
+      />,
+    );
+    await click('Learn this layout');
+    expect(
+      screen.getByRole('heading', { name: 'How does sample-bank-nov.csv write its dates?' }),
+    ).toBeDefined();
+    await click('Month first (12/31)');
+    expect(learnAction.mock.calls[1]?.[0].get('dateOrder')).toBe('month_first');
+  });
+
+  it('waits for the account when there are several, and asks for one when there is none', () => {
+    render(<LearnFormat file={statementFile()} offer={TWO} onCancel={vi.fn<() => void>()} />);
+    expect(screen.getByRole('button', { name: 'Learn this layout' }).hasAttribute('disabled')).toBe(true);
+    cleanup();
     const onCancel = vi.fn<() => void>();
     render(<LearnFormat file={statementFile()} offer={NONE} onCancel={onCancel} />);
     expect(screen.getByText(/Add the account this statement is for in Settings/u)).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Learn this layout' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Choose another file' }));
     expect(onCancel).toHaveBeenCalledWith(expect.anything());
   });
 });
 
-describe('<StatementDropzone> with an offer to learn', () => {
+describe('<StatementDropzone> with a step', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  it('hands the file and the offer on instead of a problem', async () => {
+  it('hands the file and the step on instead of a problem', async () => {
     viewport(true);
-    const importAction = vi.fn<(data: FormData) => Promise<ActionResult<{ learn: typeof ONE }>>>(
-      async () => ({
-        ok: true,
-        data: { learn: ONE },
-      }),
-    );
-    const onLearnOffer = vi.fn<(file: File, offer: { accounts: { id: string; name: string }[] }) => void>();
-    render(
-      <StatementDropzone initialProblem={null} importAction={importAction} onLearnOffer={onLearnOffer} />,
-    );
+    const importAction = vi.fn<(data: FormData) => Promise<ActionResult<ImportStep>>>(async () => ({
+      ok: true,
+      data: { learn: ONE },
+    }));
+    const onStep = vi.fn<(file: File, step: ImportStep) => void>();
+    render(<StatementDropzone initialProblem={null} importAction={importAction} onStep={onStep} />);
     await act(async () => {
       fireEvent.change(screen.getByLabelText('Statement file'), { target: { files: [statementFile()] } });
     });
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Import statement' }));
     });
-    expect(onLearnOffer.mock.calls[0]?.[1]).toStrictEqual({ accounts: [ACCOUNT] });
-    expect(onLearnOffer.mock.calls[0]?.[0].name).toBe('sample-bank-nov.csv');
+    expect(onStep.mock.calls[0]?.[1]).toStrictEqual({ learn: ONE });
+    expect(onStep.mock.calls[0]?.[0].name).toBe('sample-bank-nov.csv');
   });
 });

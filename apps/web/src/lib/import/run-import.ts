@@ -16,7 +16,8 @@ async function fixtureImport(fileName: string): Promise<ImportResult> {
   return f.importReconciled;
 }
 
-export async function runImport(file: File): Promise<ActionResult<ImportResult>> {
+/** Imports the file; with the account the person chose when the file does not say (account_not_named). */
+export async function runImport(file: File, accountId?: string): Promise<ActionResult<ImportResult>> {
   const check = checkStatementFile(file.name, file.size);
   if (!check.ok) {
     return {
@@ -38,6 +39,7 @@ export async function runImport(file: File): Promise<ActionResult<ImportResult>>
         bytes,
         mimeType: mimeTypeFor(check.extension, file.type),
         via: 'web',
+        ...(accountId === undefined ? {} : { accountId }),
       }),
     fixture: async () => fixtureImport(file.name),
     target: (r) => (r.importId === null ? undefined : { type: 'statement_import', id: r.importId }),

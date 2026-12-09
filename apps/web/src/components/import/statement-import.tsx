@@ -1,23 +1,27 @@
 'use client';
 import { useCallback, useState } from 'react';
+import type { ImportStep } from '@/lib/actions/imports';
+import { ChooseAccount } from './choose-account';
 import { LearnFormat } from './learn-format';
-import type { LearnFormatOffer } from './learn-format';
 import { StatementDropzone } from './statement-dropzone';
 
 type Problem = { title: string; message: string } | null;
 
 /**
- * The import page's upload: the dropzone, or, for a file nothing reads yet while learning formats
- * is on (D-131), the offer to learn its layout. Back from the offer is the dropzone again.
+ * The import page's upload: the dropzone, or a step that keeps the file in the browser: choose the
+ * account a file that names none is for, or (while learning formats is on, D-131) learn the file's
+ * layout. Back from a step is the dropzone again.
  */
 export function StatementImport({ initialProblem }: { initialProblem: Problem }) {
-  const [learning, setLearning] = useState<{ file: File; offer: LearnFormatOffer } | null>(null);
-  const offered = useCallback((file: File, offer: LearnFormatOffer) => {
-    setLearning({ file, offer });
+  const [step, setStep] = useState<{ file: File; step: ImportStep } | null>(null);
+  const stepped = useCallback((file: File, next: ImportStep) => {
+    setStep({ file, step: next });
   }, []);
   const back = useCallback(() => {
-    setLearning(null);
+    setStep(null);
   }, []);
-  if (learning !== null) return <LearnFormat file={learning.file} offer={learning.offer} onCancel={back} />;
-  return <StatementDropzone initialProblem={initialProblem} onLearnOffer={offered} />;
+  if (step === null) return <StatementDropzone initialProblem={initialProblem} onStep={stepped} />;
+  const { file, step: next } = step;
+  if ('learn' in next) return <LearnFormat file={file} offer={next.learn} onCancel={back} />;
+  return <ChooseAccount file={file} accounts={next.chooseAccount.accounts} onCancel={back} />;
 }

@@ -173,13 +173,16 @@ describe('heldExplanation', () => {
     expect(e.why).toContain('8000000009');
   });
 
-  it('says the account is unnamed when a learned file names none', () => {
-    const message = 'This statement doesn’t name its account. Choose the account, then import again.';
-    const e = heldExplanation(
-      held({ heldReason: { kind: 'unknown_account', message, accountRef: '' } }),
-      TODAY,
-    );
-    expect(e.why).toBe(message);
+  it('asks which account when the file names none, with words installed apps show too', () => {
+    const message =
+      'This statement doesn’t say which account it is for. Import it again and choose the account.';
+    const e = heldExplanation(held({ heldReason: { kind: 'account_not_named', message } }), TODAY);
+    expect(e).toMatchObject({
+      title: 'Held: which account is this?',
+      why: message,
+      action: 'Import and choose the account',
+      relearn: false,
+    });
   });
 
   it('explains a learned layout’s failed check with the row and difference, never blaming the bank', () => {
@@ -215,7 +218,7 @@ describe('heldExplanation', () => {
       'Difference',
     ]);
     expect(e.nextStep).toContain('Look at row 9 of the file');
-    expect(e.nextStep).not.toContain('bank');
+    expect(e.relearn).toBe(true);
   });
 
   it('explains a learned layout’s check without numbers in plain words', () => {

@@ -98,6 +98,11 @@ export interface HeldExplanation {
   nextStep: string;
   /** Label for the one button that does the next step. */
   action: string;
+  /**
+   * A layout Nett learned read this file and it failed a check: while learning is on, the screen
+   * also offers to learn the layout again (show the mismatch and ask).
+   */
+  relearn?: boolean;
 }
 
 function m(value: Money): string {
@@ -129,15 +134,22 @@ function plainHeld(
       action: 'Import a newer statement',
     };
   }
+  if (reason?.kind === 'account_not_named') {
+    return {
+      amount: null,
+      title: 'Held: which account is this?',
+      why: reason.message,
+      facts: [],
+      nextStep: 'Import the file again. Nett will ask which of your accounts it is for.',
+      action: 'Import and choose the account',
+      relearn: false,
+    };
+  }
   if (reason?.kind === 'unknown_account') {
     return {
       amount: null,
       title: 'Held: account not set up yet',
-      // A file read by a learned layout may name no account at all: the server's words say so.
-      why:
-        reason.accountRef === ''
-          ? reason.message
-          : `This statement is for account ${reason.accountRef}, which Nett does not know yet.`,
+      why: `This statement is for account ${reason.accountRef}, which Nett does not know yet.`,
       facts: [],
       nextStep: 'Add it as an account, then import this file again.',
       action: 'Import another file',
@@ -200,6 +212,7 @@ function learnedHeld(
         ? 'Check the file. If it is right, Nett read its layout wrong: learn the layout again, or add these payments by hand.'
         : `Look at row ${reason.line} of the file. If it is right, Nett read its layout wrong: learn the layout again, or add these payments by hand.`,
     action: 'Import another file',
+    relearn: true,
   };
 }
 

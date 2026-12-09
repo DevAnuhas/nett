@@ -5,7 +5,7 @@
 import 'server-only';
 import { formats, openAiPorts, withUser } from '@nett/server';
 import type { ImportResult } from '@nett/server/contracts.ts';
-import type { LearnOffer } from '@nett/server/formats.ts';
+import type { DateOrder, LearnOffer, StatementAccount } from '@nett/server/formats.ts';
 import { serverEnv } from '@/env';
 import type { ActionResult } from '@/lib/data/result';
 import { getViewer } from '@/lib/data/viewer';
@@ -14,7 +14,7 @@ import { logServerError } from '@/lib/server/log';
 import { toUiError, uiError } from '@/lib/ui-error';
 import { checkStatementFile, mimeTypeFor } from './statement-file';
 
-export type { LearnOffer } from '@nett/server/formats.ts';
+export type { DateOrder, LearnOffer, StatementAccount } from '@nett/server/formats.ts';
 
 /**
  * The accounts to learn this file for, when learning is on, this person's AI may run, and nothing
@@ -46,10 +46,23 @@ export async function offerToLearn(file: File): Promise<LearnOffer | null> {
   }
 }
 
+/** The person's bank and card accounts, for "which account is this statement for?" (read-only). */
+export async function accountChoices(): Promise<StatementAccount[]> {
+  const viewer = await getViewer();
+  if (viewer.kind === 'fixture') return [];
+  return keepAlive(
+    withUser(getReadSql(), viewer.actor, async (ctx) => formats.statementAccounts(ctx), {
+      readOnly: true,
+      now: viewer.now,
+      acquireTimeoutMs: READ_ACQUIRE_TIMEOUT_MS,
+    }),
+  );
+}
+
 /** Learns the file's layout for the account and imports it (or holds it with the mismatch). */
 export async function runLearn(
   file: File,
-  choice: { accountId: string; relearn: boolean },
+  choice: { accountId: string; relearn: boolean; dateOrder?: DateOrder },
 ): Promise<ActionResult<ImportResult>> {
   const viewer = await getViewer();
   if (viewer.kind === 'fixture') return { ok: false, error: uiError('ai_unavailable') };
@@ -70,6 +83,7 @@ export async function runLearn(
             accountId: choice.accountId,
             via: 'web',
             relearn: choice.relearn,
+            ...(choice.dateOrder === undefined ? {} : { dateOrder: choice.dateOrder }),
             now: viewer.now,
           },
         },
