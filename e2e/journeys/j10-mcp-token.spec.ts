@@ -30,7 +30,24 @@ test('J10 PAT reads, resolves, is audited, and stops on revoke', async ({ page, 
   // still running an older build (a missed functions deploy) fails on the name it lacks.
   const names = Array.isArray(tools) ? tools.map((tool) => String(field(tool, 'name'))) : [];
   expect(names.toSorted()).toStrictEqual(Object.keys(TOOL_SCOPES).toSorted());
-  expect((await callTool(token, 'get_balances')).isError).toBe(false);
+  const balances = await callTool(token, 'get_balances');
+  expect(balances.isError).toBe(false);
+  const accounts = firstList(field(balances.data, 'accounts'));
+  const bank = accounts.find((account) => field(account, 'kind') === 'bank');
+  const preview = await callTool(token, 'preview_bank_feed', {
+    batchId: crypto.randomUUID(),
+    sourceId: crypto.randomUUID(),
+    captureId: crypto.randomUUID(),
+    accountId: field(bank, 'id'),
+    coverage: { from: '2026-11-01', to: '2026-11-02' },
+    rows: [
+      { occurrenceId: crypto.randomUUID(), state: 'pending', amount: { minor: -1201, currency: 'LKR' } },
+    ],
+  });
+  expect(preview).toMatchObject({
+    isError: false,
+    data: { status: 'preview', rows: [{ action: 'hold', reason: 'pending' }] },
+  });
 
   const queue = (await callTool(token, 'get_review_queue')).data;
   expect(Array.isArray(field(queue, 'groups'))).toBe(true);

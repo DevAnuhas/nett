@@ -25,6 +25,40 @@ export const SERVER_INFO = { name: 'nett', title: 'Nett', version: '1.0.0' } as 
 
 /** Statement and receipt files arrive base64-encoded inside the JSON-RPC body (up to ~7 MB). */
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+const MAX_PREVIEW_BYTES = 96 * 1024;
+
+const previewEnvelope = z.looseObject({
+  method: z.literal('tools/call'),
+  params: z.looseObject({ name: z.literal('preview_bank_feed') }),
+});
+
+/** Determine whether authorization may update usage without trusting an MCP routing header. */
+async function isPreviewRequest(req: Request): Promise<boolean> {
+  if (req.method !== 'POST' || req.body === null) return false;
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_PREVIEW_BYTES) return false;
+  const reader = req.clone().body?.getReader();
+  if (reader === undefined) return false;
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0;
+  let body = '';
+  try {
+    for (;;) {
+      // oxlint-disable-next-line no-await-in-loop -- read one bounded stream chunk at a time
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_PREVIEW_BYTES) return false;
+      body += decoder.decode(value, { stream: true });
+    }
+    return previewEnvelope.safeParse(JSON.parse(body + decoder.decode())).success;
+  } catch {
+    return false;
+  } finally {
+    // The request served by the SDK is the other branch of this tee. Do not await its drain.
+    // oxlint-disable-next-line typescript/no-floating-promises, promise/prefer-await-to-then -- do not block the SDK's tee branch
+    reader.cancel().catch(() => null);
+  }
+}
 
 export interface NettMcpOptions extends CallDeps, Omit<AuthConfig, 'sql'> {
   /** Public URL of the MCP endpoint (the protected resource), e.g. https://<ref>.supabase.co/functions/v1/mcp */
@@ -136,7 +170,7 @@ export function listedTools(): Tool[] {
         title: TOOL_TEXT[name].title,
         readOnlyHint: !write,
         destructiveHint: name === 'undo_rule',
-        idempotentHint: !write || name === 'undo_rule',
+        idempotentHint: !write || name === 'undo_rule' || name === 'apply_bank_feed',
         openWorldHint: false,
       },
     };
@@ -146,13 +180,19 @@ export function listedTools(): Tool[] {
 // The low-level Server on purpose: Nett owns tools/list and tools/call so that every call, including
 // invalid input and scope denials, is audited (McpServer validates input before the handler runs).
 // oxlint-disable-next-line typescript/no-deprecated -- the documented "advanced use case" of Server
-function buildServer(deps: CallDeps, principal: AgentPrincipal): Server {
+function buildServer(deps: CallDeps, principal: AgentPrincipal, previewLookup: boolean): Server {
   // oxlint-disable-next-line typescript/no-deprecated -- see above
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
   server.setRequestHandler('tools/list', () => ({ tools: listedTools() }));
-  server.setRequestHandler('tools/call', async (request) =>
-    callTool(deps, principal, request.params.name, request.params.arguments),
-  );
+  server.setRequestHandler('tools/call', async (request) => {
+    if (request.params.name === 'preview_bank_feed' && !previewLookup) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Error (invalid_input): Preview requests must fit in 96 KiB.' }],
+      };
+    }
+    return callTool(deps, principal, request.params.name, request.params.arguments);
+  });
   return server;
 }
 
@@ -181,11 +221,14 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     appUrl: opts.appUrl,
     aiPorts: opts.aiPorts,
   };
-  const mcp = createMcpHandler((ctx) => buildServer(deps, principalOf(ctx)), {
-    legacy: 'stateless',
-    maxRequestBodySize: MAX_REQUEST_BYTES,
-    onerror: opts.onError,
-  });
+  const mcp = createMcpHandler(
+    (ctx) => buildServer(deps, principalOf(ctx), ctx.authInfo?.extra?.previewLookup === true),
+    {
+      legacy: 'stateless',
+      maxRequestBodySize: MAX_REQUEST_BYTES,
+      onerror: opts.onError,
+    },
+  );
 
   return async (req) => {
     const url = new URL(req.url);
@@ -200,10 +243,12 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     }
     const header = req.headers.get('authorization');
     const token = /^Bearer[ ]+(?<token>\S+)[ ]*$/iu.exec(header ?? '')?.groups?.token ?? null;
+    const previewLookup = token !== null && (await isPreviewRequest(req));
     const auth = await authenticate(token, {
       sql: opts.sql,
       oauth: opts.oauth,
       sessionCheckTimeoutMs: opts.sessionCheckTimeoutMs,
+      readOnlyLookup: previewLookup,
     });
     if (!auth.ok) {
       if (auth.error !== 'unavailable') return withCors(unauthorized(auth, opts.resourceUrl));
@@ -215,7 +260,7 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
         token: '[redacted]',
         clientId: auth.principal.actor.id ?? auth.principal.actor.type,
         scopes: [auth.principal.scope],
-        extra: { principal: auth.principal },
+        extra: { principal: auth.principal, previewLookup },
       },
     });
     return withCors(response);

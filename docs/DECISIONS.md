@@ -1500,3 +1500,9 @@ The owner authorized routine alerts for the opted-in development iPhone on 9 Dec
 Reuse the notification kinds, payload rules, scheduling and one-day outbox lifetime. The activation instant admits new alerts to APNs while web uses its existing eligibility. The dispatcher commits the APNs attempt before provider I/O and revalidates its outbox lease, exact registration and live sign-in before sending. It holds the existing owner and token fence for the bounded send. A known retry response or a pre-send signing failure reopens the attempt. First-success settlement and the same outbox serve both web push and native APNs.
 
 See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.
+
+## D-128 Bank feed observations have separate provenance from statements
+
+The owner chose an MCP reconciliation boundary with bank access outside Nett. Preview leaves the ledger, provenance and access metadata untouched. An apply uses the same authenticated grant and exact proposal fingerprint in one owner transaction. Canonical event links preserve the original transaction evidence. Each capture records all its row occurrences with an immutable batch receipt for recovery after an ambiguous response.
+
+Only an independently identified, unambiguous booked event past the genuine statement anchor can add an estimate. New estimates use existing ledger sources and review questions without adding a historical push or model job. Pending observations and uncertain matches stay held. Only the original statement importer confirms entries and advances verification. See the [MCP contract](bank-feed.md).

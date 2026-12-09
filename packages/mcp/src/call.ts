@@ -5,7 +5,7 @@
  *   for read tools. Results are JSON text plus structured content, every Money formatted.
  */
 import { z } from 'zod';
-import { NettError, aiUnavailableReason, audit, audited, isPermissionError } from '@nett/server';
+import { NettError, aiUnavailableReason, audit, audited, isPermissionError, withUser } from '@nett/server';
 import type { Actor, AiPorts, Sql } from '@nett/server';
 import type { TokenScope } from '@nett/core/types.ts';
 import { withFormattedMoney } from './format.ts';
@@ -148,12 +148,22 @@ export async function callTool(
   }
   const prepared = tool.prepare(rawArgs);
   if (!prepared.ok) {
-    await audit(sql, actor, { action, outcome: 'error', detail: { error: 'invalid_input' } });
+    if (name !== 'preview_bank_feed') {
+      await audit(sql, actor, { action, outcome: 'error', detail: { error: 'invalid_input' } });
+    }
     return errorResult('invalid_input', inputErrorMessage(prepared.issues));
   }
   const useCases = deps.useCases ?? defaultUseCases;
   const { ready } = prepared;
   try {
+    if (name === 'preview_bank_feed' && !ready.own) {
+      return successResult(
+        await withUser(sql, actor, async (ctx) => ready.run(ctx, useCases), {
+          readOnly: true,
+          now: deps.now?.(),
+        }),
+      );
+    }
     // A tool that audits itself (explain_question, answer_proposal) runs with no transaction around it.
     const output = ready.own
       ? await ready.run({ sql, actor, ports: deps.aiPorts ?? null, now: deps.now?.() }, useCases)

@@ -427,35 +427,40 @@ Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/
 
 Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are integer minor units with a currency (`{ "minor": 125000, "currency": "LKR" }` = Rs 1,250.00); outputs also include a formatted string.
 
-| Tool                  | Scope      | Server call                             |
-| --------------------- | ---------- | --------------------------------------- |
-| `get_balances`        | read       | `accounts.getBalances`                  |
-| `list_transactions`   | read       | `transactions.listTransactions`         |
-| `get_spending`        | read       | `planning.getSpending`                  |
-| `get_review_queue`    | read       | `review.getReviewQueue` (groups first)  |
-| `get_people_balances` | read       | `accounts.getPeopleBalances`            |
-| `get_safe_to_spend`   | read       | `planning.getSafeToSpend`               |
-| `get_goals`           | read       | `goals.getGoals`                        |
-| `get_holdings`        | read       | `goals.getHoldings`                     |
-| `get_import_status`   | read       | `imports.getImportStatus` / `getImport` |
-| `list_memory`         | read       | `ai.listMemory`                         |
-| `add_transaction`     | read_write | `entries.addTransaction` (source agent) |
-| `resolve_question`    | read_write | `review.answerQuestion`                 |
-| `resolve_group`       | read_write | `review.answerGroup` (saves a rule)     |
-| `add_rule`            | read_write | `review.addRule`                        |
-| `undo_rule`           | read_write | `review.undoRule`                       |
-| `import_statement`    | read_write | `imports.importStatement` (base64 file) |
-| `record_cash_count`   | read_write | `entries.recordCashCount`               |
-| `attach_receipt`      | read_write | `entries.attachReceipt`                 |
-| `settle_person`       | read_write | `entries.settlePerson`                  |
-| `set_plan`            | read_write | `planning.setPlan`                      |
-| `explain_question`    | read_write | `ai.explainQuestion` (audits itself)    |
-| `answer_proposal`     | read_write | `ai.answerProposal` (audits itself)     |
-| `confirm_proposal`    | read_write | `ai.confirmProposal`                    |
-| `undo_proposal`       | read_write | `ai.undoProposal`                       |
-| `remember_proposal`   | read_write | `ai.rememberProposal`                   |
+| Tool                   | Scope      | Server call                             |
+| ---------------------- | ---------- | --------------------------------------- |
+| `get_balances`         | read       | `accounts.getBalances`                  |
+| `list_transactions`    | read       | `transactions.listTransactions`         |
+| `get_spending`         | read       | `planning.getSpending`                  |
+| `get_review_queue`     | read       | `review.getReviewQueue` (groups first)  |
+| `get_people_balances`  | read       | `accounts.getPeopleBalances`            |
+| `get_safe_to_spend`    | read       | `planning.getSafeToSpend`               |
+| `get_goals`            | read       | `goals.getGoals`                        |
+| `get_holdings`         | read       | `goals.getHoldings`                     |
+| `get_import_status`    | read       | `imports.getImportStatus` / `getImport` |
+| `list_memory`          | read       | `ai.listMemory`                         |
+| `add_transaction`      | read_write | `entries.addTransaction` (source agent) |
+| `resolve_question`     | read_write | `review.answerQuestion`                 |
+| `resolve_group`        | read_write | `review.answerGroup` (saves a rule)     |
+| `add_rule`             | read_write | `review.addRule`                        |
+| `undo_rule`            | read_write | `review.undoRule`                       |
+| `import_statement`     | read_write | `imports.importStatement` (base64 file) |
+| `preview_bank_feed`    | read       | `bank-feed.previewBankFeed` (no writes) |
+| `apply_bank_feed`      | read_write | `bank-feed.applyBankFeed` (one receipt) |
+| `get_bank_feed_status` | read       | `bank-feed.getBankFeedStatus`           |
+| `record_cash_count`    | read_write | `entries.recordCashCount`               |
+| `attach_receipt`       | read_write | `entries.attachReceipt`                 |
+| `settle_person`        | read_write | `entries.settlePerson`                  |
+| `set_plan`             | read_write | `planning.setPlan`                      |
+| `explain_question`     | read_write | `ai.explainQuestion` (audits itself)    |
+| `answer_proposal`      | read_write | `ai.answerProposal` (audits itself)     |
+| `confirm_proposal`     | read_write | `ai.confirmProposal`                    |
+| `undo_proposal`        | read_write | `ai.undoProposal`                       |
+| `remember_proposal`    | read_write | `ai.rememberProposal`                   |
 
-25 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
+28 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
+
+The [bank feed tools](bank-feed.md) keep observations and receipts separate from statement verification. Preview uses read-only credential resolution and a read-only transaction without an audit write. Apply can add pending agent estimates and feed lineage.
 
 ## 10. Web app
 

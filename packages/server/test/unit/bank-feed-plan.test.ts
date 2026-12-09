@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { BankFeedBatch, BankFeedRow } from '../../src/bank-feed-input.ts';
+import { planBankFeed } from '../../src/bank-feed-plan.ts';
+import type { FeedLedgerLine } from '../../src/bank-feed-plan.ts';
+
+function observation(patch: Partial<BankFeedRow> = {}): BankFeedRow {
+  return {
+    occurrenceId: crypto.randomUUID(),
+    eventId: crypto.randomUUID(),
+    state: 'booked',
+    amount: { minor: -1201, currency: 'LKR' },
+    purchaseDate: '2026-12-03',
+    bookingDate: '2026-12-05',
+    description: 'Sample kiosk',
+    ...patch,
+  };
+}
+
+function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = [], verifiedAsOf = '2026-12-01') {
+  const batch: BankFeedBatch = {
+    batchId: crypto.randomUUID(),
+    sourceId: crypto.randomUUID(),
+    accountId: crypto.randomUUID(),
+    captureId: crypto.randomUUID(),
+    coverage: { from: '2026-12-04', to: '2026-12-08' },
+    rows,
+  };
+  return planBankFeed(batch, {
+    currency: 'LKR',
+    verifiedAsOf,
+    canCreate: true,
+    today: '2026-12-09',
+    trackFrom: null,
+    ledger,
+    events: [],
+  });
+}
+
+describe('bank feed proposal decisions', () => {
+  it('keeps both identical booked payments when each has an independent stable identity', () => {
+    const rows = [observation(), observation()];
+    expect(
+      preview(rows).map((row) => [row.action, row.amount.minor, row.purchaseOutsideCoverage]),
+    ).toStrictEqual([
+      ['create_estimate', -1201, true],
+      ['create_estimate', -1201, true],
+    ]);
+  });
+
+  it('holds weak identifiers, repeated identities, pending authorizations and holds separately', () => {
+    const eventId = crypto.randomUUID();
+    const rows = [
+      observation({ eventId: undefined }),
+      observation({ eventId }),
+      observation({ eventId }),
+      observation({ state: 'pending' }),
+      observation({ state: 'hold' }),
+      observation({ bookingDate: undefined }),
+      observation({ bookingDate: '2026-12-02' }),
+    ];
+    expect(preview(rows).map((row) => row.reason)).toStrictEqual([
+      'missing_event_identity',
+      'repeated_event_identity',
+      'repeated_event_identity',
+      'pending',
+      'hold',
+      'booking_date_unknown',
+      'booking_outside_coverage',
+    ]);
+  });
+
+  it('holds multiple candidates and nearby possible split movements instead of creating', () => {
+    const line: FeedLedgerLine = {
+      id: crypto.randomUUID(),
+      transaction_id: crypto.randomUUID(),
+      on_account: true,
+      amount_minor: -1201,
+      currency: 'LKR',
+      state: 'estimated',
+      purchase_date: '2026-12-03',
+      cleared_on: null,
+      statement_row_id: null,
+      revision: '1',
+    };
+    expect(
+      preview(
+        [observation({ matchTransactionId: line.transaction_id })],
+        [
+          line,
+          {
+            ...line,
+            id: crypto.randomUUID(),
+            transaction_id: crypto.randomUUID(),
+          },
+        ],
+      )[0]?.reason,
+    ).toBe('ambiguous_candidates');
+    expect(preview([observation()], [{ ...line, amount_minor: -601 }])[0]?.reason).toBe('possible_overlap');
+  });
+});
