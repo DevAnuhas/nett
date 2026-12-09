@@ -4,62 +4,13 @@ import SwiftUI
 // Small views shared by the Accounts, Cash count, Spending, People, Plan and Rules screens
 // (ui-places). Prefixed `Places` so they never clash with another builder's helpers.
 
-/// Lays children out left to right and wraps them onto new lines (chips at any text size).
-struct PlacesFlowLayout: Layout {
-  var spacing: CGFloat = 6
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let rows = arrange(subviews, width: proposal.width ?? .infinity)
-    let width = rows.map(\.width).max() ?? 0
-    let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(rows.count - 1, 0))
-    return CGSize(width: width, height: height)
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    var y = bounds.minY
-    for row in arrange(subviews, width: bounds.width) {
-      var x = bounds.minX
-      for index in row.indices {
-        let size = subviews[index].sizeThatFits(.unspecified)
-        subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
-        x += size.width + spacing
-      }
-      y += row.height + spacing
-    }
-  }
-
-  private struct Row {
-    var indices: [Int] = []
-    var width: CGFloat = 0
-    var height: CGFloat = 0
-  }
-
-  private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
-    var rows: [Row] = []
-    var current = Row()
-    for index in subviews.indices {
-      let size = subviews[index].sizeThatFits(.unspecified)
-      let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
-      if needed > width, !current.indices.isEmpty {
-        rows.append(current)
-        current = Row()
-      }
-      current.width = current.indices.isEmpty ? min(size.width, width) : current.width + spacing + size.width
-      current.height = max(current.height, size.height)
-      current.indices.append(index)
-    }
-    if !current.indices.isEmpty { rows.append(current) }
-    return rows
-  }
-}
-
 /// Chips in a wrapping row, drawn by Home's `FreshnessChipView`; nothing when there are none.
 struct PlacesChips: View {
   let chips: [FreshnessChip]
 
   var body: some View {
     if !chips.isEmpty {
-      PlacesFlowLayout {
+      FlowLayout {
         ForEach(chips, id: \.self) { FreshnessChipView(chip: $0) }
       }
     }

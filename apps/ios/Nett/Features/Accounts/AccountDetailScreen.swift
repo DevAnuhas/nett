@@ -108,7 +108,7 @@ private struct AccountDetail: View {
         }
         if let figure = model.figure { HeaderFigure(figure: figure) }
         if !model.chips.isEmpty {
-          PlacesFlowLayout {
+          FlowLayout {
             ForEach(model.chips, id: \.self) { FreshnessChipView(chip: $0) }
           }
         }
