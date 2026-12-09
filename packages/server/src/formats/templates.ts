@@ -58,6 +58,16 @@ export function isStatementTemplate(value: unknown, schema: number): value is St
   );
 }
 
+/** Whether the person has a saved PDF layout: then a PDF is opened even with learning off (§2.5). */
+export async function hasPdfLayout(ctx: Ctx): Promise<boolean> {
+  const rows = await ctx.tx<{ found: boolean }[]>`
+    select exists (
+      select 1 from nett.learned_formats
+      where kind = 'statement' and status = 'active' and template ->> 'container' = 'pdf_text'
+    ) as found`;
+  return rows[0]?.found === true;
+}
+
 /** The person's active statement templates, oldest first (the first that matches a file wins). */
 export async function activeStatementTemplates(ctx: Ctx): Promise<TemplateRow[]> {
   const rows = await ctx.tx<TemplateDbRow[]>`

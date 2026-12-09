@@ -5,6 +5,7 @@
  * and the upload imports as it always has.
  */
 import { readStatementTable } from '@nett/core/formats/read.ts';
+import type { StatementTable } from '@nett/core/formats/table.ts';
 import { statementSample } from '@nett/core/formats/sample.ts';
 import type { AiPorts } from '../contracts-ai-model.ts';
 import type { Ctx } from '../db.ts';
@@ -57,12 +58,16 @@ export async function statementAccounts(ctx: Ctx): Promise<StatementAccount[]> {
 export async function learnOffer(
   ctx: Ctx,
   ports: AiPorts | null,
-  file: { fileName: string; bytes: Uint8Array },
+  file: { fileName: string; bytes: Uint8Array; table?: StatementTable },
   seams: OfferSeams = OFFER_SEAMS,
 ): Promise<LearnOffer | null> {
   if (!seams.on() || ports?.formats === undefined) return null;
   if (!(await seams.gateOpen(ctx, ports))) return null;
-  const table = await readStatementTable(file.bytes);
+  // A PDF arrives already read (formats/upload.ts); a spreadsheet is read here.
+  const table =
+    file.table === undefined
+      ? await readStatementTable(file.bytes)
+      : { ok: true as const, table: file.table };
   if (!table.ok || statementSample(table.table) === null) return null;
   if (detectStatement(file.fileName, file.bytes) !== null) return null;
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);

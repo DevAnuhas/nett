@@ -91,6 +91,8 @@ export interface LearnStatementInput {
   dateOrder?: DateOrder;
   /** The person's answer to "Is this what you owe on this card?" (check card_direction). */
   cardOwed?: boolean;
+  /** The file already read as a table (a PDF, read outside any transaction, formats/upload.ts). */
+  table?: StatementTable;
   now: Date;
 }
 
@@ -197,9 +199,10 @@ async function prepare(
   const { input, deps } = job;
   assertFileSize(input.bytes);
   const account = await accountOf(ctx, input.accountId);
-  const read = await readStatementTable(input.bytes);
-  if (!read.ok) throw new NettError('invalid_input', 'Nett can’t open this file as a table.');
-  const { table } = read;
+  // A PDF arrives already read (formats/upload.ts); a spreadsheet is read here.
+  const read = input.table === undefined ? await readStatementTable(input.bytes) : null;
+  const table = input.table ?? (read?.ok === true ? read.table : null);
+  if (table === null) throw new NettError('invalid_input', 'Nett can’t open this file as a table.');
   if (input.relearn === true) await retireMatching(ctx, table);
   const already = await reading(ctx, input, table);
   if (already !== null) {

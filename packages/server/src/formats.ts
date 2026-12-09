@@ -9,3 +9,7 @@ export { learnOffer, statementAccounts } from './formats/offer.ts';
 export type { LearnOffer, StatementAccount } from './formats/offer.ts';
 export { formatLearningOn, FORMAT_LEARNING } from './formats/config.ts';
 export type { DateOrder } from '@nett/core/formats/dates.ts';
+export { submitStatement } from './formats/submit.ts';
+export type { StatementUpload, SubmitDeps, SubmitStatementInput } from './formats/submit.ts';
+export { LOCKED_FOR_AGENTS, PDF_WORDS, readUpload } from './formats/upload.ts';
+export type { PdfReader, UploadRead } from './formats/upload.ts';
