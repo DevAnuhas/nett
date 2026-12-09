@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useState } from 'react';
+import { importStatementAction } from '@/lib/actions/imports';
 import type { ImportStep } from '@/lib/actions/imports';
 import type { StatementFiles } from '@/lib/import/statement-file';
 import { ChooseAccount } from './choose-account';
@@ -9,9 +10,14 @@ import { StatementDropzone } from './statement-dropzone';
 
 type Problem = { title: string; message: string } | null;
 
+/** The server action that imports; tests pass their own (components cannot mock modules). */
+type ImportAction = typeof importStatementAction;
+
 interface Stepped {
   file: File;
   step: ImportStep;
+  /** Which answer this is: a new password step on every one, so each wrong password starts afresh. */
+  attempt: number;
   /** A locked PDF's password once typed: sent with every later step of this upload, kept nowhere else. */
   password: string | null;
 }
@@ -24,33 +30,43 @@ interface Stepped {
 export function StatementImport({
   initialProblem,
   files,
+  importAction = importStatementAction,
 }: {
   initialProblem: Problem;
   files: StatementFiles;
+  importAction?: ImportAction;
 }) {
   const [stepped, setStepped] = useState<Stepped | null>(null);
   const fromDropzone = useCallback((file: File, step: ImportStep) => {
-    setStepped({ file, step, password: null });
+    setStepped((previous) => ({ file, step, attempt: (previous?.attempt ?? 0) + 1, password: null }));
   }, []);
   const fromPassword = useCallback((file: File, step: ImportStep, password: string) => {
-    setStepped({ file, step, password });
+    setStepped((previous) => ({ file, step, attempt: (previous?.attempt ?? 0) + 1, password }));
   }, []);
   const back = useCallback(() => {
     setStepped(null);
   }, []);
   if (stepped === null) {
-    return <StatementDropzone initialProblem={initialProblem} files={files} onStep={fromDropzone} />;
+    return (
+      <StatementDropzone
+        initialProblem={initialProblem}
+        files={files}
+        onStep={fromDropzone}
+        importAction={importAction}
+      />
+    );
   }
-  const { file, step, password } = stepped;
+  const { file, step, attempt, password } = stepped;
   if ('password' in step) {
-    // Keyed by the attempt, so a wrong password starts the field empty.
+    // Keyed by the attempt, so every wrong password starts the field empty, not only the first.
     return (
       <PdfPassword
-        key={step.password.wrong ? 'again' : 'first'}
+        key={attempt}
         file={file}
         step={step.password}
         onStep={fromPassword}
         onCancel={back}
+        importAction={importAction}
       />
     );
   }
@@ -58,6 +74,12 @@ export function StatementImport({
     return <LearnFormat file={file} password={password} offer={step.learn} onCancel={back} />;
   }
   return (
-    <ChooseAccount file={file} password={password} accounts={step.chooseAccount.accounts} onCancel={back} />
+    <ChooseAccount
+      file={file}
+      password={password}
+      accounts={step.chooseAccount.accounts}
+      onCancel={back}
+      importAction={importAction}
+    />
   );
 }

@@ -8,6 +8,7 @@ import { ChooseAccount } from './choose-account';
 import { LearnFormat } from './learn-format';
 import { PdfPassword } from './pdf-password';
 import { StatementDropzone } from './statement-dropzone';
+import { StatementImport } from './statement-import';
 
 const ACCOUNT = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample savings' };
 const LOCKED = 'This PDF is locked with a password. Enter it to import the statement.';
@@ -204,5 +205,49 @@ describe('<StatementDropzone> and PDFs', () => {
         'A .pdf file is not a statement export. Use the CSV or XLSX your bank lets you download.',
       ),
     ).toBeDefined();
+  });
+});
+
+/** An import action that answers each call with the next of `steps`, in order. */
+function answering(...steps: ImportStep[]): ReturnType<typeof vi.fn<ImportAction>> {
+  const queue = [...steps];
+  return vi.fn<ImportAction>(async () => {
+    const step = queue.shift();
+    if (step === undefined) throw new Error('no more answers');
+    return { ok: true, data: step };
+  });
+}
+
+async function open(password: string): Promise<void> {
+  type(password);
+  await click('Open');
+}
+
+describe('<StatementImport> with a locked PDF', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('starts every wrong attempt afresh: the field empty and focused, the words announced', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn<() => void>(),
+      removeEventListener: vi.fn<() => void>(),
+    }));
+    const wrong = { password: ASKED_AGAIN };
+    const importAction = answering({ password: ASKED }, wrong, wrong);
+    render(<StatementImport initialProblem={null} files={WITH_PDFS} importAction={importAction} />);
+    fireEvent.change(screen.getByLabelText('Statement file'), { target: { files: [lockedFile()] } });
+    await click('Import statement');
+    await open('Sample-Pass-2025');
+    await open('Sample-Pass-2024');
+    expect([
+      field().value,
+      document.activeElement === field(),
+      screen.getByRole('alert').textContent,
+    ]).toStrictEqual(['', true, WRONG]);
+    expect(field().getAttribute('aria-describedby')).toBe('pdf-password-message pdf-password-note');
   });
 });

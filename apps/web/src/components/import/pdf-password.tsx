@@ -50,12 +50,12 @@ export function PdfPassword({
   );
   const [problem, send, opening] = useActionState(run, null);
   const [, startTransition] = useTransition();
-  // Each attempt mounts afresh (keyed by the parent): focus goes to the field, so the person can
-  // type at once, and again after a wrong password.
+  // Each attempt mounts afresh (keyed by the parent), and the field comes back after the progress
+  // screen: focus goes to it each time, so the person can type at once, and again.
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    input.current?.focus();
-  }, []);
+    if (!opening) input.current?.focus();
+  }, [opening]);
   const open = useCallback(() => {
     if (password === '') return;
     const data = new FormData();
@@ -84,7 +84,14 @@ export function PdfPassword({
       <h2 id="password-heading" className="text-lg font-semibold">
         {file.name} is locked
       </h2>
-      <p className="max-w-prose text-muted-foreground">{step.message}</p>
+      {/* A wrong password is announced as it comes back; the first ask is read with the field. */}
+      <p
+        id="pdf-password-message"
+        role={step.wrong ? 'alert' : undefined}
+        className="max-w-prose text-muted-foreground"
+      >
+        {step.message}
+      </p>
       <Field>
         <FieldLabel htmlFor="pdf-password">PDF password</FieldLabel>
         <Input
@@ -97,7 +104,7 @@ export function PdfPassword({
           autoComplete="off"
           spellCheck={false}
           aria-invalid={step.wrong}
-          aria-describedby="pdf-password-note"
+          aria-describedby="pdf-password-message pdf-password-note"
           data-1p-ignore="true"
           data-lpignore="true"
           data-bwignore="true"
