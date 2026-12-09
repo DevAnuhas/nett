@@ -52,23 +52,26 @@ struct MainTabBarLayoutTests {
     #expect(MainTabBarLayout.systemBarFrame(slot: slot, barSize: .zero, glass: nil) == CGRect(origin: .zero, size: slot))
   }
 
-  /// Owner, 9 Dec 2026: after going back from a form the bar floated mid-screen over Home's rows,
-  /// with empty space below it. Its position came from a bottom inset that is only stored while a
-  /// keyboard notification says no keyboard is up; the notifications (which also fire for a sheet's
-  /// keyboard) race the layout, so an inset that still held the keyboard's height was kept. The
-  /// keyboard is now read from geometry alone: the screen's inset, less that of a view ignoring it.
-  @Test("the keyboard is what the screen's inset has beyond the inset that ignores it")
-  func keyboardFromGeometry() {
-    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 34, containerInset: 34) == 0)
-    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 336, containerInset: 34) == 302)
-    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 216, containerInset: 0) == 216)
-    // Never negative, and nothing believable means no keyboard.
-    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 20, containerInset: 34) == 0)
-    #expect(MainTabBarLayout.keyboardOverlap(fullInset: .nan, containerInset: 34) == 0)
-    #expect(MainTabBarLayout.keyboardOverlap(fullInset: 336, containerInset: .infinity) == 0)
-    #expect(!MainTabBarLayout.isKeyboardUp(fullInset: 34, containerInset: 34))
-    #expect(!MainTabBarLayout.isKeyboardUp(fullInset: 34.5, containerInset: 34), "a rounding wobble is not a keyboard")
-    #expect(MainTabBarLayout.isKeyboardUp(fullInset: 336, containerInset: 34))
+  /// Owner, 9 Dec 2026: the bar floated mid-screen. Its place came from an inset that held the
+  /// keyboard's height. It is now placed by the window's inset alone, and the keyboard is read
+  /// apart, from its layout guide.
+  @Test("the keyboard is what its guide covers above the window's inset; nothing believable is no keyboard")
+  func keyboardFromTheWindow() {
+    // iPhone 16e: 844 pt tall, Home indicator 34. No keyboard: the guide sits on the inset.
+    let none = MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 810)
+    #expect(none.windowInset == 34 && none.keyboard == 0 && !none.isKeyboardUp)
+    // A keyboard whose top is at 508: it covers 302 above the inset; the bar's inset stays 34.
+    let up = MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 508)
+    #expect(up.windowInset == 34 && up.keyboard == 302 && up.isKeyboardUp)
+    // A phone with a Home button: no inset.
+    let se = MainTabBarLayout.BottomEdge(windowInset: 0, screenBottom: 667, keyboardTop: 451)
+    #expect(se.windowInset == 0 && se.keyboard == 216 && se.isKeyboardUp)
+    // Rounding is not a keyboard; nonsense is nothing.
+    #expect(!MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 809.5).isKeyboardUp)
+    #expect(MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: 844, keyboardTop: 900).keyboard == 0)
+    #expect(MainTabBarLayout.BottomEdge(windowInset: .nan, screenBottom: 844, keyboardTop: 508).windowInset == 0)
+    #expect(MainTabBarLayout.BottomEdge(windowInset: 34, screenBottom: .infinity, keyboardTop: 508).keyboard == 0)
+    #expect(MainTabBarLayout.BottomEdge.none == MainTabBarLayout.BottomEdge(windowInset: 0, keyboard: 0))
   }
 
   @Test("the bar's place never depends on a keyboard: only the screen's own inset sets it",

@@ -40,20 +40,36 @@ public enum MainTabBarLayout {
     return CGRect(x: -leading, y: -glass.minY, width: slot.width + leading + trailing, height: height)
   }
 
-  /// Less than this between the two insets is layout rounding, not a keyboard.
-  static let keyboardThreshold: CGFloat = 1
+  /// What the bar is placed by: the window's bottom inset (the Home indicator's, or 0) and how
+  /// much of the screen a keyboard covers above that inset. Read from UIKit (the app's
+  /// `BottomEdgeReader`): the window's safe area never includes the keyboard, and the keyboard's
+  /// layout guide says where it is. SwiftUI's view insets can't tell them apart: a view that
+  /// ignores the keyboard extends under it, so its inset grows by the keyboard's height, and a bar
+  /// placed from it floated mid-screen (9 Dec 2026).
+  public struct BottomEdge: Equatable, Sendable {
+    /// The Home indicator's inset, or 0: what the bar's gap and the screens' clearance use.
+    public let windowInset: CGFloat
+    /// How much a keyboard covers above `windowInset`; 0 with no keyboard.
+    public let keyboard: CGFloat
 
-  /// How much of the screen's bottom inset is the keyboard: `fullInset` (a view that keeps the
-  /// keyboard's safe area) less `containerInset` (a view that ignores it). Both come from one layout
-  /// pass, so the two can never disagree the way a keyboard notification and a layout can.
-  public static func keyboardOverlap(fullInset: CGFloat, containerInset: CGFloat) -> CGFloat {
-    guard fullInset.isFinite, containerInset.isFinite else { return 0 }
-    return max(0, fullInset - containerInset)
-  }
+    public init(windowInset: CGFloat, keyboard: CGFloat) {
+      self.windowInset = windowInset.isFinite ? max(0, windowInset) : 0
+      self.keyboard = keyboard.isFinite ? max(0, keyboard) : 0
+    }
 
-  /// Whether a keyboard covers the bottom of the screen (the bar steps aside while it does).
-  public static func isKeyboardUp(fullInset: CGFloat, containerInset: CGFloat) -> Bool {
-    keyboardOverlap(fullInset: fullInset, containerInset: containerInset) > keyboardThreshold
+    /// From the window: its bottom inset, its bottom edge, and the top of the keyboard's layout
+    /// guide (which sits on the inset when no keyboard is up).
+    public init(windowInset: CGFloat, screenBottom: CGFloat, keyboardTop: CGFloat) {
+      let inset = windowInset.isFinite ? max(0, windowInset) : 0
+      let covered = screenBottom.isFinite && keyboardTop.isFinite ? screenBottom - keyboardTop - inset : 0
+      self.init(windowInset: inset, keyboard: covered)
+    }
+
+    /// Whether a keyboard covers the bottom of the screen (the bar steps aside while it does).
+    /// Less than a point is layout rounding, not a keyboard.
+    public var isKeyboardUp: Bool { keyboard > 1 }
+
+    public static let none = BottomEdge(windowInset: 0, keyboard: 0)
   }
 
   /// From the screen's bottom edge to the bar's.

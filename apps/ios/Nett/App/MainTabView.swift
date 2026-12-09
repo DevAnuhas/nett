@@ -11,18 +11,16 @@ import UIKit
 /// grows by the bar's height, so its last row scrolls clear.
 struct MainTabView: View {
   @Environment(ShellContext.self) private var shell
-  /// The screen's bottom inset as the tab view sees it: the keyboard's height while one is up.
-  @State private var fullInset: CGFloat = 0
-  /// The same inset from a view that ignores the keyboard: the Home indicator's, or 0.
-  @State private var containerInset: CGFloat = 0
+  /// The window's bottom inset and the keyboard, read from UIKit (`BottomEdgeReader`).
+  @State private var bottomEdge = MainTabBarLayout.BottomEdge.none
 
   var body: some View {
     let router = shell.router
-    // Both insets come from one layout pass, never from keyboard notifications. Those fire for a
-    // sheet's keyboard too and race the layout: an inset still holding the keyboard's height was
-    // once kept as the screen's own, and the bar floated mid-screen after going back (owner, 9 Dec).
-    let keyboardUp = MainTabBarLayout.isKeyboardUp(fullInset: fullInset, containerInset: containerInset)
-    let clearance = keyboardUp ? 0 : MainTabBarLayout.scrollClearance(safeAreaBottom: containerInset)
+    // Never from keyboard notifications (they fire for a sheet's keyboard too and race the
+    // layout) and never from a SwiftUI view's inset (one that ignores the keyboard grows by its
+    // height): either put the bar in the middle of the screen (owner, 9 Dec 2026).
+    let keyboardUp = bottomEdge.isKeyboardUp
+    let clearance = keyboardUp ? 0 : MainTabBarLayout.scrollClearance(safeAreaBottom: bottomEdge.windowInset)
     TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
       ForEach(Router.Tab.allCases, id: \.self) { tab in
         Tab(tab.title, systemImage: tab.systemImage, value: tab) {
@@ -30,18 +28,16 @@ struct MainTabView: View {
         }
       }
     }
-    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { fullInset = $0 }
     .background {
-      Color.clear
-        .ignoresSafeArea(.keyboard, edges: .bottom)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { containerInset = $0 }
+      BottomEdgeReader { bottomEdge = $0 }
+        .ignoresSafeArea()
         .accessibilityHidden(true)
     }
     .overlay(alignment: .bottom) {
       // Kept mounted while a keyboard covers it, so the system pill keeps its state; hidden from
       // sight, touch and VoiceOver until the keyboard goes.
       MainTabBar(router: router, questionsBadge: shell.questionsBadge)
-        .padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: containerInset))
+        .padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: bottomEdge.windowInset))
         // Measured from the screen's edge, and still: it does not ride the keyboard up.
         .ignoresSafeArea(.container, edges: .bottom)
         .ignoresSafeArea(.keyboard, edges: .bottom)

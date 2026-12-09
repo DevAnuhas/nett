@@ -60,32 +60,33 @@ struct MainTabViewSourceTests {
     #expect(tabView.upperBound < overlay.lowerBound)
     #expect(overlay.lowerBound < bar.lowerBound)
     #expect(source.matches(#"VStack\(spacing: 0\)"#).isEmpty, "the bar is not a row under the screens")
-    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: containerInset))"))
+    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: bottomEdge.windowInset))"))
     #expect(barModifiers.contains(".ignoresSafeArea(.container, edges: .bottom)"))
     #expect(barModifiers.contains(".ignoresSafeArea(.keyboard, edges: .bottom)"))
   }
 
-  /// Owner, 9 Dec 2026: after going back from a form the bar floated mid-screen. Keyboard
-  /// notifications raced the layout and a keyboard-sized inset was kept as the screen's own.
-  @Test("the keyboard and the bar's place come from geometry alone, never from keyboard notifications")
-  func geometryOnly() throws {
+  /// Owner, 9 Dec 2026: the bar floated mid-screen. First keyboard notifications raced the layout,
+  /// then a SwiftUI inset that grows by the keyboard's height under a view that ignores it.
+  @Test("the bar is placed by the window's inset and the keyboard's guide, read from UIKit, never notifications")
+  func placedFromTheWindow() throws {
     let source = try Self.source()
     #expect(source.matches(#"keyboardWill|keyboardDid|UIResponder\.keyboard|NotificationCenter"#).isEmpty)
-    // The container inset is read from a view that ignores the keyboard.
-    let container = try #require(source.matches(#"containerInset = \$0"#).first)
-    let ignoring = try #require(source.matches(#"Color\.clear\s*\.ignoresSafeArea\(\.keyboard, edges: \.bottom\)"#).first)
-    #expect(ignoring.upperBound < container.lowerBound)
-    #expect(source.matches(#"MainTabBarLayout\.isKeyboardUp\(fullInset: fullInset, containerInset: containerInset\)"#).count == 1)
+    #expect(source.matches(#"onGeometryChange|safeAreaInsets"#).isEmpty, "no SwiftUI inset places the bar")
+    #expect(source.matches(#"BottomEdgeReader \{ bottomEdge = \$0 \}"#).count == 1)
+    #expect(source.matches(#"bottomEdge\.isKeyboardUp"#).count == 1)
     // The bar stays mounted: hidden, not removed, while a keyboard is up.
     #expect(source.matches(#"if !keyboard"#).isEmpty)
     #expect(source.matches(#"\.opacity\(keyboardUp \? 0 : 1\)"#).count == 1)
     #expect(source.matches(#"\.allowsHitTesting\(!keyboardUp\)"#).count == 1)
+    let reader = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/BottomEdgeReader.swift" })
+    #expect(reader.matches(#"window\.safeAreaInsets\.bottom"#).count == 1)
+    #expect(reader.matches(#"keyboardLayoutGuide\.layoutFrame"#).count == 1)
   }
 
   @Test("every root and pushed screen, and the Undo toast, clear the bar by the layout's measure")
   func clearance() throws {
     let source = try Self.source()
-    #expect(source.matches(#"MainTabBarLayout\.scrollClearance\(safeAreaBottom: containerInset\)"#).count == 1)
+    #expect(source.matches(#"MainTabBarLayout\.scrollClearance\(safeAreaBottom: bottomEdge\.windowInset\)"#).count == 1)
     #expect(source.matches(#"safeAreaPadding\(\.bottom, clearance\)"#).count == 1)
     #expect(source.matches(#"\.undoSnackbarHost\(shell\.undo, bottomClearance: clearance\)"#).count == 1)
   }
@@ -121,8 +122,8 @@ struct MainTabViewSourceTests {
     let bar = try Self.bar()
     #expect(shell.matches(#"\.scrollEdgeEffectHidden\(true, for: \.bottom\)"#).count == 1)
     let more = try #require(shell.matches(#"struct MoreScreen:"#).first)
-    // A clear background that only measures the keyboard-free inset draws nothing: allowed.
-    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|Material\b|\.background(?:\s*\{(?!\s*Color\.clear\s*\.ignoresSafeArea)|\()"#
+    // The background that reads the window's inset and the keyboard draws nothing: allowed.
+    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|Material\b|\.background(?:\s*\{(?!\s*BottomEdgeReader\b)|\()"#
     #expect(shell.matches(backdrop).allSatisfy { $0.lowerBound > more.lowerBound })
     #expect(bar.matches(backdrop).isEmpty)
   }
