@@ -143,8 +143,8 @@ function decide(row: BankFeedRow, ctx: FeedPlanContext): Change {
   const key = eventIdentity(row, hinted);
   const known = ctx.events.find((event) => event.event_key === key);
   if (known !== undefined) return knownObservation(row, known, ctx.ledger);
-  if (candidates.length > 1) return hold('ambiguous_candidates', candidates);
-  if (key === null) return hold('missing_event_identity', candidates);
+  if (candidates.length > 1) return hold('ambiguous_candidates');
+  if (key === null) return hold('missing_event_identity');
   if (row.matchTransactionId !== undefined) {
     const [line] = hinted;
     if (
@@ -153,10 +153,10 @@ function decide(row: BankFeedRow, ctx: FeedPlanContext): Change {
       candidates[0] !== row.matchTransactionId ||
       !exactLine(row, line)
     ) {
-      return hold('match_facts_conflict', candidates);
+      return hold('match_facts_conflict');
     }
     if (ctx.events.some((event) => event.transaction_id === row.matchTransactionId)) {
-      return hold('transaction_already_linked', candidates);
+      return hold('transaction_already_linked');
     }
     return change('link', key, row.matchTransactionId);
   }
@@ -164,7 +164,6 @@ function decide(row: BankFeedRow, ctx: FeedPlanContext): Change {
   if (line !== undefined) {
     return hold(
       amountMatches.length === 1 && exactLine(row, line) ? 'verify_existing_match' : 'match_facts_conflict',
-      candidates,
     );
   }
   return hold('statement_reconciliation_required');
@@ -177,11 +176,18 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
     const refusal = basicHold(row, batch, ctx);
     const duplicated = row.eventId !== undefined && (repeated.get(row.eventId) ?? 0) > 1;
     const result = refusal ?? (duplicated ? 'repeated_event_identity' : null);
+    const decision = result === null ? decide(row, ctx) : hold(result);
     // A held booked row still competes for its candidate. Pending authorizations are separate.
     const possibleTargets =
-      result !== null && row.state === 'booked' && ctx.candidateLimitExceeded !== true
-        ? candidateIds(sameValue(row, ctx.ledger))
-        : [];
+      decision.action === 'hold' && row.state === 'booked' && ctx.candidateLimitExceeded !== true
+        ? candidateIds(
+            ctx.ledger.filter(
+              (line) =>
+                Math.abs(line.amount_minor) === Math.abs(row.amount.minor) ||
+                line.transaction_id === row.matchTransactionId,
+            ),
+          )
+        : decision.candidates;
     return {
       occurrenceId: row.occurrenceId,
       eventId: row.eventId ?? null,
@@ -190,7 +196,8 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
       purchaseDate: row.purchaseDate ?? null,
       bookingDate: row.bookingDate ?? null,
       purchaseOutsideCoverage: row.purchaseDate !== undefined && !within(row.purchaseDate, batch.coverage),
-      ...(result === null ? decide(row, ctx) : hold(result, possibleTargets)),
+      ...decision,
+      candidates: possibleTargets,
     };
   });
   const targets = counts(

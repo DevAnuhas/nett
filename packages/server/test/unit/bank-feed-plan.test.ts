@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BankFeedBatch, BankFeedRow } from '../../src/bank-feed-input.ts';
-import { planBankFeed } from '../../src/bank-feed-plan.ts';
-import type { FeedLedgerLine } from '../../src/bank-feed-plan.ts';
+import { feedFacts, planBankFeed } from '../../src/bank-feed-plan.ts';
+import type { FeedEvent, FeedLedgerLine } from '../../src/bank-feed-plan.ts';
 
 function observation(patch: Partial<BankFeedRow> = {}): BankFeedRow {
   return {
@@ -16,7 +16,7 @@ function observation(patch: Partial<BankFeedRow> = {}): BankFeedRow {
   };
 }
 
-function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = []) {
+function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = [], events: FeedEvent[] = []) {
   const batch: BankFeedBatch = {
     batchId: crypto.randomUUID(),
     sourceId: crypto.randomUUID(),
@@ -30,7 +30,7 @@ function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = []) {
     today: '2026-12-09',
     trackFrom: null,
     ledger,
-    events: [],
+    events,
   });
 }
 
@@ -125,6 +125,32 @@ describe('bank feed proposal decisions', () => {
     expect(preview(rows).map((row) => row.reason)).toStrictEqual([
       'statement_reconciliation_required',
       'statement_reconciliation_required',
+    ]);
+  });
+
+  it('counts a conflicting known event against another proposed link', () => {
+    const line: FeedLedgerLine = {
+      id: crypto.randomUUID(),
+      transaction_id: crypto.randomUUID(),
+      on_account: true,
+      amount_minor: -1201,
+      currency: 'LKR',
+      state: 'estimated',
+      purchase_date: '2026-12-03',
+      cleared_on: null,
+      statement_row_id: null,
+      revision: '1',
+    };
+    const collision = observation({ matchTransactionId: line.transaction_id });
+    const known = {
+      event_key: `event:${collision.eventId}`,
+      facts: feedFacts(collision),
+      transaction_id: crypto.randomUUID(),
+    };
+    const fresh = observation({ matchTransactionId: line.transaction_id });
+    expect(preview([collision, fresh], [line], [known]).map((row) => row.reason)).toStrictEqual([
+      'known_event_conflict',
+      'many_to_one',
     ]);
   });
 });

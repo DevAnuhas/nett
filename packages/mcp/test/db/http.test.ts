@@ -8,7 +8,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import type { JWTPayload } from 'jose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   createAgentToken,
@@ -56,7 +56,7 @@ async function stillWaitingAfter(ms: number, signal: AbortSignal): Promise<strin
 
 interface Keys {
   privateKey: CryptoKey;
-  options: NettMcpOptions;
+  options: NettMcpOptions & { oauth: NonNullable<NettMcpOptions['oauth']> };
 }
 
 async function setup(): Promise<Keys> {
@@ -618,6 +618,38 @@ describe("mcp endpoint and an OAuth client's session (D-118)", () => {
     await expect(testSql()`
       select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}
     `).resolves.toMatchObject([{ last_used_at: null }]);
+  });
+
+  it('preserves the HTTP retry response when auth becomes unavailable for a large import', async () => {
+    const owner = await person('mcp-large-import-auth');
+    const app = await connected(owner, 'read_write');
+    const { oauth } = keys.options;
+    const jwks = vi
+      .fn<typeof oauth.jwks>(oauth.jwks)
+      .mockImplementationOnce(oauth.jwks)
+      .mockRejectedValueOnce(new TypeError('Synthetic key-set outage'));
+    const handler = createNettMcpHandler({
+      ...keys.options,
+      oauth: { ...oauth, jwks },
+    });
+    const response = await handler(
+      rpcRequest(
+        app.token,
+        'tools/call',
+        {
+          name: 'import_statement',
+          arguments: { fileBase64: 'a'.repeat(100 * 1024) },
+        },
+        'legacy',
+      ),
+    );
+    expect({
+      checks: jwks.mock.calls.length,
+      status: response.status,
+      retryAfter: response.headers.get('retry-after'),
+      challenge: response.headers.get('www-authenticate'),
+    }).toStrictEqual({ checks: 2, status: 503, retryAfter: '5', challenge: null });
+    await expect(response.text()).resolves.toContain('temporarily_unavailable');
   });
 
   it('answers 503 with Retry-After, never 401, when the database refuses the session check with an error of its own', async () => {

@@ -32,14 +32,16 @@ const previewEnvelope = z.looseObject({
   params: z.looseObject({ name: z.literal('preview_bank_feed') }),
 });
 
-/** Determine whether authorization may update usage without trusting an MCP routing header. */
-type Envelope = 'preview' | 'ordinary' | 'large';
+type Envelope =
+  | { kind: 'parsed'; body: unknown; hasPreview: boolean }
+  | { kind: 'none' | 'over_limit' | 'unclassified' };
 
-async function classifyEnvelope(req: Request): Promise<Envelope> {
-  if (req.method !== 'POST' || req.body === null) return 'ordinary';
-  if (Number(req.headers.get('content-length') ?? 0) > MAX_PREVIEW_BYTES) return 'large';
+/** Classify the JSON the SDK will receive, with its UTF-8 decoding and legacy batch rules. */
+async function classifyEnvelope(req: Request, limit: number): Promise<Envelope> {
+  if (req.method !== 'POST' || req.body === null) return { kind: 'none' };
+  if (Number(req.headers.get('content-length') ?? 0) > limit) return { kind: 'over_limit' };
   const reader = req.clone().body?.getReader();
-  if (reader === undefined) return 'large';
+  if (reader === undefined) return { kind: 'unclassified' };
   const decoder = new TextDecoder();
   let size = 0;
   let body = '';
@@ -49,23 +51,42 @@ async function classifyEnvelope(req: Request): Promise<Envelope> {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_PREVIEW_BYTES) return 'large';
+      if (size > limit) return { kind: 'over_limit' };
       body += decoder.decode(value, { stream: true });
     }
     // The transport also accepts JSON-RPC request arrays on its legacy protocol.
     const message: unknown = JSON.parse(body + decoder.decode());
     const requests = Array.isArray(message) ? message : [message];
-    return requests.some((request: unknown) => previewEnvelope.safeParse(request).success)
-      ? 'preview'
-      : 'ordinary';
+    return {
+      kind: 'parsed',
+      body: message,
+      hasPreview: requests.some((request: unknown) => previewEnvelope.safeParse(request).success),
+    };
   } catch {
-    // If the SDK can recover a request we could not classify, authenticate read-only first.
-    return 'large';
+    return { kind: 'unclassified' };
   } finally {
     // The request served by the SDK is the other branch of this tee. Do not await its drain.
     // oxlint-disable-next-line typescript/no-floating-promises, promise/prefer-await-to-then -- do not block the SDK's tee branch
     reader.cancel().catch(() => null);
   }
+}
+
+async function authorizeEnvelope(req: Request, token: string | null, authConfig: AuthConfig) {
+  let envelope: Envelope = token === null ? { kind: 'none' } : await classifyEnvelope(req, MAX_PREVIEW_BYTES);
+  const exceededPreviewLimit = envelope.kind === 'over_limit';
+  const ordinary = envelope.kind === 'none' || (envelope.kind === 'parsed' && !envelope.hasPreview);
+  let auth = await authenticate(token, { ...authConfig, readOnlyLookup: !ordinary });
+  if (auth.ok && exceededPreviewLimit) {
+    // Authenticate before buffering a large import. A second lookup for an ordinary tool is
+    // still at the HTTP boundary so temporary auth failures keep their retry status and headers.
+    envelope = await classifyEnvelope(req, MAX_REQUEST_BYTES);
+    if (envelope.kind === 'parsed' && !envelope.hasPreview) auth = await authenticate(token, authConfig);
+  }
+  return {
+    auth,
+    parsedBody: envelope.kind === 'parsed' ? envelope.body : undefined,
+    previewLookup: !exceededPreviewLimit && envelope.kind === 'parsed' && envelope.hasPreview,
+  };
 }
 
 export interface NettMcpOptions extends CallDeps, Omit<AuthConfig, 'sql'> {
@@ -187,44 +208,20 @@ export function listedTools(): Tool[] {
 
 // The low-level Server on purpose: Nett owns tools/list and tools/call so that every call, including
 // invalid input and scope denials, is audited (McpServer validates input before the handler runs).
-function buildServer(
-  deps: CallDeps,
-  principal: AgentPrincipal,
-  previewLookup: boolean,
-  deferred: DeferredAuth | null,
-) {
+function buildServer(deps: CallDeps, principal: AgentPrincipal, previewLookup: boolean) {
   // oxlint-disable-next-line typescript/no-deprecated -- see above
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
   server.setRequestHandler('tools/list', () => ({ tools: listedTools() }));
   server.setRequestHandler('tools/call', async (request) => {
-    if (request.params.name === 'preview_bank_feed') {
-      if (!previewLookup) {
-        return {
-          isError: true,
-          content: [{ type: 'text', text: 'Error (invalid_input): Preview requests must fit in 96 KiB.' }],
-        };
-      }
-      return callTool(deps, principal, request.params.name, request.params.arguments);
-    }
-    const caller = deferred === null ? principal : await deferred.resolve();
-    if (caller === null) {
+    if (request.params.name === 'preview_bank_feed' && !previewLookup) {
       return {
         isError: true,
-        content: [{ type: 'text', text: 'Error (permission_denied): Authenticate again and retry.' }],
+        content: [{ type: 'text', text: 'Error (invalid_input): Preview requests must fit in 96 KiB.' }],
       };
     }
-    return callTool(deps, caller, request.params.name, request.params.arguments);
+    return callTool(deps, principal, request.params.name, request.params.arguments);
   });
   return server;
-}
-
-/** Large supported tool calls still use normal credential resolution after SDK parsing. */
-class DeferredAuth {
-  readonly resolve: () => Promise<AgentPrincipal | null>;
-
-  constructor(resolve: () => Promise<AgentPrincipal | null>) {
-    this.resolve = resolve;
-  }
 }
 
 function principalOf(ctx: McpRequestContext): AgentPrincipal {
@@ -253,16 +250,7 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     aiPorts: opts.aiPorts,
   };
   const mcp = createMcpHandler(
-    (ctx) => {
-      const extra = ctx.authInfo?.extra;
-      const deferred = extra?.deferred;
-      return buildServer(
-        deps,
-        principalOf(ctx),
-        extra?.previewLookup === true,
-        deferred instanceof DeferredAuth ? deferred : null,
-      );
-    },
+    (ctx) => buildServer(deps, principalOf(ctx), ctx.authInfo?.extra?.previewLookup === true),
     {
       legacy: 'stateless',
       maxRequestBodySize: MAX_REQUEST_BYTES,
@@ -283,34 +271,23 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     }
     const header = req.headers.get('authorization');
     const token = /^Bearer[ ]+(?<token>\S+)[ ]*$/iu.exec(header ?? '')?.groups?.token ?? null;
-    const envelope = token === null ? 'ordinary' : await classifyEnvelope(req);
-    const authConfig = {
+    const { auth, parsedBody, previewLookup } = await authorizeEnvelope(req, token, {
       sql: opts.sql,
       oauth: opts.oauth,
       sessionCheckTimeoutMs: opts.sessionCheckTimeoutMs,
-    };
-    const auth = await authenticate(token, { ...authConfig, readOnlyLookup: envelope !== 'ordinary' });
+    });
     if (!auth.ok) {
       if (auth.error !== 'unavailable') return withCors(unauthorized(auth, opts.resourceUrl));
       if (auth.cause !== undefined) opts.onSessionCheckError?.(asError(auth.cause));
       return withCors(unavailable(auth));
     }
-    const deferred =
-      envelope === 'ordinary'
-        ? null
-        : new DeferredAuth(async () => {
-            const refreshed = await authenticate(token, authConfig);
-            if (!refreshed.ok && refreshed.error === 'unavailable' && refreshed.cause !== undefined) {
-              opts.onSessionCheckError?.(asError(refreshed.cause));
-            }
-            return refreshed.ok ? refreshed.principal : null;
-          });
     const response = await mcp.fetch(req, {
+      parsedBody,
       authInfo: {
         token: '[redacted]',
         clientId: auth.principal.actor.id ?? auth.principal.actor.type,
         scopes: [auth.principal.scope],
-        extra: { principal: auth.principal, previewLookup: envelope === 'preview', deferred },
+        extra: { principal: auth.principal, previewLookup },
       },
     });
     return withCors(response);
