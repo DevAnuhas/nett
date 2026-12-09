@@ -100,7 +100,7 @@ describe('learnStatementFormat', () => {
         select outcome, error_code, cost_micro_usd::int as cost, prompt_version as prompt
         from nett.ai_calls where kind = 'format'`,
     );
-    expect(calls).toStrictEqual([
+    expect([...calls]).toStrictEqual([
       { outcome: 'ok', error_code: null, cost: scriptedCost(), prompt: 'format-1' },
     ]);
   });
@@ -215,7 +215,7 @@ describe('learnStatementFormat', () => {
       user,
       async (ctx) => ctx.tx<{ outcome: string }[]>`select outcome from nett.ai_calls where kind = 'format'`,
     );
-    expect(calls).toStrictEqual([{ outcome: 'timeout' }]);
+    expect([...calls]).toStrictEqual([{ outcome: 'timeout' }]);
     await expect(counts(user)).resolves.toMatchObject({ transactions: 0, active: 0, rejected: 0 });
   });
 
@@ -354,7 +354,7 @@ describe('learned_formats under RLS', () => {
       bob,
       async (ctx) => ctx.tx<{ id: string }[]>`select id from nett.learned_formats`,
     );
-    expect(seen).toStrictEqual([]);
+    expect([...seen]).toStrictEqual([]);
     const changed = await asUser(
       bob,
       async (ctx) =>

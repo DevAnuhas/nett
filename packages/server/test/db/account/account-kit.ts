@@ -222,6 +222,12 @@ async function fillAi(owner: string): Promise<void> {
   await sql`
     insert into nett.ai_proposals (owner_id, question_id, transaction_id, source, memory_fact_id, subject_fingerprint)
     values (${owner}, ${question.id}, ${question.transaction_id}, 'memory', ${fact?.id ?? null}, 'sample')`;
+  // A learned statement layout (D-131), learned by that call.
+  await sql`
+    insert into nett.learned_formats (owner_id, kind, layout_key, bank_code, template, template_schema, status,
+                                      call_id, prompt_version)
+    values (${owner}, 'statement', ${'0'.repeat(64)}, 'samplebank', '{"schema":1}'::jsonb, 1, 'active',
+            ${call?.id ?? null}, 'format-1')`;
 }
 
 /** A user with a month of statements and SMS, a phone, an agent, a session and a row in every owner table. */
