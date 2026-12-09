@@ -55,6 +55,47 @@ describe('findGreyHeadings', () => {
     ]);
   });
 
+  it('finds the empty-state, alert, popover and list item titles too', () => {
+    const source = [
+      '<EmptyTitle className="text-muted-foreground">Nothing yet</EmptyTitle>',
+      '<AlertTitle className="uppercase">Held</AlertTitle>',
+      '<PopoverTitle className="text-subtle">Filter</PopoverTitle>',
+      '<ItemTitle className="tracking-wider">Cash</ItemTitle>',
+    ].join('\n');
+    expect(findGreyHeadings(source)).toStrictEqual([
+      { line: 1, element: 'EmptyTitle', look: 'text-muted-foreground' },
+      { line: 2, element: 'AlertTitle', look: 'uppercase' },
+      { line: 3, element: 'PopoverTitle', look: 'text-subtle' },
+      { line: 4, element: 'ItemTitle', look: 'tracking-wider' },
+    ]);
+  });
+
+  it('finds capitalised words and wide arbitrary tracking', () => {
+    const source = [
+      '<h2 className="capitalize">monday 30 nov</h2>',
+      '<CardTitle className="md:capitalize">plan</CardTitle>',
+      '<h3 className="tracking-[0.2em]">Rule</h3>',
+      '<th className="tracking-[2px]">Mo</th>',
+      '<SheetTitle className="tracking-[.1em]">Add</SheetTitle>',
+    ].join('\n');
+    expect(findGreyHeadings(source)).toStrictEqual([
+      { line: 1, element: 'h2', look: 'capitalize' },
+      { line: 2, element: 'CardTitle', look: 'capitalize' },
+      { line: 3, element: 'h3', look: 'tracking-[0.2em]' },
+      { line: 4, element: 'th', look: 'tracking-[2px]' },
+      { line: 5, element: 'SheetTitle', look: 'tracking-[.1em]' },
+    ]);
+  });
+
+  it('leaves tight or zero arbitrary tracking alone, as it does tracking-tight', () => {
+    const source = [
+      '<h1 className="text-3xl tracking-[-0.04em]">Nett</h1>',
+      '<h2 className="tracking-[0em]">Today</h2>',
+      '<DialogTitle className="tracking-[0]">Add</DialogTitle>',
+    ].join('\n');
+    expect(linesIn(source)).toStrictEqual([]);
+  });
+
   it('reads only the opening tag: grey text inside or after a heading is not the heading', () => {
     const source = [
       '<h2 className="font-semibold text-foreground"><span className="text-subtle">since 3 Nov</span></h2>',

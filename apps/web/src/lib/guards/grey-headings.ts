@@ -1,11 +1,11 @@
 /**
  * The owner's look rule (9 Dec 2026): headings, and labels used as headings, are ink with real
  * weight in sentence case, never small grey text or letter-spaced capitals (they read as the generic
- * look he dislikes). This finds a heading element whose own opening tag makes it grey, all capitals
- * or widely tracked, in TSX/JSX source. Pure.
+ * look he dislikes). This finds a heading element whose own opening tag makes it grey, all capitals,
+ * capitalised or widely tracked, in TSX/JSX source. Pure.
  *
  * Headings: h1–h6, a table's th, a fieldset's legend, a menu's label, and the card, sheet, dialog,
- * drawer, confirmation and field titles and legends. It reads the whole opening tag, however the
+ * drawer, confirmation, field, empty-state, alert, popover and list item titles and legends. It reads the whole opening tag, however the
  * formatter wrapped it and wherever the class sits (`cn(…)`, a ternary, a template, after an arrow
  * function). A heading that inherits grey from a wrapper, or takes its classes from a variable
  * defined elsewhere, needs review.
@@ -22,11 +22,15 @@ export interface GreyHeading {
 }
 
 const HEADING =
-  /<(?<element>h[1-6]|th|legend|DropdownMenuLabel|CardTitle|SheetTitle|DialogTitle|DrawerTitle|AlertDialogTitle|FieldLegend|FieldTitle)(?![\w.-])/gu;
+  /<(?<element>h[1-6]|th|legend|DropdownMenuLabel|CardTitle|SheetTitle|DialogTitle|DrawerTitle|AlertDialogTitle|FieldLegend|FieldTitle|EmptyTitle|AlertTitle|PopoverTitle|ItemTitle)(?![\w.-])/gu;
 
-/** Grey text, all capitals, or wide letter-spacing, as a whole class (`md:uppercase` counts). */
+/**
+ * Grey text, capitals (all, or each word's first letter), or wide letter-spacing, as a whole class
+ * (`md:uppercase` counts). Arbitrary tracking counts when it widens (`tracking-[0.2em]`, `[2px]`);
+ * tight or zero tracking (`tracking-[-0.04em]`) is fine on a heading, as `tracking-tight` is.
+ */
 const LOOK =
-  /(?<![\w-])(?<look>text-muted-foreground|text-subtle|uppercase|tracking-wide(?:r|st)?)(?![\w-])/u;
+  /(?<![\w-])(?<look>text-muted-foreground|text-subtle|uppercase|capitalize|tracking-wide(?:r|st)?|tracking-\[(?:\d*\.)?\d*[1-9][^\]]*\])(?![\w-])/u;
 
 /** The index of the quote that closes the string opening at `start`. */
 function stringEnd(code: string, start: number): number {
