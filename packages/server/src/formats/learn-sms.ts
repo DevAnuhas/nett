@@ -15,7 +15,8 @@
  *      reads near the day it arrived, a sure reading of the real message;
  *   5. one transaction: the wording saved and the message processed by it, or the refusal kept.
  */
-import { maskSmsExample, resolveSmsTemplate } from '@nett/core/formats/sms.ts';
+import { MAX_SMS_EXAMPLE, maskSmsExample, resolveSmsTemplate } from '@nett/core/formats/sms.ts';
+import { cleanText } from '@nett/core/parsers/shared/text.ts';
 import { normalizeSender } from '@nett/core/sender.ts';
 import type { SmsTemplateOutput } from '@nett/core/formats/sms.ts';
 import type { AiPorts } from '../contracts-ai-model.ts';
@@ -94,6 +95,15 @@ async function processed(
   return { status, outcome: result.outcome, transactionId: result.transactionId, failure: null };
 }
 
+/** A message with nothing to learn from, or too long to send: its own words, not a security refusal. */
+function refuseUnlearnable(text: string): void {
+  const t = cleanText(text);
+  if (t === '') throw new NettError('invalid_input', 'There’s nothing in this message to learn from.');
+  if (t.length > MAX_SMS_EXAMPLE) {
+    throw new NettError('invalid_input', 'This message is too long for Nett to learn its wording.');
+  }
+}
+
 /** Step 1, one short transaction. */
 async function prepare(
   ctx: Ctx,
@@ -109,6 +119,7 @@ async function prepare(
     return { kind: 'done', result: await processed(ctx, sms, 'read') };
   }
   // One-time codes never reach storage; security messages from a bank's sender stop here.
+  refuseUnlearnable(sms.text);
   const masked = maskSmsExample(sms.text);
   if (masked === null) {
     throw new NettError(
@@ -141,6 +152,10 @@ async function write(
   prepared: Extract<Prepared, { kind: 'call' }>,
 ): Promise<LearnSmsResult> {
   const { sms, request } = prepared;
+  // Two learnings of one message: the second finds it read and changes nothing.
+  const [row] = await ctx.tx<{ status: string }[]>`
+    select status::text as status from nett.originals where id = ${sms.id} for update`;
+  if (row?.status !== 'ignored') return { status: 'read', outcome: null, transactionId: null, failure: null };
   const resolved = resolveSmsTemplate(
     answer,
     { masked: request.text, text: sms.text },
@@ -149,6 +164,7 @@ async function write(
       receivedAt: sms.receivedAt,
       timeZone: prepared.timeZone,
       currency: prepared.currency,
+      bound: prepared.accountId !== null,
     },
   );
   if (!resolved.ok) {

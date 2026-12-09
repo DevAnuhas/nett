@@ -14,7 +14,14 @@ import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts'
 import type { SmsWriteResult } from './sms-write.ts';
 
 /** The reading helpers, for ingest (one door to the SMS pipeline). */
-export { codeOrSecurity, hasStatementPlace, parseWith, readSms, senderReader } from './sms-reading.ts';
+export {
+  codeOrSecurity,
+  hasStatementPlace,
+  parseWith,
+  placeReader,
+  readSms,
+  senderReader,
+} from './sms-reading.ts';
 export type { LearnedReading, StoredSms } from './sms-reading.ts';
 
 /**

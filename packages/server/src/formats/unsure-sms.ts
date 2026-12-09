@@ -8,12 +8,14 @@
 import { dateInZone } from '@nett/core/ledger/dates.ts';
 import { normalizeMerchant } from '@nett/core/parsers/merchant.ts';
 import { localToIso } from '@nett/core/parsers/shared/dates.ts';
-import type { AccountRef, Money, ParsedSms } from '@nett/core/types.ts';
+import type { Money, ParsedSms } from '@nett/core/types.ts';
+import { NO_ACCOUNT } from '@nett/core/formats/sms.ts';
+import type { SmsKind } from '@nett/core/formats/sms.ts';
 import type { Ctx } from '../db.ts';
 import { NettError } from '../errors.ts';
 import { loadPlaces, loadProfile, STATEMENT_KINDS } from '../engine/places.ts';
 import type { PlaceRow, Places } from '../engine/places.ts';
-import { processSms, senderReader } from '../engine/sms.ts';
+import { placeReader, processSms } from '../engine/sms.ts';
 import { LEARNED_UNSURE, setSmsStatus } from '../engine/sms-write.ts';
 
 export type UnsureSmsAnswer =
@@ -28,6 +30,8 @@ export type UnsureSmsAnswer =
       date: string;
       /** As the message names it, when it does; a purchase without one posts as a transfer out. */
       merchant: string | null;
+      /** The kind the wording gave: an ATM wording answered "out" posts as a withdrawal. */
+      smsKind?: SmsKind | null;
     };
 
 export interface UnsureSmsResult {
@@ -68,22 +72,31 @@ function answeredDay(date: string, today: string): { year: number; month: number
   return { year, month, day };
 }
 
-/** The reading the person gave, on the account they chose. Its account reference routes nothing. */
-function answeredReading(answer: Extract<UnsureSmsAnswer, { kind: 'post' }>, occurredAt: string): ParsedSms {
-  const account: AccountRef = { kind: 'account_number', value: '' };
+/**
+ * The reading the person's answer makes, on the account they chose (its reference routes nothing):
+ * money in is a credit; money out is a cash withdrawal for an ATM wording, a purchase where a
+ * merchant is named, else a transfer out.
+ */
+export function answeredReading(
+  answer: Extract<UnsureSmsAnswer, { kind: 'post' }>,
+  occurredAt: string,
+  smsKind: SmsKind | null,
+): ParsedSms {
+  const account = NO_ACCOUNT;
   const { amount } = answer;
+  const merchant = answer.merchant?.trim() ?? '';
   if (answer.direction === 'in') {
     return { type: 'account_credit', account, amount, occurredAt, channel: 'answered' };
   }
-  if (answer.merchant === null || answer.merchant.trim() === '') {
-    return { type: 'transfer_out', account, amount, occurredAt };
+  if (smsKind === 'atm_withdrawal') {
+    return { type: 'atm_withdrawal', account, location: merchant, amount, occurredAt, feeFolded: false };
   }
-  const merchantRaw = answer.merchant.trim();
+  if (merchant === '') return { type: 'transfer_out', account, amount, occurredAt };
   return {
     type: 'card_purchase',
     account,
-    merchantRaw,
-    merchant: normalizeMerchant(merchantRaw),
+    merchantRaw: merchant,
+    merchant: normalizeMerchant(merchant),
     amount,
     occurredAt,
     channel: 'card',
@@ -128,13 +141,13 @@ export async function answerUnsureSms(
     sender: row.sender ?? '',
     receivedAt: row.received_at.toISOString(),
   };
-  const parser = await senderReader(ctx, sms.sender, places);
-  if (parser === null) throw new NettError('invalid_input', 'No bank of yours sends from this sender now.');
+  // The chosen account's reader: the answer stands even if the sender was unbound since.
+  const parser = placeReader(place);
   const result = await processSms(ctx, sms, {
     places,
     profile,
     parser,
-    parsed: answeredReading(answer, occurredAt),
+    parsed: answeredReading(answer, occurredAt, answer.smsKind ?? null),
     place,
     ...(opts.deferHooks === true ? { deferHooks: true } : {}),
   });

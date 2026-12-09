@@ -399,6 +399,7 @@ describe('smsUnsureQuestion (D-132)', () => {
       day: '2026-11-14',
       merchant: 'SAMPLE CAFE',
       reason: 'wording',
+      smsKind: 'card_purchase',
     });
 
   it('offers out and in on the likely account first, then every other account, then Not a payment', () => {

@@ -385,6 +385,8 @@ export function smsUnsureQuestion(input: {
   merchant: string | null;
   /** read: a learned wording could not read all of it. wording: its words do not prove a reading. */
   reason: 'read' | 'wording';
+  /** The kind the wording gave ('atm_withdrawal' posts "out" as a withdrawal), or null. */
+  smsKind: string | null;
 }): QuestionDraft {
   const likely = input.accounts.find((a) => a.id === input.likelyAccountId) ?? null;
   const offered = [
@@ -424,6 +426,7 @@ export function smsUnsureQuestion(input: {
       originalId: input.originalId,
       day: input.day,
       merchant: input.merchant,
+      kind: input.smsKind,
     },
   };
 }

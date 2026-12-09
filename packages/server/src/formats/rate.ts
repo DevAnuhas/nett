@@ -40,7 +40,7 @@ export async function reserveFormatCall(
     { ...FORMAT_RATE, kind, limit },
     {
       model: FORMAT_SETTINGS.model,
-      promptVersion: FORMAT_SETTINGS.promptVersion,
+      promptVersion: kind === 'sms_format' ? FORMAT_SETTINGS.smsPromptVersion : FORMAT_SETTINGS.promptVersion,
       priceVersion: MODEL_PRICES.version,
     },
   );

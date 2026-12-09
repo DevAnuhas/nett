@@ -34,7 +34,10 @@ export interface StatementLayoutRequest {
  * security messages were dropped (core `isSecurityText`), every digit '#' (core `maskSmsExample`).
  */
 export interface SmsTemplateRequest {
-  /** The bank's alphanumeric sender id, as the phone reported it. Never a phone number (D-048). */
+  /**
+   * The sender in `normalizeSender`'s one form, masked as the message is: a number the person bound
+   * (D-132) goes as '+###########', never as its digits.
+   */
   sender: string;
   /** The masked message, at most 400 characters. */
   text: string;

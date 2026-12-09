@@ -157,3 +157,16 @@ export async function storedSms(user: TestUser, text: string, receivedAt: string
     return row.id;
   });
 }
+
+/** The prompt versions of the person's AI calls, oldest first. */
+export async function callVersions(user: TestUser): Promise<string[]> {
+  return asUser(user, async (ctx) => {
+    const rows = await ctx.tx<{ prompt_version: string }[]>`
+      select prompt_version from nett.ai_calls order by started_at`;
+    return rows.map((r) => r.prompt_version);
+  });
+}
+
+/** A plug-in that claims a sender (TESTBANK), swapped in for a test and restored after. */
+export { swapParsersForTests } from '../../../src/engine/parsers.ts';
+export { testBank } from '../engine/testbank.ts';

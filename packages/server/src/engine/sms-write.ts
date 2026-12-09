@@ -214,6 +214,22 @@ export async function holdUnsure(
   parse: Record<string, unknown>,
   held: UnsureHold,
 ): Promise<SmsWriteResult> {
-  await setSmsStatus(ctx, originalId, 'unrouted', { ...parse, error: LEARNED_UNSURE, held });
+  await mergeSmsStatus(ctx, originalId, 'unrouted', { ...parse, error: LEARNED_UNSURE, held });
   return { outcome: 'unrouted', transactionId: null, questionIds: [] };
+}
+
+/**
+ * Sets a stored message's status and adds to its parse record, keeping what it already says (who
+ * read it, its shape for Capture health): a hold or an unread mark never erases the record.
+ */
+export async function mergeSmsStatus(
+  ctx: Ctx,
+  id: string,
+  status: 'unrouted' | 'ignored',
+  parse: Record<string, unknown>,
+): Promise<void> {
+  await ctx.tx`
+    update nett.originals set status = ${status},
+      parse = coalesce(parse, '{}'::jsonb) || ${ctx.tx.json(jsonValue(parse))}
+    where id = ${id}`;
 }

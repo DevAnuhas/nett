@@ -32,6 +32,7 @@ import {
   sms,
   smsCounts,
   storedSms,
+  callVersions,
 } from './sms-kit.ts';
 
 describe('learnSmsFormat', () => {
@@ -125,8 +126,8 @@ describe('learnSmsFormat', () => {
     await expect(smsCounts(user)).resolves.toMatchObject({ originals: 1, transactions: 0, calls: 0 });
   });
 
-  it('files a bound sender’s message on the account its digits name, else on the bound account', async () => {
-    const { user, bank } = await boundUser('sms-route', users);
+  it('files a bound sender’s message on the account its digits name; a card it names that the person has not added is asked about', async () => {
+    const { user } = await boundUser('sms-route', users);
     const card = await createBank(user, {
       name: 'Sample card',
       bankCode: 'samplebank',
@@ -146,7 +147,8 @@ describe('learnSmsFormat', () => {
     );
     await expect(
       Promise.all([accountOfSms(user, originalOf(onCard)), accountOfSms(user, originalOf(unnamed))]),
-    ).resolves.toStrictEqual([card, bank]);
+    ).resolves.toStrictEqual([card, null]);
+    expect(unnamed.detail?.outcome).toBe('unrouted');
     expect(model.requests).toHaveLength(1);
   });
 
@@ -167,6 +169,56 @@ describe('learnSmsFormat', () => {
       deps: deps(model.steps),
     });
     await expect(callKinds(user)).resolves.toStrictEqual(['sms_format']);
+  });
+});
+
+/** How many learnings posted their message. */
+function postedCount(results: readonly PromiseSettledResult<{ transactionId: string | null }>[]): number {
+  return results.filter((r) => r.status === 'fulfilled' && r.value.transactionId !== null).length;
+}
+
+describe('learning one message, carefully', () => {
+  const users: TestUser[] = [];
+  afterAll(async () => {
+    await deleteTestUsers(...users);
+  });
+
+  it('posts a message once when two learnings of it run together', async () => {
+    const { user } = await boundUser('sms-learn-twice', users);
+    const stored = originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED));
+    const [first, second] = [scriptedSms(PURCHASE_ANSWER), scriptedSms(PURCHASE_ANSWER)];
+    const results = await Promise.allSettled([
+      learnSms(user, stored, { ports: first.ports, deps: deps(first.steps) }),
+      learnSms(user, stored, { ports: second.ports, deps: deps(second.steps) }),
+    ]);
+    expect(postedCount(results)).toBe(1);
+    await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 1 });
+  });
+
+  it('says a message is too long to learn from in its own words, not as a security message', async () => {
+    const { user } = await boundUser('sms-learn-long', users);
+    const stored = await storedSms(
+      user,
+      `Debited LKR 10.00 at SAMPLE SHOP ${'x'.repeat(420)}`,
+      PURCHASE_RECEIVED,
+    );
+    const model = scriptedSms(PURCHASE_ANSWER);
+    await expect(
+      learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
+    ).rejects.toMatchObject({
+      code: 'invalid_input',
+      message: 'This message is too long for Nett to learn its wording.',
+    });
+  });
+
+  it('logs SMS learning under its own prompt version', async () => {
+    const { user } = await boundUser('sms-learn-version', users);
+    const model = scriptedSms(PURCHASE_ANSWER);
+    await learnSms(user, originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)), {
+      ports: model.ports,
+      deps: deps(model.steps),
+    });
+    await expect(callVersions(user)).resolves.toStrictEqual(['format-sms-1']);
   });
 });
 

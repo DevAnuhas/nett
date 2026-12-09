@@ -141,9 +141,9 @@ async function routeSms(
 export async function ingestSms(ctx: Ctx, raw: IngestSmsInput): Promise<IngestSmsResult> {
   validate(raw);
   const input = { ...raw, sender: normalizeSender(raw.sender) };
-  // OTPs never touch the database: neither the shared detector nor the bank's own parser may see one stored.
-  if (codeOrSecurity(input.sender, input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
+  // Codes never touch the database: neither the shared detector nor the bank's own parser may see one stored.
+  if (await codeOrSecurity(ctx, input, places)) return { status: 'dropped', detail: { outcome: 'otp' } };
   // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
   const route = await routeSms(ctx, input, { places, profile });
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };

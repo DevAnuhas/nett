@@ -2,6 +2,8 @@
  * Answers about bank SMS: route_account / new_account link the identifier, then reprocess the SMS
  * that waited; sms_out / sms_in / sms_dismiss answer an unsure message (D-132).
  */
+import { SMS_KINDS } from '@nett/core/formats/sms.ts';
+import type { SmsKind } from '@nett/core/formats/sms.ts';
 import type { AccountRef, OptionAction } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { maybeOne, one } from '../db.ts';
@@ -91,6 +93,11 @@ export async function linkRoute(
 
 type SmsAnswerAction = Extract<OptionAction, { type: 'sms_out' | 'sms_in' | 'sms_dismiss' }>;
 
+/** The kind a question was asked with, when it is one a wording can have. */
+function smsKindOf(text: string | null): SmsKind | null {
+  return SMS_KINDS.find((k) => k === text) ?? null;
+}
+
 /**
  * An `sms_unsure` answer: the message posts once, through the normal SMS path, on the account and
  * in the direction the option says, for the amount and day the question was asked with; or, "Not a
@@ -124,6 +131,7 @@ export async function applySmsAnswer(
         amount: { minor, currency: q.currency.trim() },
         date: day,
         merchant: contextString(q.context, 'merchant'),
+        smsKind: smsKindOf(contextString(q.context, 'kind')),
       },
     },
     { deferHooks: true },

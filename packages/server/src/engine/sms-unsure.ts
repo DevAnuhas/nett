@@ -5,6 +5,7 @@
  * written for it until the person answers (formats/unsure-sms.ts). And the account a message is
  * for: the one its digits name, else the one its sender is bound to.
  */
+import { NO_ACCOUNT } from '@nett/core/formats/sms.ts';
 import type { SmsUnsureReading } from '@nett/core/formats/sms.ts';
 import { dateInZone } from '@nett/core/ledger/dates.ts';
 import { smsUnsureQuestion } from '@nett/core/questions/drafts.ts';
@@ -14,7 +15,7 @@ import { asked, persistQuestion } from '../questions-store.ts';
 import { STATEMENT_KINDS } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
 import { routeRef } from './routing.ts';
-import { holdUnsure } from './sms-write.ts';
+import { holdUnsure, mergeSmsStatus } from './sms-write.ts';
 import type { SmsWriteResult, UnsureHold } from './sms-write.ts';
 
 /** The account a message is for: the one its digits name at its bank, else its sender's (D-132). */
@@ -27,13 +28,18 @@ export async function accountFor(
     sender: string;
   },
 ): Promise<PlaceRow | null> {
-  const named = read.account === null ? null : await routeRef(ctx, read.places, read.bankCode, read.account);
-  return named ?? (await boundPlace(ctx, read.sender, read.places));
+  // Digits the message names route by those digits alone: a card the person has not added is the
+  // route question, never the bound account. Only a message that names none is the binding's.
+  if (read.account !== null && read.account.value !== NO_ACCOUNT.value) {
+    return routeRef(ctx, read.places, read.bankCode, read.account);
+  }
+  return boundPlace(ctx, read.sender, read.places);
 }
 
 /**
- * Holds an unsure message and, when its amount read and the person has a bank account or card,
- * asks about it. Without an amount there is nothing to post, so it stays held, unasked.
+ * Asks about an unsure message: when its amount read and the person has a bank account or card, it
+ * is held and asked. Without one there is nothing to post or ask, so it stays an unread message,
+ * counted by Capture health and offered to learn again (D-132: visible somewhere, or asked).
  */
 export async function askUnsure(
   ctx: Ctx,
@@ -47,13 +53,18 @@ export async function askUnsure(
     reading: SmsUnsureReading | null;
   },
 ): Promise<SmsWriteResult> {
-  const result = await holdUnsure(ctx, job.sms.id, job.parse, job.held);
   const facts = job.reading?.facts ?? null;
   const accounts = job.places.list
     .filter((p) => STATEMENT_KINDS.has(p.kind) && !p.archived)
     .map((p) => ({ id: p.id, name: p.name }))
     .toSorted((a, b) => a.name.localeCompare(b.name));
-  if (facts === null || facts.amount === null || accounts.length === 0) return result;
+  if (facts === null || facts.amount === null || accounts.length === 0) {
+    // Nothing to post, so nothing to ask: it stays unread, counted by Capture health and offered to
+    // learn again, with what was unsure added to its record. Never a hold no one can see (D-132).
+    await mergeSmsStatus(ctx, job.sms.id, 'ignored', { ...job.parse, unsure: job.held.detail });
+    return { outcome: 'ignored', transactionId: null, questionIds: [] };
+  }
+  const result = await holdUnsure(ctx, job.sms.id, job.parse, job.held);
   const likely = await accountFor(ctx, {
     places: job.places,
     bankCode: job.bankCode,
@@ -70,6 +81,7 @@ export async function askUnsure(
     day: dateInZone(new Date(facts.occurredAt ?? job.sms.receivedAt), job.timeZone),
     merchant: facts.merchant,
     reason: job.held.reason,
+    smsKind: job.reading?.smsKind ?? null,
   });
   return { ...result, questionIds: asked([await persistQuestion(ctx, draft, { push: false })]) };
 }

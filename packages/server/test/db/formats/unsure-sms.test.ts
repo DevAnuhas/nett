@@ -16,6 +16,7 @@ import {
 } from '@nett/core/formats/fixtures/sms.ts';
 import type { OptionAction } from '@nett/core/types.ts';
 import type { QuestionCard } from '../../../src/contracts.ts';
+import { unbindSmsSender } from '../../../src/formats/senders.ts';
 import { answerQuestion, listOpenQuestions } from '../../../src/review.ts';
 import { asUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -45,6 +46,20 @@ function optionFor(card: QuestionCard, action: OptionAction): string {
 async function answer(user: TestUser, card: QuestionCard, optionId: string) {
   return asUser(user, async (ctx) => answerQuestion(ctx, { questionId: card.id, answer: { optionId } }), {
     now: SMS_NOW,
+  });
+}
+
+/** A stored message's status and what its parse record says was unsure, and who read it. */
+async function recordOf(
+  user: TestUser,
+  originalId: string,
+): Promise<{ status: string; unsure: string | null; parser: string | null }> {
+  return asUser(user, async (ctx) => {
+    const [row] = await ctx.tx<{ status: string; unsure: string | null; parser: string | null }[]>`
+      select status::text as status, parse->>'unsure' as unsure, parse->>'parser' as parser
+      from nett.originals where id = ${originalId}`;
+    if (row === undefined) throw new Error('no original');
+    return row;
   });
 }
 
@@ -133,5 +148,32 @@ describe('unsure bank messages: a question installed builds can show and answer'
       true,
     ]);
     await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 0 });
+  });
+
+  it('keeps a message whose amount does not read visible and retryable: ignored, its record kept, never held unseen', async () => {
+    const { user } = await boundUser('sms-ask-no-amount', users);
+    const model = scriptedSms(PURCHASE_ANSWER);
+    await learnSms(user, originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)), {
+      ports: model.ports,
+      deps: deps(model.steps),
+    });
+    const zero = await sms(
+      user,
+      PURCHASE_SMS_AGAIN.replace('LKR 640.00', 'LKR 0.00'),
+      PURCHASE_AGAIN_RECEIVED,
+    );
+    await expect(recordOf(user, originalOf(zero))).resolves.toStrictEqual({
+      status: 'ignored',
+      unsure: 'amount',
+      parser: 'samplebank',
+    });
+  });
+
+  it('posts an answer after the sender was unbound, on the account the person chose', async () => {
+    const { user, bank } = await unsureRead('sms-ask-unbound');
+    const card = await question(user);
+    await asUser(user, async (ctx) => unbindSmsSender(ctx, 'SAMPLEBNK'));
+    await answer(user, card, optionFor(card, { type: 'sms_out', accountId: bank }));
+    await expect(linesOn(user, bank)).resolves.toContain(-64_000);
   });
 });

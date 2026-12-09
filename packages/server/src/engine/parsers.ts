@@ -75,3 +75,6 @@ export function learnedParser(bankCode: string): BankParser {
     classifyRow: plugin?.classifyRow ?? classifyLearnedRow,
   };
 }
+
+/** One form for every sender (core sender.ts), for the adapters that compare them. */
+export { normalizeSender } from '@nett/core/sender.ts';
