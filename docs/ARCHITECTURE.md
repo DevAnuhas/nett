@@ -427,6 +427,8 @@ Remote MCP, streamable HTTP, stateless (`@modelcontextprotocol/server` v2 `creat
 
 Every tool call → `audited(..., { action: 'mcp.<tool>' })`. Write tools with a read scope → `permission_denied` before running (and the read-only transaction would refuse anyway).
 
+`apps/mcp` serves the same handler on `https://mcp.nettsavings.com/mcp` ([mcp-server.md](mcp-server.md)); this function is retired in the release after the switch.
+
 ### 8.4 Notifications and push
 
 Use-cases call `notify.enqueueNotification` (outbox row, same transaction). The Node dispatcher at `/api/push/dispatch` claims unsent rows with a 15-minute lease and settles a row after any target accepts or no target can retry. Web push uses VAPID and sends up to four requests at once outside transactions. It drops dead subscriptions (404/410) and accepts endpoints only for supported providers (FCM, Mozilla autopush, Apple and Windows WNS), up to ten per owner. Native APNs can target one approved current sandbox binding (D-127). pg_net wakes dispatch on urgent rows and pg_cron sweeps every five minutes. Notifications retain the one-day queue lifetime and their existing privacy limits.

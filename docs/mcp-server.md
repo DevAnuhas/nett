@@ -65,20 +65,21 @@ Until Pro, Vercel's own `413` is accepted: it comes before the function runs, so
 - **`apps/mcp`:** `apps/mcp/test/db/parity-*.test.ts` run it against the app's xmcp build. `apps/mcp/test/app` is built by xmcp for Vercel, as the app is, with the app's own `xmcp.config.ts` and `src/mount.ts`; only where its handler comes from differs: each test's `createNettMcpHandler` (its key set, pool and use-cases), registered in the test process and named by a header the suite's requests carry. The function is loaded in the test process and served on an ephemeral port, so every request goes through xmcp's Express server and the mount.
 - **The production build:** `apps/mcp/test/db/production.test.ts` runs the app's own build (its handler from the environment) in a process of its own against the test database: the metadata, the smoke run below, the `404`s, a streamed upload over the ceiling, and that its output holds no request body and no token.
 - Vitest builds both apps before the `apps/mcp` DB tests (`apps/mcp/test/build-apps.ts`), so CI tests what deploys.
-- The new host goes live only after that suite is green in CI for both, and a smoke run against the deployed `mcp` project (a read tool with a read token, a write tool refused for that token, a bad token) matches the old function.
+- The new host goes live only after that suite is green in CI for both, and a smoke run against the deployed `mcp` project matches the old function: a read tool with a read token, a write tool refused for that token, a bad token, a body that is not JSON (the challenge without a token, the parse error with one), and a preflight request (xmcp answers it, and this is the only check of that answer under Vercel's own launcher).
 
 ## 5. Runtime and deploys
 
-| Setting      | Value                                                                                                                                       |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Database     | `NETT_DB_URL`: the `nett_app` role through Supavisor's transaction pooler (port 6543), `prepare: false`, at most 2 connections per instance |
-| Auth         | `SUPABASE_URL` (issuer and key set); `NETT_PUBLIC_SUPABASE_URL` only where the public URL differs (a local stack)                           |
-| Files        | `SUPABASE_SECRET_KEY` for the statement and receipt uploads, as the function has; unset, there is no storage                                |
-| Links        | `NETT_APP_URL` = `https://app.nettsavings.com`                                                                                              |
-| Model        | `OPENAI_API_KEY`, optional, as today                                                                                                        |
-| Resource URL | `NETT_MCP_URL` = `https://mcp.nettsavings.com/mcp`                                                                                          |
-| Telemetry    | `XMCP_TELEMETRY_DISABLED=true`: the app's `build` script sets it (xmcp reports builds otherwise), and so does the test setup                |
-| Region       | `bom1`, next to the database: a project setting (Settings → Functions → Function Regions), checked with the `x-vercel-id` header            |
+| Setting      | Value                                                                                                                                                                                               |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database     | `NETT_DB_URL`: the `nett_app` role through Supavisor's transaction pooler (port 6543), `prepare: false`, at most 2 connections per instance                                                         |
+| Auth         | `SUPABASE_URL` (issuer and key set); `NETT_PUBLIC_SUPABASE_URL` only where the public URL differs (a local stack)                                                                                   |
+| Files        | `SUPABASE_SECRET_KEY` for the statement and receipt uploads, as the function has; unset, there is no storage                                                                                        |
+| Links        | `NETT_APP_URL` = `https://app.nettsavings.com`                                                                                                                                                      |
+| Model        | `OPENAI_API_KEY`, optional, as today                                                                                                                                                                |
+| Resource URL | `NETT_MCP_URL` = `https://mcp.nettsavings.com/mcp`                                                                                                                                                  |
+| Telemetry    | `XMCP_TELEMETRY_DISABLED=true`: the app's `build` script sets it (xmcp reports builds otherwise), and so does the test setup                                                                        |
+| Region       | `bom1`, next to the database: a project setting (Settings → Functions → Function Regions), checked with the `x-vercel-id` header                                                                    |
+| Runtime      | Node.js 26 with Vercel's request helpers: xmcp 1.15 writes `nodejs26.x` and `shouldAddHelpers: true` into the function's `.vc-config.json`, so the project's Node.js version setting does not apply |
 
 - Env is read in one module (`apps/mcp/src/env.ts`) and validated when xmcp loads the middleware at cold start: a missing or invalid variable fails the instance with a message that names it, never its value. `NETT_DB_URL` must log in as `nett_app` (or any role on a local stack).
 - **postgres.js** 4.2.0 (the repo's pin) carries the v4 rewrite that closed porsager/postgres#1189: a `BEGIN` reserves its connection, so a transaction is safe on the transaction pooler. Prepared statements stay off (`createDb`).
