@@ -20,6 +20,7 @@ struct AccountDetailScreen: View {
 private struct AccountDetail: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.opensAccountEditForPreview) private var opensEditForPreview
   private let api: any NettAPI
   @State private var model: AccountDetailModel
   @State private var sheet: Sheet?
@@ -64,13 +65,17 @@ private struct AccountDetail: View {
         ToolbarItem(placement: .primaryAction) { Button("Edit") { sheet = .edit } }
       }
     }
+    .onChange(of: model.account?.id, initial: true) { _, loaded in
+      // Debug preview only (the screen tour): the Edit sheet, once the account has loaded.
+      if opensEditForPreview, loaded != nil, model.canEdit, sheet == nil { sheet = .edit }
+    }
     .nettSheet(item: $sheet) { sheet in
       switch sheet {
       case .edit:
         if let account = model.account {
           AccountEditSheet(
             account: account, kind: AccountEditForm(account: account).institutionKind, api: api,
-            bankName: model.institution?.name
+            bankName: model.institution?.name, revealsSpendable: opensEditForPreview
           ) { (patch: UpdateAccountInput) async throws(APIError) -> AccountSummary in
             try await model.save(patch)
           }
@@ -268,7 +273,12 @@ private struct AccountEditSheet: View {
   let kind: InstitutionKind?
   /// The place's bank as its screen already read it: shown before the list arrives, or if it fails.
   let bankName: String?
+  /// Debug preview only (the screen tour): open scrolled to "Counts toward Safe to spend".
+  let revealsSpendable: Bool
   let save: (UpdateAccountInput) async throws(APIError) -> AccountSummary
+
+  /// The spending-money switch's row, to scroll to.
+  private static let spendableRow = "counts-toward-safe-to-spend"
 
   /// The sheet's text fields, top to bottom.
   private enum Field: Hashable {
@@ -276,58 +286,27 @@ private struct AccountEditSheet: View {
   }
 
   init(
-    account: AccountSummary, kind: InstitutionKind?, api: any NettAPI, bankName: String?,
+    account: AccountSummary, kind: InstitutionKind?, api: any NettAPI, bankName: String?, revealsSpendable: Bool = false,
     save: @escaping (UpdateAccountInput) async throws(APIError) -> AccountSummary
   ) {
     _form = State(initialValue: AccountEditForm(account: account))
     _list = State(initialValue: InstitutionList(api: api))
     self.kind = kind
     self.bankName = bankName
+    self.revealsSpendable = revealsSpendable
     self.save = save
   }
 
   var body: some View {
     NavigationStack {
-      PaletteForm {
-        Section {
-          LabeledFieldRow("Name") {
-            TextField("Name", text: $form.name, prompt: Text("Account name"))
-              .chainedField($focus, .name, order: fields)
+      ScrollViewReader { proxy in
+        editForm
+          .task {
+            guard revealsSpendable, form.canBeSpendable else { return }
+            // After the sheet's own animation, so the scroll is not lost to it.
+            try? await Task.sleep(for: .milliseconds(600))
+            proxy.scrollTo(Self.spendableRow, anchor: .center)
           }
-        }
-        if form.hasNumber {
-          Section {
-            LabeledFieldRow("Number shown") {
-              TextField("Number shown", text: $form.numberMasked, prompt: Text("••0001"))
-                .chainedField($focus, .number, order: fields)
-            }
-          } footer: {
-            Text("How the app shows this account, like ••0001. It doesn't change how SMS are matched.")
-          }
-        }
-        if let kind {
-          let copy = InstitutionSearch.copy(kind)
-          Section(copy.label) {
-            NavigationLink {
-              InstitutionPicker(
-                kind: kind, options: list.options(kind), state: list.state, needsLoad: list.needsLoad, retry: list.load,
-                selection: $form.bankCode
-              )
-              .onAppear { focus = nil }
-            } label: {
-              LabeledContent(copy.label) {
-                Text(InstitutionList.rowValue(code: form.bankCode, name: chosenBankName, state: list.state, kind: kind))
-              }
-            }
-          }
-        }
-        if form.canBeSpendable {
-          Section {
-            Toggle("Counts toward Safe to spend", isOn: $form.isSpendable)
-          } footer: {
-            Text("Money here is part of what you can spend day to day.")
-          }
-        }
       }
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: "Save changes", working: saving) { Task { await submit() } }
@@ -341,6 +320,53 @@ private struct AccountEditSheet: View {
       .sensoryFeedback(.success, trigger: saved)
       .task {
         if kind != nil { await list.load() }
+      }
+    }
+  }
+
+  /// The form itself, inside the sheet's scroll reader.
+  private var editForm: some View {
+    PaletteForm {
+      Section {
+        LabeledFieldRow("Name") {
+          TextField("Name", text: $form.name, prompt: Text("Account name"))
+            .chainedField($focus, .name, order: fields)
+        }
+      }
+      if form.hasNumber {
+        Section {
+          LabeledFieldRow("Number shown") {
+            TextField("Number shown", text: $form.numberMasked, prompt: Text("••0001"))
+              .chainedField($focus, .number, order: fields)
+          }
+        } footer: {
+          Text("How the app shows this account, like ••0001. It doesn't change how SMS are matched.")
+        }
+      }
+      if let kind {
+        let copy = InstitutionSearch.copy(kind)
+        Section(copy.label) {
+          NavigationLink {
+            InstitutionPicker(
+              kind: kind, options: list.options(kind), state: list.state, needsLoad: list.needsLoad, retry: list.load,
+              selection: $form.bankCode
+            )
+            .onAppear { focus = nil }
+          } label: {
+            LabeledContent(copy.label) {
+              Text(InstitutionList.rowValue(code: form.bankCode, name: chosenBankName, state: list.state, kind: kind))
+            }
+          }
+        }
+      }
+      if form.canBeSpendable {
+        Section {
+          Toggle("Counts toward Safe to spend", isOn: $form.isSpendable)
+            .accessibilityIdentifier("account-counts-toward-safe-to-spend")
+            .id(Self.spendableRow)
+        } footer: {
+          Text("Money here is part of what you can spend day to day.")
+        }
       }
     }
   }

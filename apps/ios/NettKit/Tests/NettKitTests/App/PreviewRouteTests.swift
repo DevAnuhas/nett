@@ -24,6 +24,27 @@ struct PreviewRouteTests {
     #expect(PreviewRoute.names["cash-wallet"] == .account(id: SampleData.Ids.cash), "the sample cash wallet's own screen")
   }
 
+  /// Owner, 10 Dec 2026: the switch that marks an account as spending money needs screenshots of
+  /// its own, on and off.
+  @Test("an account Edit form opens on its account's screen, with the switch on or saved off")
+  func accountEdits() {
+    let counted = ["--nett-preview-open", "account-edit-counted"]
+    let notCounted = ["--nett-preview-open", "account-edit-not-counted"]
+    #expect(PreviewRoute.route(arguments: counted) == .account(id: SampleData.Ids.comBank))
+    #expect(PreviewRoute.route(arguments: notCounted) == .account(id: SampleData.Ids.comBank))
+    #expect(PreviewRoute.accountEdit(arguments: counted)?.isSpendable == nil, "as the sample has it: counted")
+    #expect(PreviewRoute.accountEdit(arguments: notCounted)?.isSpendable == false)
+    #expect(SampleData.home.accounts.first { $0.id == SampleData.Ids.comBank }?.isSpendable == true, "on in the sample")
+  }
+
+  @Test("an Edit form waits longer to settle; a screen and no flag wait a second")
+  func settleTime() {
+    #expect(PreviewRoute.settleTime(arguments: ["--nett-preview-open", "account-edit-counted"]) == .seconds(3))
+    #expect(PreviewRoute.settleTime(arguments: ["--nett-preview-open", "home"]) == .seconds(1))
+    #expect(PreviewRoute.settleTime(arguments: []) == .seconds(1))
+    #expect(PreviewRoute.accountEdit(arguments: ["--nett-preview-open", "home"]) == nil)
+  }
+
   @Test("no flag, no name after it, or an unknown name opens nothing")
   func nothing() {
     #expect(PreviewRoute.route(arguments: ["Nett", "--nett-tab-preview"]) == nil)
@@ -54,6 +75,33 @@ struct PreviewRouteTests {
     let names = list.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
       .filter { !$0.isEmpty && !$0.hasPrefix("#") }
     #expect(names.count == Set(names).count, "no screen twice")
-    #expect(Set(names) == Set(PreviewRoute.names.keys))
+    #expect(Set(names) == PreviewRoute.allNames)
+  }
+}
+
+/// The tour's account Edit forms open their sheet through one debug-only seam: an environment flag
+/// that is false by default and set only by the debug preview, so the app itself never opens a
+/// sheet on its own.
+@Suite("Shell: the preview's account Edit forms")
+struct PreviewAccountEditSeamTests {
+  @Test("the flag is false by default and set only in the debug preview")
+  func debugOnly() throws {
+    let environment = try UXAuditSource.file("Nett/App/PreviewEnvironment.swift")
+    #expect(environment.matches(#"@Entry var opensAccountEditForPreview = false"#).count == 1)
+    let app = try UXAuditSource.file("Nett/App/NettApp.swift")
+    let sets = app.matches(#"\.environment\(\\\.opensAccountEditForPreview"#)
+    #expect(sets.count == 1)
+    let debug = try #require(app.matches(#"#if DEBUG"#).first)
+    let end = try #require(app.matches(#"#endif"#).first)
+    #expect(sets.allSatisfy { $0.lowerBound > debug.upperBound && $0.upperBound < end.lowerBound }, "inside the first #if DEBUG")
+  }
+
+  @Test("the account screen opens Edit only with the flag, and the sheet scrolls only when told")
+  func accountScreen() throws {
+    let source = try UXAuditSource.file("Nett/Features/Accounts/AccountDetailScreen.swift")
+    #expect(source.matches(#"if opensEditForPreview, loaded != nil, model\.canEdit, sheet == nil \{ sheet = \.edit \}"#).count == 1)
+    #expect(source.matches(#"revealsSpendable: opensEditForPreview"#).count == 1)
+    #expect(source.matches(#"guard revealsSpendable, form\.canBeSpendable else \{ return \}"#).count == 1)
+    #expect(source.matches(#"\.id\(Self\.spendableRow\)"#).count == 1)
   }
 }

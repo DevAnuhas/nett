@@ -17,10 +17,46 @@ public enum PreviewRoute {
     "cash-wallet": .account(id: SampleData.Ids.cash), "add-account": .addAccount,
   ]
 
-  /// The route named after the flag, if there is one.
+  /// An account's Edit form, as the tour opens it: the account's screen, then its Edit sheet,
+  /// scrolled to "Counts toward Safe to spend". `isSpendable` is saved to the account first, as the
+  /// switch saves it, so the form opens on that state; nil keeps the sample's own.
+  public struct AccountEdit: Sendable, Equatable {
+    public let accountId: String
+    public let isSpendable: Bool?
+  }
+
+  /// The switch that marks an account as spending money, on and off (owner, 10 Dec 2026: it needs
+  /// screenshots of its own). ComBank debit counts in the sample data; "not counted" saves it off.
+  public static let accountEdits: [String: AccountEdit] = [
+    "account-edit-counted": AccountEdit(accountId: SampleData.Ids.comBank, isSpendable: nil),
+    "account-edit-not-counted": AccountEdit(accountId: SampleData.Ids.comBank, isSpendable: false),
+  ]
+
+  /// Every name the preview opens: the screens, and the account Edit forms.
+  public static var allNames: Set<String> { Set(names.keys).union(accountEdits.keys) }
+
+  /// The route named after the flag, if there is one. An account Edit form's route is its
+  /// account's screen; the sheet opens on it (`accountEdit(arguments:)`).
   public static func route(arguments: [String]) -> AppRoute? {
+    guard let name = name(in: arguments) else { return nil }
+    if let edit = accountEdits[name] { return .account(id: edit.accountId) }
+    return names[name]
+  }
+
+  /// The account Edit form named after the flag, if the name is one.
+  public static func accountEdit(arguments: [String]) -> AccountEdit? {
+    name(in: arguments).flatMap { accountEdits[$0] }
+  }
+
+  /// How long the opened screen settles before the marker says it is ready: a pushed screen
+  /// settles in a second; an Edit form also waits for its account, its sheet and its scroll.
+  public static func settleTime(arguments: [String]) -> Duration {
+    accountEdit(arguments: arguments) == nil ? .seconds(1) : .seconds(3)
+  }
+
+  private static func name(in arguments: [String]) -> String? {
     guard let flagIndex = arguments.firstIndex(of: flag), arguments.indices.contains(flagIndex + 1) else { return nil }
-    return names[arguments[flagIndex + 1]]
+    return arguments[flagIndex + 1]
   }
 
   /// The file the preview writes once its screen is open and has settled, so the screen tour

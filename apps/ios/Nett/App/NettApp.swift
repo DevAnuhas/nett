@@ -17,15 +17,23 @@ struct NettApp: App {
         SetupNeededView(problem: problem)
       #if DEBUG
         case .tabPreview(let shell):
+          let arguments = ProcessInfo.processInfo.arguments
+          let accountEdit = PreviewRoute.accountEdit(arguments: arguments)
           MainTabView().shellEnvironment(shell)
+            .environment(\.opensAccountEditForPreview, accountEdit != nil)
             .task {
               await shell.signInForPreview()
               shell.syncQuestions()
               await shell.questions?.load()
-              if let route = PreviewRoute.route(arguments: ProcessInfo.processInfo.arguments) { shell.router.open(route) }
+              if let accountEdit, let isSpendable = accountEdit.isSpendable {
+                // Saved as the switch saves it, so the Edit form opens on that state.
+                _ = try? await shell.services.api.updateAccount(
+                  id: accountEdit.accountId, UpdateAccountInput(isSpendable: isSpendable))
+              }
+              if let route = PreviewRoute.route(arguments: arguments) { shell.router.open(route) }
               // The screen tour (scripts/ci/ios-screens.sh) captures once this file exists: by then the
               // screen is open and its push has settled, so a capture never shows the launch screen.
-              try? await Task.sleep(for: .seconds(1))
+              try? await Task.sleep(for: PreviewRoute.settleTime(arguments: arguments))
               try? Data().write(to: PreviewRoute.readyMarkerURL)
             }
             .onOpenURL { url in
