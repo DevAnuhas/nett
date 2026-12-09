@@ -188,7 +188,7 @@ Rules:
    - the sender is another bank's id → dropped;
    - the sender is a number (digits and phone punctuation only: a stranger, a short code) → dropped;
    - no sender, or a contact's name (as some Message automations pass) → the one bank the user has whose parser reads the text as an alert, stored under that bank's sender id (so the same alert with and without a sender is one message). None, or more than one → dropped.
-   - the sender is one the user **bound** to one of their accounts (`nett.sms_senders`, D-132), checked first: read as that account's bank reads (its plug-in when it has one, then the user's learned wordings), filed on the account its digits name or, when it names none, the bound account. A name or a number (in `normalizeSender`'s form) can be bound, as the user's own word; another plug-in bank's id cannot. A bound sender's security messages are dropped unstored too.
+   - the sender is one the user **bound** to one of their accounts (`nett.sms_senders`, D-132), checked first: read as that account's bank reads (its plug-in when it has one, then the user's learned wordings), filed on the account its digits name or, when it names none, the bound account. A name or a number (in `normalizeSender`'s form) can be bound, as the user's own word; another plug-in bank's id cannot. A one-time code is dropped first whoever sent it, before any lookup or delivery-id check (`isCodeForEverySender`); a bound sender's security messages are dropped unstored too (outcome `security`, counted per phone on Capture health).
 
    A dropped text is **not stored at all** (`sender_not_allowed`, audited without the body): personal messages never reach the database, even if a misconfigured Shortcut forwards them.
 
