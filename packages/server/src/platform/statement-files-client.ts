@@ -4,8 +4,7 @@
  * only exhaust a worker that serves PDFs, and only that function carries PDF.js. Nothing here
  * imports the reader. Runtime-agnostic (Web APIs only).
  *
- * The function is called with a key derived from the project's secret key (the one Storage uses),
- * so no new secret is set and the secret key itself never travels. The password, when there is one,
+ * The function is called with the key statement-files-key.ts derives. The password, when there is one,
  * goes in the request body, never in a header or the URL, and is in nothing this module returns.
  */
 import { z } from 'zod';
@@ -13,35 +12,13 @@ import { PDF_FAILURES } from '@nett/core/formats/table.ts';
 import type { TableResult } from '@nett/core/formats/table.ts';
 import type { PdfReader } from '../formats/upload.ts';
 
-export const STATEMENT_FILES_FUNCTION = 'statement-files';
-
-/** What the derived key signs: a new label gives a new key, so old ones stop working. */
-const KEY_LABEL = 'nett statement-files v1';
+export { statementFilesKey, statementFilesUrl, STATEMENT_FILES_FUNCTION } from './statement-files-key.ts';
 
 /** A worker that served the PDF ran out of CPU or memory (Supabase answers 546): the file's doing. */
 export const WORKER_LIMIT_STATUS = 546;
 
 /** How long a read may take before the upload gives up on it. */
 export const PDF_READ_TIMEOUT_MS = 60_000;
-
-/** The key the PDF function accepts, derived from the project's secret key (HMAC-SHA-256, hex). */
-export async function statementFilesKey(secretKey: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secretKey),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(KEY_LABEL)));
-  return [...mac].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** The PDF function's URL from the runtime's project URL. */
-export function statementFilesUrl(supabaseUrl: string): string {
-  return `${supabaseUrl.replace(/\/+$/u, '')}/functions/v1/${STATEMENT_FILES_FUNCTION}`;
-}
 
 const ROW_INDEX = z.int().min(0);
 

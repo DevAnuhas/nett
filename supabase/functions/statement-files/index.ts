@@ -6,10 +6,10 @@
  * and only this function's bundle carries PDF.js. No database, no storage, no model.
  *
  * Only the app API and MCP call it, with a key derived from the project's secret key
- * (statement-files-client.ts). Served at /functions/v1/statement-files.
+ * (statement-files-key.ts). Served at /functions/v1/statement-files.
  */
 import { createStatementFilesHandler } from '@nett/server/platform/statement-files-http.ts';
-import { statementFilesKey } from '@nett/server/platform/statement-files-client.ts';
+import { statementFilesKey } from '@nett/server/platform/statement-files-key.ts';
 import { functionEnv } from '../_shared/env.ts';
 
 const env = functionEnv();
