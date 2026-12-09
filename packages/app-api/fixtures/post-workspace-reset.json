@@ -41,6 +41,7 @@
         "statement_rows": 33,
         "account_aliases": 9,
         "income_profiles": 1,
+        "learned_formats": 0,
         "recurring_charges": 1,
         "statement_imports": 4,
         "transaction_links": 3,

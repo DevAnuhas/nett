@@ -16,6 +16,7 @@ import type { ResetWorkspaceInput, ResetWorkspaceResult, WorkspaceCounts } from 
 import { NettError } from './errors.ts';
 import { loadProfile, MONEY_KINDS } from './engine/places.ts';
 import { requireTrackFrom } from './platform/validate.ts';
+import { SHOWN_IMPORTS_CONDITION } from './engine/import-result.ts';
 
 type Reset = 'wiped' | 'kept';
 
@@ -114,6 +115,8 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
     things: [thing('text', 'text', 'texts'), thing('photo', 'photo', 'photos')],
   },
   statement_rows: { reset: 'wiped', what: SOURCES },
+  // Learned statement layouts (D-131): layout only, learned from the files they came with.
+  learned_formats: { reset: 'wiped', what: SOURCES },
   bank_feed_sources: { reset: 'wiped', what: SOURCES },
   bank_feed_events: { reset: 'wiped', what: SOURCES },
   bank_feed_batches: { reset: 'wiped', what: SOURCES },
@@ -252,7 +255,7 @@ export async function countStartOverThings(ctx: Ctx): Promise<StartOverThingCoun
             and not exists (select 1 from nett.income_profiles p where p.account_id = a.id)))::int as category,
       (select count(*) from nett.accounts where kind = 'person')::int as person,
       (select count(*) from nett.transactions)::int as transaction,
-      (select count(*) from nett.statement_imports)::int as statement,
+      (select count(*) from nett.statement_imports i where ${ctx.tx.unsafe(SHOWN_IMPORTS_CONDITION)})::int as statement,
       (select count(*) from nett.originals where kind = 'sms')::int as text,
       (select count(*) from nett.originals where kind = 'photo')::int as photo,
       (select count(*) from nett.questions)::int as question,

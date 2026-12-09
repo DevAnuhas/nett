@@ -236,16 +236,26 @@ export function nameTokens(name: string | null): string[] {
   return [...new Set(eligible.map((word) => foldedWord(word)))];
 }
 
-/** Best-effort matching of the owner's name as whole words in any script. */
-export function withoutName(text: string, tokens: readonly string[]): string {
+/**
+ * Best-effort matching of the owner's name as whole words in any script. A category descriptor
+ * marks each name word '#' and folds runs of marks into one; a learning sample (`keepMask`) drops
+ * the name words and leaves its masked shapes ('##/##/####') as they were.
+ */
+export function withoutName(
+  text: string,
+  tokens: readonly string[],
+  opts: { keepMask?: boolean } = {},
+): string {
   if (tokens.length === 0) return text;
+  const keepMask = opts.keepMask === true;
   const names = new Set(tokens);
   const recognized = recognize(text);
   const ranges: Redaction[] = [];
   for (const word of recognized.text.matchAll(NAME_WORD)) {
     if (names.has(foldedWord(word[0]))) {
-      ranges.push({ start: word.index, end: word.index + word[0].length, replacement: '#' });
+      ranges.push({ start: word.index, end: word.index + word[0].length, replacement: keepMask ? '' : '#' });
     }
   }
-  return redact(text, recognized.offsets, ranges).replaceAll(MARKS, '#');
+  const redacted = redact(text, recognized.offsets, ranges);
+  return keepMask ? redacted : redacted.replaceAll(MARKS, '#');
 }

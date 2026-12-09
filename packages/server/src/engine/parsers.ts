@@ -3,6 +3,7 @@
  * their own plug-ins with `swapParsersForTests` and must call the returned restore function.
  */
 import { PARSERS } from '@nett/core/parsers/index.ts';
+import { classifyLearnedRow } from '@nett/core/formats/classify.ts';
 import type { BankParser } from '@nett/core/types.ts';
 
 let override: readonly BankParser[] | null = null;
@@ -45,4 +46,29 @@ export function atmFeeConvention(
         knownFeeRemaindersMinor: pattern.knownFeeRemaindersMinor,
       }
     : null;
+}
+
+/**
+ * The plug-in face of a learned template (ARCHITECTURE §4): what the import pipeline needs from a
+ * parser once a template has read a file. A bank with a plug-in (a ComBank file in a layout its
+ * plug-in doesn't read) keeps the plug-in's row classifier and fee conventions; any other bank
+ * uses the conservative generic classifier.
+ */
+export const LEARNED_PARSER_VERSION = 'learned-1';
+
+export function learnedParser(bankCode: string): BankParser {
+  const plugin = parserByCode(bankCode);
+  return {
+    bankCode,
+    displayName: plugin?.displayName ?? bankCode,
+    parserVersion: LEARNED_PARSER_VERSION,
+    smsSenders: [],
+    smsAlertSignatures: {},
+    feePatterns: plugin?.feePatterns ?? [],
+    postingWindowDays: plugin?.postingWindowDays ?? { before: 1, after: 6 },
+    parseSms: () => ({ type: 'unrecognised' }),
+    sniffStatement: () => false,
+    parseStatement: () => ({ ok: false, error: 'learned', detail: 'read by a learned template' }),
+    classifyRow: plugin?.classifyRow ?? classifyLearnedRow,
+  };
 }

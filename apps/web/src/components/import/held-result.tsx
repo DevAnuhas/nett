@@ -8,7 +8,16 @@ import { heldExplanation } from '@/lib/import/result';
 import { ImportHeading } from './import-heading';
 
 /** "Held: Rs 1,250.00 doesn't add up": nothing was changed; here is the row, the amounts, the fix. */
-export function HeldResult({ result, today }: { result: ImportResult; today: string }) {
+export function HeldResult({
+  result,
+  today,
+  learningOn = false,
+}: {
+  result: ImportResult;
+  today: string;
+  /** Learning formats is on: a held learned file also offers to learn its layout again. */
+  learningOn?: boolean;
+}) {
   const e = heldExplanation(result, today);
   const period =
     result.periodStart === null || result.periodEnd === null
@@ -75,6 +84,11 @@ export function HeldResult({ result, today }: { result: ImportResult; today: str
         <Button asChild>
           <Link href="/import">{e.action}</Link>
         </Button>
+        {learningOn && e.relearn === true ? (
+          <Button asChild variant="outline">
+            <Link href="/import">Choose the file again to learn its layout</Link>
+          </Button>
+        ) : null}
         <Button asChild variant="outline">
           <Link href="/">Back to Home</Link>
         </Button>
