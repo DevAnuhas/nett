@@ -13,7 +13,7 @@
     "lint": "oxlint --type-aware",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "test": "vitest run --project core --project server-unit --project mcp-unit --project app-api-unit --project web",
+    "test": "vitest run --project core --project server-unit --project mcp-unit --project app-api-unit --project web --project tokens",
     "test:db": "vitest run --project server-db --project mcp-db --project app-api-db",
     "test:all": "vitest run",
     "e2e": "playwright test",

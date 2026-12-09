@@ -24,6 +24,7 @@ export default defineConfig({
       { test: { ...db, name: 'mcp-db', include: ['packages/mcp/test/db/**/*.test.ts'] } },
       { test: { ...shared, name: 'app-api-unit', include: ['packages/app-api/test/unit/**/*.test.ts'] } },
       { test: { ...db, name: 'app-api-db', include: ['packages/app-api/test/db/**/*.test.ts'] } },
+      { test: { ...shared, name: 'tokens', include: ['packages/tokens/test/**/*.test.ts'] } },
       {
         // The web app imports through its tsconfig alias '@/…' (apps/web/tsconfig.json paths).
         // 'server-only' resolves to its empty module, as Next resolves it on the server, so tests can
