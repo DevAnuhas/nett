@@ -15,10 +15,14 @@ const BADGE = (
 );
 const INACTIVE = <NavItems items={NAV_ITEMS} variant="side" pathname={null} questionsBadge={BADGE} />;
 
-/** Desktop navigation from 1024 px. */
+/**
+ * Desktop navigation from 1024 px. It scrolls on its own: a short window (a laptop at 125% zoom,
+ * 200% zoom on a large screen) is shorter than the nine items, and the Account menu (appearance,
+ * sign out) at the bottom would otherwise be cut off with no way to reach it.
+ */
 export function Sidebar() {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nett-sidebar-width)] flex-col border-r px-4 py-6 lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nett-sidebar-width)] flex-col overflow-y-auto overscroll-contain border-r px-4 py-6 lg:flex">
       <Link
         href="/"
         aria-label="Nett, home"
