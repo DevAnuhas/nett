@@ -9,13 +9,14 @@ import { Toaster } from '@/components/ui/sonner';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
 import * as actions from '@/lib/actions/people';
 import { dismissToasts, REFUSAL_AMOUNTS, refusalToastRuns, refusalWithAmounts } from '@/lib/feedback/testing';
-import { stubViewport } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { AddPersonSheet } from './add-person-sheet';
 
 describe('adding a person', () => {
   afterEach(async () => {
     await dismissToasts();
     cleanup();
+    await focusReturned();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });

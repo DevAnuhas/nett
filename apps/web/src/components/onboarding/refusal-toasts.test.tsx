@@ -12,7 +12,7 @@ import * as accounts from '@/lib/actions/accounts';
 import * as settings from '@/lib/actions/settings';
 import { dismissToasts, REFUSAL_AMOUNTS, refusalToastRuns, refusalWithAmounts } from '@/lib/feedback/testing';
 import { routerStub, withRouter } from '@/lib/testing/router';
-import { stubViewport } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { AddAccount } from './add-account';
 import { OnboardingFooter } from './onboarding-footer';
 
@@ -43,6 +43,7 @@ describe('setup refusals in a toast', () => {
   afterEach(async () => {
     await dismissToasts();
     cleanup();
+    await focusReturned();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });

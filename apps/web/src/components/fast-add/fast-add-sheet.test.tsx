@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as actions from '@/lib/actions/picker';
 import type { AddFormData } from '@/lib/data/types';
 import { routerStub, withRouter } from '@/lib/testing/router';
-import { stubViewport } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { FastAddSheet } from './fast-add-sheet';
 
 const SPLIT_HINT = 'Pick a category for your share.';
@@ -71,8 +71,9 @@ function sheetText(): string {
 }
 
 describe('the Add sheet’s split', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });

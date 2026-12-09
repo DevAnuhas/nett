@@ -10,8 +10,7 @@ import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
 import { InstitutionPicker } from '@/components/institutions/institution-picker';
 import type { InstitutionOption } from '@/lib/institutions/filter';
 import { nextFrame } from '@/lib/testing/next-frame';
-import { focusReturned } from '@/lib/testing/focus-return';
-import { stubViewport } from '@/lib/testing/sheet';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { AiConsentNotice } from './ai-consent-notice';
 
 const BANKS: readonly InstitutionOption[] = [

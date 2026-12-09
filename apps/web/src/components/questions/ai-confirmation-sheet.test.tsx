@@ -9,6 +9,7 @@ import type { ActionResult } from '@/lib/data/result';
 import type { PickerTarget } from '@/lib/questions/options';
 import { deferred } from '@/lib/testing/deferred';
 import { routerStub, withRouter } from '@/lib/testing/router';
+import { focusReturned } from '@/lib/testing/sheet';
 import { SomethingElseSheet } from './something-else-sheet';
 
 function testViewport() {
@@ -33,8 +34,9 @@ function testViewport() {
 }
 
 describe('something else confirmation', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
