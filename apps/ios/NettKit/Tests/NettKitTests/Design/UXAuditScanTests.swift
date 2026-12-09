@@ -286,3 +286,55 @@ struct AddAccountBankRowScanTests {
     #expect(identifiers.contains(["add-account-institution"]))
   }
 }
+
+/// Simulator screenshots, 10 Dec 2026: at the largest text on a small phone the bank picker's names
+/// broke mid-word beside their logo ("Citiban-k", "Com-mercial"). At accessibility sizes the logo
+/// goes above the name, which then has the row's whole width, as on Add account's own bank row.
+@Suite("Add account: the bank picker's rows at accessibility sizes")
+struct InstitutionPickerRowScanTests {
+  @Test("the logo goes above the name at accessibility sizes, beside it otherwise")
+  func stacked() throws {
+    let source = try UXAuditSource.file("Nett/Features/Accounts/AddAccountSheet.swift")
+    let picker = try UXAuditSource.view("InstitutionPicker", in: source)
+    #expect(picker.contains(#"@Environment(\.dynamicTypeSize) private var typeSize"#))
+    let row = try UXAuditSource.function("row", in: source)
+    #expect(row.contains("if typeSize.isAccessibilitySize {"), "a stacked layout at accessibility sizes")
+    #expect(row.contains("VStack(alignment: .leading"), "the name under the logo, leading")
+    #expect(picker.contains("row(institution)"), "every picker row is laid out by it")
+  }
+}
+
+/// Simulator screenshots, 10 Dec 2026: on the small phone the MCP server URL read "su-pabase.co" at
+/// the default size and "qvyi-wmqswyert-" at the largest. SwiftUI hyphenates a word wider than its
+/// line and offers no setting against it, and a hyphen inside a URL, a token or a command reads as
+/// part of the value. Those values are shown by `MachineText`: UIKit's text view, told never to
+/// hyphenate and to wrap at any character.
+@Suite("Copyable values never gain a hyphen")
+struct MachineTextScanTests {
+  @Test("CopyRow shows its value with MachineText, never with Text")
+  func copyRow() throws {
+    let source = try UXAuditSource.file("Nett/Features/Settings/AgentsScreen.swift")
+    let row = try UXAuditSource.view("CopyRow", in: source)
+    #expect(row.contains("MachineText(value: value"))
+    #expect(!row.contains("Text(value)"))
+  }
+
+  @Test("MachineText wraps at any character and turns hyphenation off")
+  func neverHyphenates() throws {
+    let source = try UXAuditSource.file("Nett/Components/MachineText.swift")
+    #expect(source.matches(#"hyphenationFactor = 0"#).count == 1)
+    #expect(source.matches(#"lineBreakMode = \.byCharWrapping"#).count == 2, "the text container and the paragraph")
+    #expect(source.matches(#"isSelectable = true"#).count == 1, "a selection copies exactly the value")
+  }
+}
+
+/// The same screenshots: "Spend-ing" and "Set-tings" broke beside their icons at the largest text.
+@Suite("More and Settings stack their icon rows at accessibility sizes")
+struct RowLabelScanTests {
+  @Test("the list applies the row label style", arguments: ["Nett/App/MainTabView.swift", "Nett/Features/Settings/SettingsScreen.swift"])
+  func applied(path: String) throws {
+    let source = try UXAuditSource.file(path)
+    #expect(source.matches(#"\.labelStyle\(\.row\)"#).count == 1)
+  }
+}
+

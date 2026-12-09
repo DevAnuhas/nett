@@ -241,11 +241,8 @@ struct CopyRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text(label).font(.subheadline.weight(.medium))
-      Text(value)
-        .font(secret ? .body.monospaced() : .callout.monospaced())
-        .foregroundStyle(Color.palette.textPrimary)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
+      // Never hyphenated: a hyphen inside a URL, a token or a command reads as part of it.
+      MachineText(value: value, textStyle: secret ? .body : .callout)
       Button {
         copy()
         copies += 1
