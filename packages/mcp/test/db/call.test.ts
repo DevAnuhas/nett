@@ -51,7 +51,7 @@ const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
     'captureHash',
     'previewFingerprint',
     'verifiedAsOf',
-    'statementAnchorRequiredForEstimates',
+    'statementAnchorMatches',
     'coverage',
     'rows',
   ],

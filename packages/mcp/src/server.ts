@@ -33,11 +33,13 @@ const previewEnvelope = z.looseObject({
 });
 
 /** Determine whether authorization may update usage without trusting an MCP routing header. */
-async function isPreviewRequest(req: Request): Promise<boolean> {
-  if (req.method !== 'POST' || req.body === null) return false;
-  if (Number(req.headers.get('content-length') ?? 0) > MAX_PREVIEW_BYTES) return false;
+type Envelope = 'preview' | 'ordinary' | 'large';
+
+async function classifyEnvelope(req: Request): Promise<Envelope> {
+  if (req.method !== 'POST' || req.body === null) return 'ordinary';
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_PREVIEW_BYTES) return 'large';
   const reader = req.clone().body?.getReader();
-  if (reader === undefined) return false;
+  if (reader === undefined) return 'ordinary';
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let size = 0;
   let body = '';
@@ -47,12 +49,12 @@ async function isPreviewRequest(req: Request): Promise<boolean> {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_PREVIEW_BYTES) return false;
+      if (size > MAX_PREVIEW_BYTES) return 'large';
       body += decoder.decode(value, { stream: true });
     }
-    return previewEnvelope.safeParse(JSON.parse(body + decoder.decode())).success;
+    return previewEnvelope.safeParse(JSON.parse(body + decoder.decode())).success ? 'preview' : 'ordinary';
   } catch {
-    return false;
+    return 'ordinary';
   } finally {
     // The request served by the SDK is the other branch of this tee. Do not await its drain.
     // oxlint-disable-next-line typescript/no-floating-promises, promise/prefer-await-to-then -- do not block the SDK's tee branch
@@ -179,8 +181,12 @@ export function listedTools(): Tool[] {
 
 // The low-level Server on purpose: Nett owns tools/list and tools/call so that every call, including
 // invalid input and scope denials, is audited (McpServer validates input before the handler runs).
-// oxlint-disable-next-line typescript/no-deprecated -- the documented "advanced use case" of Server
-function buildServer(deps: CallDeps, principal: AgentPrincipal, previewLookup: boolean): Server {
+function buildServer(
+  deps: CallDeps,
+  principal: AgentPrincipal,
+  previewLookup: boolean,
+  deferred: DeferredAuth | null,
+) {
   // oxlint-disable-next-line typescript/no-deprecated -- see above
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
   server.setRequestHandler('tools/list', () => ({ tools: listedTools() }));
@@ -191,9 +197,25 @@ function buildServer(deps: CallDeps, principal: AgentPrincipal, previewLookup: b
         content: [{ type: 'text', text: 'Error (invalid_input): Preview requests must fit in 96 KiB.' }],
       };
     }
-    return callTool(deps, principal, request.params.name, request.params.arguments);
+    const caller = deferred === null ? principal : await deferred.resolve();
+    if (caller === null) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Error (permission_denied): Authenticate again and retry.' }],
+      };
+    }
+    return callTool(deps, caller, request.params.name, request.params.arguments);
   });
   return server;
+}
+
+/** Large supported tool calls still use normal credential resolution after SDK parsing. */
+class DeferredAuth {
+  readonly resolve: () => Promise<AgentPrincipal | null>;
+
+  constructor(resolve: () => Promise<AgentPrincipal | null>) {
+    this.resolve = resolve;
+  }
 }
 
 function principalOf(ctx: McpRequestContext): AgentPrincipal {
@@ -222,7 +244,16 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     aiPorts: opts.aiPorts,
   };
   const mcp = createMcpHandler(
-    (ctx) => buildServer(deps, principalOf(ctx), ctx.authInfo?.extra?.previewLookup === true),
+    (ctx) => {
+      const extra = ctx.authInfo?.extra;
+      const deferred = extra?.deferred;
+      return buildServer(
+        deps,
+        principalOf(ctx),
+        extra?.previewLookup === true,
+        deferred instanceof DeferredAuth ? deferred : null,
+      );
+    },
     {
       legacy: 'stateless',
       maxRequestBodySize: MAX_REQUEST_BYTES,
@@ -243,24 +274,34 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     }
     const header = req.headers.get('authorization');
     const token = /^Bearer[ ]+(?<token>\S+)[ ]*$/iu.exec(header ?? '')?.groups?.token ?? null;
-    const previewLookup = token !== null && (await isPreviewRequest(req));
-    const auth = await authenticate(token, {
+    const envelope = token === null ? 'ordinary' : await classifyEnvelope(req);
+    const authConfig = {
       sql: opts.sql,
       oauth: opts.oauth,
       sessionCheckTimeoutMs: opts.sessionCheckTimeoutMs,
-      readOnlyLookup: previewLookup,
-    });
+    };
+    const auth = await authenticate(token, { ...authConfig, readOnlyLookup: envelope !== 'ordinary' });
     if (!auth.ok) {
       if (auth.error !== 'unavailable') return withCors(unauthorized(auth, opts.resourceUrl));
       if (auth.cause !== undefined) opts.onSessionCheckError?.(asError(auth.cause));
       return withCors(unavailable(auth));
     }
+    const deferred =
+      envelope === 'large'
+        ? new DeferredAuth(async () => {
+            const refreshed = await authenticate(token, authConfig);
+            if (!refreshed.ok && refreshed.error === 'unavailable' && refreshed.cause !== undefined) {
+              opts.onSessionCheckError?.(asError(refreshed.cause));
+            }
+            return refreshed.ok ? refreshed.principal : null;
+          })
+        : null;
     const response = await mcp.fetch(req, {
       authInfo: {
         token: '[redacted]',
         clientId: auth.principal.actor.id ?? auth.principal.actor.type,
         scopes: [auth.principal.scope],
-        extra: { principal: auth.principal, previewLookup },
+        extra: { principal: auth.principal, previewLookup: envelope === 'preview', deferred },
       },
     });
     return withCors(response);

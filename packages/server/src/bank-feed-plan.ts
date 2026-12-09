@@ -22,8 +22,7 @@ export interface FeedEvent {
 
 export interface FeedPlanContext {
   currency: string;
-  verifiedAsOf: string | null;
-  canCreate: boolean;
+  candidateLimitExceeded?: boolean;
   today: string;
   trackFrom: string | null;
   ledger: readonly FeedLedgerLine[];
@@ -38,7 +37,7 @@ export interface FeedDecision {
   bookingDate: string | null;
   purchaseDate: string | null;
   purchaseOutsideCoverage: boolean;
-  action: 'hold' | 'link' | 'observe' | 'create_estimate';
+  action: 'hold' | 'link' | 'observe';
   reason: string | null;
   eventKey: string | null;
   transactionId: string | null;
@@ -132,23 +131,8 @@ function knownObservation(row: BankFeedRow, known: FeedEvent, ledger: readonly F
   return change('observe', known.event_key, known.transaction_id);
 }
 
-function createIfNew(row: BankFeedRow, batch: BankFeedBatch, ctx: FeedPlanContext, eventKey: string): Change {
-  if (!ctx.canCreate || ctx.verifiedAsOf === null) return hold('statement_anchor_required');
-  const { purchaseDate, bookingDate, description } = row;
-  if (purchaseDate === undefined || bookingDate === undefined || description === undefined) {
-    return hold('purchase_facts_required');
-  }
-  if (purchaseDate <= ctx.verifiedAsOf) return hold('within_verified_history');
-  const nearby = ctx.ledger.filter(
-    (line) =>
-      (line.purchase_date >= purchaseDate && line.purchase_date <= bookingDate) ||
-      (line.cleared_on !== null && within(line.cleared_on, batch.coverage)),
-  );
-  if (nearby.length > 0) return hold('possible_overlap', candidateIds(nearby));
-  return change('create_estimate', eventKey, null);
-}
-
-function decide(row: BankFeedRow, batch: BankFeedBatch, ctx: FeedPlanContext): Change {
+function decide(row: BankFeedRow, ctx: FeedPlanContext): Change {
+  if (ctx.candidateLimitExceeded === true) return hold('candidate_limit');
   const amountMatches = ctx.ledger.filter(
     (line) => Math.abs(line.amount_minor) === Math.abs(row.amount.minor),
   );
@@ -181,7 +165,7 @@ function decide(row: BankFeedRow, batch: BankFeedBatch, ctx: FeedPlanContext): C
       candidates,
     );
   }
-  return createIfNew(row, batch, ctx, key);
+  return hold('statement_reconciliation_required');
 }
 
 export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): FeedDecision[] {
@@ -199,10 +183,12 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
       purchaseDate: row.purchaseDate ?? null,
       bookingDate: row.bookingDate ?? null,
       purchaseOutsideCoverage: row.purchaseDate !== undefined && !within(row.purchaseDate, batch.coverage),
-      ...(result === null ? decide(row, batch, ctx) : hold(result)),
+      ...(result === null ? decide(row, ctx) : hold(result)),
     };
   });
-  const targets = counts(decisions.map((row) => row.transactionId));
+  const targets = counts(
+    decisions.flatMap((row) => (row.transactionId === null ? row.candidates : [row.transactionId])),
+  );
   for (const row of decisions) {
     if (row.transactionId !== null && (targets.get(row.transactionId) ?? 0) > 1) {
       Object.assign(row, hold('many_to_one', [row.transactionId]));

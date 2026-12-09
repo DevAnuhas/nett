@@ -460,7 +460,7 @@ Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are in
 
 28 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
 
-The [bank feed tools](bank-feed.md) keep observations and receipts separate from statement verification. Preview uses read-only credential resolution and a read-only transaction without an audit write. Apply can add pending agent estimates and feed lineage.
+The [bank feed tools](bank-feed.md) keep observations and receipts separate from statement verification. Preview uses read-only credential resolution and a read-only transaction without an audit write. Apply records only source links and receipts. New ledger movements stay with the genuine statement importer, so a later SMS cannot double-post a feed movement.
 
 ## 10. Web app
 

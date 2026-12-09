@@ -34,12 +34,12 @@ export const TOOL_TEXT: Record<ToolName, ToolText> = {
   preview_bank_feed: {
     title: 'Preview bank feed',
     description:
-      'Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs and stable event IDs only when independently known. Review every action and hold reason. An estimate needs the latest genuine reconciled statement anchor and exact purchase facts. Feed coverage does not verify balances. Use the same read+write grant for preview and apply.',
+      'Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs and stable event IDs only when independently known. Review every action and hold reason. Unmatched booked observations are held for the genuine statement importer. Coverage and the optional anchor report evidence only. Use the same read+write grant for preview and apply.',
   },
   apply_bank_feed: {
     title: 'Apply bank feed',
     description:
-      'Returns a durable receipt for the exact reviewed batch and previewFingerprint. Use the same read+write grant that previewed it. Safe links preserve existing facts and new transactions remain estimates. Held rows are recorded as observations. An uncertain response requires get_bank_feed_status with the same batchId. Exact replay is safe. A stale proposal or changed capture requires fresh review.',
+      'Returns a durable receipt for the exact reviewed batch and previewFingerprint. Use the same read+write grant that previewed it. Safe links preserve existing facts. Apply creates no ledger transactions. Held rows are recorded as observations. An uncertain response requires get_bank_feed_status with the same batchId. Exact replay is safe. A stale proposal or changed capture requires fresh review.',
   },
   get_bank_feed_status: {
     title: 'Check bank feed status',

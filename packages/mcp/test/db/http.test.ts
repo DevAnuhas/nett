@@ -576,6 +576,27 @@ describe("mcp endpoint and an OAuth client's session (D-118)", () => {
     });
   });
 
+  it('refuses an oversized feed preview without touching the live OAuth grant', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-feed-preview-limit');
+    const app = await connected(owner, 'read_write');
+    const response = await handler(
+      rpcRequest(
+        app.token,
+        'tools/call',
+        {
+          name: 'preview_bank_feed',
+          arguments: { padding: 'x'.repeat(96 * 1024) },
+        },
+        'legacy',
+      ),
+    );
+    await expect(response.text()).resolves.toContain('96 KiB');
+    await expect(testSql()`
+      select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}
+    `).resolves.toMatchObject([{ last_used_at: null }]);
+  });
+
   it('answers 503 with Retry-After, never 401, when the database refuses the session check with an error of its own', async () => {
     const missing = new URL(TEST_DATABASE_URL);
     missing.pathname = `/mcp_session_missing_${crypto.randomUUID().replaceAll('-', '')}`;

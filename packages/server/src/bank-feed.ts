@@ -5,12 +5,10 @@ import type { Ctx } from './db.ts';
 import type { BankFeedApply, BankFeedBatch } from './bank-feed-input.ts';
 import type { FeedDecision, FeedEvent, FeedLedgerLine } from './bank-feed-plan.ts';
 import { loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
-import { planBankFeed } from './bank-feed-plan.ts';
-import { writeBankFeedPlan } from './bank-feed-write.ts';
+import { feedFacts, planBankFeed } from './bank-feed-plan.ts';
 import { jsonValue } from './engine/rows.ts';
 
 const MAX_LEDGER_LINES = 1200;
-const MAX_EVENT_LINKS = 2000;
 
 interface FeedAnchor {
   import_id: string;
@@ -34,7 +32,7 @@ interface Receipt {
 
 interface Preview extends Omit<Receipt, 'status' | 'appliedAt'> {
   status: 'preview';
-  statementAnchorRequiredForEstimates: boolean;
+  statementAnchorMatches: boolean;
 }
 
 interface RecordedBatch {
@@ -59,11 +57,11 @@ function ordered(batch: BankFeedBatch): BankFeedBatch {
   return { ...batch, rows: batch.rows.toSorted((a, b) => a.occurrenceId.localeCompare(b.occurrenceId)) };
 }
 
-async function identity(ctx: Ctx, batch: BankFeedBatch) {
+async function identity(ctx: Ctx, batch: BankFeedBatch, generation: string) {
   const { batchId: _batchId, ...capture } = batch;
   const [captureHash, capabilityHash] = await Promise.all([
     digest(capture),
-    digest([ctx.userId, ctx.actor.type, ctx.actor.id ?? null, ctx.actor.scope ?? null]),
+    digest([ctx.userId, ctx.actor.type, generation, ctx.actor.scope ?? null]),
   ]);
   return { captureHash, capabilityHash };
 }
@@ -93,6 +91,9 @@ async function assertOwner(ctx: Ctx): Promise<void> {
 }
 
 async function evidence(ctx: Ctx, batch: BankFeedBatch, apply: boolean) {
+  const booked = batch.rows.filter((row) => row.state === 'booked');
+  const keys = booked.flatMap((row) => (row.eventId === undefined ? [] : [`event:${row.eventId}`]));
+  const hints = booked.flatMap((row) => row.matchTransactionId ?? []);
   const [sources, anchors, events] = await Promise.all([
     ctx.tx<{ id: string; account_id: string }[]>`
       select id, account_id from nett.bank_feed_sources
@@ -104,18 +105,23 @@ async function evidence(ctx: Ctx, batch: BankFeedBatch, apply: boolean) {
       where c.account_id = ${batch.accountId} and i.status = 'reconciled'`,
     ctx.tx<FeedEvent[]>`
       select event_key, facts, transaction_id from nett.bank_feed_events
-      where source_id = ${batch.sourceId} order by event_key limit ${MAX_EVENT_LINKS + 1}`,
+      where source_id = ${batch.sourceId}
+        and (event_key = any(${keys}::text[]) or transaction_id = any(${hints}::uuid[]))
+      order by event_key`,
   ]);
   if (sources.some((source) => source.id !== batch.sourceId || source.account_id !== batch.accountId)) {
     return conflict(
       'The source is already mapped to a different account, or this account has another source.',
     );
   }
-  if (events.length > MAX_EVENT_LINKS) {
-    return conflict('This source has too many event links for a bounded preview.');
-  }
-  const ledger = await ledgerCandidates(ctx, batch, events, apply);
-  return { source: sources[0] ?? null, anchor: anchors[0] ?? null, events, ledger };
+  const ledger = booked.length === 0 ? [] : await ledgerCandidates(ctx, batch, events, apply);
+  return {
+    source: sources[0] ?? null,
+    anchor: anchors[0] ?? null,
+    events,
+    ledger: ledger.slice(0, MAX_LEDGER_LINES),
+    candidateLimitExceeded: ledger.length > MAX_LEDGER_LINES,
+  };
 }
 
 async function ledgerCandidates(
@@ -137,7 +143,7 @@ async function ledgerCandidates(
     batch.coverage.from,
     ...batch.rows.flatMap((row) => row.purchaseDate ?? []),
   ].toSorted();
-  const rows = await ctx.tx<FeedLedgerLine[]>`
+  return ctx.tx<FeedLedgerLine[]>`
     select l.id, l.transaction_id, l.account_id = ${batch.accountId} as on_account,
       l.amount_minor, l.currency, t.state, t.purchase_date, l.cleared_on, l.statement_row_id,
       t.updated_at::text as revision
@@ -150,10 +156,6 @@ async function ledgerCandidates(
         or l.amount_minor = any(${amounts}::bigint[]) or t.id = any(${ids}::uuid[]))
     order by l.id limit ${MAX_LEDGER_LINES + 1}
     ${apply ? ctx.tx`for share of l, t nowait` : ctx.tx``}`;
-  if (rows.length > MAX_LEDGER_LINES) {
-    return conflict('Too many possible ledger candidates. Narrow the capture.');
-  }
-  return rows;
 }
 
 async function proposal(
@@ -169,11 +171,11 @@ async function proposal(
   }
   const snapshot = await evidence(ctx, batch, apply);
   const verifiedAsOf = snapshot.anchor?.as_of ?? null;
-  const canCreate = snapshot.anchor !== null && snapshot.anchor.import_id === batch.statementAnchorId;
+  const statementAnchorMatches =
+    snapshot.anchor !== null && snapshot.anchor.import_id === batch.statementAnchorId;
   const planContext = {
     currency: place.currency,
-    verifiedAsOf,
-    canCreate,
+    candidateLimitExceeded: snapshot.candidateLimitExceeded,
     today: dateInZone(ctx.now, profile.timeZone),
     trackFrom: profile.trackFrom,
     ledger: snapshot.ledger,
@@ -188,13 +190,13 @@ async function proposal(
     planContext,
     rows,
   ]);
-  return { places, profile, rows, verifiedAsOf, canCreate, previewFingerprint };
+  return { rows, verifiedAsOf, statementAnchorMatches, previewFingerprint };
 }
 
 export async function previewBankFeed(ctx: Ctx, input: BankFeedBatch): Promise<Preview | Receipt> {
   await assertOwner(ctx);
   const batch = ordered(input);
-  const key = await identity(ctx, batch);
+  const key = await identity(ctx, batch, await capabilityGeneration(ctx, false));
   const existing = await recorded(ctx, batch, key.captureHash);
   if (existing !== null) return { ...existing.receipt };
   const plan = await proposal(ctx, batch, key, false);
@@ -207,7 +209,7 @@ export async function previewBankFeed(ctx: Ctx, input: BankFeedBatch): Promise<P
     captureHash: key.captureHash,
     previewFingerprint: plan.previewFingerprint,
     verifiedAsOf: plan.verifiedAsOf,
-    statementAnchorRequiredForEstimates: !plan.canCreate,
+    statementAnchorMatches: plan.statementAnchorMatches,
     coverage: { ...batch.coverage, verifiesBalance: false as const },
     rows: plan.rows,
   };
@@ -220,9 +222,8 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
   // Auth user then profile, as for revocation and account deletion. Also serializes feed applies
   // with Start over, including a retry for a batch whose first response was lost.
   await ctx.tx`select nett.lock_access_revocation()`;
-  await requireCapability(ctx);
   const batch = ordered(input.batch);
-  const key = await identity(ctx, batch);
+  const key = await identity(ctx, batch, await capabilityGeneration(ctx, true));
   const replay = await recorded(ctx, batch, key.captureHash);
   if (replay !== null) {
     if (
@@ -249,7 +250,7 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
     }
     await ctx.tx`insert into nett.bank_feed_sources (id, account_id) values (${batch.sourceId}, ${batch.accountId})
       on conflict (owner_id, id) do nothing`;
-    const rows = await writeBankFeedPlan(ctx, batch, plan);
+    await writeLinks(ctx, batch, plan.rows);
     const receipt: Receipt = {
       status: 'applied',
       batchId: batch.batchId,
@@ -261,7 +262,7 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
       appliedAt: ctx.now.toISOString(),
       verifiedAsOf: plan.verifiedAsOf,
       coverage: { ...batch.coverage, verifiesBalance: false },
-      rows,
+      rows: plan.rows,
     };
     await ctx.tx`insert into nett.bank_feed_batches (id, source_id, capture_id, capture_hash,
       preview_fingerprint, capability_hash, receipt)
@@ -276,16 +277,41 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
   }
 }
 
-async function requireCapability(ctx: Ctx): Promise<void> {
-  const access =
+async function writeLinks(ctx: Ctx, batch: BankFeedBatch, rows: readonly FeedDecision[]): Promise<void> {
+  const byOccurrence = new Map(batch.rows.map((row) => [row.occurrenceId, row]));
+  const links = rows.flatMap((decision) => {
+    if (decision.action !== 'link') return [];
+    const row = byOccurrence.get(decision.occurrenceId);
+    if (row === undefined || decision.eventKey === null || decision.transactionId === null) {
+      throw new Error('Feed link lacks evidence');
+    }
+    return [
+      {
+        source_id: batch.sourceId,
+        event_key: decision.eventKey,
+        facts: feedFacts(row),
+        transaction_id: decision.transactionId,
+      },
+    ];
+  });
+  if (links.length > 0) await ctx.tx`insert into nett.bank_feed_events ${ctx.tx(links)}`;
+}
+
+async function capabilityGeneration(ctx: Ctx, apply: boolean): Promise<string> {
+  const lock = apply ? ctx.tx`for share` : ctx.tx``;
+  const id = ctx.actor.id ?? null;
+  const scope = ctx.actor.scope ?? null;
+  const [grant] =
     ctx.actor.type === 'agent_token'
-      ? await ctx.tx`select id from nett.agent_tokens where id = ${ctx.actor.id ?? null} and scope = 'read_write'
-        and revoked_at is null and (expires_at is null or expires_at > clock_timestamp()) for share`
-      : await ctx.tx`select id from nett.oauth_grants where client_id = ${ctx.actor.id ?? null}
-        and scope = 'read_write' and revoked_at is null for share`;
-  if (access.length !== 1) {
-    throw new NettError('permission_denied', 'The read+write grant is no longer active.');
+      ? await ctx.tx<{ generation: string }[]>`select id as generation from nett.agent_tokens
+        where id = ${id} and scope = ${scope} and revoked_at is null
+        and (expires_at is null or expires_at > clock_timestamp()) ${lock}`
+      : await ctx.tx<{ generation: string }[]>`select feed_generation as generation from nett.oauth_grants
+        where client_id = ${id} and scope = ${scope} and revoked_at is null ${lock}`;
+  if (grant === undefined) {
+    throw new NettError('permission_denied', 'The agent grant is no longer active.');
   }
+  return grant.generation;
 }
 
 export async function getBankFeedStatus(

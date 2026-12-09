@@ -305,7 +305,7 @@ export function sampleUseCases(): UseCases {
         captureHash: 'b'.repeat(64),
         previewFingerprint: 'a'.repeat(64),
         verifiedAsOf: null,
-        statementAnchorRequiredForEstimates: true,
+        statementAnchorMatches: false,
         coverage: { ...batch.coverage, verifiesBalance: false },
         rows: [],
       }),

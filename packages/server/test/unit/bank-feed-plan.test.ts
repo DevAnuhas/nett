@@ -16,7 +16,7 @@ function observation(patch: Partial<BankFeedRow> = {}): BankFeedRow {
   };
 }
 
-function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = [], verifiedAsOf = '2026-12-01') {
+function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = []) {
   const batch: BankFeedBatch = {
     batchId: crypto.randomUUID(),
     sourceId: crypto.randomUUID(),
@@ -27,8 +27,6 @@ function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = [], verifiedAsO
   };
   return planBankFeed(batch, {
     currency: 'LKR',
-    verifiedAsOf,
-    canCreate: true,
     today: '2026-12-09',
     trackFrom: null,
     ledger,
@@ -42,8 +40,8 @@ describe('bank feed proposal decisions', () => {
     expect(
       preview(rows).map((row) => [row.action, row.amount.minor, row.purchaseOutsideCoverage]),
     ).toStrictEqual([
-      ['create_estimate', -1201, true],
-      ['create_estimate', -1201, true],
+      ['hold', -1201, true],
+      ['hold', -1201, true],
     ]);
   });
 
@@ -95,6 +93,24 @@ describe('bank feed proposal decisions', () => {
         ],
       )[0]?.reason,
     ).toBe('ambiguous_candidates');
-    expect(preview([observation()], [{ ...line, amount_minor: -601 }])[0]?.reason).toBe('possible_overlap');
+    expect(
+      preview([observation()], [{ ...line, amount_minor: -1200, purchase_date: '2026-12-02' }])[0]?.reason,
+    ).toBe('statement_reconciliation_required');
+    const competing = preview(
+      [observation({ matchTransactionId: line.transaction_id }), observation()],
+      [line],
+    );
+    expect(competing.map((decision) => decision.action)).toStrictEqual(['hold', 'hold']);
+  });
+
+  it('holds booked credits and extreme amounts until genuine reconciliation', () => {
+    const rows = [
+      observation({ amount: { minor: 1201, currency: 'LKR' } }),
+      observation({ amount: { minor: -Number.MAX_SAFE_INTEGER, currency: 'LKR' } }),
+    ];
+    expect(preview(rows).map((row) => row.reason)).toStrictEqual([
+      'statement_reconciliation_required',
+      'statement_reconciliation_required',
+    ]);
   });
 });
