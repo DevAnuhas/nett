@@ -110,8 +110,11 @@ const LABEL =
   /^(?:a\/?c|acc(?:t|ount)?|card|ending|ref(?:erence)?|no|number|txn|trx|tran|trace|rrn|id)[.:#]*$/iu;
 /** Digits joined by a date's, a time's or a number's own marks: '14/11', '10:15', '1,250'. */
 const NUMBERISH = /\p{Nd}[/:.,]\p{Nd}/u;
-/** A date in one word: '14-11-2026', '2026-11-14', '14/11/26'. */
-const NUMERIC_DATE = /^\p{Nd}{1,4}[-/.]\p{Nd}{1,2}[-/.]\p{Nd}{2,4}$/u;
+/** Three numbers in one word, as a date prints them: '14-11-2026', '2026-11-14', '14/11/26'. */
+const THREE_PARTS = /^(?<a>\d{1,4})[-/.](?<b>\d{1,2})[-/.](?<c>\d{2,4})$/u;
+const MAX_MONTH = 12;
+const MAX_DAY = 31;
+const YEAR_DIGITS = 4;
 /** A date with its month named in the middle: '14-Nov-2026', '14NOV26'. */
 const NAMED_DATE = /^\p{Nd}{1,2}[-/.]?(?<month>\p{L}{3,9})[-/.]?\p{Nd}{2,4}$/u;
 const YEAR = /^(?:19|20)\d{2}$/u;
@@ -137,8 +140,28 @@ function isCodeLength(digits: number): boolean {
   return digits >= MIN_CODE && digits <= MAX_CODE;
 }
 
+function inRange(part: string, max: number): boolean {
+  const n = Number(part);
+  return n >= 1 && n <= max;
+}
+
+/**
+ * Three numbers that make a date: a year first, then a month and a day ('2026-11-14'); else a day
+ * and a month either way round ('14-11-2026', '11/14/2026'), then a year of 2 or 4 digits. Never
+ * '12-34-56' or '00 00 00'.
+ */
+function isDateParts(parts: readonly string[]): boolean {
+  const [a = '', b = '', c = ''] = parts;
+  if (parts.length !== DATE_GROUPS) return false;
+  if (a.length === YEAR_DIGITS) return c.length <= 2 && inRange(b, MAX_MONTH) && inRange(c, MAX_DAY);
+  if (a.length > 2 || b.length > 2 || (c.length !== 2 && c.length !== YEAR_DIGITS)) return false;
+  return (inRange(a, MAX_DAY) && inRange(b, MAX_MONTH)) || (inRange(a, MAX_MONTH) && inRange(b, MAX_DAY));
+}
+
+/** A date in one word: three numbers that make one, or a month named in the middle ('14NOV26'). */
 function isDateWord(word: string): boolean {
-  if (NUMERIC_DATE.test(word)) return true;
+  const parts = THREE_PARTS.exec(word)?.groups;
+  if (parts !== undefined) return isDateParts([parts.a ?? '', parts.b ?? '', parts.c ?? '']);
   const month = NAMED_DATE.exec(word)?.groups?.month;
   return month !== undefined && isDateName(month);
 }
@@ -151,6 +174,8 @@ function namesItsNumber(before: string): boolean {
 /** One word with 4 to 8 digits in any script, counted across letters and dashes: 'G-000000', '000-000'. */
 function isCodeWord(word: string, before: string): boolean {
   if (!isCodeLength(digitsIn(word))) return false;
+  // Three numbers are a date only when they make one: '12-34-56' is a code, whatever joins them.
+  if (THREE_PARTS.test(word)) return !isDateWord(word) && !namesItsNumber(before);
   if (MASKED.test(word) || LABELLED.test(word) || NUMBERISH.test(word) || isDateWord(word)) return false;
   if (YEAR.test(word) && isDateName(before)) return false;
   return !namesItsNumber(before);
@@ -158,14 +183,16 @@ function isCodeWord(word: string, before: string): boolean {
 
 /**
  * Digit groups a space apart, as one number: a code when they hold 4 to 8 digits in all, or one
- * group does ('000 000'); never a date in groups ('14 11 26') or a number its label names. A phone
- * number in groups ('011 2 303 050') holds more and is none.
+ * group does ('000 000'); never a date in groups ('14 11 26'). A label or mask names only the first
+ * group after it: in 'Card 1234 000000' the rest is judged on its own. A phone number in groups
+ * ('011 2 303 050') holds more and is none.
  */
 function isCodeRun(run: readonly string[], before: string): boolean {
-  const [only] = run;
-  if (run.length === 1 && only !== undefined) return isCodeWord(only, before);
-  if (namesItsNumber(before)) return false;
-  if (run.length === DATE_GROUPS && NUMERIC_DATE.test(run.join('-'))) return false;
+  const [first, ...rest] = run;
+  if (first === undefined) return false;
+  if (namesItsNumber(before)) return rest.length > 0 && isCodeRun(rest, first);
+  if (rest.length === 0) return isCodeWord(first, before);
+  if (isDateParts(run)) return false;
   let digits = 0;
   for (const group of run) digits += digitsIn(group);
   return isCodeLength(digits) || run.some((group) => isCodeLength(digitsIn(group)));
@@ -174,12 +201,16 @@ function isCodeRun(run: readonly string[], before: string): boolean {
 /**
  * A code standing outside the money figures, where a bound sender's alert must print none (the
  * loose-code check, D-132): 4 to 8 digits in any script, in one word ('000000', '(000000)',
- * 'G-000000', '000-000') or in groups a space apart ('000 000'). Not a card or account glued to its
- * mask or label ('XXXX0001', 'XXXX-XXXX-XXXX-1234', 'A/C:XXXX0001'), a number after its label or
- * mask ('A/C 0001', 'card ending 4321', 'Ref 000111', '**** 0001'), a date ('14-Nov-2026',
- * '2026-11-14', '14NOV26', '14 11 26'), a time or a number with its own marks ('10:15', '1,250'),
- * or a year after its month ('Nov 2026'). It errs on dropping, counted: a reference glued to its
- * letters ('FT1234ABC', 'TXN12345678') and a phone number of 4 to 8 digits read as codes.
+ * 'G-000000', '000-000', '12-34-56') or in groups a space apart ('000 000'). Not a card or account
+ * glued to its mask or label ('XXXX0001', 'XXXX-XXXX-XXXX-1234', 'A/C:XXXX0001'); not the one
+ * number right after a label (`LABEL`: A/C, AC, ACC, ACCT, account, card, ending, ref, reference,
+ * no, number, txn, trx, tran, trace, RRN, ID) or a mask ('A/C 0001', 'Ref 000111', '**** 0001'),
+ * though a second number after it is judged on its own ('Card 1234 000000'); not a date by its
+ * day and month ('14-Nov-2026', '2026-11-14', '14NOV26', '14 11 26'), a time or a number with its
+ * own marks ('10:15', '1,250'), or a year after its month ('Nov 2026'). Words that ask for the
+ * number ('Use ID 000000 to approve') make it a code all the same (`CODE_ASKS`, checked beside
+ * this). Read as codes, and counted: a reference glued to its letters ('FT1234ABC',
+ * 'TXN12345678') and a phone number of 4 to 8 digits.
  */
 export function hasLooseCode(text: string): boolean {
   const words = withoutFigures(text.normalize('NFKC'))
@@ -235,13 +266,33 @@ const ALERT_WORDS = [
 /** Money that has already moved, in the past tense: 'debited', 'spent', 'paid', 'credited'. */
 const MOVED_WORDS =
   /\b(?:debited|credited|spent|paid|withdrawn|charged|used|purchased|received|deposited|refunded|transferred)\b/iu;
-/** Words that ask for a code: an approval code beside them is one, in an alert or not. */
+/**
+ * Words that ask for a code, or keep one secret: a number beside them is one, in an alert or not.
+ * A do-not-share instruction left once the OTP footer is read past ('Your reference 000000 — do not
+ * share') says the number is a secret.
+ */
 const CODE_ASKS =
-  /\b(?:valid|expires?|expiry|use)\b|\bto\s+(?:confirm|approve|complete|verify|authori[sz]e)\b|\b(?:to|will|shall|can|must)\s+be\b|\breceived\b[^.]{0,40}\bcodes?\b/iu;
+  /\b(?:valid|expires?|expiry|use)\b|\bto\s+(?:confirm|approve|complete|verify|authori[sz]e)\b|\b(?:to|will|shall|can|must)\s+be\b|\breceived\b[^.]{0,40}\bcodes?\b|\b(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\b/iu;
+/** Where one clause ends: a sentence mark before a space or the end (a figure's own dot is none). */
+const CLAUSE_END = /[.;!?](?=\s|$)/gu;
+
+/**
+ * Money that moved, said beside the money: a past-tense money word in the same clause as a figure
+ * ('LKR 1,250.00 debited', 'was used for LKR 1,250.00'), never only somewhere else in the text
+ * ('We received your request. … LKR 5,000.00 transfer').
+ */
+function movedNextToMoney(text: string): boolean {
+  const ends = [...text.matchAll(CLAUSE_END)].map((m) => m.index);
+  return moneyFigures(text).some((figure) => {
+    const start = ends.findLast((at) => at < figure.start) ?? -1;
+    const end = ends.find((at) => at >= figure.end) ?? text.length;
+    return MOVED_WORDS.test(text.slice(start + 1, end));
+  });
+}
 
 /** Whether a bound sender's alert words may be read past: money moved, and no code asked for. */
 function readsPastAlertWords(text: string, moved: boolean): boolean {
-  return moved && MOVED_WORDS.test(text) && !CODE_ASKS.test(text);
+  return moved && movedNextToMoney(text) && !CODE_ASKS.test(text);
 }
 
 /**
@@ -258,7 +309,8 @@ export function boundSmsDrop(text: string): SmsDrop | null {
   const moved = readsAsMoneyMoved(rest);
   if (isOtp(t)) {
     if (isOtp(rest) || !moved) return 'otp';
-    if (hasLooseCode(rest)) return 'security';
+    // The loose-code check is the backstop here, and words that ask for a number keep it a code.
+    if (hasLooseCode(rest) || CODE_ASKS.test(rest)) return 'security';
   }
   let words = rest;
   if (readsPastAlertWords(rest, moved)) for (const re of ALERT_WORDS) words = words.replaceAll(re, ' ');

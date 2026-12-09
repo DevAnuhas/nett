@@ -124,7 +124,14 @@ const MAX_FREE_TEXT_SLOTS = 3;
 
 export type SmsResolveResult =
   | { ok: true; template: SmsTemplate; parsed: ParsedSms }
-  | { ok: false; failure: SmsResolveFailure; detail: string; reading?: SmsUnsureReading };
+  | {
+      ok: false;
+      failure: SmsResolveFailure;
+      detail: string;
+      reading?: SmsUnsureReading;
+      /** Why nothing is asked: its amount could be the balance or a fee (`checkAmount`). */
+      unsureOf?: 'amount';
+    };
 
 const MAX_SLOTS = 12;
 const MAX_SLOT_TEXT = 120;
@@ -514,7 +521,9 @@ function guarded<T>(step: () => T): { ok: true; value: T } | Refused {
 
 /** A refusal as the resolver says it. */
 function refusal(refused: Refused): Extract<SmsResolveResult, { ok: false }> {
-  return { ok: false, failure: refused.failure, detail: refused.detail };
+  const said = { ok: false as const, failure: refused.failure, detail: refused.detail };
+  // Only the amount check refuses without asking.
+  return refused.ask ? said : { ...said, unsureOf: 'amount' };
 }
 
 /** An answer cut against its example: its kind (null when it gave none), slots and wording. */
@@ -659,8 +668,8 @@ function readingKind(shape: Shape): SmsKind {
 /**
  * What a refused wording still read of its own message, for the question the person is asked
  * (D-132): the facts its slots read, and the direction the bank's own words give (never the
- * model's, which may be what was refused). Null when the wording does not read the message, or when
- * its amount could be the balance or a fee (`checkAmount`).
+ * model's, which may be what was refused). Null when the wording does not read the message. When
+ * its amount could be the balance or a fee, `checkAmount` refuses, and nothing is asked.
  */
 function refusedReading(shape: Shape, text: string, ctx: SmsContext): SmsUnsureReading | null {
   const real = cleanText(text);
@@ -668,10 +677,8 @@ function refusedReading(shape: Shape, text: string, ctx: SmsContext): SmsUnsureR
   if (match === null) return null;
   // Its amount must be what moved, as for a saved wording: else asking would show the balance or
   // a fee as the amount, so the message stays unread instead.
-  const amountChecked = guarded(() => {
-    checkAmount(shape, real);
-  });
-  if (!amountChecked.ok) return null;
+  // Thrown on to the resolver, which asks nothing and records why.
+  checkAmount(shape, real);
   // The facts its slots read, as the bank's own words give them (its card is a card).
   const read = build(match, templateOf(shape, readingKind(shape), match, ctx), ctx);
   const direction = wordsDirection(shape.parts);
@@ -711,9 +718,11 @@ export function resolveSmsTemplate(
   if (checked.ok) return { ok: true, ...checked.value };
   if (!checked.ask) return refusal(checked);
   const reading = guarded(() => refusedReading(shape, example.text, ctx));
-  return reading.ok && reading.value !== null
-    ? { ...refusal(checked), reading: reading.value }
-    : refusal(checked);
+  if (reading.ok) {
+    return reading.value === null ? refusal(checked) : { ...refusal(checked), reading: reading.value };
+  }
+  // Its amount could be the balance or a fee: asked about nothing, and the record says so.
+  return reading.ask ? refusal(checked) : { ...refusal(checked), unsureOf: 'amount' };
 }
 
 /** The template's wording without its slots: what makes it one layout (its key). */

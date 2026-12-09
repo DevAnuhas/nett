@@ -91,6 +91,20 @@ export const REFUND_AS_CREDIT: SmsTemplateOutput = {
   ],
 };
 
+/** The purchase with its amount and balance swapped, learned as money in too (D-132). */
+export const PURCHASE_SWAPPED_AS_CREDIT: SmsTemplateOutput = {
+  is_transaction: true,
+  kind: 'account_credit',
+  slots: [
+    { name: 'account', text: '#####' },
+    { name: 'balance', text: '#,###.##' },
+    { name: 'merchant', text: 'SAMPLE CAFE COLOMBO' },
+    { name: 'date', text: '##/##/##' },
+    { name: 'time', text: '##:## PM' },
+    { name: 'amount', text: '##,###.##' },
+  ],
+};
+
 /** A careless or manipulated answer: the purchase learned as money in. Its own words refuse it. */
 export const PURCHASE_AS_CREDIT: SmsTemplateOutput = { ...PURCHASE_ANSWER, kind: 'account_credit' };
 

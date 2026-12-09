@@ -59,6 +59,11 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
     ['in two groups', `${ALERT} 000 000. Never share your OTP.`],
     ['in two groups at the very end', `${ALERT} Never share your OTP. 000 000`],
     ['in two parts joined by a dash', `${ALERT} 000-000. Never share your OTP.`],
+    ['shaped like a date that is none', `${ALERT} 12-34-56. Never share your OTP.`],
+    ['in three groups of zeros', `${ALERT} 00 00 00. Never share your OTP.`],
+    ['after a card its label names', `${ALERT} Card 1234 000000. Never share your OTP.`],
+    ['after a card its mask names', `${ALERT} **** 0001 000000. Never share your OTP.`],
+    ['after an account its label names', `${ALERT} A/C 0001 000000. Never share your OTP.`],
     ['glued to a letter by a dash', `${ALERT} G-000000. Never share your OTP.`],
     ['with a dash after it', `${ALERT} 000000- Never share your OTP.`],
     ['in Tamil digits', `${ALERT} ௦௦௦௦௦௦ Never share your OTP.`],
@@ -71,6 +76,7 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
     ['a date with dashes', '14-11-2026'],
     ['a date with its month named', '14-Nov-2026'],
     ['a date year first', '2026-11-14'],
+    ['a date month first', '11/14/2026'],
     ['a short date with its month in capitals', '14-NOV-26'],
     ['a date run together', '14NOV26'],
     ['a date in groups', '14 11 26'],
@@ -91,6 +97,7 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
   it.each([
     ['the sample bank’s credit', CREDIT_SMS],
     ['the sample bank’s withdrawal', WITHDRAWAL_SMS],
+    ['an alert with a reference after its label', `${ALERT} Ref 000111.`],
   ])('keeps %s with a footer', (_name, text) => {
     expect(boundSmsDrop(`${text} Never share your OTP.`)).toBeNull();
   });
@@ -143,6 +150,22 @@ describe('everyday alert words are not security words in an alert of money that 
     'You have received an approval code 000000 for LKR 5,000.00 at SAMPLE STORE.',
   ])('drops an approval code for money that is still to move: %j', (text) => {
     expect(boundSmsDrop(text)).toBe('security');
+  });
+
+  it.each([
+    'Use ID 000000 to approve your LKR 5,000.00 purchase at SAMPLE STORE. Never share your OTP.',
+    'LKR 5,000.00 purchase at SAMPLE STORE. Txn ID 000000 to confirm. Never share your OTP.',
+    'LKR 5,000.00 debited from A/C XXXX0001. Your reference 000000 — do not share. Never share your OTP/PIN with anyone.',
+  ])('drops a footed alert that asks for the number its label names: %j', (text) => {
+    expect(boundSmsDrop(text)).toBe('security');
+  });
+
+  it('reads past an approval code only beside the money it says moved, in the same clause', () => {
+    expect(
+      boundSmsDrop(
+        'We received your request. Approval code 000000 for LKR 5,000.00 transfer to SAMPLE PERSON.',
+      ),
+    ).toBe('security');
   });
 
   it('still drops an alert that asks for a code in those words', () => {

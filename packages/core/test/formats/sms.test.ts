@@ -161,7 +161,7 @@ describe('what counts as an answer, and when it is asked instead (D-132)', () =>
       slots: PURCHASE_ANSWER.slots.filter((x) => x.name !== 'balance'),
     };
     const result = resolve(noBalance, PURCHASE_SMS, PURCHASE_RECEIVED);
-    expect(result).toMatchObject({ ok: false, failure: 'unsure' });
+    expect(result).toMatchObject({ ok: false, failure: 'unsure', unsureOf: 'amount' });
     // Asking would show the model's guess as the amount: the message stays unread instead.
     expect(result).not.toHaveProperty('reading');
   });
@@ -489,7 +489,8 @@ describe('the amount on the ask path: a refused wording never offers a guess as 
       PURCHASE_SMS,
       PURCHASE_RECEIVED,
     );
-    expect(result).toMatchObject({ ok: false, failure: 'unsure' });
+    // The direction is what was refused; the amount is why nothing is asked, and the record says so.
+    expect(result).toMatchObject({ ok: false, failure: 'unsure', unsureOf: 'amount' });
     expect(result).not.toHaveProperty('reading');
   });
 
