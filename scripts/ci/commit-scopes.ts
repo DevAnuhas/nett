@@ -59,6 +59,7 @@ export const COMMIT_SCOPES = [
   'aasa', // the Apple app site association
   'appstore', // App Store Connect records, store metadata, TestFlight and release signing
   'site', // apps/site: the nettsavings.com website, blog and MCP docs
+  'news', // news email: consent, the news function, welcome and tips, Resend
   // Tooling, delivery, repository and process
   'e2e', // Playwright journeys and the post-deploy run
   'github', // .github workflows (except production e2e) and .githooks
