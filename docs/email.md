@@ -209,6 +209,16 @@ Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the o
 - **Every news email** carries Resend's unsubscribe link and one-click `List-Unsubscribe` headers. Sign-in mail never adds anyone to news, and unsubscribing never touches sign-in mail.
 - **The footer cannot be used to spam or drain the budget:** it answers the same for new and known addresses, accepts a few signups per address and per IP an hour, and stops sending confirmations at the day's news cap.
 
+### The `news` function's public endpoints
+
+| Call                                     | Body (form or JSON)                         | Form post answers (303 to nettsavings.com)                         | JSON answers (`Accept: application/json`)     |
+| ---------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| `POST /functions/v1/news/subscribe`      | `email`, `source=footer`, `consent_version` | `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error` | `202 sent`, `429 try_tomorrow`, `400 invalid` |
+| `POST /functions/v1/news/confirm`        | `t` (the token from the email)              | `/news/confirmed`, `/news/link-expired`                            | `200 confirmed`, `410 expired`                |
+| `POST /functions/v1/news/resend-webhook` | Resend's event, signature checked           | n/a                                                                | `200`, or `401` for a bad signature           |
+
+The answers are the same for a new and an already-subscribed address. CORS allows `https://nettsavings.com` only. Tokens are single-use, expire after 7 days, and are stored hashed.
+
 ### One daily budget
 
 Resend's free plan allows 100 emails a day across everything, sign-in mail included; that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
