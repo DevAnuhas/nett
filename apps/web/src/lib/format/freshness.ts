@@ -54,9 +54,19 @@ function accrued(maturesOn: string | null, today: string): FreshnessChip[] {
 
 type Holding = Pick<InvestmentView, 'holdingKind' | 'maturesOn'>;
 
+/**
+ * A statement place's chips. Where its balance is unknown the figure says "Balance unknown", so a
+ * "No statement yet" chip would say it twice, on every such place (owner, 9 Dec 2026, N6). A
+ * balance a typed starting figure anchors keeps the chip: there it is news.
+ */
+function statementChips(v: NonNullable<Place['verification']>, today: string): FreshnessChip[] {
+  const chips = verificationChips(v, today);
+  return v.balanceKnown ? chips : chips.filter((chip) => chip.kind !== 'unverified');
+}
+
 /** `holding`: what is behind an investment place (null when unknown or not an investment). */
 export function freshnessChips(place: Place, holding: Holding | null, today: string): FreshnessChip[] {
-  if (place.verification !== null) return verificationChips(place.verification, today);
+  if (place.verification !== null) return statementChips(place.verification, today);
   if (place.kind === 'cash') return place.lastCountedOn === null ? [] : [counted(place.lastCountedOn, today)];
   if (place.kind !== 'investment') return [];
   if (holding?.holdingKind === 'fixed_deposit') return accrued(holding.maturesOn, today);

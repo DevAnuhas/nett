@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountSummary } from '@nett/server/contracts.ts';
-import { groupAccounts } from './account-groups';
+import { groupAccounts, notCountedText } from './account-groups';
 
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
 
@@ -83,5 +83,17 @@ describe('groupAccounts', () => {
   it('totals what each row shows, when a row shows something other than its ledger balance', () => {
     const valued = groupAccounts([MMF], () => [LKR(15_420_000)]);
     expect(valued[0]?.totals).toStrictEqual([LKR(15_420_000)]);
+  });
+});
+
+describe('notCountedText', () => {
+  it('says how many places the total leaves out, under the total (N6: no footnote)', () => {
+    expect(notCountedText(1)).toBe('1 account not counted');
+    expect(notCountedText(2)).toBe('2 accounts not counted');
+    expect(notCountedText(12)).toBe('12 accounts not counted');
+  });
+
+  it('says nothing when every place is counted', () => {
+    expect(notCountedText(0)).toBeNull();
   });
 });
