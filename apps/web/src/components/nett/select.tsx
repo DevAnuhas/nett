@@ -107,7 +107,9 @@ export function Select({
   const chip = variant === 'chip';
 
   return (
-    <div className={cn('flex flex-col gap-2', chip && 'shrink-0', className)}>
+    // A chip is positioned so its visually hidden label (position absolute) is placed inside it, and
+    // so inside a row that scrolls sideways; else the label escapes the row and widens the page.
+    <div className={cn('flex flex-col gap-2', chip && 'relative shrink-0', className)}>
       <Label id={labelId} className={chip ? 'sr-only' : undefined}>
         {label}
       </Label>
