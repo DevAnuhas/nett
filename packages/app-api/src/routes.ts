@@ -7,6 +7,9 @@ import type { AccountDeletionPorts } from '@nett/server/account-deletion.ts';
 import type { ExplainUseCases } from '@nett/server/ai/explain.ts';
 import type { AiPorts } from '@nett/server/contracts-ai-model.ts';
 import type { Actor, Ctx, Sql } from '@nett/server/db.ts';
+import type { LearnDeps } from '@nett/server/formats/learn-statement.ts';
+import type { OfferSeams } from '@nett/server/formats/offer.ts';
+import type { PdfReader } from '@nett/server/formats/upload.ts';
 import type { DemoSignIn } from '@nett/server/platform/demo-auth.ts';
 import { isUuid } from '@nett/server/platform/validate.ts';
 import type { StartOverThingCounts } from '@nett/server/workspace.ts';
@@ -56,6 +59,20 @@ export interface OwnServices {
   ai?: AiPorts | null;
   /** Lets the DB contract tests exercise real proposals with the isolated test gate and spend seams. */
   explanationUseCases?: ExplainUseCases;
+  /**
+   * Reads a PDF: the PDF function from Deno (statement-files-client.ts), in-process in tests.
+   * Absent: a PDF that would be read answers 503 (statement-files.ts).
+   */
+  readPdf?: PdfReader;
+  /** A test seam for statement uploads (learning's switch, gate and spend); production leaves it unset. */
+  statementSeams?: StatementSeams;
+}
+
+/** What the DB tests put in place of learning's real seams (statement-files.ts). */
+export interface StatementSeams {
+  learn?: LearnDeps;
+  offer?: OfferSeams;
+  on?: () => boolean;
 }
 
 /**
@@ -98,6 +115,12 @@ export interface PublicEnv {
 export interface Route {
   method: Method;
   pattern: string;
+  /**
+   * A versioned extension of the route at the same method and pattern, served only to a call that
+   * asks for exactly it (`?capability=<name>`, once); null for the route every other call gets.
+   * Installed apps never ask, so they keep the route they were built against.
+   */
+  capability: string | null;
   segments: readonly string[];
   /**
    * `own`: runs outside the handler's transaction (`own` below), counted as a write. `public`: no
@@ -182,6 +205,10 @@ export interface PublicDef {
 export interface OwnDef<I> {
   method: Exclude<Method, 'GET'>;
   pattern: string;
+  /** The capability this route extends its pattern with (Route.capability); default none. */
+  capability?: string;
+  /** Default 'json'. */
+  body?: BodyKind;
   /** The use-case's own audit action, which a refused body or input is audited under too. */
   action: string;
   /** Validates the body; the run gets what it returns. */
@@ -198,6 +225,7 @@ export function read<I>(def: ReadDef<I>): Route {
     method: 'GET',
     pattern: def.pattern,
     segments: segmentsOf(def.pattern),
+    capability: null,
     kind: 'read',
     body: 'none',
     action: null,
@@ -218,6 +246,7 @@ export function write<I, O>(def: WriteDef<I, O>): Route {
     method: def.method,
     pattern: def.pattern,
     segments: segmentsOf(def.pattern),
+    capability: null,
     kind: 'write',
     body: def.body ?? 'json',
     action: `app.${def.name}`,
@@ -268,8 +297,23 @@ function decodeSegments(path: string): string[] | null {
   }
 }
 
-/** Finds the route for a method and an API path (`/v1/...`). A malformed `:id` is not found. */
-export function matchRoute(routes: readonly Route[], method: string, path: string): Match {
+/** The one capability a call asks for (`?capability=<name>`), or null: none, or more than one. */
+export function requestedCapability(query: URLSearchParams): string | null {
+  const values = query.getAll('capability');
+  return values.length === 1 ? (values[0] ?? null) : null;
+}
+
+/**
+ * Finds the route for a method and an API path (`/v1/...`). A malformed `:id` is not found. Of the
+ * routes at the same method and pattern, a call that asks for a route's capability gets that
+ * route, and any other call the route without one (Route.capability).
+ */
+export function matchRoute(
+  routes: readonly Route[],
+  method: string,
+  path: string,
+  capability: string | null = null,
+): Match {
   const segments = decodeSegments(path);
   if (segments === null) return { kind: 'not_found' };
   const fitting = routes.flatMap((route) => {
@@ -277,8 +321,14 @@ export function matchRoute(routes: readonly Route[], method: string, path: strin
     return params === null ? [] : [{ route, params }];
   });
   if (fitting.length === 0) return { kind: 'not_found' };
-  const hit = fitting.find((f) => f.route.method === method);
-  if (hit === undefined) return { kind: 'method_not_allowed', allow: fitting.map((f) => f.route.method) };
+  const withMethod = fitting.filter((f) => f.route.method === method);
+  if (withMethod.length === 0) {
+    return { kind: 'method_not_allowed', allow: [...new Set(fitting.map((f) => f.route.method))] };
+  }
+  const hit =
+    withMethod.find((f) => f.route.capability !== null && f.route.capability === capability) ??
+    withMethod.find((f) => f.route.capability === null);
+  if (hit === undefined) return { kind: 'not_found' };
   if (hit.params.id !== undefined) {
     if (!isUuid(hit.params.id)) return { kind: 'not_found' };
     hit.params.id = hit.params.id.toLowerCase();
@@ -308,8 +358,9 @@ export function own<I>(def: OwnDef<I>): Route {
     method: def.method,
     pattern: def.pattern,
     segments: segmentsOf(def.pattern),
+    capability: def.capability ?? null,
     kind: 'own',
-    body: 'json',
+    body: def.body ?? 'json',
     action: def.action,
     status: 200,
     feature: null,
@@ -336,6 +387,7 @@ export function publicRoute(def: PublicDef): Route {
     method: def.method,
     pattern: def.pattern,
     segments: segmentsOf(def.pattern),
+    capability: null,
     kind: 'public',
     body: 'none',
     action: null,

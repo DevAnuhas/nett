@@ -38,16 +38,24 @@ export interface SubmitStatementInput {
   now: Date;
 }
 
-export interface SubmitDeps {
+interface UploadDeps {
   readPdf: PdfReader;
-  /** False for MCP: no offer, no learning, and a locked PDF refused. */
-  interactive: boolean;
   /** The import's audit (the adapter's action and detail), as `audited` takes it. */
   importAudit: AuditedCall<ImportResult>;
-  learn: { caller: FormatCaller; deps?: LearnDeps };
-  offer?: OfferSeams;
   on?: () => boolean;
 }
+
+/**
+ * The web and the app: offers, learning and locked PDFs. MCP (`interactive: false`): none of them,
+ * so it is given no learning to run.
+ */
+export type SubmitDeps =
+  | (UploadDeps & {
+      interactive: true;
+      learn: { caller: FormatCaller; deps?: LearnDeps };
+      offer?: OfferSeams;
+    })
+  | (UploadDeps & { interactive: false });
 
 function importInput(input: SubmitStatementInput): ImportStatementInput {
   return {

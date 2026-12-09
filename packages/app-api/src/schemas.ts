@@ -216,6 +216,29 @@ export const answerGroupBody = z.strictObject({
 
 export const importBody = effectiveSchemas.import_statement;
 
+/** Opts `POST /v1/imports` into PDFs, learning and locked PDFs (statement-files.ts). */
+export const STATEMENT_FILES_CAPABILITY = 'statement-files-v1';
+
+/** A locked PDF's password: used for one read, kept nowhere (docs/learned-formats.md §7.3). */
+export const MAX_PDF_PASSWORD_CHARS = 128;
+
+/** The import body with the capability: a password for a locked PDF, and a request to learn. */
+export const statementUploadBody = importBody
+  .extend({
+    password: z.string().min(1).max(MAX_PDF_PASSWORD_CHARS).optional(),
+    learn: z
+      .strictObject({
+        relearn: z.boolean().optional(),
+        dateOrder: z.enum(['day_first', 'month_first']).optional(),
+        cardOwed: z.boolean().optional(),
+      })
+      .optional(),
+  })
+  .refine((body) => body.learn === undefined || body.accountId !== undefined, {
+    message: 'Choose the account this statement is for.',
+    path: ['accountId'],
+  });
+
 /** Receipt photos from the app: JPEG, PNG or HEIC (the app re-encodes to JPEG <= 2 MB). */
 export const RECEIPT_MIME_TYPES = ['image/jpeg', 'image/png', 'image/heic'] as const;
 export const receiptBody = effectiveSchemas.attach_receipt

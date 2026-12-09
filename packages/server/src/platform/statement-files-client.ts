@@ -12,6 +12,8 @@ import { PDF_FAILURES } from '@nett/core/formats/table.ts';
 import type { TableResult } from '@nett/core/formats/table.ts';
 import type { PdfReader } from '../formats/upload.ts';
 
+import { statementFilesKey, statementFilesUrl } from './statement-files-key.ts';
+
 export { statementFilesKey, statementFilesUrl, STATEMENT_FILES_FUNCTION } from './statement-files-key.ts';
 
 /** A worker that served the PDF ran out of CPU or memory (Supabase answers 546): the file's doing. */
@@ -101,5 +103,23 @@ export function httpPdfReader(target: StatementFilesTarget | null, send: typeof 
     const answer = parsePdfTableResult(await response.json().catch(() => null));
     if (answer === null) throw new PdfReaderUnavailableError('answer');
     return answer;
+  };
+}
+
+/**
+ * The reader a function builds at cold start from its project URL and secret key: the key is
+ * derived once, on the first PDF. Without a secret key every PDF throws PdfReaderUnavailableError.
+ */
+export function statementFilesReader(
+  supabaseUrl: string,
+  secretKey: string | null,
+  send: typeof fetch = fetch,
+): PdfReader {
+  if (secretKey === null) return httpPdfReader(null, send);
+  const url = statementFilesUrl(supabaseUrl);
+  let key: Promise<string> | null = null;
+  return async (bytes, opts) => {
+    key ??= statementFilesKey(secretKey);
+    return httpPdfReader({ url, key: await key }, send)(bytes, opts);
   };
 }

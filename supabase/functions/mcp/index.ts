@@ -4,6 +4,7 @@
  */
 import { createDb, createSupabaseBlobStore, openAiPorts, registerBlobStore } from '@nett/server';
 import { createNettMcpHandler, supabaseOAuth } from '@nett/mcp';
+import { statementFilesReader } from '@nett/server/platform/statement-files-client.ts';
 import { functionEnv } from '../_shared/env.ts';
 
 const env = functionEnv();
@@ -25,6 +26,8 @@ Deno.serve(
     appUrl: env.NETT_APP_URL,
     // The model for explain_question and answer_proposal; none without OPENAI_API_KEY (AI then off).
     aiPorts: openAiPorts(env.OPENAI_API_KEY),
+    // PDFs are read by the PDF function (statement-files), never here (D-135).
+    readPdf: statementFilesReader(env.SUPABASE_URL, env.storageKey),
     onSessionCheckError: (error) => {
       // Never the request: only why the database could not say whether an OAuth token's session is
       // live (the client got a 503). The platform collects stderr, as for the app function.

@@ -112,6 +112,7 @@ const IPHONE: Record<string, string> = {
   dismiss_question: 'You dismissed a question',
   undo_rule: 'You undid a rule',
   import_statement: 'You imported a statement',
+  learn_statement_format: 'You asked Nett to learn a statement layout',
   attach_receipt: 'You attached a receipt',
   record_cash_count: 'You counted your cash',
   settle_person: 'You recorded a settlement',

@@ -9,6 +9,7 @@ import type { ProposalConflict } from '@nett/server/contracts-ai.ts';
 import { aiUnavailableReason, feedDuplicateDetail, NettError } from '@nett/server/errors.ts';
 import type { AiUnavailableReason } from '@nett/server/errors.ts';
 import { json } from '@nett/server/platform/http.ts';
+import { PdfReaderUnavailableError } from '@nett/server/platform/statement-files-client.ts';
 
 export const API_ERROR_STATUS = {
   invalid_input: 400,
@@ -24,7 +25,8 @@ export const API_ERROR_STATUS = {
   internal: 500,
   /**
    * Always sent with Retry-After: Auth's key set or the session check could not answer (the token
-   * was checked neither way), or Auth could not mint the demo's sign-in.
+   * was checked neither way), Auth could not mint the demo's sign-in, or the PDF function could not
+   * be reached (nothing was stored).
    */
   unavailable: 503,
 } as const;
@@ -48,6 +50,12 @@ export type ApiRefusal = ProposalConflict | 'bank_feed_duplicate';
 export const UNAVAILABLE_MESSAGE = 'Nett could not check your sign-in just now. Try again in a few seconds.';
 
 export const INTERNAL_MESSAGE = 'Something went wrong in Nett. Try again later.';
+
+/** The PDF function could not be reached or answered wrongly: nothing was stored. */
+export const PDF_READER_UNAVAILABLE_MESSAGE = 'Nett couldn’t open PDFs just now. Try again in a minute.';
+
+/** How long the app waits before sending a PDF again when the PDF function was unavailable. */
+export const PDF_READER_RETRY_AFTER_SECONDS = 30;
 
 /** A failure the router or a parser raises before any use-case runs. */
 export class AppApiError extends Error {
@@ -122,6 +130,13 @@ const PROPOSAL_CONFLICTS: readonly ProposalConflict[] = [
 ];
 
 export function toApiError(error: unknown): ApiError {
+  if (error instanceof PdfReaderUnavailableError) {
+    return {
+      code: 'unavailable',
+      message: PDF_READER_UNAVAILABLE_MESSAGE,
+      retryAfter: PDF_READER_RETRY_AFTER_SECONDS,
+    };
+  }
   if (error instanceof AppApiError) {
     const retry = error.retryAfter === undefined ? {} : { retryAfter: error.retryAfter };
     return { code: error.code, message: error.message, ...retry };

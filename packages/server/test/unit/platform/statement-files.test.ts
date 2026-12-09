@@ -11,6 +11,7 @@ import {
   parsePdfTableResult,
   PdfReaderUnavailableError,
   statementFilesKey,
+  statementFilesReader,
   statementFilesUrl,
   WORKER_LIMIT_STATUS,
 } from '../../../src/platform/statement-files-client.ts';
@@ -203,6 +204,28 @@ describe('httpPdfReader', () => {
     await expect(httpPdfReader(c.target, send)(statementPdf(OCTOBER), {})).rejects.toBeInstanceOf(
       PdfReaderUnavailableError,
     );
+  });
+});
+
+describe('statementFilesReader', () => {
+  it('calls the PDF function under the project URL with the key derived from the secret key', async () => {
+    const key = await statementFilesKey('sample-secret-key');
+    const { send, requests } = throughHandler({ key });
+    const read = statementFilesReader('http://functions.test/', 'sample-secret-key', send);
+    await expect(read(statementPdf(OCTOBER), {})).resolves.toMatchObject({ ok: true });
+    await expect(read(statementPdf(OCTOBER), {})).resolves.toMatchObject({ ok: true });
+    expect(requests.map((r) => [r.url, r.headers.get('authorization')])).toStrictEqual([
+      [FUNCTION_URL, `Bearer ${key}`],
+      [FUNCTION_URL, `Bearer ${key}`],
+    ]);
+  });
+
+  it('throws for every PDF in a function without a secret key, calling nothing', async () => {
+    const { send, requests } = throughHandler({ key: null });
+    await expect(
+      statementFilesReader('http://functions.test', null, send)(statementPdf(OCTOBER), {}),
+    ).rejects.toBeInstanceOf(PdfReaderUnavailableError);
+    expect(requests).toStrictEqual([]);
   });
 });
 
