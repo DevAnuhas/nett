@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 /**
- * The Add sheet's split: once it understands an amount, a spend split in half with a person says
- * "Pick a category for your share." and holds Add until one is picked. With no amount yet it says
- * only how to start ("Start with the amount, like 850 lunch."): the amount is the first thing it needs.
+ * The Add sheet, in both its layouts (the side sheet, and the phone drawer where J19 runs):
+ * - it reads the typed amount back under the field ("Rs 850.01, j19 market"), which J19 waits for;
+ * - once it understands an amount, a spend split in half with a person says "Pick a category for
+ *   your share." and holds Add until one is picked;
+ * - with no amount yet it says only how to start ("Start with the amount, like 850 lunch."): the
+ *   amount is the first thing it needs.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';

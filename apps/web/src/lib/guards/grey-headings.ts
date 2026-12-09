@@ -1,14 +1,15 @@
 /**
  * The owner's look rule (9 Dec 2026): headings, and labels used as headings, are ink with real
- * weight in sentence case, never small grey text or letter-spaced capitals (they read as the generic
- * look he dislikes). This finds a heading element whose own opening tag makes it grey, all capitals,
- * capitalised or widely tracked, in TSX/JSX source. Pure.
+ * weight in sentence case, never small grey text or letter-spaced capitals (they read as the
+ * generic look he dislikes). This finds a heading element whose own opening tag makes it grey, all
+ * capitals, capitalised or widely tracked, in TSX/JSX source. Pure.
  *
  * Headings: h1–h6, a table's th, a fieldset's legend, a menu's label, and the card, sheet, dialog,
- * drawer, confirmation, field, empty-state, alert, popover and list item titles and legends. It reads the whole opening tag, however the
- * formatter wrapped it and wherever the class sits (`cn(…)`, a ternary, a template, after an arrow
- * function). A heading that inherits grey from a wrapper, or takes its classes from a variable
- * defined elsewhere, needs review.
+ * drawer, confirmation, field, empty-state, alert, popover and list item titles and legends.
+ *
+ * It reads the whole opening tag, however the formatter wrapped it and wherever the class sits
+ * (`cn(…)`, a ternary, a template, after an arrow function). A heading that inherits grey from a
+ * wrapper, or takes its classes from a variable defined elsewhere, needs review.
  */
 import { lineAt, stripComments } from './native-controls';
 
@@ -45,9 +46,9 @@ function stringEnd(code: string, start: number): number {
 
 /**
  * Where the opening tag that continues at `from` ends: just past the first `>` outside braces,
- * strings and templates. So `=>`, `a > b` in an expression, `>` in a string and JSX passed as a prop
- * all stay inside the tag. An apostrophe in JSX text passed as a prop reads as a string start and can
- * carry the scan past the tag: that errs towards a finding, which then needs review.
+ * strings and templates. So `=>`, `a > b` in an expression, `>` in a string and JSX passed as a
+ * prop all stay inside the tag. An apostrophe in JSX text passed as a prop reads as a string start
+ * and can carry the scan past the tag: that errs towards a finding, which then needs review.
  */
 function tagEnd(code: string, from: number): number {
   const stack: ('code' | 'template')[] = [];
