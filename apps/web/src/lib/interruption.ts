@@ -9,7 +9,10 @@ import { isEditableTarget } from '@/lib/editable';
 /**
  * What is on the page only while it is open: a sheet or dialog, a confirmation, a menu, and a
  * picker's list (Nett renders a listbox only inside an open picker: ChoiceList in its popover or
- * sheet). One on its way out (Radix's exit animation, `data-state="closed"`) no longer counts.
+ * sheet, and cmdk's CommandList inside the place picker's sheet). A sheet, dialog or menu on its way
+ * out (Radix's exit animation, `data-state="closed"`) no longer counts; a listbox inside a closing
+ * popover carries no state of its own and still counts for that moment (about 150 ms), which errs on
+ * the safe side: nothing opens over it.
  */
 const OPEN_OVERLAY =
   ':is([role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]):not([data-state="closed"])';

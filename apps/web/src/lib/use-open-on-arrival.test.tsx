@@ -58,7 +58,7 @@ describe('useOpenOnArrival', () => {
     cleanup();
     document.body.innerHTML = '';
     vi.restoreAllMocks();
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+    vi.unstubAllGlobals();
   });
 
   it('opens when the person arrives and nothing is open', async () => {
@@ -93,7 +93,7 @@ describe('useOpenOnArrival', () => {
     const frames = holdFrames();
     render(<Page arrival="/" picker={false} />);
     expect(noticeOpen()).toBe(false);
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
     frames.run();
     expect(noticeOpen()).toBe(true);
   });

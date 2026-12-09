@@ -1,6 +1,9 @@
 /** Where the person is typing: keys pressed there are theirs, and nothing should interrupt them. */
 
-/** Inputs that take no typing: a key pressed on them is not text. */
+/**
+ * Inputs that take no typing: a key pressed on them is not text. (Nett has no native radios or
+ * ranges, D-054; should one come, the question shortcuts would take its arrow keys.)
+ */
 const NOT_TYPED = new Set([
   'checkbox',
   'radio',
