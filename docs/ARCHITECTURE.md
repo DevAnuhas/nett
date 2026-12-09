@@ -337,6 +337,7 @@ Use-cases throw `NettError(code)` (`errors.ts`): `not_found`, `invalid_input`, `
 - Never trust ids from input without reading them through RLS (a missing row is `not_found`, never a leak).
 - Keep every use-case in one transaction. External effects (push, storage upload) happen before (upload, idempotent path) or after commit (notifications go through the outbox).
 - The one manually armed APNs sandbox test first commits its attempt record. It then locks the exact development registration and current sign-in during a request bounded to ten seconds (D-125). The lock serializes send with sign-out and token takeover. Routine notifications still use the outbox.
+- The explicitly approved sandbox outbox target uses the same bounded registration and sign-in locks during provider I/O. Its per-alert attempt is committed before the send, so recovering a lease after an uncertain response cannot repeat the APNs request (D-127).
 - A route handler that signs a browser in from posted data (`POST /auth/continue/session`, through `lib/auth/link-post.ts`) accepts only a same-site `Origin` (login CSRF), reads only a plain form of at most 16 KiB, treats a throw from Auth as a refusal and an outage (`AuthUnavailableError`) as "couldn't reach sign-in", writes the session cookies onto its own redirect, answers `no-store`, and never logs or redirects with a token. A session that sat in a URL never becomes the browser's: it is ended and replaced by one minted on the server.
 - No page answers differently for a secret it was handed without spending it through Supabase Auth (an oracle: a link's hash is `sha224(email + 6-digit code)`).
 
@@ -390,7 +391,7 @@ Every tool call → `audited(..., { action: 'mcp.<tool>' })`. Write tools with a
 
 ### 8.4 Notifications and push
 
-Use-cases call `notify.enqueueNotification` (outbox row, same transaction). Dispatcher (`/api/push/dispatch`, Node, `web-push` + VAPID) claims unsent rows with a 15-minute lease in a short transaction, sends **outside** any transaction (at most 4 at once), settles each row in its own short transaction and drops dead subscriptions (404/410). Subscriptions are accepted only for real push services (FCM, Mozilla autopush, Apple, Windows WNS), at most 10 per user. Triggered by pg_net on insert of an urgent row and by a 5-minute pg_cron sweep. iOS: web push only for installed PWAs (iOS 16.4+); otherwise the in-app queue and digest are the fallback. Notification bodies never contain SMS text or full account numbers.
+Use-cases call `notify.enqueueNotification` (outbox row, same transaction). The Node dispatcher at `/api/push/dispatch` claims unsent rows with a 15-minute lease and settles a row after any target accepts or no target can retry. Web push uses VAPID and sends up to four requests at once outside transactions. It drops dead subscriptions (404/410) and accepts endpoints only for supported providers (FCM, Mozilla autopush, Apple and Windows WNS), up to ten per owner. Native APNs can target one approved current sandbox binding (D-127). pg_net wakes dispatch on urgent rows and pg_cron sweeps every five minutes. Notifications retain the one-day queue lifetime and their existing privacy limits.
 
 ### 8.5 Scheduled jobs
 

@@ -19,7 +19,7 @@ import { NettError } from '../errors.ts';
 import { runTick } from './cron.ts';
 import type { TickDeps } from './cron.ts';
 import { dispatchAtAiDeadlines, dispatchNotifications } from './dispatch.ts';
-import type { ApnsCanaryReceipt, PushSender } from './dispatch.ts';
+import type { ApnsCanaryReceipt, ApnsOutboxSender, PushSender } from './dispatch.ts';
 import type { StorageSweepResult } from './storage-sweep.ts';
 import {
   BodyTooLargeError,
@@ -119,6 +119,7 @@ export function createDispatchHandler(deps: {
   sender: PushSender | null;
   aiPorts?: AiPorts | null;
   apnsCanary?: () => Promise<ApnsCanaryReceipt>;
+  apnsOutbox?: ApnsOutboxSender | null;
   /** Keeps authenticated dispatcher work alive after sending the immediate response. */
   afterResponse?: (work: () => Promise<void>) => void;
   now?: () => Date;
@@ -138,21 +139,23 @@ export function createDispatchHandler(deps: {
       };
       return json(receipt, receipt.status === 'accepted' ? 200 : 503);
     }
-    const { sender, afterResponse } = deps;
+    const { sender, afterResponse, apnsOutbox } = deps;
     const ports = deps.aiPorts ?? null;
-    const send = async (push: PushSender, ownerIds = deps.ownerIds) =>
-      dispatchNotifications(deps.sql, push, {
+    const pushConfigured = sender !== null || (apnsOutbox !== undefined && apnsOutbox !== null);
+    const send = async (ownerIds = deps.ownerIds) =>
+      dispatchNotifications(deps.sql, sender, {
         now: deps.now?.(),
         ownerIds,
+        apns: apnsOutbox,
       });
-    const sendSettled = sender === null ? undefined : async (ownerId: string) => send(sender, [ownerId]);
+    const sendSettled = pushConfigured ? async (ownerId: string) => send([ownerId]) : undefined;
     const decide = async () => {
       await dispatchCategoryJobs(deps.sql, ports, deps.now, sendSettled).catch(() => null);
     };
     if (ports !== null && afterResponse !== undefined) {
       const followUp = async () => {
-        if (sender === null) return;
-        await dispatchAtAiDeadlines(deps.sql, async () => send(sender)).catch(() => null);
+        if (!pushConfigured) return;
+        await dispatchAtAiDeadlines(deps.sql, async () => send()).catch(() => null);
       };
       const running = Promise.all([decide(), followUp()]);
       afterResponse(async () => {
@@ -162,8 +165,8 @@ export function createDispatchHandler(deps: {
       // Job processing also works when nobody has configured push.
       await decide();
     }
-    if (sender === null) return json({ error: 'push_not_configured' }, 503);
-    const summary = await send(sender);
+    if (!pushConfigured) return json({ error: 'push_not_configured' }, 503);
+    const summary = await send();
     return json(summary, 200);
   };
 }
