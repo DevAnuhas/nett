@@ -27,6 +27,7 @@ import type {
   PeriodType,
   StoreEntitlement,
 } from '@nett/core/billing.ts';
+import { ALWAYS_OPEN_CALLS } from './contracts-billing.ts';
 import type {
   AlwaysOpenCall,
   AccessCall,
@@ -38,7 +39,7 @@ import type { AiPorts } from './contracts-ai-model.ts';
 import { audit, one, withUser } from './db.ts';
 import type { Actor, Ctx, Sql } from './db.ts';
 import { NettError } from './errors.ts';
-import { RevenueCatError } from './billing/revenuecat.ts';
+import { RevenueCatError, isAborted } from './billing/revenuecat.ts';
 import type { RevenueCatPort } from './billing/revenuecat.ts';
 import {
   beginBillingEvent,
@@ -52,30 +53,14 @@ import {
 // ---------------------------------------------------------------------------------------------
 // Access.
 
-/** The always-open calls as data (D-173), one entry per AlwaysOpenCall: the compiler checks it. */
-const ALWAYS_OPEN: Readonly<Record<AlwaysOpenCall, true>> = {
-  'profile.read': true,
-  'subscription.read': true,
-  'subscription.refresh': true,
-  'news.consent': true,
-  'onboarding.save': true,
-  'auth.apple_code': true,
-  'profile.update': true,
-  devices: true,
-  'shortcut.setup': true,
-  push_tokens: true,
-  export: true,
-  sign_out: true,
-  'account.delete': true,
-};
+/** Every call that stays open whatever the subscription's state (contracts-billing.ts, D-173). */
+export { ALWAYS_OPEN_CALLS } from './contracts-billing.ts';
 
-/** Every call that stays open whatever the subscription's state, for adapters and their tests. */
-export const ALWAYS_OPEN_CALLS: readonly AlwaysOpenCall[] = Object.freeze(
-  Object.keys(ALWAYS_OPEN).filter((call): call is AlwaysOpenCall => call in ALWAYS_OPEN),
-);
+/** A Set, so only the listed names count (never `constructor` or another prototype key). */
+const ALWAYS_OPEN: ReadonlySet<string> = new Set(ALWAYS_OPEN_CALLS);
 
-export function isAlwaysOpen(call: AccessCall): call is AlwaysOpenCall {
-  return call !== 'workspace' && ALWAYS_OPEN[call];
+export function isAlwaysOpen(call: string): call is AlwaysOpenCall {
+  return ALWAYS_OPEN.has(call);
 }
 
 /** The refusal's words, for people and agents. Draft wording; never a price. */
@@ -98,8 +83,8 @@ export function isSubscriptionRequired(error: unknown): boolean {
   );
 }
 
-interface AccessRow {
-  is_demo: boolean;
+/** The `nett.entitlements` columns as a left join reads them (every one null without a row). */
+export interface EntitlementColumns {
   active: boolean | null;
   period_type: PeriodType | null;
   store: BillingStore | null;
@@ -111,7 +96,12 @@ interface AccessRow {
   refreshed_at: Date | null;
 }
 
-function entitlementRow(row: AccessRow): EntitlementRow | null {
+interface AccessRow extends EntitlementColumns {
+  is_demo: boolean;
+}
+
+/** The row's entitlement for @nett/core accessFrom, or null without one. The one mapper (the AI gate's too). */
+export function entitlementFromColumns(row: EntitlementColumns): EntitlementRow | null {
   if (
     row.active === null ||
     row.period_type === null ||
@@ -146,7 +136,7 @@ export async function readAccess(ctx: Ctx): Promise<Access> {
       where p.owner_id = ${ctx.userId}`,
     'profile',
   );
-  return accessFrom(entitlementRow(row), { isDemo: row.is_demo, now: ctx.now });
+  return accessFrom(entitlementFromColumns(row), { isDemo: row.is_demo, now: ctx.now });
 }
 
 /** The view every surface shows: the decision, with the expiry as ISO 8601. */
@@ -231,6 +221,11 @@ async function assertRefreshAllowed(ctx: Ctx): Promise<void> {
 
 export interface RefreshOptions {
   now?: Date;
+  /**
+   * The time a RevenueCat read starts, stamped on the row it writes so an older read never
+   * overwrites a newer one (D-164). Default the real clock; tests inject it.
+   */
+  clock?: () => Date;
   /** How long each database step waits for a connection. */
   acquireTimeoutMs?: number;
   /** Stops the RevenueCat read (the caller's own deadline). */
@@ -244,7 +239,6 @@ async function admitRefresh(sql: Sql, actor: Actor, opts: RefreshOptions): Promi
       sql,
       actor,
       async (ctx) => {
-        await ctx.tx`select pg_advisory_xact_lock(hashtextextended(${`nett.billing_refresh:${ctx.userId}`}, 0))`;
         const access = await readAccess(ctx);
         if (access.state === 'demo') return 'demo';
         await assertRefreshAllowed(ctx);
@@ -269,12 +263,12 @@ async function refreshRead(
   sql: Sql,
   actor: Actor,
   port: RevenueCatPort,
-  at: { now: Date; signal: AbortSignal | undefined },
-): Promise<StoreEntitlement | null> {
+  at: { now: Date; clock: () => Date; signal: AbortSignal | undefined },
+): Promise<StoreRead> {
   try {
-    return await readStore(port, actor.userId, at.signal);
+    return await readStore(port, actor.userId, at);
   } catch (error) {
-    await recordBillingReadError(sql, at.now).catch(() => null);
+    if (!isAborted(error)) await recordBillingReadError(sql, at.now).catch(() => null);
     const code = error instanceof RevenueCatError ? error.code : 'error';
     await audit(sql, actor, { action: REFRESH_ACTION, outcome: 'error', detail: { error: code } }).catch(
       () => null,
@@ -303,34 +297,47 @@ export async function refreshFromStore(
       acquireTimeoutMs: opts.acquireTimeoutMs,
     });
   if ((await admitRefresh(sql, actor, { ...opts, now })) === 'demo') return read();
-  const answer = await refreshRead(sql, actor, port, { now, signal: opts.signal });
-  const changed = await writeEntitlement(sql, actor.userId, answer, now);
-  await audit(sql, actor, { action: REFRESH_ACTION, outcome: 'ok', detail: { changed } });
+  const { answer, readAt } = await refreshRead(sql, actor, port, {
+    now,
+    clock: opts.clock ?? realClock,
+    signal: opts.signal,
+  });
+  const written = await writeEntitlement(sql, actor.userId, answer, readAt);
+  if (written === 'gone') throw new NettError('not_found', 'profile not found');
+  await audit(sql, actor, {
+    action: REFRESH_ACTION,
+    outcome: 'ok',
+    detail: { changed: written === 'changed' },
+  });
   return read();
 }
 
 // ---------------------------------------------------------------------------------------------
 // The webhook (billing.md §5 steps 3-7; steps 1-2 are the HTTP adapter's).
 
-/** One RevenueCat read for an owner. */
+/** RevenueCat's answer for an owner, and when the read started (the row's `refreshed_at`). */
+interface StoreRead {
+  answer: StoreEntitlement | null;
+  readAt: Date;
+}
+
+function realClock(): Date {
+  return new Date();
+}
+
+/** One RevenueCat read for an owner, stamped with the time just before the call (D-164). */
 async function readStore(
   port: RevenueCatPort,
   owner: string,
-  signal: AbortSignal | undefined,
-): Promise<StoreEntitlement | null> {
-  return port.getCustomerAccess(owner, { signal });
+  at: { clock: () => Date; signal: AbortSignal | undefined },
+): Promise<StoreRead> {
+  const readAt = at.clock();
+  return { answer: await port.getCustomerAccess(owner, { signal: at.signal }), readAt };
 }
 
 /** The actor of the audit row a webhook writes under the person it changed. */
 function webhookActor(userId: string): Actor {
   return { type: 'system', userId, id: 'revenuecat', label: 'RevenueCat' };
-}
-
-/** A Postgres error code, if the value carries one. */
-function sqlCode(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) return null;
-  const code: unknown = Reflect.get(error, 'code');
-  return typeof code === 'string' ? code : null;
 }
 
 /** The owners an event names that are people Nett may write for: existing, not the demo. */
@@ -345,25 +352,21 @@ async function peopleNamed(
 }
 
 /**
- * Replaces each person's row from RevenueCat's answer. A person whose account went in the meantime
- * (23503) or who became the demo (42501) is skipped. The owners written, and those whose row changed.
+ * Replaces each person's row from RevenueCat's answer, stamped with when it was read. A person whose
+ * account went in the meantime, or who became the demo, is skipped (`gone`). The owners written, and
+ * those whose row changed (an older read than the row's changes nothing).
  */
 async function writePeople(
   sql: Sql,
-  answers: readonly { owner: string; answer: StoreEntitlement | null }[],
-  now: Date,
+  answers: readonly ({ owner: string } & StoreRead)[],
 ): Promise<{ written: string[]; changed: string[] }> {
   const written: string[] = [];
   const changed: string[] = [];
-  for (const { owner, answer } of answers) {
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- one person at a time: each write locks one row
-      if (await writeEntitlement(sql, owner, answer, now)) changed.push(owner);
-      written.push(owner);
-    } catch (error) {
-      const code = sqlCode(error);
-      if (code !== '23503' && code !== '42501') throw error;
-    }
+  for (const { owner, answer, readAt } of answers) {
+    // oxlint-disable-next-line no-await-in-loop -- one person at a time: each write locks one row
+    const outcome = await writeEntitlement(sql, owner, answer, readAt);
+    if (outcome !== 'gone') written.push(owner);
+    if (outcome === 'changed') changed.push(owner);
   }
   return { written, changed };
 }
@@ -371,6 +374,8 @@ async function writePeople(
 export interface WebhookOptions {
   /** The delivery's clock (tests inject it). */
   now: Date;
+  /** The time each RevenueCat read starts, stamped on the row (D-164). Default the real clock. */
+  clock?: () => Date;
   /** Stops the RevenueCat reads (the request's own deadline). */
   signal?: AbortSignal;
   /** Why RevenueCat could not be read (the function's log). Never the event. */
@@ -385,28 +390,32 @@ async function applyNewEvent(
   opts: WebhookOptions,
 ): Promise<WebhookOutcome> {
   const { now } = opts;
+  const claim = { eventId: event.eventId, claimedAt: now };
   const { people, reason } = await peopleNamed(sql, event);
   if (people.length === 0) {
-    await finishBillingEvent(sql, event.eventId, { state: 'ignored', reason }, now);
+    await finishBillingEvent(sql, claim, { state: 'ignored', reason }, now);
     return 'ignored';
   }
+  const at = { clock: opts.clock ?? realClock, signal: opts.signal };
   const answers = await Promise.all(
-    people.map(async (owner) => ({ owner, answer: await readStore(port, owner, opts.signal) })),
-  ).catch((error: unknown) => {
-    opts.onReadError?.(error);
-    return null;
-  });
-  if (answers === null) {
-    await recordBillingReadError(sql, now).catch(() => null);
-    await forgetBillingEvent(sql, event.eventId);
+    people.map(async (owner) => {
+      const { answer, readAt } = await readStore(port, owner, at);
+      return { owner, answer, readAt };
+    }),
+  ).catch((error: unknown) => ({ error }));
+  if ('error' in answers) {
+    opts.onReadError?.(answers.error);
+    // The request's own stop (its client went away) is not RevenueCat failing.
+    if (!isAborted(answers.error)) await recordBillingReadError(sql, now).catch(() => null);
+    await forgetBillingEvent(sql, claim);
     return 'unavailable';
   }
-  const { written, changed } = await writePeople(sql, answers, now);
+  const { written, changed } = await writePeople(sql, answers);
   if (written.length === 0) {
-    await finishBillingEvent(sql, event.eventId, { state: 'ignored', reason: 'not_a_person' }, now);
+    await finishBillingEvent(sql, claim, { state: 'ignored', reason: 'not_a_person' }, now);
     return 'ignored';
   }
-  await finishBillingEvent(sql, event.eventId, { state: 'applied' }, now);
+  await finishBillingEvent(sql, claim, { state: 'applied' }, now);
   await Promise.all(
     changed.map(async (owner) =>
       audit(sql, webhookActor(owner), { action: 'billing.webhook', outcome: 'ok' }).catch(() => null),
@@ -438,7 +447,7 @@ export async function applyWebhook(
   try {
     return await applyNewEvent(sql, port, event, opts);
   } catch (error) {
-    await forgetBillingEvent(sql, event.eventId).catch(() => null);
+    await forgetBillingEvent(sql, { eventId: event.eventId, claimedAt: opts.now }).catch(() => null);
     throw error;
   }
 }

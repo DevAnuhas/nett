@@ -73,6 +73,21 @@ function scripted(...answers: (Response | Error | (() => Promise<Response>))[]) 
   return { fetch, sent };
 }
 
+/** RevenueCat's v2 error for a customer it does not have (revenuecat.com/docs/api-v2, Errors). */
+function missing(over: Record<string, unknown> = {}): Response {
+  return Response.json(
+    {
+      type: 'resource_missing',
+      param: 'customer_id',
+      message: 'The resource with the specific ID does not exist.',
+      retryable: false,
+      doc_url: 'https://errors.rev.cat/resource-missing',
+      ...over,
+    },
+    { status: 404 },
+  );
+}
+
 function ok(body: unknown): Response {
   return Response.json(body, { status: 200 });
 }
@@ -97,13 +112,20 @@ function customer(active: { entitlement_id: string; expires_at: unknown }[] = []
   };
 }
 
-function subscription(over: Record<string, unknown> = {}) {
+/** RevenueCat's own id of the monthly product (v2's `product_id` is RevenueCat's, not the store's). */
+const RC_PRODUCT = 'prod1a2b3c4d5e';
+
+/**
+ * A v2 subscription carrying the entitlement, whose product (RC_PRODUCT) has the store identifier
+ * `storeIdentifier`, as RevenueCat nests it under the subscription's entitlements.
+ */
+function subscription(over: Record<string, unknown> = {}, storeIdentifier: unknown = 'nett.monthly') {
   return {
     object: 'subscription',
     id: `sub${Math.random().toString(36).slice(2, 10)}`,
     customer_id: USER,
     original_customer_id: USER,
-    product_id: 'nett.monthly',
+    product_id: RC_PRODUCT,
     starts_at: T0 - 20 * DAY,
     current_period_starts_at: T0 - 6 * DAY,
     current_period_ends_at: T0 + 8 * DAY,
@@ -124,6 +146,14 @@ function subscription(over: Record<string, unknown> = {}) {
           lookup_key: ENTITLEMENT,
           display_name: 'Nett',
           state: 'active',
+          products: {
+            object: 'list',
+            items: [
+              { object: 'product', id: RC_PRODUCT, store_identifier: storeIdentifier, type: 'subscription' },
+            ],
+            next_page: null,
+            url: '/v2/x',
+          },
         },
       ],
       next_page: null,
@@ -231,35 +261,51 @@ describe('entitlementFromRevenueCat', () => {
   });
 
   it('prefers the subscription that gives access, then the latest end', () => {
-    const old = subscription({
-      status: 'expired',
-      gives_access: false,
-      product_id: 'nett.monthly.old',
-      current_period_ends_at: T0 - 40 * DAY,
-      ends_at: T0 - 40 * DAY,
-    });
-    const live = subscription({ product_id: 'nett.monthly.new', store: 'play_store' });
+    const old = subscription(
+      {
+        status: 'expired',
+        gives_access: false,
+        current_period_ends_at: T0 - 40 * DAY,
+        ends_at: T0 - 40 * DAY,
+      },
+      'nett.monthly.old',
+    );
+    const live = subscription({ store: 'play_store' }, 'nett.monthly.new');
     const mapped = entitlementFromRevenueCat(
       customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
       list([old, live]),
     );
     expect(mapped).toMatchObject({ productId: 'nett.monthly.new', store: 'play_store' });
-    const lapsedA = subscription({
-      status: 'expired',
-      gives_access: false,
-      product_id: 'a',
-      ends_at: T0 - 9 * DAY,
-    });
-    const lapsedB = subscription({
-      status: 'expired',
-      gives_access: false,
-      product_id: 'b',
-      ends_at: T0 - DAY,
-    });
+    const lapsedA = subscription({ status: 'expired', gives_access: false, ends_at: T0 - 9 * DAY }, 'a');
+    const lapsedB = subscription({ status: 'expired', gives_access: false, ends_at: T0 - DAY }, 'b');
     expect(entitlementFromRevenueCat(customer([]), list([lapsedA, lapsedB]))).toMatchObject({
       productId: 'b',
       expiresAt: new Date(T0 - DAY),
     });
+  });
+
+  it('keeps the store’s product id, never RevenueCat’s own (`prod…`)', () => {
+    const mapped = entitlementFromRevenueCat(
+      customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
+      list([subscription({}, 'com.example.nett.monthly')]),
+    );
+    expect(mapped?.productId).toBe('com.example.nett.monthly');
+  });
+
+  it.each([
+    [
+      'the entitlement lists no products',
+      { entitlements: list([{ object: 'entitlement', id: NETT_ID, lookup_key: ENTITLEMENT }]) },
+    ],
+    ['no listed product is the subscription’s', { product_id: 'prod9other' }],
+    ['the subscription names no product (promotional)', { product_id: null }],
+  ])('keeps no product id when %s', (_what, over) => {
+    expect(
+      entitlementFromRevenueCat(
+        customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
+        list([subscription(over)]),
+      )?.productId,
+    ).toBeNull();
   });
 
   it('treats an entitlement with no expiry (null) as not ending', () => {
@@ -323,11 +369,11 @@ describe('entitlementFromRevenueCat', () => {
     ['too long', 'p'.repeat(256)],
     ['a control character', 'sample\u0000monthly'],
     ['not a string', 42],
-  ])('keeps no product id that is %s', (_what, productId) => {
+  ])('keeps no store product id that is %s', (_what, storeIdentifier) => {
     expect(
       entitlementFromRevenueCat(
         customer([{ entitlement_id: NETT_ID, expires_at: T0 + DAY }]),
-        list([subscription({ product_id: productId })]),
+        list([subscription({}, storeIdentifier)]),
       )?.productId,
     ).toBeNull();
   });
@@ -381,19 +427,41 @@ describe('revenueCatPort: reading a customer', () => {
     ]);
   });
 
-  it('knows nothing about a customer RevenueCat does not have (404), without asking for subscriptions', async () => {
-    const { fetch, sent } = scripted(status(404));
+  it('knows nothing about a customer RevenueCat says is missing, without asking for subscriptions', async () => {
+    const { fetch, sent } = scripted(missing());
     await expect(port(fetch).getCustomerAccess(USER)).resolves.toBeNull();
     expect(sent).toHaveLength(1);
   });
 
-  it('knows nothing when the customer goes between the two reads', async () => {
-    const { fetch } = scripted(ok(customer([])), status(404));
+  it('takes resource_missing without a param as the customer missing too', async () => {
+    const { fetch } = scripted(missing({ param: undefined }));
     await expect(port(fetch).getCustomerAccess(USER)).resolves.toBeNull();
   });
 
+  it.each([
+    ['another error type', () => Response.json({ type: 'invalid_request' }, { status: 404 })],
+    [
+      'a missing project, not the customer',
+      () => Response.json({ type: 'resource_missing', param: 'project_id' }, { status: 404 }),
+    ],
+    ['no type at all', () => Response.json({ message: 'Not found' }, { status: 404 })],
+    ['an empty body', () => new Response('', { status: 404 })],
+  ])('reads a 404 with %s as http_404, retryable, never as no customer', async (_what, answer) => {
+    const { fetch } = scripted(answer());
+    await expect(port(fetch).getCustomerAccess(USER)).rejects.toMatchObject({
+      failure: 'http',
+      status: 404,
+      code: 'http_404',
+    });
+  });
+
+  it('reads a 404 for the subscriptions after the customer answered as retryable, never as no customer', async () => {
+    const { fetch } = scripted(ok(customer([])), missing());
+    await expect(port(fetch).getCustomerAccess(USER)).rejects.toMatchObject({ code: 'http_404' });
+  });
+
   it('uses a configured base URL and project, and refuses a project id that is not one', async () => {
-    const { fetch, sent } = scripted(status(404));
+    const { fetch, sent } = scripted(missing());
     await revenueCatPort({
       secretKey: 'sk_sample',
       projectId: 'projB',
@@ -487,9 +555,14 @@ describe('revenueCatPort: deleting a customer', () => {
     ]);
   });
 
-  it('counts a customer RevenueCat does not have as done (absent)', async () => {
-    const { fetch } = scripted(status(404));
+  it('counts a customer RevenueCat says is missing as done (absent)', async () => {
+    const { fetch } = scripted(missing());
     await expect(port(fetch).deleteCustomer(USER)).resolves.toBe('absent');
+  });
+
+  it('never counts another 404 as done: the follow-up stays and is retried', async () => {
+    const { fetch } = scripted(status(404, {}, { type: 'invalid_request' }));
+    await expect(port(fetch).deleteCustomer(USER)).rejects.toMatchObject({ code: 'http_404' });
   });
 
   it('never retries a failed delete itself: one request, one failure', async () => {

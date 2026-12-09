@@ -131,9 +131,12 @@ describe('the always-open calls, as data', () => {
     expect([...ALWAYS_OPEN_CALLS].toSorted()).toStrictEqual(
       [
         'account.delete',
+        'activity.read',
+        'agents.revoke',
         'auth.apple_code',
         'devices',
         'export',
+        'memory.delete',
         'news.consent',
         'onboarding.save',
         'profile.read',
@@ -141,11 +144,19 @@ describe('the always-open calls, as data', () => {
         'push_tokens',
         'shortcut.setup',
         'sign_out',
+        'sms_senders',
         'subscription.read',
         'subscription.refresh',
       ].toSorted(),
     );
   });
+
+  it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf', ''])(
+    'never counts %j as open: only the listed names do',
+    (name) => {
+      expect(isAlwaysOpen(name)).toBe(false);
+    },
+  );
 
   it('never includes the rest of Nett', () => {
     expect(isAlwaysOpen('workspace')).toBe(false);

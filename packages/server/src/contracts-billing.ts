@@ -1,6 +1,7 @@
 /**
  * Billing's contract (docs/billing.md §4-6): the subscription view every surface shows, the calls
- * the access check knows, and what the webhook use-case takes and answers. Types only.
+ * the access check knows (the one list of always-open calls), and what the webhook use-case takes and
+ * answers.
  */
 import type { AccessState, BillingEnvironment, BillingStore } from '@nett/core/billing.ts';
 
@@ -21,26 +22,42 @@ export interface SubscriptionView {
 }
 
 /**
- * What stays open whatever the subscription's state (billing.md §4, D-173): reading the profile and
- * the subscription; refresh; the news switch (withdrawing consent is never paywalled); onboarding's
- * save (the account is saved before the paywall, D-172); sending Apple's sign-in code (so deletion
- * can revoke Apple); profile and Track from; devices, the Shortcut's setup and push tokens (capture
- * keeps working); export; sign out; deleting the account.
+ * What stays open whatever the subscription's state (billing.md §4, D-173: Settings stays open;
+ * withdrawing access or consent is never paywalled), as data, the one list every surface checks:
+ * - `profile.read`, `subscription.read`: the profile and the subscription view;
+ * - `subscription.refresh`: reading RevenueCat again after a purchase or a restore;
+ * - `news.consent`: the news switch;
+ * - `onboarding.save`: saving the account (before the paywall, D-172);
+ * - `auth.apple_code`: sending Apple's sign-in code, so deletion can revoke Apple;
+ * - `profile.update`: profile and Track from, the AI switch and AI consent;
+ * - `devices`, `shortcut.setup`, `push_tokens`, `sms_senders`: capture keeps working (bound SMS
+ *   senders included);
+ * - `agents.revoke`: revoking agent tokens and connected apps;
+ * - `memory.delete`: deleting what the AI remembers;
+ * - `activity.read`: reading the activity log;
+ * - `export`, `sign_out`, `account.delete`.
  */
-export type AlwaysOpenCall =
-  | 'profile.read'
-  | 'subscription.read'
-  | 'subscription.refresh'
-  | 'news.consent'
-  | 'onboarding.save'
-  | 'auth.apple_code'
-  | 'profile.update'
-  | 'devices'
-  | 'shortcut.setup'
-  | 'push_tokens'
-  | 'export'
-  | 'sign_out'
-  | 'account.delete';
+export const ALWAYS_OPEN_CALLS = Object.freeze([
+  'profile.read',
+  'subscription.read',
+  'subscription.refresh',
+  'news.consent',
+  'onboarding.save',
+  'auth.apple_code',
+  'profile.update',
+  'devices',
+  'shortcut.setup',
+  'push_tokens',
+  'sms_senders',
+  'agents.revoke',
+  'memory.delete',
+  'activity.read',
+  'export',
+  'sign_out',
+  'account.delete',
+] as const);
+
+export type AlwaysOpenCall = (typeof ALWAYS_OPEN_CALLS)[number];
 
 /** A call a surface asks `billing.requireAccess` about: an always-open one, or anything else in Nett. */
 export type AccessCall = AlwaysOpenCall | 'workspace';

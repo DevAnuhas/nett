@@ -26,7 +26,7 @@ import {
   writeEntitlement,
 } from '../system.ts';
 import type { ClaimedFollowup } from '../system.ts';
-import { RevenueCatError } from './revenuecat.ts';
+import { RevenueCatError, isAborted } from './revenuecat.ts';
 import type { RevenueCatPort } from './revenuecat.ts';
 
 const HOUR_MS = 3_600_000;
@@ -43,12 +43,6 @@ export const EVENTS_KEPT_MS = 90 * DAY_MS;
 
 const NOT_CONFIGURED: JobResult = { outcome: 'skipped', counts: {}, error: 'not_configured' };
 
-function sqlCode(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) return null;
-  const code: unknown = Reflect.get(error, 'code');
-  return typeof code === 'string' ? code : null;
-}
-
 function isRateLimited(error: unknown): boolean {
   return error instanceof RevenueCatError && error.failure === 'rate_limited';
 }
@@ -63,17 +57,31 @@ export function retryWaitMs(attempts: number, error: unknown): number {
   return Math.max(backoff, asked);
 }
 
-type ReadOutcome = 'changed' | 'unchanged' | 'failed' | 'gone' | 'rate_limited';
+/**
+ * `stopped`: the job's own budget ran out mid-call (ctx.signal). Not RevenueCat failing: nothing is
+ * counted as failed or as a read error, and what was left waits for the next run.
+ */
+type ReadOutcome = 'changed' | 'unchanged' | 'failed' | 'gone' | 'rate_limited' | 'stopped';
 
-/** RevenueCat's answer for the owner, or why there is none (counted as a read error). */
+/** The time now on the run's clock, for stamping a read (D-164). */
+function readTime(ctx: JobContext): Date {
+  return ctx.currentTime?.() ?? new Date();
+}
+
+/**
+ * RevenueCat's answer for the owner and when the read started, or why there is none (a RevenueCat
+ * failure is counted as a read error; the job's own stop is not).
+ */
 async function readOwner(
   ctx: JobContext,
   port: RevenueCatPort,
   owner: string,
-): Promise<{ answer: StoreEntitlement | null } | 'failed' | 'rate_limited'> {
+): Promise<{ answer: StoreEntitlement | null; readAt: Date } | 'failed' | 'rate_limited' | 'stopped'> {
+  const readAt = readTime(ctx);
   try {
-    return { answer: await port.getCustomerAccess(owner, { signal: ctx.signal }) };
+    return { answer: await port.getCustomerAccess(owner, { signal: ctx.signal }), readAt };
   } catch (error) {
+    if (isAborted(error)) return 'stopped';
     await recordBillingReadError(ctx.sql, ctx.now).catch(() => null);
     return isRateLimited(error) ? 'rate_limited' : 'failed';
   }
@@ -82,15 +90,10 @@ async function readOwner(
 /** One re-read: RevenueCat's answer replaces the row; a failure is counted, never thrown. */
 async function reread(ctx: JobContext, port: RevenueCatPort, owner: string): Promise<ReadOutcome> {
   const read = await readOwner(ctx, port, owner);
-  if (read === 'failed' || read === 'rate_limited') return read;
-  const { answer } = read;
-  try {
-    return (await writeEntitlement(ctx.sql, owner, answer, ctx.now)) ? 'changed' : 'unchanged';
-  } catch (error) {
-    // The account went, or became the demo, since the list was read.
-    if (sqlCode(error) === '23503' || sqlCode(error) === '42501') return 'gone';
-    throw error;
-  }
+  if (read === 'failed' || read === 'rate_limited' || read === 'stopped') return read;
+  const { answer, readAt } = read;
+  // `gone`: the account went, or became the demo, since the list was read.
+  return writeEntitlement(ctx.sql, owner, answer, readAt);
 }
 
 async function missedRenewals(ctx: JobContext, port: RevenueCatPort): Promise<JobResult> {
@@ -100,6 +103,7 @@ async function missedRenewals(ctx: JobContext, port: RevenueCatPort): Promise<Jo
     if (!ctx.hasTime()) break;
     // oxlint-disable-next-line no-await-in-loop -- one customer at a time, inside the budget
     const outcome = await reread(ctx, port, owner);
+    if (outcome === 'stopped') break;
     if (outcome === 'rate_limited') {
       counts.failed += 1;
       break;
@@ -112,15 +116,18 @@ async function missedRenewals(ctx: JobContext, port: RevenueCatPort): Promise<Jo
   return { counts };
 }
 
-type DeletionOutcome = 'deleted' | 'skipped' | 'failed' | 'given_up' | 'rate_limited';
+type DeletionOutcome = 'deleted' | 'skipped' | 'failed' | 'given_up' | 'rate_limited' | 'stopped';
 
-/** Not done this time: due again later, or given up once 7 days have passed since it was queued. */
+/**
+ * Not done this time: due again later, or given up once 7 days have passed since it was queued.
+ * Both touch only the row as claimed (its created_at): one queued again meanwhile starts over.
+ */
 async function notYet(
   ctx: JobContext,
   row: ClaimedFollowup,
   failure: { error: unknown } | null,
 ): Promise<'skipped' | 'failed' | 'given_up'> {
-  const followup = { kind: 'revenuecat_customer' as const, subject: row.subject };
+  const followup = { kind: 'revenuecat_customer' as const, subject: row.subject, createdAt: row.createdAt };
   const code = failure === null ? 'user_present' : errorCode(failure.error);
   if (ctx.now.getTime() - row.createdAt.getTime() >= GIVE_UP_AFTER_MS) {
     await giveUpDeletionFollowup(ctx.sql, followup, ctx.now, code);
@@ -145,6 +152,8 @@ async function deleteOne(
   try {
     await port.deleteCustomer(row.subject, { signal: ctx.signal });
   } catch (error) {
+    // The job's budget ran out mid-call: leave the row leased; it is due again when the lease ends.
+    if (isAborted(error)) return 'stopped';
     const outcome = await notYet(ctx, row, { error });
     return isRateLimited(error) && outcome === 'failed' ? 'rate_limited' : outcome;
   }
@@ -160,6 +169,7 @@ async function revenueCatDeletions(ctx: JobContext, port: RevenueCatPort): Promi
     if (!ctx.hasTime()) break;
     // oxlint-disable-next-line no-await-in-loop -- one customer at a time, inside the budget
     const outcome = await deleteOne(ctx, port, row);
+    if (outcome === 'stopped') break;
     if (outcome === 'rate_limited') {
       counts.failed += 1;
       break;

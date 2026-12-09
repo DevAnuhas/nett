@@ -297,16 +297,56 @@ describe('nett.deletion_followups', () => {
     }
   });
 
-  it('keeps a waiting row as it is when the same deletion queues it again', async () => {
+  it('starts a waiting row over when it is queued again: its 7 days count from the new deletion', async () => {
     const subject = `contact-${crypto.randomUUID()}`;
     try {
       await queued('resend_contact', subject, at(0));
       await deferDeletionFollowup(testSql(), { kind: 'resend_contact', subject }, at(3 * HOUR), 'http_500');
-      await queued('resend_contact', subject, at(HOUR));
+      await queued('resend_contact', subject, at(6 * 24 * HOUR));
+      await expect(rowOf('resend_contact', subject)).resolves.toStrictEqual({
+        attempts: 0,
+        next_attempt_at: at(6 * 24 * HOUR),
+        last_error: null,
+        given_up_at: null,
+        created_at: at(6 * 24 * HOUR),
+      });
+    } finally {
+      await cleanUp('resend_contact', [subject]);
+    }
+  });
+
+  it('gives up or defers only the row a job claimed: one queued again meanwhile is left alone', async () => {
+    const subject = `contact-${crypto.randomUUID()}`;
+    try {
+      await queued('resend_contact', subject, at(0));
+      const [claimed] = claimedOf(await claimDeletionFollowups(testSql(), 'resend_contact', at(HOUR), 500), [
+        subject,
+      ]);
+      // The person deleted again while the job held the old row.
+      await queued('resend_contact', subject, at(2 * HOUR));
+      const stale = { kind: 'resend_contact' as const, subject, createdAt: claimed?.createdAt };
+      await giveUpDeletionFollowup(testSql(), stale, at(8 * 24 * HOUR), 'http_500');
+      await deferDeletionFollowup(testSql(), stale, at(9 * 24 * HOUR), 'http_500');
+      await expect(rowOf('resend_contact', subject)).resolves.toStrictEqual({
+        attempts: 0,
+        next_attempt_at: at(2 * HOUR),
+        last_error: null,
+        given_up_at: null,
+        created_at: at(2 * HOUR),
+      });
+    } finally {
+      await cleanUp('resend_contact', [subject]);
+    }
+  });
+
+  it('gives up the claimed row when it is still the one queued', async () => {
+    const subject = `contact-${crypto.randomUUID()}`;
+    try {
+      await queued('resend_contact', subject, at(0));
+      const ref = { kind: 'resend_contact' as const, subject, createdAt: at(0) };
+      await giveUpDeletionFollowup(testSql(), ref, at(7 * 24 * HOUR), 'timeout');
       await expect(rowOf('resend_contact', subject)).resolves.toMatchObject({
-        attempts: 1,
-        created_at: at(0),
-        next_attempt_at: at(3 * HOUR),
+        given_up_at: at(7 * 24 * HOUR),
       });
     } finally {
       await cleanUp('resend_contact', [subject]);
@@ -367,8 +407,8 @@ describe('nett.deletion_followups', () => {
         'nett.queue_deletion_followup(text, text, timestamptz)',
         'nett.claim_deletion_followups(text, timestamptz, integer)',
         'nett.finish_deletion_followup(text, text)',
-        'nett.defer_deletion_followup(text, text, timestamptz, text)',
-        'nett.give_up_deletion_followup(text, text, timestamptz, text)',
+        'nett.defer_deletion_followup(text, text, timestamptz, text, timestamptz)',
+        'nett.give_up_deletion_followup(text, text, timestamptz, text, timestamptz)',
         'nett.begin_job_run(text, timestamptz)',
         'nett.finish_job_run(uuid, timestamptz, text, jsonb, text)'
       ]) f`;

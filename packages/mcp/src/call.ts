@@ -119,10 +119,11 @@ async function subscriptionRefusal(
   } catch (error) {
     if (!billing.isSubscriptionRequired(error)) throw error;
     if (call.audited) {
+      // The row `audited` writes for any denial a use-case throws (D-163): the same rule, the same shape.
       await audit(deps.sql, principal.actor, {
         action: call.action,
         outcome: 'denied',
-        detail: { error: 'subscription_required' },
+        detail: { error: 'permission_denied' },
       });
     }
     return subscriptionRequiredResult();

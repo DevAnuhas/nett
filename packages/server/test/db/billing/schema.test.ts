@@ -3,7 +3,7 @@
  * who reads entitlements, who writes them, the once-per-event record, and the hourly jobs' queries.
  * Every test makes its own users; synthetic data only.
  */
-import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ENTITLEMENT, accessFrom } from '@nett/core/billing.ts';
 import {
   beginBillingEvent,
@@ -36,6 +36,19 @@ async function rowOf(user: TestUser): Promise<RowView | null> {
            billing_issue_at, refreshed_at
     from nett.entitlements where owner_id = ${user.userId}`;
   return row ?? null;
+}
+
+/**
+ * Resolves once a backend waits on a lock inside the entitlement writer (its insert blocked by an
+ * uncommitted one). The statement text holds parameters, not the owner, so the name is the match.
+ */
+async function writerWaitsOnLock(): Promise<void> {
+  await vi.waitFor(async () => {
+    const [row] = await testSql()<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity
+      where wait_event_type = 'Lock' and query like '%billing_replace_entitlement%'`;
+    expect(row?.n).toBeGreaterThan(0);
+  });
 }
 
 /** Every entitlement row the person can read, through RLS. */
@@ -158,8 +171,8 @@ describe('nett.entitlements', () => {
         bool_or(has_table_privilege('nett_app', t, 'select, insert, update, delete')) as tables
       from unnest(array[
         'nett.billing_event_begin(text, text, text, timestamptz)',
-        'nett.billing_event_finish(text, text, text, timestamptz)',
-        'nett.billing_event_forget(text)',
+        'nett.billing_event_finish(text, text, text, timestamptz, timestamptz)',
+        'nett.billing_event_forget(text, timestamptz)',
         'nett.billing_replace_entitlement(uuid, boolean, text, text, text, text, timestamptz, boolean, boolean, timestamptz)',
         'nett.billing_entitlement_absent(uuid, timestamptz)',
         'nett.billing_subjects(uuid[])',
@@ -177,10 +190,10 @@ describe('nett.entitlements', () => {
     const expiresAt = new Date('2027-01-10T08:00:00.000Z');
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'trial', expiresAt }), first),
-    ).resolves.toBe(true);
+    ).resolves.toBe('changed');
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'trial', expiresAt }), second),
-    ).resolves.toBe(false);
+    ).resolves.toBe('unchanged');
     await expect(rowOf(owner)).resolves.toMatchObject({ refreshed_at: second, period_type: 'trial' });
     await expect(
       writeEntitlement(
@@ -195,7 +208,7 @@ describe('nett.entitlements', () => {
         }),
         second,
       ),
-    ).resolves.toBe(true);
+    ).resolves.toBe('changed');
     await expect(rowOf(owner)).resolves.toStrictEqual({
       active: true,
       period_type: 'normal',
@@ -217,10 +230,10 @@ describe('nett.entitlements', () => {
     await writeEntitlement(testSql(), owner.userId, entitlement({ billingIssue: true, expiresAt }), t1);
     await expect(
       writeEntitlement(testSql(), owner.userId, entitlement({ billingIssue: true, expiresAt }), t2),
-    ).resolves.toBe(false);
+    ).resolves.toBe('unchanged');
     await expect(rowOf(owner)).resolves.toMatchObject({ billing_issue_at: t1, refreshed_at: t2 });
     await expect(writeEntitlement(testSql(), owner.userId, entitlement({ expiresAt }), t2)).resolves.toBe(
-      true,
+      'changed',
     );
     await expect(rowOf(owner)).resolves.toMatchObject({ billing_issue_at: null });
   });
@@ -229,7 +242,7 @@ describe('nett.entitlements', () => {
     const [had, never] = await Promise.all([user('ent-had'), user('ent-never')]);
     const now = new Date('2026-12-10T08:00:00.000Z');
     await writeEntitlement(testSql(), had.userId, entitlement({ billingIssue: true }), now);
-    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe(true);
+    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe('changed');
     await expect(rowOf(had)).resolves.toMatchObject({
       active: false,
       will_renew: false,
@@ -237,23 +250,30 @@ describe('nett.entitlements', () => {
       store: 'app_store',
       product_id: 'nett.monthly.sample',
     });
-    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe(false);
-    await expect(writeEntitlement(testSql(), never.userId, null, now)).resolves.toBe(false);
+    await expect(writeEntitlement(testSql(), had.userId, null, now)).resolves.toBe('unchanged');
+    await expect(writeEntitlement(testSql(), never.userId, null, now)).resolves.toBe('unchanged');
     await expect(rowOf(never)).resolves.toBeNull();
   });
 
-  it('refuses an owner that does not exist and the demo workspace', async () => {
+  it('refuses an owner that does not exist and the demo workspace, which the writer answers as gone', async () => {
     const demo = await user('ent-demo');
     await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
     const gone = crypto.randomUUID();
     await expect(
-      outcomes([
+      Promise.all([
         writeEntitlement(testSql(), gone, entitlement(), new Date()),
         writeEntitlement(testSql(), gone, null, new Date()),
         writeEntitlement(testSql(), demo.userId, entitlement(), new Date()),
         writeEntitlement(testSql(), demo.userId, null, new Date()),
       ]),
-    ).resolves.toStrictEqual(['23503', '23503', '42501', '42501']);
+    ).resolves.toStrictEqual(['gone', 'gone', 'gone', 'gone']);
+    await expect(
+      outcomes([
+        testSql()`select nett.billing_replace_entitlement(${gone}, true, 'normal', 'app_store', 'production',
+          null, null, true, false, now())`,
+        testSql()`select nett.billing_entitlement_absent(${demo.userId}, now())`,
+      ]),
+    ).resolves.toStrictEqual(['23503', '42501']);
     await expect(rowOf(demo)).resolves.toBeNull();
   });
 
@@ -308,6 +328,58 @@ describe('nett.entitlements', () => {
       );
     });
     expect(counted).toStrictEqual({ trials_started: 3, trials_converted: 1 });
+  });
+
+  it('never lets an older read overwrite a newer one: a fresh active row stays when an absent read from before it lands', async () => {
+    const owner = await user('ent-stale-absent');
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    const fresh = new Date(t.getTime() + 5000);
+    await writeEntitlement(
+      testSql(),
+      owner.userId,
+      entitlement({ expiresAt: new Date('2027-01-10T08:00:00.000Z') }),
+      fresh,
+    );
+    await expect(writeEntitlement(testSql(), owner.userId, null, t)).resolves.toBe('unchanged');
+    await expect(rowOf(owner)).resolves.toMatchObject({ active: true, refreshed_at: fresh });
+  });
+
+  it('drops an older replacement too, and writes a read from the same instant', async () => {
+    const owner = await user('ent-stale-replace');
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    const fresh = new Date(t.getTime() + 5000);
+    const expiresAt = new Date('2027-01-10T08:00:00.000Z');
+    await writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'normal', expiresAt }), fresh);
+    await expect(
+      writeEntitlement(testSql(), owner.userId, entitlement({ periodType: 'trial', expiresAt }), t),
+    ).resolves.toBe('unchanged');
+    await expect(rowOf(owner)).resolves.toMatchObject({ period_type: 'normal', refreshed_at: fresh });
+    await expect(
+      writeEntitlement(testSql(), owner.userId, entitlement({ willRenew: false, expiresAt }), fresh),
+    ).resolves.toBe('changed');
+    await expect(rowOf(owner)).resolves.toMatchObject({ will_renew: false });
+  });
+
+  it('fences two first writes at once: the older read waits on the newer insert, then changes nothing', async () => {
+    const owner = await user('ent-stale-race');
+    const t = new Date('2026-12-10T08:00:00.000Z');
+    const fresh = new Date(t.getTime() + 5000);
+    const expiresAt = new Date('2027-01-10T08:00:00.000Z');
+    const older = await testSql().begin(async (tx) => {
+      await tx`
+        select nett.billing_replace_entitlement(${owner.userId}, true, 'normal', 'app_store', 'production',
+          null, ${expiresAt}, true, false, ${fresh})`;
+      const pending = writeEntitlement(
+        testSql(),
+        owner.userId,
+        entitlement({ periodType: 'trial', expiresAt }),
+        t,
+      );
+      await writerWaitsOnLock();
+      return { pending };
+    });
+    await expect(older.pending).resolves.toBe('unchanged');
+    await expect(rowOf(owner)).resolves.toMatchObject({ period_type: 'normal', refreshed_at: fresh });
   });
 
   it('goes with the account (cascade on delete)', async () => {
@@ -372,7 +444,9 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const now = new Date();
     const event = { eventId: id, type: 'RENEWAL', environment: 'production' } as const;
     await expect(beginBillingEvent(testSql(), event, now)).resolves.toBe('new');
-    await expect(finishBillingEvent(testSql(), id, { state: 'applied' }, now)).resolves.toBe(true);
+    await expect(finishBillingEvent(testSql(), { eventId: id }, { state: 'applied' }, now)).resolves.toBe(
+      true,
+    );
     await expect(beginBillingEvent(testSql(), event, new Date(now.getTime() + HOUR))).resolves.toBe(
       'duplicate',
     );
@@ -384,7 +458,7 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const now = new Date();
     const event = { eventId: id, type: 'INITIAL_PURCHASE', environment: 'sandbox' } as const;
     await beginBillingEvent(testSql(), event, now);
-    await finishBillingEvent(testSql(), id, { state: 'ignored', reason: 'not_a_person' }, now);
+    await finishBillingEvent(testSql(), { eventId: id }, { state: 'ignored', reason: 'not_a_person' }, now);
     await expect(beginBillingEvent(testSql(), event, now)).resolves.toBe('duplicate');
     await expect(eventRow(id)).resolves.toMatchObject({ state: 'ignored', reason: 'not_a_person' });
   });
@@ -410,11 +484,33 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const id = eventId();
     const now = new Date();
     await beginBillingEvent(testSql(), { eventId: id, type: 'RENEWAL', environment: 'production' }, now);
-    await expect(finishBillingEvent(testSql(), id, { state: 'applied' }, now)).resolves.toBe(true);
+    await expect(finishBillingEvent(testSql(), { eventId: id }, { state: 'applied' }, now)).resolves.toBe(
+      true,
+    );
     await expect(
-      finishBillingEvent(testSql(), id, { state: 'ignored', reason: 'not_a_person' }, now),
+      finishBillingEvent(testSql(), { eventId: id }, { state: 'ignored', reason: 'not_a_person' }, now),
     ).resolves.toBe(false);
     await expect(eventRow(id)).resolves.toMatchObject({ state: 'applied' });
+  });
+
+  it('lets a delivery that was taken over neither finish nor forget the takeover’s claim', async () => {
+    const id = eventId();
+    const first = new Date('2026-12-10T08:00:00.000Z');
+    const takeover = new Date(first.getTime() + 2 * MINUTE);
+    const event = { eventId: id, type: 'RENEWAL', environment: 'production' } as const;
+    await beginBillingEvent(testSql(), event, first);
+    await beginBillingEvent(testSql(), event, takeover);
+    const late = { eventId: id, claimedAt: first };
+    await expect(
+      Promise.all([
+        finishBillingEvent(testSql(), late, { state: 'applied' }, takeover),
+        forgetBillingEvent(testSql(), late),
+      ]),
+    ).resolves.toStrictEqual([false, false]);
+    await expect(eventRow(id)).resolves.toMatchObject({ state: 'processing', claimed_at: takeover });
+    await expect(
+      finishBillingEvent(testSql(), { eventId: id, claimedAt: takeover }, { state: 'applied' }, takeover),
+    ).resolves.toBe(true);
   });
 
   it('forgets an event still processing (so the retry works), and never a finished one', async () => {
@@ -422,9 +518,9 @@ describe('nett.billing_events: once per event, without losing one', () => {
     const now = new Date();
     await beginBillingEvent(testSql(), { eventId: open, type: 'RENEWAL', environment: 'production' }, now);
     await beginBillingEvent(testSql(), { eventId: done, type: 'RENEWAL', environment: 'production' }, now);
-    await finishBillingEvent(testSql(), done, { state: 'applied' }, now);
-    await expect(forgetBillingEvent(testSql(), open)).resolves.toBe(true);
-    await expect(forgetBillingEvent(testSql(), done)).resolves.toBe(false);
+    await finishBillingEvent(testSql(), { eventId: done }, { state: 'applied' }, now);
+    await expect(forgetBillingEvent(testSql(), { eventId: open })).resolves.toBe(true);
+    await expect(forgetBillingEvent(testSql(), { eventId: done })).resolves.toBe(false);
     await expect(eventRow(open)).resolves.toBeNull();
     await expect(
       beginBillingEvent(testSql(), { eventId: open, type: 'RENEWAL', environment: 'production' }, now),

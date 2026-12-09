@@ -14,8 +14,13 @@ import { beginJobRun, finishJobRun } from '../system.ts';
 
 export interface JobContext {
   sql: Sql;
-  /** The run's clock. */
+  /** The run's clock: when it started. */
   now: Date;
+  /**
+   * The time now, as the run's clock has moved on since it started: stamp vendor reads with it, so
+   * a write never claims to be older than it is (D-164). Absent: use the real clock.
+   */
+  currentTime?: () => Date;
   /** Whether the job's budget allows starting another piece of work. */
   hasTime: () => boolean;
   /** Aborts at the end of the job's budget: pass it to vendor calls. */
@@ -86,17 +91,19 @@ async function runOne(sql: Sql, job: Job, opts: RunJobsOptions): Promise<JobOutc
   const clock = opts.clock ?? Date.now;
   const budgetMs = opts.budgetMs ?? JOB_BUDGET_MS;
   const started = clock();
-  const finishedAt = (): Date => new Date(now.getTime() + Math.max(0, clock() - started));
+  // The run's clock moved on by the time spent: for stamping reads and the run's end.
+  const runTime = (): Date => new Date(now.getTime() + Math.max(0, clock() - started));
   try {
     const result = await job.run({
       sql,
       now,
+      currentTime: runTime,
       hasTime: () => clock() - started < budgetMs,
       signal: AbortSignal.timeout(budgetMs),
     });
     const outcome = result.outcome ?? 'ok';
     await finishJobRun(sql, runId, {
-      finishedAt: finishedAt(),
+      finishedAt: runTime(),
       outcome,
       counts: checkedCounts(result.counts),
       error: result.error === undefined ? null : errorCode({ code: result.error }),
@@ -105,7 +112,7 @@ async function runOne(sql: Sql, job: Job, opts: RunJobsOptions): Promise<JobOutc
   } catch (error) {
     opts.onError?.(job.name, error);
     await finishJobRun(sql, runId, {
-      finishedAt: finishedAt(),
+      finishedAt: runTime(),
       outcome: 'error',
       counts: {},
       error: errorCode(error),

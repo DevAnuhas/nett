@@ -17,7 +17,8 @@
  * tests, logs and the admin panel's counts; the person is told only the reason (`aiUnavailable`).
  */
 import { ENTITLEMENT, accessFrom } from '@nett/core/billing.ts';
-import type { BillingEnvironment, BillingStore, PeriodType } from '@nett/core/billing.ts';
+import { entitlementFromColumns } from '../billing.ts';
+import type { EntitlementColumns } from '../billing.ts';
 import type { AiPorts } from '../contracts-ai-model.ts';
 import type { Ctx } from '../db.ts';
 import { one } from '../db.ts';
@@ -82,43 +83,11 @@ function globalState(value: string | null): AiGlobalState {
   throw new TypeError(`nett.ai_gate() answered an unknown state: ${value}`);
 }
 
-interface GateRow {
+interface GateRow extends EntitlementColumns {
   ai_enabled: boolean;
   ai_consent_version: string | null;
   is_demo: boolean;
   global: string | null;
-  active: boolean | null;
-  period_type: PeriodType | null;
-  store: BillingStore | null;
-  environment: BillingEnvironment | null;
-  expires_at: Date | null;
-  will_renew: boolean | null;
-  billing_issue_at: Date | null;
-  refreshed_at: Date | null;
-}
-
-/** Whether the person has access, from the same row billing.readAccess reads (D-173). */
-function hasAccess(row: GateRow, now: Date): boolean {
-  const entitlement =
-    row.active === null ||
-    row.period_type === null ||
-    row.store === null ||
-    row.environment === null ||
-    row.will_renew === null ||
-    row.refreshed_at === null
-      ? null
-      : {
-          active: row.active,
-          periodType: row.period_type,
-          store: row.store,
-          environment: row.environment,
-          productId: null,
-          expiresAt: row.expires_at,
-          willRenew: row.will_renew,
-          billingIssueAt: row.billing_issue_at,
-          refreshedAt: row.refreshed_at,
-        };
-  return accessFrom(entitlement, { isDemo: row.is_demo, now }).hasAccess;
 }
 
 /**
@@ -133,7 +102,7 @@ export async function checkAiGate(
 ): Promise<AiGateAnswer> {
   const rows = await ctx.tx<GateRow[]>`
     select p.ai_enabled, p.ai_consent_version, p.is_demo, nett.ai_gate() as global,
-           e.active, e.period_type, e.store, e.environment, e.expires_at, e.will_renew,
+           e.active, e.period_type, e.store, e.environment, e.product_id, e.expires_at, e.will_renew,
            e.billing_issue_at, e.refreshed_at
     from nett.profiles p
     left join nett.entitlements e on e.owner_id = p.owner_id and e.entitlement = ${ENTITLEMENT}
@@ -147,7 +116,13 @@ export async function checkAiGate(
       isDemo: row.is_demo,
       modelConfigured: ports !== null,
       global: globalState(row.global),
-      ...(billingEnforced ? { billingEnforced, hasAccess: hasAccess(row, ctx.now) } : {}),
+      ...(billingEnforced
+        ? {
+            billingEnforced,
+            hasAccess: accessFrom(entitlementFromColumns(row), { isDemo: row.is_demo, now: ctx.now })
+              .hasAccess,
+          }
+        : {}),
     },
     policy,
   );

@@ -8,6 +8,7 @@ import type { CategoryLease } from './ai/category-queue.ts';
 import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { isTokenShape, sha256Hex } from './platform/tokens.ts';
+import { sqlState } from './access.ts';
 import { isUuid } from './platform/validate.ts';
 import type { LogoResolution, MerchantLogoSource } from './merchant-logos/resolve.ts';
 import type { StoreEntitlement } from '@nett/core/billing.ts';
@@ -455,24 +456,34 @@ export async function beginBillingEvent(
   return start;
 }
 
-/** Finishes an event as applied, or ignored with a reason. False when another delivery finished it first. */
+/**
+ * A delivery's hold on an event: its id and, when known, when this delivery claimed it (the `now` it
+ * passed to beginBillingEvent). With `claimedAt`, finishing or forgetting touches the event only
+ * while it is still this delivery's: never a takeover's.
+ */
+export interface BillingEventClaim {
+  eventId: string;
+  claimedAt?: Date;
+}
+
+/** Finishes an event as applied, or ignored with a reason. False when it is no longer this delivery's. */
 export async function finishBillingEvent(
   sql: Sql,
-  eventId: string,
+  claim: BillingEventClaim,
   outcome: { state: 'applied' } | { state: 'ignored'; reason: BillingIgnoreReason },
   now: Date,
 ): Promise<boolean> {
   const reason = outcome.state === 'ignored' ? outcome.reason : null;
   const [row] = await sql<{ finished: boolean }[]>`
-    select nett.billing_event_finish(${eventId}, ${outcome.state}, ${reason}, ${now}) as finished`;
+    select nett.billing_event_finish(${claim.eventId}, ${outcome.state}, ${reason}, ${now},
+                                     ${claim.claimedAt ?? null}) as finished`;
   return row?.finished === true;
 }
 
-/** Forgets an event still processing, so RevenueCat's retry does the work again. */
-export async function forgetBillingEvent(sql: Sql, eventId: string): Promise<boolean> {
-  const [row] = await sql<
-    { forgotten: boolean }[]
-  >`select nett.billing_event_forget(${eventId}) as forgotten`;
+/** Forgets an event still processing (and still this delivery's), so RevenueCat's retry does the work again. */
+export async function forgetBillingEvent(sql: Sql, claim: BillingEventClaim): Promise<boolean> {
+  const [row] = await sql<{ forgotten: boolean }[]>`
+    select nett.billing_event_forget(${claim.eventId}, ${claim.claimedAt ?? null}) as forgotten`;
   return row?.forgotten === true;
 }
 
@@ -495,18 +506,17 @@ export async function billingSubjects(
 }
 
 /**
- * Replaces the owner's `nett` row from RevenueCat's answer (nett.billing_replace_entitlement), or,
- * when RevenueCat knows no `nett` entitlement for them (null), marks a row they have inactive
- * (nett.billing_entitlement_absent). Whether the row changed. Throws for an owner that does not exist
- * (SQLSTATE 23503) and the demo workspace (42501).
+ * What writing an entitlement did: `changed`; `unchanged` (the same row, or a read older than the
+ * stored one, D-164); `gone` (no such owner any more, or the demo workspace: nobody Nett writes for).
  */
-export async function writeEntitlement(
+export type EntitlementWrite = 'changed' | 'unchanged' | 'gone';
+
+async function entitlementChanged(
   sql: Sql,
   ownerId: string,
   entitlement: StoreEntitlement | null,
   refreshedAt: Date,
 ): Promise<boolean> {
-  if (!isUuid(ownerId)) throw new RangeError('writeEntitlement: invalid owner id');
   if (entitlement === null) {
     const [row] = await sql<{ changed: boolean }[]>`
       select nett.billing_entitlement_absent(${ownerId}, ${refreshedAt}) as changed`;
@@ -518,6 +528,28 @@ export async function writeEntitlement(
       ${e.environment}, ${e.productId}, ${e.expiresAt}, ${e.willRenew}, ${e.billingIssue},
       ${refreshedAt}) as changed`;
   return row?.changed === true;
+}
+
+/**
+ * Replaces the owner's `nett` row from RevenueCat's answer read at `refreshedAt`
+ * (nett.billing_replace_entitlement), or, when RevenueCat knows no `nett` entitlement for them
+ * (null), marks a row they have inactive (nett.billing_entitlement_absent).
+ */
+export async function writeEntitlement(
+  sql: Sql,
+  ownerId: string,
+  entitlement: StoreEntitlement | null,
+  refreshedAt: Date,
+): Promise<EntitlementWrite> {
+  if (!isUuid(ownerId)) throw new RangeError('writeEntitlement: invalid owner id');
+  try {
+    return (await entitlementChanged(sql, ownerId, entitlement, refreshedAt)) ? 'changed' : 'unchanged';
+  } catch (error) {
+    const state = sqlState(error);
+    // The account went (23503) or is the demo workspace (42501) since the caller looked.
+    if (state === '23503' || state === '42501') return 'gone';
+    throw error;
+  }
 }
 
 /** Owners whose row says active and renewing but whose expiry has passed (nett.billing_missed_renewals). */
@@ -601,24 +633,36 @@ export async function finishDeletionFollowup(
   await sql`select nett.finish_deletion_followup(${kind}, ${subject})`;
 }
 
+/**
+ * A follow-up as a job claimed it. With `createdAt` (the claimed row's), deferring or giving up
+ * changes only that row: one queued again meanwhile is left to start over.
+ */
+export interface FollowupRef {
+  kind: DeletionFollowupKind;
+  subject: string;
+  createdAt?: Date;
+}
+
 /** Due again at `nextAttemptAt`: with `error`, a failed try (counted); without, a skip. */
 export async function deferDeletionFollowup(
   sql: Sql,
-  followup: { kind: DeletionFollowupKind; subject: string },
+  followup: FollowupRef,
   nextAttemptAt: Date,
   error: string | null,
 ): Promise<void> {
   await sql`
-    select nett.defer_deletion_followup(${followup.kind}, ${followup.subject}, ${nextAttemptAt}, ${error})`;
+    select nett.defer_deletion_followup(${followup.kind}, ${followup.subject}, ${nextAttemptAt}, ${error},
+                                        ${followup.createdAt ?? null})`;
 }
 
 /** Gives the follow-up up (7 days without success): kept and counted for an operator. */
 export async function giveUpDeletionFollowup(
   sql: Sql,
-  followup: { kind: DeletionFollowupKind; subject: string },
+  followup: FollowupRef,
   now: Date,
   error: string | null,
 ): Promise<void> {
   await sql`
-    select nett.give_up_deletion_followup(${followup.kind}, ${followup.subject}, ${now}, ${error})`;
+    select nett.give_up_deletion_followup(${followup.kind}, ${followup.subject}, ${now}, ${error},
+                                          ${followup.createdAt ?? null})`;
 }

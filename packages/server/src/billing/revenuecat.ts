@@ -21,6 +21,8 @@
 import { ENTITLEMENT, isAppUserId } from '@nett/core/billing.ts';
 import type { BillingEnvironment, BillingStore, StoreEntitlement } from '@nett/core/billing.ts';
 import { withinTime } from '../deadline.ts';
+import { field, isJsonObject } from './json.ts';
+import type { JsonObject } from './json.ts';
 
 export const REVENUECAT_API = 'https://api.revenuecat.com/v2';
 
@@ -78,6 +80,14 @@ export class RevenueCatError extends Error {
   }
 }
 
+/**
+ * Whether the call was stopped by its caller's own signal (a job's budget, a request whose client
+ * went away): not RevenueCat failing, so never counted as a read error or a failed try.
+ */
+export function isAborted(error: unknown): boolean {
+  return error instanceof RevenueCatError && error.failure === 'aborted';
+}
+
 export interface RevenueCatConfig {
   /** A v2 secret key (`sk_…`) that may read customers and subscriptions and delete customers. */
   secretKey: string;
@@ -93,27 +103,17 @@ export interface RevenueCatConfig {
 // ---------------------------------------------------------------------------------------------
 // Mapping RevenueCat's answer onto the row (pure).
 
-type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function invalid(): RevenueCatError {
   return new RevenueCatError('invalid_response');
 }
 
-function field(value: Json, key: string): unknown {
-  return Reflect.get(value, key);
-}
-
 /** `items` of a list object, each an object. */
-function items(list: unknown): Json[] {
-  if (!isObject(list)) throw invalid();
+function items(list: unknown): JsonObject[] {
+  if (!isJsonObject(list)) throw invalid();
   const raw = field(list, 'items');
   if (!Array.isArray(raw)) throw invalid();
   return raw.map((item: unknown) => {
-    if (!isObject(item)) throw invalid();
+    if (!isJsonObject(item)) throw invalid();
     return item;
   });
 }
@@ -162,6 +162,29 @@ function productId(value: unknown): string | null {
   return id;
 }
 
+/** The objects of a list object's `items`, or none: for optional data, never a failed read. */
+function looseItems(list: unknown): JsonObject[] {
+  if (!isJsonObject(list)) return [];
+  const raw = field(list, 'items');
+  return Array.isArray(raw) ? raw.filter((item): item is JsonObject => isJsonObject(item)) : [];
+}
+
+/**
+ * The store's product identifier (the App Store product id) of a subscription. v2's `product_id`
+ * is RevenueCat's own id (`prod…`); the store's rides on that product inside the subscription's
+ * entitlements (`entitlements.items[].products.items[]`, `store_identifier`). Null when the answer
+ * does not carry it.
+ */
+function storeProductId(subscription: JsonObject): string | null {
+  const id = text(field(subscription, 'product_id'));
+  if (id === null) return null;
+  for (const entitlement of looseItems(field(subscription, 'entitlements'))) {
+    const product = looseItems(field(entitlement, 'products')).find((p) => field(p, 'id') === id);
+    if (product !== undefined) return productId(field(product, 'store_identifier'));
+  }
+  return null;
+}
+
 function environment(value: unknown): BillingEnvironment {
   // An environment Nett does not know never counts as revenue.
   return value === 'production' ? 'production' : 'sandbox';
@@ -171,11 +194,11 @@ interface NettSubscription {
   givesAccess: boolean;
   /** When this subscription's access ends or ended: ends_at, else current_period_ends_at; null: open. */
   endsAt: number | null;
-  raw: Json;
+  raw: JsonObject;
 }
 
 /** The ids of the `nett` entitlement on a subscription (RevenueCat's internal `entl…` ids). */
-function nettEntitlementIds(subscription: Json): string[] {
+function nettEntitlementIds(subscription: JsonObject): string[] {
   const list = field(subscription, 'entitlements');
   if (list === undefined || list === null) return [];
   return items(list)
@@ -184,7 +207,7 @@ function nettEntitlementIds(subscription: Json): string[] {
     .filter((id): id is string => id !== null);
 }
 
-function endOf(subscription: Json): number | null {
+function endOf(subscription: JsonObject): number | null {
   return msOrNull(field(subscription, 'ends_at')) ?? msOrNull(field(subscription, 'current_period_ends_at'));
 }
 
@@ -206,7 +229,7 @@ export function entitlementFromRevenueCat(
   customer: unknown,
   subscriptions: unknown,
 ): StoreEntitlement | null {
-  if (!isObject(customer)) throw invalid();
+  if (!isJsonObject(customer)) throw invalid();
   const active = items(field(customer, 'active_entitlements'));
   const ids = new Set<string>();
   const candidates: NettSubscription[] = [];
@@ -232,7 +255,7 @@ export function entitlementFromRevenueCat(
     periodType: status === 'trialing' ? 'trial' : 'normal',
     store: STORES[text(field(best, 'store')) ?? ''] ?? 'other',
     environment: environment(field(best, 'environment')),
-    productId: productId(field(best, 'product_id')),
+    productId: storeProductId(best),
     expiresAt: datetime(live === undefined ? endOf(best) : msOrNull(field(live, 'expires_at'))),
     willRenew: RENEWS.has(text(field(best, 'auto_renewal_status')) ?? ''),
     billingIssue: BILLING_ISSUE.has(status),
@@ -259,7 +282,7 @@ async function retryAfterMs(response: Response): Promise<number | null> {
   if (Number.isFinite(header) && header > 0) return header * 1000;
   try {
     const body: unknown = await response.json();
-    const backoff = isObject(body) ? field(body, 'backoff_ms') : null;
+    const backoff = isJsonObject(body) ? field(body, 'backoff_ms') : null;
     return typeof backoff === 'number' && Number.isFinite(backoff) && backoff > 0 ? backoff : null;
   } catch {
     return null;
@@ -273,6 +296,23 @@ async function failureOf(response: Response): Promise<RevenueCatError> {
   }
   await response.body?.cancel().catch(() => null);
   return new RevenueCatError('http', { status: response.status });
+}
+
+/**
+ * Whether a 404 is RevenueCat saying the customer does not exist: its v2 error body with `type:
+ * "resource_missing"`, naming `customer_id` or nothing (revenuecat.com/docs/api-v2, Errors, read
+ * 10 Dec 2026). Anything else (another type, another param such as a project, no body) is not
+ * proof the customer is gone: it must never lapse a row or finish a deletion.
+ */
+async function isMissingCustomer(response: Response): Promise<boolean> {
+  try {
+    const body: unknown = await response.json();
+    if (!isJsonObject(body) || field(body, 'type') !== 'resource_missing') return false;
+    const param = field(body, 'param');
+    return param === undefined || param === null || param === 'customer_id';
+  } catch {
+    return false;
+  }
 }
 
 async function jsonOf(response: Response): Promise<unknown> {
@@ -292,13 +332,9 @@ export function revenueCatPort(config: RevenueCatConfig): RevenueCatPort {
   const doFetch = config.fetch ?? globalThis.fetch;
   const headers = { authorization: `Bearer ${config.secretKey}`, accept: 'application/json' };
 
-  /** One request within the timeout; null for a 404. */
-  async function request(
-    method: 'GET' | 'DELETE',
-    path: string,
-    opts: CallOptions,
-  ): Promise<Response | null> {
-    const response = await withinTime(
+  /** One request within the timeout, whatever it answers. */
+  async function send(method: 'GET' | 'DELETE', path: string, opts: CallOptions): Promise<Response> {
+    return withinTime(
       async (deadline) => {
         const signal = opts.signal === undefined ? deadline : AbortSignal.any([deadline, opts.signal]);
         try {
@@ -312,32 +348,48 @@ export function revenueCatPort(config: RevenueCatConfig): RevenueCatPort {
       timeoutMs,
       () => new RevenueCatError('timeout'),
     );
-    if (response.status === 404) {
-      await response.body?.cancel().catch(() => null);
-      return null;
-    }
+  }
+
+  /** A successful answer; every failure, any 404 included, throws. */
+  async function answered(method: 'GET' | 'DELETE', path: string, opts: CallOptions): Promise<Response> {
+    const response = await send(method, path, opts);
     if (!response.ok) throw await failureOf(response);
     return response;
+  }
+
+  /** A successful answer, or null when RevenueCat says the customer is missing; anything else throws. */
+  async function answeredOrMissing(
+    method: 'GET' | 'DELETE',
+    path: string,
+    opts: CallOptions,
+  ): Promise<Response | null> {
+    const response = await send(method, path, opts);
+    if (response.status !== 404) {
+      if (!response.ok) throw await failureOf(response);
+      return response;
+    }
+    if (await isMissingCustomer(response)) return null;
+    throw new RevenueCatError('http', { status: 404 });
   }
 
   return {
     async getCustomerAccess(appUserId, opts = {}) {
       const id = encodeURIComponent(requireAppUserId(appUserId));
-      const customer = await request('GET', `/customers/${id}`, opts);
+      const customer = await answeredOrMissing('GET', `/customers/${id}`, opts);
       if (customer === null) return null;
       const customerBody = await jsonOf(customer);
-      const subscriptions = await request(
+      // The customer just answered: a 404 here is not proof it is gone, so it is retried.
+      const subscriptions = await answered(
         'GET',
         `/customers/${id}/subscriptions?limit=${SUBSCRIPTIONS_PAGE}`,
         opts,
       );
-      if (subscriptions === null) return null;
       return entitlementFromRevenueCat(customerBody, await jsonOf(subscriptions));
     },
 
     async deleteCustomer(appUserId, opts = {}) {
       const id = encodeURIComponent(requireAppUserId(appUserId));
-      const response = await request('DELETE', `/customers/${id}`, opts);
+      const response = await answeredOrMissing('DELETE', `/customers/${id}`, opts);
       if (response === null) return 'absent';
       await response.body?.cancel().catch(() => null);
       return 'deleted';
