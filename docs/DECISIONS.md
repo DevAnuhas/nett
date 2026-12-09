@@ -1629,3 +1629,58 @@ Latent edges, unreachable today, closed anyway:
 - **An account the answer did not lock.** The accounts are read before the locks are taken. A message moves only while this transaction holds its account's posting lock, checked with a lock attempt that never waits (it runs after the payment's lock, where waiting could deadlock). When another request holds that lock, the message is held again. The kept payment is locked only after the first account lock is held, never before: an SMS, import or receipt on that account holds its posting lock and then locks the payments it may join, the kept one among them, so waiting for the kept payment without the posting lock could close a cycle with it.
 
 **Receipts and settle-ups get past a likely duplicate too.** A receipt that creates a payment on a bank or card account, and a settle-up on one, go through the same bank feed check as a manual add and can be refused as `bank_feed_duplicate`, but neither took `confirmNotDuplicate`, so a person recording a genuine receipt or repayment was stuck on every client. Both now take it, exactly as adds, answers and `savings_decision` do: optional and additive on the wire (`POST /v1/receipts`, `POST /v1/people/settle`, MCP `attach_receipt` and `settle_person`, the web's actions), sent only after the person has seen the refusal, skipping only the refusal (the posting locks are still taken), and changing nothing when there is no likely duplicate. The web offers Settle anyway on Settle up's refusal, the same toast as Add anyway, and focus follows the sheet as after any settle-up: nothing leaves the page. The web never creates a payment from a receipt (it attaches the photo to the entry just added, which Add anyway already covers), so it has no Record anyway. A settle-up or receipt still never settles a held message.
+
+## D-150 Nett launches on nettsavings.com as three apps
+
+**Owner decision (10 Dec 2026).** The website is a new Next.js app, `apps/site`, on `nettsavings.com` (marketing, the blog in MDX, MCP docs, legal pages, support, download; no sign-in; `www` redirects to the apex). The web app moves to `app.nettsavings.com`, with the admin panel at `/admin`, role-checked on the server. MCP moves to `mcp.nettsavings.com` as `apps/mcp`, built with xmcp. The API stays in the Supabase Edge Functions; installed builds and the Shortcut keep working because they talk to Supabase directly. Hosts, cookies and DNS: [domains.md](domains.md).
+
+Engineering calls inside it:
+
+- **Cookies stay host-only.** No auth cookie sets `Domain`, so a session on the app host is never sent to the website or the MCP host, which hold nothing that needs it.
+- **The old host redirects every path except `/.well-known/`.** Next.js applies redirects before `/public`, and an AASA behind a redirect fails Apple's check, which iOS caches at install.
+
+## D-151 The iPhone app becomes com.nettsavings.app, and passkeys move to app.nettsavings.com
+
+**Owner decision (10 Dec 2026).** Bundle id `com.nettsavings.app`, extensions `.widgets` and `.share`, app group and keychain group on the same prefix, Apple team `FMS4W53T57`; the same id becomes the Android package later. The passkey relying party becomes `app.nettsavings.com`. With no active users, re-enrolment costs nothing, so the old relying party, the Related Origin Requests plan (D-101..D-106) and every `nettledger.com` preparation are removed instead of carried.
+
+Cost: passkeys made for `nett-ledger.vercel.app` stop working, and the new bundle is a separate app on the phone, so the old build stays installed until the new one is signed in and checked.
+
+## D-152 The server reads RevenueCat for the truth, and the webhook only says when
+
+A RevenueCat webhook can arrive late, twice or out of order. Applying each event's fields would let an old `EXPIRATION` overwrite a newer `RENEWAL`. So the webhook only records the event id (once) and names the person; the server then reads that person's current customer from RevenueCat's API and replaces their `nett.entitlements` row from it. The same read serves the app's `refresh` after a purchase, so access never waits on a webhook. A failed read answers `503` and forgets the event, so RevenueCat's retry does the work again. Contract: [billing.md](billing.md).
+
+Cost: one RevenueCat API call per event and per refresh, well inside the free tier's limits.
+
+## D-153 Sandbox purchases unlock Nett
+
+App Review buys with sandbox accounts against the production server, and TestFlight builds can only buy in the sandbox. Refusing sandbox entitlements would fail review and make TestFlight unusable for checking the paywall. The row keeps its environment, so revenue numbers can leave sandbox out.
+
+Cost: a TestFlight tester can unlock Nett without paying. Testers are invited by the owner.
+
+## D-154 The webhook is its own Edge Function, `billing`
+
+The `app` function authenticates people; the webhook authenticates RevenueCat with a shared secret and has no person. Keeping them apart keeps each function's one auth rule simple and lets the webhook be deployed, limited and logged on its own. It is the same project, packages and release, not a new backend.
+
+## D-155 Deleting an account removes the RevenueCat customer and warns about App Store billing
+
+Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. After the Nett account is gone, the server deletes the RevenueCat customer, so nothing keyed to that id is left with RevenueCat. That call is best effort; the daily sweep retries it.
+
+## D-156 apps/mcp wraps packages/mcp, and is proved against the old function before anyone uses it
+
+**Owner decision (10 Dec 2026)** to build the new host with xmcp, keeping logic, input rules and audit logging in `packages/mcp`. Each tool file only names its tool; `nettTool(name)` takes everything else from `packages/mcp`. The HTTP tests become one suite that runs against both hosts. Contract: [mcp-server.md](mcp-server.md).
+
+Engineering calls inside it:
+
+- **Raw arguments reach `callTool`.** Today every call, invalid input included, writes an audit row. If xmcp validates input before the tool runs, an invalid call would leave no trace, so the new host intercepts `tools/call` before that validation.
+- **Metadata at the RFC 9728 path for a resource with a path** (`/.well-known/oauth-protected-resource/mcp`), and at the root too. The challenge names it, so clients find it either way.
+- **No redirect from the old URL.** MCP clients do not reliably follow a redirect on POST, so the Supabase function keeps answering until it is retired with notice.
+
+## D-157 Vercel builds each app only for its own changes, and production waits for the gate
+
+The website deploys from `main` when its files or its packages change. The MCP project builds from `main` the same way, but production domains are not assigned automatically: a deployment is promoted after the release gate, as the web app's are. A Node script (`scripts/vercel/should-build.ts`, run as each project's Ignored Build Step) decides from the workspace graph which apps a push touched, so a `docs/` or DECISIONS change builds nothing. Vercel's own "skip unaffected projects" counts any change outside a workspace as global, which in this repo is almost every pull request.
+
+## D-158 Three kinds of mail on three addresses
+
+**Owner decision (10 Dec 2026):** Resend on the owner's account; sign-in mail through Supabase Auth's custom SMTP from `mail.nettsavings.com`; news through Resend Broadcasts from `news.nettsavings.com`, opt-in only; `support@` and `hello@` forwarded by Cloudflare Email Routing.
+
+Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery and the website's full-access key can never send sign-in mail; double opt-in built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).

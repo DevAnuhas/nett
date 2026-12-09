@@ -36,12 +36,13 @@ export const COMMIT_SCOPES = [
   'accounts', // places, balances, routing aliases
   'server', // packages/server across several areas
   'db', // supabase/migrations, RLS, roles, db.ts
-  'auth', // sign-in (email codes and links, passkeys, sessions) and the OAuth server
+  'auth', // sign-in (email codes and links, passkeys, Apple and Google, sessions) and the OAuth server
+  'billing', // the subscription: entitlements, the RevenueCat webhook, the paywall's server side
   'devices', // device tokens and their setup
   'push', // the notification outbox and web push
   'workspace', // the owner's workspace as a whole: bootstrap, reset, Track from
   'demo', // the demo workspace and its seed
-  'mcp', // packages/mcp and the mcp edge function
+  'mcp', // packages/mcp, apps/mcp and the mcp edge function
   // Web app: apps/web
   'web', // app shell, proxy, env, service worker, data layer, changes across screens
   'ui', // design system, tokens, shared components
@@ -56,6 +57,8 @@ export const COMMIT_SCOPES = [
   'nettkit', // apps/ios/NettKit
   'app-api', // the versioned API the iPhone app calls
   'aasa', // the Apple app site association
+  'appstore', // App Store Connect records, store metadata, TestFlight and release signing
+  'site', // apps/site: the nettsavings.com website, blog and MCP docs
   // Tooling, delivery, repository and process
   'e2e', // Playwright journeys and the post-deploy run
   'github', // .github workflows (except production e2e) and .githooks

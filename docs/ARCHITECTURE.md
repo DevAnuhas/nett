@@ -18,6 +18,9 @@ Pinned artefacts referenced below:
 | AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`                                |
 | AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`                                  |
 | Learned formats: design, what is sent, templates            | `docs/learned-formats.md`, `packages/server/src/contracts-formats.ts` |
+| Hosts, apps, cookies, passkeys, iPhone identifiers, DNS     | `docs/domains.md`                                                     |
+| Subscription: entitlements, access rule, RevenueCat webhook | `docs/billing.md`                                                     |
+| MCP on `mcp.nettsavings.com` (`apps/mcp`), parity, deploys  | `docs/mcp-server.md`                                                  |
 
 ---
 

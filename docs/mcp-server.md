@@ -1,0 +1,69 @@
+# The MCP server on mcp.nettsavings.com
+
+`apps/mcp` serves Nett's MCP tools from `https://mcp.nettsavings.com/mcp`, built with xmcp (owner decision, 10 Dec 2026). It replaces nothing yet: the Supabase function `mcp` keeps running until the new host passes the same tests and the owner agrees to switch. Decisions and reasons: D-156, D-157.
+
+## 1. What moves and what does not
+
+| Stays in `packages/mcp`, unchanged                                     | New in `apps/mcp`                                       |
+| ---------------------------------------------------------------------- | ------------------------------------------------------- |
+| Tool names, scopes, input schemas (`schemas.ts`)                       | One file per tool in `src/tools/`, three lines each     |
+| What each tool does (`tools.ts`), its text (`descriptions.ts`)         | `src/middleware.ts`: bearer check and RFC 9728 metadata |
+| The audited call path (`call.ts`): scope denial, invalid input, audit  | `xmcp.config.ts`: endpoint, body limit, CORS            |
+| Token checks (`auth.ts`): personal access tokens, OAuth, session check | The Vercel project `mcp`, region `bom1`                 |
+
+No tool logic, input rule or audit write is copied or rewritten. A tool file only names its tool:
+
+```ts
+// apps/mcp/src/tools/get_balances.ts
+import { nettTool } from '../nett-tool.ts';
+const tool = nettTool('get_balances');
+export const { schema, metadata } = tool;
+export default tool.handler;
+```
+
+`nettTool(name)` takes the schema from `inputSchemas`, the title, description and annotations from what `listedTools()` publishes today, and a handler that passes the **raw** arguments to `callTool`. A test fails when `src/tools/` and `TOOL_NAMES` differ by one name.
+
+## 2. Behaviour that must not change
+
+Every point is checked by the parity suite (§4) against both hosts:
+
+- **Every `tools/call` takes the audited path**, including unknown tools, scope denials and invalid input, with the same `Error (<code>): …` text and structured error. If xmcp validates input before the handler runs, `apps/mcp` must intercept `tools/call` before that validation (xmcp's MCP middleware) and hand the raw arguments to `callTool`, so an invalid call is still audited.
+- `tools/list`: the same names, titles, descriptions, JSON input schemas and annotations.
+- **Auth answers:** `401` with `WWW-Authenticate: Bearer resource_metadata="…"` (plus `error`, `error_description` when a token was presented), and `503` with `Retry-After` and no challenge when the key set or the session check cannot answer. Both come from `packages/mcp` (`unauthorized`, `unavailable`).
+- **Limits:** requests up to 8 MiB; `preview_bank_feed` only within 96 KiB; usage recorded the same way for preview-only requests.
+- **CORS:** the same allowed and exposed headers. `www-authenticate` and `retry-after` are exposed, so browser clients can read the challenge.
+- **Both protocol eras:** the 2026-07-28 revision natively and 2025 clients through the stateless fallback, as `createNettMcpHandler` does today.
+
+## 3. Auth on the new host
+
+- **Resource:** `https://mcp.nettsavings.com/mcp`.
+- **Metadata (RFC 9728):** `https://mcp.nettsavings.com/.well-known/oauth-protected-resource/mcp` (the RFC's form for a resource with a path), and the same document at `/.well-known/oauth-protected-resource`. `authorization_servers` stays `https://qvyiwmqswyertmqhqugc.supabase.co/auth/v1`; every `401` names the metadata URL.
+- **Tokens:** unchanged. Personal access tokens (`nett_pat_…`) and Supabase OAuth access tokens with a `client_id`, then the live-session check (D-118) and the person's grant for that client. A plain sign-in token without `client_id` is still refused.
+- **Consent page:** Supabase Auth sends people to `/oauth/consent` on its Site URL, which becomes `https://app.nettsavings.com` at the domain cutover. Nothing on the MCP host signs anyone in.
+
+## 4. Proving parity
+
+- The HTTP tests in `packages/mcp/test/db/` move into one suite that takes a handler factory. It runs once against `createNettMcpHandler` (today's function) and once against the built `apps/mcp` app, with the same database, users, tokens, cases (`test/cases.ts`) and expected audit rows.
+- The new host is not offered to anyone until that suite is green in CI for both, and a smoke run against the deployed `mcp` project (a read tool with a read token, a write tool refused for that token, a bad token) matches the old function.
+
+## 5. Runtime and deploys
+
+| Setting      | Value                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database     | `NETT_DB_URL`: the `nett_app` role through Supavisor's transaction pooler (port 6543), `prepare: false`, at most 2 connections per instance |
+| Auth         | `SUPABASE_URL` (issuer and key set)                                                                                                         |
+| Files        | `SUPABASE_SECRET_KEY` for the statement and receipt uploads, as the function has                                                            |
+| Links        | `NETT_APP_URL` = `https://app.nettsavings.com`                                                                                              |
+| Model        | `OPENAI_API_KEY`, optional, as today                                                                                                        |
+| Resource URL | `NETT_MCP_URL` = `https://mcp.nettsavings.com/mcp`                                                                                          |
+| Telemetry    | `XMCP_TELEMETRY_DISABLED=true`                                                                                                              |
+| Region       | `bom1`, next to the database (set on the project, checked with the `x-vercel-id` header)                                                    |
+
+- Env is read in one module (`apps/mcp/src/env.ts`) and validated at start, like the other runtimes.
+- **Deploys go through the release gate,** like the web app. Pushes to `main` build the `mcp` project, but production domains are not assigned automatically: a deployment reaches `mcp.nettsavings.com` only when it is promoted after the gate.
+
+## 6. The switch
+
+1. Parity green (§4), the owner agrees.
+2. Settings › Agents and the website's MCP guide show `https://mcp.nettsavings.com/mcp`.
+3. The Supabase function keeps answering for clients already set up with its URL. It is retired only in a later release, with notice in the guide. It never redirects: MCP clients do not reliably follow a redirect on POST.
