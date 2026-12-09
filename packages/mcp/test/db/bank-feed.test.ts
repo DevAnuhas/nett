@@ -1,34 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { BankFeedBatch, BankFeedRow } from '@nett/server/bank-feed-input.ts';
 import { applyBankFeed, previewBankFeed } from '@nett/server/bank-feed.ts';
-import { access, entries, imports, ingest, one, workspace as workspaceUseCases } from '@nett/server';
+import { access, imports, one, workspace as workspaceUseCases } from '@nett/server';
 import { swapParsersForTests } from '@nett/server/engine/parsers.ts';
 import { statementFile, testBank } from '../../../server/test/db/engine/testbank.ts';
-import { createBank } from '../../../server/test/db/engine/helpers.ts';
-import { createNettMcpHandler } from '../../src/server.ts';
-import { asUser, createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
+import { asUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
+import { ACCOUNT, booked, feedKit, newOccurrence, nextCapture, NOW } from './feed-kit.ts';
 import { call, RESOURCE } from './mcp-kit.ts';
-
-const NOW = new Date('2026-12-09T12:00:00Z');
-const ACCOUNT = '8000012301';
-
-function booked(overrides: Partial<BankFeedRow> = {}): BankFeedRow {
-  return {
-    occurrenceId: crypto.randomUUID(),
-    eventId: crypto.randomUUID(),
-    state: 'booked',
-    amount: { minor: -1201, currency: 'LKR' },
-    purchaseDate: '2026-12-03',
-    bookingDate: '2026-12-04',
-    description: 'Sample kiosk',
-    ...overrides,
-  };
-}
-
-function newOccurrence(row: BankFeedRow): BankFeedRow {
-  return { ...row, occurrenceId: crypto.randomUUID() };
-}
 
 describe('bank feed through the real MCP and Postgres boundaries', () => {
   const users: TestUser[] = [];
@@ -41,91 +19,18 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     await deleteTestUsers(...users);
   });
 
-  async function workspace() {
-    const user = await createTestUser('feed');
-    users.push(user);
-    const bankId = await createBank(user, {
-      name: 'Sample bank',
-      aliases: [{ kind: 'account_number', value: ACCOUNT }],
-    });
-    const [read, write] = await asUser(user, async (ctx) => [
-      await access.createAgentToken(ctx, { name: 'Read sample', scope: 'read' }),
-      await access.createAgentToken(ctx, { name: 'Write sample', scope: 'read_write' }),
-    ]);
-    const handler = createNettMcpHandler({
-      sql: testSql(),
-      resourceUrl: RESOURCE,
-      authorizationServer: null,
-      oauth: null,
-      now: () => NOW,
-    });
-    const batch: BankFeedBatch = {
-      accountId: bankId,
-      batchId: crypto.randomUUID(),
-      sourceId: crypto.randomUUID(),
-      captureId: crypto.randomUUID(),
-      coverage: { from: '2026-12-01', to: '2026-12-08' },
-      rows: [
-        { occurrenceId: crypto.randomUUID(), state: 'pending', amount: { minor: -1201, currency: 'LKR' } },
-      ],
-    };
-    return { user, bankId, read: read.token, write: write.token, writeId: write.item.id, handler, batch };
-  }
-
-  type World = Awaited<ReturnType<typeof workspace>>;
-
-  async function anchor(world: World) {
-    const bytes = statementFile({
-      account: ACCOUNT,
-      opening: 100_000,
-      period: ['2026-11-01', '2026-11-30'],
-      rows: [{ date: '2026-11-18', desc: 'PURCHASE SAMPLE MART', amount: -1500 }],
-    });
-    const result = await asUser(
-      world.user,
-      async (ctx) =>
-        imports.importStatement(ctx, { fileName: 'sample.txt', bytes, mimeType: 'text/plain', via: 'test' }),
-      { now: NOW },
-    );
-    if (result.status !== 'reconciled' || result.importId === null) {
-      throw new Error('Synthetic anchor did not reconcile');
-    }
-    return result.importId;
-  }
-
-  async function preview(world: World, batch: BankFeedBatch, token = world.write) {
-    const result = await call(world.handler, token, 'preview_bank_feed', batch);
-    if (result.isError || typeof result.structured.previewFingerprint !== 'string') {
-      throw new TypeError(result.text);
-    }
-    return { batch, previewFingerprint: result.structured.previewFingerprint, proposal: result.structured };
-  }
-
-  async function apply(world: World, input: { batch: BankFeedBatch; previewFingerprint: string }) {
-    return call(world.handler, world.write, 'apply_bank_feed', {
-      batch: input.batch,
-      previewFingerprint: input.previewFingerprint,
-    });
-  }
-
-  async function status(world: World, batchId: string) {
-    return call(world.handler, world.read, 'get_bank_feed_status', { batchId });
-  }
-
-  async function manual(world: World, description: string) {
-    return asUser(
-      world.user,
-      async (ctx) =>
-        entries.addTransaction(ctx, {
-          accountId: world.bankId,
-          description,
-          amount: { minor: 1201, currency: 'LKR' },
-          direction: 'out',
-          date: '2026-12-03',
-        }),
-      { now: NOW },
-    );
-  }
+  const {
+    workspace,
+    anchor,
+    preview,
+    apply,
+    status,
+    manual,
+    ingestSms,
+    ingestSample,
+    observedMovements,
+    followUpStatement,
+  } = feedKit(users);
 
   it('previews authorizations without mutating even the audit log', async () => {
     const world = await workspace();
@@ -518,51 +423,6 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     ).resolves.toMatchObject([{ source_count: 0, event_count: 0 }]);
   });
 
-  async function ingestSample(world: World, type: 'credit' | 'purchase') {
-    return asUser(
-      world.user,
-      async (ctx) =>
-        ingest.ingestSms(ctx, {
-          text: `type=${type};acct=2301;amount=12.01;ccy=LKR;merchant=SAMPLE KIOSK`,
-          sender: 'TESTBANK',
-          receivedAt: '2026-12-03T09:00:00Z',
-          via: 'test',
-        }),
-      { now: NOW },
-    );
-  }
-
-  async function observedMovements(world: World) {
-    return asUser(
-      world.user,
-      async (ctx) => ctx.tx<
-        { id: string; source: string; amount_minor: number }[]
-      >`select t.id, t.source, l.amount_minor
-      from nett.transactions t join nett.ledger_lines l on t.id = l.transaction_id
-      where l.account_id = ${world.bankId}`,
-    );
-  }
-
-  async function followUpStatement(world: World, amount: number, desc: string) {
-    const bytes = statementFile({
-      account: ACCOUNT,
-      opening: 0,
-      period: ['2026-12-01', '2026-12-08'],
-      rows: [{ date: '2026-12-04', desc, amount }],
-    });
-    return asUser(
-      world.user,
-      async (ctx) =>
-        imports.importStatement(ctx, {
-          fileName: 'sample-after-feed.txt',
-          bytes,
-          mimeType: 'text/plain',
-          via: 'test',
-        }),
-      { now: NOW },
-    );
-  }
-
   it('allows a delayed credit SMS to post exactly once after feed apply', async () => {
     const world = await workspace();
     const batch = {
@@ -635,58 +495,65 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     expect(sms.detail).toMatchObject({ outcome: 'unrouted' });
     await expect(
       call(world.handler, world.read, 'get_review_queue', { includeBankFeed: true }),
-    ).resolves.toMatchObject({ structured: { bankFeedSmsHolds: [{ originalId: sms.detail?.originalId }] } });
+    ).resolves.toMatchObject({
+      structured: {
+        heldMessages: [
+          {
+            originalId: sms.detail?.originalId,
+            amount: { minor: -1201, currency: 'LKR' },
+            date: '2026-12-03',
+            reason: 'bank_feed_overlap',
+          },
+        ],
+      },
+    });
     await expect(observedMovements(world)).resolves.toMatchObject([
       { source: 'agent', amount_minor: -1201 },
       { source: 'agent', amount_minor: -1201 },
     ]);
   });
 
-  it('posts a principal and fee under one stable group and observes both on overlap', async () => {
+  it('holds two same-day booked rows whose sum is an existing payment, with no feed identity involved', async () => {
     const world = await workspace();
-    const groupId = crypto.randomUUID();
+    const sms = await ingestSms(world, { type: 'purchase', amount: '13.00', merchant: 'SAMPLE KIOSK' });
     const rows = [
-      booked({ eventId: undefined, posting: { groupId, role: 'principal' }, bookingDate: undefined }),
-      booked({
-        eventId: undefined,
-        posting: { groupId, role: 'fee' },
-        bookingDate: undefined,
-        amount: { minor: -25, currency: 'LKR' },
-        description: 'Synthetic fee',
-      }),
+      booked({ amount: { minor: -1000, currency: 'LKR' } }),
+      booked({ amount: { minor: -300, currency: 'LKR' }, description: 'Synthetic fee' }),
     ];
-    const batch = { ...world.batch, rows };
-    await expect(apply(world, await preview(world, batch))).resolves.toMatchObject({
+    await expect(apply(world, await preview(world, { ...world.batch, rows }))).resolves.toMatchObject({
+      structured: {
+        rows: [
+          { action: 'hold', reason: 'folded_overlap', candidates: [sms.detail?.transactionId] },
+          { action: 'hold', reason: 'folded_overlap', candidates: [sms.detail?.transactionId] },
+        ],
+      },
+    });
+    await expect(observedMovements(world)).resolves.toMatchObject([
+      { id: sms.detail?.transactionId, source: 'sms', amount_minor: -1300 },
+    ]);
+  });
+
+  it('holds a later SMS that is the exact sum of two same-day feed postings', async () => {
+    const world = await workspace();
+    const rows = [
+      booked({ amount: { minor: -1000, currency: 'LKR' } }),
+      booked({ amount: { minor: -300, currency: 'LKR' }, description: 'Synthetic fee' }),
+    ];
+    await expect(apply(world, await preview(world, { ...world.batch, rows }))).resolves.toMatchObject({
       structured: { rows: [{ action: 'create' }, { action: 'create' }] },
     });
-    const overlapped = {
-      ...batch,
-      captureId: crypto.randomUUID(),
-      batchId: crypto.randomUUID(),
-      rows: rows.toReversed().map((row) => newOccurrence(row)),
-    };
-    await expect(apply(world, await preview(world, overlapped))).resolves.toMatchObject({
+    const overlap = nextCapture(
+      world.batch,
+      rows.map((row) => newOccurrence(row)),
+    );
+    await expect(apply(world, await preview(world, overlap))).resolves.toMatchObject({
       structured: { rows: [{ action: 'observe' }, { action: 'observe' }] },
     });
-    const [principal] = rows;
-    const changed = {
-      ...overlapped,
-      batchId: crypto.randomUUID(),
-      captureId: crypto.randomUUID(),
-      rows: [
-        booked({
-          ...principal,
-          occurrenceId: crypto.randomUUID(),
-          amount: { minor: -1226, currency: 'LKR' },
-        }),
-      ],
-    };
-    await expect(apply(world, await preview(world, changed))).resolves.toMatchObject({
-      structured: { rows: [{ action: 'hold', reason: 'known_event_conflict' }] },
-    });
+    const sms = await ingestSms(world, { type: 'purchase', amount: '13.00', merchant: 'SAMPLE KIOSK' });
+    expect(sms.detail).toMatchObject({ outcome: 'unrouted' });
     const movements = await observedMovements(world);
-    expect(movements.map((row) => row.amount_minor).toSorted((a, b) => a - b)).toStrictEqual([-1201, -25]);
-    await expect(followUpStatement(world, -1226, 'TRANSFER SAMPLE PAYEE')).resolves.toMatchObject({
+    expect(movements.map((row) => row.amount_minor).toSorted((a, b) => a - b)).toStrictEqual([-1000, -300]);
+    await expect(followUpStatement(world, -1300, 'PURCHASE SAMPLE KIOSK')).resolves.toMatchObject({
       status: 'held',
       heldReason: { kind: 'bank_feed_overlap' },
       verifiedAsOf: null,
