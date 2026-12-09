@@ -25,10 +25,10 @@
     "typecheck:tsc": "bun run typegen && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "typegen": "bun --filter web typegen",
     "deno:types": "mkdir -p supabase/functions/_types && deno types > supabase/functions/_types/deno.d.ts",
-    "check:functions": "cd supabase/functions && deno check --allow-import=cdn.sheetjs.com ingest/index.ts mcp/index.ts app/index.ts",
+    "check:functions": "cd supabase/functions && deno check --allow-import=cdn.sheetjs.com ingest/index.ts mcp/index.ts app/index.ts billing/index.ts",
     "bundle:functions": "scripts/bundle-functions.sh",
     "gen:vapid": "bun scripts/gen-vapid.ts",
-    "deploy:functions": "bun run bundle:functions && supabase functions deploy ingest mcp app --use-api --import-map supabase/functions/deno.json"
+    "deploy:functions": "bun run bundle:functions && supabase functions deploy ingest mcp app billing --use-api --import-map supabase/functions/deno.json"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

@@ -1,6 +1,6 @@
-# Edge Functions: `ingest` and `mcp`
+# Edge Functions: `ingest`, `mcp`, `app` and `billing`
 
-Both are thin adapters. The logic lives in `packages/server/src/platform/ingest-http.ts` and `packages/mcp/src/server.ts`, tested in Node with real `Request`s (`bun run test:db`).
+All are thin adapters. The logic lives in `packages/server/src/platform/ingest-http.ts` and `packages/mcp/src/server.ts`, tested in Node with real `Request`s (`bun run test:db`).
 
 ## Bundles (DECISIONS.md D-027)
 
@@ -21,6 +21,10 @@ bun run bundle:functions          # writes supabase/functions/{ingest,mcp}/bundl
 | `NETT_APP_URL`                             | Web app URL for links in tool results.                                                                                                                                                                                                                                                   |
 | `NETT_PUBLIC_SUPABASE_URL`, `NETT_MCP_URL` | Only when the runtime's `SUPABASE_URL` is not the public one (local stack: `http://127.0.0.1:54321`).                                                                                                                                                                                    |
 | `DEMO_USER_EMAIL`                          | The demo workspace's account, as the web's: the app's "Explore the demo" (`POST /v1/demo/session`). Unset or not an address: the demo is off. Not an address: every function logs that at each cold start, never the value, and runs on.                                                 |
+| `REVENUECAT_WEBHOOK_AUTH`                  | `billing` only, **required there**: the exact `Authorization` value set in RevenueCat's webhook settings (e.g. `Bearer <random>`), 32+ characters. Compared in constant time; never logged.                                                                                              |
+| `REVENUECAT_SECRET_KEY`                    | `billing` (and the hourly `jobs`), **required for `billing`**: a RevenueCat **v2** secret key (`sk_…`) with read access to customers and subscriptions and read-write access to customers (deletion). Never in the web app, `apps/mcp` or a test.                                        |
+| `REVENUECAT_PROJECT_ID`                    | `billing` (and `jobs`), **required for `billing`**: the RevenueCat project the key belongs to.                                                                                                                                                                                           |
+| `NETT_BILLING_ENFORCE`                     | `on` turns the subscription check on (docs/billing.md §4); anything else, unset included, leaves it off. Ships off. Today only `mcp` reads it (every tool call, and the AI gate).                                                                                                        |
 
 Production: `supabase secrets set NETT_DB_URL=… SUPABASE_SECRET_KEY=… NETT_APP_URL=https://nett-ledger.vercel.app`.
 
@@ -56,6 +60,14 @@ select nett.schedule_jobs();  -- idempotent: hourly tick at :07, push sweep ever
 ```
 
 New notifications ask `/api/push/dispatch` to run immediately; without pg_net or the secrets nothing is called and nothing fails.
+
+## Billing (`supabase/functions/billing`)
+
+The RevenueCat webhook (`docs/billing.md` §5, D-154). A thin adapter: authentication, limits, the once-per-event record, the RevenueCat reads and the audit live in `packages/server` (`billing/webhook-http.ts`, `billing.ts`), tested in Node with real `Request`s (`bun run test:db`). `POST /functions/v1/billing/revenuecat` only; requests arrive as `/billing/revenuecat`.
+
+- **Before the first deploy:** apply `20261210120000_hourly_jobs.sql` and `20261210121000_billing.sql`, and set the three secrets (`supabase secrets set REVENUECAT_WEBHOOK_AUTH=… REVENUECAT_SECRET_KEY=… REVENUECAT_PROJECT_ID=…`). Without any of them the function refuses to start.
+- RevenueCat › Integrations › Webhooks: the URL above, the same `Authorization` value, production and sandbox both (sandbox purchases unlock Nett, D-153).
+- Answers are a status word only: `applied`, `ignored`, `duplicate`, `test` (200), `busy`, `unavailable` (503: RevenueCat retries), `invalid` (400), `too_large` (413), and a bare 401 for a wrong `Authorization`.
 
 ## App API (`supabase/functions/app`)
 
