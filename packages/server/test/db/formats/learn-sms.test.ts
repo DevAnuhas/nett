@@ -195,6 +195,24 @@ describe('learning one message, carefully', () => {
     await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 1 });
   });
 
+  it('posts a message once when two learnings of a message its wording already reads run together', async () => {
+    const { user } = await boundUser('sms-learn-read-twice', users);
+    // Stored before its wording was learned: listed to learn, though a saved wording now reads it.
+    const listed = originalOf(await sms(user, PURCHASE_SMS_AGAIN, PURCHASE_AGAIN_RECEIVED));
+    const model = scriptedSms(PURCHASE_ANSWER);
+    await learnSms(user, originalOf(await sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)), {
+      ports: model.ports,
+      deps: deps(model.steps),
+    });
+    const [first, second] = [scriptedSms(PURCHASE_ANSWER), scriptedSms(PURCHASE_ANSWER)];
+    const results = await Promise.allSettled([
+      learnSms(user, listed, { ports: first.ports, deps: deps(first.steps) }),
+      learnSms(user, listed, { ports: second.ports, deps: deps(second.steps) }),
+    ]);
+    expect([postedCount(results), first.requests.length + second.requests.length]).toStrictEqual([1, 0]);
+    await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 2 });
+  });
+
   it('says a message is too long to learn from in its own words, not as a security message', async () => {
     const { user } = await boundUser('sms-learn-long', users);
     const stored = await storedSms(

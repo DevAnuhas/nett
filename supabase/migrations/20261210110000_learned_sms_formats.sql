@@ -63,3 +63,8 @@ language sql stable security definer set search_path = '' as $$
         and r.owner_proof = nett.ai_budget_owner_proof(r.call_id, auth.uid())
   ) recent order by recent.started_at desc offset greatest(p_offset, 0) limit 1
 $$;
+
+-- Capture health counts each phone's security drops from a bound sender (D-132): only those audit
+-- rows are indexed, so the count stays cheap however many messages a phone sends.
+create index audit_ingest_security_idx on nett.audit_log (owner_id, actor_id)
+  where actor_type = 'device' and action = 'ingest.sms' and detail->>'outcome' = 'security';

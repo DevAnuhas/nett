@@ -7,6 +7,8 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  FOOTED_CODES,
+  LOGIN_SMS,
   PURCHASE_AGAIN_RECEIVED,
   PURCHASE_ANSWER,
   PURCHASE_RECEIVED,
@@ -26,6 +28,7 @@ import {
   originalOf,
   scriptedSms,
   sms,
+  smsCounts,
   swapParsersForTests,
   testBank,
 } from './sms-kit.ts';
@@ -33,10 +36,25 @@ import {
 const AFTER = new Date('2026-11-27T12:00:00+05:30');
 const OTP = 'Your one time password is 000000. Do not share it with anyone.';
 
-async function send(user: TestUser, text: string, sender: string, receivedAt = '2026-11-26T08:45:00Z') {
-  return asUser(user, async (ctx) => ingestSms(ctx, { text, sender, receivedAt, via: 'test' }), {
-    now: AFTER,
-  });
+async function send(
+  user: TestUser,
+  text: string,
+  sender: string,
+  options: { receivedAt?: string; deliveryId?: string } = {},
+) {
+  const { receivedAt = '2026-11-26T08:45:00Z', deliveryId } = options;
+  return asUser(
+    user,
+    async (ctx) =>
+      ingestSms(ctx, {
+        text,
+        sender,
+        receivedAt,
+        via: 'test',
+        ...(deliveryId === undefined ? {} : { deliveryId }),
+      }),
+    { now: AFTER },
+  );
 }
 
 describe('which bank SMS are stored, and how they are read', () => {
@@ -74,6 +92,33 @@ describe('which bank SMS are stored, and how they are read', () => {
     expect(results.map((r) => r.detail?.outcome)).toStrictEqual(['otp', 'otp', 'otp']);
   });
 
+  it.each(FOOTED_CODES)(
+    'drops %j as a code on every route, a bound sender’s too, with a delivery id, storing nothing',
+    async (text) => {
+      const user = await person(`sms-route-footed-${FOOTED_CODES.indexOf(text)}`);
+      await createBank(user, { name: 'Sample Sampath', bankCode: 'sampath' });
+      const bank = await createBank(user, { name: 'Sample savings', bankCode: 'samplebank' });
+      await asUser(user, async (ctx) => bindSmsSender(ctx, { sender: 'SAMPLEBNK', accountId: bank }));
+      const results = await Promise.all(
+        ['SAMPATHTXN', '', 'Mum', 'SAMPLEBNK'].map(async (sender) =>
+          send(user, text, sender, { deliveryId: crypto.randomUUID() }),
+        ),
+      );
+      expect(results.map((r) => r.detail?.outcome)).toStrictEqual(['otp', 'otp', 'otp', 'otp']);
+      await expect(smsCounts(user)).resolves.toMatchObject({ originals: 0 });
+    },
+  );
+
+  it('drops a bound sender’s security message as security, storing nothing, so Capture health can count it', async () => {
+    const { user } = await boundUser('sms-route-security', users);
+    const alertWithCode = `Lanka Sample Bank: LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE. Ref 123456. Never share your OTP.`;
+    const results = await Promise.all(
+      [LOGIN_SMS, alertWithCode].map(async (text) => send(user, text, 'SAMPLEBNK')),
+    );
+    expect(results.map((r) => r.detail?.outcome)).toStrictEqual(['security', 'security']);
+    await expect(smsCounts(user)).resolves.toMatchObject({ originals: 0 });
+  });
+
   it('stores a bound sender’s alert that carries a never-share footer', async () => {
     const { user } = await boundUser('sms-route-footer', users);
     const footed = `${PURCHASE_SMS} Never share your OTP/PIN with anyone.`;
@@ -88,7 +133,9 @@ describe('which bank SMS are stored, and how they are read', () => {
       aliases: [{ kind: 'card_last4', value: '1234' }],
     });
     await asUser(user, async (ctx) => bindSmsSender(ctx, { sender: '0771234567', accountId: card }));
-    const result = await send(user, COMBANK_SAMPLES.purchaseLkr, '+94 77 123 4567', '2026-11-17T09:06:00Z');
+    const result = await send(user, COMBANK_SAMPLES.purchaseLkr, '+94 77 123 4567', {
+      receivedAt: '2026-11-17T09:06:00Z',
+    });
     expect([result.status, result.detail?.outcome]).toStrictEqual(['accepted', 'estimated']);
   });
 

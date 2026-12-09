@@ -15,8 +15,9 @@ import type { SmsWriteResult } from './sms-write.ts';
 
 /** The reading helpers, for ingest (one door to the SMS pipeline). */
 export {
-  codeOrSecurity,
   hasStatementPlace,
+  isCodeForEverySender,
+  senderDrop,
   parseWith,
   placeReader,
   readSms,
@@ -56,6 +57,7 @@ const STATUS_OF: Record<SmsWriteResult['outcome'], Parameters<typeof setSmsStatu
   ignored: 'ignored',
   failed: 'failed',
   otp: 'ignored',
+  security: 'ignored', // never stored, like otp
   sender_not_allowed: 'ignored',
   before_start: 'ignored', // never stored either, like otp
 };

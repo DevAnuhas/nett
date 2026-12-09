@@ -77,9 +77,15 @@ interface OriginalRow {
   status: string;
 }
 
+/**
+ * The stored message, locked for this transaction: two learnings of one message (two tabs, two
+ * devices) run one after the other, and the second finds it read, whether a saved wording already
+ * read it or the model's did (D-132).
+ */
 async function storedMessage(ctx: Ctx, originalId: string): Promise<StoredSms> {
   const [row] = await ctx.tx<OriginalRow[]>`
-    select id, sender, body, received_at, status from nett.originals where id = ${originalId} and kind = 'sms'`;
+    select id, sender, body, received_at, status from nett.originals
+    where id = ${originalId} and kind = 'sms' for update`;
   if (row === undefined || row.sender === null || row.body === null) {
     throw new NettError('not_found', 'message not found');
   }

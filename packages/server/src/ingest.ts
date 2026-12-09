@@ -11,11 +11,12 @@ import { advisoryLock, beforeStart, loadPlaces, loadProfile } from './engine/pla
 import { parserBySender, registeredParsers } from './engine/parsers.ts';
 import type { Places, Profile } from './engine/places.ts';
 import {
-  codeOrSecurity,
   hasStatementPlace,
+  isCodeForEverySender,
   parseWith,
   processSms,
   readSms,
+  senderDrop,
   senderReader,
 } from './engine/sms.ts';
 import type { LearnedReading, StoredSms } from './engine/sms.ts';
@@ -227,9 +228,12 @@ export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<Ingest
     sender: normalizeSender(given.sender),
     ...(given.deliveryId === undefined ? {} : { deliveryId: given.deliveryId.toLowerCase() }),
   };
+  // A code never touches the database, whoever sent it: dropped before any lookup (D-132).
+  if (isCodeForEverySender(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  // Codes never touch the database: neither the shared detector nor the bank's own parser may see one stored.
-  if (await codeOrSecurity(ctx, input, places)) return { status: 'dropped', detail: { outcome: 'otp' } };
+  // Then what the sender's route drops: neither the detector nor the bank's own parser may see one stored.
+  const drop = await senderDrop(ctx, input, places);
+  if (drop !== null) return { status: 'dropped', detail: { outcome: drop } };
   // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
   const route = await routeSms(ctx, input, { places, profile });
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };

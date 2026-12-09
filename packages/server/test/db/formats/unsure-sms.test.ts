@@ -7,16 +7,20 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  balanceAsAmount,
   PURCHASE_AGAIN_RECEIVED,
   PURCHASE_ANSWER,
   PURCHASE_AS_CREDIT,
   PURCHASE_RECEIVED,
   PURCHASE_SMS,
   PURCHASE_SMS_AGAIN,
+  TWO_FIGURES_DECIMAL,
+  TWO_FIGURES_RECEIVED,
 } from '@nett/core/formats/fixtures/sms.ts';
 import type { OptionAction } from '@nett/core/types.ts';
 import type { QuestionCard } from '../../../src/contracts.ts';
 import { unbindSmsSender } from '../../../src/formats/senders.ts';
+import { unreadBoundSms } from '../../../src/formats/unread-sms.ts';
 import { answerQuestion, listOpenQuestions } from '../../../src/review.ts';
 import { asUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -167,6 +171,21 @@ describe('unsure bank messages: a question installed builds can show and answer'
       unsure: 'amount',
       parser: 'samplebank',
     });
+  });
+
+  it('asks nothing when a wording reads the balance as the amount: the message stays unread, listed to learn again', async () => {
+    const { user } = await boundUser('sms-ask-two-figures', users);
+    const stored = originalOf(await sms(user, TWO_FIGURES_DECIMAL, TWO_FIGURES_RECEIVED));
+    const model = scriptedSms(balanceAsAmount('#####.##'));
+    await expect(
+      learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
+    ).resolves.toMatchObject({ status: 'refused', outcome: 'ignored', failure: 'unsure' });
+    const [open, listed] = await asUser(
+      user,
+      async (ctx) => Promise.all([listOpenQuestions(ctx), unreadBoundSms(ctx)]),
+      { now: SMS_NOW },
+    );
+    expect([open, listed.map((m) => m.originalId)]).toStrictEqual([[], [stored]]);
   });
 
   it('posts an answer after the sender was unbound, on the account the person chose', async () => {

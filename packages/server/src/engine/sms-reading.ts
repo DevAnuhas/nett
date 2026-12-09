@@ -3,8 +3,8 @@
  * plug-in for a sender of a bank the person has, or, for a sender the person bound to one of their
  * accounts, that bank's learned face; the plug-in first, then the person's learned wordings.
  */
-import { isSecurityText } from '@nett/core/formats/sms.ts';
-import type { SmsUnsureReading } from '@nett/core/formats/sms.ts';
+import { boundSmsDrop } from '@nett/core/formats/sms.ts';
+import type { SmsDrop, SmsUnsureReading } from '@nett/core/formats/sms.ts';
 import { isOtp } from '@nett/core/parsers/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
@@ -31,19 +31,26 @@ export interface StoredSms {
   receivedAt: string;
 }
 
+/** A code whoever sent it: ingest's first check, before any lookup (D-132). */
+export { isCodeForEverySender } from '@nett/core/formats/sms.ts';
+
 /**
- * Dropped before anything is stored. From a sender the person bound (D-132): a code or a security
- * message (codes, passwords, sign-ins, devices, blocked cards), read past a do-not-share footer.
- * From every other sender, no sender or a contact's name: a code, as `isOtp` has always judged it,
- * so a plug-in bank's alert keeps its do-not-share footer (Sampath's) on every route.
+ * What a sender's route drops before anything is stored, once a code has already been dropped
+ * whoever sent it (core `isCodeForEverySender`, ingest's first check; D-132), or null to keep it.
+ * - From a sender the person bound: an alert-like message the filter cannot tell from a code, and a
+ *   message about codes, passwords, sign-ins, devices or blocked cards (`security`, counted on
+ *   Capture health); a bank's do-not-share warning on an alert of money that moved is read past.
+ * - From every other sender, no sender or a contact's name: what `isOtp` drops (`otp`), as it has
+ *   always judged, so a plug-in bank's alert keeps its do-not-share footer (Sampath's) on every route.
  */
-export async function codeOrSecurity(
+export async function senderDrop(
   ctx: Ctx,
   sms: { sender: string; text: string },
   places: Places,
-): Promise<boolean> {
+): Promise<SmsDrop | null> {
   const bound = await boundPlace(ctx, sms.sender, places);
-  return bound === null ? isOtp(sms.text) : isSecurityText(sms.text);
+  if (bound !== null) return boundSmsDrop(sms.text);
+  return isOtp(sms.text) ? 'otp' : null;
 }
 
 /** Whether the user has a live statement place (bank account or card) at this bank. */
