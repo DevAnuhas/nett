@@ -194,8 +194,12 @@ extension XCUIApplication {
   /// labelled row stacks its label above the field and reports both as the field's frame, so the
   /// centre falls between them and focuses nothing (10 Dec 2026: every focus failed on the small
   /// phone at the largest text). On a one-line field the lower part is still the field.
+  ///
+  /// First the field is lifted clear of whatever covers the screen's bottom (`lift`): at the largest
+  /// text the form's button covered the bottom of a field, and the tap pressed the button instead.
   @discardableResult
   func focus(_ field: XCUIElement, attempts: Int = 3) -> Bool {
+    lift(field)
     for _ in 0..<attempts {
       field.coordinate(withNormalizedOffset: Self.fieldTapPoint).tap()
       if eventually(3, { self.keyboards.firstMatch.exists && field.hasKeyboardFocus }) { return true }
@@ -207,29 +211,57 @@ extension XCUIApplication {
   static let fieldTapPoint = CGVector(dx: 0.5, dy: 0.85)
 
   /// Drags the content up in the screen's upper part until part of `element` shows between the
-  /// navigation bar and `obstruction`, then taps that part. On a small phone at the largest text the
+  /// navigation bar and whatever covers the screen's bottom (`coveredFrom`), then taps that part. On a small phone at the largest text the
   /// number pad, its bar and the form's button leave the form about 190 pt at the top (10 Dec
   /// 2026): a swipe from the middle of the screen lands on the button and scrolls nothing, and a
   /// plain `tap()` on a row the button covers would press the button. Upward only: dragging down at
   /// the top of a sheet dismisses it.
-  func tapWhereVisible(_ element: XCUIElement, above obstruction: XCUIElement, drags: Int = 20) -> Bool {
+  func tapWhereVisible(_ element: XCUIElement, drags: Int = 20) -> Bool {
     for _ in 0...drags {
-      if element.exists, let point = visiblePoint(of: element, above: obstruction) {
+      if element.exists, let point = visiblePoint(of: element) {
         point.tap()
         return true
       }
-      let from = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
-      from.press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14)))
+      dragContentUp()
     }
     return false
   }
 
-  /// The middle of the part of `element` that shows below the navigation bars and above
-  /// `obstruction`, when at least a fingertip of it shows.
-  private func visiblePoint(of element: XCUIElement, above obstruction: XCUIElement) -> XCUICoordinate? {
+  /// Drags the content up until `element`'s bottom is clear of whatever covers the screen's bottom
+  /// (`coveredFrom`), at most `drags` times. Upward only, as `tapWhereVisible`.
+  func lift(_ element: XCUIElement, drags: Int = 6) {
+    var left = drags
+    while element.exists, element.frame.maxY > coveredFrom() - 4, left > 0 {
+      dragContentUp()
+      left -= 1
+    }
+  }
+
+  /// The top of whatever covers the bottom of the screen: a form's primary button, the keyboard and
+  /// its Next or Done bar, and the floating tab bar. The screen's bottom when nothing does.
+  func coveredFrom() -> CGFloat {
+    var tops = [frame.maxY]
+    let primary = PrimaryAction.button(self)
+    if primary.exists, !primary.frame.isEmpty { tops.append(primary.frame.minY) }
+    if let keyboard = PrimaryAction.keyboardTop(self) { tops.append(keyboard) }
+    let tabBar = buttons["nett-tab-home"]
+    if tabBar.exists, !tabBar.frame.isEmpty { tops.append(tabBar.frame.minY) }
+    return tops.min() ?? frame.maxY
+  }
+
+  /// One drag of the content upward, in the screen's upper part: the part a keyboard, a form's
+  /// button or the tab bar never covers.
+  private func dragContentUp() {
+    coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+      .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14)))
+  }
+
+  /// The middle of the part of `element` that shows below the navigation bars and above whatever
+  /// covers the screen's bottom, when at least a fingertip of it shows.
+  private func visiblePoint(of element: XCUIElement) -> XCUICoordinate? {
     let bars = navigationBars.allElementsBoundByIndex.map(\.frame.maxY).filter { $0 < frame.midY }
     let top = bars.max() ?? frame.minY
-    let bottom = obstruction.exists ? obstruction.frame.minY : frame.maxY
+    let bottom = coveredFrom()
     let shownTop = max(element.frame.minY, top)
     let shownBottom = min(element.frame.maxY, bottom)
     guard shownBottom - shownTop >= 24 else { return nil }

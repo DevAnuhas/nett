@@ -29,7 +29,7 @@ final class FormKeyboardTests: XCTestCase {
     // The number pad stays up: the page opens from a form whose pad is showing, as in the report.
     let balance = app.buttons["add-account-starting-balance"]
     XCTAssertTrue(
-      app.tapWhereVisible(balance, above: PrimaryAction.button(app)), "no starting balance row above the button")
+      app.tapWhereVisible(balance), "no starting balance row above the button")
     for key in ["1", "2", "5", "0", "0"] where app.buttons[key].waitForExistence(timeout: 3) {
       app.buttons[key].tap()
     }
