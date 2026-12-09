@@ -55,7 +55,13 @@ describe('<Segmented>', () => {
       .getByRole('radio', { name: 'I paid Wickramasinghearachchige' })
       .className.split(' ');
     expect(segment).toStrictEqual(
-      expect.arrayContaining(['min-w-fit', 'whitespace-normal', 'h-auto', 'min-h-11', 'break-words']),
+      expect.arrayContaining([
+        'min-w-fit',
+        'whitespace-normal',
+        'h-auto',
+        'min-h-11',
+        '[overflow-wrap:anywhere]',
+      ]),
     );
     expect(segment).not.toContain('whitespace-nowrap');
     expect(segment).not.toContain('h-11');

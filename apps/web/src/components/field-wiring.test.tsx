@@ -43,12 +43,13 @@ describe('fields read what they say about themselves', () => {
     expect(description(field)).toStrictEqual(['Enter an email address like you@example.com']);
   });
 
-  it('sign-in code: why the code was refused', () => {
+  it('sign-in code: why the code was refused, read once', () => {
     render(<CodeField value="123456" onChange={noop} focusFirst={false} refused={REFUSED} />);
-    // LiveNotice holds its words twice: once for screen readers, once shown.
-    expect(description(screen.getByRole('textbox', { name: 'Code' }))).toStrictEqual([
-      `${REFUSED.text}${REFUSED.text}`,
-    ]);
+    // What a screen reader reads: the accessible description (the notice's shown copy is hidden
+    // from it, so the words are read once), not the text on the page.
+    expect(
+      screen.getByRole('textbox', { name: 'Code', description: REFUSED.text }).getAttribute('aria-invalid'),
+    ).toBe('true');
   });
 
   it('sign-in code: nothing while no code was refused', () => {
