@@ -2,8 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ResponsiveSheet } from './responsive-sheet';
 import { focusReturned } from '@/lib/testing/sheet';
+import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
+import { ResponsiveSheet } from './responsive-sheet';
 
 /** matchMedia answering the 768 px query: false is a phone (the vaul bottom sheet). */
 function viewport(wide: boolean): void {
@@ -94,7 +95,9 @@ describe('<ResponsiveSheet>', () => {
       );
     });
     const dialog = await screen.findByRole('dialog', { name: 'Settle up with Ama' });
-    const kept = [...dialog.querySelectorAll('.whitespace-nowrap')].map((el) => el.textContent);
-    expect(kept).toContain('Rs 12,345,678.90');
+    // The amount is the one run kept whole (the Close button's own nowrap is not a run), and the
+    // description reads exactly as written.
+    expect(wholeRuns(dialog)).toStrictEqual(['Rs 12,345,678.90']);
+    expect(dialog.contains(byWholeText('P', 'Ama owes you Rs 12,345,678.90.'))).toBe(true);
   });
 });
