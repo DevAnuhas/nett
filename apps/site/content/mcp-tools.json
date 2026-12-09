@@ -1,0 +1,1643 @@
+{
+  "server": {
+    "name": "nett",
+    "title": "Nett",
+    "version": "1.0.0"
+  },
+  "instructions": "Nett is the user's exact personal-finance ledger (Sri Lankan banks first). It combines bank SMS alerts (fast, estimated) with bank statement exports (slow, the truth) in a double-entry ledger that is exact to the cent.\n\nConventions\n- Money is integer minor units plus an ISO currency: {\"minor\":125000,\"currency\":\"LKR\"} is Rs 1,250.00. Never send decimals. Every Money in a result also carries \"formatted\" (e.g. \"Rs 1,250.00\"): quote that to the user instead of doing arithmetic.\n- Signed amounts: negative = money out of the place, positive = money in. Credit card balances are negative when money is owed.\n- Dates are YYYY-MM-DD in the user's time zone; instants are ISO 8601.\n- \"estimated\" = from an SMS, a receipt or a manual entry, not yet on a bank statement. \"confirmed\" = matched to a statement row. \"Verified to the cent up to <date>\" = the last reconciled statement.\n- Ids come from other tools (get_balances lists accounts, categories, income sources and people). Never invent ids.\n\nTypical flows\n- \"How am I doing?\": get_safe_to_spend, get_balances, get_spending.\n- Clear the queue: get_review_queue. Answer its groups first, each with one resolve_group (one answer files every payment in the group and saves a rule), then the singles with resolve_question, as the user decides (or as the evidence settles beyond doubt). Saved answers become rules, so the same question does not return; undo_rule reverts one.\n- A receipt photo: read it yourself, then attach_receipt with the extracted fields.\n- A statement file from the user: import_statement; if it is \"held\", explain heldReason.message.\n- An MMF price is stale (get_holdings priceStale): find today's unit price, send it with set_plan section holding_price.\n- What the user asked Nett to remember (a usual split with someone, what a merchant is): list_memory. Read it for context; changing or deleting a fact stays with the user, in Nett.\n- \"Something else\": if AI is available and the user tells you what happened, use explain_question with their words. Send the displayed version with answer_proposal, show the exact preview, and use confirm_proposal only with the user’s agreement. undo_proposal takes it back. remember_proposal keeps the split when the user asks. Explain and Answer send those words to OpenAI (see explain_question).\n\nWrite tools need a read+write token. With a read-only token they fail with \"permission denied\": tell the user to create a read+write token in Nett (Settings, Agents) if they want you to make changes.",
+  "tools": [
+    {
+      "name": "preview_bank_feed",
+      "title": "Preview bank feed",
+      "description": "Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs. Supply an eventId only from a versioned normalizer that gives the same movement the same opaque UUID in every capture, and never change a normalizer in place: a new eventId for a known movement posts it again. Rows that share a bank reference each need their own eventId. Review every action and hold reason. A stable booked event with no possible match in the ledger can post a missing estimated movement. A possible match, including two same-day rows that sum to an existing payment, holds. Leave unknown booking dates absent and supply an actual purchase or effective date. Coverage and the optional anchor do not verify balances. Use the same read+write grant for preview and apply.\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "sourceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "captureId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "to": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              }
+            },
+            "required": ["from", "to"],
+            "additionalProperties": false
+          },
+          "statementAnchorId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "rows": {
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "occurrenceId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "eventId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["booked", "pending", "hold"]
+                },
+                "amount": {
+                  "type": "object",
+                  "properties": {
+                    "minor": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    }
+                  },
+                  "required": ["minor", "currency"],
+                  "additionalProperties": false
+                },
+                "bookingDate": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "purchaseDate": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "effectiveDate": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "matchTransactionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": ["occurrenceId", "state", "amount"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["batchId", "sourceId", "accountId", "captureId", "coverage", "rows"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Preview bank feed",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "apply_bank_feed",
+      "title": "Apply bank feed",
+      "description": "Returns a durable receipt for the exact reviewed batch and previewFingerprint. Use the same read+write grant that previewed it. Safe links preserve existing facts. A create action posts an unverified movement and returns its transaction ID. Held rows add no movement. The statement checkpoint does not advance. An uncertain response requires get_bank_feed_status with the same batchId. Exact replay is safe. A stale proposal or changed capture requires fresh review.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "batch": {
+            "type": "object",
+            "properties": {
+              "batchId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "sourceId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "accountId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "captureId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "coverage": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": ["from", "to"],
+                "additionalProperties": false
+              },
+              "statementAnchorId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "rows": {
+                "minItems": 1,
+                "maxItems": 40,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "occurrenceId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": ["booked", "pending", "hold"]
+                    },
+                    "amount": {
+                      "type": "object",
+                      "properties": {
+                        "minor": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
+                        }
+                      },
+                      "required": ["minor", "currency"],
+                      "additionalProperties": false
+                    },
+                    "bookingDate": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "purchaseDate": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "effectiveDate": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "description": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "matchTransactionId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": ["occurrenceId", "state", "amount"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["batchId", "sourceId", "accountId", "captureId", "coverage", "rows"],
+            "additionalProperties": false
+          },
+          "previewFingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": ["batch", "previewFingerprint"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Apply bank feed",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_bank_feed_status",
+      "title": "Check bank feed status",
+      "description": "Returns the committed receipt for an owner-scoped batchId or not_recorded. Check this after a lost apply response. not_recorded can also mean an apply is still in flight. Keep the same batchId and replay only the exact approved input and fingerprint. A conflict requires a fresh preview.\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["batchId"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Check bank feed status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_balances",
+      "title": "Balances and places",
+      "description": "Current balance of every money place (bank accounts, cards, cash, wallets, investments) and how far each is verified against bank statements, plus the ids of categories, income sources and people for other tools.\n\nReturns {accounts:[{id, kind, name, currency, bankCode, numberMasked, systemRole, isSpendable, archived, balances:[Money], verification:{verifiedAsOf, verifiedBalance, pendingCount, estimatedSince, balanceKnown}|null}], categories:[{id, name}], incomeSources:[{id, name}], people:[{id, name}]}.\n\"Verified to the cent up to verifiedAsOf\"; pendingCount lines after it are estimates since estimatedSince.\nbalanceKnown false: nothing anchors the account yet (no statement, no starting balance). The value is the movement Nett has recorded since estimatedSince. Say that an opening balance or statement is needed to report what it holds. Safe to spend leaves such accounts out.\nUse for \"how much do I have\", \"what is my ComBank balance\", and to look up ids (accountId, categoryId, incomeAccountId, personId).\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "Balances and places",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_transactions",
+      "title": "List transactions",
+      "description": "Transactions, newest first, with optional filters.\n\nInputs: accountId, categoryId, personId, projectId (ids from get_balances); state: any of estimated (SMS/manual, not yet on a statement), confirmed (matched to a statement), needs_review, void; from/to YYYY-MM-DD inclusive (purchase date); search (description or merchant contains, case-insensitive); limit 1-200 (default 50); cursor = nextCursor of the previous page.\nReturns {items:[{id, kind, state, source, purchaseDate, postedDate, occurredAt, description, merchant, account:{id,name}|null, amount: Money (signed: negative = money out of that account), counterpartLabel (category, person or transfer target), projectId, confidence 0-100, hasOpenQuestion, original: Money|null (foreign amount as the SMS stated it)}], nextCursor|null}.\nExample: {\"from\":\"2026-11-01\",\"to\":\"2026-11-30\",\"search\":\"SAMPLE CAFE\"}\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "personId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["estimated", "confirmed", "needs_review", "void"]
+            }
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "annotations": {
+        "title": "List transactions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_spending",
+      "title": "Spending report",
+      "description": "Spending totals for a date range, grouped by category (default), merchant, project or day.\n\nInputs: from/to YYYY-MM-DD (default: the current pay cycle, or this month before the first payday); groupBy category|merchant|project|day; includeProjects (default false: the personal view leaves out project-tagged spending; transfers and asset moves are never spending).\nReturns {from, to, currency, total: Money, groups:[{key (category/project id, merchant name or date), label, total: Money, count, cap: Money|null, capUsedBps: number|null (basis points: 10000 = 100% of the cap)}]}.\nUse for \"where did my money go this month\" and \"am I over my eating-out cap\". groupBy project lists project ids.\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "groupBy": {
+            "default": "category",
+            "type": "string",
+            "enum": ["category", "merchant", "project", "day"]
+          },
+          "includeProjects": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      },
+      "annotations": {
+        "title": "Spending report",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_review_queue",
+      "title": "Open questions",
+      "description": "Questions Nett is asking the user: what was this spend, is this a transfer or a payment, which card authorisation was cancelled, is this ATM remainder a fee, how much cash do you have, move savings on payday.\n\nGroups come first: two or more open \"what was it?\" questions about the same merchant (or the same description on one account), money in the same direction, one kind and one currency. One answer files them all and saves a rule. Answer each group with resolve_group (pass its key), then the singles with resolve_question.\n\nInput: limit 1-50 (default 20; groups and singles together, groups first, but while there are groups, min(10, singles, limit - 1) slots stay for singles, so a long history never hides every single question).\nReturns {groups:[{key (pass to resolve_group), label (merchant or description), kind, count (2 or more), total: Money (sum of the amounts, absolute), firstDate, lastDate, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), representativeQuestionId, sample:[up to 3 of its transactions, newest first, same shape as list_transactions items]}], singles:[{id, kind, prompt (one plain line with amount and date), detail, options, bestOptionId (Nett's best guess; an id no option has, \"\", when it has none), amount: Money|null, urgent, transaction|null, createdAt}] (urgent first, then oldest), progress:{taught (groups answered in this backlog), total (taught + open groups)}|null (null when there is no group), heldMessages?:[{originalId, accountId, receivedAt, amount: Money|null (signed), date, reason \"bank_feed_overlap\", message}] (only when there are any: up to the 20 newest bank SMS of the last 31 days that Nett kept without adding a payment because the bank feed may already have it; one leaves the list once a feed posting or a manual add records its amount and day, and its merchant when it names one)}.\nincludeBankFeed: true also returns bankFeedHolds, the recent bank feed batches with held rows.\nAsk the user unless the evidence settles it beyond doubt.\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 20,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "includeBankFeed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "annotations": {
+        "title": "Open questions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_people_balances",
+      "title": "People balances",
+      "description": "Who owes whom. Returns {people:[{personId, name, balances:[Money] (positive = they owe the user, negative = the user owes them), lastActivity}]}.\nRecord a repayment with settle_person.\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "People balances",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_safe_to_spend",
+      "title": "Safe to spend today",
+      "description": "How much the user can spend today and still reach the next payday on plan: the last payday's income less savings, set-asides and upcoming bills (confirmed recurring charges not yet paid), never more than the accounts marked as spending money hold after those bills, spread over the days to the next payday. Before the first payday, or once the last one is more than a cycle old, there is no figure.\n\nReturns {today: Money (never negative; whole currency units, cut down: report it without cents), overBy: Money|null (how far today's spending already exceeds today's share), cycle:{id, startsOn, endsOn, daysLeft (including today), income: Money|null, savings:{proposed: Money, status none|proposed|confirmed|skipped}|null, reserved, spentPersonal, spentToday, remaining (what is left of this cycle now)}|null, provisional (true whenever state is no_payday: before the first payday, or once the last one is more than a cycle old), spendableBalance: Money (spending-money accounts minus what cards owe, now), explanation (one sentence; quote it), state: no_payday|normal|limited_by_balance|over_today|used_up|payday_late, upcomingBills: Money}.\nstate no_payday: there is no figure; never report today as an amount, quote the explanation (it says whether no payday was seen yet or none recently).\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "Safe to spend today",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_goals",
+      "title": "Saving goals",
+      "description": "Saving goals with progress and the date they will be reached at the current saving rate.\n\nReturns {goals:[{id, name, target: Money (the share to save when depositBps is set), fullPrice: Money, saved: Money, progressBps (10000 = 100%), monthlySavingRate: Money, projectedDate|null (null = not reachable at the current rate), targetDate|null, onTrack|null, explanation, unitLabel, unitPrice: Money|null, quantityMilli (quantity x 1000), depositBps}]}.\nPer-unit goals (for example land priced per perch) move when the unit price changes: update it with set_plan section goal.\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "Saving goals",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_holdings",
+      "title": "Investments",
+      "description": "Money market funds, fixed deposits and manually valued assets.\n\nReturns {holdings:[{id, accountId, kind mmf|fixed_deposit|manual_asset, name, value: Money (market or accrued value today), costBasis: Money, gain: Money, priceAsOf, priceStale (MMF price older than 7 days), maturityDate, daysToMaturity, detail}]}.\nWhen priceStale is true, find the fund's latest unit price and send it with set_plan {\"section\":\"holding_price\",\"holdingId\":\"…\",\"priceMicro\":35456700,\"asOf\":\"2026-12-01\"} (priceMicro = price per unit in rupees x 1,000,000).\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "Investments",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_import_status",
+      "title": "Statement imports",
+      "description": "Bank statement imports and how far each account is verified.\n\nReturns, without importId: {trackFrom (YYYY-MM-DD: the first day Nett counts; statement rows and SMS before it are left out)|null, imports:[ImportResult] (newest first; limit 1-50, default 10), accounts:[{id, name, verifiedAsOf, estimatedSince, pendingCount}]}; with importId: {import: ImportResult}.\nImportResult = {importId, status reconciled|held|failed|duplicate_file, account:{id,name}|null, bankCode, format, periodStart, periodEnd, opening, closing, ledgerClosing, difference (Money; zero when reconciled), heldReason:{kind, message, …}|null, summary:{rows, skippedDuplicates, beforeStart (rows dated before trackFrom, left out), matchedEstimates, created, feesSplit, feeLines, transfersPaired, refundsLinked, fxReplaced, flaggedNeverPosted, questionsRaised, openingAdjusted}|null, verifiedAsOf, createdAt}.\n\"held\" means the file did not add up and nothing was applied: explain heldReason.message (a missing statement in between is the classic cause).\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "importId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "annotations": {
+        "title": "Statement imports",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_memory",
+      "title": "What Nett remembers",
+      "description": "The facts the user asked Nett to remember after confirming how a payment was split, newest first: a usual split with someone, what a merchant is, who a payment was for.\n\nReturns {facts:[{id, fact (the fact in plain words), originalWords (what the user wrote, unedited), merchant:{key (the normalised merchant), label}|null, people:[{personId, name}], split:{category:{id, name}, myWeight, shares:[{personId, name, weight}]}|null, source:{transactionId|null, proposalId|null, date YYYY-MM-DD}, createdAt, updatedAt}]}.\nsplit is a weight split, not amounts: the next payment to that merchant is shared in proportion to myWeight and each weight (all whole numbers, at least one above zero). Nett offers it to the user as a pre-filled answer; it never files a payment by itself. A split shows as null when its category or a person is no longer the user's.\nRead only: an agent cannot change or delete what Nett remembers. The user does that in Nett.\n\nAccess: any token (read-only).",
+      "scope": "read",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "What Nett remembers",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "add_transaction",
+      "title": "Add a transaction",
+      "description": "Record money the bank will not show yet or at all: a cash spend, a payment from a receipt, money lent to a friend, cash received.\n\nInputs: amount (positive Money), direction out (spent/paid) or in (received), description, date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused), accountId (default for out: the Cash wallet; required for in). Classify with one of: categoryId (an expense category), incomeAccountId (in), personId (money to or from a person: they then owe the user, or the user owes them), split (a shared bill: categoryId for the user's share, myWeight, shares [{personId, weight}]). Optional projectId, merchant, note. Without a classification Nett files it as Uncategorised and asks.\nBank/card entries stay estimates until a statement row confirms them; cash entries are final.\nA bank/card entry that may already be in the bank feed is refused as a conflict whose error carries refusal \"bank_feed_duplicate\" and transactionIds (the existing payments; the message names the first). Show the user those payments; only if they confirm this is a different payment, send the same entry again with confirmNotDuplicate: true.\nReturns {transaction: {id, kind, state, description, amount: Money, account, counterpartLabel, lines:[…], …}}.\nExample: {\"amount\":{\"minor\":85000,\"currency\":\"LKR\"},\"direction\":\"out\",\"description\":\"Lunch\",\"categoryId\":\"<Eating out id>\"}\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "object",
+            "properties": {
+              "minor": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            "required": ["minor", "currency"]
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["out", "in"]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "incomeAccountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "personId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "split": {
+            "type": "object",
+            "properties": {
+              "categoryId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "myWeight": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "shares": {
+                "minItems": 1,
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["personId", "weight"]
+                }
+              }
+            },
+            "required": ["categoryId", "myWeight", "shares"]
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "merchant": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "confirmNotDuplicate": {
+            "type": "boolean"
+          }
+        },
+        "required": ["amount", "direction", "description"]
+      },
+      "annotations": {
+        "title": "Add a transaction",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "resolve_question",
+      "title": "Answer a question",
+      "description": "Answer one open question (ids from get_review_queue). Give exactly one of:\n- optionId: one of the question's options (for a cash_count question also give cashCountedMinor, the cash counted in minor units);\n- custom: a classification that is not among the options: {\"type\":\"categorize\",\"categoryId\"} | {\"type\":\"person\",\"personId\"} | {\"type\":\"split\",\"categoryId\",\"myWeight\",\"shares\":[{\"personId\",\"weight\"}]} | {\"type\":\"transfer\",\"toAccountId\"} (to another of the user's own accounts) | {\"type\":\"income\",\"incomeAccountId\"} | {\"type\":\"asset_sale\"} (money in from selling something, e.g. a car: recorded as an asset sale, never income, never a rule) | {\"type\":\"void\",\"reason\"} (it never happened).\nsaveAsRule (default true for rulable options): remember this answer for the same merchant/description from now on; it can auto-resolve other open questions.\nConfirming payday savings the bank feed may already have moved is refused (conflict; the error carries refusal \"bank_feed_duplicate\" and transactionIds); only if the user says it is a different transfer, answer again with confirmNotDuplicate: true.\nReturns {questionId, transactionId|null, rule:{id, summary}|null (undo with undo_rule), autoResolvedQuestionIds}. A question that is already answered gives an error.\nOnly answer what the user decided or what the evidence settles beyond doubt.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "optionId": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "custom": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "categorize"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "categoryId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "person"
+                  },
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "personId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "split"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "myWeight": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "shares": {
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "personId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "weight": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["personId", "weight"]
+                    }
+                  }
+                },
+                "required": ["type", "categoryId", "myWeight", "shares"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "transfer"
+                  },
+                  "toAccountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "toAccountId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "income"
+                  },
+                  "incomeAccountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "incomeAccountId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "asset_sale"
+                  }
+                },
+                "required": ["type"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "void"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": ["type", "reason"]
+              }
+            ]
+          },
+          "cashCountedMinor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "saveAsRule": {
+            "type": "boolean"
+          },
+          "confirmNotDuplicate": {
+            "type": "boolean"
+          }
+        },
+        "required": ["questionId"]
+      },
+      "annotations": {
+        "title": "Answer a question",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "resolve_group",
+      "title": "Answer a group of questions",
+      "description": "Answer every open question of one group at once (groups and their keys come from get_review_queue). Each payment in the group is filed exactly as if its question had been answered on its own, and Nett saves the answer as a rule, so future payments like these are filed too. All or nothing: if any payment cannot take the answer, nothing changes.\n\nInputs: groupKey (the group's key, at most 300 characters), and exactly one of:\n- optionId plus questionId: one of the group's options (one that files the payment: a category, a person, a split, a transfer or income), and the group's representativeQuestionId you read it from. Option ids are positions in that question's list, so Nett resolves the option against that question; if it has left the group since, the call fails and you read the queue again;\n- custom (no questionId needed): {\"type\":\"categorize\",\"categoryId\"} | {\"type\":\"person\",\"personId\"} | {\"type\":\"split\",\"categoryId\",\"myWeight\",\"shares\":[{\"personId\",\"weight\"}]} | {\"type\":\"transfer\",\"toAccountId\"} (to another of the user's own accounts) | {\"type\":\"income\",\"incomeAccountId\"}.\nReturns {groupKey, rule:{id, summary} (always saved; undo_rule with rule.id reverts it and sends every payment in the group back to review), resolvedQuestionIds, transactionIds (every payment the answer filed)}.\nErrors: not_found when the group has no open question; invalid_input when only one question is left (answer it with resolve_question), when the answer cannot be saved as a rule, when an optionId comes without its questionId, or when the group changed since get_review_queue (read it again).\nExample: {\"groupKey\":\"m:debit:SAMPLE CAFE\",\"questionId\":\"<representativeQuestionId>\",\"optionId\":\"a\"}\nOnly answer what the user decided or what the evidence settles beyond doubt.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "groupKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "optionId": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "custom": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "categorize"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "categoryId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "person"
+                  },
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "personId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "split"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "myWeight": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "shares": {
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "personId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "weight": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["personId", "weight"]
+                    }
+                  }
+                },
+                "required": ["type", "categoryId", "myWeight", "shares"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "transfer"
+                  },
+                  "toAccountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "toAccountId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "income"
+                  },
+                  "incomeAccountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "incomeAccountId"]
+              }
+            ]
+          }
+        },
+        "required": ["groupKey"]
+      },
+      "annotations": {
+        "title": "Answer a group of questions",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "add_rule",
+      "title": "Add a rule",
+      "description": "Teach Nett how to file transactions from now on (and, with applyToExisting, default true, the ones still waiting for review).\n\nInputs: matchField merchant|description; matchOp equals|starts_with|contains; pattern (2-120 chars, case-insensitive; merchants are normalised upper-case, e.g. \"SAMPLE CAFE\"); direction debit (money out)|credit (money in)|any (default); amountMinMinor/amountMaxMinor (minor units); accountId to limit it to one account. action: {\"type\":\"categorize\",\"categoryId\"} | {\"type\":\"person\",\"personId\"} | {\"type\":\"split\",\"categoryId\",\"myWeight\",\"shares\"} | {\"type\":\"transfer\",\"toAccountId\"} | {\"type\":\"income\",\"incomeAccountId\"} | {\"type\":\"tag\",\"projectId\"} (adds a project on top of other rules).\nReturns {rule:{id, summary, matchField, matchOp, pattern, direction, action, hitCount, active, …}}. Undo with undo_rule.\nExample: {\"matchField\":\"merchant\",\"matchOp\":\"equals\",\"pattern\":\"SAMPLE SUPERMARKET\",\"direction\":\"debit\",\"action\":{\"type\":\"categorize\",\"categoryId\":\"<Groceries id>\"}}\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matchField": {
+            "type": "string",
+            "enum": ["description", "merchant"]
+          },
+          "matchOp": {
+            "type": "string",
+            "enum": ["contains", "starts_with", "equals"]
+          },
+          "pattern": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "direction": {
+            "default": "any",
+            "type": "string",
+            "enum": ["debit", "credit", "any"]
+          },
+          "amountMinMinor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "amountMaxMinor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "categorize"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "categoryId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "person"
+                  },
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "personId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "split"
+                  },
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "myWeight": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "shares": {
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "personId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "weight": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["personId", "weight"]
+                    }
+                  }
+                },
+                "required": ["type", "categoryId", "myWeight", "shares"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "transfer"
+                  },
+                  "toAccountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "toAccountId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "income"
+                  },
+                  "incomeAccountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "incomeAccountId"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "tag"
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["type", "projectId"]
+              }
+            ]
+          },
+          "applyToExisting": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": ["matchField", "matchOp", "pattern", "action"]
+      },
+      "annotations": {
+        "title": "Add a rule",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "undo_rule",
+      "title": "Undo a rule",
+      "description": "Turn a rule off and send every transaction it filed back to review (each gets a fresh question). Idempotent.\nReturns {ruleId, revertedTransactionIds}.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["ruleId"]
+      },
+      "annotations": {
+        "title": "Undo a rule",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "import_statement",
+      "title": "Import a bank statement",
+      "description": "Import a statement export the user gave you (ComBank CSV, Sampath XLSX, ...). Nett checks the file adds up with itself, skips rows already imported, matches estimates, creates what is missing (fees, interest, missed SMS) and verifies the closing balance to the cent. If anything does not add up the import is \"held\" and nothing is applied.\n\nInputs: fileName (with its extension), contentBase64 (the file bytes, base64; at most about 5 MB), mimeType (optional; guessed from the extension), accountId (only when the file does not name the account).\nRows dated before the first day Nett counts (trackFrom in get_import_status) are left out, and the statement opens with its own running balance at the end of the day before; a statement that ends before that day is held (heldReason.kind before_track_from) with nothing imported.\nReturns {import: ImportResult} (see get_import_status). The same file twice gives status duplicate_file.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "contentBase64": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 7000000
+          },
+          "mimeType": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["fileName", "contentBase64"]
+      },
+      "annotations": {
+        "title": "Import a bank statement",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "record_cash_count",
+      "title": "Record a cash count",
+      "description": "Record how much cash the user physically has: countedMinor (minor units, 0 or more), accountId (default: the Cash wallet). Nett posts the difference from the expected balance as untracked cash spending (or as cash found).\nReturns {countId, expected: Money, counted: Money, gap: Money (expected - counted; positive = untracked spending), transactionId|null}.\nExample: {\"countedMinor\":1250000} for Rs 12,500.00.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "countedMinor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["countedMinor"]
+      },
+      "annotations": {
+        "title": "Record a cash count",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "attach_receipt",
+      "title": "Attach a receipt",
+      "description": "Store a receipt or bill (photo or PDF) as evidence. Nett never reads images: read it yourself and pass what you extracted.\n\nInputs: imageBase64 (the file, base64), mimeType image/jpeg|image/png|image/webp|image/heic|application/pdf, fileName, extracted {merchant, date YYYY-MM-DD, total: Money, categoryId, items:[{label, amount}], note}. With transactionId it attaches to that transaction. Otherwise it creates an estimated purchase on accountId, or on \"Unassigned payment\" when the paying account is unknown; the card SMS or statement line joins it later instead of counting it twice.\nA bank/card entry that may already be in the bank feed is refused as a conflict whose error carries refusal \"bank_feed_duplicate\" and transactionIds (the existing payments; the message names the first). Show the user those payments; only if they confirm this is a different payment, send the same entry again with confirmNotDuplicate: true.\nReturns {originalId, transactionId, created (false = attached to an existing transaction), joined (true = matched an existing bank/card line)}.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "imageBase64": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 7000000
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]
+          },
+          "fileName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "extracted": {
+            "type": "object",
+            "properties": {
+              "merchant": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "total": {
+                "type": "object",
+                "properties": {
+                  "minor": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  }
+                },
+                "required": ["minor", "currency"]
+              },
+              "categoryId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "items": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "amount": {
+                      "type": "object",
+                      "properties": {
+                        "minor": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
+                        }
+                      },
+                      "required": ["minor", "currency"]
+                    }
+                  },
+                  "required": ["label"]
+                }
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          },
+          "confirmNotDuplicate": {
+            "type": "boolean"
+          }
+        },
+        "required": ["imageBase64", "mimeType"]
+      },
+      "annotations": {
+        "title": "Attach a receipt",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "settle_person",
+      "title": "Settle with a person",
+      "description": "Record a repayment between the user and a person (ids from get_balances people or get_people_balances): direction they_paid_me or i_paid_them, amount (positive Money), accountId where the money moved (bank, cash or wallet, in the amount's currency), optional date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused) and note.\nA bank/card entry that may already be in the bank feed is refused as a conflict whose error carries refusal \"bank_feed_duplicate\" and transactionIds (the existing payments; the message names the first). Show the user those payments; only if they confirm this is a different payment, send the same entry again with confirmNotDuplicate: true.\nReturns {transaction: {id, kind, state, amount: Money, …}}.\nExample: {\"personId\":\"…\",\"amount\":{\"minor\":100000,\"currency\":\"LKR\"},\"direction\":\"they_paid_me\",\"accountId\":\"<Cash id>\"}\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "amount": {
+            "type": "object",
+            "properties": {
+              "minor": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            "required": ["minor", "currency"]
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["they_paid_me", "i_paid_them"]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "confirmNotDuplicate": {
+            "type": "boolean"
+          }
+        },
+        "required": ["personId", "amount", "direction", "accountId"]
+      },
+      "annotations": {
+        "title": "Settle with a person",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "set_plan",
+      "title": "Change the plan",
+      "description": "Change one section of the plan per call. Fields by section:\n- savings: mode none|fixed|percent, value (minor units for fixed; basis points for percent, 1000 = 10%), fromAccountId, toAccountId.\n- reserved: amountMinor (fixed commitments held back each pay cycle).\n- income: accountId (existing source) or name (new), isSalary, payerPattern (text on the credit line), expectedMinor, expectedDay (1-31).\n- cap: categoryId, capMinor (null removes the cap).\n- shared_bill: template {id?, name, matchPattern, accountId?, myCategoryId, myWeight, shares:[{personId, weight}], active?}.\n- goal: goal {id?, name, targetMode fixed (targetMinor) | per_unit (unitLabel, unitPriceMinor, quantityMilli = quantity x 1000), depositBps? (save only this share), fundingAccountIds?, fundingHoldingIds?, targetDate?, archived?}.\n- holding: holding {id?, kind mmf (unitsMicro = units x 1,000,000) | fixed_deposit (principalMinor, rateBps, startDate, maturityDate, reminderDays?) | manual_asset (manualValueMinor, valuedOn?), name, accountId?, closed?}.\n- holding_price: holdingId, priceMicro (price per unit in major units x 1,000,000: Rs 35.4567 = 35456700), asOf YYYY-MM-DD, source (default agent).\n- project: project {id?, name, budgetMinor?, status active|done|archived}.\n- savings_decision: cycleId, decision confirm|skip, amountMinor? (payday savings transfer), confirmNotDuplicate? (only after a bank_feed_duplicate refusal the user has seen and said is a different transfer).\nUnknown fields are rejected. Returns {plan:{savings, reserved, defaultCycleDays, incomeProfiles, caps, sharedBills, projects}}.\nExample: {\"section\":\"cap\",\"categoryId\":\"<Eating out id>\",\"capMinor\":2500000}\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "savings",
+              "reserved",
+              "income",
+              "cap",
+              "shared_bill",
+              "goal",
+              "holding",
+              "holding_price",
+              "project",
+              "savings_decision"
+            ]
+          }
+        },
+        "required": ["section"],
+        "additionalProperties": {}
+      },
+      "annotations": {
+        "title": "Change the plan",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "explain_question",
+      "title": "Work out a payment from words",
+      "description": "\"Something else\" for one payment question (kind categorize or transfer_or_spend, about money the user paid): Nett's AI reads what the user says happened into an exact preview of what Confirm would write. Nothing reaches the ledger until confirm_proposal.\n\nPrivacy (disclosure 2026-12-09)\nNett uses OpenAI to automatically file payments it is confident about and asks you about the rest. When you choose Something else, it turns what you write into a proposal. AI cannot edit the recorded amount of a payment or set a balance. New entries, splits and links from your explanation are applied only after you confirm them. A connected agent with write access can confirm a proposal on your behalf.\nWhat Nett sends to OpenAI\nTo suggest a category, Nett sends a cleaned merchant or payment description, whether money went in or out, the currency, and the country Sri Lanka. Nett uses a generic description for bank transfers and bank payments without a merchant name. Cleaned descriptions may contain names Nett did not recognise.\nNett sends the names of your spending categories.\nIn Something else, Nett sends your explanation and follow-up answers, including names. Nett asks you to describe what happened in your own words and refuses recognised bank alerts, one-time codes, and labelled account numbers and balances. It also sends the payment and its amount and date, nearby payments it could be linked to, the names of your people, and relevant facts you asked Nett to remember. These can include names.\nFields Nett leaves out\nStructured account and card identifiers, balances, raw bank messages, bank references and phone numbers.\nYour profile name, email address and internal record IDs. Nett also scrubs recognised name words and number patterns from the descriptions and labels it supplies.\nPayments outside the window it checks for this question. Keep account numbers and other private identifiers out of the words you enter.\nNett uses AI only after you agree. You can switch it off in Settings. When it is off, Nett uses your own rules and earlier answers and asks you about the rest.\nSend only what the user told you.\nInputs: questionId (from get_review_queue), text (the user's words, 1-1,000 characters).\nReturns {proposalId, version, understood, followUp:{question, kind new_person|owes_or_gift|amounts|unclear}|null, preview:[drafts], remember:{fact, merchant, people, split}|null}.\nDrafts: {kind:\"payment\", total, myShare:{categoryId, categoryName, amount}|null, shares:[{person, amount, relation owes|gift|already_paid}]} · {kind:\"repayment\", transactionId, person, amount} (an incoming payment filed as the person paying back) · {kind:\"cash\", person, amount, direction} · {kind:\"new_person\", key, name} · {kind:\"person_balance\", person, change} (what the drafts do to who owes what). A draft kind you don't know: don't confirm.\nA followUp blocks Confirm: ask the user and send their answer with answer_proposal. understood false: nothing usable came out; offer the question's options.\nErrors: ai_unavailable with a reason (off: AI is off for the user, or not consented, or unavailable; cap; outage; timeout): fall back to the question's options. rate_limited: at most 30 calls an hour. A new explain_question replaces the question's earlier proposal. A proposal expires 30 minutes after its last change.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": ["questionId", "text"]
+      },
+      "annotations": {
+        "title": "Work out a payment from words",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "answer_proposal",
+      "title": "Answer a follow-up",
+      "description": "Send the user's answer to a proposal's followUp (or more words about the payment). The text goes to OpenAI like explain_question's.\nInputs: proposalId, text (1-1,000 characters), and version (the version of the follow-up shown to the user).\nReturns the same shape as explain_question: the same proposalId with version one higher. Errors: conflict with refusal confirmed, undone or moved_on (another answer got there first: read it again), not_found when expired, ai_unavailable as for explain_question.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["proposalId", "text", "version"]
+      },
+      "annotations": {
+        "title": "Answer a follow-up",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "confirm_proposal",
+      "title": "Confirm a proposal",
+      "description": "Write exactly the drafts of a proposal's preview, after the user agreed to them. Works for explain_question's proposals and for a remembered split offered on a question (get_review_queue's proposal).\nInputs: proposalId, version (the version whose preview the user saw: recommended; a newer version refuses moved_on).\nReturns {proposalId, created:[{kind cash|new_person, id}], changed:[{kind payment|repayment, transactionId}], undo:{proposalId, version} (pass to undo_proposal)}. Confirming again returns the same result.\nRefusals (conflict, with refusal): follow_up_pending (answer it first), moved_on, stale (the payment changed since: explain it again), undone. Saves no rule.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["proposalId"]
+      },
+      "annotations": {
+        "title": "Confirm a proposal",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "undo_proposal",
+      "title": "Undo a confirmed proposal",
+      "description": "Take back everything a confirm_proposal wrote: cash entries are voided (they stay in history), the payments go back as they were and their question is asked again, and a person Confirm added is archived if nothing else uses them.\nInputs: proposalId, version (the confirm result's undo.version).\nReturns {proposalId, undone (false when it was already undone: nothing changed), voided, restored, archivedPeople}. Refused (conflict, refusal statement|bank_message|linked|counted_since|changed|already_void) once anything it wrote changed since. A remembered fact stays.\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["proposalId", "version"]
+      },
+      "annotations": {
+        "title": "Undo a confirmed proposal",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "remember_proposal",
+      "title": "Remember a proposal",
+      "description": "Keep a confirmed proposal's offer (its remember field) as something Nett remembers: a plain fact, and for a split with a merchant, a pre-filled answer offered on that merchant's next payments. Only after confirm_proposal, and only once: a repeat returns the same fact.\nInputs: proposalId.\nReturns the fact as list_memory shows it, plus replaced:{factId, fact}|null (the merchant's earlier split, replaced and deleted). Refusals (conflict): not_confirmed, undone, nothing_to_remember, already_remembered (it was remembered and the user deleted it since).\n\nAccess: read+write token.",
+      "scope": "read_write",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["proposalId"]
+      },
+      "annotations": {
+        "title": "Remember a proposal",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

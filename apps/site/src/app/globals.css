@@ -1,0 +1,196 @@
+@import '../styles/tokens.css';
+
+/*
+ * The website's base styles. Colour, type, shape and motion come from the generated tokens above
+ * (a component names a role, never a hex value). What tokens.md does not size for a browser window
+ * is set here, once: the page width, the gutter, and the headline scale.
+ *
+ * No element may carry a style attribute: the Content-Security-Policy allows the site's own
+ * stylesheets and nothing inline (lib/security/headers.ts).
+ */
+
+:root {
+  --site-max: 1200px;
+  --site-prose: 720px;
+  --site-gutter: var(--nett-space-slab);
+  --site-header: 72px;
+  --site-section: 72px;
+
+  --site-font-text: var(--nett-font-text), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --site-font-outfit: var(--nett-font-outfit), var(--site-font-text);
+
+  /* The hero headline, 44 to 84. Titles follow the screen title role, 30, up to 44 on wide windows. */
+  --site-hero-size: clamp(2.75rem, 1.45rem + 5.6vw, 5.25rem);
+  --site-title-size: clamp(var(--nett-type-screen-title-size), 1.4rem + 1.9vw, 2.75rem);
+  --site-heading-size: clamp(1.5rem, 1.25rem + 1.1vw, 2rem);
+  --site-lead-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+
+  /* The focus ring: the accent text colour on the sheet, mint on the slab (.on-slab). */
+  --site-focus: var(--nett-accent-text);
+}
+
+@media (width >= 64rem) {
+  :root {
+    --site-gutter: 40px;
+    --site-section: 112px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--nett-page);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+  scroll-padding-top: 24px;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--nett-page);
+  color: var(--nett-text);
+  font-family: var(--site-font-text);
+  font-size: var(--nett-type-body-size);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+pre {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+button {
+  font: inherit;
+  touch-action: manipulation;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+code,
+pre {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.875em;
+}
+
+/* One focus style everywhere: visible, never removed. */
+:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--nett-action-fill);
+  color: var(--nett-on-action);
+}
+
+/*
+ * The slab's ground: always dark, softly lit from within by three still gradients. No blur filter,
+ * nothing animated. The page's slab and the phone's own slab both stand on it.
+ */
+.slab-ground {
+  background:
+    radial-gradient(58% 56% at 26% 44%, var(--nett-slab-glow-main), transparent 72%),
+    radial-gradient(26% 32% at 94% 4%, var(--nett-slab-glow-glint), transparent 70%),
+    radial-gradient(84% 44% at 50% 100%, var(--nett-slab-glow-floor), transparent 72%),
+    linear-gradient(var(--nett-slab-top), var(--nett-slab-bottom));
+}
+
+/* Anything on the slab, which is dark in both themes. */
+.on-slab {
+  --site-focus: var(--nett-action-fill);
+  color: var(--nett-slab-text);
+}
+
+.container {
+  width: 100%;
+  max-width: calc(var(--site-max) + 2 * var(--site-gutter));
+  margin-inline: auto;
+  padding-inline: var(--site-gutter);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The first stop for a keyboard: over the slab, seen only when focused. */
+.skip-link {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  padding: 12px 20px;
+  border-radius: var(--nett-radius-pill);
+  background: var(--nett-action-fill);
+  color: var(--nett-on-action);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  outline-color: var(--nett-slab-text);
+  transform: none;
+}
+
+/* Every move is small, and none of it happens under Reduce Motion. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

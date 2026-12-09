@@ -1,0 +1,142 @@
+/* The header sits over the slab, which every page opens on, so it needs no ground of its own. */
+.header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  block-size: var(--site-header);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--nett-space-min-tap-target);
+  border-radius: 8px;
+}
+
+.nav {
+  display: none;
+  margin-inline-start: 28px;
+}
+
+.navList {
+  display: flex;
+  gap: 4px;
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--nett-space-min-tap-target);
+  padding-inline: 14px;
+  border-radius: var(--nett-radius-pill);
+  color: var(--nett-slab-muted);
+  font-weight: 500;
+  transition:
+    background-color var(--nett-motion-tap) ease-out,
+    color var(--nett-motion-tap) ease-out;
+}
+
+.navLink[aria-current='page'] {
+  color: var(--nett-slab-text);
+  background: var(--nett-slab-fill);
+}
+
+@media (hover: hover) {
+  .navLink:hover {
+    color: var(--nett-slab-text);
+    background: var(--nett-slab-fill);
+  }
+}
+
+/* "Sign in" sits with the links on wide windows and inside the menu on a phone. */
+.signIn {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.menu {
+  position: relative;
+}
+
+.menuButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--nett-space-min-tap-target);
+  block-size: var(--nett-space-min-tap-target);
+  padding: 0;
+  border: 1px solid var(--nett-slab-fill-strong);
+  border-radius: 50%;
+  background: var(--nett-slab-fill);
+  color: var(--nett-slab-text);
+  transition: opacity var(--nett-motion-tap) ease-out;
+}
+
+.menuButton:active {
+  opacity: 0.7;
+}
+
+.menuButton svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+/* The menu floats, so it is the one thing here with a shadow. */
+.panel {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  inline-size: min(280px, calc(100vw - 2 * var(--site-gutter)));
+  padding: 8px;
+  border: 1px solid var(--nett-slab-fill-strong);
+  border-radius: var(--nett-radius-card);
+  background: var(--nett-slab-top);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--nett-slab-bottom) 70%, transparent);
+}
+
+.panelLink {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: 16px;
+  border-radius: 16px;
+  color: var(--nett-slab-text);
+  font-weight: 500;
+}
+
+.panelLink[aria-current='page'] {
+  background: var(--nett-slab-fill);
+}
+
+.panelLink:active {
+  background: var(--nett-slab-fill);
+}
+
+@media (width >= 56rem) {
+  .nav {
+    display: block;
+  }
+
+  .signIn {
+    display: inline-flex;
+  }
+
+  .menu {
+    display: none;
+  }
+}

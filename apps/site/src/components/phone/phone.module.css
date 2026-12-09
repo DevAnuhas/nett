@@ -1,0 +1,202 @@
+/*
+ * The phone on Home: the app's Home screen, built from the design system with made-up data. It
+ * follows the theme as the app does: a light sheet in light, a dark one in dark, over a slab that
+ * is dark in both. Drawn at 326 wide, about four fifths of a real phone, so its type is too.
+ */
+.phone {
+  --row-title: 13px;
+  --row-support: 11px;
+  --row-pad: 10px 12px;
+  --row-gap: 10px;
+  --group-title: 13px;
+  --question-pad: 12px;
+  --tick-side: 28px;
+  --chip-height: 28px;
+  --chip-pad: 8px;
+  --chip-text: 11px;
+  --site-mark: 32px;
+
+  position: relative;
+  flex: none;
+  inline-size: 326px;
+  padding: 9px;
+  border: 1px solid var(--nett-slab-fill-strong);
+  border-radius: 56px;
+  background: var(--nett-slab-bottom);
+  box-shadow: 0 40px 80px color-mix(in srgb, var(--nett-slab-bottom) 55%, transparent);
+}
+
+.screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: 47px;
+  background: var(--nett-page);
+  color: var(--nett-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.island {
+  position: absolute;
+  inset-block-start: 11px;
+  inset-inline-start: 50%;
+  z-index: 3;
+  inline-size: 92px;
+  block-size: 27px;
+  border-radius: var(--nett-radius-pill);
+  background: var(--nett-slab-bottom);
+  translate: -50% 0;
+}
+
+.appSlab {
+  padding: 0 18px 46px;
+  color: var(--nett-slab-text);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  block-size: 50px;
+  padding-inline: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.statusIcons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.statusIcons svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.greetingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: 4px;
+}
+
+.greeting {
+  color: var(--nett-slab-muted);
+}
+
+/* A control on the slab: white at 7% with a hairline. */
+.profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 1px solid var(--nett-slab-fill-strong);
+  border-radius: 50%;
+  background: var(--nett-slab-fill);
+}
+
+.profile svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* The hero's heading: the slab's text colour, medium weight. Never muted. */
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-block-start: 12px;
+  font-weight: var(--nett-type-hero-heading-weight);
+}
+
+.heading svg {
+  inline-size: 13px;
+  block-size: 13px;
+  color: var(--nett-slab-muted);
+}
+
+/* The hero figure: Outfit Light, one line, tabular, lit, with a small "Rs" before it. No cents: an estimate. */
+.figure {
+  display: flex;
+  align-items: baseline;
+  margin-block-start: 4px;
+  color: var(--nett-slab-figure);
+  font-family: var(--site-font-outfit);
+  font-size: 56px;
+  font-weight: var(--nett-type-hero-figure-weight);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: var(--nett-type-hero-figure-tracking);
+  text-shadow: var(--nett-slab-figure-halo);
+  white-space: nowrap;
+}
+
+.figureCurrency {
+  align-self: flex-start;
+  margin-block-start: 0.45em;
+  margin-inline-end: 0.3em;
+  font-size: 36%;
+  letter-spacing: 0;
+}
+
+/* The pay cycle: a thin track on the slab (white at 14%) with a mint fill for the share that has passed. */
+.track {
+  display: block;
+  inline-size: 100%;
+  block-size: 5px;
+  margin-block-start: 16px;
+  overflow: visible;
+}
+
+.trackGround,
+.trackFill {
+  stroke-width: 5px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.trackGround {
+  stroke: var(--nett-slab-fill-strong);
+}
+
+.trackFill {
+  stroke: var(--nett-action-fill);
+}
+
+/* The facts line: its figures in the slab's text colour, its words muted. */
+.facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-start: 9px;
+  color: var(--nett-slab-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.fact {
+  color: var(--nett-slab-text);
+  font-family: var(--site-font-outfit);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The app's sheet: over its slab by its own corner, as the page's sheet is. */
+.appSheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-block-start: -24px;
+  padding: 16px 12px 20px;
+  border-radius: 24px 24px 0 0;
+  background: var(--nett-page);
+}
+
+@media (width >= 64rem) {
+  .phone {
+    zoom: 1.12;
+  }
+}

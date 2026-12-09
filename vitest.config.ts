@@ -24,6 +24,7 @@ export default defineConfig({
       { test: { ...db, name: 'mcp-db', include: ['packages/mcp/test/db/**/*.test.ts'] } },
       { test: { ...shared, name: 'app-api-unit', include: ['packages/app-api/test/unit/**/*.test.ts'] } },
       { test: { ...db, name: 'app-api-db', include: ['packages/app-api/test/db/**/*.test.ts'] } },
+      { test: { ...shared, name: 'tokens', include: ['packages/tokens/test/**/*.test.ts'] } },
       {
         // The web app imports through its tsconfig alias '@/…' (apps/web/tsconfig.json paths).
         // 'server-only' resolves to its empty module, as Next resolves it on the server, so tests can
@@ -37,6 +38,27 @@ export default defineConfig({
           },
         },
         test: { ...shared, name: 'web', include: ['apps/web/src/**/*.test.{ts,tsx}'] },
+      },
+      {
+        // The website (apps/site), the scripts that generate its committed files (scripts/site) and
+        // Vercel's Ignored Build Step (scripts/vercel). '@/…' is apps/site/src here.
+        resolve: {
+          alias: {
+            '@/': decodeURIComponent(new URL('apps/site/src/', import.meta.url).pathname),
+            'server-only': decodeURIComponent(
+              new URL('apps/site/node_modules/server-only/empty.js', import.meta.url).pathname,
+            ),
+          },
+        },
+        test: {
+          ...shared,
+          name: 'site',
+          include: [
+            'apps/site/src/**/*.test.{ts,tsx}',
+            'scripts/site/**/*.test.ts',
+            'scripts/vercel/**/*.test.ts',
+          ],
+        },
       },
     ],
   },

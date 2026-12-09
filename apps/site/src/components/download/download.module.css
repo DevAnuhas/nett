@@ -1,0 +1,84 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 28px;
+}
+
+.title {
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-heading-size);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.text {
+  color: var(--nett-muted);
+  font-size: var(--site-lead-size);
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  margin-block-start: 8px;
+}
+
+/* Apple's badge, as Apple made it: its own artwork, 40 high at least, clear space around it. */
+.badge {
+  display: inline-block;
+  padding: 14px;
+  margin: -14px;
+  border-radius: 12px;
+}
+
+.badge img {
+  inline-size: auto;
+}
+
+.comes {
+  display: flex;
+  flex-direction: column;
+}
+
+.come {
+  padding-block: 12px;
+  font-size: var(--site-lead-size);
+}
+
+.come + .come {
+  border-block-start: 1px solid var(--nett-line);
+}
+
+.comeName {
+  font-weight: 600;
+}
+
+@media (width >= 56rem) {
+  .layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .panel {
+    padding: 40px;
+  }
+}

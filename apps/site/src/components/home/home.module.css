@@ -1,0 +1,315 @@
+/* Home: the lit slab with the headline and the phone, then what Nett does, section by section, on the sheet. */
+
+/* minmax(0, 1fr): a column never grows past the window to fit a row that would rather not wrap. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px;
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* Outfit, going from light to semibold mint. */
+.headline {
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-hero-size);
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+.headlineStrong {
+  display: block;
+  color: var(--nett-action-fill);
+  font-weight: 600;
+}
+
+.intro {
+  max-inline-size: 32em;
+  color: var(--nett-slab-muted);
+  font-size: clamp(1.125rem, 1rem + 0.6vw, 1.375rem);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* The phone hangs over the slab's lower edge, which crops it. */
+.picture {
+  display: flex;
+  justify-content: center;
+  margin-block-end: calc(-1 * var(--nett-space-sheet-overlap) - 48px - 150px);
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--site-section);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  scroll-margin-top: 24px;
+}
+
+/* A section's headline: Outfit, in ink, at real weight. */
+.sectionTitle {
+  max-inline-size: 22em;
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-title-size);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 64px;
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+}
+
+.featureCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 34em;
+}
+
+.featureTitle {
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-heading-size);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.text {
+  color: var(--nett-muted);
+  font-size: var(--site-lead-size);
+  text-wrap: pretty;
+}
+
+.featureVisual {
+  inline-size: 100%;
+  max-inline-size: 460px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.stat + .stat {
+  border-block-start: 1px solid var(--nett-line);
+}
+
+.statValue {
+  font-family: var(--site-font-outfit);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.toolName {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.9375rem;
+}
+
+.cardFoot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 16px;
+  border-block-start: 1px solid var(--nett-line);
+}
+
+/* A picture on a small slab. */
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  border-radius: var(--nett-radius-card);
+}
+
+.tilePicture {
+  inline-size: min(220px, 60%);
+  block-size: auto;
+}
+
+/* The banks: each on its tile, with its name. */
+.bankGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bankHeading {
+  font-size: var(--nett-type-section-heading-size);
+  font-weight: var(--nett-type-section-heading-weight);
+}
+
+.banks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 0 24px;
+  padding: 8px 16px;
+}
+
+.bank {
+  display: flex;
+  align-items: center;
+  gap: var(--nett-space-mark-gap);
+  min-block-size: 56px;
+  font-weight: 600;
+}
+
+/* On a phone, a column of 38 full-width rows made the page several screens long: three compact
+   tiles a row, the mark above a smaller name, keep every bank and wallet visible in a third of the space. */
+@media (max-width: 599px) {
+  .banks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 8px;
+    padding: 16px 12px;
+  }
+
+  .bank {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+    min-block-size: 0;
+    font-size: 13px;
+    line-height: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+}
+
+.note {
+  color: var(--nett-muted);
+}
+
+/* Plain lines, one fact each. */
+.facts {
+  display: flex;
+  flex-direction: column;
+}
+
+.fact {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding-block: 12px;
+  font-size: var(--site-lead-size);
+}
+
+.fact + .fact {
+  border-block-start: 1px solid var(--nett-line);
+}
+
+.factMark {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  margin-block-start: 3px;
+  color: var(--nett-accent-text);
+}
+
+.factName {
+  font-weight: 600;
+}
+
+.plain {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: var(--site-prose);
+  font-size: var(--site-lead-size);
+}
+
+/* The closing band: the slab again, as a card on the sheet. */
+.closing {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  align-items: flex-start;
+  padding: 40px 28px;
+  border-radius: var(--nett-radius-card);
+}
+
+.closingTitle {
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-title-size);
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+@media (width >= 56rem) {
+  .feature {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 72px;
+  }
+
+  .feature .featureVisual {
+    justify-self: end;
+  }
+
+  .feature[data-flip='true'] .featureCopy {
+    order: 2;
+  }
+
+  .feature[data-flip='true'] .featureVisual {
+    justify-self: start;
+  }
+
+  .closing {
+    padding: 64px 56px;
+  }
+}
+
+@media (width >= 64rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 40px;
+    align-items: center;
+  }
+
+  .copy {
+    gap: 32px;
+    padding-block: 24px 56px;
+  }
+
+  .picture {
+    justify-content: flex-end;
+    margin-block-end: calc(-1 * var(--nett-space-sheet-overlap) - 48px - 40px);
+  }
+}

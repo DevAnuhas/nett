@@ -1,0 +1,76 @@
+/*
+ * The slab and the sheet (docs/design/components.md). Every page opens on the dark slab, softly lit
+ * from within, and a sheet slides over it with everything else.
+ */
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* The page's slab. Its ground is .slab-ground (globals.css). It clips what hangs over its edge: the phone. */
+.slab {
+  position: relative;
+  overflow: hidden;
+  padding-block: calc(var(--site-header) + 32px) calc(var(--nett-space-sheet-overlap) + 48px);
+}
+
+/* Overlaps the slab by 28, with 28 top corners. */
+.sheet {
+  position: relative;
+  flex: 1;
+  margin-block-start: calc(-1 * var(--nett-space-sheet-overlap));
+  padding-block: 48px var(--site-section);
+  border-radius: var(--nett-radius-sheet) var(--nett-radius-sheet) 0 0;
+  background: var(--nett-page);
+}
+
+/* Dark: the page colour with a faint top edge. */
+@media (prefers-color-scheme: dark) {
+  .sheet {
+    box-shadow: inset 0 1px 0 var(--nett-line);
+  }
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-inline-size: 760px;
+}
+
+/* A few words before the title: a control-like pill on the slab, white at 7% with a hairline. */
+.kicker {
+  align-self: flex-start;
+  padding: 6px 14px;
+  border: 1px solid var(--nett-slab-fill-strong);
+  border-radius: var(--nett-radius-pill);
+  background: var(--nett-slab-fill);
+  color: var(--nett-slab-text);
+  font-size: var(--nett-type-supporting-size);
+  font-weight: 600;
+}
+
+/* The screen title: Outfit SemiBold, tracked tight. */
+.title {
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-title-size);
+  font-weight: var(--nett-type-screen-title-weight);
+  line-height: 1.05;
+  letter-spacing: var(--nett-type-screen-title-tracking);
+  text-wrap: balance;
+}
+
+.lead {
+  max-inline-size: 60ch;
+  color: var(--nett-slab-muted);
+  font-size: var(--site-lead-size);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* One column of reading: the legal pages, a post, a guide. It starts where the header does. */
+.reading {
+  max-inline-size: var(--site-prose);
+}
