@@ -9,8 +9,13 @@ import {
   INJECTION_OBEYED,
   SAMPLE_BANK_CSV,
   SAMPLE_BANK_CSV_DECEMBER,
+  INJECTION_IGNORED,
   SAMPLE_BANK_LAYOUT,
   SAMPLE_BANK_LAYOUT_SWAPPED,
+  SAMPLE_XLSX_LAYOUT,
+  SIGNED_NEWEST_FIRST_CSV,
+  SIGNED_NEWEST_FIRST_LAYOUT,
+  sampleXlsx,
 } from '@nett/core/formats/fixtures/statements.ts';
 import { writeComBankCsv } from '@nett/core/parsers/banks/combank/fixtures/statement.ts';
 import { NettError } from '../../../src/errors.ts';
@@ -23,6 +28,7 @@ import {
   createBank,
   deps,
   importFile,
+  keptTemplates,
   learn,
   NOW,
   offerFor,
@@ -98,7 +104,7 @@ describe('learnStatementFormat', () => {
       async (ctx) =>
         ctx.tx<{ outcome: string; error_code: string | null; cost: number; prompt: string }[]>`
         select outcome, error_code, cost_micro_usd::int as cost, prompt_version as prompt
-        from nett.ai_calls where kind = 'format'`,
+        from nett.ai_calls where kind = 'statement_format'`,
     );
     expect([...calls]).toStrictEqual([
       { outcome: 'ok', error_code: null, cost: scriptedCost(), prompt: 'format-1' },
@@ -125,6 +131,94 @@ describe('learnStatementFormat', () => {
       rows: 0,
       active: 0,
       rejected: 1,
+    });
+  });
+
+  it('refuses a mirrored answer on a bank account: held, nothing in the ledger', async () => {
+    const { user, bank } = await setup('fmt-mirror');
+    const model = scripted({ ...INJECTION_OBEYED, balance_is_owed: true });
+    const result = await learn(user, {
+      bank,
+      csv: INJECTION_CSV,
+      ports: model.ports,
+      deps: deps(model.steps),
+    });
+    expect(result).toMatchObject({
+      status: 'held',
+      heldReason: { kind: 'format_check_failed', check: 'orientation' },
+    });
+    await expect(counts(user)).resolves.toMatchObject({ transactions: 0, rows: 0, active: 0, rejected: 1 });
+  });
+
+  it('keeps no heading, label or column of a refused layout', async () => {
+    const { user, bank } = await setup('fmt-rejected-kept');
+    const model = scripted(SAMPLE_BANK_LAYOUT_SWAPPED);
+    await learn(user, { bank, csv: SAMPLE_BANK_CSV, ports: model.ports, deps: deps(model.steps) });
+    await expect(keptTemplates(user)).resolves.toStrictEqual([
+      { status: 'rejected', failure: 'balance_chain', template: { schema: 1, container: 'csv' } },
+    ]);
+  });
+
+  it('asks day first or month first, then reads the file by the answer without calling the model again', async () => {
+    const { user, bank } = await setup('fmt-dates');
+    const ambiguous = [
+      'Account Number:,1000222333',
+      'Opening Balance:,"10.00"',
+      'Date,Narration,Debit,Credit,Balance',
+      '01/11/2026,SAMPLE A,1.00,,9.00',
+      '01/12/2026,SAMPLE B,1.00,,8.00',
+      'Closing Balance:,"8.00"',
+    ].join('\n');
+    const model = scripted(INJECTION_IGNORED);
+    await expect(
+      learn(user, { bank, csv: ambiguous, ports: model.ports, deps: deps(model.steps) }),
+    ).resolves.toMatchObject({
+      status: 'held',
+      heldReason: { kind: 'format_check_failed', check: 'ambiguous_dates' },
+    });
+    const answered = await learn(user, {
+      bank,
+      csv: ambiguous,
+      ports: model.ports,
+      deps: deps(model.steps),
+      dateOrder: 'day_first',
+    });
+    expect(answered).toMatchObject({
+      status: 'reconciled',
+      periodStart: '2026-11-01',
+      periodEnd: '2026-12-01',
+    });
+    expect(model.requests).toHaveLength(1);
+  });
+
+  it('never routes a file that names no account to the account its layout was learned for', async () => {
+    const { user, bank } = await setup('fmt-no-account');
+    const model = scripted(SIGNED_NEWEST_FIRST_LAYOUT);
+    await expect(
+      learn(user, { bank, csv: SIGNED_NEWEST_FIRST_CSV, ports: model.ports, deps: deps(model.steps) }),
+    ).resolves.toMatchObject({
+      status: 'reconciled',
+    });
+    const later = SIGNED_NEWEST_FIRST_CSV.replace(
+      'Balance (LKR)\n',
+      'Balance (LKR)\n20-Nov-2026;POS SAMPLE SHOP;-500.00;47,000.00\n',
+    );
+    await expect(importFile(user, later)).resolves.toMatchObject({
+      status: 'held',
+      account: null,
+      heldReason: { kind: 'account_not_named' },
+    });
+    await expect(importFile(user, later, bank)).resolves.toMatchObject({ status: 'reconciled' });
+  });
+
+  it('files a later statement under the account’s bank, also after the bank is changed', async () => {
+    const { user, bank } = await setup('fmt-bank-follows');
+    const model = scripted(SAMPLE_BANK_LAYOUT);
+    await learn(user, { bank, csv: SAMPLE_BANK_CSV, ports: model.ports, deps: deps(model.steps) });
+    await asUser(user, async (ctx) => ctx.tx`update nett.accounts set bank_code = 'boc' where id = ${bank}`);
+    await expect(importFile(user, SAMPLE_BANK_CSV_DECEMBER)).resolves.toMatchObject({
+      status: 'reconciled',
+      bankCode: 'boc',
     });
   });
 
@@ -213,7 +307,8 @@ describe('learnStatementFormat', () => {
     await expect(run).rejects.toMatchObject({ code: 'ai_unavailable', detail: { reason: 'timeout' } });
     const calls = await asUser(
       user,
-      async (ctx) => ctx.tx<{ outcome: string }[]>`select outcome from nett.ai_calls where kind = 'format'`,
+      async (ctx) =>
+        ctx.tx<{ outcome: string }[]>`select outcome from nett.ai_calls where kind = 'statement_format'`,
     );
     expect([...calls]).toStrictEqual([{ outcome: 'timeout' }]);
     await expect(counts(user)).resolves.toMatchObject({ transactions: 0, active: 0, rejected: 0 });
@@ -223,7 +318,7 @@ describe('learnStatementFormat', () => {
     const { user, bank } = await setup('fmt-rate');
     await asUser(user, async (ctx) => {
       const earlier = Array.from({ length: 10 }, (_, i) => ({
-        kind: 'format',
+        kind: 'statement_format',
         model: 'gpt-6-luna',
         prompt_version: 'format-1',
         price_version: 'sample-1',
@@ -301,6 +396,54 @@ describe('learnOffer', () => {
     await deleteTestUsers(...users);
   });
 
+  it('offers to learn again a layout whose saved template now fails a check', async () => {
+    const user = await createTestUser('fmt-offer-again');
+    users.push(user);
+    const bank = await createBank(user, {
+      name: 'Sample savings',
+      bankCode: 'samplebank',
+      aliases: [{ kind: 'account_number', value: ACCOUNT }],
+    });
+    const model = scripted(SAMPLE_BANK_LAYOUT);
+    await learn(user, { bank, csv: SAMPLE_BANK_CSV, ports: model.ports, deps: deps(model.steps) });
+    const broken = SAMPLE_BANK_CSV_DECEMBER.replace(
+      'Closing Balance:,"161,250.00"',
+      'Closing Balance:,"161,000.00"',
+    );
+    await expect(offerFor(user, broken, model.ports)).resolves.toStrictEqual({
+      accounts: [{ id: bank, name: 'Sample savings' }],
+      relearn: true,
+    });
+  });
+
+  it('offers to learn a CSV even when the same headings were learned from an XLSX', async () => {
+    const user = await createTestUser('fmt-offer-type');
+    users.push(user);
+    const bank = await createBank(user, {
+      name: 'Sample development',
+      bankCode: 'samplebank',
+      aliases: [{ kind: 'account_number', value: '2000333444' }],
+    });
+    const model = scripted(SAMPLE_XLSX_LAYOUT);
+    await expect(
+      learn(user, { bank, csv: sampleXlsx(), ports: model.ports, deps: deps(model.steps) }),
+    ).resolves.toMatchObject({
+      status: 'reconciled',
+      format: 'learned-xlsx-v1',
+    });
+    const csv = [
+      'Sample Development Bank',
+      'Account No,2000333444',
+      'Tran Date,Particulars,Withdrawals,Deposits,Balance',
+      '04/11/2026,SAMPLE FUEL STATION,3200.50,,1799.50',
+    ].join('\n');
+    await expect(offerFor(user, csv, model.ports)).resolves.toMatchObject({ relearn: false });
+    await expect(importFile(user, csv)).resolves.toMatchObject({
+      status: 'failed',
+      heldReason: { kind: 'unsupported' },
+    });
+  });
+
   it('offers the person’s statement accounts for a file nothing reads, and nothing once it is learned', async () => {
     const user = await createTestUser('fmt-offer');
     users.push(user);
@@ -312,6 +455,7 @@ describe('learnOffer', () => {
     const model = scripted(SAMPLE_BANK_LAYOUT);
     await expect(offerFor(user, SAMPLE_BANK_CSV, model.ports)).resolves.toStrictEqual({
       accounts: [{ id: bank, name: 'Sample savings' }],
+      relearn: false,
     });
     await learn(user, { bank, csv: SAMPLE_BANK_CSV, ports: model.ports, deps: deps(model.steps) });
     await expect(offerFor(user, SAMPLE_BANK_CSV_DECEMBER, model.ports)).resolves.toBeNull();

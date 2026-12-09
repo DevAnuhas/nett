@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { bytesOf, SAMPLE_BANK_CSV, SAMPLE_BANK_LAYOUT } from '@nett/core/formats/fixtures/statements.ts';
 import type { AiPorts } from '../../../src/contracts-ai-model.ts';
 import type { Ctx, Sql } from '../../../src/db.ts';
-import { learnOffer, learnStatementFormat, LEARN_DEPS } from '../../../src/formats/learn-statement.ts';
+import { learnStatementFormat, LEARN_DEPS } from '../../../src/formats/learn-statement.ts';
+import { learnOffer } from '../../../src/formats/offer.ts';
 
 /** A database that records what was asked of it and answers nothing. */
 function recordingSql(touched: string[]): Sql {

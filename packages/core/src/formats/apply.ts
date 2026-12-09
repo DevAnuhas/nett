@@ -21,7 +21,7 @@ import type { FormatFailure } from './checks.ts';
 import { inferDateFormat, onlyFormatReading, readDate } from './dates.ts';
 import { decideBalanceIsOwed } from './orientation.ts';
 import type { PrintedBalance, StatementAccountKind } from './orientation.ts';
-import type { DateFormat } from './dates.ts';
+import type { DateFormat, DateOrder } from './dates.ts';
 import type { StatementTemplate, TemplateAmount, TemplateDraft } from './statement-template.ts';
 import type { Cell, StatementTable } from './table.ts';
 import { isBlankRow, rowLabels } from './table.ts';
@@ -172,10 +172,16 @@ function periodParts(draft: TemplateDraft, region: Region): string[] {
  * The transaction date format: the one that reads every dated row in the template's order. A tie
  * (every day 12 or less) is broken by the other dates the file prints, its value dates and period.
  */
+/** The formats that read a date day first, and those that read it month first. */
+const DATE_ORDERS: Readonly<Record<DateOrder, readonly DateFormat[]>> = {
+  day_first: ['dmy', 'dmy_short', 'd_mon_y'],
+  month_first: ['mdy', 'mdy_short', 'mon_d_y'],
+};
+
 function dateFormatOf(
   draft: TemplateDraft,
   region: Region,
-  cells: { dates: Cell[]; values: Cell[] },
+  cells: { dates: Cell[]; values: Cell[]; dateOrder: DateOrder | null },
   date1904: boolean,
 ): DateFormat {
   const dates = inferDateFormat(cells.dates, { order: draft.order, date1904 });
@@ -184,6 +190,12 @@ function dateFormatOf(
     const others = [...cells.values, ...periodParts(draft, region)];
     const tie = onlyFormatReading(dates.candidates, others, date1904);
     if (tie !== null) return tie;
+    // The person said which: still only a format that read every date, in order (code checks it).
+    const order = cells.dateOrder;
+    if (order !== null) {
+      const [chosen, ...more] = dates.candidates.filter((f) => DATE_ORDERS[order].includes(f));
+      if (chosen !== undefined && more.length === 0) return chosen;
+    }
     return fail(
       failure('ambiguous_dates', 'The dates in this file can be read two ways (day first or month first).'),
     );
@@ -219,14 +231,15 @@ function valueFormatOf(
 function inferFormats(
   draft: TemplateDraft,
   region: Region,
-  date1904: boolean,
+  read: { date1904: boolean; dateOrder: DateOrder | null },
 ): { dateFormat: DateFormat; valueDateFormat: DateFormat | null } {
+  const { date1904 } = read;
   const moving = region.rows.filter((r) => hasAmount(r.cells, draft) && !isSummaryRow(r.cells, draft));
   const { valueDate } = draft.columns;
   const values =
     valueDate === null ? [] : moving.map((r) => r.cells[valueDate] ?? null).filter((c) => cellText(c) !== '');
   const dates = moving.map((r) => r.cells[draft.columns.date] ?? null);
-  const dateFormat = dateFormatOf(draft, region, { dates, values }, date1904);
+  const dateFormat = dateFormatOf(draft, region, { dates, values, dateOrder: read.dateOrder }, date1904);
   return { dateFormat, valueDateFormat: valueFormatOf(values, dateFormat, date1904) };
 }
 
@@ -617,12 +630,15 @@ export function completeAndApply(
   draft: TemplateDraft,
   table: StatementTable,
   at: { sheet: number; row: number },
-  opts: ApplyOptions & { accountKind: StatementAccountKind },
+  opts: ApplyOptions & { accountKind: StatementAccountKind; dateOrder?: DateOrder },
 ): { template: StatementTemplate | null; result: ApplyResult } {
   let template: StatementTemplate | null = null;
   const result = guarded(() => {
     const region = regionOf(draft, table, at);
-    const formats = inferFormats(draft, region, table.date1904);
+    const formats = inferFormats(draft, region, {
+      date1904: table.date1904,
+      dateOrder: opts.dateOrder ?? null,
+    });
     const currency = currencyOf(draft, region.around, opts.accountCurrency);
     const owed = decideBalanceIsOwed(opts.accountKind, printedBalances(draft, region, currency));
     if (owed === null) {

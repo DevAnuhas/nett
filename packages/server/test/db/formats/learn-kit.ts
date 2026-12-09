@@ -5,6 +5,7 @@
  * Nett's global AI state (a gate that only asks for a model, a reservation that notes its turn).
  * Only gate.test.ts changes the global state. Synthetic data only.
  */
+import type { DateOrder } from '@nett/core/formats/dates.ts';
 import type { StatementLayoutOutput } from '@nett/core/formats/statement-template.ts';
 import { bytesOf } from '@nett/core/formats/fixtures/statements.ts';
 import { requireAiGate } from '../../../src/ai/gate.ts';
@@ -15,8 +16,10 @@ import type { StatementLayoutRequest } from '../../../src/contracts-formats.ts';
 import type { Actor } from '../../../src/db.ts';
 import { aiUnavailable } from '../../../src/errors.ts';
 import { FORMAT_SETTINGS } from '../../../src/formats/config.ts';
-import { learnOffer, learnStatementFormat } from '../../../src/formats/learn-statement.ts';
-import type { LearnDeps, LearnOffer } from '../../../src/formats/learn-statement.ts';
+import { learnStatementFormat } from '../../../src/formats/learn-statement.ts';
+import type { LearnDeps } from '../../../src/formats/learn-statement.ts';
+import { learnOffer } from '../../../src/formats/offer.ts';
+import type { LearnOffer } from '../../../src/formats/offer.ts';
 import { importStatement } from '../../../src/imports.ts';
 import { asUser, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -86,23 +89,32 @@ function actor(user: TestUser): Actor {
   return { type: 'web', userId: user.userId };
 }
 
-export async function learn(
-  user: TestUser,
-  run: { bank: string; csv: string; ports: AiPorts | null; deps: LearnDeps; relearn?: boolean },
-): Promise<ImportResult> {
+export interface LearnRun {
+  bank: string;
+  /** The file as CSV text, or its bytes (an XLSX). */
+  csv: string | Uint8Array;
+  ports: AiPorts | null;
+  deps: LearnDeps;
+  relearn?: boolean;
+  dateOrder?: DateOrder;
+}
+
+export async function learn(user: TestUser, run: LearnRun): Promise<ImportResult> {
+  const xlsx = typeof run.csv !== 'string';
   return learnStatementFormat(
     testSql(),
     { actor: actor(user), audit: { action: 'web.learn_statement_format' } },
     run.ports,
     {
       input: {
-        fileName: 'statement.csv',
-        bytes: bytesOf(run.csv),
-        mimeType: 'text/csv',
+        fileName: xlsx ? 'statement.xlsx' : 'statement.csv',
+        bytes: typeof run.csv === 'string' ? bytesOf(run.csv) : run.csv,
+        mimeType: xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv',
         accountId: run.bank,
         via: 'test',
         now: NOW,
         ...(run.relearn === undefined ? {} : { relearn: run.relearn }),
+        ...(run.dateOrder === undefined ? {} : { dateOrder: run.dateOrder }),
       },
       deps: run.deps,
     },
@@ -120,7 +132,7 @@ export interface Counts {
 export async function counts(user: TestUser): Promise<Counts> {
   return asUser(user, async (ctx) => {
     const [row] = await ctx.tx<Counts[]>`
-      select (select count(*)::int from nett.ai_calls where kind = 'format') as calls,
+      select (select count(*)::int from nett.ai_calls where kind = 'statement_format') as calls,
              (select count(*)::int from nett.transactions) as transactions,
              (select count(*)::int from nett.statement_rows) as rows,
              (select count(*)::int from nett.learned_formats where status = 'active') as active,
@@ -149,8 +161,8 @@ export function onlyRequest(model: Scripted): StatementLayoutRequest {
   return request;
 }
 
-/** A plain import, as the web's upload runs it. */
-export async function importFile(user: TestUser, csv: string): Promise<ImportResult> {
+/** A plain import, as the web's upload runs it; with the account the person chose, when they did. */
+export async function importFile(user: TestUser, csv: string, accountId?: string): Promise<ImportResult> {
   return asUser(
     user,
     async (ctx) =>
@@ -159,9 +171,20 @@ export async function importFile(user: TestUser, csv: string): Promise<ImportRes
         bytes: bytesOf(csv),
         mimeType: 'text/csv',
         via: 'test',
+        ...(accountId === undefined ? {} : { accountId }),
       }),
     { now: NOW },
   );
+}
+
+/** What the person's learned layouts table keeps, oldest first. */
+export async function keptTemplates(
+  user: TestUser,
+): Promise<{ status: string; failure: string | null; template: unknown }[]> {
+  return asUser(user, async (ctx) => [
+    ...(await ctx.tx<{ status: string; failure: string | null; template: unknown }[]>`
+      select status, failure, template from nett.learned_formats order by created_at, id`),
+  ]);
 }
 
 /** The upload's offer to learn a file, with the switch on and the gate open (the seams). */

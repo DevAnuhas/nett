@@ -12,7 +12,7 @@ interface AiAdminSettings {
 
 interface AiCallCounts {
   day: string;
-  kind: 'category' | 'explanation' | 'format';
+  kind: 'category' | 'explanation' | 'statement_format';
   model: string;
   prompt_version: string;
   calls: number;

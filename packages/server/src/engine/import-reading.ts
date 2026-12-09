@@ -8,7 +8,8 @@ import type { FormatFailure } from '@nett/core/formats/checks.ts';
 import type { BankParser, ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import type { ImportResult, ImportStatementInput } from '../contracts.ts';
-import { readLearnedStatement } from '../formats/statements.ts';
+import { readLearnedStatement, readStatementTable } from '../formats/statements.ts';
+import type { StatementTable } from '../formats/statements.ts';
 import { markUsed } from '../formats/templates.ts';
 import { selfCheckResult } from './import-result.ts';
 import { finish, insertImport, setOriginalStatus } from './import-store.ts';
@@ -22,8 +23,6 @@ export const UNSUPPORTED_MESSAGE = 'This file is not a statement Nett can read y
 export interface Reading {
   parser: BankParser;
   file: ParsedStatement;
-  /** The account a learned file is for when it names none: the account it was learned for. */
-  accountId?: string;
 }
 
 /** A file nothing reads: the original is kept, the import `failed` with words for the person. */
@@ -101,19 +100,29 @@ export function learnedFormat(template: { container: string; schema: number }): 
   return `learned-${template.container}-v${template.schema}`;
 }
 
+/** What the import was handed besides the input: the file already read as a table, once. */
+export interface ReadOptions {
+  table?: StatementTable;
+}
+
 export type ReadOutcome = { kind: 'read'; reading: Reading } | { kind: 'done'; result: ImportResult };
+
+/** The file as a table, read once per upload: the caller's, else read here. Null: not a table. */
+async function tableOf(bytes: Uint8Array, table: StatementTable | undefined): Promise<StatementTable | null> {
+  if (table !== undefined) return table;
+  const read = await readStatementTable(bytes);
+  return read.ok ? read.table : null;
+}
 
 async function readLearned(
   ctx: Ctx,
-  file: { input: ImportStatementInput; originalId: string },
+  file: { input: ImportStatementInput; originalId: string; table?: StatementTable },
   loaded: { places: Places; profile: Profile },
 ): Promise<ReadOutcome> {
   const { input, originalId } = file;
-  const learned = await readLearnedStatement(
-    ctx,
-    { bytes: input.bytes, ...(input.accountId === undefined ? {} : { accountId: input.accountId }) },
-    loaded,
-  );
+  const table = await tableOf(input.bytes, file.table);
+  const chosen = input.accountId === undefined ? {} : { accountId: input.accountId };
+  const learned = table === null ? null : await readLearnedStatement(ctx, { table, ...chosen }, loaded);
   if (learned === null) {
     return {
       kind: 'done',
@@ -122,7 +131,7 @@ async function readLearned(
   }
   if (learned.kind === 'failed') {
     const hold = {
-      bankCode: learned.row.bankCode,
+      bankCode: learned.statement?.bankCode ?? learned.row.bankCode,
       format: learnedFormat(learned.row.template),
       failure: learned.failure,
       statement: learned.statement,
@@ -131,21 +140,18 @@ async function readLearned(
     return { kind: 'done', result: await heldByCheck(ctx, originalId, hold, currency) };
   }
   await markUsed(ctx, learned.row.id);
-  const namesNoAccount = learned.statement.account.value === '';
+  // A file that names no account is never routed to the account the layout was learned for: two
+  // accounts at one bank share a layout. The upload says which account, or the import asks.
   return {
     kind: 'read',
-    reading: {
-      parser: learnedParser(learned.row.bankCode),
-      file: learned.statement,
-      ...(namesNoAccount && learned.row.accountId !== null ? { accountId: learned.row.accountId } : {}),
-    },
+    reading: { parser: learnedParser(learned.statement.bankCode), file: learned.statement },
   };
 }
 
 /** The file read by a plug-in or a learned template, or the import it already ended as. */
 export async function readStatementFile(
   ctx: Ctx,
-  file: { input: ImportStatementInput; originalId: string },
+  file: { input: ImportStatementInput; originalId: string; table?: StatementTable },
   loaded: { places: Places; profile: Profile },
 ): Promise<ReadOutcome> {
   const { input, originalId } = file;

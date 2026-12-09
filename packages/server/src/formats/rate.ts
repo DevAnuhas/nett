@@ -13,7 +13,7 @@ import { FORMAT_LEARNING, FORMAT_SETTINGS } from './config.ts';
 const DAY_MS = 86_400_000;
 
 export const FORMAT_RATE: CallRate = {
-  kind: 'format',
+  kind: 'statement_format',
   windowMs: DAY_MS,
   limit: FORMAT_LEARNING.learnsPerDay,
   anchor: async (ctx, since, offset) =>

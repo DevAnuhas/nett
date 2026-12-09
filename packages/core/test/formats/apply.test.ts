@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { applyStatementTemplate, completeAndApply, locateHeader } from '../../src/formats/apply.ts';
 import type { ApplyFacts, ApplyResult } from '../../src/formats/apply.ts';
 import type { FormatFailure } from '../../src/formats/checks.ts';
+import type { DateOrder } from '../../src/formats/dates.ts';
 import {
   bytesOf,
   CARD_TYPED_CSV,
@@ -63,6 +64,7 @@ function learn(
   bytes: Uint8Array,
   answer: StatementLayoutOutput,
   accountKind: 'bank' | 'credit_card' = 'bank',
+  dateOrder?: DateOrder,
 ): Learned {
   const table = tableOf(bytes);
   const sample = statementSample(table);
@@ -72,6 +74,7 @@ function learn(
   const { template, result } = completeAndApply(resolved.draft, table, resolved.headerAt, {
     ...OPTS,
     accountKind,
+    ...(dateOrder === undefined ? {} : { dateOrder }),
   });
   return { template, result, failure: failureOf(result) };
 }
@@ -347,6 +350,28 @@ describe('which files a saved template reads', () => {
 });
 
 describe('completeAndApply: what the real file decides', () => {
+  it.each([
+    ['day_first', 'dmy'],
+    ['month_first', 'mdy'],
+  ] as const)(
+    'reads dates that read two ways as the person says (%s), and still checks them',
+    (dateOrder, format) => {
+      const ambiguous = [
+        'Date,Narration,Debit,Credit,Balance',
+        '01/11/2026,SAMPLE A,1.00,,9.00',
+        '01/12/2026,SAMPLE B,1.00,,8.00',
+      ].join('\n');
+      const answer = {
+        ...INJECTION_IGNORED,
+        header_row: 0,
+        labels: { ...INJECTION_IGNORED.labels, opening: null, closing: null, account_number: null },
+      };
+      const done = learn(bytesOf(ambiguous), answer, 'bank', dateOrder);
+      expect(done.template?.dateFormat).toBe(format);
+      expect(done.failure).toBeNull();
+    },
+  );
+
   it('refuses dates that read two ways', () => {
     const ambiguous = [
       'Date,Narration,Debit,Credit,Balance',

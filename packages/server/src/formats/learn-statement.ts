@@ -4,15 +4,19 @@
  * transaction stays open across the model call:
  *
  *   0. the switch: off means no read, no request, no call (`ai_unavailable` off);
- *   1. a short transaction: the account, the file, a plug-in or saved template that already reads it
- *      (then it is imported as usual and nothing is sent), the gate, the rate (which reserves the
- *      call's `ai_calls` row) and the spend reservation; then the masked request;
+ *   1. a short transaction: the account, the file read as a table once, a plug-in or a saved
+ *      template that already reads it (then it is imported as usual and nothing is sent; one that
+ *      reads it but fails a check is replaced only when the person asked to learn it again), the
+ *      gate, the rate (which reserves the call's `ai_calls` row) and the spend reservation; then
+ *      the masked request. The person's day-first or month-first answer for a layout refused only
+ *      for its dates reuses that layout: no request at all;
  *   2. the call, under its timeout, with no connection held;
  *   3. a short transaction settling the call (its spend, and the cap's latch);
- *   4. code resolves the answer, infers the date formats and reads the whole real file with the
- *      template, then validates it (core formats/*);
+ *   4. code resolves the answer, decides which way the balances point from the account (never the
+ *      model), infers the date formats, reads the whole real file with the template and validates
+ *      it (core formats/*);
  *   5. one transaction: the template saved, then the import (it passed) or the hold with the exact
- *      row and difference (it failed; the template is kept `rejected`).
+ *      row and difference (it failed; the refusal is kept for the record).
  *
  * Exactly one audit row per call under the caller's action, with counts and codes, never content.
  * Never wrap this in `audited(...)`: a retry would call OpenAI again.
@@ -20,6 +24,8 @@
 import { completeAndApply, locateHeader } from '@nett/core/formats/apply.ts';
 import type { ApplyResult } from '@nett/core/formats/apply.ts';
 import type { FormatFailure } from '@nett/core/formats/checks.ts';
+import type { DateOrder } from '@nett/core/formats/dates.ts';
+import type { StatementAccountKind } from '@nett/core/formats/orientation.ts';
 import { readStatementTable } from '@nett/core/formats/read.ts';
 import { statementSample } from '@nett/core/formats/sample.ts';
 import type { StatementSample } from '@nett/core/formats/sample.ts';
@@ -38,26 +44,30 @@ import type { AiPorts } from '../contracts-ai-model.ts';
 import type { FormatModelPort, StatementLayoutRequest } from '../contracts-formats.ts';
 import type { Actor, Ctx, Sql } from '../db.ts';
 import { audit, isRefusal, withUser } from '../db.ts';
-import { aiUnavailable, aiUnavailableReason, NettError } from '../errors.ts';
-import { reserveLiveBudget } from '../ai/budget.ts';
+import { aiUnavailable, NettError } from '../errors.ts';
 import { categoryOwnerName } from '../ai/category-subject.ts';
 import { callAi, settleCall } from '../ai/explain-calls.ts';
 import type { CallResult } from '../ai/explain-calls.ts';
-import { checkAiGate, requireAiGate } from '../ai/gate.ts';
+import { failedImport, heldByCheck, learnedFormat } from '../engine/import-reading.ts';
 import { assertFileSize, storeOriginal } from '../engine/import-store.ts';
 import { detectStatement } from '../engine/parsers.ts';
-import { currencyOf, loadPlaces, loadProfile, STATEMENT_KINDS } from '../engine/places.ts';
-import { failedImport, heldByCheck, learnedFormat } from '../engine/import-reading.ts';
+import { currencyOf, loadPlaces, loadProfile } from '../engine/places.ts';
 import { importStatement } from '../imports.ts';
-import { FORMAT_SETTINGS, formatLearningOn } from './config.ts';
-import type { FormatSettings } from './config.ts';
+import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
+import type { LearnDeps } from './learn-common.ts';
 import { statementLayoutRequest } from './payload.ts';
-import { reserveFormatCall } from './rate.ts';
-import { readLearnedStatement } from './statements.ts';
-import { activeStatementTemplates, retireLayout, saveTemplate } from './templates.ts';
+import { LEARNED_BANK, readLearnedStatement } from './statements.ts';
+import {
+  activeStatementTemplates,
+  ambiguousDraft,
+  retireLayout,
+  saveActive,
+  saveRejected,
+} from './templates.ts';
 
-/** The institution a template of an account with no bank recorded is filed under. */
-export const LEARNED_BANK = 'learned';
+export { LEARN_DEPS } from './learn-common.ts';
+export type { LearnDeps } from './learn-common.ts';
+export { LEARNED_BANK } from './statements.ts';
 
 export type LearnAuditAction = 'web.learn_statement_format';
 
@@ -70,50 +80,40 @@ export interface LearnStatementInput {
   fileName: string;
   bytes: Uint8Array;
   mimeType: string;
-  /** The account the person says the statement is for: its bank names the template. */
+  /** The account the person says the statement is for: its kind anchors the balances, its bank names the template. */
   accountId: string;
   via: ImportStatementInput['via'];
-  /** Learn again: retire the active template of this layout first (its file failed a check). */
+  /** Learn again: retire the saved layout this file matches (it fails a check) and learn it afresh. */
   relearn?: boolean;
+  /** The person's answer for dates that read two ways. */
+  dateOrder?: DateOrder;
   now: Date;
 }
 
-/** What learning needs from outside the use-case: real in production, doubles in tests. */
-export interface LearnDeps {
-  /** The switch tied to the disclosure (config.ts). */
-  on: () => boolean;
-  gate: (ctx: Ctx, ports: AiPorts | null) => Promise<AiPorts>;
-  reserveBudget: typeof reserveLiveBudget;
-  settings: FormatSettings;
-  clock: () => number;
-}
-
-export const LEARN_DEPS: LearnDeps = {
-  on: () => formatLearningOn(),
-  gate: async (ctx, ports) => requireAiGate(ctx, ports),
-  reserveBudget: reserveLiveBudget,
-  settings: FORMAT_SETTINGS,
-  clock: () => Date.now(),
-};
-
 interface Account {
   id: string;
+  kind: StatementAccountKind;
   bankCode: string;
   currency: string;
 }
 
+interface Learning {
+  callId: string | null;
+  table: StatementTable;
+  account: Account;
+  today: string;
+}
+
 type Prepared =
   | { kind: 'imported'; result: ImportResult }
-  | {
+  | (Learning & {
       kind: 'call';
-      port: FormatModelPort;
       callId: string;
+      port: FormatModelPort;
       request: StatementLayoutRequest;
       sample: StatementSample;
-      table: StatementTable;
-      account: Account;
-      today: string;
-    };
+    })
+  | (Learning & { kind: 'reuse'; draft: TemplateDraft });
 
 function importInput(input: LearnStatementInput): ImportStatementInput {
   return {
@@ -128,75 +128,37 @@ function importInput(input: LearnStatementInput): ImportStatementInput {
 async function accountOf(ctx: Ctx, accountId: string): Promise<Account> {
   const places = await loadPlaces(ctx);
   const place = places.get(accountId);
-  if (!STATEMENT_KINDS.has(place.kind) || place.archived) {
+  if ((place.kind !== 'bank' && place.kind !== 'credit_card') || place.archived) {
     throw new NettError('invalid_input', 'statements import into a bank or card account');
   }
-  return { id: place.id, bankCode: place.bankCode ?? LEARNED_BANK, currency: currencyOf(place) };
-}
-
-/** True when a plug-in or one of the person's saved templates already reads the file. */
-async function alreadyRead(
-  ctx: Ctx,
-  input: { fileName: string; bytes: Uint8Array; accountId?: string },
-): Promise<boolean> {
-  if (detectStatement(input.fileName, input.bytes) !== null) return true;
-  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  const file = {
-    bytes: input.bytes,
-    ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
+  return {
+    id: place.id,
+    kind: place.kind,
+    bankCode: place.bankCode ?? LEARNED_BANK,
+    currency: currencyOf(place),
   };
-  const read = await readLearnedStatement(ctx, file, { places, profile });
-  return read !== null;
 }
-
-/** What the web offers for a file nothing reads yet: the accounts a statement can be for. */
-export interface LearnOffer {
-  accounts: { id: string; name: string }[];
-}
-
-/** The offer's seams: the switch and whether the gate would let this person's call through. */
-export interface OfferSeams {
-  on: () => boolean;
-  gateOpen: (ctx: Ctx, ports: AiPorts) => Promise<boolean>;
-}
-
-export const OFFER_SEAMS: OfferSeams = {
-  on: () => formatLearningOn(),
-  gateOpen: async (ctx, ports) => {
-    const gate = await checkAiGate(ctx, ports);
-    return gate.enabled;
-  },
-};
 
 /**
- * Whether to offer learning this file's layout (read-only): only while learning is on and the gate
- * would let this person's call through, for a file that opens as a table and that no plug-in or
- * saved template reads. Null otherwise, and then the upload imports as it always has.
+ * What already reads the file: a plug-in, or a saved layout (cleanly, or failing a check). A
+ * failing layout is learned again only when the person asked; otherwise it holds the import.
  */
-export async function learnOffer(
+async function reading(
   ctx: Ctx,
-  ports: AiPorts | null,
-  file: { fileName: string; bytes: Uint8Array },
-  seams: OfferSeams = OFFER_SEAMS,
-): Promise<LearnOffer | null> {
-  if (!seams.on() || ports?.formats === undefined) return null;
-  if (!(await seams.gateOpen(ctx, ports))) return null;
-  const table = await readStatementTable(file.bytes);
-  if (!table.ok || statementSample(table.table) === null || (await alreadyRead(ctx, file))) return null;
-  const places = await loadPlaces(ctx);
-  const accounts = [...places.byId.values()]
-    .filter((p) => STATEMENT_KINDS.has(p.kind) && !p.archived)
-    .map((p) => ({ id: p.id, name: p.name }))
-    .toSorted((a, b) => a.name.localeCompare(b.name));
-  return { accounts };
+  input: LearnStatementInput,
+  table: StatementTable,
+): Promise<'plugin' | 'read' | 'failed' | null> {
+  if (detectStatement(input.fileName, input.bytes) !== null) return 'plugin';
+  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
+  const read = await readLearnedStatement(ctx, { table, accountId: input.accountId }, { places, profile });
+  return read === null ? null : read.kind;
 }
 
-async function reserve(ctx: Ctx, deps: LearnDeps): Promise<string> {
-  const callId = await reserveFormatCall(ctx);
-  const refusal = await deps.reserveBudget(ctx, callId);
-  // Throwing rolls the reservation back with this transaction: a refused call leaves no row.
-  if (refusal === 'off' || refusal === 'cap') throw aiUnavailable(refusal);
-  return callId;
+/** Learn again: retire every active template whose header this file has, so it is learned afresh. */
+async function retireMatching(ctx: Ctx, table: StatementTable): Promise<void> {
+  const active = await activeStatementTemplates(ctx);
+  const matching = active.filter((row) => locateHeader(row.template.header, table) !== null);
+  await Promise.all(matching.map(async (row) => retireLayout(ctx, row.template)));
 }
 
 /** Step 1, one short transaction. */
@@ -208,67 +170,76 @@ async function prepare(
   const { input, deps } = job;
   assertFileSize(input.bytes);
   const account = await accountOf(ctx, input.accountId);
-  const table = await readStatementTable(input.bytes);
-  if (!table.ok) throw new NettError('invalid_input', 'Nett can’t open this file as a table.');
-  if (input.relearn === true) await retireMatching(ctx, table.table);
-  if (await alreadyRead(ctx, input)) {
-    return { kind: 'imported', result: await importStatement(ctx, importInput(input)) };
+  const read = await readStatementTable(input.bytes);
+  if (!read.ok) throw new NettError('invalid_input', 'Nett can’t open this file as a table.');
+  const { table } = read;
+  if (input.relearn === true) await retireMatching(ctx, table);
+  const already = await reading(ctx, input, table);
+  if (already !== null) {
+    return { kind: 'imported', result: await importStatement(ctx, importInput(input), { table }) };
   }
-  const sample = statementSample(table.table);
+  const profile = await loadProfile(ctx);
+  const base = { table, account, today: dateInZone(ctx.now, profile.timeZone) };
+  if (input.dateOrder !== undefined) {
+    const kept = await ambiguousDraft(ctx, table);
+    if (kept !== null) return { ...base, kind: 'reuse', draft: kept.draft, callId: kept.callId };
+  }
+  const sample = statementSample(table);
   if (sample === null) throw new NettError('invalid_input', 'This file is empty.');
   const live = await deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
-  const callId = await reserve(ctx, deps);
+  const callId = await reserveLearning(ctx, deps);
   const request = statementLayoutRequest(sample, await categoryOwnerName(ctx));
-  const profile = await loadProfile(ctx);
-  return {
-    kind: 'call',
-    port: live.formats,
-    callId,
-    request,
-    sample,
-    table: table.table,
-    account,
-    today: dateInZone(ctx.now, profile.timeZone),
-  };
-}
-
-/** Learn again: retire every active template whose header this file has, so it is learned afresh. */
-async function retireMatching(ctx: Ctx, table: StatementTable): Promise<void> {
-  const active = await activeStatementTemplates(ctx);
-  const matching = active.filter((row) => locateHeader(row.template.header, table) !== null);
-  await Promise.all(matching.map(async (row) => retireLayout(ctx, row.template)));
+  return { ...base, kind: 'call', port: live.formats, callId, request, sample };
 }
 
 type Outcome =
   | { kind: 'passed'; template: StatementTemplate }
-  | {
-      kind: 'failed';
-      template: StatementTemplate | TemplateDraft | null;
-      failure: FormatFailure;
-      read: ApplyResult | null;
-    }
+  | { kind: 'failed'; draft: TemplateDraft; failure: FormatFailure; read: ApplyResult | null }
   | { kind: 'unlearnable'; detail: string };
 
-/** Step 4: the answer, checked against the sample and then on the whole real file. */
-function judge(answer: StatementLayoutOutput, prepared: Extract<Prepared, { kind: 'call' }>): Outcome {
-  const resolved = resolveStatementTemplate(answer, prepared.sample, prepared.table);
-  if (!resolved.ok) return { kind: 'unlearnable', detail: `${resolved.failure}: ${resolved.detail}` };
-  const { template, result } = completeAndApply(resolved.draft, prepared.table, resolved.headerAt, {
-    bankCode: prepared.account.bankCode,
-    accountCurrency: prepared.account.currency,
+/** Step 4: a layout (the model's resolved answer, or a reused one) applied to the whole real file. */
+function judge(
+  layout: { draft: TemplateDraft; headerAt: { sheet: number; row: number } },
+  learning: Learning,
+  dateOrder: DateOrder | undefined,
+): Outcome {
+  const { template, result } = completeAndApply(layout.draft, learning.table, layout.headerAt, {
+    bankCode: learning.account.bankCode,
+    accountCurrency: learning.account.currency,
+    accountKind: learning.account.kind,
+    ...(dateOrder === undefined ? {} : { dateOrder }),
   });
   if (!result.ok) {
     if (result.reason === 'no_match') {
       return { kind: 'unlearnable', detail: 'the template does not find its header' };
     }
-    return { kind: 'failed', template: template ?? resolved.draft, failure: result.failure, read: null };
+    return { kind: 'failed', draft: layout.draft, failure: result.failure, read: null };
   }
-  const failure = validateLearnedStatement(result.statement, result.facts, { today: prepared.today });
   if (template === null) return { kind: 'unlearnable', detail: 'no template' };
+  const failure = validateLearnedStatement(result.statement, result.facts, { today: learning.today });
   return failure === null
     ? { kind: 'passed', template }
-    : { kind: 'failed', template, failure, read: result };
+    : { kind: 'failed', draft: layout.draft, failure, read: result };
+}
+
+function judgeAnswer(
+  answer: StatementLayoutOutput,
+  prepared: Extract<Prepared, { kind: 'call' }>,
+  dateOrder: DateOrder | undefined,
+): Outcome {
+  const resolved = resolveStatementTemplate(answer, prepared.sample, prepared.table);
+  if (!resolved.ok) return { kind: 'unlearnable', detail: `${resolved.failure}: ${resolved.detail}` };
+  return judge(resolved, prepared, dateOrder);
+}
+
+function judgeReuse(
+  prepared: Extract<Prepared, { kind: 'reuse' }>,
+  dateOrder: DateOrder | undefined,
+): Outcome {
+  const headerAt = locateHeader(prepared.draft.header, prepared.table);
+  if (headerAt === null) return { kind: 'unlearnable', detail: 'the kept layout does not find its header' };
+  return judge({ draft: prepared.draft, headerAt }, prepared, dateOrder);
 }
 
 const UNLEARNABLE =
@@ -278,40 +249,40 @@ const UNLEARNABLE =
 async function write(
   ctx: Ctx,
   outcome: Outcome,
-  job: { input: LearnStatementInput; prepared: Extract<Prepared, { kind: 'call' }> },
+  job: { input: LearnStatementInput; learning: Learning },
 ): Promise<ImportResult> {
-  const { input, prepared } = job;
-  const { account, callId } = prepared;
+  const { input, learning } = job;
+  const { account, callId, table } = learning;
   if (outcome.kind === 'passed') {
-    await saveTemplate(ctx, {
+    if (callId === null) throw new Error('a learned template must come from a call');
+    await saveActive(ctx, {
       template: outcome.template,
       bankCode: account.bankCode,
       accountId: account.id,
       callId,
-      failure: null,
     });
-    return importStatement(ctx, importInput(input));
+    return importStatement(ctx, importInput(input), { table });
   }
   const { originalId, duplicateOf } = await storeOriginal(
     ctx,
     importInput(input),
     await sha256Hex(input.bytes),
   );
-  if (duplicateOf !== null) return importStatement(ctx, importInput(input));
+  if (duplicateOf !== null) return importStatement(ctx, importInput(input), { table });
   if (outcome.kind === 'unlearnable') {
     return failedImport(ctx, originalId, { bankCode: account.bankCode, message: UNLEARNABLE });
   }
-  if (outcome.template !== null) {
-    await saveTemplate(ctx, {
-      template: outcome.template,
+  if (callId !== null) {
+    await saveRejected(ctx, {
+      draft: outcome.draft,
+      failure: outcome.failure.check,
       bankCode: account.bankCode,
       accountId: account.id,
       callId,
-      failure: outcome.failure.check,
     });
   }
   const statement = outcome.read?.ok === true ? outcome.read.statement : null;
-  const format = learnedFormat({ container: prepared.table.container, schema: 1 });
+  const format = learnedFormat({ container: table.container, schema: outcome.draft.schema });
   return heldByCheck(
     ctx,
     originalId,
@@ -320,15 +291,30 @@ async function write(
   );
 }
 
-function errorDetail(error: unknown): Record<string, unknown> {
-  if (!(error instanceof NettError)) return { error: 'internal' };
-  const reason = aiUnavailableReason(error);
-  return { error: error.code, ...(reason === null ? {} : { reason }) };
-}
-
 function resultDetail(result: ImportResult, called: boolean): Record<string, unknown> {
   const check = result.heldReason?.kind === 'format_check_failed' ? result.heldReason.check : null;
   return { status: result.status, called, ...(check === null ? {} : { check }) };
+}
+
+function target(result: ImportResult): { targetType?: string; targetId?: string } {
+  return result.importId === null ? {} : { targetType: 'statement_import', targetId: result.importId };
+}
+
+/** Steps 2 to 4: the call and its settlement (or the reused layout), then code's judgement. */
+async function decide(
+  sql: Sql,
+  actor: Actor,
+  job: { prepared: Exclude<Prepared, { kind: 'imported' }>; input: LearnStatementInput; deps: LearnDeps },
+): Promise<Outcome> {
+  const { prepared, input, deps } = job;
+  if (prepared.kind === 'reuse') return judgeReuse(prepared, input.dateOrder);
+  const call: CallResult<StatementLayoutOutput> = await callAi(
+    async (signal) => prepared.port.learnStatementLayout(prepared.request, signal),
+    { startedAt: input.now, timeoutMs: deps.settings.modelTimeoutMs, clock: deps.clock },
+  );
+  await withUser(sql, actor, async (ctx) => settleCall(ctx, prepared.callId, call), { now: input.now });
+  if (!call.ok) throw call.error;
+  return judgeAnswer(call.answer.value, prepared, input.dateOrder);
 }
 
 /** Learns the file's layout and imports it, or holds it with the mismatch. See the module comment. */
@@ -356,26 +342,26 @@ export async function learnStatementFormat(
       });
       return result;
     }
-    const call: CallResult<StatementLayoutOutput> = await callAi(
-      async (signal) => prepared.port.learnStatementLayout(prepared.request, signal),
-      { startedAt: input.now, timeoutMs: deps.settings.modelTimeoutMs, clock: deps.clock },
+    const outcome = await decide(sql, actor, { prepared, input, deps });
+    const result = await withUser(
+      sql,
+      actor,
+      async (ctx) => write(ctx, outcome, { input, learning: prepared }),
+      now,
     );
-    await withUser(sql, actor, async (ctx) => settleCall(ctx, prepared.callId, call), now);
-    if (!call.ok) throw call.error;
-    const outcome = judge(call.answer.value, prepared);
-    const result = await withUser(sql, actor, async (ctx) => write(ctx, outcome, { input, prepared }), now);
-    await audit(sql, actor, { action, outcome: 'ok', ...target(result), detail: resultDetail(result, true) });
+    await audit(sql, actor, {
+      action,
+      outcome: 'ok',
+      ...target(result),
+      detail: resultDetail(result, prepared.kind === 'call'),
+    });
     return result;
   } catch (error) {
     await audit(sql, actor, {
       action,
       outcome: isRefusal(error) ? 'denied' : 'error',
-      detail: errorDetail(error),
+      detail: learnErrorDetail(error),
     }).catch(() => null);
     throw error;
   }
-}
-
-function target(result: ImportResult): { targetType?: string; targetId?: string } {
-  return result.importId === null ? {} : { targetType: 'statement_import', targetId: result.importId };
 }

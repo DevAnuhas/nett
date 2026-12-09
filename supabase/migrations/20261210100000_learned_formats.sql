@@ -5,7 +5,8 @@
 -- Start over wipes it (nett.wipe_owner_rows takes every owner table that
 -- nett.workspace_kept_tables() does not list); account deletion cascades it from auth.users.
 --
--- Learning a format is an AI call of its own kind, 'format': the same log, reservation, spend cap
+-- Learning a statement layout is an AI call of its own kind, 'statement_format' (so its spend is
+-- attributable in the project-wide reservations): the same log, reservation, spend cap
 -- and latch as every call (ai_calls, nett.ai_reserve_budget, nett.ai_settle_call), and its own rate,
 -- counted like Explain's (calls in flight included, across Start over).
 
@@ -16,7 +17,8 @@ create table nett.learned_formats (
   -- sha256 of the normalised header (statements): one active template per layout.
   layout_key text not null check (layout_key ~ '^[0-9a-f]{64}$'),
   bank_code text not null check (char_length(bank_code) between 1 and 40),
-  -- The account it was learned for: used only for a later file that names no account.
+  -- The account it was learned for. Its institution names a later file's bank; it never routes a
+  -- file (a file that names no account is held for the person to choose one).
   account_id uuid,
   template jsonb not null
     check (jsonb_typeof(template) = 'object' and octet_length(template::text) <= 16384),
@@ -53,19 +55,19 @@ grant all on nett.learned_formats to service_role;
 grant select, insert on nett.learned_formats to authenticated;
 grant update (status, uses, last_used_at, retired_at) on nett.learned_formats to authenticated;
 
--- The 'format' kind, wherever a call's kind is checked.
+-- The 'statement_format' kind, wherever a call's kind is checked.
 alter table nett.ai_calls drop constraint ai_calls_kind_check;
 alter table nett.ai_calls add constraint ai_calls_kind_check
-  check (kind in ('category', 'explanation', 'format'));
+  check (kind in ('category', 'explanation', 'statement_format'));
 alter table nett.ai_daily_stats drop constraint ai_daily_stats_kind_check;
 alter table nett.ai_daily_stats add constraint ai_daily_stats_kind_check
-  check (kind in ('category', 'explanation', 'format'));
+  check (kind in ('category', 'explanation', 'statement_format'));
 alter table nett.ai_budget_reservations drop constraint ai_budget_reservations_kind_check;
 alter table nett.ai_budget_reservations add constraint ai_budget_reservations_kind_check
-  check (kind in ('category', 'explanation', 'format'));
+  check (kind in ('category', 'explanation', 'statement_format'));
 
 create index ai_budget_format_recent_idx on nett.ai_budget_reservations (admitted_at)
-  where kind = 'format';
+  where kind = 'statement_format';
 
 -- The learning rate's anchor: the offset-th newest learning call since p_since, the owner's log and
 -- the project-wide reservations together (a Start over cannot reset the count), as Explain's.
@@ -73,10 +75,10 @@ create function nett.ai_format_rate_anchor(p_since timestamptz, p_offset integer
 language sql stable security definer set search_path = '' as $$
   select recent.started_at from (
     select c.id, c.started_at from nett.ai_calls c
-      where c.owner_id = auth.uid() and c.kind = 'format' and c.started_at > p_since
+      where c.owner_id = auth.uid() and c.kind = 'statement_format' and c.started_at > p_since
     union
     select r.call_id, r.admitted_at from nett.ai_budget_reservations r
-      where r.kind = 'format' and r.admitted_at > p_since
+      where r.kind = 'statement_format' and r.admitted_at > p_since
         and r.owner_proof = nett.ai_budget_owner_proof(r.call_id, auth.uid())
   ) recent order by recent.started_at desc offset greatest(p_offset, 0) limit 1
 $$;
