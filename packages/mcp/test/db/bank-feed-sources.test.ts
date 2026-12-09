@@ -38,6 +38,18 @@ function postedId(result: { structured: Record<string, unknown> }): string {
   return id;
 }
 
+/** Each receipt row's `action:reason`, by occurrence id. */
+function decisionsByOccurrence(result: { structured: Record<string, unknown> }): Record<string, string> {
+  const rows: unknown = result.structured.rows;
+  const out: Record<string, string> = {};
+  for (const row of Array.isArray(rows) ? (rows as unknown[]) : []) {
+    if (typeof row !== 'object' || row === null) continue;
+    out[String(Reflect.get(row, 'occurrenceId'))] =
+      `${String(Reflect.get(row, 'action'))}:${String(Reflect.get(row, 'reason'))}`;
+  }
+  return out;
+}
+
 async function questionsOf(world: FeedWorld) {
   const rows = await asUser(
     world.user,
@@ -187,34 +199,31 @@ describe('a bank feed against the other sources, in every order', () => {
       const world = await workspace();
       const statementAnchorId = await anchor(world);
       const before = await observedMovements(world);
+      // The statement's own row, and a movement the statement does not show.
+      const own = booked({
+        purchaseDate: '2026-11-18',
+        bookingDate: '2026-11-18',
+        amount: { minor: -1500, currency: 'LKR' },
+        description: 'Sample mart',
+      });
+      const unseen = booked({
+        purchaseDate: '2026-11-20',
+        bookingDate: '2026-11-20',
+        amount: { minor: -999, currency: 'LKR' },
+        description: 'Sample bakery',
+      });
       const batch = {
         ...world.batch,
         statementAnchorId,
         coverage: { from: '2026-11-10', to: '2026-11-21' },
-        rows: [
-          // The statement's own row, and a movement the statement does not show.
-          booked({
-            purchaseDate: '2026-11-18',
-            bookingDate: '2026-11-18',
-            amount: { minor: -1500, currency: 'LKR' },
-            description: 'Sample mart',
-          }),
-          booked({
-            purchaseDate: '2026-11-20',
-            bookingDate: '2026-11-20',
-            amount: { minor: -999, currency: 'LKR' },
-            description: 'Sample bakery',
-          }),
-        ],
+        rows: [own, unseen],
       };
-      await expect(feed(world, batch)).resolves.toMatchObject({
-        structured: {
-          verifiedAsOf: '2026-11-30',
-          rows: [
-            { action: 'hold', reason: 'verify_existing_match' },
-            { action: 'hold', reason: 'overlaps_verified_statement' },
-          ],
-        },
+      // A receipt lists rows by occurrence id, so each is found by its own.
+      const receipt = await feed(world, batch);
+      expect(receipt.structured.verifiedAsOf).toBe('2026-11-30');
+      expect(decisionsByOccurrence(receipt)).toStrictEqual({
+        [own.occurrenceId]: 'hold:verify_existing_match',
+        [unseen.occurrenceId]: 'hold:overlaps_verified_statement',
       });
       await expect(observedMovements(world)).resolves.toStrictEqual(before);
     });
