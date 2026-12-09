@@ -196,19 +196,22 @@ const INSTITUTION_WORDS: Readonly<Record<InstitutionKind, { is: string; needed: 
   wallet: { is: 'a wallet', needed: 'wallet provider' },
 };
 
-/** bank_code must be a listed institution of a kind the place can belong to (contracts §B, D-130). */
+/**
+ * bank_code must be a listed institution of a kind the place can belong to (contracts §B, D-130): a
+ * bank on accounts and cards, a provider on wallets. A card network is refused everywhere for now.
+ */
 export function assertInstitution(kind: AccountKind, bankCode: string | undefined): void {
   if (bankCode === undefined) return;
   const fits = institutionKindsFor(kind);
   if (fits.length === 0) {
     throw new NettError(
       'invalid_input',
-      'Only bank accounts, credit cards and wallets have a bank, card network or provider',
+      'Only bank accounts, credit cards and wallets have a bank or provider',
     );
   }
   const institution = institutionByCode(bankCode);
   if (institution === null) {
-    throw new NettError('invalid_input', `Unknown bank, card or wallet: ${bankCode}`);
+    throw new NettError('invalid_input', `Unknown bank or wallet: ${bankCode}`);
   }
   if (!institutionFitsPlace(kind, bankCode)) {
     const needed = fits.map((k) => INSTITUTION_WORDS[k].needed).join(' or ');

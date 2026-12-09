@@ -32,7 +32,7 @@ const BANK_ACCOUNT = z
       .optional(),
     startingBalanceMinor,
   })
-  .refine(fitsPlace, 'a bank, or for a card a bank or card network')
+  .refine(fitsPlace, 'a listed bank')
   .refine((a) => a.cardLast4 !== undefined || a.accountNumber !== undefined, 'card ending or account number');
 
 const WALLET = z

@@ -18,8 +18,8 @@ interface PlacesListProps {
 }
 
 /**
- * The bank accounts, cards and wallets Nett follows, each with its bank's, card network's or
- * wallet's tile, all on the one tile (D-130) (onboarding step 1 and Settings). Nothing when there are none. Server component: the registry
+ * The bank accounts, cards and wallets Nett follows, each with its bank's or wallet's tile, all on
+ * the one tile (D-130) (onboarding step 1 and Settings). Nothing when there are none. Server component: the registry
  * lookup stays on the server.
  */
 export function PlacesList({ places, withCash }: PlacesListProps) {

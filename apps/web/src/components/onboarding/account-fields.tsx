@@ -9,7 +9,7 @@ import type { AccountKindChoice, WalletCurrency } from '@/lib/onboarding/account
 
 interface AccountFieldsProps {
   kind: AccountKindChoice;
-  /** Each kind of place's choices: banks, banks and card networks, or wallets (D-130). */
+  /** Each kind of place's choices: banks for accounts and cards, wallets for wallets (D-130). */
   institutions: Readonly<Record<AccountKindChoice, readonly InstitutionOption[]>>;
 }
 
@@ -31,7 +31,7 @@ const CURRENCIES = [
 ] as const;
 
 /**
- * Bank, bank or card network, or wallet, then the name, and for accounts and cards the card ending (matches SMS) and account number
+ * Bank or wallet, then the name, and for accounts and cards the card ending (matches SMS) and account number
  * (matches statements); a wallet has neither (nothing reads it from SMS or statements) but holds
  * rupees or dollars. Then the starting balance, in that currency.
  */

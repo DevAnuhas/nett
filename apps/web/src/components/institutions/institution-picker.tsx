@@ -20,8 +20,8 @@ interface InstitutionPickerProps {
 }
 
 /**
- * Choose a bank (accounts), a bank or card network (cards, D-130) or a wallet provider. The trigger
- * is [combobox] "Bank" / "Bank or card" / "Wallet" (contracts §C) and shows the chosen name; it opens a bottom sheet on phones and a popover
+ * Choose a bank (accounts and cards, D-130) or a wallet provider. The trigger is [combobox] "Bank"
+ * / "Wallet" (contracts §C) and shows the chosen name; it opens a bottom sheet on phones and a popover
  * from 768 px, both a search field over the list. The code goes to the form as a hidden field.
  */
 export function InstitutionPicker({ kind, options, name, defaultValue = null }: InstitutionPickerProps) {

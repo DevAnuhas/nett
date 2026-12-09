@@ -1,11 +1,11 @@
 /**
- * The one catalog of banks, card networks and wallets a place can belong to (accounts.bank_code),
- * shared by the web and the iPhone app (D-050, D-130). Pure data plus helpers.
+ * The one catalog of banks, card networks and wallets, shared by the web and the iPhone app (D-050,
+ * D-130). A place stores a bank's or wallet's code in accounts.bank_code. Pure data plus helpers.
  *
  * Banks: every bank on the Central Bank of Sri Lanka's lists of licensed commercial banks and
  * licensed specialised banks that may take deposits from the public (checked as at 1 Dec 2026,
- * D-050). Wallets: the e-money wallets and PayPal people pay with. Cards: the card networks a
- * credit card can name (D-130). Codes are stable ids stored in accounts.bank_code: 'combank' and
+ * D-050). Wallets: the e-money wallets and PayPal people pay with. Cards: the common card
+ * networks, catalog-only for now: no kind of place picks them (D-130). Codes are stable ids stored in accounts.bank_code: 'combank' and
  * 'sampath' are also the parser plug-in ids and never change. Installed iPhone builds know the
  * first 32 rows: new rows only ever go after them.
  *
@@ -16,7 +16,7 @@
 import type { AccountKind, BankParser } from './types.ts';
 import { getParser } from './parsers/index.ts';
 
-/** In the order a card's picker lists them: banks, then card networks; wallets apart. */
+/** Every kind of row. `card` rows are catalog-only: no kind of place picks them yet (D-130). */
 export const INSTITUTION_KINDS = ['bank', 'card', 'wallet'] as const;
 export type InstitutionKind = (typeof INSTITUTION_KINDS)[number];
 
@@ -290,13 +290,14 @@ export function institutionByCode(code: string): Institution | null {
 }
 
 /**
- * Which institutions a place of each kind can belong to (draft, D-130, the owner decides): a bank
- * account its bank; a credit card its issuing bank or its card network; a wallet its provider.
- * Every other kind has none.
+ * Which institutions a place of each kind can belong to (D-130): a bank account and a credit card
+ * their bank, a wallet its provider, every other kind none. A card names its bank, never its card
+ * network, because SMS and statement routing keys on the bank code: a card filed under its network
+ * would silently lose capture. The card rows are catalog-only until the owner decides.
  */
 const KINDS_FOR_PLACE: Readonly<Partial<Record<AccountKind, readonly InstitutionKind[]>>> = {
   bank: ['bank'],
-  credit_card: ['bank', 'card'],
+  credit_card: ['bank'],
   wallet: ['wallet'],
 };
 

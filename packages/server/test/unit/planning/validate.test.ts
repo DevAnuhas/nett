@@ -147,26 +147,23 @@ describe('assertInstitution', () => {
   it.each([
     ['bank', 'combank'],
     ['credit_card', 'sampath'],
-    ['credit_card', 'visa'],
-    ['credit_card', 'amex'],
     ['wallet', 'paypal'],
-  ] as const)(
-    'takes %s %s: a bank on an account, a bank or card network on a card, a provider on a wallet',
-    (kind, code) => {
-      expect(() => {
-        assertInstitution(kind, code);
-      }).not.toThrow();
-    },
-  );
+  ] as const)('takes %s %s: a bank on an account or a card, a provider on a wallet', (kind, code) => {
+    expect(() => {
+      assertInstitution(kind, code);
+    }).not.toThrow();
+  });
 
   it.each([
     ['bank', 'visa', 'Visa is a card network, not a bank'],
+    ['credit_card', 'visa', 'Visa is a card network, not a bank'],
+    ['credit_card', 'amex', 'American Express is a card network, not a bank'],
     ['bank', 'frimi', 'FriMi is a wallet, not a bank'],
-    ['credit_card', 'paypal', 'PayPal is a wallet, not a bank or card network'],
+    ['credit_card', 'paypal', 'PayPal is a wallet, not a bank'],
     ['wallet', 'combank', 'Commercial Bank of Ceylon is a bank, not a wallet provider'],
     ['wallet', 'mastercard', 'Mastercard is a card network, not a wallet provider'],
-    ['bank', 'samplebank', 'Unknown bank, card or wallet: samplebank'],
-    ['cash', 'genie', 'Only bank accounts, credit cards and wallets have a bank, card network or provider'],
+    ['bank', 'samplebank', 'Unknown bank or wallet: samplebank'],
+    ['cash', 'genie', 'Only bank accounts, credit cards and wallets have a bank or provider'],
   ] as const)('refuses %s %s, naming what it is and what the place needs', (kind, code, message) => {
     expect(refusal(kind, code)).toBe(message);
   });

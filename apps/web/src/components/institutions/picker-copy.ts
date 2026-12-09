@@ -1,6 +1,7 @@
 /**
- * The pickers' words, by the kind of place being added (contracts §C names: "Bank" / "Bank or card"
- * / "Wallet", "Search banks" / "Search banks and cards" / "Search wallets").
+ * The pickers' words, by the kind of place being added (contracts §C names: "Bank" / "Wallet",
+ * "Search banks" / "Search wallets"). A credit card names its bank, so it reads as a bank account
+ * does (D-130).
  */
 import type { AccountKindChoice } from '@/lib/onboarding/account-input';
 
@@ -16,21 +17,17 @@ interface PickerCopy {
   none: (query: string) => string;
 }
 
+const BANK: PickerCopy = {
+  label: 'Bank',
+  search: 'Search banks',
+  list: 'Banks',
+  choose: 'Choose a bank',
+  none: (query) => `No bank matches “${query}”.`,
+};
+
 export const PICKER_COPY: Readonly<Record<AccountKindChoice, PickerCopy>> = {
-  bank: {
-    label: 'Bank',
-    search: 'Search banks',
-    list: 'Banks',
-    choose: 'Choose a bank',
-    none: (query) => `No bank matches “${query}”.`,
-  },
-  credit_card: {
-    label: 'Bank or card',
-    search: 'Search banks and cards',
-    list: 'Banks and cards',
-    choose: 'Choose a bank or card',
-    none: (query) => `No bank or card matches “${query}”.`,
-  },
+  bank: BANK,
+  credit_card: BANK,
   wallet: {
     label: 'Wallet',
     search: 'Search wallets',

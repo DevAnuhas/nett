@@ -213,27 +213,36 @@ describe('institution support', () => {
   });
 });
 
-describe('which institutions a place picks from (draft, D-130)', () => {
-  it('gives bank accounts banks, cards banks and card networks, wallets wallets, and nothing else', () => {
+describe('which institutions a place picks from (D-130)', () => {
+  it('gives bank accounts and credit cards banks, wallets wallets, and every other kind nothing', () => {
     expect(institutionKindsFor('bank')).toStrictEqual(['bank']);
-    expect(institutionKindsFor('credit_card')).toStrictEqual(['bank', 'card']);
+    expect(institutionKindsFor('credit_card')).toStrictEqual(['bank']);
     expect(institutionKindsFor('wallet')).toStrictEqual(['wallet']);
     const others = ACCOUNT_KINDS.filter((k) => !['bank', 'credit_card', 'wallet'].includes(k));
     for (const kind of others) expect(institutionKindsFor(kind)).toStrictEqual([]);
   });
 
-  it('lists banks before card networks for a card, each in catalog order', () => {
-    const codes = institutionsFor('credit_card').map((i) => i.code);
+  it("lists a card's banks in catalog order, and no card network", () => {
     const banks = INSTITUTIONS.filter((i) => i.kind === 'bank').map((i) => i.code);
-    const cards = INSTITUTIONS.filter((i) => i.kind === 'card').map((i) => i.code);
-    expect(codes).toStrictEqual([...banks, ...cards]);
+    expect(institutionsFor('credit_card').map((i) => i.code)).toStrictEqual(banks);
     expect(institutionsFor('cash')).toStrictEqual([]);
   });
 
+  it('lets no kind of place pick a card network: routing keys on the bank code', () => {
+    const cards = INSTITUTIONS.filter((i) => i.kind === 'card').map((i) => i.code);
+    expect(cards.length).toBeGreaterThan(0);
+    const picked = ACCOUNT_KINDS.flatMap((place) =>
+      cards.filter((code) => institutionFitsPlace(place, code)).map((code) => `${place}:${code}`),
+    );
+    expect(picked).toStrictEqual([]);
+  });
+
   it.each([
-    ['credit_card', 'visa', true],
     ['credit_card', 'combank', true],
+    ['bank', 'sampath', true],
     ['wallet', 'paypal', true],
+    ['credit_card', 'visa', false],
+    ['credit_card', 'amex', false],
     ['bank', 'visa', false],
     ['wallet', 'visa', false],
     ['credit_card', 'paypal', false],

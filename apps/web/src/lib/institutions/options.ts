@@ -19,7 +19,7 @@ function optionsFor(place: AccountKindChoice): InstitutionOption[] {
   }));
 }
 
-/** Banks for a bank account, banks then card networks for a card, wallets for a wallet. */
+/** Banks for a bank account and a card, wallets for a wallet; card networks for none (D-130). */
 export function institutionChoices(): Readonly<Record<AccountKindChoice, InstitutionOption[]>> {
   return { bank: optionsFor('bank'), credit_card: optionsFor('credit_card'), wallet: optionsFor('wallet') };
 }

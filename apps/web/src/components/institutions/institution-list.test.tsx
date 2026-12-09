@@ -93,7 +93,7 @@ describe('<InstitutionList> (the bank picker list)', () => {
     expect(shownCodes()).toStrictEqual(['combank']);
   });
 
-  it("speaks of banks and cards in a credit card's list", () => {
+  it("speaks of banks in a credit card's list, as for a bank account (D-130)", () => {
     render(
       <InstitutionList
         kind="credit_card"
@@ -102,10 +102,10 @@ describe('<InstitutionList> (the bank picker list)', () => {
         onChoose={vi.fn<(code: string) => void>()}
       />,
     );
-    const search = screen.getByRole('searchbox', { name: 'Search banks and cards' });
-    expect(screen.getByRole('listbox', { name: 'Banks and cards' })).toBeDefined();
+    const search = screen.getByRole('searchbox', { name: 'Search banks' });
+    expect(screen.getByRole('listbox', { name: 'Banks' })).toBeDefined();
     fireEvent.change(search, { target: { value: 'nowhere' } });
-    expect(screen.getByRole('status').textContent).toBe('No bank or card matches “nowhere”.');
+    expect(screen.getByRole('status').textContent).toBe('No bank matches “nowhere”.');
   });
 
   it('filters as you type, and says so when nothing matches', () => {

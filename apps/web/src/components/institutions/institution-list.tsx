@@ -25,7 +25,7 @@ function renderRow(option: InstitutionOption, selected: boolean) {
 }
 
 /**
- * A search field over a listbox of banks, cards or wallets (contracts §C): [searchbox] "Search
+ * A search field over a listbox of banks or wallets (contracts §C): [searchbox] "Search
  * banks", [option] rows named by the full name only (D-130). The search still matches short codes
  * and aliases. The shared ChoiceList.
  */
