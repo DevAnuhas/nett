@@ -127,7 +127,8 @@ describe('migration: savings destinations stop counting as spending money', () =
     await testSql()`
       update nett.accounts a set is_spendable = true
       from nett.audit_log l
-      where l.action = 'system.spending_money_off' and l.target_type = 'account'
+      where l.action = 'system.spending_money_off' and l.actor_type = 'system'
+        and l.detail->>'reason' = 'savings_destination' and l.target_type = 'account'
         and l.owner_id = a.owner_id and l.target_id = a.id::text and not a.spendable_chosen
         and a.owner_id = ${was.user.userId}`;
     await expect(savingsCounts(was.user)).resolves.toBe(true);

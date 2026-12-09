@@ -36,4 +36,13 @@ revoke all on function nett.stop_counting_savings_destinations(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function nett.stop_counting_savings_destinations(uuid) to postgres;
 
+-- Under RLS the switch-off would match no rows and say nothing: refuse to run without a role that
+-- bypasses it (CI applies migrations as supabase_admin, hosted Supabase as postgres; both do).
+do $$
+begin
+  if not (select rolsuper or rolbypassrls from pg_roles where rolname = current_user) then
+    raise exception 'stop_counting_savings_destinations needs a role that bypasses RLS';
+  end if;
+end $$;
+
 select nett.stop_counting_savings_destinations(null);
