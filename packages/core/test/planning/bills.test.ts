@@ -7,7 +7,6 @@ function window(over: Partial<BillWindow> = {}): BillWindow {
   return {
     today: '2026-12-02',
     nextPayday: '2026-12-25',
-    cycleStart: '2026-11-25',
     currency: 'LKR',
     ...over,
   };
@@ -94,9 +93,12 @@ describe('upcomingBills', () => {
       expect(dueDates([charge({ nextExpected: '2026-11-30' })], [purchase('2026-11-29')])).toStrictEqual([]);
     });
 
-    it('is never older than the cycle start: a charge due before this payday belongs to the last one', () => {
-      const w = window({ today: '2026-12-02', cycleStart: '2026-12-01', nextPayday: '2027-01-01' });
-      expect(dueDates([charge({ nextExpected: '2026-11-30' })], [], w)).toStrictEqual(['2026-12-30']);
+    it('still counts when it was due before this payday: it was never paid from the last pay', () => {
+      const w = window({ today: '2026-12-02', nextPayday: '2027-01-01' });
+      expect(dueDates([charge({ nextExpected: '2026-11-30' })], [], w)).toStrictEqual([
+        '2026-11-30',
+        '2026-12-30',
+      ]);
     });
 
     it('counts a weekly charge a day late beside the weeks to come (within its tolerance)', () => {
@@ -150,13 +152,60 @@ describe('upcomingBills', () => {
       });
     });
 
-    it('is never older than the cycle start', () => {
-      expect(dueDates([lapsed({ lateSince: '2026-11-20' })])).toStrictEqual([]);
+    it('still counts when it was missed before this payday, until paid or the following one was due', () => {
+      // missed 20 Nov, payday 25 Nov, read 2 Dec: unpaid, so it counts
+      expect(dueDates([lapsed({ lateSince: '2026-11-20' })])).toStrictEqual(['2026-11-20']);
+      // paid on 26 Nov: it is spending, not a bill
+      expect(dueDates([lapsed({ lateSince: '2026-11-20' })], [purchase('2026-11-26')])).toStrictEqual([]);
     });
 
     it('is not settled by a payment of another amount (a price change: a known limit, D-129)', () => {
       const repriced = purchase('2026-12-01', { amount: { minor: 149_900, currency: 'LKR' } });
       expect(dueDates([lapsed()], [repriced])).toStrictEqual(['2026-11-28']);
+    });
+  });
+
+  describe('a series whose statement is late (detection sees a lapse, the payments say otherwise)', () => {
+    it('counts a weekly series’ coming weeks when every missed date was paid by SMS', () => {
+      // statements stop at 10 Nov; SMS payments on 17 Nov, 24 Nov and 1 Dec; read 3 Dec
+      const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-17' });
+      const paid = ['2026-11-17', '2026-11-24', '2026-12-01'].map((date) =>
+        purchase(date, { amount: { minor: 50_000, currency: 'LKR' } }),
+      );
+      expect(dueDates([weekly], paid, window({ today: '2026-12-03' }))).toStrictEqual([
+        '2026-12-08',
+        '2026-12-15',
+        '2026-12-22',
+      ]);
+    });
+
+    it('counts a monthly series’ next bill when the two months the statement missed were paid', () => {
+      const monthly = lapsed({ lateSince: '2026-10-10' });
+      expect(dueDates([monthly], [purchase('2026-10-10'), purchase('2026-11-10')])).toStrictEqual([
+        '2026-12-10',
+      ]);
+    });
+
+    it('steps on from each payment, so a payment a day late moves the next date with it', () => {
+      const monthly = lapsed({ lateSince: '2026-10-10' });
+      expect(dueDates([monthly], [purchase('2026-10-11'), purchase('2026-11-11')])).toStrictEqual([
+        '2026-12-11',
+      ]);
+    });
+
+    it('keeps the schedule when a missed date was paid early: an early payment does not pull the next date in', () => {
+      // missed 26 Nov, paid early on 24 Nov (before the 25 Nov payday): the next is 26 Dec, after payday
+      const monthly = lapsed({ lateSince: '2026-11-26' });
+      expect(dueDates([monthly], [purchase('2026-11-24')])).toStrictEqual([]);
+    });
+
+    it('stops at the first date still unpaid: it counts that one, never the ones after', () => {
+      const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-17' });
+      const once = [purchase('2026-11-17', { amount: { minor: 50_000, currency: 'LKR' } })];
+      // 24 Nov unpaid, and its following date (1 Dec) has passed: the series reads as stopped
+      expect(dueDates([weekly], once, window({ today: '2026-12-03' }))).toStrictEqual([]);
+      // on 30 Nov it was still counting the 24 Nov charge, and only that one
+      expect(dueDates([weekly], once, window({ today: '2026-11-30' }))).toStrictEqual(['2026-11-24']);
     });
   });
 
@@ -175,6 +224,15 @@ describe('upcomingBills', () => {
         ],
         paidTodayIds: ['statement-today'],
       });
+    });
+
+    it('leaves a seen transaction of another amount as spending (a second outflow line)', () => {
+      const seen = charge({ nextExpected: '2027-01-02', lastPaidId: 'statement-today' });
+      const today = purchase('2026-12-02', {
+        id: 'statement-today',
+        amount: { minor: 300_000, currency: 'LKR' },
+      });
+      expect(upcomingBills([seen], [today], window())).toStrictEqual({ due: [], paidTodayIds: [] });
     });
 
     it('leaves it alone when that payment was on an earlier day: it is spending already', () => {
@@ -241,11 +299,15 @@ describe('upcomingBills', () => {
     }
   });
 
-  it('never takes a purchase from before the cycle as this cycle’s payment', () => {
-    const w = window({ today: '2026-11-26', cycleStart: '2026-11-25' });
-    expect(dueDates([charge({ nextExpected: '2026-11-26' })], [purchase('2026-11-24')], w)).toStrictEqual([
-      '2026-11-26',
-    ]);
+  it('takes a payment made just before payday as the bill paid early: it was the last pay’s spending', () => {
+    const w = window({ today: '2026-11-26' });
+    expect(dueDates([charge({ nextExpected: '2026-11-26' })], [purchase('2026-11-24')], w)).toStrictEqual([]);
+  });
+
+  it('never takes the next charge’s early payment as a missed one’s', () => {
+    // missed 28 Nov; a payment on 27 Dec belongs to the 28 Dec charge, not to it
+    const w = window({ today: '2026-12-27', nextPayday: '2026-12-28' });
+    expect(dueDates([lapsed()], [purchase('2026-12-27')], w)).toStrictEqual(['2026-11-28']);
   });
 
   it('counts every weekly charge to the next payday, and one purchase pays only one of them', () => {

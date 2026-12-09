@@ -4,11 +4,18 @@
  * from the ledger: the spending-money places, the confirmed recurring charges still to pay before
  * the next payday, and this cycle's purchases that may be those bills paid already.
  */
-import { billsTotal, explainSafeToSpend, nextPaydayFor, upcomingBills } from '@nett/core/planning/index.ts';
+import {
+  addDays,
+  billsTotal,
+  explainSafeToSpend,
+  nextPaydayFor,
+  upcomingBills,
+} from '@nett/core/planning/index.ts';
 import type { CyclePurchase, CycleSafeToSpend, NoPayday, SpendablePlace } from '@nett/core/planning/index.ts';
 import type { AccountKind, Currency, Minor } from '@nett/core/types.ts';
 import type { SafeToSpend } from '../contracts.ts';
 import type { Ctx } from '../db.ts';
+import { WIDEST_TOLERANCE_DAYS } from '@nett/core/recurring.ts';
 import { confirmedRecurringCharges } from '../recurring.ts';
 import type { Cycle } from './cycles.ts';
 import { placeSummaries } from './places.ts';
@@ -82,15 +89,18 @@ export async function billsForToday(
 ): Promise<{ billsMinor: Minor; paidTodayIds: string[] }> {
   const charges = await confirmedRecurringCharges(ctx);
   if (charges.length === 0) return { billsMinor: 0, paidTodayIds: [] };
+  // Back to the earliest estimate a series settles (a missed one, or one due just before payday,
+  // paid early), less the widest tolerance a payment may come before its estimate.
+  const estimates = charges.flatMap((c) => c.lateSince ?? c.nextExpected ?? []);
+  const earliest = [w.cycle.startsOn, w.today, ...estimates].toSorted()[0] ?? w.today;
   const purchases = await purchasesBetween(ctx, {
-    from: w.cycle.startsOn,
+    from: addDays(earliest, -WIDEST_TOLERANCE_DAYS),
     to: w.today,
     currency: w.currency,
   });
   const bills = upcomingBills(charges, purchases, {
     today: w.today,
     nextPayday: nextPaydayFor(w.cycle, w.today),
-    cycleStart: w.cycle.startsOn,
     currency: w.currency,
   });
   return { billsMinor: billsTotal(bills.due), paidTodayIds: bills.paidTodayIds };

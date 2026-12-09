@@ -46,6 +46,39 @@ async function missedOn28Nov(users: TestUser[], label: string, confirm = true): 
   return ws;
 }
 
+/**
+ * A SAMPLE HOSTING series on the statement up to `dates`' last, confirmed then; `paid` are later
+ * charges that arrived only by SMS (the statement is late); then payday on 25 Nov.
+ */
+async function statementThenSms(
+  users: TestUser[],
+  label: string,
+  series: { dates: readonly string[]; paid: readonly string[] },
+): Promise<Ws> {
+  const ws = await workspace(users, label);
+  const confirmOn = series.dates.at(-1) ?? '2026-11-01';
+  await asUser(
+    ws.user,
+    async (ctx) => {
+      await seedCharges(ctx, ws, { dates: series.dates });
+      await confirmSeries(ctx);
+    },
+    at(confirmOn),
+  );
+  await asUser(
+    ws.user,
+    async (ctx) => {
+      for (const date of series.paid) {
+        // oxlint-disable-next-line no-await-in-loop -- each SMS payment in date order
+        await payHostingOn(date)(ctx, ws);
+      }
+      await payday(ctx, ws);
+    },
+    at('2026-11-25'),
+  );
+  return ws;
+}
+
 async function readOn(ws: Ws, day: string): Promise<SafeToSpend> {
   return asUser(ws.user, getSafeToSpend, at(day));
 }
@@ -157,6 +190,56 @@ describe('safe to spend: bills (D-129)', () => {
       const ws = await missedOn28Nov(users, 'bills-unconfirmed', false);
       const safe = await readOn(ws, '2026-12-02');
       expect([safe.upcomingBills, safe.today]).toStrictEqual([LKR(0), LKR(1_086_900)]);
+    });
+  });
+
+  describe('around payday', () => {
+    it('takes a bill paid early just before payday as paid: it was the last pay’s spending', async () => {
+      // due 26 Nov, paid by SMS on 24 Nov, payday 25 Nov
+      const ws = await statementThenSms(users, 'bills-paid-before-payday', {
+        dates: monthlyEnding('2026-10-26'),
+        paid: ['2026-11-24'],
+      });
+      const [nextDay, aWeekOn] = [await readOn(ws, '2026-11-27'), await readOn(ws, '2026-12-02')];
+      expect([nextDay.upcomingBills, aWeekOn.upcomingBills]).toStrictEqual([LKR(0), LKR(0)]);
+    });
+
+    it('keeps counting a bill missed just before payday until it is paid', async () => {
+      // due 23 Nov, payday 25 Nov, still unpaid on 27 Nov
+      const ws = await statementThenSms(users, 'bills-unpaid-over-payday', {
+        dates: monthlyEnding('2026-10-23'),
+        paid: [],
+      });
+      const unpaid = await readOn(ws, '2026-11-27');
+      await asUser(ws.user, async (ctx) => payHostingOn('2026-11-26')(ctx, ws), at('2026-11-26'));
+      const paid = await readOn(ws, '2026-11-27');
+      // (250,000.00 - 1,299.00) over the 28 days to 25 Dec, whether as a bill or as spending
+      expect([unpaid.upcomingBills, unpaid.today]).toStrictEqual([LKR(HOSTING), LKR(888_200)]);
+      expect([paid.upcomingBills, paid.today]).toStrictEqual([LKR(0), LKR(888_200)]);
+    });
+  });
+
+  describe('a statement that is late, though every charge was paid by SMS', () => {
+    it('counts a weekly series’ coming weeks, not none', async () => {
+      // statements stop at 10 Nov; SMS payments on 17 Nov, 24 Nov and 1 Dec; read 3 Dec
+      const ws = await statementThenSms(users, 'bills-stale-weekly', {
+        dates: weeklyEnding('2026-11-10'),
+        paid: ['2026-11-17', '2026-11-24'],
+      });
+      await asUser(ws.user, async (ctx) => payHostingOn('2026-12-01')(ctx, ws), at('2026-12-01'));
+      const safe = await readOn(ws, '2026-12-03');
+      // 8, 15 and 22 Dec
+      expect(safe.upcomingBills).toStrictEqual(LKR(3 * HOSTING));
+    });
+
+    it('counts a monthly series’ next bill after two months the statement missed', async () => {
+      // statements stop at 10 Sep; SMS payments on 10 Oct and 10 Nov; read 2 Dec
+      const ws = await statementThenSms(users, 'bills-stale-monthly', {
+        dates: monthlyEnding('2026-09-10'),
+        paid: ['2026-10-10', '2026-11-10'],
+      });
+      const safe = await readOn(ws, '2026-12-02');
+      expect(safe.upcomingBills).toStrictEqual(LKR(HOSTING));
     });
   });
 

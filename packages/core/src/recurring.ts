@@ -55,6 +55,9 @@ const CADENCES: readonly Cadence[] = [
   },
 ];
 
+/** The most days any cadence lets a charge sit from its expected date (how early a payment may come). */
+export const WIDEST_TOLERANCE_DAYS = Math.max(...CADENCES.map((c) => c.toleranceDays));
+
 function cadenceOf(label: ChargeCadence): Cadence {
   const cadence = CADENCES.find((c) => c.label === label);
   if (cadence === undefined) throw new RangeError(`unknown cadence: ${label}`);
