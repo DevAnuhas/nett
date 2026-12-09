@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { TrackFromForm } from './track-from-form';
 
 async function openPicker(): Promise<void> {
@@ -14,11 +14,7 @@ describe('the Track from form', () => {
   beforeEach(() => {
     stubViewport(true);
   });
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('says everything counts when no day was chosen, and offers the first of this month', () => {
     render(<TrackFromForm trackFrom={null} suggested="2026-12-01" today="2026-12-04" />);

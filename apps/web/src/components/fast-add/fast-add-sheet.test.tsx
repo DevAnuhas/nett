@@ -7,13 +7,13 @@
  * - with no amount yet it says only how to start ("Start with the amount, like 850 lunch."): the
  *   amount is the first thing it needs.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
 import * as actions from '@/lib/actions/picker';
 import type { AddFormData } from '@/lib/data/types';
 import { routerStub, withRouter } from '@/lib/testing/router';
-import { finishClosing, focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, finishClosing, stubViewport } from '@/lib/testing/sheet';
 import { FastAddSheet } from './fast-add-sheet';
 
 const SPLIT_HINT = 'Pick a category for your share.';
@@ -83,10 +83,8 @@ function sheetText(): string {
 
 describe.each(LAYOUTS)('the Add sheet in the $layout', ({ wide }) => {
   afterEach(async () => {
-    cleanup();
-    await focusReturned();
+    await afterSheetTest();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it('reads the typed amount back under the field: what J19 waits for before it picks anything', async () => {

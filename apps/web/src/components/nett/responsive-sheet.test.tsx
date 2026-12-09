@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
 import { ResponsiveSheet } from './responsive-sheet';
 
@@ -29,11 +29,7 @@ function Opener() {
 }
 
 describe('<ResponsiveSheet>', () => {
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('on a phone, moves focus into the sheet when it opens, so Tab and screen readers stay inside', async () => {
     stubViewport(false);

@@ -7,7 +7,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { PasskeyRename } from './passkey-rename';
 
 const ID = '0b3f1c2e-0020-4000-8000-0000000000a1';
@@ -36,11 +36,7 @@ async function openAndType(name: string): Promise<void> {
 
 // Each test is on a desktop (the side sheet), so the sheet renders without the phone drawer's gestures.
 describe('<PasskeyRename>', () => {
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('opens on the passkey’s name and sends the new one', async () => {
     stubViewport(true);

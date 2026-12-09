@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { VoidPicker } from './void-picker';
 
 async function pickAndAsk(): Promise<void> {
@@ -17,11 +17,7 @@ describe('<VoidPicker> (voiding cannot be undone)', () => {
   beforeEach(() => {
     stubViewport(true);
   });
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('asks in the ConfirmSheet, naming the reason, before anything is voided', async () => {
     const onVoid = vi.fn<(reason: string, label: string) => void>();

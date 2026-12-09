@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { DatePicker } from './date-picker';
 
 async function open(name: string): Promise<HTMLElement> {
@@ -16,11 +16,7 @@ describe('<DatePicker> (no native date input)', () => {
   beforeEach(() => {
     stubViewport(true);
   });
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('is [combobox] named by its label, showing the date, and submits it as YYYY-MM-DD', () => {
     const { container } = render(

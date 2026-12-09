@@ -5,7 +5,7 @@ import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
 import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
 import { deferred } from '@/lib/testing/deferred';
-import { stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { LearnFormat } from './learn-format';
 import { StatementDropzone } from './statement-dropzone';
 
@@ -157,10 +157,8 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
 });
 
 describe('<StatementDropzone> with a step', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  // It opens the import confirmation ("Import statement").
+  afterEach(afterSheetTest);
 
   it('hands the file and the step on instead of a problem', async () => {
     stubViewport(true);

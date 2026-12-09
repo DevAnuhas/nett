@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AddFormData } from '@/lib/data/types';
 import { entryView } from '@/lib/entries/entry-form';
 import type { EntryChoices } from '@/lib/entries/entry-form';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { FastAddOptional } from './fast-add-optional';
 
 const DATA: AddFormData = {
@@ -49,11 +49,7 @@ describe('<FastAddOptional>', () => {
   beforeEach(() => {
     stubViewport(true);
   });
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('groups the person under "Optional", starting at "No one"', () => {
     show({});

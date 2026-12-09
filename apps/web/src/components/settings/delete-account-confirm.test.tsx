@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { DeleteAccountConfirm } from './delete-account-confirm';
 
 async function deleted(): Promise<void> {
@@ -23,11 +23,7 @@ async function openSheet(onDelete = vi.fn<(typed: string) => Promise<void>>(dele
 }
 
 describe('delete account (the shared ConfirmSheet)', () => {
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('says it can’t be undone, and the destructive button works only once the phrase is typed', async () => {
     stubViewport(true);

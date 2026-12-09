@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
 import { deferred } from '@/lib/testing/deferred';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { StatementDropzone } from './statement-dropzone';
 
 function statementFile(): File {
@@ -31,11 +31,7 @@ async function pick(file: File): Promise<void> {
 }
 
 describe('<StatementDropzone> (an import asks first, then shows its progress)', () => {
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('shows the file and the progress bar, not the picker, while the confirmed import runs', async () => {
     stubViewport(true);

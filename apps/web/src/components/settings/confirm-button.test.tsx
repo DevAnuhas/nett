@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { ConfirmButton } from './confirm-button';
 
 async function revoked(): Promise<ActionResult<unknown>> {
@@ -26,11 +26,7 @@ describe('<ConfirmButton> (a row action that cannot be undone)', () => {
   beforeEach(() => {
     stubViewport(true);
   });
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('is a destructive row button named in full, that runs nothing until confirmed', async () => {
     const onConfirm = vi.fn<() => Promise<ActionResult<unknown>>>(revoked);
