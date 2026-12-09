@@ -8,17 +8,16 @@ struct MainTabBar: View {
   let questionsBadge: Int
 
   var body: some View {
-    HStack(alignment: .bottom, spacing: MainTabBarLayout.gap) {
+    HStack(alignment: .center, spacing: MainTabBarLayout.gap) {
       SystemTabBar(selection: router.tab, questionsBadge: questionsBadge, select: router.select)
         .frame(maxWidth: .infinity)
-        .frame(height: MainTabBarLayout.height)
 
       Button(action: router.showAdd) {
         Image(systemName: "plus")
           .font(.title2.weight(.semibold))
           .dynamicTypeSize(...DynamicTypeSize.large)
           .foregroundStyle(Color.palette.accent)
-          .frame(width: MainTabBarLayout.height, height: MainTabBarLayout.height)
+          .frame(width: MainTabBarLayout.addDiameter, height: MainTabBarLayout.addDiameter)
           .contentShape(.circle)
       }
       .buttonStyle(.plain)
@@ -40,13 +39,18 @@ private struct SystemTabBar: UIViewRepresentable {
   let select: (Router.Tab) -> Void
 
   func makeUIView(context: Context) -> UITabBar {
-    let bar = UITabBar()
+    let bar = EqualWidthTabBar()
+    bar.itemPositioning = .centered
+    bar.itemSpacing = MainTabBarLayout.itemSpacing
     bar.delegate = context.coordinator
     bar.tintColor = UIColor(Color.palette.accent)
     bar.unselectedItemTintColor = UIColor(Color.palette.textPrimary)
+    let symbol = UIImage.SymbolConfiguration(pointSize: MainTabBarLayout.iconSize, weight: .semibold)
     bar.items = Router.Tab.allCases.enumerated().map { index, tab in
-      let image = UIImage(systemName: tab.systemImage + ".fill") ?? UIImage(systemName: tab.systemImage)
+      let image = UIImage(systemName: tab.systemImage + ".fill", withConfiguration: symbol)
+        ?? UIImage(systemName: tab.systemImage, withConfiguration: symbol)
       let item = UITabBarItem(title: tab.title, image: image, tag: index)
+      item.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: MainTabBarLayout.titleOffset)
       item.accessibilityIdentifier = "nett-tab-\(tab)"
       if tab == .questions {
         item.badgeColor = UIColor(Color.palette.accent)
@@ -73,6 +77,12 @@ private struct SystemTabBar: UIViewRepresentable {
     }
   }
 
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITabBar, context: Context) -> CGSize? {
+    guard let width = proposal.width, width.isFinite else { return nil }
+    let preferred = uiView.sizeThatFits(CGSize(width: width, height: 0))
+    return CGSize(width: width, height: MainTabBarLayout.tabBarHeight(preferred: preferred.height))
+  }
+
   func makeCoordinator() -> Coordinator { Coordinator(select: select) }
 
   @MainActor
@@ -86,5 +96,15 @@ private struct SystemTabBar: UIViewRepresentable {
       guard tabs.indices.contains(item.tag) else { return }
       select(tabs[item.tag])
     }
+  }
+}
+
+/// A centred UIKit group can set an equal width for each item. Refit it when SwiftUI resizes
+/// the control. UIKit still owns the selected glass indicator and the entire touch interaction.
+private final class EqualWidthTabBar: UITabBar {
+  override func layoutSubviews() {
+    let slotWidth = MainTabBarLayout.itemWidth(barWidth: bounds.width, itemCount: items?.count ?? 0)
+    if itemWidth != slotWidth { itemWidth = slotWidth }
+    super.layoutSubviews()
   }
 }

@@ -1,20 +1,31 @@
 import CoreGraphics
 
-/// The bottom bar's geometry, pure so it can be checked at every phone width: the pill and the
-/// circle share a height (so a bottom edge), the gap between them is fixed, and the pill takes the
-/// rest of the width.
-///
-/// `[16 | pill | 12 | circle 56 | 16]`, the circle's diameter equal to the pill's height.
+/// Dimensions shared by the native tab control, the detached Add button, and the scroll viewport.
 public enum MainTabBarLayout {
-  /// The pill's height and the circle's diameter (≥ 44 pt, the smallest tap target).
-  public static let height: CGFloat = 56
-  /// The visible space between the pill and the circle.
+  /// Add keeps the same independent touch target even if UIKit requests a taller bar.
+  public static let addDiameter: CGFloat = 56
+  public static let minimumTabBarHeight: CGFloat = 64
   public static let gap: CGFloat = 12
-  /// From the leading and trailing safe-area edges to the bar.
   public static let sideMargin: CGFloat = 16
+  /// Empty space between the scroll viewport and the actual controls.
+  public static let contentClearance = ControlSpacing.medium
   /// Clearance below the row when the window has little or no bottom inset.
   public static let minimumBottomClearance: CGFloat = 12
   public static let addLabel = "Add"
+
+  public static let itemSpacing: CGFloat = 2
+  public static let iconSize: CGFloat = 22
+  public static let titleOffset: CGFloat = 2
+
+  public static func itemWidth(barWidth: CGFloat, itemCount: Int) -> CGFloat {
+    guard itemCount > 0, barWidth.isFinite else { return 0 }
+    let available = barWidth - CGFloat(itemCount - 1) * itemSpacing
+    return max(0, available / CGFloat(itemCount))
+  }
+
+  public static func tabBarHeight(preferred: CGFloat) -> CGFloat {
+    preferred.isFinite ? max(minimumTabBarHeight, preferred) : minimumTabBarHeight
+  }
 
   public static func bottomPadding(safeAreaBottom: CGFloat) -> CGFloat {
     max(0, minimumBottomClearance - safeAreaBottom)

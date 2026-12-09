@@ -38,18 +38,45 @@ struct MainTabViewSourceTests {
   func systemBarHidden() throws {
     let source = try Self.source()
     #expect(source.matches(#"\.toolbarVisibility\(\.hidden, for: \.tabBar\)"#).count == 3)
-    #expect(source.matches(#"\.safeAreaBar\(edge: \.bottom\)"#).count == 1)
   }
 
-  @Test("the bar lives outside the stack and Add is a separate Button")
+  @Test("each root and pushed scroll viewport precedes a shared row with physical clearance")
+  func bottomViewport() throws {
+    let source = try Self.source()
+    let stackLayout = try #require(source.matches(#"VStack\(spacing: 0\)\s*\{\s*TabView"#).first)
+    let tabViewport = try #require(source.matches(#"\.frame\(maxWidth: \.infinity, maxHeight: \.infinity\)"#).first)
+    let controlRow = try #require(source.matches(#"if !keyboardShown \{\s*MainTabBar\("#).first)
+    let clearance = try #require(source.matches(#"\.padding\(\.top, MainTabBarLayout\.contentClearance\)"#).first)
+    let stack = try #require(source.matches(#"private func stack\("#).first)
+    #expect(stackLayout.lowerBound < tabViewport.lowerBound)
+    #expect(tabViewport.lowerBound < controlRow.lowerBound)
+    #expect(controlRow.lowerBound < clearance.lowerBound)
+    #expect(clearance.lowerBound < stack.lowerBound)
+    #expect(source.matches(#"\.padding\(\.bottom, MainTabBarLayout\.bottomPadding"#).count == 1)
+  }
+
+  @Test("the native tab items share their width and Add has the same vertical centre")
   func stableNativeBar() throws {
-    let main = try Self.source()
-    let outerBar = try #require(main.matches(#"\.safeAreaBar\(edge: \.bottom\)\s*\{\s*if !keyboardShown \{\s*MainTabBar\("#).first)
-    let stack = try #require(main.matches(#"private func stack\("#).first)
-    #expect(outerBar.lowerBound < stack.lowerBound)
     let bar = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
+    #expect(bar.matches(#"HStack\(alignment: \.center, spacing: MainTabBarLayout\.gap\)"#).count == 1)
+    #expect(bar.matches(#"itemPositioning = \.centered"#).count == 1)
+    #expect(bar.matches(#"MainTabBarLayout\.itemWidth\(barWidth: bounds\.width"#).count == 1)
+    #expect(bar.matches(#"UIImage\.SymbolConfiguration\(pointSize: MainTabBarLayout\.iconSize"#).count == 1)
+    #expect(bar.matches(#"titlePositionAdjustment = UIOffset\(horizontal: 0, vertical: MainTabBarLayout\.titleOffset\)"#).count == 1)
     #expect(bar.matches(#"Button\(action: router\.showAdd\)"#).count == 1)
     #expect(bar.matches(#"-> UITabBar"#).count == 1)
     #expect(bar.matches(#"func tabBar\(_ tabBar: UITabBar, didSelect item: UITabBarItem\)"#).count == 1)
+  }
+
+  @Test("the bottom edge has no backdrop outside the controls")
+  func noBackdrop() throws {
+    let shell = try Self.source()
+    let bar = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
+    #expect(shell.matches(#"\.scrollEdgeEffectHidden\(true, for: \.bottom\)"#).count == 1)
+    let more = try #require(shell.matches(#"struct MoreScreen:"#).first)
+    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|\.background(?:\s*\{|\()|\.overlay(?:\s*\{|\()"#
+    #expect(shell.matches(backdrop).allSatisfy { $0.lowerBound > more.lowerBound })
+    #expect(bar.matches(backdrop).isEmpty)
+    #expect(bar.matches(#"\.glassEffect\(\.regular\.interactive\(\), in: \.circle\)"#).count == 1)
   }
 }

@@ -10,19 +10,29 @@ import UIKit
 /// so the native control stays mounted while an interaction changes the selected destination.
 struct MainTabView: View {
   @Environment(ShellContext.self) private var shell
-  /// While the keyboard is up the bar steps aside, as the system tab bar did (it stayed at the
-  /// bottom, under the keyboard); a safe-area bar would ride up on the keyboard instead.
+  /// The keyboard gets the space that the navigation row normally uses.
   @State private var keyboardShown = false
   /// The window's bottom safe area: 0 on an iPhone with a Home button, where the bar keeps a gap.
   @State private var bottomSafeArea: CGFloat = 0
 
   var body: some View {
     let router = shell.router
-    TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
-      ForEach(Router.Tab.allCases, id: \.self) { tab in
-        Tab(tab.title, systemImage: tab.systemImage, value: tab) {
-          stack(tab)
+    VStack(spacing: 0) {
+      TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
+        ForEach(Router.Tab.allCases, id: \.self) { tab in
+          Tab(tab.title, systemImage: tab.systemImage, value: tab) {
+            stack(tab)
+          }
         }
+      }
+      // Every stack receives the viewport above the intrinsic height of the controls.
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .scrollEdgeEffectHidden(true, for: .bottom)
+
+      if !keyboardShown {
+        MainTabBar(router: router, questionsBadge: shell.questionsBadge)
+          .padding(.top, MainTabBarLayout.contentClearance)
+          .padding(.bottom, MainTabBarLayout.bottomPadding(safeAreaBottom: bottomSafeArea))
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -30,12 +40,6 @@ struct MainTabView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
       keyboardShown = false
-    }
-    .safeAreaBar(edge: .bottom) {
-      if !keyboardShown {
-        MainTabBar(router: router, questionsBadge: shell.questionsBadge)
-          .padding(.bottom, MainTabBarLayout.bottomPadding(safeAreaBottom: bottomSafeArea))
-      }
     }
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomSafeArea = $0 }
     .routerSheets(router)

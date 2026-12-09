@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import NettKit
@@ -6,9 +7,28 @@ import Testing
 struct MainTabBarLayoutTests {
   @Test("Add has its own target with space between it and the tabs")
   func addTarget() {
-    #expect(MainTabBarLayout.height >= ControlSpacing.minimumTarget)
+    #expect(MainTabBarLayout.addDiameter >= ControlSpacing.minimumTarget)
     #expect(MainTabBarLayout.gap >= ControlSpacing.medium)
     #expect(MainTabBarLayout.addLabel == "Add")
+  }
+
+  @Test("four equal slots use the whole capsule, including at compact phone width",
+        arguments: [CGFloat(320), 375, 393, 430])
+  func equalSlots(width: CGFloat) {
+    let capsuleWidth = width - 2 * MainTabBarLayout.sideMargin - MainTabBarLayout.gap - MainTabBarLayout.addDiameter
+    let slot = MainTabBarLayout.itemWidth(barWidth: capsuleWidth, itemCount: 4)
+    #expect(4 * slot + 3 * MainTabBarLayout.itemSpacing == capsuleWidth)
+    #expect(slot >= ControlSpacing.minimumTarget)
+    #expect(MainTabBarLayout.iconSize + 2 * ControlSpacing.medium < slot)
+    #expect(MainTabBarLayout.titleOffset > 0)
+  }
+
+  @Test("the native control can request more height without growing the Add target")
+  func independentHeights() {
+    #expect(MainTabBarLayout.tabBarHeight(preferred: 56) == 64)
+    #expect(MainTabBarLayout.tabBarHeight(preferred: 72) == 72)
+    #expect(MainTabBarLayout.addDiameter == 56)
+    #expect(MainTabBarLayout.contentClearance == ControlSpacing.medium)
   }
 
   @Test("the bottom gap tops up the safe area to 12 points")
