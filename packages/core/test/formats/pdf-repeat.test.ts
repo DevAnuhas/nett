@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { applyStatementTemplate } from '../../src/formats/apply.ts';
 import type { ApplyResult } from '../../src/formats/apply.ts';
 import { bytesOf } from '../../src/formats/fixtures/statements.ts';
-import { readStatementTable } from '../../src/formats/read.ts';
+import { readPdfStatementTable } from '../../src/formats/read-pdf.ts';
 import type { StatementTable } from '../../src/formats/table.ts';
 import { validateLearnedStatement } from '../../src/formats/validate.ts';
 import type { ParsedStatement } from '../../src/types.ts';
@@ -21,7 +21,7 @@ import {
 } from './support/statement-pdfs.ts';
 
 async function pdfTable(bytes: Uint8Array, password?: string): Promise<StatementTable> {
-  const read = await readStatementTable(bytes, { pdf: password === undefined ? {} : { password } });
+  const read = await readPdfStatementTable(bytes, password === undefined ? {} : { password });
   if (!read.ok) throw new Error(`${read.error}: ${read.detail}`);
   return read.table;
 }

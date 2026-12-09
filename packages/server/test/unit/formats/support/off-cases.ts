@@ -12,7 +12,7 @@ import {
   SAMPLE_BANK_LAYOUT,
   sampleXlsx,
 } from '@nett/core/formats/fixtures/statements.ts';
-import { readStatementTable } from '@nett/core/formats/read.ts';
+import { readPdfStatementTable } from '@nett/core/formats/read-pdf.ts';
 import type { AiPorts } from '../../../../src/contracts-ai-model.ts';
 import type { Ctx, Sql } from '../../../../src/db.ts';
 import { NettError } from '../../../../src/errors.ts';
@@ -218,7 +218,7 @@ export async function lockedPdfWithLearningOff(): Promise<{ watched: Watched; op
       deps: {
         readPdf: async (bytes, opts) => {
           opened += 1;
-          return readStatementTable(bytes, { pdf: opts });
+          return readPdfStatementTable(bytes, opts);
         },
         interactive: true,
         importAudit: { action: 'test.import_statement' },

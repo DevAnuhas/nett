@@ -14,7 +14,7 @@ import {
   SAMPLE_BANK_LAYOUT,
   sampleXlsx,
 } from '@nett/core/formats/fixtures/statements.ts';
-import { readStatementTable } from '@nett/core/formats/read.ts';
+import { readPdfStatementTable } from '@nett/core/formats/read-pdf.ts';
 import { writeComBankCsv } from '@nett/core/parsers/banks/combank/fixtures/statement.ts';
 import type { ImportResult } from '../../../src/contracts.ts';
 import type { AiPorts } from '../../../src/contracts-ai-model.ts';
@@ -49,7 +49,7 @@ function reader(): Reads {
   return {
     read: async (bytes, opts) => {
       opened += 1;
-      return readStatementTable(bytes, { pdf: opts });
+      return readPdfStatementTable(bytes, opts);
     },
     count: () => opened,
   };

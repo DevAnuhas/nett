@@ -9,13 +9,28 @@ import { cellText, loadBook } from '../parsers/shared/sheet.ts';
 import type { Cell } from '../parsers/shared/sheet.ts';
 import { MAX_STATEMENT_BYTES } from '../parsers/shared/statement.ts';
 import { collapseSpaces, decodeText } from '../parsers/shared/text.ts';
-import type { PdfFailure } from './pdf.ts';
 
 export type { Cell } from '../parsers/shared/sheet.ts';
 
 export type TableContainer = 'csv' | 'xlsx' | 'pdf_text';
 
 /** What the PDF reader found besides the cells (pdf-table.ts), by row of the one sheet. */
+/** Why a PDF can't be read (§7.1–§7.3), each with its own words for the person (server formats/upload.ts). */
+export const PDF_FAILURES = [
+  'locked',
+  'wrong_password',
+  'too_many_pages',
+  'picture',
+  'unreadable',
+  'scan',
+  'mixed',
+  'hidden_text',
+  'no_text',
+  'blank_page',
+] as const;
+
+export type PdfFailure = (typeof PDF_FAILURES)[number];
+
 export interface PdfFacts {
   /** Where each page's rows start. */
   pageStarts: number[];

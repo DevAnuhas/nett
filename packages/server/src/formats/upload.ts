@@ -6,9 +6,8 @@
  * gives: in-process on the web, the PDF function from Deno. A locked PDF comes back asking for its
  * password, with nothing stored; a password is used for this read only and kept nowhere.
  */
-import type { PdfFailure } from '@nett/core/formats/pdf.ts';
 import { isPdf } from '@nett/core/formats/table.ts';
-import type { StatementTable, TableResult } from '@nett/core/formats/table.ts';
+import type { PdfFailure, StatementTable, TableResult } from '@nett/core/formats/table.ts';
 import type { Actor, Sql } from '../db.ts';
 import { withUser } from '../db.ts';
 import { formatLearningOn } from './config.ts';

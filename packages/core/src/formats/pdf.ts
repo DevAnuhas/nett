@@ -9,6 +9,7 @@
 import { MAX_PICTURE_PIXELS, scanPictures } from './pdf-scan.ts';
 import { pdfSheet } from './pdf-table.ts';
 import type { PdfSheet, PlacedPage, PlacedText } from './pdf-table.ts';
+import type { PdfFailure } from './table.ts';
 
 export { PDF_READER } from './pdf-table.ts';
 
@@ -20,17 +21,7 @@ export const SCAN_TEXT_LIMIT = 40;
 /** "Most of a page". */
 export const MOST_OF_PAGE = 0.5;
 
-export type PdfFailure =
-  | 'locked'
-  | 'wrong_password'
-  | 'too_many_pages'
-  | 'picture'
-  | 'unreadable'
-  | 'scan'
-  | 'mixed'
-  | 'hidden_text'
-  | 'no_text'
-  | 'blank_page';
+export type { PdfFailure } from './table.ts';
 
 export type PdfTableRead =
   | { ok: true; sheet: PdfSheet; pageCount: number }

@@ -468,6 +468,8 @@
     "ingest": { "verify_jwt": false, "entrypoint": "./functions/ingest/bundle.js" },
     "mcp": { "verify_jwt": false, "entrypoint": "./functions/mcp/bundle.js" },
     "app": { "verify_jwt": false, "entrypoint": "./functions/app/bundle.js" },
+    // Reads PDF statements for the app API and MCP, behind its own key (D-135).
+    "statement-files": { "verify_jwt": false, "entrypoint": "./functions/statement-files/bundle.js" },
   },
 
   "edge_runtime": {
