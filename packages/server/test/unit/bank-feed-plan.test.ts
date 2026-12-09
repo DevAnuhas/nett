@@ -16,7 +16,12 @@ function observation(patch: Partial<BankFeedRow> = {}): BankFeedRow {
   };
 }
 
-function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = [], events: FeedEvent[] = []) {
+function preview(
+  rows: BankFeedRow[],
+  ledger: FeedLedgerLine[] = [],
+  events: FeedEvent[] = [],
+  verifiedAsOf: string | null = null,
+) {
   const batch: BankFeedBatch = {
     batchId: crypto.randomUUID(),
     sourceId: crypto.randomUUID(),
@@ -29,6 +34,7 @@ function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = [], events: Fee
     currency: 'LKR',
     today: '2026-12-09',
     trackFrom: null,
+    verifiedAsOf,
     ledger,
     events,
   });
@@ -114,6 +120,48 @@ describe('bank feed proposal decisions', () => {
       'many_to_one',
       'repeated_event_identity',
       'repeated_event_identity',
+    ]);
+  });
+
+  it('holds a new row booked inside the verified statement period, and posts one booked after it', () => {
+    const inside = observation({ purchaseDate: '2026-12-04', bookingDate: '2026-12-05' });
+    const after = observation({ purchaseDate: '2026-12-06', bookingDate: '2026-12-06' });
+    // Without a booking day, the effective day decides.
+    const effective = observation({
+      purchaseDate: undefined,
+      bookingDate: undefined,
+      effectiveDate: '2026-12-05',
+    });
+    expect(preview([inside, after, effective], [], [], '2026-12-05').map((row) => row.reason)).toStrictEqual([
+      'overlaps_verified_statement',
+      null,
+      'overlaps_verified_statement',
+    ]);
+  });
+
+  it('holds a known event whose facts changed only in a date the ledger does not hold', () => {
+    const first = observation();
+    const line: FeedLedgerLine = {
+      id: crypto.randomUUID(),
+      transaction_id: crypto.randomUUID(),
+      on_account: true,
+      amount_minor: -1201,
+      currency: 'LKR',
+      state: 'estimated',
+      purchase_date: '2026-12-03',
+      cleared_on: null,
+      statement_row_id: null,
+      revision: '1',
+      feed_event_key: `event:${first.eventId}`,
+    };
+    const known = {
+      event_key: `event:${first.eventId}`,
+      facts: feedFacts(first),
+      transaction_id: line.transaction_id,
+    };
+    const moved = { ...first, occurrenceId: crypto.randomUUID(), effectiveDate: '2026-12-04' };
+    expect(preview([moved], [line], [known])).toMatchObject([
+      { action: 'hold', reason: 'known_event_conflict' },
     ]);
   });
 

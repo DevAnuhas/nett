@@ -175,6 +175,13 @@ describe('never posted (step 11)', () => {
     expect(plan.neverPosted).toStrictEqual([]);
   });
 
+  it('leaves a bank feed posting to the feed, never asking whether it posted', () => {
+    const feed = estimate({ amount: -85_000, purchaseDate: '2026-11-05', feedBooked: true });
+    const sms = estimate({ amount: -85_000, purchaseDate: '2026-11-05', feedBooked: false });
+    const plan = okOf(planImport(importInput(nov, { ledger: verified, pending: [feed, sms] })));
+    expect(plan.neverPosted.map((n) => n.transactionId)).toStrictEqual([sms.transactionId]);
+  });
+
   it('points at a probable row that posted with a different amount', () => {
     const sms = estimate({
       amount: -18_000,
