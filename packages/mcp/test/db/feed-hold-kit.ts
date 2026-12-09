@@ -67,7 +67,7 @@ export async function until(check: () => Promise<boolean> | boolean, what: strin
 
 /**
  * Another request holding an account's posting lock (D-070) until `release()`. With `paymentId`, it
- * then locks that payment too, as an SMS on the account locks its candidate payments.
+ * then locks that payment too, as an SMS, import or receipt on the account locks a payment it may join.
  */
 export function holdPostingLock(accountId: string, opts: { paymentId?: string } = {}): Held<unknown> {
   let held = false;

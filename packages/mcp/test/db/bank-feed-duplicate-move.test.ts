@@ -178,7 +178,7 @@ describe('a held message settled into a payment voided as a duplicate', () => {
 
   it('never waits for the kept payment before holding an account lock: an SMS holding both cannot close a cycle', async () => {
     const { world, originalId, ticket, kept } = await duplicateOfExactPayment();
-    // An SMS on the account: its posting lock, then its candidate payments, the kept one among them.
+    // An SMS, import or receipt on the account: its posting lock, then a payment it may join, the kept one.
     const sms = holdPostingLock(world.bankId, { paymentId: kept.id });
     await until(sms.ready, 'the posting lock and the kept payment to be held');
     const voiding = tracked(world, async (ctx) =>

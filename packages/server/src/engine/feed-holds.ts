@@ -230,7 +230,7 @@ async function moveToKept(
     // oxlint-disable-next-line no-await-in-loop -- one account's lock at a time, never waited for
     if (typeof accountId !== 'string' || !(await tryLockPlace(ctx, 'import', accountId))) continue;
     if (!keptLocked) {
-      // Only now, holding an account lock: an SMS takes its posting lock before its candidates.
+      // Only now, holding an account lock: an SMS, import or receipt takes its posting lock first too.
       // oxlint-disable-next-line no-await-in-loop -- once, before the first move
       await ctx.tx`select id from nett.transactions where id = ${from.keptId} for no key update`;
       keptLocked = true;
