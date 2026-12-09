@@ -46,6 +46,9 @@ describe('configured sandbox outbox', () => {
     { APNS_OUTBOX_SESSION_ID: undefined },
     { APNS_OUTBOX_ACTIVE_FROM: undefined },
     { APNS_OUTBOX_ACTIVE_FROM: '2026-12-09' },
+    { APNS_OUTBOX_ACTIVE_FROM: '2026-12-09T04:00:00Z' },
+    { APNS_OUTBOX_ACTIVE_FROM: '2026-12-09T04:00:00.123456Z' },
+    { APNS_OUTBOX_ACTIVE_FROM: '2026-12-09T04:00:00.123+00:00' },
     { APNS_TOPIC: 'org.example.wrong' },
     { APNS_PRIVATE_KEY: undefined },
   ])('fails closed for %o', (patch) => {

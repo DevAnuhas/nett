@@ -25,7 +25,7 @@ export function sandboxOutboxSender(env: ServerEnv, fetch: Fetch): ApnsOutboxSen
     bindingId: env.APNS_OUTBOX_BINDING_ID,
     sessionId: env.APNS_OUTBOX_SESSION_ID,
   });
-  const start = z.iso.datetime().safeParse(env.APNS_OUTBOX_ACTIVE_FROM);
+  const start = z.iso.datetime({ precision: 3 }).safeParse(env.APNS_OUTBOX_ACTIVE_FROM);
   if (!binding.success || !start.success) return null;
   const activeFrom = new Date(start.data);
   if (Number.isNaN(activeFrom.getTime())) return null;

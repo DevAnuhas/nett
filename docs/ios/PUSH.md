@@ -4,7 +4,7 @@ The iPhone registers its token and environment with `POST /v1/push-tokens`. Toke
 
 ## Routine owner delivery
 
-Enable this path in the Production web runtime with `NETT_APNS=owner-sandbox` and the exact `APNS_OUTBOX_OWNER_ID`, `APNS_OUTBOX_BINDING_ID` and `APNS_OUTBOX_SESSION_ID` confirmed for the opted-in iPhone. Set `APNS_OUTBOX_ACTIVE_FROM` to the UTC activation instant in ISO 8601 format. APNs accepts only alerts created from that instant. Confirm the development entitlement, notification permission and live binding before enabling. Keep the binding identifiers private. Use the existing Sandbox, Topic Specific key for `com.arnoandco.nett`.
+Enable this path in the Production web runtime with `NETT_APNS=owner-sandbox` and the exact `APNS_OUTBOX_OWNER_ID`, `APNS_OUTBOX_BINDING_ID` and `APNS_OUTBOX_SESSION_ID` confirmed for the opted-in iPhone. Set `APNS_OUTBOX_ACTIVE_FROM` to the UTC activation instant with exactly three fractional digits, such as `2026-12-09T04:00:00.123Z`. APNs accepts only alerts created from that instant. Confirm the development entitlement, notification permission and live binding before enabling. Keep the binding identifiers private. Use the existing Sandbox, Topic Specific key for `com.arnoandco.nett`.
 
 The existing urgent trigger and five-minute sweep dispatch ordinary outbox alerts with the same one-day queue lifetime and first-success settlement. APNs uses immediate delivery. A known retry response cools down that binding for one existing outbox lease. An uncertain result stays recorded for that alert. A current dead-token response retires that exact binding. Sign-out, account deletion and token takeover revoke access to it. iOS controls on-device presentation according to notification permission.
 
