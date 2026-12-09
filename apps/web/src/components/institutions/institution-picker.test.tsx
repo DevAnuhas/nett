@@ -12,7 +12,6 @@ const OPTIONS: readonly InstitutionOption[] = [
     kind: 'bank',
     aliases: [],
     logo: 'boc.png',
-    support: 'manual',
   },
   {
     code: 'sampath',
@@ -21,7 +20,6 @@ const OPTIONS: readonly InstitutionOption[] = [
     kind: 'bank',
     aliases: [],
     logo: null,
-    support: 'sms_and_statements',
   },
 ];
 
@@ -75,6 +73,12 @@ describe('<InstitutionPicker> (contracts §C)', () => {
   it('is [combobox] "Wallet" for wallets, with what was chosen before', () => {
     render(<InstitutionPicker kind="wallet" options={OPTIONS} name="bankCode" defaultValue="boc" />);
     expect(screen.getByRole('combobox', { name: 'Wallet' }).textContent).toContain('Bank of Ceylon');
+  });
+
+  it('is [combobox] "Bank or card" for a credit card', () => {
+    render(<InstitutionPicker kind="credit_card" options={OPTIONS} name="bankCode" />);
+    const trigger = screen.getByRole('combobox', { name: 'Bank or card' });
+    expect(trigger.textContent).toContain('Choose a bank or card');
   });
 
   it('on a phone, moves focus into the sheet’s search field, so typing filters and Tab stays inside', async () => {

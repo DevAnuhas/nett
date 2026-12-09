@@ -3,8 +3,13 @@ import { institutionByCode } from '@nett/core/institutions.ts';
 import type { AccountSummary } from '@nett/server/contracts.ts';
 import { accountDetail } from '@/lib/format/account';
 import { InstitutionTile } from './institution-tile';
+import { MarkTile } from './mark-tile';
+import type { TileContent } from './mark-tile';
 
 const FOLLOWED: ReadonlySet<AccountSummary['kind']> = new Set(['bank', 'credit_card', 'wallet']);
+
+/** A place with no bank, card or wallet (cash): the note glyph, on the same tile as the logos. */
+const CASH_MARK: TileContent = { kind: 'glyph', icon: Banknote };
 
 interface PlacesListProps {
   places: readonly AccountSummary[];
@@ -13,8 +18,8 @@ interface PlacesListProps {
 }
 
 /**
- * The bank accounts, cards and wallets Nett follows, each with its bank's or wallet's tile
- * (onboarding step 1 and Settings). Nothing when there are none. Server component: the registry
+ * The bank accounts, cards and wallets Nett follows, each with its bank's, card network's or
+ * wallet's tile, all on the one tile (D-130) (onboarding step 1 and Settings). Nothing when there are none. Server component: the registry
  * lookup stays on the server.
  */
 export function PlacesList({ places, withCash }: PlacesListProps) {
@@ -27,12 +32,7 @@ export function PlacesList({ places, withCash }: PlacesListProps) {
         return (
           <li key={a.id} className="flex items-center gap-3 px-4 py-3">
             {institution === null ? (
-              <span
-                aria-hidden="true"
-                className="inline-grid size-10 shrink-0 place-items-center rounded-[10px] border bg-muted text-muted-foreground"
-              >
-                <Banknote className="size-5" />
-              </span>
+              <MarkTile mark={CASH_MARK} />
             ) : (
               <InstitutionTile institution={institution} />
             )}
