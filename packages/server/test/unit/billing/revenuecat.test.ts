@@ -73,6 +73,21 @@ function scripted(...answers: (Response | Error | (() => Promise<Response>))[]) 
   return { fetch, sent };
 }
 
+/** RevenueCat's v2 error for a customer it does not have (revenuecat.com/docs/api-v2, Errors). */
+function missing(over: Record<string, unknown> = {}): Response {
+  return Response.json(
+    {
+      type: 'resource_missing',
+      param: 'customer_id',
+      message: 'The resource with the specific ID does not exist.',
+      retryable: false,
+      doc_url: 'https://errors.rev.cat/resource-missing',
+      ...over,
+    },
+    { status: 404 },
+  );
+}
+
 function ok(body: unknown): Response {
   return Response.json(body, { status: 200 });
 }
@@ -381,19 +396,41 @@ describe('revenueCatPort: reading a customer', () => {
     ]);
   });
 
-  it('knows nothing about a customer RevenueCat does not have (404), without asking for subscriptions', async () => {
-    const { fetch, sent } = scripted(status(404));
+  it('knows nothing about a customer RevenueCat says is missing, without asking for subscriptions', async () => {
+    const { fetch, sent } = scripted(missing());
     await expect(port(fetch).getCustomerAccess(USER)).resolves.toBeNull();
     expect(sent).toHaveLength(1);
   });
 
-  it('knows nothing when the customer goes between the two reads', async () => {
-    const { fetch } = scripted(ok(customer([])), status(404));
+  it('takes resource_missing without a param as the customer missing too', async () => {
+    const { fetch } = scripted(missing({ param: undefined }));
     await expect(port(fetch).getCustomerAccess(USER)).resolves.toBeNull();
   });
 
+  it.each([
+    ['another error type', () => Response.json({ type: 'invalid_request' }, { status: 404 })],
+    [
+      'a missing project, not the customer',
+      () => Response.json({ type: 'resource_missing', param: 'project_id' }, { status: 404 }),
+    ],
+    ['no type at all', () => Response.json({ message: 'Not found' }, { status: 404 })],
+    ['an empty body', () => new Response('', { status: 404 })],
+  ])('reads a 404 with %s as http_404, retryable, never as no customer', async (_what, answer) => {
+    const { fetch } = scripted(answer());
+    await expect(port(fetch).getCustomerAccess(USER)).rejects.toMatchObject({
+      failure: 'http',
+      status: 404,
+      code: 'http_404',
+    });
+  });
+
+  it('reads a 404 for the subscriptions after the customer answered as retryable, never as no customer', async () => {
+    const { fetch } = scripted(ok(customer([])), missing());
+    await expect(port(fetch).getCustomerAccess(USER)).rejects.toMatchObject({ code: 'http_404' });
+  });
+
   it('uses a configured base URL and project, and refuses a project id that is not one', async () => {
-    const { fetch, sent } = scripted(status(404));
+    const { fetch, sent } = scripted(missing());
     await revenueCatPort({
       secretKey: 'sk_sample',
       projectId: 'projB',
@@ -487,9 +524,14 @@ describe('revenueCatPort: deleting a customer', () => {
     ]);
   });
 
-  it('counts a customer RevenueCat does not have as done (absent)', async () => {
-    const { fetch } = scripted(status(404));
+  it('counts a customer RevenueCat says is missing as done (absent)', async () => {
+    const { fetch } = scripted(missing());
     await expect(port(fetch).deleteCustomer(USER)).resolves.toBe('absent');
+  });
+
+  it('never counts another 404 as done: the follow-up stays and is retried', async () => {
+    const { fetch } = scripted(status(404, {}, { type: 'invalid_request' }));
+    await expect(port(fetch).deleteCustomer(USER)).rejects.toMatchObject({ code: 'http_404' });
   });
 
   it('never retries a failed delete itself: one request, one failure', async () => {

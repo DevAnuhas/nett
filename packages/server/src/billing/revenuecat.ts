@@ -275,6 +275,23 @@ async function failureOf(response: Response): Promise<RevenueCatError> {
   return new RevenueCatError('http', { status: response.status });
 }
 
+/**
+ * Whether a 404 is RevenueCat saying the customer does not exist: its v2 error body with `type:
+ * "resource_missing"`, naming `customer_id` or nothing (revenuecat.com/docs/api-v2, Errors, read
+ * 10 Dec 2026). Anything else (another type, another param such as a project, no body) is not
+ * proof the customer is gone: it must never lapse a row or finish a deletion.
+ */
+async function isMissingCustomer(response: Response): Promise<boolean> {
+  try {
+    const body: unknown = await response.json();
+    if (!isObject(body) || field(body, 'type') !== 'resource_missing') return false;
+    const param = field(body, 'param');
+    return param === undefined || param === null || param === 'customer_id';
+  } catch {
+    return false;
+  }
+}
+
 async function jsonOf(response: Response): Promise<unknown> {
   try {
     const body: unknown = await response.json();
@@ -292,13 +309,9 @@ export function revenueCatPort(config: RevenueCatConfig): RevenueCatPort {
   const doFetch = config.fetch ?? globalThis.fetch;
   const headers = { authorization: `Bearer ${config.secretKey}`, accept: 'application/json' };
 
-  /** One request within the timeout; null for a 404. */
-  async function request(
-    method: 'GET' | 'DELETE',
-    path: string,
-    opts: CallOptions,
-  ): Promise<Response | null> {
-    const response = await withinTime(
+  /** One request within the timeout, whatever it answers. */
+  async function send(method: 'GET' | 'DELETE', path: string, opts: CallOptions): Promise<Response> {
+    return withinTime(
       async (deadline) => {
         const signal = opts.signal === undefined ? deadline : AbortSignal.any([deadline, opts.signal]);
         try {
@@ -312,32 +325,48 @@ export function revenueCatPort(config: RevenueCatConfig): RevenueCatPort {
       timeoutMs,
       () => new RevenueCatError('timeout'),
     );
-    if (response.status === 404) {
-      await response.body?.cancel().catch(() => null);
-      return null;
-    }
+  }
+
+  /** A successful answer; every failure, any 404 included, throws. */
+  async function answered(method: 'GET' | 'DELETE', path: string, opts: CallOptions): Promise<Response> {
+    const response = await send(method, path, opts);
     if (!response.ok) throw await failureOf(response);
     return response;
+  }
+
+  /** A successful answer, or null when RevenueCat says the customer is missing; anything else throws. */
+  async function answeredOrMissing(
+    method: 'GET' | 'DELETE',
+    path: string,
+    opts: CallOptions,
+  ): Promise<Response | null> {
+    const response = await send(method, path, opts);
+    if (response.status !== 404) {
+      if (!response.ok) throw await failureOf(response);
+      return response;
+    }
+    if (await isMissingCustomer(response)) return null;
+    throw new RevenueCatError('http', { status: 404 });
   }
 
   return {
     async getCustomerAccess(appUserId, opts = {}) {
       const id = encodeURIComponent(requireAppUserId(appUserId));
-      const customer = await request('GET', `/customers/${id}`, opts);
+      const customer = await answeredOrMissing('GET', `/customers/${id}`, opts);
       if (customer === null) return null;
       const customerBody = await jsonOf(customer);
-      const subscriptions = await request(
+      // The customer just answered: a 404 here is not proof it is gone, so it is retried.
+      const subscriptions = await answered(
         'GET',
         `/customers/${id}/subscriptions?limit=${SUBSCRIPTIONS_PAGE}`,
         opts,
       );
-      if (subscriptions === null) return null;
       return entitlementFromRevenueCat(customerBody, await jsonOf(subscriptions));
     },
 
     async deleteCustomer(appUserId, opts = {}) {
       const id = encodeURIComponent(requireAppUserId(appUserId));
-      const response = await request('DELETE', `/customers/${id}`, opts);
+      const response = await answeredOrMissing('DELETE', `/customers/${id}`, opts);
       if (response === null) return 'absent';
       await response.body?.cancel().catch(() => null);
       return 'deleted';
