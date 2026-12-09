@@ -145,7 +145,6 @@ export const INJECTION_IGNORED: StatementLayoutOutput = {
   money_in_column: 3,
 };
 
-/** "Sample Savings Bank": semicolons, one signed amount column, newest first, no opening printed. */
 /** A table whose dates read day first or month first (01/11 and 01/12 both fit either way). */
 export const AMBIGUOUS_DATES_TABLE = [
   'Date,Narration,Debit,Credit,Balance',
@@ -161,6 +160,7 @@ export const AMBIGUOUS_DATES_CSV = [
   'Closing Balance:,"8.00"',
 ].join('\n');
 
+/** "Sample Savings Bank": semicolons, one signed amount column, newest first, no opening printed. */
 export const SIGNED_NEWEST_FIRST_CSV = [
   'Txn Date;Description;Amount (LKR);Balance (LKR)',
   '15-Nov-2026;POS SAMPLE PHARMACY;-2,500.00;47,500.00',

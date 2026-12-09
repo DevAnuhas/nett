@@ -189,7 +189,7 @@ describe('the learned-formats draft (docs/learned-formats.md §2.5)', () => {
     expect(never).not.toContain('raw bank messages');
     expect(never).toContain('One-time codes and security messages.');
     expect(never).toContain(
-      'Account and card numbers, balances, phone numbers, and the numbers in bank references.',
+      'From what Nett supplies: account and card numbers, balances, phone numbers, and the numbers in bank references.',
     );
     // Learning masks a reference's numbers, not its letters: the draft says no more than that.
     expect(never).not.toContain('bank references and phone numbers');
