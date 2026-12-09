@@ -3,6 +3,7 @@
  * §2.1): no digit leaves Nett.
  */
 import { describe, expect, it } from 'vitest';
+import { utils, write } from 'xlsx';
 import {
   bytesOf,
   CARD_TYPED_CSV,
@@ -11,7 +12,7 @@ import {
   sampleXlsx,
 } from '../../src/formats/fixtures/statements.ts';
 import {
-  maskDigits,
+  maskValues,
   SAMPLE_CELL_CHARS,
   SAMPLE_COLUMNS,
   SAMPLE_DATA_ROWS,
@@ -38,6 +39,30 @@ function sampleOf(bytes: Uint8Array): StatementSample {
   const sample = statementSample(tableOf(bytes));
   if (sample === null) throw new Error('no sample');
   return sample;
+}
+
+/** An XLSX whose first sheet is hidden and holds a decoy table. */
+function hiddenFirstSheet(): Uint8Array {
+  const decoy = utils.aoa_to_sheet([
+    ['DECOY HEADING', 'Amount', 'Balance', 'Note'],
+    ['01/11/2026', '1.00', '2.00', 'x'],
+  ]);
+  const real = utils.aoa_to_sheet([
+    ['Date', 'Narration', 'Debit', 'Credit', 'Balance'],
+    ['02/11/2026', 'SAMPLE SHOP', '1.00', '', '9.00'],
+  ]);
+  const book = utils.book_new();
+  utils.book_append_sheet(book, decoy, 'Hidden');
+  utils.book_append_sheet(book, real, 'Statement');
+  book.Workbook = {
+    Sheets: [
+      { name: 'Hidden', Hidden: 1 },
+      { name: 'Statement', Hidden: 0 },
+    ],
+  };
+  const written: unknown = write(book, { type: 'array', bookType: 'xlsx' });
+  if (!(written instanceof ArrayBuffer)) throw new TypeError('SheetJS did not write an ArrayBuffer');
+  return new Uint8Array(written);
 }
 
 function dataCell(column: number): string {
@@ -98,12 +123,23 @@ describe('labels', () => {
   });
 });
 
-describe('maskDigits', () => {
+describe('maskValues', () => {
+  it('masks numbers in every script, fractions and circled numbers included', () => {
+    expect(maskValues('²①௰½')).toBe('####');
+  });
+
+  it('masks month and weekday names, so a date sends no value at all', () => {
+    expect(maskValues('03-Nov-2026')).toBe('##-@@@-####');
+    expect(maskValues('Monday 3 November')).toBe('@@@@@@ # @@@@@@@@');
+    expect(maskValues('Sept 30, Thurs')).toBe('@@@@ ##, @@@@@');
+    expect(maskValues('SAMPLE SUNSHINE STORES')).toBe('SAMPLE SUNSHINE STORES');
+  });
+
   it('replaces every digit, any script, keeping the shape', () => {
-    expect(maskDigits('03/12/2026')).toBe('##/##/####');
-    expect(maskDigits('-1,250.00 DR')).toBe('-#,###.## DR');
-    expect(maskDigits('A/C ****4321')).toBe('A/C ****####');
-    expect(maskDigits('１２٣')).toBe('###');
+    expect(maskValues('03/12/2026')).toBe('##/##/####');
+    expect(maskValues('-1,250.00 DR')).toBe('-#,###.## DR');
+    expect(maskValues('A/C ****4321')).toBe('A/C ****####');
+    expect(maskValues('１２٣')).toBe('###');
   });
 });
 
@@ -141,6 +177,17 @@ describe('statementSample', () => {
     const sample = sampleOf(bytesOf(combankLike));
     expect(sample.rows[2]?.[0]).toBe('Transaction Date');
     expect(sample.rowIndex[2]).toBe(3);
+  });
+
+  it('sends at most as many rows without a heading as with one (19)', () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `note ${'z'.repeat(i)},1`).join('\n');
+    expect(sampleOf(bytesOf(lines)).rows).toHaveLength(SAMPLE_ROWS_ABOVE + 1 + SAMPLE_DATA_ROWS);
+  });
+
+  it('never samples or matches a hidden sheet', () => {
+    const table = tableOf(hiddenFirstSheet());
+    expect(table.sheets).toHaveLength(1);
+    expect(sampleOf(hiddenFirstSheet()).rows.flat()).not.toContain('DECOY HEADING');
   });
 
   it('caps rows above, rows after, columns and cell length', () => {

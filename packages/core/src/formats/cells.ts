@@ -4,6 +4,7 @@
  * over a row of values). Pure, never throw.
  */
 import type { Currency, Minor } from '../types.ts';
+import { normalizeCurrencyCode } from '../parsers/shared/amount.ts';
 import { cellAmount, cellText } from '../parsers/shared/sheet.ts';
 import type { Cell } from './table.ts';
 import { normLabel } from './table.ts';
@@ -86,4 +87,9 @@ export function readAccountNumber(cell: Cell | undefined): string | null {
   if (typeof cell === 'number' && !Number.isSafeInteger(cell)) return null;
   const compact = (typeof cell === 'number' ? String(cell) : cellText(cell)).replaceAll(/[\s-]/gu, '');
   return /^[A-Za-z0-9]{4,34}$/u.test(compact) && /\d{4}/u.test(compact) ? compact : null;
+}
+
+/** A currency printed as a code or as 'Rs': the ISO code, or null. */
+export function readCurrencyCode(cell: Cell | undefined): string | null {
+  return normalizeCurrencyCode(cellText(cell));
 }

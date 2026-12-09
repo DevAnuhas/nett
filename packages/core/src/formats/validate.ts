@@ -68,6 +68,14 @@ function verifiable(statement: ParsedStatement, facts: ApplyFacts): FormatFailur
   if (!balances && !printedEnds) {
     return failure('unverifiable', 'This file prints no balances, so Nett can’t check that its rows add up.');
   }
+  // Without a running balance only opening + net = closing can prove the signs, and a net of zero
+  // reads the same with money in and money out swapped.
+  if (!balances && statement.rows.reduce((net, r) => net + r.amount, 0) === 0) {
+    return failure(
+      'unverifiable',
+      'Money in and money out add up to the same amount and the file prints no running balance, so Nett can’t check which way the money went.',
+    );
+  }
   if (statement.openingDerived && statement.rows.length < MIN_ROWS_WITH_DERIVED_OPENING) {
     return failure(
       'unverifiable',
@@ -126,20 +134,6 @@ function totals(statement: ParsedStatement, facts: ApplyFacts): FormatFailure | 
   return null;
 }
 
-/** With a running balance, two rows identical in every field cannot both be real. */
-function duplicates(statement: ParsedStatement, facts: ApplyFacts): FormatFailure | null {
-  const seen = new Set<string>();
-  for (const row of statement.rows) {
-    if (row.balance === null) continue;
-    const key = JSON.stringify([row.txnDate, row.description, row.amount, row.balance]);
-    if (seen.has(key)) {
-      return failure('duplicate_row', `${rowLabel(row, facts)} appears twice.`, lineField(facts, row));
-    }
-    seen.add(key);
-  }
-  return null;
-}
-
 function movement(statement: ParsedStatement): FormatFailure | null {
   return statement.rows.some((r) => r.amount !== 0)
     ? null
@@ -148,8 +142,9 @@ function movement(statement: ParsedStatement): FormatFailure | null {
 
 /**
  * Every rule of §4, in order: rows exist, every row with an amount was read, dates are real, in
- * order and inside the printed period, the signs can be checked, the running balance and the
- * closing add up, the printed totals agree, no duplicate rows, and money moves. Null when it passes.
+ * order and inside the printed period, the signs can be proven, the running balance and the closing
+ * add up, the printed totals agree, and money moves. Null when it passes. The orientation itself
+ * (which way the balances point) is code's, decided before this from the account (orientation.ts).
  */
 export function validateLearnedStatement(
   statement: ParsedStatement,
@@ -163,7 +158,6 @@ export function validateLearnedStatement(
     verifiable(statement, facts) ??
     chain(statement, facts) ??
     totals(statement, facts) ??
-    duplicates(statement, facts) ??
     movement(statement)
   );
 }

@@ -331,9 +331,12 @@ The use-case's NettError carries `detail.reason` (`ai_unavailable`) or `detail.r
 ```
 409 { "error": { "code": "ai_unavailable", "message": "…", "reason": "off" | "cap" | "outage" | "timeout" } }
 409 { "error": { "code": "conflict", "message": "…", "refusal": <ProposalConflict> } }
+409 { "error": { "code": "conflict", "message": "…", "refusal": "bank_feed_duplicate", "transactionIds": ["<uuid>", …] } }
 ```
 
 `ProposalConflict` is a `ProposalRefusal` (`stale`, `moved_on`, `follow_up_pending`, `confirmed`, `not_confirmed`, `undone`, `nothing_to_remember`, `already_remembered`) or an `UndoRefusal` (`statement`, `bank_message`, `linked`, `counted_since`, `changed`, `already_void`). The iPhone side adds both fields in its wrapper PR. Messages are written for people and safe to show.
+
+`bank_feed_duplicate` is not an AI refusal: an Add, a payday savings answer or a `savings_decision` may already be in the bank feed (D-128). `transactionIds` lists the existing payments, and the message names the first. MCP sends the same fields in its structured error. A client that offers a way past sends the same request again with `confirmNotDuplicate: true`, once the person has seen them; one that does not shows the message.
 
 Per route:
 

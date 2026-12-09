@@ -200,6 +200,11 @@ export interface AddTransactionInput {
   merchant?: string;
   note?: string;
   source?: 'manual' | 'agent';
+  /**
+   * The person saw the bank feed payments a `bank_feed_duplicate` refusal named and says this is a
+   * different payment, so it is added all the same (D-128). Never sent before that refusal was shown.
+   */
+  confirmNotDuplicate?: boolean;
 }
 
 export interface EditTransactionInput {
@@ -569,7 +574,14 @@ export type SetPlanInput =
         status?: 'active' | 'done' | 'archived';
       };
     }
-  | { section: 'savings_decision'; cycleId: string; decision: 'confirm' | 'skip'; amountMinor?: Minor };
+  | {
+      section: 'savings_decision';
+      cycleId: string;
+      decision: 'confirm' | 'skip';
+      amountMinor?: Minor;
+      /** Move it even if the bank feed may already have it, once the person said so (D-128). */
+      confirmNotDuplicate?: boolean;
+    };
 
 export interface GoalInput {
   id?: string;

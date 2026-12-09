@@ -403,7 +403,13 @@ export interface QuestionDraft {
 
 /** An answer as submitted by web, push or MCP. */
 export type QuestionAnswer =
-  | { optionId: string; saveAsRule?: boolean; cashCountedMinor?: Minor }
+  | {
+      optionId: string;
+      saveAsRule?: boolean;
+      cashCountedMinor?: Minor;
+      /** Confirm savings the bank feed may already have moved: the person said it is another transfer. */
+      confirmNotDuplicate?: boolean;
+    }
   | {
       custom:
         | { type: 'categorize'; categoryId: string }

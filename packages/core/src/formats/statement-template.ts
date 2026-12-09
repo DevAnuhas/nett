@@ -106,7 +106,7 @@ const MAX_MARKERS = 5;
 const MAX_END_MARKERS = 5;
 const MAX_DESCRIPTION_COLUMNS = 3;
 const DIGIT_RUN = /\p{Nd}{4}/u;
-const MASK_OR_DIGIT = /[#\p{Nd}]/u;
+const MASK_OR_DIGIT = /[#@\p{N}]/u;
 const MARKER = /^\p{L}{1,8}$/u;
 
 const OUTPUT_KEYS = [
@@ -240,18 +240,43 @@ function sampleCells(sample: StatementSample): string[] {
 }
 
 /**
+ * The cells a label may come from: above the table, its header, and rows after it that are not
+ * payments (no date, or no amount: 'Total', 'Closing Balance', 'BALANCE B/F'). A payment's own
+ * description is data, never layout.
+ */
+function layoutCells(
+  sample: StatementSample,
+  at: { header: number; date: number; money: readonly number[] },
+): string[] {
+  return sample.rows.flatMap((row, i) => {
+    const payment =
+      i > at.header &&
+      row[at.date]?.includes('#') === true &&
+      at.money.some((c) => row[c]?.includes('#') === true);
+    return payment ? [] : row.map((c) => normLabel(c)).filter((c) => c !== '');
+  });
+}
+
+function startsAs(cells: readonly string[], norm: string): boolean {
+  return cells.some((c) => c === norm || c.startsWith(`${norm} `) || c.startsWith(`${norm}:`));
+}
+
+/**
  * A label the template keeps: words the sample prints at the start of a cell, at most 60
  * characters, no digit or mask (a template stores layout, never data).
  */
-function label(text: string | null, cells: readonly string[], what: string): string | null {
+function label(
+  text: string | null,
+  cells: { all: readonly string[]; layout: readonly string[] },
+  what: string,
+): string | null {
   if (text === null) return null;
   const norm = normLabel(text);
   if (norm === '' || norm.length > MAX_LABEL || MASK_OR_DIGIT.test(norm) || DIGIT_RUN.test(norm)) {
     refuse(`${what} label`);
   }
-  if (!cells.some((c) => c === norm || c.startsWith(`${norm} `) || c.startsWith(`${norm}:`))) {
-    refuse(`${what} label is not in the sample`);
-  }
+  if (!startsAs(cells.all, norm)) refuse(`${what} label is not in the sample`);
+  if (!startsAs(cells.layout, norm)) refuse(`${what} label is not a heading or summary cell`);
   return norm;
 }
 
@@ -341,7 +366,10 @@ function build(
     refuse('description column has another meaning');
   }
   if (valueDate !== null && used.includes(valueDate)) refuse('value date column has another meaning');
-  const cells = sampleCells(sample);
+  const cells = {
+    all: sampleCells(sample),
+    layout: layoutCells(sample, { header: out.header_row, date, money }),
+  };
   const labels: TemplateLabels = {
     opening: label(out.labels.opening, cells, 'opening'),
     closing: label(out.labels.closing, cells, 'closing'),

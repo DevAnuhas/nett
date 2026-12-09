@@ -2,9 +2,9 @@
  * Learned formats' switch and settings (docs/learned-formats.md §2.5, §6; D-131).
  *
  * The switch is OFF, and turning the boolean on is not enough: learning runs only while the current
- * disclosure (the one people agree to) is approved and is at least the version written for learned
- * formats. Until the owner approves that wording (Q108) no file or message content can reach the
- * model, whatever this file says.
+ * disclosure (the one people agree to) is approved, says it covers learning (`learnsFormats`) and is
+ * at least the version written for it. Until the owner approves that wording no file or message
+ * content can reach the model, whatever this file says.
  */
 import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
 import type { AiDisclosure } from '@nett/core/ai-disclosure.ts';
@@ -18,11 +18,11 @@ export interface FormatLearningPolicy {
   readonly learnsPerDay: number;
 }
 
-export const FORMAT_LEARNING: FormatLearningPolicy = {
+export const FORMAT_LEARNING: FormatLearningPolicy = Object.freeze({
   enabled: false,
   disclosureVersion: '2026-12-10',
   learnsPerDay: 10,
-};
+});
 
 /** The learning call: what it sends and how long it waits. Bump `promptVersion` with any change. */
 export interface FormatSettings {
@@ -43,8 +43,8 @@ export const FORMAT_SETTINGS: FormatSettings = {
 };
 
 /**
- * True only when the switch is on and the current disclosure is approved, not a draft, and at
- * least the learned-formats version (versions are ISO dates, so they compare as text).
+ * True only when the switch is on and the current disclosure is approved, not a draft, says it
+ * covers learning formats, and is at least the learned-formats version (ISO dates compare as text).
  */
 export function formatLearningOn(
   policy: FormatLearningPolicy = FORMAT_LEARNING,
@@ -53,6 +53,7 @@ export function formatLearningOn(
   return (
     policy.enabled &&
     current.approved &&
+    current.learnsFormats === true &&
     !current.version.includes('draft') &&
     current.version >= policy.disclosureVersion
   );

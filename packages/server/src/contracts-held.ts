@@ -25,6 +25,12 @@ export type HeldReason =
     }
   | { kind: 'older_than_verified'; message: string; verifiedAsOf: string; lastRowDate: string }
   | { kind: 'unknown_account'; message: string; accountRef: string }
+  /**
+   * The file does not say which account it is for (a learned layout without an account number):
+   * import it again with the account chosen. Installed iPhone builds decode it as unknown and show
+   * `message`.
+   */
+  | { kind: 'account_not_named'; message: string }
   | { kind: 'currency_mismatch'; message: string }
   | { kind: 'before_track_from'; message: string; trackFrom: string; lastRowDate: string } // ends before profiles.track_from
   /**
@@ -34,5 +40,6 @@ export type HeldReason =
    * unknown kind and show `message`.
    */
   | { kind: 'format_check_failed'; message: string; check: FormatCheck; line: number | null }
+  | { kind: 'bank_feed_overlap'; message: string }
   /** status 'failed': the file is not a statement any registered bank plug-in can read. */
   | { kind: 'unsupported'; message: string };

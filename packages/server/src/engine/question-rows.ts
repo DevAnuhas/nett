@@ -70,13 +70,20 @@ export async function lockTransactions(ctx: Ctx, ids: readonly (string | null)[]
 }
 
 /**
- * A question to answer: its transaction locked first, then the question itself (`for update`).
- * Null when the user has no such question; `conflict` when it moved to another transaction while
- * this waited (it never does today; this keeps the order honest if it ever does).
+ * A question to answer: its transaction locked first, then the question itself (`for update`),
+ * re-read under the lock. `before` takes any account posting locks the answer will need, from the
+ * unlocked read: an SMS or import holds those while it locks transactions, so they come before the
+ * transaction here too (D-070). Null when the user has no such question; `conflict` when it moved
+ * to another transaction while this waited (it never does today; this keeps the order honest).
  */
-export async function lockQuestionForAnswer(ctx: Ctx, id: string): Promise<QuestionDbRow | null> {
+export async function lockQuestionForAnswer(
+  ctx: Ctx,
+  id: string,
+  before?: (peek: QuestionDbRow) => Promise<void>,
+): Promise<QuestionDbRow | null> {
   const peek = await loadQuestionRow(ctx, id);
   if (peek === null) return null;
+  if (before !== undefined) await before(peek);
   await lockTransactions(ctx, [peek.transaction_id]);
   const row = await loadQuestionRow(ctx, id, { lock: true });
   if (row !== null && row.transaction_id !== peek.transaction_id) {

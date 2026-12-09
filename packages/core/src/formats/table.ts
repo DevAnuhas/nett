@@ -106,7 +106,8 @@ export function readSpreadsheetTable(bytes: Uint8Array): TableResult {
         container: book.container,
         delimiter: book.container === 'csv' ? delimiter : null,
         date1904: book.date1904,
-        sheets: book.sheets,
+        // A hidden sheet is not what the person sees: never sampled, never matched.
+        sheets: book.sheets.filter((_, i) => book.hidden[i] !== true),
       },
     };
   } catch (error) {

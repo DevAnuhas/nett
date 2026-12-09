@@ -17,7 +17,7 @@ import { cleanText } from '../parsers/shared/text.ts';
 import type { AccountRef, Currency, ParsedSms } from '../types.ts';
 import { DATE_FORMATS, readDate } from './dates.ts';
 import type { DateFormat } from './dates.ts';
-import { maskDigits } from './sample.ts';
+import { maskValues } from './sample.ts';
 
 export const SMS_TEMPLATE_SCHEMA = 1;
 /** Longer messages are not learned (bank alerts are short; anything longer is not one). */
@@ -94,7 +94,7 @@ export function isSecurityText(text: string): boolean {
 export function maskSmsExample(text: string): string | null {
   const t = cleanText(text);
   if (t === '' || t.length > MAX_SMS_EXAMPLE || isSecurityText(t)) return null;
-  return maskDigits(t);
+  return maskValues(t);
 }
 
 // ------------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@
  */
 import { one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
+import { seedFeedLineage } from '../../support/bank-feed-fixture.ts';
 
 async function firstId(query: Promise<readonly { id: string }[]>, what: string): Promise<string> {
   return one(await query, what).id;
@@ -214,6 +215,7 @@ export async function seedEverything(ctx: Ctx): Promise<void> {
   const places = await seedPlaces(ctx);
   const { device } = await seedAccess(ctx);
   const ledger = await seedLedger(ctx, places, device);
+  await seedFeedLineage(ctx, places.bank, ledger.purchase);
   await seedPlanning(ctx, places);
   await seedAi(ctx, places, ledger);
   await ctx.tx`insert into nett.recurring_charges (series_key, merchant_key, amount_minor, currency, cadence, evidence, status)

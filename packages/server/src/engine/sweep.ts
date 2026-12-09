@@ -28,6 +28,9 @@ export async function flagNeverPosted(ctx: Ctx, profile: Profile): Promise<numbe
     join nett.latest_checkpoints cp on cp.account_id = l.account_id
     where t.state = 'estimated' and t.purchase_date <= cp.as_of - 7
       and not exists (select 1 from nett.questions q where q.transaction_id = t.id and q.kind = 'never_posted')
+      and not exists (select 1 from nett.bank_feed_events e join nett.bank_feed_sources s
+                      on s.id = e.source_id and s.owner_id = e.owner_id
+                      where e.transaction_id = t.id and s.account_id = l.account_id)
     order by t.id`;
   for (const r of rows) {
     const amount = toMinor(r.amount_minor);

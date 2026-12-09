@@ -55,7 +55,7 @@ export async function applyAction(
   ctx: Ctx,
   places: Places,
   q: QuestionDbRow,
-  answer: { action: OptionAction; cashCountedMinor?: number },
+  answer: { action: OptionAction; cashCountedMinor?: number; confirmNotDuplicate?: boolean },
 ): Promise<ApplyResult> {
   const { action } = answer;
   if (isClassifying(action)) {

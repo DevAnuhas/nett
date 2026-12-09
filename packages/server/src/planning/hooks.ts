@@ -19,7 +19,7 @@ export interface PlanningHooks {
   raiseQuestion: (
     ctx: Ctx,
     draft: QuestionDraft,
-    opts?: { transactionId?: string | null },
+    opts?: { transactionId?: string | null; push?: boolean },
   ) => Promise<string | null>;
   enqueueNotification: (ctx: Ctx, n: NotificationInput) => Promise<void>;
   /** entries.upsertSharedBillTemplate: the template id. */

@@ -22,6 +22,9 @@ export type DateFormat = (typeof DATE_FORMATS)[number];
 
 export type RowOrder = 'oldest_first' | 'newest_first';
 
+/** What the person answers when a file's dates read two ways (03/04: day first or month first). */
+export type DateOrder = 'day_first' | 'month_first';
+
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 /** A time after the date ('03/08/2026 14:22', '03 Aug 2026 2:22 PM') is ignored. */
 const TRAILING_TIME = /\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?$/iu;

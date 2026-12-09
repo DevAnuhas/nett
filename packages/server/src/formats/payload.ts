@@ -6,7 +6,8 @@ import type { StatementSample } from '@nett/core/formats/sample.ts';
 import type { StatementLayoutRequest } from '../contracts-formats.ts';
 import { nameTokens, withoutName } from '../ai/scrub.ts';
 
-const DIGIT = /\p{Nd}/u;
+/** Any number character, any script: core masks every one, so none may reach a request. */
+const DIGIT = /\p{N}/u;
 
 /** Thrown when a request would carry a digit: core masks every one, so this is a bug, never sent. */
 export class UnmaskedDigitError extends Error {

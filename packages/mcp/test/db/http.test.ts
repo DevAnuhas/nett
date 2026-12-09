@@ -8,7 +8,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import type { JWTPayload } from 'jose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   createAgentToken,
@@ -56,7 +56,7 @@ async function stillWaitingAfter(ms: number, signal: AbortSignal): Promise<strin
 
 interface Keys {
   privateKey: CryptoKey;
-  options: NettMcpOptions;
+  options: NettMcpOptions & { oauth: NonNullable<NettMcpOptions['oauth']> };
 }
 
 async function setup(): Promise<Keys> {
@@ -123,6 +123,22 @@ function rpcRequest(
       ...(token === null ? {} : { authorization: `Bearer ${token}` }),
     },
     body: JSON.stringify(body),
+  });
+}
+
+function legacyToolBatch(token: string, calls: Record<string, unknown>[]): Request {
+  const single = rpcRequest(token, 'tools/list', {}, 'legacy');
+  return new Request(single.url, {
+    method: 'POST',
+    headers: single.headers,
+    body: JSON.stringify(
+      calls.map((params, i) => ({
+        jsonrpc: '2.0',
+        id: i + 1,
+        method: 'tools/call',
+        params,
+      })),
+    ),
   });
 }
 
@@ -236,7 +252,7 @@ describe('mcp endpoint', () => {
     ]).toStrictEqual([204, true]);
   });
 
-  it('initializes and lists all 25 tools for a PAT (2025 protocol)', async () => {
+  it('initializes and lists all 28 tools for a PAT (2025 protocol)', async () => {
     const handler = createNettMcpHandler(keys.options);
     const { token } = await asUser(user, async (ctx) =>
       createAgentToken(ctx, { name: 'Lister', scope: 'read' }),
@@ -256,7 +272,7 @@ describe('mcp endpoint', () => {
       'minor units',
     );
     const list = await rpcBody(await handler(rpcRequest(token, 'tools/list', {}, 'legacy')));
-    expect(z.looseObject({ tools: z.array(z.unknown()) }).parse(list.result).tools).toHaveLength(25);
+    expect(z.looseObject({ tools: z.array(z.unknown()) }).parse(list.result).tools).toHaveLength(28);
   });
 
   it('calls a tool on both protocol eras and audits each call', async () => {
@@ -574,6 +590,114 @@ describe("mcp endpoint and an OAuth client's session (D-118)", () => {
       refused: ENDED,
       grants: [{ last_used_at: null }],
     });
+  });
+
+  it('refuses an oversized feed preview without touching the live OAuth grant', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-feed-preview-limit');
+    const app = await connected(owner, 'read_write');
+    const response = await handler(
+      rpcRequest(
+        app.token,
+        'tools/call',
+        {
+          name: 'preview_bank_feed',
+          arguments: { padding: 'x'.repeat(96 * 1024) },
+        },
+        'legacy',
+      ),
+    );
+    await expect(response.text()).resolves.toContain('96 KiB');
+    await expect(testSql()`
+      select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}
+    `).resolves.toMatchObject([{ last_used_at: null }]);
+  });
+
+  it('refuses malformed preview input inside a legacy array without using the OAuth grant', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-feed-legacy-preview');
+    const app = await connected(owner, 'read_write');
+    const response = await handler(
+      legacyToolBatch(app.token, [{ name: 'preview_bank_feed', arguments: {} }]),
+    );
+    await expect(response.text()).resolves.toContain('invalid input.');
+    await expect(testSql()`
+      select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}
+    `).resolves.toMatchObject([{ last_used_at: null }]);
+  });
+
+  it('records credential usage for an ordinary tool batched with a preview', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-feed-mixed-preview');
+    const app = await connected(owner, 'read_write');
+    const response = await handler(
+      legacyToolBatch(app.token, [
+        { name: 'preview_bank_feed', arguments: {} },
+        { name: 'get_balances', arguments: {} },
+      ]),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toContain('accounts');
+    await expect(testSql()`
+      select last_used_at is not null as used from nett.oauth_grants
+      where owner_id = ${owner.userId} and client_id = ${app.clientId}
+    `).resolves.toMatchObject([{ used: true }]);
+  });
+
+  it('refuses the ordinary tool in a large mixed batch if the session ends after initial auth', async () => {
+    const owner = await person('mcp-feed-mixed-signout');
+    const app = await connected(owner, 'read_write');
+    const { oauth } = keys.options;
+    const jwks = vi
+      .fn<typeof oauth.jwks>(oauth.jwks)
+      .mockImplementationOnce(oauth.jwks)
+      .mockImplementationOnce(async (header, token) => {
+        await endAllSessions(owner);
+        return oauth.jwks(header, token);
+      });
+    const handler = createNettMcpHandler({ ...keys.options, oauth: { ...oauth, jwks } });
+    const response = await handler(
+      legacyToolBatch(app.token, [
+        { name: 'preview_bank_feed', arguments: { padding: 'x'.repeat(100 * 1024) } },
+        { name: 'get_balances', arguments: {} },
+      ]),
+    );
+    expect([response.status, jwks.mock.calls.length]).toStrictEqual([401, 2]);
+    await expect(testSql()`
+      select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}
+    `).resolves.toMatchObject([{ last_used_at: null }]);
+  });
+
+  it('preserves the HTTP retry response when auth becomes unavailable for a large import', async () => {
+    const owner = await person('mcp-large-import-auth');
+    const app = await connected(owner, 'read_write');
+    const { oauth } = keys.options;
+    const jwks = vi
+      .fn<typeof oauth.jwks>(oauth.jwks)
+      .mockImplementationOnce(oauth.jwks)
+      .mockRejectedValueOnce(new TypeError('Synthetic key-set outage'));
+    const handler = createNettMcpHandler({
+      ...keys.options,
+      oauth: { ...oauth, jwks },
+    });
+    const response = await handler(
+      rpcRequest(
+        app.token,
+        'tools/call',
+        {
+          name: 'import_statement',
+          arguments: { fileBase64: 'a'.repeat(100 * 1024) },
+        },
+        'legacy',
+      ),
+    );
+    expect({
+      checks: jwks.mock.calls.length,
+      status: response.status,
+      retryAfter: response.headers.get('retry-after'),
+      challenge: response.headers.get('www-authenticate'),
+    }).toStrictEqual({ checks: 2, status: 503, retryAfter: '5', challenge: null });
+    await expect(response.text()).resolves.toContain('temporarily_unavailable');
   });
 
   it('answers 503 with Retry-After, never 401, when the database refuses the session check with an error of its own', async () => {

@@ -98,6 +98,18 @@ describe('validateLearnedStatement', () => {
     expect(check(statement, { ...facts, printed })).toMatchObject({ check: 'outside_period', line: 5 });
   });
 
+  it('unverifiable: without a running balance, money in equal to money out proves no sign', () => {
+    const { statement, facts } = good();
+    const rows = [
+      row(0, '2026-11-02', { amount: -20_000, balance: null }),
+      row(1, '2026-11-05', { amount: 20_000, balance: null }),
+    ];
+    const printed = { ...facts.printed, closing: 100_000, totalOut: 20_000, totalIn: 20_000 };
+    expect(check({ ...statement, rows, closing: 100_000 }, { ...facts, printed })?.check).toBe(
+      'unverifiable',
+    );
+  });
+
   it('unverifiable: a running balance, or a printed opening and closing, must prove the signs', () => {
     const { statement, facts } = good();
     const rows = statement.rows.map((r) => Object.assign(structuredClone(r), { balance: null }));
@@ -161,19 +173,18 @@ describe('validateLearnedStatement', () => {
     );
   });
 
-  it('duplicate_row: two rows identical with their balance cannot both be real', () => {
+  it('imports a legitimate same-day repeat: out, back and out again, each its own row', () => {
     const { statement, facts } = good();
     const rows = [
-      row(0, '2026-11-02', { amount: 0, balance: 100_000 }, 'FEE WAIVED'),
-      row(1, '2026-11-02', { amount: 0, balance: 100_000 }, 'FEE WAIVED'),
-      row(2, '2026-11-05', { amount: 30_000, balance: 130_000 }),
+      row(0, '2026-11-02', { amount: -20_000, balance: 80_000 }, 'TRANSFER TO SAMPLE SAVINGS'),
+      row(1, '2026-11-02', { amount: 20_000, balance: 100_000 }, 'TRANSFER FROM SAMPLE SAVINGS'),
+      row(2, '2026-11-02', { amount: -20_000, balance: 80_000 }, 'TRANSFER TO SAMPLE SAVINGS'),
+      row(3, '2026-11-05', { amount: 50_000, balance: 130_000 }),
     ];
-    const printed = { ...facts.printed, totalOut: 0, totalIn: 30_000 };
-    const three = { ...facts, amountRows: 3, lines: [5, 6, 7], printed };
-    expect(check({ ...statement, rows }, three)).toMatchObject({ check: 'duplicate_row', line: 6 });
-    // Without balances two equal rows can be real (two coffees): the duplicate rule needs a balance.
-    const unbalanced = rows.map((r) => Object.assign(structuredClone(r), { balance: null }));
-    expect(check({ ...statement, rows: unbalanced }, three)).toBeNull();
+    const printed = { ...facts.printed, totalOut: 40_000, totalIn: 70_000 };
+    expect(
+      check({ ...statement, rows }, { ...facts, amountRows: 4, lines: [5, 6, 7, 8], printed }),
+    ).toBeNull();
   });
 
   it('no_movement: a column of zeros is not a mapping', () => {
@@ -197,9 +208,9 @@ describe('validateLearnedStatement', () => {
       'balance_chain',
       'closing',
       'totals',
-      'duplicate_row',
       'no_movement',
       'currency',
+      'orientation',
     ]);
   });
 });

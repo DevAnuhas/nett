@@ -13,21 +13,43 @@ import type { Ctx } from '../db.ts';
 import { applySavingsDecision, onTransactionsPosted } from '../planning.ts';
 import { refreshGroupKeys } from './group-keys.ts';
 
+export interface PostedOptions {
+  /**
+   * Bank feed postings and the SMS that join them: no instant alert (a payday's push, an urgent
+   * question's push) and no AI job. Group keys, pay-cycle detection, memory proposals and the
+   * deterministic category preselection still run.
+   */
+  quiet?: boolean;
+}
+
 /** Group keys, then planning.onTransactionsPosted, then memory proposals, once per distinct transaction. */
-export async function afterPosted(ctx: Ctx, transactionIds: readonly string[]): Promise<void> {
+export async function afterPosted(
+  ctx: Ctx,
+  transactionIds: readonly string[],
+  opts: PostedOptions = {},
+): Promise<void> {
   const ids = [...new Set(transactionIds)];
   if (ids.length === 0) return;
+  const quiet = opts.quiet === true;
   await refreshGroupKeys(ctx, ids);
-  await onTransactionsPosted(ctx, ids);
+  await onTransactionsPosted(ctx, ids, { notify: !quiet });
   await refreshMemoryProposals(ctx, ids);
   await preselectTrustedCategories(ctx, ids);
-  await enqueueCategoryJobs(ctx, ids);
+  if (!quiet) await enqueueCategoryJobs(ctx, ids);
 }
+
+/** The savings accounts' posting locks, which a savings answer takes before its question (D-070). */
+export { lockSavingsPostings } from '../planning.ts';
 
 /** planning.applySavingsDecision for confirm_savings / skip_savings answers. */
 export async function savingsDecision(
   ctx: Ctx,
-  input: { cycleId: string; decision: 'confirm' | 'skip'; amountMinor?: number },
+  input: {
+    cycleId: string;
+    decision: 'confirm' | 'skip';
+    amountMinor?: number;
+    confirmNotDuplicate?: boolean;
+  },
 ): Promise<{ transactionId: string | null }> {
   return applySavingsDecision(ctx, input);
 }

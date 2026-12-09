@@ -1,6 +1,7 @@
 /**
  * The minimised example a statement layout is learned from (docs/learned-formats.md §2.1): the rows
- * above the table and its header row, then the first data rows, every digit replaced by '#'. The
+ * above the table and its header row, then the first data rows, every number replaced by '#' and
+ * every month or weekday name by '@' (maskValues). The
  * model learns which column is which from labels and shapes; no amount, balance, date, account
  * number or reference leaves Nett. The server removes the owner's name words before sending.
  * Pure, never throws.
@@ -13,19 +14,29 @@ import { isBlankRow } from './table.ts';
 export const SAMPLE_ROWS_ABOVE = 10;
 /** And this many data rows after it. */
 export const SAMPLE_DATA_ROWS = 8;
-/** Without a recognisable header, this many non-empty rows from the top. */
-export const SAMPLE_FALLBACK_ROWS = 20;
+/** Without a recognisable header, this many non-empty rows from the top: never more than with one. */
+export const SAMPLE_FALLBACK_ROWS = SAMPLE_ROWS_ABOVE + 1 + SAMPLE_DATA_ROWS;
 export const SAMPLE_COLUMNS = 12;
 export const SAMPLE_CELL_CHARS = 60;
 
-const DIGIT = /\p{Nd}/gu;
-const HAS_DIGIT = /\p{Nd}/u;
+/** Every number in every script: digits, superscripts, fractions, circled and Tamil numbers. */
+const NUMBER = /\p{N}/gu;
+const HAS_DIGIT = /\p{N}/u;
+/**
+ * Month and weekday names, whole words, any case: a date written with them would otherwise send
+ * its month. Code infers the date format from the real file, so the model never needs them.
+ */
+const DATE_WORD =
+  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/giu;
 const HAS_LETTER = /\p{L}/u;
 const MIN_HEADER_LABELS = 3;
 
-/** Every decimal digit (any script) becomes '#': '03/12/2026' is '##/##/####'. Shape is kept. */
-export function maskDigits(text: string): string {
-  return text.replaceAll(DIGIT, '#');
+/**
+ * What a value looks like without its value, shape kept: every number character (any script)
+ * becomes '#', every letter of a month or weekday name '@'. '03-Nov-2026' is '##-@@@-####'.
+ */
+export function maskValues(text: string): string {
+  return text.replaceAll(NUMBER, '#').replaceAll(DATE_WORD, (word) => '@'.repeat(word.length));
 }
 
 /** What the model sees, and where each of its rows came from. */
@@ -40,7 +51,7 @@ export interface StatementSample {
 }
 
 function maskedCell(cell: Cell | undefined): string {
-  return maskDigits(cellText(cell)).slice(0, SAMPLE_CELL_CHARS);
+  return maskValues(cellText(cell)).slice(0, SAMPLE_CELL_CHARS);
 }
 
 /** A row that reads like column labels: three or more cells with letters, none with a digit. */

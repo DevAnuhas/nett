@@ -35,7 +35,7 @@ export async function applySetupAction(
   ctx: Ctx,
   places: Places,
   q: QuestionDbRow,
-  answer: { action: SetupAction; cashCountedMinor?: number },
+  answer: { action: SetupAction; cashCountedMinor?: number; confirmNotDuplicate?: boolean },
 ): Promise<ApplyResult> {
   const { action } = answer;
   switch (action.type) {
@@ -75,7 +75,9 @@ export async function applySetupAction(
       return savingsDecision(ctx, {
         cycleId,
         decision: action.type === 'confirm_savings' ? 'confirm' : 'skip',
-        ...(action.type === 'confirm_savings' ? { amountMinor: action.amountMinor } : {}),
+        ...(action.type === 'confirm_savings'
+          ? { amountMinor: action.amountMinor, confirmNotDuplicate: answer.confirmNotDuplicate === true }
+          : {}),
       });
     }
     case 'cash_count': {

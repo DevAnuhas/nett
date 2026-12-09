@@ -7,6 +7,7 @@ import { classificationOrigin, classify } from '@nett/core/rules/index.ts';
 import type { ClassifyingAction } from '@nett/core/rules/index.ts';
 import type { TxnDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
+import type { PlanContext } from '@nett/core/reconcile/index.ts';
 import { loadPlanContext } from './context.ts';
 import type { Places, Profile } from './places.ts';
 
@@ -27,6 +28,8 @@ export async function entryDraft(
     signedAmount: number;
     currency: string;
     action: ClassifyingAction | null;
+    /** Loaded once by a caller that drafts many entries (a bank feed batch); else loaded here. */
+    context?: PlanContext;
   },
 ): Promise<{ draft: TxnDraft; open: 'categorize' | 'transfer_or_spend' | null; ruleIds: string[] }> {
   const { meta, signedAmount, currency } = args;
@@ -47,12 +50,14 @@ export async function entryDraft(
       ruleIds: [],
     };
   }
-  const context = await loadPlanContext(ctx, {
-    places: args.places,
-    profile: args.profile,
-    bankCode: null,
-    merchants: meta.merchant === null || meta.merchant === undefined ? [] : [meta.merchant],
-  });
+  const context =
+    args.context ??
+    (await loadPlanContext(ctx, {
+      places: args.places,
+      profile: args.profile,
+      bankCode: null,
+      merchants: meta.merchant === null || meta.merchant === undefined ? [] : [meta.merchant],
+    }));
   const c = classify(
     {
       accountId: args.leg.accountId,

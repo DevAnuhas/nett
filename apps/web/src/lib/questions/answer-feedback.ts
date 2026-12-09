@@ -1,8 +1,9 @@
 /** What the toast says after an answer (pure, so every outcome is tested), and showing it. */
-import { problemToast, showToast } from '@/lib/feedback/toasts';
+import { overrideToast, problemToast, showToast } from '@/lib/feedback/toasts';
 import type { ToastAction } from '@/lib/feedback/toasts';
 import { formatMoney } from '@nett/core/money.ts';
 import type { AnswerQuestionResult, QuestionCard } from '@nett/server/contracts.ts';
+import type { AnswerPayload } from './answers';
 
 export interface AnswerFeedback {
   message: string;
@@ -87,6 +88,37 @@ export function showAnswerToast(
   onView: (transactionId: string) => void,
 ): void {
   showToast(feedback.message, feedback.description, toastAction(feedback, onUndo, onView));
+}
+
+/**
+ * The answer Move anyway sends: the same option with confirmNotDuplicate, for a savings move the
+ * bank feed may already have made (`bank_feed_duplicate`, D-128). Null for any other refusal.
+ */
+export function moveAnywayPayload(error: { refusal?: string }, payload: AnswerPayload): AnswerPayload | null {
+  if (error.refusal !== 'bank_feed_duplicate' || !('optionId' in payload)) return null;
+  return { ...payload, confirmNotDuplicate: true };
+}
+
+/** The refusal's words with Move anyway, when there is a way past it; false otherwise. */
+export function offerMoveAnyway(
+  error: { title: string; message: string; refusal?: string },
+  payload: AnswerPayload,
+  resend: (payload: AnswerPayload) => void,
+): boolean {
+  const again = moveAnywayPayload(error, payload);
+  if (again === null) return false;
+  overrideToast(error, 'Move anyway', () => {
+    resend(again);
+  });
+  return true;
+}
+
+/**
+ * What a refused answer does to its card: one answered elsewhere stays gone; anything else comes
+ * back, a move the bank feed may already have made too (the person decides).
+ */
+export function refusedCard(error: { code: string }, offered: boolean): 'restore' | 'settled' {
+  return offered || error.code !== 'conflict' ? 'restore' : 'settled';
 }
 
 /** A refused answer or undo, in the error's own words. */

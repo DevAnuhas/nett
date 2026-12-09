@@ -59,6 +59,10 @@ export interface PendingLine {
   lines: readonly ExistingLine[];
   /** Its classification side is still Uncategorised / Unidentified (a question is open). */
   unclassified?: boolean;
+  /** The account leg already has a booked feed observation, separate from a statement. */
+  feedBooked?: boolean;
+  /** Exact booking date when the feed supplied it. It is independent of the purchase date. */
+  feedBookedOn?: string | null;
 }
 
 /** A clearing line (In transit / Unidentified) whose other side is another own place: pairable. */

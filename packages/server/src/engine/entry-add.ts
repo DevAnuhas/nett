@@ -66,5 +66,14 @@ export async function addEntry(ctx: Ctx, input: AddTransactionInput): Promise<st
     currency: input.amount.currency,
     action,
   });
-  return finishEntry(ctx, { places, profile, draft, evidence: [{ role: source }], open, ruleIds });
+  return finishEntry(ctx, {
+    places,
+    profile,
+    draft,
+    evidence: [{ role: source }],
+    open,
+    ruleIds,
+    confirmNotDuplicate: input.confirmNotDuplicate === true,
+    settleHeld: true,
+  });
 }

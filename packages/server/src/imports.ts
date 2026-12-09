@@ -3,7 +3,7 @@ import { planImport, rowFingerprints, sha256Hex } from '@nett/core/reconcile/ind
 import type { ImportCounts } from '@nett/core/reconcile/index.ts';
 import type { Ctx } from './db.ts';
 import type { ImportResult, ImportStatementInput, ImportStatusView } from './contracts.ts';
-import { applyPlan, ClosingMismatchError } from './engine/import-apply.ts';
+import { applyPlan, ClosingMismatchError, holdOverlappingFeedImport } from './engine/import-apply.ts';
 import {
   heldReasonOf,
   IMPORT_COLUMNS,
@@ -15,6 +15,7 @@ import {
 import type { ImportDbRow } from './engine/import-result.ts';
 import { loadImportInput, trackedPart } from './engine/import-load.ts';
 import { readStatementFile } from './engine/import-reading.ts';
+import type { ReadOptions } from './engine/import-reading.ts';
 import {
   assertFileSize,
   finish,
@@ -25,11 +26,19 @@ import {
 import { currencyOf, loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
 import { accountRefLabel, routeStatement } from './engine/routing.ts';
 
+/** The words of a hold for a file that does not say which account it is for. */
+export const ACCOUNT_NOT_NAMED =
+  'This statement doesn’t say which account it is for. Import it again and choose the account.';
+
 /** Stores the original, self-checks, matches, creates, pairs, splits fees, checks the closing balance.
  *  All-or-nothing: a held import writes the original + a 'held' statement_imports row only.
  *  Reads the file with a plug-in first, then with the person's learned templates (D-131); never
  *  with the model. */
-export async function importStatement(ctx: Ctx, input: ImportStatementInput): Promise<ImportResult> {
+export async function importStatement(
+  ctx: Ctx,
+  input: ImportStatementInput,
+  opts: ReadOptions = {},
+): Promise<ImportResult> {
   assertFileSize(input.bytes);
   const fingerprint = await sha256Hex(input.bytes);
   const { originalId, duplicateOf } = await storeOriginal(ctx, input, fingerprint);
@@ -43,7 +52,11 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
     };
   }
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  const outcome = await readStatementFile(ctx, { input, originalId }, { places, profile });
+  const outcome = await readStatementFile(
+    ctx,
+    { input, originalId, ...(opts.table === undefined ? {} : { table: opts.table }) },
+    { places, profile },
+  );
   if (outcome.kind === 'done') return outcome.result;
   const { reading } = outcome;
   const { parser, file } = reading;
@@ -53,12 +66,7 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
     format: file.format,
     rows: file.rows.length,
   });
-  const routed =
-    input.accountId === undefined && reading.accountId !== undefined
-      ? { ...input, accountId: reading.accountId }
-      : input;
-
-  const place = await routeStatement(ctx, places, routed, file);
+  const place = await routeStatement(ctx, places, input, file);
   const tracked = trackedPart(file, profile.trackFrom);
   const statement = tracked.kind === 'before_start' ? file : tracked.statement;
   const beforeStart = tracked.kind === 'all' ? 0 : tracked.before;
@@ -72,14 +80,16 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       ledgerClosing: null,
       difference: null,
       summary: null,
-      heldReason: {
-        kind: 'unknown_account',
-        message:
-          statement.account.value === ''
-            ? 'This statement doesn’t name its account. Choose the account, then import again.'
-            : `No account matches ${accountRefLabel(statement)}. Add it, then import again.`,
-        accountRef: statement.account.value,
-      },
+      // A file that names an account no place has: add it. A file that names none (a learned layout
+      // without an account number): ask which account, never guess (installed apps show `message`).
+      heldReason:
+        statement.account.value === ''
+          ? { kind: 'account_not_named', message: ACCOUNT_NOT_NAMED }
+          : {
+              kind: 'unknown_account',
+              message: `No account matches ${accountRefLabel(statement)}. Add it, then import again.`,
+              accountRef: statement.account.value,
+            },
     });
     return finish(ctx, id);
   }
@@ -126,6 +136,13 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
     });
     return finish(ctx, id);
   }
+  const feedHold = await holdOverlappingFeedImport(ctx, {
+    originalId,
+    bankCode: parser.bankCode,
+    input: loaded.input,
+    plan,
+  });
+  if (feedHold !== null) return feedHold;
   try {
     const applied = await applyPlan(ctx, {
       places,
