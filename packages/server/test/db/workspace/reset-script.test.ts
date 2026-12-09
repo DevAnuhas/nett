@@ -254,7 +254,6 @@ describe('reset-workspace script', () => {
         kind: 'bank',
         name: 'Sample savings',
         currency: 'LKR',
-        bankCode: 'samplebank',
         isSpendable: true,
       });
       await bindSmsSender(ctx, { sender: 'SAMPLEBNK', accountId: savings.id });
