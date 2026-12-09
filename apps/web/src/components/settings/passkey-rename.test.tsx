@@ -7,7 +7,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
-import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { PasskeyRename } from './passkey-rename';
 
 const ID = '0b3f1c2e-0020-4000-8000-0000000000a1';
@@ -44,7 +44,9 @@ describe('<PasskeyRename>', () => {
     render(<PasskeyRename id={ID} name="iPhone" onRename={onRename} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Rename passkey iPhone' }));
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'iPhone');
+    // The rename sheet is still open: let its focus come back before the second render.
     cleanup();
+    await focusReturned();
     render(<PasskeyRename id={ID} name="iPhone" onRename={onRename} />);
     await openAndType('Work laptop');
     expect(onRename).toHaveBeenCalledWith(ID, 'Work laptop');

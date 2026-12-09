@@ -29,9 +29,9 @@ async function click(name: string): Promise<void> {
 }
 
 describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () => {
+  // It renders inline and stubs nothing.
   afterEach(() => {
     cleanup();
-    vi.unstubAllGlobals();
   });
 
   it('says what goes to OpenAI in the disclosure’s own words', () => {
