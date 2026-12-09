@@ -1,5 +1,5 @@
 /**
- * Imports one institution logo into apps/web/public/institutions/ (UI run 5, D-050).
+ * Imports one institution logo into apps/web/public/institutions/ (UI run 5, D-050, D-130).
  *
  *   bun scripts/logos/import.ts <code> <downloaded file>
  *
@@ -7,34 +7,22 @@
  * source URL and date in docs/brand-sources.md.
  * - SVG: optimised with svgo (pinned, scripts/logos/svgo.config.mjs), then refused if svgProblems finds
  *   anything that can run, load or embed, or if it cannot scale.
- * - PNG / JPEG / WebP: converted to a PNG whose longest side is 80 px (2x the 40 px tile) with sips,
- *   which keeps the source's metadata (EXIF, XMP); only the picture chunks are kept, then the file
- *   is refused if pngProblems finds anything else.
+ * - PNG / JPEG / WebP: rasterLogo (scripts/logos/raster.ts) refuses anything not square and at
+ *   least 180 px, and stores a PNG of its own side capped at 256 px, converted here with sips.
  * Renders only through <img>, never inline.
  */
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { institutionByCode } from '../../packages/core/src/institutions.ts';
-import { pngProblems, stripPngMetadata } from '../../apps/web/src/lib/institutions/png-safety.ts';
 import { svgProblems } from '../../apps/web/src/lib/institutions/svg-safety.ts';
 import { run } from '../shortcut/run.ts';
+import { rasterLogo } from './raster.ts';
+import type { RasterConverter } from './raster.ts';
 
 const SVGO = 'svgo@4.0.0';
-const RASTER_PX = 80;
 const OUT_DIR = new URL('../../apps/web/public/institutions/', import.meta.url).pathname;
 const CONFIG = new URL('svgo.config.mjs', import.meta.url).pathname;
-
-/** First bytes (decimal) of the raster formats we accept; anything else is refused before sips sees it. */
-const MAGIC: readonly (readonly [string, readonly number[]])[] = [
-  ['png', [137, 80, 78, 71]], // \x89 P N G
-  ['jpeg', [255, 216, 255]],
-  ['webp', [82, 73, 70, 70]], // R I F F
-];
-
-function rasterKind(bytes: Uint8Array): string | null {
-  return MAGIC.find(([, magic]) => magic.every((b, i) => bytes[i] === b))?.[0] ?? null;
-}
 
 async function importSvg(code: string, source: string): Promise<string> {
   const work = await mkdtemp(path.join(tmpdir(), 'nett-logo-'));
@@ -48,15 +36,32 @@ async function importSvg(code: string, source: string): Promise<string> {
   return out;
 }
 
+/** sips, through files in a fresh temp directory (it reads every format; it keeps metadata). */
+function sips(work: string): RasterConverter {
+  return {
+    toPng: async (source) => {
+      const [input, output] = [path.join(work, 'source'), path.join(work, 'full.png')];
+      await writeFile(input, source);
+      await run('sips', ['-s', 'format', 'png', input, '--out', output]);
+      return new Uint8Array(await readFile(output));
+    },
+    scale: async (png, side) => {
+      const [input, output] = [path.join(work, 'full.png'), path.join(work, 'scaled.png')];
+      await writeFile(input, png);
+      await run('sips', ['-Z', String(side), input, '--out', output]);
+      return new Uint8Array(await readFile(output));
+    },
+  };
+}
+
 async function importRaster(code: string, source: string): Promise<string> {
-  const kind = rasterKind(new Uint8Array(await readFile(source)));
-  if (kind === null) throw new Error(`refused ${source}: not a PNG, JPEG or WebP file`);
   const work = await mkdtemp(path.join(tmpdir(), 'nett-logo-'));
-  const converted = path.join(work, `${code}.png`);
-  await run('sips', ['-s', 'format', 'png', '-Z', String(RASTER_PX), source, '--out', converted]);
-  const picture = stripPngMetadata(new Uint8Array(await readFile(converted)));
-  const problems = pngProblems(picture);
-  if (problems.length > 0) throw new Error(`refused ${source}: ${problems.join('; ')}`);
+  const picture = await rasterLogo(new Uint8Array(await readFile(source)), sips(work)).catch(
+    (error: unknown) => {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new Error(`refused ${source}: ${why}`, { cause: error });
+    },
+  );
   const out = path.join(OUT_DIR, `${code}.png`);
   await writeFile(out, picture);
   return out;

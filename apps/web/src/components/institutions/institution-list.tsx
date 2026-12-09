@@ -1,15 +1,16 @@
 'use client';
 import { useMemo } from 'react';
-import type { InstitutionKind } from '@nett/core/institutions.ts';
 import { ChoiceList } from '@/components/nett/choice/choice-list';
 import type { ChoiceSearch } from '@/components/nett/choice/choice-list';
 import { filterInstitutions } from '@/lib/institutions/filter';
 import type { InstitutionOption } from '@/lib/institutions/filter';
+import type { AccountKindChoice } from '@/lib/onboarding/account-input';
 import { institutionName, InstitutionRow } from './institution-row';
 import { PICKER_COPY } from './picker-copy';
 
 interface InstitutionListProps {
-  kind: InstitutionKind;
+  /** The kind of place being added: it decides the words (the options are already its own). */
+  kind: AccountKindChoice;
   options: readonly InstitutionOption[];
   selectedCode: string | null;
   onChoose: (code: string) => void;
@@ -24,8 +25,9 @@ function renderRow(option: InstitutionOption, selected: boolean) {
 }
 
 /**
- * A search field over a listbox of banks or wallets (contracts §C): [searchbox] "Search banks",
- * [option] rows named "<full name>, <short code>, <what Nett reads>". The shared ChoiceList.
+ * A search field over a listbox of banks or wallets (contracts §C): [searchbox] "Search
+ * banks", [option] rows named by the full name only (D-130). The search still matches short codes
+ * and aliases. The shared ChoiceList.
  */
 export function InstitutionList({ kind, options, selectedCode, onChoose }: InstitutionListProps) {
   const copy = PICKER_COPY[kind];

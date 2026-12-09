@@ -1,8 +1,8 @@
 'use client';
 import { useCallback, useId, useState } from 'react';
-import type { InstitutionKind } from '@nett/core/institutions.ts';
 import { Label } from '@/components/ui/label';
 import type { InstitutionOption } from '@/lib/institutions/filter';
+import type { AccountKindChoice } from '@/lib/onboarding/account-input';
 import { InstitutionTile } from './institution-tile';
 import { PICKER_COPY } from './picker-copy';
 import { ChoicePopup } from '@/components/nett/choice/choice-popup';
@@ -11,7 +11,8 @@ import { ChoiceTrigger } from '@/components/nett/choice/choice-trigger';
 import { InstitutionList } from './institution-list';
 
 interface InstitutionPickerProps {
-  kind: InstitutionKind;
+  /** The kind of place being added: a bank account, a credit card or a wallet. */
+  kind: AccountKindChoice;
   options: readonly InstitutionOption[];
   /** The form field the chosen code is submitted as. */
   name: string;
@@ -19,8 +20,8 @@ interface InstitutionPickerProps {
 }
 
 /**
- * Choose a bank (accounts and cards) or a wallet provider. The trigger is [combobox] "Bank" /
- * "Wallet" (contracts §C) and shows the chosen name; it opens a bottom sheet on phones and a popover
+ * Choose a bank (accounts and cards, D-130) or a wallet provider. The trigger is [combobox] "Bank"
+ * / "Wallet" (contracts §C) and shows the chosen name; it opens a bottom sheet on phones and a popover
  * from 768 px, both a search field over the list. The code goes to the form as a hidden field.
  */
 export function InstitutionPicker({ kind, options, name, defaultValue = null }: InstitutionPickerProps) {

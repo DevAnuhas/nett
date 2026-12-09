@@ -8,10 +8,15 @@
  * writes; lib/institutions/assets.test.ts runs it on every committed PNG. Pure.
  */
 
-/** Twice the 40 px tile (D-050). */
-export const MAX_PNG_PX = 80;
-/** A tile logo at 80 px is a few kilobytes. */
-export const MAX_PNG_BYTES = 32 * 1024;
+/**
+ * The raster cap (D-130): the iPhone draws a 32 pt tile at 3x (96 px) and the web a 40 px tile at
+ * up to 3x (120 px), so 256 px covers both with room for Dynamic Type.
+ */
+export const MAX_PNG_PX = 256;
+/** A mark smaller than this is not sharp at 3x: it gets an SVG or a monogram instead. */
+export const MIN_PNG_PX = 180;
+/** A 256 px icon is tens of kilobytes; more is something else riding along. */
+export const MAX_PNG_BYTES = 128 * 1024;
 
 const SIGNATURE: readonly number[] = [137, 80, 78, 71, 13, 10, 26, 10];
 
@@ -68,12 +73,40 @@ function walk(bytes: Uint8Array): Walk {
   return { chunks, end: null, truncated: false };
 }
 
+/** Why a picture of this shape cannot be a mark, whatever its size: not square, or not sharp. */
+function shapeProblem(width: number, height: number): string | null {
+  const size = `${width}x${height} px`;
+  if (width !== height) return `${size}: not square`;
+  if (width < MIN_PNG_PX) return `${size}: under the ${MIN_PNG_PX} px a sharp mark needs`;
+  return null;
+}
+
+/**
+ * The side a downloaded raster is stored at (scripts/logos/import.ts): its own, capped at
+ * MAX_PNG_PX. Never cropped or padded: a source that is not square or too small is refused.
+ */
+export function logoRasterSide(width: number, height: number): { side: number } | { problem: string } {
+  const problem = shapeProblem(width, height);
+  return problem === null ? { side: Math.min(width, MAX_PNG_PX) } : { problem };
+}
+
+/** A PNG's width and height from its header, or null when it has none. */
+export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (!isPng(bytes)) return null;
+  const [header] = walk(bytes).chunks;
+  if (header?.type !== 'IHDR') return null;
+  return { width: uint32(bytes, header.start + 8), height: uint32(bytes, header.start + 12) };
+}
+
 function sizeProblems(bytes: Uint8Array, chunks: readonly Chunk[]): string[] {
-  const problems: string[] = [];
   const [header] = chunks;
   if (header?.type !== 'IHDR') return ['the picture does not start with its header (IHDR)'];
   const [width, height] = [uint32(bytes, header.start + 8), uint32(bytes, header.start + 12)];
-  if (width > MAX_PNG_PX || height > MAX_PNG_PX) {
+  const problems: string[] = [];
+  const shape = shapeProblem(width, height);
+  if (shape !== null) {
+    problems.push(shape);
+  } else if (width > MAX_PNG_PX) {
     problems.push(`${width}x${height} px: over the ${MAX_PNG_PX} px a tile logo needs`);
   }
   if (bytes.length > MAX_PNG_BYTES) {
