@@ -78,7 +78,7 @@ jobs:
   # for the other.
   build:
     name: 'ios-build: macOS'
-    needs: changes
+    needs: [changes, generated-checks]
     if: needs.changes.outputs.ios == 'true'
     runs-on: xcode-27
     timeout-minutes: 30
@@ -107,14 +107,30 @@ jobs:
       - name: Unsigned build (generic iOS device)
         run: |
           set -o pipefail
+          test ! -e apps/ios/Config/Secrets.xcconfig && test ! -L apps/ios/Config/Secrets.xcconfig || exit 1
           xcodebuild -project apps/ios/Nett.xcodeproj -scheme Nett \
-            -destination 'generic/platform=iOS' -derivedDataPath apps/ios/build/DerivedData \
+            -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath apps/ios/build/DerivedData \
             CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build 2>&1 | tee apps/ios/build.log
       - name: Zero warnings
         run: |
           if grep -E '(: warning: |^warning: )' apps/ios/build.log apps/ios/swift-test.log; then
             echo "::error::The build or tests printed warnings (see above)"; exit 1
           fi
+      - name: Package unsigned Nett for local signing
+        if: runner.environment == 'github-hosted'
+        run: |
+          python3 scripts/ci/package-ios.py \
+            apps/ios/build/DerivedData/Build/Products/Debug-iphoneos/Nett.app \
+            "$RUNNER_TEMP/nett-ios-device"
+      - name: Retain the unsigned build from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nett-ios-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/nett-ios-device/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
   # The two required checks (D-120). Each runs `ios-paths.ts gate`, which passes only when the change
   # check succeeded and its work either passed or was skipped because the change doesn't touch the app

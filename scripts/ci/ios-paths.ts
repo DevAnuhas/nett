@@ -30,6 +30,7 @@ export const IOS_PATHS: readonly string[] = [
   'apps/web/public/institutions/',
   '.github/workflows/ios.yml',
   'scripts/ci/ios-paths.ts',
+  'scripts/ci/package-ios.py',
   'scripts/shortcut/run.ts', // the change check runs git through it
 ];
 
